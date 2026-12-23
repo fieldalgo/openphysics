@@ -25,6 +25,9 @@ solve is ``galerkin.rotating_machine.solve_rotating_machine`` (transient) or ``s
   "electric_potential", "resistance"}}``: stranded windings on one side each, driven by a current or by a terminal
   voltage through their resistance (required then); a drive is a constant or a waveform as in
   ``em.transient_eddy2d``.
+- With a ``circuit`` (``simcase.em_circuit``, transient only) every winding has ``nodes: [positive, negative]`` in place
+  of a drive and a resistance, a conducting region joins it by ``conductors: {region: {"nodes": [...]}}``, every
+  other one is shorted, and ``galerkin.circuit_rotating_machine`` solves the field and the circuit together.
 - Transient: ``rotor_speed`` and ``initial_rotor_angle`` give the rotor angle ``initial + omega (t - t0)`` at each
   study time, each a whole pitch 2 pi / N (to 1e-8 pitch); ``study: {"type": "transient", "time": ...}``. Static:
   ``rotor_angles`` (each a whole pitch), constant ``current`` per winding, ``study: {"type": "single"}``.
@@ -46,8 +49,10 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import em_circuit
 from . import em_transient_eddy2d as te
 from . import results_common
+from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 TYPE = "em.rotating_machine2d"
@@ -57,6 +62,8 @@ KIND_NAME = "rotating_machine2d"
 RESULT_FORMATS = {TYPE: "em.rotating_machine2d-result-v1", STATIC_TYPE: "em.rotating_machine_static2d-result-v1"}
 FIELD_LAYOUTS = {TYPE: "em-rotating-machine2d-p1-rotor-stator-v1",
                  STATIC_TYPE: "em-rotating-machine-static2d-p1-rotor-stator-v1"}
+#: the layout of a transient run with a circuit: no induced_voltage (it is the winding's voltage), the circuit's arrays
+CIRCUIT_LAYOUT = "em-rotating-machine2d-circuit-p1-rotor-stator-v1"
 KEY = "prescribed_magnetic_vector_potential"
 PATTERNS = ("radial", "parallel", "radial_sinusoid")
 DIRECTIONS = ("+z", "-z")
@@ -128,6 +135,8 @@ def _type_slots(type_name):
         out += [{"pattern": f"{p}.conductors", "kind": "structural", "forms": ["OBJECT"]},
                 {"pattern": f"{p}.conductors.*", "kind": "structural", "forms": ["OBJECT"]},
                 *te._drive_slots(f"{p}.conductors.*", "electric_field", "electric_field"),
+                *em_circuit.nodes_slots(w), *em_circuit.nodes_slots(f"{p}.conductors.*"),
+                *em_circuit.circuit_slots(p, te._drive_slots),
                 {"pattern": f"{p}.rotor_speed", "kind": "quantity", "quantity": "angular_velocity",
                  "forms": ["QS", "AV"], "required": True},
                 {"pattern": f"{p}.initial_rotor_angle", "kind": "quantity", "quantity": "rotor_angle",
@@ -143,6 +152,9 @@ def _type_slots(type_name):
         out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT",
                  "message": f"{key} is a key of {TYPE}; {STATIC_TYPE} sweeps rotor_angles with constant currents"}
                 for key in _TRANSIENT_ONLY + ("electric_potential",)]
+        out.append({"pattern": f"{p}.{em_circuit.BLOCK}", "kind": "refused", "code": "E-CONTRACT",
+                    "message": f"a circuit is a key of {TYPE}; {STATIC_TYPE} sweeps rotor_angles with constant "
+                               "currents"})
         out.append({"pattern": f"{w}.electric_potential", "kind": "refused", "code": "E-CONTRACT",
                     "message": f"{STATIC_TYPE} drives windings with a constant current; a voltage drive is a key "
                                f"of {TYPE}"})
@@ -382,7 +394,7 @@ def _check_geometry(doc):
             for b in range(a + 1, len(sectors)):
                 sa, sb = sectors[a], sectors[b]
                 gap = abs(math.remainder(sa.centre - sb.centre, 2 * math.pi))
-                if gap < (sa.width + sb.width) / 2:
+                if gap < (sa.width + sb.width) / 2 - 1e-9:             # rad: sectors that touch may round either way
                     _refuse(f"{at}.sectors: sectors {sa.name!r} and {sb.name!r} overlap (centres {math.degrees(gap):.6g}"
                             f" deg apart, half-widths {math.degrees(sa.width / 2):.6g} and "
                             f"{math.degrees(sb.width / 2):.6g} deg)", f"{at}.sectors", "E-DOMAIN")
@@ -456,6 +468,13 @@ def _windings(doc, p, path, transient):
                         f"materials.{mname}.electrical_conductivity")
         if len(where) > 1:
             _refuse(f"{at}.sides: a winding lies on one side (rotor or stator), not both", f"{at}.sides")
+        if em_circuit.BLOCK in p:
+            for key in ("current", "electric_potential", "resistance"):
+                if key in spec:
+                    _refuse(f"{at}.{key}: with a circuit the winding is driven through its nodes; put a source or a "
+                            "resistor in the circuit", f"{at}.{key}")
+        elif "nodes" in spec:
+            _refuse(f"{at}.nodes: nodes belong to a circuit; this document has none", f"{at}.nodes")
         if transient:
             given = [d for d in ("current", "electric_potential") if d in spec]
             if len(given) > 1:
@@ -467,6 +486,12 @@ def _windings(doc, p, path, transient):
                         f"{at}.resistance", "E-KEY-MISSING")
         if "resistance" in spec and not float(spec["resistance"]) > 0:
             _refuse(f"{at}.resistance: a winding resistance is above 0 Ohm", f"{at}.resistance", "E-DOMAIN")
+
+
+def _branches(p, path) -> dict:
+    """``{name: document path}`` of the windings and the conducting regions a circuit joins, in document order."""
+    return {**{w: f"{path}.windings.{w}" for w in p.get("windings") or {}},
+            **{r: f"{path}.conductors.{r}" for r, spec in (p.get("conductors") or {}).items() if "nodes" in spec}}
 
 
 def rotor_angles(doc):
@@ -544,6 +569,14 @@ def validate(doc) -> None:
         if common.material_value(doc, regions[region], "electrical_conductivity", 0.0) <= 0:
             _refuse(f"{at}: region {region!r} does not conduct (its material's electrical_conductivity is 0); a "
                     "conductor's electric_field needs a conducting region", at)
+        spec = p["conductors"][region]
+        if em_circuit.BLOCK not in p and "nodes" in spec:
+            _refuse(f"{at}.nodes: nodes belong to a circuit; this document has none", f"{at}.nodes")
+        if em_circuit.BLOCK in p and "electric_field" in spec:
+            _refuse(f"{at}.electric_field: with a circuit a conducting region has nodes, or is shorted",
+                    f"{at}.electric_field")
+        if em_circuit.BLOCK in p and region in (p.get("windings") or {}):
+            _refuse(f"{at}: {region!r} is also a winding; every name of a circuit is used once", at)
         if "electric_field" in p["conductors"][region]:
             te._check_drive(p["conductors"][region]["electric_field"], f"{at}.electric_field")
     for tag in p.get(KEY) or {}:
@@ -563,6 +596,12 @@ def validate(doc) -> None:
                     "E-DOMAIN")
         if len(times) < 2:
             _refuse(f"study.time: {TYPE} takes at least two times", "study.time", "E-DOMAIN")
+        if em_circuit.BLOCK in p:
+            branches = _branches(p, path)
+            if not branches:
+                _refuse(f"{path}.windings: a circuit needs a winding, or a conducting region with nodes, to join",
+                        f"{path}.windings", "E-KEY-MISSING")
+            em_circuit.check(p, path, branches, te._check_drive, [float(t) for t in times])
     else:
         if doc.si["study"].get("type") not in (None, "single"):
             _refuse(f'study: {STATIC_TYPE} takes {{"type": "single"}} and sweeps rotor_angles', "study.type")
@@ -629,6 +668,10 @@ def solver_arguments(doc) -> dict:
                                       if "electric_field" in c} or None,
                       initial_state=p.get("initial_state", "rest"),
                       time_integration=p.get("time_integration", "bdf2"))
+        if em_circuit.BLOCK in p:
+            for key in ("current", "electric_potential", "resistance", "electric_field"):
+                del kwargs[key]
+            kwargs["circuit"] = em_circuit.build(p, _branches(p, path), path, te.waveform)
     else:
         kwargs["current"] = {w: float(s["current"]) for w, s in specs.items() if "current" in s} or None
     return kwargs
@@ -642,7 +685,13 @@ def solve(doc, meshes):
     kwargs = solver_arguments(doc)
     engine = solve_rotating_machine if p["type"] == TYPE else solve_rotating_machine_static
     try:
+        if "circuit" in kwargs:
+            from galerkin.circuit_rotating_machine import solve_circuit_rotating_machine
+            return em_circuit.solve(lambda: solve_circuit_rotating_machine(rotor, stator, **kwargs), doc, p, path,
+                                    _branches(p, path)), kwargs
         return engine(rotor, stator, **kwargs), kwargs
+    except DocumentError:
+        raise
     except ValueError as exc:
         common.solver_refusal(exc, path)
 
@@ -656,9 +705,12 @@ def run(doc, verbose=True):
 
 def _result(doc, meshes, mesh_seconds, verbose):
     start = time.perf_counter()
+    if em_circuit.BLOCK in common.entry(doc)[1]:
+        doc = doc.copy()                             # a warning of this run belongs to its result only
     solved, kwargs = solve(doc, meshes)
-    result = RotatingMachine2DRunResult(doc, meshes[0], meshes[1], kwargs, solved,
-                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    kind = CircuitRotatingMachine2DRunResult if "circuit" in kwargs else RotatingMachine2DRunResult
+    result = kind(doc, meshes[0], meshes[1], kwargs, solved,
+                  {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -691,6 +743,8 @@ class RotatingMachine2DRunResult:
     solved: object
     timings: dict
     log: list
+    #: the per-winding series of a transient run beside flux_linkage
+    winding_series = ("current", "electric_potential", "induced_voltage")
 
     @property
     def transient(self) -> bool:
@@ -767,9 +821,7 @@ class RotatingMachine2DRunResult:
                "flux_linkage": self._series("flux_linkage"),
                "magnetic_energy": np.asarray(self.solved.magnetic_energy, dtype=float)}
         if self.transient:
-            out = {"time": self.time, **out, "current": self._series("current"),
-                   "electric_potential": self._series("electric_potential"),
-                   "induced_voltage": self._series("induced_voltage"),
+            out = {"time": self.time, **out, **{name: self._series(name) for name in self.winding_series},
                    "joule_power": np.asarray(self.solved.joule_power, dtype=float)}
         else:
             out["magnetic_coenergy"] = np.asarray(self.solved.magnetic_coenergy, dtype=float)
@@ -792,7 +844,7 @@ class RotatingMachine2DRunResult:
                  "magnetic_energy": {"quantity": "magnetic_energy", "location": axis, "shape": [s]}}
         if self.transient:
             specs["time"] = {"quantity": "time", "location": "times", "shape": [s]}
-            for name in ("current", "electric_potential", "induced_voltage"):
+            for name in self.winding_series:
                 specs[name] = {"quantity": name, "location": "times_windings", "shape": [s, w]}
             specs["joule_power"] = {"quantity": "joule_power", "location": "times", "shape": [s]}
         else:
@@ -824,7 +876,7 @@ class RotatingMachine2DRunResult:
                    "flux_linkage_at_end": vo(float(lam[-1, j]), "flux_linkage"),
                    "largest_flux_linkage": vo(float(np.abs(lam[:, j]).max()), "flux_linkage")}
             if self.transient:
-                for key in ("current", "electric_potential", "induced_voltage"):
+                for key in self.winding_series:
                     series = self._series(key)[:, j]
                     row[f"{key}_at_end"] = vo(float(series[-1]), key)
                     row[f"largest_{key}"] = vo(float(np.abs(series).max()), key)
@@ -858,6 +910,8 @@ class RotatingMachine2DRunResult:
             out["largest_joule_power"] = vo(float(loss.max()), "joule_power")
         else:
             out["angles"] = len(self.rotor_angle)
+        if em_circuit.BLOCK in p:
+            out["circuit"] = em_circuit.summary(self.solved, self.solver_arguments["circuit"].ground, vo)
         results_common.dumps_summary(out)
         return out
 
@@ -881,6 +935,27 @@ class RotatingMachine2DRunResult:
         return outdir
 
 
+class CircuitRotatingMachine2DRunResult(RotatingMachine2DRunResult):
+    """An em.rotating_machine2d result with a circuit: ``solved`` is galerkin's ``CircuitRotatingMachineResult``;
+    ``circuit_columns`` names the columns of the circuit's arrays. A winding has no resistance of its own, so its
+    ``electric_potential`` is its induced voltage."""
+    winding_series = ("current", "electric_potential")
+
+    @property
+    def field_layout(self) -> str:
+        return CIRCUIT_LAYOUT
+
+    @property
+    def circuit_columns(self) -> dict:
+        return em_circuit.columns(self.solved)
+
+    def arrays(self) -> dict:
+        return {**super().arrays(), **em_circuit.arrays(self.solved, te._stack)}
+
+    def field_specs(self) -> dict:
+        return {**super().field_specs(), **em_circuit.field_specs(self.solved)}
+
+
 def summary_text(doc) -> str:
     doc.validate()
     name, p, path = common.entry(doc)
@@ -897,6 +972,9 @@ def summary_text(doc) -> str:
         t = doc.si["study"]["time"]
         head += (f"  {len(t) - 1} steps from {t[0]:g} s to {t[-1]:g} s at {float(p['rotor_speed']):g} rad/s "
                  f"({p.get('time_integration', 'bdf2')})\n")
+        if em_circuit.BLOCK in p:
+            elements = p[em_circuit.BLOCK]["elements"].items()
+            head += "  circuit " + ", ".join(f"{n} ({e['element']})" for n, e in elements) + "\n"
     else:
         head += f"  {len(p['rotor_angles'])} rotor angles\n"
     return head + "  output: A (Wb/m), B (T) per instant or angle; torque, flux linkages, voltages, loss, energy"
@@ -905,6 +983,7 @@ def summary_text(doc) -> str:
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset(TYPES), precedence=60,
-    validate=validate, run=run, summary=summary_text, result_types=(RotatingMachine2DRunResult,), fresh_output=True,
+    validate=validate, run=run, summary=summary_text, fresh_output=True,
+    result_types=(RotatingMachine2DRunResult, CircuitRotatingMachine2DRunResult),
     stage_refusal="{stage} is not a stage of the machine types; use run(document)",
     slots=machine_slots(), forms_03=frozenset({"machine"}), refuse_03=_refuse_03))

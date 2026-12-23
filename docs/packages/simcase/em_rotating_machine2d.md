@@ -62,7 +62,8 @@ its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N 
 - **Air at the circle.** The layer at the sliding circle is air on each side: no sectors, μr = 1, σ = 0 (the
   engine's rule).
 - **Sectors.** A sector takes the elements whose centroid angle lies within `centre ± width/2`. The other elements
-  take `remainder` (default: the layer name).
+  take `remainder` (default: the layer name). Sectors that fill the whole ring leave no remainder, which is refused: give all but
+  one, and name the last one as `remainder`.
 - **Repeats.** `repeat: {count, step, alternate}` makes copies `<name>0`, `<name>1`, …; with `alternate`, a
   magnet's copies alternate their sign.
 - **Region names.** They are unique across rotor and stator.
@@ -115,6 +116,33 @@ carries an offset that a symmetric machine does not have. The cogging example on
 Materials give `relative_permeability` (real, > 0; default 1) and `electrical_conductivity` (default 0). A
 winding's material does not conduct. The study is the shared transient study with a tagged time array (uniform),
 or `{"type": "single"}` for the sweep.
+
+## Circuit
+
+With `physics.<n>.circuit` the windings of `em.rotating_machine2d` are joined to a circuit of lumped elements, and
+[`galerkin.circuit_rotating_machine`](../galerkin/circuit_rotating_machine.md) solves the field and the circuit together: a
+generator on a rectifier, a drive in block commutation, a cage whose end rings have a resistance. The elements, their signs, the
+refusals, the warnings and the circuit's arrays are those of [`em.transient_eddy2d`](em_transient_eddy2d.md#circuit).
+
+```json
+"windings": {"a": {"sides": {...}, "nodes": ["x", "0"]}},
+"initial_state": "magnetostatic",
+"circuit": {"elements": {
+  "r": {"element": "resistor", "nodes": ["x", "y"], "resistance": "1 Ohm"},
+  "l": {"element": "inductor", "nodes": ["y", "0"], "inductance": "1 mH"}}}
+```
+
+- Every winding gives `nodes`, [positive, negative], in place of `current`, `electric_potential` and `resistance`; its resistance is a
+  resistor of the circuit. A conducting region joins the circuit with `conductors: {region: {"nodes": [...]}}` in place of
+  `electric_field`; every other conducting region stays shorted.
+- **Start.** `"magnetostatic"` is the field of the magnets with no current in any winding, a machine at open terminals until
+  then. (Without a circuit it includes the currents of the drives at the first time.) From `"rest"` the magnets' field appears
+  within the first step, and the voltages and currents of that step follow the step length; nothing warns of it.
+- **Switches.** A current without another path is refused as `E-INTERRUPTED-CURRENT` at the switch. With a turning rotor a switch that
+  opens near a zero crossing can be refused too; see [interrupted currents](../galerkin/circuit_rotating_machine.md#results).
+- **Step.** Compare the period 2π√(LC) of a capacitor and the windings with the step before you trust a ripple.
+- The layout is `em-rotating-machine2d-circuit-p1-rotor-stator-v1`. It has no `induced_voltage`: `electric_potential` of a winding is dλ/dt.
+- `em.rotating_machine_static2d` refuses a circuit, and Studio does not run a document with one yet.
 
 ## Results
 
@@ -181,6 +209,19 @@ and 1536 the largest value among the angles tried is also the one at 3.75°. In 
 
 **Refine both directions.** With the angular divisions alone multiplied by 4 and 8 the peak goes to 0.331 and 0.332 N m, a
 wrong limit 22 % too high: the layers stay one to four elements thick.
+
+`tests/simcase/test_em_rotating_machine2d_circuit.py` holds the checks of the circuit, registered before its code (2026-12-23), measured
+on Linux with two OpenBLAS kernels:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| D6 | a generator on R and L, a six-pulse rectifier, two rotor bars joined by an end ring, against the engine called with its own meshes and elements | SHA-256 of every array identical | identical, all three |
+| D7 | documents without a circuit, before and after the change | byte-identical | identical |
+| P3 | a source and a resistor against the winding's `electric_potential` and `resistance`, magnet and rotation included, from one start | ≤ 1e-10 in current and torque | 1.1e-13 |
+| P4 | the current amplitude of the slotless generator on 1 Ω in its second period against the closed-form phasor, N = 192 (not blind) | ≤ 5e-3 | 1.06e-3 |
+| P5 | the sum of the absorbed powers | ≤ 1e-10 of the largest | 7.7e-16 |
+| X3 | a cut without a path; an alternating diode | the code at the element | met |
+| R3 | nine refusals | code and path, before meshing | met |
 
 ## Limitations
 
