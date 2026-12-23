@@ -575,7 +575,7 @@ class ThermoviscousRunResult:
         """(F, len(index) * Q) complex normal velocity into the gas at the quadrature points of the boundary edges
         ``index`` with the wall condition: grad p / (i omega rho) of the P2 pressure in each edge's triangle
         (exp(-i omega t))."""
-        from galerkin._p2_geometry import LOCAL_EDGES
+        from galerkin.kernels import p2_local_edges
         nodes, tri = np.asarray(self.mesh.nodes), np.asarray(self.mesh.triangles)
         cells = tri[b.owner[index]]                                                       # (E, 3)
         x = nodes[cells]
@@ -589,7 +589,7 @@ class ThermoviscousRunResult:
         lam = np.stack([1 - xi - eta, xi, eta], axis=2)[..., None]                        # (E, Q, 3, 1)
         g = grad[:, None]                                                                 # (E, 1, 3, 2)
         shape = [(4 * lam - 1) * g] + [4 * (lam[:, :, j:j + 1] * g[:, :, i:i + 1] + lam[:, :, i:i + 1] * g[:, :, j:j + 1])
-                                       for i, j in LOCAL_EDGES]
+                                       for i, j in p2_local_edges]
         shape = np.concatenate([np.broadcast_to(shape[0], (*lam.shape[:3], 2)), *shape[1:]], axis=2)  # (E, Q, 6, 2)
         dofs = b.space.cells[b.owner[index]]                                              # (E, 6)
         gas = _gas(self.doc)
