@@ -831,9 +831,10 @@ Mesh.Algorithm = 6;
 """
 
 
-def cylinder_compressible(reynolds, mach, mesh, end_time, *, inlet="total", **options):
+def cylinder_compressible(reynolds, mach, mesh, end_time, *, inlet="total", outputs=20, **options):
     """Steady cylinder flow (D = 1, U = 1, rho = 1, gamma 1.4, R 1; constant mu = 1/Re, Pr 0.72): at the inlet
-    SubsonicInflow (``inlet`` "total", the free stream's totals) or SubsonicVelocityInflow ("velocity", U and T),
+    SubsonicInflow (``inlet`` "total", the free stream's totals), SubsonicVelocityInflow ("velocity", U and T) or
+    SubsonicMassFluxInflow ("mass_flux", rho U along x and T),
     SubsonicOutflow at the free-stream pressure, the top and bottom moving with the free stream, an adiabatic
     cylinder. Returns (result, drag coefficient from the wall traction at the end, history of it)."""
     import galerkin.compressible_flow as cf
@@ -848,11 +849,13 @@ def cylinder_compressible(reynolds, mach, mesh, end_time, *, inlet="total", **op
         inflow = cf.SubsonicInflow(total_pressure=p0, total_temperature=t0, flow_direction=(1.0, 0.0))
     elif inlet == "velocity":
         inflow = cf.SubsonicVelocityInflow(prescribed_velocity=(1.0, 0.0), prescribed_temperature=t_inf)
+    elif inlet == "mass_flux":
+        inflow = cf.SubsonicMassFluxInflow(mass_flux=1.0, flow_direction=(1.0, 0.0), prescribed_temperature=t_inf)
     else:
-        raise ValueError(f"inlet must be 'total' or 'velocity', not {inlet!r}")
+        raise ValueError(f"inlet must be 'total', 'velocity' or 'mass_flux', not {inlet!r}")
     bc = {"inlet": inflow,
           "outlet": cf.SubsonicOutflow(pressure=p), "top": stream, "bottom": stream, "cyl": cf.NoSlipWall()}
-    times = np.linspace(0.0, end_time, 21)[1:]
+    times = np.linspace(0.0, end_time, outputs + 1)[1:]
     result = cf.solve_compressible_flow_2d(
         mesh, gas=UNIT_GAS, initial_mass_density=1.0, initial_velocity=(1.0, 0.0), initial_pressure=p,
         boundary_conditions=bc, end_time=end_time, output_times=times,
