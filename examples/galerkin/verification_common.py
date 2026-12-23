@@ -54,6 +54,26 @@ def carved_box(x, y, z, keep):
     return Mesh3D(nodes[used], tets.reshape(-1, 4))
 
 
+def extruded(nodes, triangles, levels):
+    """(nodes, tetrahedra, plane triangle of each tetrahedron) of a plane mesh drawn along z through ``levels``. The diagonals follow the
+    order of the plane nodes in y, then x, so that opposite sides of a periodic cell are cut alike."""
+    import numpy as np
+    rank = np.empty(len(nodes), int)
+    rank[np.lexsort(np.round(nodes.T/np.ptp(nodes), 9))] = np.arange(len(nodes))
+    a, b, c = np.take_along_axis(triangles, np.argsort(rank[triangles], axis=1), axis=1).T
+    n, tets = len(nodes), []
+    for k in range(len(levels) - 1):
+        low, top = k*n, (k + 1)*n
+        tets += [np.column_stack([a + low, b + low, c + low, c + top]), np.column_stack([a + low, b + low, b + top, c + top]),
+                 np.column_stack([a + low, a + top, b + top, c + top])]
+    tets = np.vstack(tets)
+    space = np.column_stack([np.tile(nodes, (len(levels), 1)), np.repeat(levels, n)])
+    corner = space[tets]
+    turned = np.linalg.det(corner[:, 1:] - corner[:, :1]) < 0
+    tets[turned] = tets[turned][:, [0, 1, 3, 2]]
+    return space, tets, np.tile(np.arange(len(triangles)), 3*(len(levels) - 1))
+
+
 def held_on(mesh, conditions):
     """{(node, component): 0.0} for ``conditions``, a list of (axis, coordinate, components): the components are held on
     the nodes of the plane x_axis = coordinate."""
