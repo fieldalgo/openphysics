@@ -473,6 +473,20 @@ def shared_node():
     return tree
 
 
+def side_named_pad():
+    """The top segment over the column tagged "top": the mesh would put the contact on the whole top side."""
+    tree = partial_contact_diode()
+    tree["geometry"]["components"]["dev"]["boundary_tags"][0]["tag"] = "top"
+    tree["physics"]["dev"]["contacts"]["well"]["boundary"] = "top"
+    return tree
+
+
+def one_tag_on_two_segments():
+    tree = partial_contact_diode()
+    tree["geometry"]["components"]["dev"]["boundary_tags"][1]["tag"] = "well_pad"
+    return tree
+
+
 REFUSALS = {
     "statistics": (lambda: edit(pn(), P + ["statistics"], "fermi_dirac"), "E-STATISTICS", "physics.dev.statistics"),
     "heterojunction": (heterojunction, "E-HETEROJUNCTION", "materials.si2.intrinsic_carrier_concentration"),
@@ -484,6 +498,8 @@ REFUSALS = {
     "contacts_share_a_node": (shared_node, "E-CONTACT-SPAN", "physics.dev.contacts.substrate.boundary"),
     "bias_lengths": (lambda: partial_contact_diode(substrate_volts=(0.0, 0.1, 0.2)), "E-BIAS-LENGTHS",
                      "physics.dev.contacts"),
+    "side_named_partial_segment": (side_named_pad, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
+    "one_tag_on_two_segments": (one_tag_on_two_segments, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
     "empty_voltage_list": (lambda: strip(1e22, 1e22, volts=[]), "E-VALUE-FORM", "physics.dev.contacts.anode.voltage"),
     "polygon": (lambda: edit(pn(), F + [0], {"name": "n_side", "type": "polygon", "material": "si",
                                              "points": [[1e-6, 0], [2e-6, 0], [2e-6, 1e-8]]}),
@@ -580,3 +596,13 @@ def test_s6_w_degenerate_at_1e25_and_accepting_it():
     doc = Document.from_dict(below)
     doc.validate()
     assert not [d for d in doc.diagnostics if d.code == "W-DEGENERATE"]
+
+
+def test_a_segment_that_is_a_whole_side_may_keep_the_side_s_name():
+    from simcase.semiconductor2d import grid
+    tree = partial_contact_diode()
+    comp = tree["geometry"]["components"]["dev"]
+    comp["features"].append({"name": "left_seg", "type": "segment", "points": [[0, 0], [0, 0.9]]})
+    comp["boundary_tags"].append({"tag": "left", "select": {"boundary": {"feature": "left_seg"}}})
+    g = grid(Document.from_dict(tree))
+    assert g.spans["left"] == ("left", 0, len(g.y) - 1)
