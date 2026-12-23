@@ -526,6 +526,15 @@ def test_m7b_the_disagreement_probability_is_calibrated(m6_draws):
             assert band[0] <= share <= band[1], (k, c, share)
 
 
+def test_m7d_the_share_of_fits_that_flag_a_curve_without_a_bias(m6_draws):
+    # amendment 3: Holm keeps the chance of any flagged curve at most 0.01; 400 draws: 0.01 + 3 sqrt(0.01 0.99 / 400)
+    limit = 0.01 + 3 * math.sqrt(0.01 * 0.99 / 400)
+    assert limit == pytest.approx(0.0249, abs=1e-4)
+    for k in (0, 2):
+        share = float(np.mean([bool(d[k].disagreeing) for d in m6_draws]))
+        assert share <= limit, (k, share)
+
+
 def test_m6_two_noise_levels_a_factor_ten_apart_keep_the_coverage():
     rng = np.random.default_rng(11)
     covered = {k: 0 for k in TRUTH6}
@@ -598,18 +607,24 @@ def test_m7a_the_disagreement_equals_brute_force_minima(sigma):
         others = which != c
         rest, k_o, theta_o, keep_o = lstsq_rss(X[others], y[others])
         dis = b["disagreement"]
-        dof1 = int((which == c).sum()) - (k_all - k_o)
-        assert dis["dof"] == dof1, (c, dis["dof"], dof1)
-        if c == "D":
-            assert dis["testable"] is False and dis["reason"]
-            continue
-        G = whole - rest
         if sigma:
+            dof1 = int((which == c).sum()) - (k_all - k_o)
+            assert dis["dof"] == dof1, (c, dis["dof"], dof1)
+            if c == "D":
+                assert dis["testable"] is False and dis["reason"]
+                continue
+            G = whole - rest
             assert abs(dis["statistic"] / G - 1) <= 1e-9, (c, dis["statistic"], G)
         else:
-            dof2 = int(others.sum()) - k_o
-            F = (G / dof1) / (rest / dof2)
-            assert dis["dof_others"] == dof2 and abs(dis["statistic"] / F - 1) <= 1e-9, (c, dis["statistic"], F)
+            # amendment 3: the leave-one-out Welch-type test, against its brute force by exact least squares
+            ref = loo_reference(X, y, which, np.ones(len(y)), c)
+            if c == "D":
+                assert dis["testable"] is False and dis["reason"] and ref is None
+                continue
+            T, k, nu, p = ref
+            assert dis["dof"] == k, (c, dis["dof"], k)
+            for got, want in ((dis["statistic"], T), (dis["dof_others"], nu), (dis["probability"], p)):
+                assert abs(got / want - 1) <= 1e-9, (c, got, want)
         for j, name in enumerate(names):
             se = by_name(result)[name]["standard_error_si"]
             got = dis["shift_without"][name]
@@ -620,12 +635,76 @@ def test_m7a_the_disagreement_equals_brute_force_minima(sigma):
                 assert abs(got - want) <= 1e-9 * max(abs(want), 1.0), (c, name, got, want)
 
 
+def _basis(A, tol=1e-10):
+    """An orthonormal basis of col(A) (zero columns dropped), by the SVD of A's unit columns."""
+    norms = np.linalg.norm(A, axis=0)
+    keep = norms > 0
+    if not keep.any():
+        return np.zeros((A.shape[0], 0))
+    U, sv, _ = np.linalg.svd(A[:, keep] / norms[keep], full_matrices=False)
+    return U[:, sv >= tol * sv[0]]
+
+
+def loo_reference(X, y, which, w, c):
+    """Amendment 3's test without sigma by brute force: (T, k, nu, probability) of curve c, or None when not testable.
+    The others refit by exact weighted least squares (numpy.linalg.pinv), their scales and dofs from that refit, and
+    c's own fit; X and y are scaled by each curve's data scale."""
+    o = which != c
+    sw = np.sqrt(w)
+    Xw = X[o] * sw[o][:, None]
+    pinv = np.linalg.pinv(Xw, rcond=1e-10)
+    theta = pinv @ (y[o] * sw[o])
+    rank_o = np.linalg.matrix_rank(Xw, tol=1e-10 * np.linalg.norm(Xw, 2))
+    e_o = X[o] @ theta - y[o]
+    P = X[o] @ pinv @ np.diag(sw[o])
+    M = np.eye(int(o.sum())) - P
+    dof_rows = np.diag(M @ M.T)
+    m_o = int(o.sum())
+    pooled = float(np.sum(w[o] * e_o ** 2) / (m_o - rank_o))
+    var = np.empty(m_o)
+    groups, pooled_rows = [], np.zeros(m_o, dtype=bool)
+    for g in sorted(set(which[o].tolist())):
+        rows = which[o] == g
+        d = float(dof_rows[rows].sum())
+        if d >= 3 * (1 - 1e-9):
+            var[rows] = (e_o[rows] ** 2).sum() / d
+            groups.append((rows, d))
+        else:
+            var[rows] = pooled / w[o][rows][0]
+            pooled_rows |= rows
+    if pooled_rows.any():
+        groups.append((pooled_rows, float(m_o - rank_o)))
+    cov_part = lambda mask: pinv @ np.diag(w[o] * var * mask) @ pinv.T
+    Xc, yc = X[~o], y[~o]
+    e = Xc @ theta - yc
+    _, sv, Vt = np.linalg.svd(Xw, full_matrices=True)
+    null = Vt[rank_o:].T
+    H = _basis(Xc)
+    Nb = _basis(Xc @ null) if null.shape[1] else np.zeros((Xc.shape[0], 0))
+    U, sb, _ = np.linalg.svd(H - Nb @ (Nb.T @ H) if Nb.shape[1] else H, full_matrices=False)
+    B = U[:, sb > 0.5]
+    k, dof_self = B.shape[1], Xc.shape[0] - H.shape[1]
+    if k < 1 or dof_self < 1:
+        return None
+    u = e - H @ (H.T @ e)
+    s2 = float(u @ u) / dof_self
+    BX = B.T @ Xc
+    V = s2 * np.eye(k) + BX @ cov_part(np.ones(m_o)) @ BX.T
+    Vinv = np.linalg.inv(V)
+    q = B.T @ e
+    T = float(q @ Vinv @ q) / k
+    terms = [(s2 * float(np.trace(Vinv)), dof_self)] + [(float(np.trace(Vinv @ BX @ cov_part(mask) @ BX.T)), d)
+                                                          for mask, d in groups]
+    nu = k ** 2 / sum(t ** 2 / d for t, d in terms if t > 0)
+    return T, k, nu, float(stats.f.sf(T, k, nu))
+
+
 EXP3 = [{"name": "a", "lower": 0, "upper": 10, "start": 2}, {"name": "b", "lower": 0.5, "upper": 4, "start": 1}]
 
 
-def m7c_spec(offset):
+def m7c_spec(offset, seeds=(40, 41, 42)):
     curves = []
-    for k, seed in enumerate((20, 21, 22)):
+    for k, seed in enumerate(seeds):
         y = decay({"a": 1.0, "b": 2.0})["y"] + np.random.default_rng(seed).normal(0, 0.02, T.size)
         if k == 2:
             y = y + offset
@@ -635,15 +714,20 @@ def m7c_spec(offset):
     return {"parameters": [dict(p) for p in EXP3], "curves": curves}
 
 
-def test_m7c_a_curve_with_a_planted_offset_disagrees_and_the_control_does_not():
-    planted = fit(m7c_spec(0.06))
+# amendment 3: the held-out seeds, fixed before they were run
+M7C_SEEDS = ((40, 41, 42), (43, 44, 45))
+
+
+@pytest.mark.parametrize("seeds", M7C_SEEDS)
+def test_m7c_a_curve_with_a_planted_offset_disagrees_and_the_control_does_not(seeds):
+    planted = fit(m7c_spec(0.06, seeds))
     assert planted.status == "converged", planted.message
     dis = {b["name"]: b["disagreement"] for b in planted.curves}
     assert dis["c3"]["probability"] < 1e-3
     assert max(dis, key=lambda c: dis[c]["statistic"] / dis[c]["dof"]) == "c3"
     assert planted.disagreeing == ["c3"]
     assert driver.disagree_words("c3", dis["c3"]["probability"]) in planted.report()
-    control = fit(m7c_spec(0.0))
+    control = fit(m7c_spec(0.0, seeds))
     assert all(b["disagreement"]["probability"] >= 0.01 for b in control.curves)
     assert control.disagreeing == [] and "disagrees with the other curves" not in control.report()
 
@@ -778,6 +862,17 @@ def check_random_multi(seed):
     r = A @ theta - b
     got = 0.5 * float(r @ r)
     assert got <= best * (1 + 1e-6) + 1e-300, (seed, got, best)
+    # left out against deleted
+    deleted = {**spec, "curves": []}
+    for blk, entry in zip(blocks, spec["curves"]):
+        e = {k: v for k, v in entry.items() if k != "left_out"}
+        e["data"] = [r for i, r in enumerate(entry["data"]) if i not in blk["drop"]]
+        deleted["curves"].append(e)
+    if any(blk["drop"] for blk in blocks):
+        other = fit(deleted)
+        assert [p["value_si"].hex() for p in result.parameters] == [p["value_si"].hex() for p in other.parameters]
+        assert matrix_hex(result.covariance) == matrix_hex(other.covariance)
+        assert result.residuals == other.residuals and result.evaluations == other.evaluations
     if not any(p["flags"] and any(f.startswith(("at the", "not determined")) for f in p["flags"])
                for p in result.parameters) and not result.conditional_on:
         which = np.concatenate([[k] * (len(blk["y"]) - len(blk["drop"])) for k, blk in enumerate(blocks)])
@@ -792,17 +887,6 @@ def check_random_multi(seed):
             cov = multi_reference_cov(X, b / np.sqrt(w), which, w, theta)
         C = np.array(result.covariance)
         assert np.all(np.abs(C - cov) <= 1e-6 * np.abs(cov) + 1e-12 * np.abs(cov).max()), (seed, C, cov)
-    # left out against deleted
-    deleted = {**spec, "curves": []}
-    for blk, entry in zip(blocks, spec["curves"]):
-        e = {k: v for k, v in entry.items() if k != "left_out"}
-        e["data"] = [r for i, r in enumerate(entry["data"]) if i not in blk["drop"]]
-        deleted["curves"].append(e)
-    if any(blk["drop"] for blk in blocks):
-        other = fit(deleted)
-        assert [p["value_si"].hex() for p in result.parameters] == [p["value_si"].hex() for p in other.parameters]
-        assert matrix_hex(result.covariance) == matrix_hex(other.covariance)
-        assert result.residuals == other.residuals and result.evaluations == other.evaluations
 
 
 def multi_reference_cov(X, y, which, w, theta):
