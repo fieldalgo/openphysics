@@ -63,7 +63,7 @@ roof.summary()["strain_energy"]
 | `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
-| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
+| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정. 값을 주려면 객체 `{"ux": "0.1 mm", "ry": "0.5 deg"}`로 쓰며, 쓰지 않은 성분은 자유 |
 | `accept` | 둘 다 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함 |
 | `laminate`, `failure` | 둘 다 | `materials`에 이름 붙인 적층과 파손 기준: [적층](mechanics_laminate.md) |
 | `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |
@@ -91,7 +91,7 @@ roof.summary()["strain_energy"]
   등방 성질도 `orthotropic`도 없거나, 둘 다 있는 층; 개수가 틀리거나 galerkin `OrthotropicPly`가 거부하는(그
   메시지, 예: ν12² E2/E1 ≥ 1) 직교 이방 기록;
 - 하중과 지지: 층 없는 온도나 `membrane_supports`; 모르는 변이나 성분; 성분을 반복하거나 `"clamped"`와 성분을
-  섞은 `held`; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
+  섞은 `held`, 빈 객체, 공통 모서리에서 한 성분에 다른 값을 주는 두 변; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
   평면, 곡면을 넘는 매개변수 범위(원통 v가 ±πR 밖, 구면 u가 [0, πR] 밖)와 거의 닫힌 범위; 등방 쉘의 `material_axis`, 그것이 없는
   적층 쉘;
 - 다른 키: 다른 형식의 키(쉘의 `supports`, 판의 `held`·`traction`·`surface`), `element_order`,
@@ -186,7 +186,7 @@ roof.summary()["strain_energy"]
 
 ## 검증
 
-기준은 구현 전(2026-12-22, 같은 날 결과 전에 수정)에 등록했습니다. 시험: `tests/simcase/test_mechanics_shell.py`(46개,
+기준은 구현 전(2026-12-22, 같은 날 결과 전에 수정)에 등록했습니다. 시험: `tests/simcase/test_mechanics_shell.py`(55개,
 스레드 하나로 약 70초).
 
 | | 검사 | 기준 | 측정 |
@@ -198,6 +198,7 @@ roof.summary()["strain_energy"]
 | V3 | 요약의 [0/90] 흑연/에폭시 A, B, D를 D. Roylance의 인쇄 값(*Laminated Composite Plates*, MIT 3.11 노트, 2000)과 비교 | 마지막 인쇄 자리의 반 단위 | 그 0.97 안 |
 | I2 | 등방 판과 적층 패널을 모두 m로 쓴 문서와 모두 mm로 쓴 문서 비교(기하, 판 두께, 층 두께, 반지름) | ≤ 1e-10 | 0(동일) |
 | 사후 | 온도 기울기가 있는 등방 단일 층 적층(mm)을 엔진 직접 호출과 비교(등방 층 경로에 넣은 오류가 잡히지 않은 뒤 더함: 등방 층을 쓰는 예제가 없었음) | SHA-256 같음 | 같음 |
+| P9 | 고정한 변의 값과 엔진 호출의 비교, 도와 라디안의 비교 | SHA-256 같음, 1e-9 | 충족 |
 | R | 위의 거부(풀이 전), 격자 밖 점하중과 지지 없는 판 | 오류 하나씩, 그 코드와 경로 | 충족 |
 | S | `simcase fix`가 `"0.25mm"`를 `"0.25 mm"`로; `simcase explain`이 층, 곡면 반지름, 직교 이방 기록, 재료 축을 SI로 나열; 저장 배열이 결과와 같음 | | 충족 |
 | 사후, 극 | 극에서 1e-9 m~6 mm 못 미친 구면(R = 1 m); 열두 자리로 반올림한 둘레, R = 1 nm~1 km, 관과 구면 | 적을 수를 알려 주며 거부; 붙음 | 충족 |
@@ -213,7 +214,8 @@ roof.summary()["strain_energy"]
 
 - 직사각형만: 판은 그 직사각형, 쉘은 그 직사각형을 평면·x축 원통·구면에 옮긴 상입니다. 직사각형이 아닌 판, 3D
   기하에서 나온 쉘, 갈라지는 쉘은 문서가 아닙니다.
-- 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 변위·회전 지정, 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
+- 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 쉘의 고정한 변에 주는 값은
+  균일하며, Studio는 그런 문서를 열지 않습니다. 판에는 줄 수 없습니다. 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
   비선형은 없습니다. 층 응력은 저장하지 않으며, `failure`가 [파손 여유 배수와 층과 모드](mechanics_laminate.md)를 줍니다.
 - 판이나 쉘 전체에 단면 하나.
 - 얇은 곡면 쉘의 성긴 격자는 경고 없이 수십 % 틀릴 수 있습니다. `subdivision_count`를 두 방향 모두 두 배로 해 다시 실행하고

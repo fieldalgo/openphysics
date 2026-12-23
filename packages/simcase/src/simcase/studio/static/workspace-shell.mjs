@@ -89,6 +89,8 @@ export function entryOf(doc){
  if(!isObject(e)||!TYPES.includes(e.type))fail(`Plates and shells runs ${TYPES.join(' and ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
  const newer=LAMINATE_KEYS.find(k=>k in e)??(isObject(doc.study)&&doc.study.type==='ply_discount'?'ply_discount':null);
  if(newer)fail(`Studio does not show named laminates or ply failure yet: this document uses ${JSON.stringify(newer)}. Run it with simcase; the file is unchanged.`);
+ const valued=isObject(e.held)?Object.keys(e.held).find(side=>isObject(e.held[side])):undefined;
+ if(valued!==undefined)fail(`Studio does not show values on held sides yet: held.${valued} of this document has them. Run it with simcase; the file is unchanged.`);
  return {name,e,path:`physics.${name}`};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
