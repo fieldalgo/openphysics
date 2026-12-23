@@ -307,6 +307,11 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 messages are English. `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) is in the registry too.
 
+`mechanics.frame_large_displacement3d` raises `E-PATH-STOPPED` too (a stopped load path, the converged part kept
+with the error), and adds `W-LOAD-ABOVE-LIMIT` (a limit point below the full load), `W-PATH-JUMP` (a
+load-controlled step that may have jumped to another branch) and `W-YIELD-EXCEEDED` (an elastic fibre stress past
+the material's yield stress): 127 codes.
+
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`
 (`m2` → `m^2`), a string holding only a number for a dimensionless quantity or a
