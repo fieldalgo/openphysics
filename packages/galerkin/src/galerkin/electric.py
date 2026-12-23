@@ -16,14 +16,12 @@ import numpy as np
 from .materials import region_property, element_values
 from .mesh import Mesh
 from .coupling import Field
-from .postprocess import element_gradient
 from .core import forms, kernels
-from .core import solve as core_solve
 from .core.backend import Backend, backend_of, is_live, lift, live_namespace, scatter_add, to_numpy
 from .core.boundary import scalar_boundary_samples
 from .core.checks import readonly_copy, real_value
-from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
+from ._potential_differences import Stiffness, linear_basis_gradients, local_gradient, solve_in_parts
 from ._public import ResultSurface, outward_from_inward, refuse_text
 
 # Public names. Internal: solve_steady_electric_outward, the outward-form body that galerkin's own callers
@@ -238,25 +236,25 @@ def solve_steady_electric_outward(mesh, *, conductivity, dirichlet, outward_curr
         offsets = lift(xp, np.array(offsets, dtype=float))
     sigma = lift(xp, sigma)
     cells = np.asarray(mesh.triangles)
-    stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, sigma), (len(p), len(p)))
-    K_numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
-                          stiffness.shape).to_scipy_array()
-    if not np.all(np.isfinite(K_numbers.data)):
-        raise ValueError("assembled electric stiffness exceeds floating-point range")
+    stiffness = Stiffness(forms.matrix(cells, cells, kernels.p1_stiffness(mesh, sigma), (len(p), len(p))),
+                          what="electric")
     bc = {(node,): value-offsets[labels[node]]
           for node, value in (prescribed | gauges).items()}
     try:
-        increment = core_solve.solve_dirichlet(stiffness, -outward, bc)
+        parts, residual, numbers, held = solve_in_parts(stiffness, xp, -outward, bc, {})
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electric system") from exc
+    increment = parts[0]+parts[1]
     potential = increment+offsets[labels]
-    residual = stiffness.matvec(increment)+outward
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(len(p)), fixed)  # Includes gauges: no hidden current.
     increment_numbers, residual_numbers = to_numpy(increment), to_numpy(residual)
-    scale = max(np.max(abs(K_numbers)@abs(increment_numbers)+abs(outward_numbers)), np.finfo(float).tiny)
+    # The size of the current itself: smaller than |K| |V|, which grows with the conductivity whatever the current.
+    scale = max(np.max(stiffness.magnitude(numbers)+abs(outward_numbers)), np.finfo(float).tiny)
     if not np.all(np.isfinite(to_numpy(potential))) or not np.all(np.isfinite(residual_numbers)):
         raise ValueError("nonfinite electric solution or residual")
+    if any(increment_numbers[node] != value for (node,), value in held.items()):
+        raise ValueError("electric solve moved a prescribed potential")
     if len(free) and np.max(abs(residual_numbers[free])) > 1e-10*scale:
         raise ValueError("electric solve failed the normalized free residual tolerance")
     reaction = np.zeros(len(p))
@@ -269,7 +267,7 @@ def solve_steady_electric_outward(mesh, *, conductivity, dirichlet, outward_curr
             raise ValueError("electric solve failed component current balance")
     if is_live(residual):
         reaction = scatter_add(xp, len(p), fixed, residual[fixed])
-    electric = -element_gradient(mesh, increment)
+    electric = -local_gradient(linear_basis_gradients(mesh), cells, parts)
     current, heat, element_load = kernels.p1_joule(mesh, sigma, electric)
     load = forms.vector(cells, element_load, len(p), order="columns")
     power = lift(xp, area)@heat
