@@ -658,3 +658,17 @@ def test_fit_runs_uses_only_simcases_public_names():
     assert modules == [] and private == [] and submodules == [], (modules, private, submodules)
     used = {n for n in found if n in simcase.__all__}
     assert {"fit", "fit_check", "fit_parameter", "fit_difference_points", "fit_read"} <= used | set(simcase.__all__)
+
+
+
+def test_the_running_fit_is_given_by_its_route(client):
+    doc = copy.deepcopy(c.SLAB)
+    doc["mesh"]["element_size"] = "0.1 mm"
+    run_id = client.post("/api/fit/run", json=c.body(doc, c.SLAB_SPEC, c.SLAB_CSV)).json()["run"]
+    running = client.get("/api/fit/running")
+    assert running.status_code == 200, running.text
+    body = running.json()
+    assert body["run"] == run_id and body["status"] == "running" and body["document"] == doc
+    assert body["csv_text"] == c.SLAB_CSV and body["spec"]["parameters"]
+    client.post(f"/api/fit/runs/{run_id}/cancel")
+    assert client.get("/api/fit/running").json() == {"run": None}
