@@ -981,6 +981,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "D2 needs thousands of steps on a mesh whose smallest cell is a*/16"
   - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s, 580 s and 2,435 s against 300 s"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
+  - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+13.4, +5.8, +3.44 %"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV3; Check: width of the front, 400 cells, 400 m/s; Bound: 10-90 % rise over 3 to 5 cells; Result: **registered, not met**: 7 cells (5 without the option)
+  - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "7 cells (5 without the option)"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV4; Check: smooth elastic pulse, 20 cells per wavelength, 10 wavelengths; Bound: amplitude loss < 1 %; arrival within 1 %; Result: **registered, not met**: 0.829 of the peak, arrival +1.13 %; without the option 0.905 and +1.35 %
+  - **Cause:** "Without the option the scheme keeps only 0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity."
+  - **Next action:** "Use it for shocks, not to carry waves."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.829 of the peak"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 
