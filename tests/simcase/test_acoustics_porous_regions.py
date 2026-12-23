@@ -494,3 +494,58 @@ def test_a_pressure_release_elsewhere_keeps_the_absorption_coefficient():
     result = solve(layer("2d", **{f"{SOUND}.slip_walls": ["right", "left"],
                                   f"{SOUND}.prescribed_acoustic_pressure": {"top": "0 Pa"}}))
     assert all(a is not None for a in coefficients(result))
+
+
+# ---- review 2026-12-23: a pressure-driven absorption boundary checks the normal velocity --------------------
+
+def _uneven(**changes):
+    tree = wide(60, "2 kHz", **changes)
+    tree["geometry"]["components"]["layer"]["features"][0]["w"] = 30
+    tree["mesh"]["element_size"] = "4 mm"
+    return tree
+
+
+PRESSED = {f"{SOUND}.outward_normal_velocity": None, f"{SOUND}.prescribed_acoustic_pressure": {"bottom": "1 Pa"}}
+
+
+def test_a_pressure_driven_boundary_before_half_a_lining_gives_no_number():
+    """A prescribed pressure is uniform by definition, so the pressure check could not fire: with foam over half the
+    width the coefficient read 0.502, and with the drive 2 mm before it 0.235 and 0.500 at 1 and 2 kHz, no warning (the
+    velocity-driven document gives null). The normal velocity is checked there instead."""
+    near = _uneven(**PRESSED)
+    component = near["geometry"]["components"]["layer"]
+    component["domain"]["ymax"], component["features"][0]["y"] = 26, 2
+    near = edited(near, {f"{SOUND}.frequency": {"unit": "kHz", "values": [1, 2]}, "mesh.element_size": "1 mm"})
+    for tree, count in ((_uneven(**PRESSED), 1), (near, 2)):
+        result = solve(tree)
+        assert coefficients(result) == [None] * count
+        found = [str(d.message) for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+        assert len(found) == count and all("normal velocity on 'bottom' differs from its mean" in m for m in found)
+
+
+def test_the_normal_velocity_along_a_pressure_boundary_is_the_engines_mean():
+    """The velocity the check reads, grad p / (i omega rho) of the P2 pressure, has the engine's mean volume velocity
+    (measured: 4e-4 relative at 2 kHz on the 3 mm layer), and is within 1e-3 of the plane wave's at every point."""
+    from simcase import acoustics_thermoviscous2d as kind
+    result = solve(layer("2d", **PRESSED))
+    b = kind._kernel(result.mesh, result.entry, result.axisymmetric)
+    index = next(v for (_k, name), v in b.groups.items() if name == "bottom")
+    points, weight = result.normal_velocity_into(b, index), b.measure[index].ravel()
+    engine = -result.boundary_means()["bottom"][1]
+    for j in range(len(result.frequency)):
+        mean = points[j] @ weight / weight.sum()
+        assert abs(mean / engine[j] - 1) <= 1e-3, (result.frequency[j], mean, engine[j])
+        assert np.abs(points[j] - mean).max() <= 1e-3 * abs(mean)
+
+
+def test_the_resolved_model_says_that_a_pressure_driven_boundary_is_not_checked():
+    """With no-slip walls the velocity across a pressure-driven end has the wall profile, so the velocity check cannot
+    tell a plane wave there: the number is kept, with a warning that the check was not made."""
+    tree = json.loads((ROOT / "examples" / "simcase" / "thermoviscous_slit.json").read_text(encoding="utf-8"))
+    name = next(iter(tree["physics"]))
+    tree["physics"][name]["absorption"] = {"at": "left"}
+    tree["physics"][name].pop("transmission")
+    result = solve(tree)
+    assert all(a is not None for a in coefficients(result))
+    (found,) = [str(d.message) for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+    assert "is not checked" in found and "outward_normal_velocity" in found
