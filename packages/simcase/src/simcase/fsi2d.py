@@ -1035,7 +1035,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name="fsi2d", types=frozenset(TYPES), precedence=76,
+    name="fsi2d", types=frozenset(TYPES), precedence=88,
     validate=validate, run=run, summary=summary_text, result_types=(Fsi2DRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a stage of the fluid–structure kinds; use run(document)", slots=fsi2d_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

@@ -65,10 +65,6 @@ BUILTIN = {
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
-    "thermal_phase_change2d": {"thermal.phase_change2d"},
-    "species_transport2d": {"species.transport2d"},
-    "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
-    "thin_film2d": {"flow.thin_film2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
@@ -160,12 +156,9 @@ def test_stage_refusals_keep_their_messages():
         "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "homogenization", "topology2d", "thermoelectric3d",
-        "mechanics.explicit_dynamics3d", "mechanics_contact2d",
-        "thin_film2d",
-        "fsi2d",
-        "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
+        "thermoelectric3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [

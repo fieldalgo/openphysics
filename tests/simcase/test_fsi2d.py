@@ -136,9 +136,15 @@ def test_k1_steady_example_matches_the_engine(steady):
     data = example("fsi_flap_steady")
     mesh = own_mesh(data, ["flap"], ["bottom", "top", "left"])
 
+    # the corner node takes the wall's 0; the midpoint beside it carries what the corner lost, so that the edge's flow
+    # (Simpson: (0 + 4 v + 0.1)/6 = 0.1) stays the prescribed one
+    side = np.sort(mesh.nodes[mesh.nodes[:, 0] == 0.0, 1])
+    beside = ((0.0, side[:2].mean()), (0.0, side[-2:].mean()))
+
     def inflow(x, y):
         x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
-        ux = np.where(corner_points(np.stack([x, y], -1), CORNERS), 0.0, 0.1)
+        points = np.stack([x, y], -1)
+        ux = np.where(corner_points(points, CORNERS), 0.0, np.where(corner_points(points, beside), 0.125, 0.1))
         return np.stack([ux, np.zeros_like(ux)], -1)
     ref = engine.solve_fsi_steady_2d(mesh, mass_density=1.0, dynamic_viscosity=0.05,
                                      prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0), "left": inflow},
