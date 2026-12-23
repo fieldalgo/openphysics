@@ -84,7 +84,9 @@ region the effective conductivity there.
 - `porous_media: {region: {porosity, effective_transport_factor}}`: an inert porous region (a separator).
 
 **Boundaries.** A boundary takes at most one condition. A boundary that no key names is insulated (no current and
-no species flux), reported as `I-DEFAULT-BOUNDARY`.
+no species flux), reported as `I-DEFAULT-BOUNDARY`. The note compares curves, not names: a side whose curves all lie
+under a named boundary selection has no note, and a side partly under one says "part of boundary … has no
+condition".
 
 **Study.**
 - Secondary: `{"type": "single"}`.
