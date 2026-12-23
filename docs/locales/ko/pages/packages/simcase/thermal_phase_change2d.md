@@ -9,8 +9,9 @@
   저장 열의 잠열·현열 부분, 녹은 면적, 걸음마다의 열 수지입니다.
 - **재료 영역:** 배경 재료와 feature가 있는 버전 1 구성 요소는 영역 여럿을 돌리며, 영역마다 녹는 재료이거나 녹지 않는
   고체입니다([재료 영역](#재료-영역)). 예를 들어 알루미늄 벽 안의 파라핀 판입니다.
-- **headless:** Python과 CLI. Studio는 *Studio unsupported: thermal.phase_change2d is headless Python/CLI only*로
-  거부합니다.
+- **Studio:** 2D 물리 화면이 직사각형 형식을 실행합니다([2D 화면의
+  상변화](workspace.md#2d-화면의-상변화)). 영역 문서는 Python과 CLI에서 실행합니다. Studio의 범용 검사와 실행은 이
+  종류를 여전히 *Studio unsupported: thermal.phase_change2d is headless Python/CLI only*로 거부합니다.
 - **한계:** 평면 2D, 상수 열유속·대류·열원, 복사 없음. 엔진의 등록, 미충족 항목이 그대로 적용됩니다(아래
   [경계 위치 오차](#경계-위치-오차-메시와-시간-걸음)).
 
@@ -268,7 +269,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
   노드마다 8회)에 이른 걸음은 이름을 밝혀 거부합니다.
 - 뒤의 feature에 완전히 덮인 feature는 삼각형이 없습니다. 실행 로그가 그 이름을 밝히며(*shapes fully covered by later
   shapes*) 다른 영역 종류와 같고, 경고 진단은 없습니다.
-- Studio 화면, 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
+- Studio의 2D 물리 화면은 직사각형 형식만 실행합니다. 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
 
 ## 메시를 한 번 만들고 그 위에서 풀기(Python)
 

@@ -2819,6 +2819,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The x reactions are round-off (zero in theory: about 1e-11 N/m against 3.5e5 N/m in y)"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "its float64 numbers within 1e-9 of their scale under every kernel"
+- **Item** ([Phase change on the 2D page](../packages/simcase/workspace.md#phase-change-on-the-2d-page)): Registered, not met (2026-12-23): the record's size estimate within 2 % of the record on a small record where nothing melts (a 10 × 10 square without heating, 21 instants, 109 kB): the estimate is 2.6 % above it, because its rows hold short zeros where the estimate counts full-length numbers. The estimate is never below the record.
+  - **Cause:** "because its rows hold short zeros where the estimate counts full-length numbers"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the record's size estimate within 2 % of the record on a small record where nothing melts"
 - **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs: the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered, not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound 5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest is sending and reading its answer;
   - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
   - **Next action:** not documented
