@@ -465,6 +465,13 @@ gh workflow run validate.yml --ref <branch>
 파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
 있으면 시험이 실패합니다.
 
+**pull request에서는 부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 pull
+request에서는 소스 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 30부분의 k번째가
+60부분의 2k−1번째와 2k번째를 돌리며, CAD 부분도 같습니다. 배정은 전처럼 시험이 시작되기 전에 정해지고 모든 시험은 한 번씩
+돕니다. 2026-12-23에 두 번 재니 8.2분과 10.7분이었고, 프로세스 하나일 때는 12.8~13.8분이었습니다. 시험 하나의 시간은
+중앙값으로 그대로였고, 메모리는 가장 적을 때 6.8 GB가 남았습니다(부분마다 artifact의 `source-tests-memory-<k>.txt`).
+`main`은 부분마다 프로세스 하나를 유지합니다. 가장 무거운 시험들이 하나에 9.5 GB까지 쓰기 때문입니다.
+
 목록은 완전한 main 실행들과 빠른 시험 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
 
 ```bash
@@ -1276,7 +1283,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 - Linux: 부분 `checks`, `distributions`, `studio`마다 `distributions-and-test-results-<part>`. 사전 검사 묶음별 JUnit XML, 배포물 체크섬과 보고서,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 소스 시험: 부분마다 `source-tests-<k>-of-25`와 `source-tests-cad-<k>-of-3`(pull request에서는 `-of-30`과 `-of-6`). `source-tests-<k>.xml`, 교차 검사 기록,
+- 소스 시험: 부분마다 `source-tests-<k>-of-25`와 `source-tests-cad-<k>-of-3`(pull request에서는 `-of-30`과 `-of-6`). `source-tests-<k>.xml`(pull request에서는 둘씩, 60과 12까지 번호를 매김), 가장 적게 남은 메모리, 교차 검사 기록,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-28`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
