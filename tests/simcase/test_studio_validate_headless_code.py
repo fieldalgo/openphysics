@@ -29,7 +29,8 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "frame_lee_large_displacement": "mechanics.frame_large_displacement3d",
             "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d",
             "rotating_overhung_rotor": "mechanics.rotating_modes3d",
-            "rotating_blade_oblique": "mechanics.rotating_modes3d"}
+            "rotating_blade_oblique": "mechanics.rotating_modes3d",
+            "thermoviscous_slit": "acoustics.thermoviscous2d"}
 
 
 @pytest.fixture(scope="module")
