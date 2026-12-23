@@ -162,8 +162,10 @@ the run start. The summary gives the measured over predicted step ratio and the 
 ## Validation
 
 Registered before the code (gates fixed then, with one amendment before any code). Tests:
-`tests/simcase/test_compressible_flow2d.py`; the default selection (79 tests) took 49–51 s at one thread with other
-jobs on the machine; the wedge tests and three injections are slow tests. Linux, Python 3.12.
+`tests/simcase/test_compressible_flow2d.py`; the default selection (75 tests) took 42 s at one thread beside one
+other one-thread run (2026-12-23); the wedge tests, three injections and, moved there *post hoc* to keep the default
+selection under 60 s, the held-shock and back-pressure review runs, K10's two runs, K12a and the --strict run are
+slow tests. Units, refusals and the comparisons with direct engine calls stay in the default selection. Linux, Python 3.12.
 
 | Id | Case | Gate | Measured |
 |---|---|---|---|
