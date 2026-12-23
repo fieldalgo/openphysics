@@ -1,0 +1,270 @@
+{
+ "about": "A thermo_structural study at element_order 2 of an aluminium plate (E 70 GPa) in a box of air whose E is 1e3 Pa (a stiffness ratio of 7e7), the air's outer faces fixed and at 300 K, 1 MW/m3 in the plate; at h 3 mm 79,353 ten-node unknowns (57,111 free). Before the factorization fallback of section 15.4 its iteration was not accepted and it was refused.",
+ "doc": {
+  "format": "openphysics-cad",
+  "version": 16,
+  "name": "Defeature plate",
+  "unit": "mm",
+  "next_id": 300,
+  "files": [],
+  "workplanes": [
+   {
+    "id": "wp4",
+    "on_face": "body3/extrude2/sketch1/end",
+    "offset": 0
+   }
+  ],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "a",
+      "xy": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "b",
+      "xy": [
+       60,
+       0
+      ]
+     },
+     {
+      "id": "c",
+      "xy": [
+       60,
+       40
+      ]
+     },
+     {
+      "id": "d",
+      "xy": [
+       0,
+       40
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "bottom",
+      "start": "a",
+      "end": "b"
+     },
+     {
+      "id": "right",
+      "start": "b",
+      "end": "c"
+     },
+     {
+      "id": "top",
+      "start": "c",
+      "end": "d"
+     },
+     {
+      "id": "left",
+      "start": "d",
+      "end": "a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "a-x",
+      "kind": "coordinate",
+      "point": "a",
+      "axis": "x",
+      "value": 0
+     },
+     {
+      "id": "a-y",
+      "kind": "coordinate",
+      "point": "a",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "align-bottom",
+      "kind": "horizontal",
+      "line": "bottom"
+     },
+     {
+      "id": "align-right",
+      "kind": "vertical",
+      "line": "right"
+     },
+     {
+      "id": "align-top",
+      "kind": "horizontal",
+      "line": "top"
+     },
+     {
+      "id": "align-left",
+      "kind": "vertical",
+      "line": "left"
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "line": "bottom",
+      "value": 60
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "line": "right",
+      "value": 40
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 5,
+    "flip": false
+   },
+   {
+    "op": "sketch",
+    "id": "sketch10",
+    "plane": "wp4",
+    "points": [
+     {
+      "id": "p10",
+      "xy": [
+       45,
+       28
+      ]
+     }
+    ],
+    "lines": [],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "p10-x",
+      "kind": "coordinate",
+      "point": "p10",
+      "axis": "x",
+      "value": 45
+     },
+     {
+      "id": "p10-y",
+      "kind": "coordinate",
+      "point": "p10",
+      "axis": "y",
+      "value": 28
+     }
+    ]
+   },
+   {
+    "op": "hole",
+    "id": "hole11",
+    "sketch": "sketch10",
+    "body": "body3",
+    "diameter": 6,
+    "depth": "through"
+   },
+   {
+    "op": "fillet",
+    "id": "fillet12",
+    "body": "body3",
+    "radius": 2,
+    "edges": [
+     {
+      "id": "e13",
+      "faces": [
+       "body3/extrude2/sketch1/side/top",
+       "body3/extrude2/sketch1/side/left"
+      ]
+     }
+    ]
+   },
+   {
+    "op": "enclosure",
+    "id": "enclosure90",
+    "body": "body91",
+    "around": "all",
+    "shape": "box",
+    "margin": 5
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat7",
+    "name": "Aluminium",
+    "thermal_conductivity": 200,
+    "young_modulus": 70000000000.0,
+    "poisson_ratio": 0.33,
+    "thermal_expansion": 2.3e-05
+   },
+   {
+    "id": "mat8",
+    "name": "Air",
+    "thermal_conductivity": 0.026,
+    "young_modulus": 1000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 0.0
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat7",
+    "heat_source_density": 1000000
+   },
+   {
+    "body": "body91",
+    "material": "mat8"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc95",
+    "kind": "fixed_temperature",
+    "kelvin": 300,
+    "faces": [
+     "body91/enclosure90/x_low",
+     "body91/enclosure90/x_high",
+     "body91/enclosure90/y_low",
+     "body91/enclosure90/y_high",
+     "body91/enclosure90/z_low",
+     "body91/enclosure90/z_high"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc96",
+    "kind": "fixed",
+    "faces": [
+     "body91/enclosure90/x_low",
+     "body91/enclosure90/x_high",
+     "body91/enclosure90/y_low",
+     "body91/enclosure90/y_high",
+     "body91/enclosure90/z_low",
+     "body91/enclosure90/z_high"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": [
+   {
+    "id": "study97",
+    "name": "Warm plate",
+    "kind": "thermo_structural",
+    "reference_kelvin": 300.0,
+    "element_order": 2
+   }
+  ]
+ },
+ "h_mm": 3.0,
+ "study": "study97"
+}

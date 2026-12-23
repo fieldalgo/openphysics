@@ -1,0 +1,167 @@
+{
+ "format": "openphysics-cad-factor-calibration",
+ "version": 1,
+ "measured": {
+  "code": "claude/cad8-element-order 229168c70 with galerkin's early stop (4d4aa799e)",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 15 GB",
+  "method": "one fresh process per factorization: the order 2 mesh of cad_study.mesh_run lifted to ten nodes, galerkin.elasticity3d.solve_elasticity_3d with every system factored (ITERATIVE_ABOVE raised in that process only), the process's peak resident memory (RUSAGE_SELF.ru_maxrss, MB) and the solve's wall time",
+  "conditions": "as data/cad_memory_calibration_p2.json (structural: body3's start fixed, -100 N in z on the top end; cantilever: side/left fixed, -100 N in z on side/right)",
+  "note": "the fill depends on the shape: the curved cylinder is the most compact and fills most; a slender cantilever needs about half the memory at the same unknowns"
+ },
+ "factorizations": [
+  {
+   "fixture": "beam",
+   "h": 2.0,
+   "kind": "cantilever",
+   "tetrahedra": 8275,
+   "unknowns": 42957,
+   "peak_mb": 496.0,
+   "seconds": 3.5
+  },
+  {
+   "fixture": "beam",
+   "h": 1.0,
+   "kind": "cantilever",
+   "tetrahedra": 56023,
+   "unknowns": 263016,
+   "peak_mb": 5642.6,
+   "seconds": 139.8,
+   "path": "default (factored by the support reach rule)"
+  },
+  {
+   "fixture": "bimetal",
+   "h": 2.0,
+   "kind": "cantilever",
+   "tetrahedra": 3504,
+   "unknowns": 18759,
+   "peak_mb": 252.6,
+   "seconds": 0.9
+  },
+  {
+   "fixture": "bimetal",
+   "h": 1.0,
+   "kind": "cantilever",
+   "tetrahedra": 17849,
+   "unknowns": 87138,
+   "peak_mb": 1210.5,
+   "seconds": 12.9
+  },
+  {
+   "fixture": "cylinder",
+   "h": 1.0,
+   "kind": "structural",
+   "tetrahedra": 4282,
+   "unknowns": 21000,
+   "peak_mb": 407.6,
+   "seconds": 4.7
+  },
+  {
+   "fixture": "cylinder",
+   "h": 0.8,
+   "kind": "structural",
+   "tetrahedra": 8231,
+   "unknowns": 39318,
+   "peak_mb": 735.2,
+   "seconds": 11.2
+  },
+  {
+   "fixture": "cylinder",
+   "h": 0.7,
+   "kind": "structural",
+   "tetrahedra": 11910,
+   "unknowns": 55593,
+   "peak_mb": 1579.4,
+   "seconds": 65.1
+  },
+  {
+   "fixture": "cylinder",
+   "h": 0.5,
+   "kind": "structural",
+   "tetrahedra": 31238,
+   "unknowns": 139968,
+   "peak_mb": 9379.1,
+   "seconds": 849.5
+  },
+  {
+   "fixture": "plate",
+   "h": 1.0,
+   "kind": "structural",
+   "tetrahedra": 6401,
+   "unknowns": 32718,
+   "peak_mb": 434.1,
+   "seconds": 3.8
+  },
+  {
+   "fixture": "plate",
+   "h": 0.9,
+   "kind": "structural",
+   "tetrahedra": 8893,
+   "unknowns": 44628,
+   "peak_mb": 623.4,
+   "seconds": 6.5
+  },
+  {
+   "fixture": "plate",
+   "h": 0.8,
+   "kind": "structural",
+   "tetrahedra": 11860,
+   "unknowns": 58035,
+   "peak_mb": 902.5,
+   "seconds": 14.4
+  },
+  {
+   "fixture": "plate",
+   "h": 0.7,
+   "kind": "structural",
+   "tetrahedra": 16632,
+   "unknowns": 79455,
+   "peak_mb": 1478.4,
+   "seconds": 32.6
+  },
+  {
+   "fixture": "plate",
+   "h": 0.65,
+   "kind": "structural",
+   "tetrahedra": 20698,
+   "unknowns": 98220,
+   "peak_mb": 2096.0,
+   "seconds": 68.9
+  },
+  {
+   "fixture": "stacked_bond",
+   "h": 2.0,
+   "kind": "structural",
+   "tetrahedra": 1978,
+   "unknowns": 10668,
+   "peak_mb": 201.0,
+   "seconds": 0.6
+  },
+  {
+   "fixture": "stacked_bond",
+   "h": 1.5,
+   "kind": "structural",
+   "tetrahedra": 4178,
+   "unknowns": 20907,
+   "peak_mb": 342.0,
+   "seconds": 2.6
+  },
+  {
+   "fixture": "stacked_bond",
+   "h": 1.25,
+   "kind": "structural",
+   "tetrahedra": 6968,
+   "unknowns": 33999,
+   "peak_mb": 550.1,
+   "seconds": 5.9
+  },
+  {
+   "fixture": "stacked_bond",
+   "h": 1.0,
+   "kind": "structural",
+   "tetrahedra": 12660,
+   "unknowns": 60897,
+   "peak_mb": 1073.5,
+   "seconds": 20.1
+  }
+ ]
+}
