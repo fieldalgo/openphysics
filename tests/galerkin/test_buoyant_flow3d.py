@@ -798,3 +798,37 @@ def test_two_temperatures_on_one_edge_are_refused_with_the_way_out():
     with pytest.raises(ValueError, match="two temperatures.*give them the same temperature.*inward_heat_flux"):
         solve_buoyant_flow_3d(mesh, **kwargs)
 
+
+# -- a hydrostatic load in the momentum scale -------------------------------------------------
+
+MERCURY = dict(rho=13534.0, mu=1.52e-3, k=8.54, cp=139.3, beta=1.81e-4)
+HYDROSTATIC = "hydrostatic load"
+
+
+def _mercury_lid(body_force):
+    """A mercury cube 0.2 m (n = 3) at a uniform 300 K, lid y1 moving at up to 4e-5 m/s (zero on its edges)."""
+    L, U, m = 0.2, 4e-5, MERCURY
+
+    def lid(x):
+        w = 16 * x[:, 0] * (L - x[:, 0]) * x[:, 2] * (L - x[:, 2]) / L ** 4
+        return np.stack([U * w, 0 * w, 0 * w], axis=1)
+    velocity = {t: (0.0, 0.0, 0.0) for t in ALL if t != "y1"}
+    velocity["y1"] = lid
+    return solve_buoyant_flow_3d(
+        cases.cube(3, size=(L, L, L)), fluid_regions="fluid", mass_density=m["rho"], dynamic_viscosity=m["mu"],
+        thermal_conductivity=m["k"], volumetric_heat_capacity=m["rho"] * m["cp"],
+        isobaric_expansion_coefficient=m["beta"], reference_temperature=300.0,
+        gravitational_acceleration=(0.0, 0.0, 0.0), prescribed_velocity=velocity, prescribed_temperature={"x0": 300.0},
+        body_force_density=(0.0, -m["rho"] * 9.81, 0.0) if body_force else None)
+
+
+def test_a_hydrostatic_body_force_that_fills_the_momentum_scale_is_warned(record_property):
+    plain, loaded = _mercury_lid(False), _mercury_lid(True)
+    error = _speed_error(loaded, plain)
+    found = [w for w in loaded.warnings if w.startswith(HYDROSTATIC)]
+    record_property("hydrostatic", {"error": error, "iterations": (plain.continuation[-1][1],
+                                                                    loaded.continuation[-1][1])})
+    print(f"mercury lid: {error:.3g} off with rho g as a body force; {found}")
+    # a known limit: the velocity is 6.3 % off after 1 Newton iteration (4 without the load); warned, with the bound
+    assert found and plain.warnings == ()
+    assert error <= float(found[0].split("up to about ")[1].split(" ")[0])
