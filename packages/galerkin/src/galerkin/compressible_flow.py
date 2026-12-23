@@ -52,7 +52,8 @@ _PRESSURE_RATIO = 1.5            # carbuncle sensor
 _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
-_LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction over-dissipates
+_LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction has pressure errors of order M
+_AT_REST = 1e-8       # a cell below this Mach number counts as gas at rest (no low-Mach warning)
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
 
 
@@ -555,6 +556,7 @@ class _Boundary:
         self.clipped_inflow = 0
         self.ignored_outflow_pressure = {}
         self.outflow_backflow = 0
+        self.outflow_backflow_by_tag = {}
         self.extrapolated = np.zeros(len(geo.b_tag), dtype=bool)
         for idx, cond, _tag in self.groups:
             if isinstance(cond, SupersonicOutflow):
@@ -591,15 +593,22 @@ class _Boundary:
                 shock = p * (1.0 + 2.0 * g / (g + 1.0) * ((un / c) ** 2 - 1.0))
                 ignored = supersonic & (pb <= shock)
                 out[ignored] = q[ignored]
-                # applied to a supersonic state, the ghost keeps the inside density and velocity with pb: the
-                # edge's Riemann problem then holds the shock (the invariant-based ghost is far from it there)
+                # applied to a supersonic state, the ghost is the state behind a shock of strength pb/p facing
+                # into the domain (Rankine-Hugoniot): the edge's Riemann problem is then exactly that shock
                 driven = supersonic & ~ignored
-                out[driven] = np.column_stack([rho, u, v, pb])[driven]
+                if driven.any():
+                    ratio = pb / p
+                    rs = rho * ((g + 1.0) * ratio + (g - 1.0)) / ((g - 1.0) * ratio + (g + 1.0))
+                    jump = (pb - p) * np.sqrt(2.0 / (rho * ((g + 1.0) * pb + (g - 1.0) * p)))
+                    us, vs = u - jump * nn[:, 0], v - jump * nn[:, 1]
+                    out[driven] = np.column_stack([rs, us, vs, pb])[driven]
                 ghost[idx] = out
                 if count:
                     self.ignored_outflow_pressure[tag] = self.ignored_outflow_pressure.get(tag, 0) + \
                         int(ignored.sum())
-                    self.outflow_backflow += int(np.sum(un < -_ENTERING * c))
+                    entering = int(np.sum(un < -_ENTERING * c))
+                    self.outflow_backflow += entering
+                    self.outflow_backflow_by_tag[tag] = self.outflow_backflow_by_tag.get(tag, 0) + entering
             elif isinstance(cond, SubsonicInflow):
                 ghost[idx], clipped = _subsonic_inflow_ghost(q, nn, cond, g, self.R)
                 if count:
@@ -813,8 +822,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     geo = _Geometry(mesh, dict(boundary_conditions))
     count = len(geo.area)
     rho = _field(initial_mass_density, geo.centroid, (count,), "initial_mass_density")
-    if not callable(initial_velocity) and np.ndim(initial_velocity) == 0:
-        raise TypeError("initial_velocity must have two components (m/s), not a single number")
+    if not callable(initial_velocity) and (np.ndim(initial_velocity) == 0 or np.shape(initial_velocity)[-1] != 2):
+        raise TypeError("initial_velocity must have two components (m/s): (u, v) or a (T, 2) array")
     vel = _field(initial_velocity, geo.centroid, (count, 2), "initial_velocity")
     p = _field(initial_pressure, geo.centroid, (count,), "initial_pressure")
     if np.any(rho <= 0) or np.any(p <= 0):
@@ -880,15 +889,20 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                           f"the normal-shock pressure at {ignored} edge-stages, so it had no effect there; use "
                           "SupersonicOutflow for a supersonic exit, or a higher pressure to drive a shock upstream",
                           RuntimeWarning, stacklevel=2)
+    for tag, entering in boundary.outflow_backflow_by_tag.items():
+        if entering:
+            warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages (an "
+                          "outflow fixes only the pressure there; move the boundary further away or use an inflow "
+                          "condition)", RuntimeWarning, stacklevel=2)
     states = np.stack(out)
     rho, u, v, p = _primitive(states, g)
     c = np.sqrt(g * p / rho)
     final_mach = np.sqrt(u[-1] ** 2 + v[-1] ** 2) / c[-1]
-    slow = (final_mach > 1e-3) & (final_mach < _LOW_MACH)
+    slow = (final_mach > _AT_REST) & (final_mach < _LOW_MACH)
     if slow.sum() > 0.5 * len(final_mach):
-        warnings.warn(f"low Mach number: {slow.mean():.0%} of the cells move at Mach 1e-3 to {_LOW_MACH} at the end; "
-                      "this scheme has no low-Mach correction and its dissipation grows as the Mach number falls "
-                      "(see the page's Limitations)", RuntimeWarning, stacklevel=2)
+        warnings.warn(f"low Mach number: {slow.mean():.0%} of the cells move at Mach {_AT_REST:g} to {_LOW_MACH} at the "
+                      "end; this scheme has no low-Mach correction and its pressure error grows as the Mach number "
+                      "falls (see the page's Limitations)", RuntimeWarning, stacklevel=2)
     arrays = dict(time=times, cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
                   pressure=p, temperature=p / (rho * R), mach_number=np.sqrt(u * u + v * v) / c,
                   density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse)
