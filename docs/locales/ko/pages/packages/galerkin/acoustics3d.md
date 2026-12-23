@@ -356,7 +356,7 @@ from galerkin.mesh3d import box_mesh
 
 # a 0.5 m duct, driven at x = 0 by a 0.5 ms sin^2 velocity pulse of 1 mm/s peak, anechoic at x = 0.5 m
 mesh = QuadraticMesh3D.from_mesh(box_mesh(0.5, 0.025, 0.025, 20, 1, 1))
-time = np.linspace(0.0, 2e-3, 113)                 # c dt = 0.245 element lengths
+time = np.linspace(0.0, 2e-3, 141)                 # c dt = 0.196 element lengths
 pulse = lambda t: 1e-3 * np.sin(np.pi * t / 5e-4) ** 2 if t <= 5e-4 else 0.0
 result = solve_acoustic_transient_3d(mesh, mass_density=1.2, speed_of_sound=343.0, time=time,
                                      outward_normal_velocity={"x0": pulse},
@@ -545,7 +545,8 @@ m = 16으로 상자를 다시 등록합니다.
   0.06–0.12배, 45걸음에서 0.02–0.04배였습니다. 오차는 이동 거리에 따라 커지고, 펄스에 비해 거친 메시는 자체 오차를 더합니다.
 - `AcousticTimeStepWarning`은 주기마다 20걸음이 안 되면 그 주기와 써야 할 시간 간격을 풀이마다 한 번 알립니다. 결과는 바꾸지 않습니다.
   주기는 계산한 압력 에너지의 99 %가 그 아래에 있는 주파수의 주기이므로 구동과 초기 압력을 똑같이 다룹니다. 20은 위의 오차에서 골랐으며, 거기서도 약 10 %가 남습니다. 갑자기 시작하는 순음은 스펙트럼이
-  퍼져, 순음의 주기마다 30걸음이 21걸음으로 읽힙니다. 40걸음 미만의 기록은 판정하지 않습니다.
+  퍼져, 순음의 주기마다 30걸음이 21걸음으로 읽힙니다. 가장 짧은 파동의 네 주기보다 짧은 기록은 판정하지 않으며 그때는 경고도 없습니다. 훨씬 큰 느린
+  압력 옆에서 에너지의 1 %가 안 되는 짧은 파동도 판정하지 않습니다.
 - 유동은 없고, 점성·열 손실은 위의 좁은 관 등가 유체로만 다룹니다. 구조 연성은 없습니다. 시간 영역(위)은
   강체·속도·1차 흡수 면만 다루며, PML, 좁은 영역, 압력 지정은 없습니다.
 - 직접 풀이는 문제 크기에 한계가 있습니다. `solver="gmres"`는 더 큰 계에 닿지만(P1 절점 1,632,765개를 9.3 GiB로 측정), 반복 수가 진동수에
