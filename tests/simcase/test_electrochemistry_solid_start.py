@@ -248,14 +248,14 @@ def test_the_kind_raises_w_rounding_resolution_from_the_engine_warning(monkeypat
     assert len(found) == 1 and found[0].path.endswith(".porous_electrodes") and str(found[0].message) == text
 
 
-def test_a_transient_cell_without_current_is_refused_at_its_rounding_floor():
-    """Both electrodes 0.1 V below their U (U 0.1 / 1 V, collectors 0 / 0.9 V): the cell carries no current. With the
-    current rows' rounding floor it converged to currents zero to round-off. At zero current the solid rows have no
-    terms of their own, so their floor is 7.4e306 times their scale, above the refusal level (1e10): a state whose
-    current is carried by differences below the rounding is refused, and the refusal cannot tell this zero from a wrong
-    one (an asked 1e-9 A/m accepted at zero)."""
-    from simcase import DocumentError, run
-    with pytest.raises(DocumentError) as caught:
-        run(Document.from_dict(cell("0.1 V", "1 V", "0 V", "0.9 V", steady=False)), verbose=False)
-    e = caught.value
-    assert e.code == "E-SOLVE-STOPPED" and "times their own scale (above 1e10)" in str(e), str(e)
+def test_a_transient_cell_without_current_converges_to_zero_current():
+    """Both electrodes 0.1 V below their U (U 0.1 / 1 V, collectors 0 / 0.9 V): the cell carries no current. The
+    transient solve stalled at round-off ("line search found no decrease"); with the current rows' rounding floor it
+    converges, and its currents are zero to round-off, as the shifted cell's. Its solid rows have no terms at zero
+    current (a floor 7.4e306 times their scale), but the document drives no current, so the 1e10 refusal does not
+    apply; the rounding warning stays."""
+    from simcase import run
+    result = run(Document.from_dict(cell("0.1 V", "1 V", "0 V", "0.9 V", steady=False)), verbose=False)
+    for state in result.solved.states[1:]:
+        assert all(abs(float(v)) <= 1e-12 for v in state.faradaic_current_per_depth.values())
+    assert [d for d in result.doc.diagnostics if d.code == "W-ROUNDING-RESOLUTION"]
