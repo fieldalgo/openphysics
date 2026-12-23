@@ -38,7 +38,7 @@ for name, material, mounting in (
         ("frame at rest", pores, {}),
         ("moving frame", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"))),
         ("with a film of 0.5 kg/m^2 glued on", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"),
-                                                          bonded_sheets={"face": 0.5}))):
+                                                          surface_mass_density={"face": 0.5}))):
     result = solve_boundary_layer_acoustics(mesh, frequency=367.0, **air, **gas, outward_normal_velocity={"left": -1e-3},
                                             slip_walls=("bottom:air", "top:air"), porous_regions={"foam": material}, **mounting)
     z = result.acoustic_pressure[:len(result.mesh.nodes)][result.mesh.nodes[:, 0] == 0].mean() / 1e-3
@@ -52,7 +52,7 @@ for name, material, mounting in (
 | `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: 기공의 `JohnsonChampouxAllard`(자체 `frame_mass_density` 없이). 이어서 마른 골격의 겉보기 밀도(kg/m³), E(Pa), ν(0–0.45), η(0–1, 탄성 계수는 E(1 − iη)). 기본값은 없습니다 |
 | `bonded_walls`(태그) | 골격이 접착된 벽. 골격은 벽의 `outward_normal_velocity`를 따라가고 미끄러지지 않습니다 |
 | `sliding_walls`(태그) | 골격이 법선 방향으로만 벽을 따라갑니다. 축에 평행해야 합니다. 대칭선은 미끄러지는 벽입니다 |
-| `bonded_sheets` {메시 안 변의 태그: kg/m²} | 기체 쪽 면에 접착된, 공기가 통하지 않는 부드러운 시트: 필름, 포일, 얇고 무거운 층 |
+| `surface_mass_density` {메시 안 변의 태그: kg/m²} | 기체 쪽 면에 접착된, 공기가 통하지 않는 부드러운 시트: 필름, 포일, 얇고 무거운 층 |
 
 - **움직이는 골격이 닿는 벽은 모두 `bonded_walls`나 `sliding_walls`에 있어야 합니다.** 빠진 벽은 이름을 들어 거부합니다. 골격이 공진할 수 있는지는 장착 방식이 정하므로 기본값을 두지 않았습니다. 이 태그는 그 벽의 기체 쪽 조건과 따로 줍니다.
 - 기체, 다른 다공성 영역, 압력, 임피던스 쪽에서는 골격이 자유롭고 p와 전체 유량이 이어집니다. **옆에 있는 강체이거나 무른 영역은 골격을 붙들지 않습니다.** 맞닿은 두 움직이는 골격은 서로 접착됩니다.
