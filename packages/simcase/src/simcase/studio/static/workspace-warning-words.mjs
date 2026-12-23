@@ -81,5 +81,6 @@ export const KOREAN=Object.freeze({
  "W-TRANSMISSION-END":"음향 투과 손실이 보통의 값이 아님: 끝이 반사하거나, 들어온 것보다 큰 파워가 나감.",
  "W-TURBULENCE-LIKELY":"유체 영역의 Rayleigh 추정이 1e8을 넘음: 정상 층류 모델이 맞지 않을 수 있음.",
  "W-ULTIMATE-LOAD-MESH":"층 강성 저감 경로의 최종 하중은 메시에 따라 달라짐. 더 촘촘한 메시로 다시 확인.",
+ "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WIEDEMANN-FRANZ":"열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음.",
 });
