@@ -2286,7 +2286,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 638 and len(names) == 882
+    # The static solution under a vibration (mechanics.prestressed_modes3d) is a role word, "static": 882 until then.
+    assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
+    assert len(units._ENTRIES) == 638 and len(names) == 897
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2415,7 +2417,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"]
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static",
+                                        "cumulative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

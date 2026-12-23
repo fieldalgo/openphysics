@@ -85,7 +85,7 @@ def reference(nodes, tets, order):
         for dofs in (basis.nodal_dofs, basis.edge_dofs):
             if len(dofs):
                 component[dofs[c]] = c
-    return np.sqrt(values) / (2 * np.pi), shapes, basis.doflocs.T, component, m
+    return np.sqrt(values) / (2 * np.pi), shapes, basis.doflocs.T, component, m, static
 
 
 @pytest.mark.parametrize("order", [1, 2])
@@ -93,7 +93,7 @@ def test_pm7_six_modes_with_every_load_against_scikit_fem(order):
     require_tool("scikit-fem")
     result = P.solved(P.two_materials(order))
     nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
-    frequency, shapes, places, component, mass = reference(nodes, tets, order)
+    frequency, shapes, places, component, mass, static = reference(nodes, tets, order)
     error = np.abs(result.frequency / frequency - 1).max()
     where = {tuple(p): i for i, p in enumerate(np.round(result.arrays()["node_coordinates"] * 1e9).astype(int).tolist())}
     index = [where[tuple(p)] for p in np.round(places * 1e9).astype(int).tolist()]
@@ -102,3 +102,5 @@ def test_pm7_six_modes_with_every_load_against_scikit_fem(order):
     lost = max(np.abs(1 - (overlap ** 2).sum(axis=0)).max(), np.abs(1 - (overlap ** 2).sum(axis=1)).max())
     print(f"PM7 order {order}: frequencies {error:.2e}, spaces {lost:.2e}")
     assert error <= 1e-8 and lost <= 1e-8
+    moved = np.asarray(result.response.static_displacement)[index, component]            # added with the static solution
+    assert np.abs(moved - static).max() <= 1e-8 * np.abs(static).max()

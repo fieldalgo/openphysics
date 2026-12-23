@@ -105,8 +105,10 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 `element_order`, `modes`(번호, 진동수, 잔차), `maximum_relative_residual`, `close_pairs`(1e-4 안에서 이웃한 모드. 이들의
 형상은 그 공간의 아무 기저), `unstable_static_modes`, 위 안내인 `unloaded_frequencies`가 있습니다.
 
-정적 응력은 저장하지 않습니다. 보려면 같은 하중과 정적 지지를 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)나
-[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)로 푸십시오.
+응력을 주는 정적 해도 저장합니다. `static_displacement`(절점, 3)와 `static_stress`(사면체, 3, 3)이며, `element_order: 2`에서
+응력은 요소의 부피 평균입니다. 요약의 `static_state`가 변위와 von Mises 응력의 최댓값과 그 자리를 줍니다. 같은 하중과 정적
+지지를 준 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)나 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
+문서의 값과 같습니다(그 유형이 받는 문서에서 1e-12 안). 모드 형상에는 크기가 없으므로 응력도 없습니다.
 
 같은 메시에서 문서의 실행과 엔진의 직접 호출은 똑같은 배열을 냅니다. `simcase.solve_prestressed_modes3d(doc, mesh)`는 이미
 있는 메시나 되읽은 메시에서 풀고, `simcase.check_prestressed_modes3d`는 `run`이 풀기 전에 거부하는 것을 거부합니다. 다른
