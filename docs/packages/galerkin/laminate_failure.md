@@ -73,13 +73,34 @@ modulus raises a warning, because it was probably typed in MPa instead of Pa.
   the largest of |s11|/X, |s22|/Y and |s12|/S.
 - `fracture_angle` is Puck's mode C angle; `notes` lists what the criterion leaves out.
 
-Two properties of the criteria need care:
+Three things need care:
 
 - **Puck without fibre-stress weakening.** High stress along the fibres weakens the matrix between
   them. This is left out, so the inter-fibre reserve is **unconservative** where |s11| is close to X.
+- **Restrained thermal expansion.** Where supports hold a heated or cooled plate, its forces N and M contain the
+  reactions to the temperature. `recover_ply_stresses` sees only their sum, so the reserve factor multiplies those
+  reactions too. That can be **unsafe**: for the clamped [0/90]s plate of Validation (32 × 32) under 0.1 MPa and +60 K it
+  gives 5.12, while the pressure can grow by 4.69 only. The next section gives the right factor.
 - **Hashin's fibre tension** holds the whole shear term as soon as s11 is tensile. |s12| is then capped at
   S even beside transverse compression, and the index jumps at s11 = 0. The reserve factor stops at
   that jump.
+
+### Reserve factor with restrained thermal expansion
+
+Solve the loads and the temperature apart, and hold the stresses of the second:
+
+```python
+from galerkin.laminate_failure import PlyStresses, recover_ply_stresses
+
+by_loads = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, gauge_pressure=1e5, **supports), layers)
+by_heat = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, temperature_change=60.0, **supports), layers,
+                               temperature_change=60.0)
+stresses = PlyStresses(by_loads.stress + by_heat.stress, by_loads.stress, by_heat.stress, by_loads.position, layers)
+ply_failure(stresses, strength, criterion="maximum_stress").mechanical_reserve_factor
+```
+
+The first step of `solve_progressive_shell` gives the same factor. Without supports that restrain expansion, one
+solve is enough.
 
 ## Ply discount
 
