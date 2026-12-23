@@ -1368,7 +1368,24 @@ def heat_refusal(exc):
     return dict(ok=False, code="CAD_HEAT", refused="The heat solve failed its heat balance check.", params=params)
 
 
-def _field_and_surface(mesh, inputs, electric, temperatures, saved):
+def surface_vertices(mesh, by_body):
+    """``(nodes, bodies, local)`` of the surface's vertices: each vertex's mesh node and body (its position in
+    ``mesh.bodies``), ascending by node and then body, and the vertex of every corner of the exposed triangles in
+    the order of ``mesh.exposed``. With ``by_body`` a node on the exposed faces of several bodies (the rim of a
+    bonded contact) is one vertex of each of them; without it, one vertex in all, and ``bodies`` is None."""
+    corners = np.concatenate([mesh.exposed[t] for t in mesh.exposed]).ravel()
+    if not by_body:
+        nodes, local = np.unique(corners, return_inverse=True)
+        return nodes, None, local
+    owners = np.concatenate([np.full(3 * len(tri), mesh.bodies.index(cad_mesh.tag_bodies(t)[0]))
+                             for t, tri in mesh.exposed.items()])
+    keys, local = np.unique(corners.astype(np.int64) * len(mesh.bodies) + owners, return_inverse=True)
+    return (*np.divmod(keys, len(mesh.bodies)), local)
+
+
+def _field_and_surface(mesh, inputs, electric, temperatures, saved, by_body=False):
+    """The record's field and surface. ``by_body`` (a structural record): the surface has one vertex per body at
+    a node that the exposed faces of several bodies share, since the stress differs across a bonded contact."""
     pack = cad_replay._packed
     shown = [t for t in mesh.exposed if cad_mesh._shown(t)]
     field = dict(nodes_m=pack(mesh.nodes, "<f8"), tetrahedra=pack(mesh.cells, "<u4"), regions=pack(mesh.regions, "<u4"),
@@ -1386,7 +1403,7 @@ def _field_and_surface(mesh, inputs, electric, temperatures, saved):
         field["conducting_regions"] = [b for b in mesh.bodies if inputs["electric"]["sigma"][b] is not None]
     surface_tags = list(mesh.exposed)
     tris = [mesh.exposed[t] for t in surface_tags]
-    used, local = np.unique(np.concatenate(tris), return_inverse=True)
+    used, _, local = surface_vertices(mesh, by_body)
     surface = dict(tags=surface_tags, nodes=pack(mesh.nodes, "<f8"), surface_nodes=pack(used, "<u4"),
                    surface_triangles=pack(local.reshape(-1, 3), "<u4"),
                    surface_faces=pack(np.concatenate([np.full(len(t), i) for i, t in enumerate(tris)]), "<u4"),
