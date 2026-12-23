@@ -159,7 +159,7 @@ async function b5(browser, v) {
   await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
   d.reopened = await page.textContent('[data-p2d-stale]');
   const csp = await page.evaluate(() => window.__csp);
-  const ok = d.kept === 'fields kept at 101 of 401 instants (evenly spaced); the history and the values have every instant' &&
+  const ok = d.kept === 'fields, boundary rows and values kept at 101 of 401 instants (evenly spaced); the Over time history has every instant' &&
     /^Colour range over all 101 instants: /.test(d.rangeAll ?? '') && /^Colour range at this instant: /.test(d.rangeInstant ?? '') &&
     d.barInstant !== d.barAll && saved.runs[0].time.note === d.kept &&
     d.run === 'Run 1 matches the model' && d.last.value === '100' && /^t = 40 s \(instant 101 of 101\)$/.test(d.last.label) &&

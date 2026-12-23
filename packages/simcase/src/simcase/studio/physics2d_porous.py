@@ -377,8 +377,9 @@ def transient_record(result) -> dict:
             "balance": None,
             "warnings": [],
             "time": {"values": [float(times[k]) for k in kept], "unit": "s", "of": len(times),
-                     **({"note": f"fields kept at {len(kept)} of {len(times)} instants (evenly spaced); the history "
-                                 "and the values have every instant"} if len(kept) < len(times) else {})},
+                     **({"note": f"fields, boundary rows and values kept at {len(kept)} of {len(times)} instants "
+                                 "(evenly spaced); the Over time history has every instant"}
+                        if len(kept) < len(times) else {})},
             "steps": {"fields": steps_fields, "vector": [b64(q[k], "f4") for k in kept],
                       "boundary_rows": rows, "values": values},
             "history": history}
