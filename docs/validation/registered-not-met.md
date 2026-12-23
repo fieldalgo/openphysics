@@ -302,25 +302,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "use about 30 of them."
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "D3 (registered ≤ 2 %)"
 
-### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
-
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
-  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
-  - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: X1; Case: Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares; Gate: L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder; Measured: **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met**
-  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
-  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
-  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
-  - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The difference sits where gas enters through the extrapolated left and bottom sides: across y = 0.5 at x = 0.1 the exact solution is a single shock at y ≈ 0.38 (Clawpack has it), while ours has a smeared plateau over y = 0.28–0.64. On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal (on a Cartesian grid it is), and where the inflow is supersonic the flux is that ghost's. A 1D problem in y with extrapolated sides goes 2D (a spread of 2.1 across x) at first order too; with periodic sides it stays 1D to 1e-14. On the domain [−0.5, 1.5]², whose sides are too far for that disturbance to reach the unit square by t = 0.3, the difference inside [0, 1]² is 1.6e-2 (n = 50) and 8.0e-3 (n = 100). Neither a tangentially reconstructed nor a fully reconstructed ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) where gas enters.
-  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
-  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
-
 ### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
 
 - **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D1 DCB first-step compliance against fracture mechanics, meshes A, B; Registered: ≤ 2 %, 1 % if undamaged; Result: the first step already damages 10 and 32 elements ahead of the crack; Verdict: registered, not decidable
@@ -347,6 +328,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "reusing a factorization must leave load and damage within 1e-8"
+
+### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
+
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
+  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: X1; Case: Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares; Gate: L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder; Measured: **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met**
+  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
+  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
+  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The difference sits where gas enters through the extrapolated left and bottom sides: across y = 0.5 at x = 0.1 the exact solution is a single shock at y ≈ 0.38 (Clawpack has it), while ours has a smeared plateau over y = 0.28–0.64. On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal (on a Cartesian grid it is), and where the inflow is supersonic the flux is that ghost's. A 1D problem in y with extrapolated sides goes 2D (a spread of 2.1 across x) at first order too; with periodic sides it stays 1D to 1e-14. On the domain [−0.5, 1.5]², whose sides are too far for that disturbance to reach the unit square by t = 0.3, the difference inside [0, 1]² is 1.6e-2 (n = 50) and 8.0e-3 (n = 100). Neither a tangentially reconstructed nor a fully reconstructed ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) where gas enters.
+  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
+  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
+  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
@@ -2388,6 +2388,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "no registered gate combines the two"
   - **Next action:** "A check added after that result (post hoc) runs the BT4 column with a 1 K rise and a body force of −1e7 N/m³ along z together against scikit-fem"
   - **Impact:** Linear buckling of a supported 3D component (`mechanics.buckling3d`): not established: "**The mechanical loads dropped when a thermal prestress is given failed none of them**"
+
+### [mechanics_cohesive2d.md](../packages/simcase/mechanics_cohesive2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_cohesive2d.md#validation)): Check: D1; Case: the same, both sizes; Threshold: the error at 0.125 mm no larger than at 0.25 mm; Measured: **registered, not met**: 4.74 % > 4.03 %
+  - **Cause:** "where the crack has only begun to grow"
+  - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
+  - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
 
