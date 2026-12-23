@@ -53,7 +53,7 @@ def test_a_part_without_a_level_or_a_hold_is_refused_by_name(size, no_solve):
                                       initial_pore_pressure=0.0, prescribed_pore_pressure=one, **load, element_order=order)
     solid = dict(**SOLID, biot_coefficient=1.0, prescribed_pore_pressure=one)
     for mesh, motions in ((apart, "3 rigid motions free in the separate part of region 'clay'"),
-                          (corner, "1 rigid motion free in the separate part of regions 'sand', 'clay'")):
+                          (corner, "1 rigid motion free in the part of region 'clay'")):
         for load in ({}, {"traction": {"far": (0.0, 1e3)}}):
             with pytest.raises(ValueError, match=motions):
                 solve_poroelasticity(mesh, **solid, storage_coefficient=1e-9, prescribed_displacement=CLAMP, **load)
@@ -81,6 +81,35 @@ def test_parts_that_something_holds_are_solved():
     held = solve_poroelasticity(ring, **SOLID, biot_coefficient=1.0, storage_coefficient=1e-9, prescribed_displacement=CLAMP,
                                 prescribed_pore_pressure=one, traction={"far": (0.0, 1e3)})
     assert 0 < np.abs(held.displacement).max() < 1e-5
+
+
+@pytest.mark.parametrize("ratio", [1e-8, 1e-11, 1e-16])
+def test_a_pressure_level_that_storage_can_not_carry_is_refused(ratio):
+    """A closed square at 5 Pa stays at 5 Pa. ratio: S h^2 / (dt k / mu); at 1e-16 the step used to return anything."""
+    mobility, storage, size = 1e-7, 1e-9, 0.5e-3
+    step = storage * size ** 2 / (ratio * mobility)
+    mesh = named(APART, ["sand", "clay"])
+    closed = dict(storage_coefficient=storage, time=[0.0, step], prescribed_pore_pressure={"held": 5.0}, initial_pore_pressure=5.0)
+    fluid = dict(permeability=1e-10, dynamic_viscosity=1e-3)
+    def darcy(order):
+        return solve_transient_darcy(mesh, **fluid, **closed, element_order=order)
+
+    def biot(_order):
+        return solve_poroelasticity(mesh, **{**SOLID, **fluid, **closed}, biot_coefficient=0.0, prescribed_displacement=BOTH)
+    for run, order in ((darcy, 1), (darcy, 2), (biot, 2)):
+        if ratio < 1e-14:
+            with pytest.raises(ValueError, match="pressure level of the separate part of region 'clay' .*lost in rounding.*time step of|singular"):
+                run(order)
+        else:
+            assert run(order).pore_pressure[-1] == pytest.approx(5.0, rel=1e-6)
+
+
+def test_the_refusal_stands_at_the_body_that_moves():
+    """Five squares of a checkerboard, held on the left: only the two on the right can move."""
+    board = squares((3, 3), lambda i, j: (i + j) % 2 == 0)
+    with pytest.raises(ValueError, match=r"free in the part about x = 0.0025 m, y = 0.000?[25]"):
+        solve_poroelasticity(Mesh(board.nodes, board.triangles, board.boundary, board.boundary_edges), **SOLID, biot_coefficient=1.0,
+                             storage_coefficient=1e-9, prescribed_displacement=CLAMP, prescribed_pore_pressure={"held": 0.0})
 
 
 class Captured(Exception):

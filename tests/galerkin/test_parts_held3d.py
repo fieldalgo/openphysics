@@ -21,7 +21,7 @@ from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D,
                                 solve_frictional_contact_3d, solve_frictionless_contact_3d)
 from galerkin.drucker_prager3d import solve_drucker_prager_3d
 from galerkin.finite_strain_plasticity3d import solve_finite_strain_j2_plasticity_3d
-from galerkin.fsi import solve_st_venant_kirchhoff_2d, solve_st_venant_kirchhoff_dynamic_2d
+from galerkin.fsi import SolidConvergenceError, solve_st_venant_kirchhoff_2d, solve_st_venant_kirchhoff_dynamic_2d
 from galerkin.hyperelasticity3d import solve_neo_hookean_3d
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.plasticity3d import solve_j2_plasticity_3d
@@ -228,12 +228,20 @@ def test_st_venant_kirchhoff_needs_a_held_edge_on_every_part():
     assert np.isfinite(free.displacement).all()
 
 
-def test_st_venant_kirchhoff_refuses_a_part_that_hangs_on_a_corner():
+def test_st_venant_kirchhoff_names_a_part_that_hangs_on_a_corner_when_it_does_not_converge():
     one, load = {"held": (0.0, 0.0)}, dict(**ELASTIC, body_force_density=(0.0, -1e5))
     hinge, chain = squares((2, 2), lambda i, j: i == j), squares((3, 3), lambda i, j: i == j)
     for mesh, free in ((hinge, "1 free motion "), (chain, "2 free motions ")):
-        with pytest.raises(ValueError, match=f"{free}of parts of the mesh that meet the rest only at a point"):
+        with pytest.raises(SolidConvergenceError, match=f"{free}of parts that meet the rest only at a point, one of the part") as caught:
             solve_st_venant_kirchhoff_2d(mesh, **load, prescribed_displacement=one)
+        assert caught.value.history or "singular" in str(caught.value)
+    # a load that pulls straight on the corner holds the part, and is solved as before
+    pull = dict(youngs_modulus=1e6, poisson_ratio=0.3, body_force_density=(1e4, 1e4))
+    straight = solve_st_venant_kirchhoff_2d(hinge, **pull, prescribed_displacement=one).displacement
+    start = np.zeros_like(straight)
+    start[:, 0] = start[:, 1] = 1e-9 * np.arange(len(start)) / len(start)
+    again = solve_st_venant_kirchhoff_2d(hinge, **pull, prescribed_displacement=one, initial_displacement=start).displacement
+    assert np.abs(straight).max() > 0 and np.abs(straight - again).max() < 1e-6 * np.abs(straight).max()
     # held at its far end, or by two corners
     ring = squares((3, 3), lambda i, j: i == 0 or (i, j) in {(1, 0), (2, 1), (1, 2)})
     for mesh, held in ((hinge, {**one, "far": (0.0, 0.0)}), (ring, one)):
