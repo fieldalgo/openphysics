@@ -20,7 +20,7 @@ entry (``MODES = True``). 3D flow: ``flow.stokes3d`` and ``flow.navier_stokes3d`
 a spawn child that Cancel ends, with their own bound and estimate (``flow3d_runs``). M2: ``em.magnetostatics3d`` and ``em.eddy_current3d`` (``simcase.solve_magnetic3d``),
 ``piezoelectric.modes3d`` and ``piezoelectric.harmonic3d`` likewise; a piezoelectric mode or frequency is the menu
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu. X1:
-``mechanics.explicit_dynamics3d`` (``simcase.mechanics_explicit3d.solve_explicit_dynamics3d``) solves in a spawn child
+``mechanics.explicit_dynamics3d`` (``simcase.solve_explicit_dynamics3d``) solves in a spawn child
 that Cancel ends, after its cost and Studio's bound on it (``explicit3d_runs``); it answers one output time at a
 time (``TIMES = True``).
 """
@@ -31,7 +31,6 @@ from dataclasses import dataclass
 from typing import Callable
 
 import simcase
-from simcase import mechanics_explicit3d
 from simcase import reader
 
 from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contact3d_runs, contact_friction3d_runs,
@@ -116,7 +115,7 @@ RUN_KINDS: dict[str, RunKind] = {
     # X1: explicit dynamics, in a spawn child that Cancel ends, after its cost and Studio's bound on it
     "mechanics.explicit_dynamics3d": RunKind("mechanics.explicit_dynamics3d", explicit3d_runs.RECORD,
                                              simcase.build_thermal3d_mesh,
-                                             mechanics_explicit3d.solve_explicit_dynamics3d,
+                                             simcase.solve_explicit_dynamics3d,
                                              child_solve=True, answers=explicit3d_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format

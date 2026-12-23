@@ -107,8 +107,13 @@ def test_a6_driving_at_a_resonance_is_refused(record_property):
     mesh, kwargs = rigid_box(1, 100.0)
     frequency = float(solve_acoustic_modes_3d(mesh, mass_density=RHO, speed_of_sound=C, mode_count=2).frequency[1])
     kwargs["frequency"] = frequency*(1 + 1e-7)
-    with pytest.raises(ValueError, match="resonance"):
+    with pytest.raises(ValueError, match="GMRES stopped after") as refusal:
         solve_acoustic_pressure_3d(mesh, solver="gmres", **kwargs)
+    message = str(refusal.value)                               # names what was measured, and no cause it did not find
+    assert iterative.LAST["residual"] > 1e-10
+    assert f"relative residual of {iterative.LAST['residual']:.3e}" in message
+    assert f"{mesh.num_nodes:,} free nodes" in message and "no field is returned" in message
+    assert 'solver="direct"' in message and "GiB" in message and "resonance" not in message
     record_property("a6", dict(iterative.LAST))
 
 

@@ -157,9 +157,14 @@ def test_b3_the_slot_table_gives_the_keys_only_to_their_kinds():
     # docs/packages/simcase/thermal_transient3d.md) and mechanics.transient_thermoelastic3d, whose heat
     # step is that transient solve (docs/packages/simcase/mechanics_transient_thermoelastic3d.md)
     table = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
-    # a kind that refuses the key by name (thermal.conjugate2d and 3d) does not take it
-    rows = [json.dumps(r) for r in (table["slots"] if isinstance(table, dict) and "slots" in table else table)
-            if r.get("kind") != "refused"]
+    slots = table["slots"] if isinstance(table, dict) and "slots" in table else table
+    # a refusal row gives the key to no kind (thermal.buoyant2d refuses both by name); it must be a refusal
+    refusals = [json.dumps(r) for r in slots if r.get("kind") == "refused"]
+    for row in refusals:
+        if ".natural_convection" in row or ".radiation" in row:
+            assert '"code": "E-CONTRACT"' in row, row
+    rows = [json.dumps(r) for r in slots if r.get("kind") != "refused"]
+    assert rows
     for row in rows:
         if ".natural_convection" in row:
             assert "{thermal.steady2d}" in row or "{thermal.steady3d}" in row, row

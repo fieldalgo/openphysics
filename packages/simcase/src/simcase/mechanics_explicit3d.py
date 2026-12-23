@@ -728,6 +728,20 @@ def explicit_dynamics3d_cost(document, mesh=None) -> dict:
     return out
 
 
+def check_explicit_dynamics3d(document, mesh) -> dict:
+    """``explicit_dynamics3d_cost`` on ``mesh`` after the checks made before the solve, in its order and words: the
+    mesh size, the inputs (a component prescribed twice, nothing that moves), a fixed step above the estimate,
+    ``maximum_element_steps``, the stored outputs and a contact node that starts inside its surface. Nothing is
+    solved."""
+    out = explicit_dynamics3d_cost(document, mesh)
+    doc, accepted, _route, built = m3._accepted(document, mesh, "check_explicit_dynamics3d", PHYSICS)
+    m3.check_size(accepted)
+    _run_mesh, kwargs, *_rest = explicit_inputs(doc, accepted, built)
+    check_cost(doc, out)
+    _initial_contact(doc, accepted, built, kwargs)
+    return out
+
+
 # ----------------------------------------------------------------------------- running
 
 def run_explicit_dynamics3d(doc, verbose=True):

@@ -38,7 +38,9 @@ s["continuation"]                        # Newton이 거친 중력 단계
 형상은 `2d` 구성 요소 하나(평면, `depth` 있음)의 version 1 블록입니다. 영역과 경계 이름은 정상 열 종류와 같습니다.
 유체–고체 경계는 종류가 스스로 더하는 미끄럼 없는 벽이며 이름이 `interface`입니다. 문서는 그 이름을 쓸 수 없습니다.
 
-`materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다.
+`materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다. `isobaric_expansion_coefficient`는
+있고 `dynamic_viscosity`가 없는 재료는 거부합니다(`E-PROPERTY-MISSING`): 점성을 빠뜨린 기체가 고체처럼 전도만 하게 되기
+때문입니다. `mass_density`나 열용량을 주는 고체는 알립니다(`I-UNUSED-PROPERTY`): 정상 상태의 고체는 이를 읽지 않습니다.
 
 - 고체에는 `thermal_conductivity`가 필요합니다. 국소 값이나 이름으로 부른 physmat 재료(`"physmat:fused_silica"`)를 쓸 수
   있습니다. 라이브러리의 상수 값은 physmat 자신의 온도에서의 값이며, 그 온도가 기준 온도와 1 K 넘게 다르면
@@ -63,7 +65,7 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `type` | `thermal.buoyant2d` |
 | `reference_temperature` | 필수, 기본값 없음: 부력 rho beta (T − T_ref) g와 유체 물성의 T_ref |
 | `gravitational_acceleration` | 필수, 기본값 없음: m/s²의 `[x, y]`, 예: `["0 m/s^2", "-9.80665 m/s^2"]` |
-| `flow.prescribed_velocity` | 필수: `{경계: [x, y]}`; 벽은 `[0, 0] m/s` |
+| `flow.prescribed_velocity` | `{경계: [x, y]}`; 벽은 `[0, 0] m/s`. 유체–고체 경계면이 아닌 유체의 모든 경계에는 여기의 벽이나 `flow.traction`의 열린 경계가 있어야 합니다; 고체로만 둘러싸인 유체(속이 빈 벽돌의 공동)는 빈 맵 `{}`을 받습니다; 둘 다 없는 경계는 이름을 알리며 거부하고(`E-KEY-MISSING`), 기본으로 열지 않습니다 |
 | `flow.traction` | `{경계: [x, y]}`, 열린 경계(견인력 0이면 열림) |
 | `flow.body_force_density` | N/m³의 `[x, y]`, 부력 외의 힘 |
 | `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | 정상 열 영역 문서와 같음 |
@@ -74,6 +76,12 @@ s["continuation"]                        # Newton이 거친 중력 단계
 이름으로 거부(`E-CONTRACT`): `element_order`(온도는 P2), `flow.model`, `radiation`, `enclosure_radiation`,
 `natural_convection`, `turbulence`, `initial_temperature`, 항목 안의 재료 키.
 
+<a id="adjacent-walls"></a>온도가 다른 이웃한 벽(298.15 K의 `left`와 288.15 K의 `bottom`)은 거부합니다(`E-CONTRACT`,
+"conflicting corner temperatures"): 모서리 점이 두 온도를 갖게 되기 때문입니다.
+
+같은 메시 변에 붙은 두 이름(한 변과 그 일부 선택)은 둘을 알리며 거부합니다(`E-CONTRACT`): 두 속도, 또는 속도와 견인력; 두 온도;
+온도가 고정된 변의 열유속이나 대류; 두 열유속이나 두 대류. 한 변의 열유속과 대류는 정상 열 문서처럼 더해집니다.
+
 ## 진단과 오류
 
 | 코드 | 언제 |
@@ -81,7 +89,7 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `I-CONTINUATION` | Newton이 전체 중력에서 바로 수렴하지 않아 중력을 단계적으로 올림; 메시지가 단계(g의 비율, 반복, 잔차)를 나열 |
 | `W-NON-BOUSSINESQ` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음(엔진의 경고) |
 | `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고) |
-| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음; 메시지가 방법(소용돌이 하나 모양의 체적력, 이어 Python에서 `initial=`)을 알림 |
+| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함(중력을 1% 기울여도 정지 상태); 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow.solve_buoyant_flow`를 풀고, 이어 `initial=` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
@@ -97,16 +105,25 @@ s["continuation"]                        # Newton이 거친 중력 단계
 요약에 있는 것:
 
 - 경계마다 들어오는 열(`inward_heat_rate_per_depth`), `relative_energy_balance`, `temperature_agreement`;
+- 유체가 경계마다 실어 나르는 열(`outward_enthalpy_flow_per_depth`, `thermal.conjugate2d`처럼 rho c_p T u·n의 적분),
+  `volumetric_flow_rate_per_depth`, `energy_balance`(열원, 전도로 들어온 열, 엔탈피 유출). 열린 경계가 있으면 들어오는 열의
+  합이 0이 아니며, 그 차이는 유체와 함께 나갑니다. 위가 열린 공동에서 들어온 열 대비 들어온 열 − 나간 열은 12.5, 6.25,
+  3.125 mm에서 7e-2, 7e-3, 1.4e-4입니다;
 - 유체 영역마다 `rayleigh_number`: 엔진의 추정 g beta dT L³ / (nu alpha). dT는 영역의 온도 범위, L은 g 방향의 크기입니다
   (g가 수직이면 높이이며 공기층의 폭이 아님);
-- `nusselt_number_by_part`: 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 닫힌 부분마다 장치를 지나는
-  열을 그 부분을 가로지르는 전도 k ΔT H / w로 나눈 값(ΔT는 두 옆면 사이, w는 폭, H는 높이);
+- `nusselt_number_by_part`: g를 가로질러 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 높이 전체를
+  차지하는 닫힌 부분마다 장치를 지나는 열을 그 부분을 가로지르는 전도 k ΔT H / w로 나눈 값입니다(e는 g를 가로지르는 방향,
+  w는 e 방향의 폭, H는 g 방향의 높이, ΔT는 e 방향 두 옆면 사이). 그 배치일 때만 계산합니다: 뜨거운 벽과 찬 벽이 영역의
+  g를 가로지르는 두 옆면이고 각 온도가 제 옆면 전체를 덮어야 하며, 모든 열이 뜨거운 벽에서 찬 벽으로 가야 합니다: 어디에도
+  열원, 들어오는 열유속, 대류가 없고, 뜨거운 벽이 받는 열과 찬 벽이 내놓는 열이 서로 1 % 안이어야 합니다. 높이 전체의 층이
+  아닌 부분, 열린 부분, 아래에서 데운 유체는 빼고, 열이 다른 곳으로 드나들면 모든 부분을 빼며, `nusselt_number_note`가
+  이유를 알립니다;
 - `fluid_parts`(영역, 유동 절점, 닫힘), `continuation`(시도한 모든 중력 단계), `material_values`;
 - `pressure_note`. 닫힌 부분마다 압력은 그 부분에서 평균 0, 즉 저마다의 0이므로 닫힌 두 부분의 압력 수준은 비교할 수
   없습니다. 열린 경계가 있는 부분은 옮기지 않습니다. T_ref에서의 정수압 rho g · x는 들어 있지 않습니다.
 
 벽이 모두 한 온도이거나 온도 차가 없는 유체 영역에는 유동이 없습니다. 그때 요약은 최대 속력 0(반올림 수준), 그 영역의
-Rayleigh 추정 0, 층이면 Nusselt 수 1을 보입니다.
+Rayleigh 추정 0을 보이고, Nusselt 수는 없습니다(열이 지나지 않음; `nusselt_number_note`가 알림).
 
 ## 검증
 

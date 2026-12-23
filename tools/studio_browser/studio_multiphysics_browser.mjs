@@ -25,6 +25,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {fileURLToPath} from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
@@ -455,11 +456,15 @@ try {
   // MB6b: the template as shipped: Δn_eff of the heater, exactly the engine's
   await page.click('nav [data-page=Applications]');
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page again');
-  // the cards line up: from seven cards on, two rows (four, then three) by decision (the 2D physics piece, C7); in each
-  // row the same tops and title tops, and every title above the fold at 1440 × 900 (one row of six before)
+  // the cards line up: from seven cards on, four columns at 1440 × 900 by decision (the 2D physics piece, C7), the
+  // registry's cards filling them row by row (start_cards.mjs; [4, 4] for eight); in each row the same tops and title
+  // tops, and every title above the fold at 1440 × 900
   const cards = await page.eval("[...document.querySelectorAll('.cards button')].map(b=>{const r=b.getBoundingClientRect(),t=b.querySelector('strong').getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),title:Math.round(t.top),titleBottom:Math.round(t.bottom)}})");
+  const columns = await page.eval("getComputedStyle(document.querySelector('.cards')).gridTemplateColumns.split(' ').length");
+  assert.equal(columns, 4, 'four card columns at 1440 × 900');
+  assert.equal(cards.length, START_CARDS.length, JSON.stringify(cards));
   const rows = [...new Set(cards.map(c => c.top))];
-  assert.deepEqual(rows.map(top => cards.filter(c => c.top === top).length), [4, 3], JSON.stringify(cards));
+  assert.deepEqual(rows.map(top => cards.filter(c => c.top === top).length), rowCounts(START_CARDS.length, columns), JSON.stringify(cards));
   for (const top of rows) assert.equal(new Set(cards.filter(c => c.top === top).map(c => c.title)).size, 1, JSON.stringify(cards));
   assert.ok(cards.every(c => c.titleBottom < 900), JSON.stringify(cards));
   await page.screenshot('mb6b-start-page');

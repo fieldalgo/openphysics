@@ -106,6 +106,9 @@ curve on saturable iron.
 A material with a `bh_model` is passed to the engine's
 [saturable iron](../galerkin/transient_eddy_current_3d.md#saturable-iron) as `magnetic_material`, per region: every
 step is a Newton solve with the consistent tangent. Any ports may drive the document, and the iron may conduct. A
+step whose Newton stops (no tolerance within its iterates, a nonfinite residual, or a line search without decrease)
+is refused with `E-SOLVE-STOPPED` at `physics.<entry>`, in the engine's words (the step and its time), with one next
+step: more study times around that time. No result is returned. A
 document with a `bh_model` adds three arrays (a linear document's arrays and summary are unchanged):
 
 | Array | Shape | Unit | |

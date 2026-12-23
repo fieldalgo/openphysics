@@ -41,7 +41,7 @@ SEMICONDUCTOR_MOS_CAPACITOR = {
         "type": "semiconductor.steady2d", "temperature": "300 K", "statistics": "boltzmann",
         "recombination": ["srh"], "insulator_regions": ["oxide"],
         "doping": {"background": {"donor_concentration": "0 1/cm^3", "acceptor_concentration": "1e17 1/cm^3"}},
-        "contacts": {"gate": {"type": "gate", "boundary": "top", "work_function_difference": "0 V",
+        "contacts": {"gate": {"type": "gate", "boundary": "top", "gate_work_function_from_midgap": "0 V",
                               "voltage": {"unit": "V", "values": [-1, -0.5, 0, 0.3]}},
                      "body": {"type": "ohmic", "boundary": "bottom", "voltage": "0 V"}}}},
     "mesh": {"element_size": "0.01 um"},

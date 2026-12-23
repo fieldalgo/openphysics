@@ -644,3 +644,32 @@ def test_s_explain_fix_and_the_saved_files(static_example, eddy_example, tmp_pat
     summary = eddy_example.summary()
     assert summary["ports"]["inner"]["kind"] == "conductor" and summary["field_units"]["joule_power_density"] == "W/m^3"
     assert summary["impedance_matrix"]["im"][0][0] < 0      # R - i omega L
+
+
+# --------------------------------------------------------------------------- a nonlinear solve that does not converge
+
+def test_a_nonlinear_solve_that_does_not_converge_is_refused_as_stopped(monkeypatch):
+    """Registered 2026-12-23: galerkin.magnetostatics3d raises ValueError when its Newton stops, which the kind
+    gave as E-CONTRACT ("refused the document"). It is E-SOLVE-STOPPED at the physics entry, with the engine's
+    iteration words and one next step. Forced by a tolerance the iteration cannot reach."""
+    monkeypatch.setattr(galerkin.magnetostatics3d, "NEWTON_TOLERANCE", 0.0)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(document("em.magnetostatics3d", 0, rod=frohlich_model())), verbose=False)
+    e = caught.value
+    assert e.code == "E-SOLVE-STOPPED" and e.path == "physics.field", (e.code, e.path, str(e))
+    assert str(e).startswith("physics.field: the nonlinear em.magnetostatics3d solve did not converge; no result is returned. "
+                             "The engine: Newton did not reach a relative residual and correction of 0 within "
+                             "iteration_limit = 50 iterates"), str(e)
+    assert str(e).endswith("Next step: run it at a smaller coil or conductor current first, where the bh_model "
+                           "saturates less, and raise the current over several runs"), str(e)
+
+
+def test_a_linear_refusal_of_the_engine_stays_a_contract_refusal(monkeypatch):
+    """The engine's other ValueErrors keep E-CONTRACT."""
+    def refuse(*args, **kwargs):
+        raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+    import simcase.em_magnetic3d as kind
+    monkeypatch.setattr(kind, "solve_magnetostatics", refuse)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(document("em.magnetostatics3d", 0, rod=frohlich_model())), verbose=False)
+    assert caught.value.code == "E-CONTRACT", str(caught.value)

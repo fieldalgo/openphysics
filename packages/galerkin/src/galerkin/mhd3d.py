@@ -21,7 +21,7 @@ from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
-from ._mhd_layers import MhdLayerWarning, count_layers, warn_layers
+from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
@@ -93,24 +93,26 @@ def _field(value, points):
 
 
 def _layers(mesh, faces, setup, field, conductivity):
-    """The layer counts of the exterior faces whose whole velocity is prescribed as zero."""
+    """The layer counts of the walls: exterior faces with the whole velocity prescribed and none through them."""
     linear, problem = mesh.linear_mesh, setup.problem
     triangles = linear.outward_boundary_faces()
     held = np.zeros(3*problem.n2, dtype=bool)
     held[setup.keys] = True
-    still = (held & (setup.u == 0)).reshape(-1, 3).all(axis=1)
-    triangles = triangles[still[mesh.lift_faces(triangles)].all(axis=1)]
+    lifted = mesh.lift_faces(triangles)
+    corners = linear.nodes[triangles]
+    normal = np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    wall = np.flatnonzero(held.reshape(-1, 3).all(axis=1)[lifted].all(axis=1))
+    wall = wall[impermeable(setup.u.reshape(-1, 3)[lifted[wall]], normal[wall])]
+    triangles, corners, normal = triangles[wall], corners[wall], normal[wall]
     names = {}
     for tag, listed in linear.tagged_faces.items():
         for face in np.sort(np.asarray(listed).reshape(-1, 3), axis=1).tolist():
             names.setdefault(tuple(face), tag)
     keys = [tuple(face) for face in np.sort(triangles, axis=1).tolist()]
     owner = faces.owner[np.array([faces.lookup[key] for key in keys], dtype=int)]
-    corners = linear.nodes[triangles]
-    cross = np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0])
-    size = np.linalg.norm(cross, axis=1)
     return count_layers(linear.nodes, np.asarray(linear.tets), [names.get(key, "(untagged)") for key in keys],
-                        triangles, cross/size[:, None], owner, _field(field, corners.mean(axis=1)),
+                        triangles, normal, owner, _field(field, corners.mean(axis=1)),
                         problem.viscosity[owner], conductivity[owner])
 
 
@@ -195,9 +197,15 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
                               size=3*mesh.num_nodes, electrodes=electrodes if conducting else [],
                               walls=walls if conducting else [], source=source, wall_source=wall_source)
     layers = _layers(mesh, faces, setup, magnetic_flux_density, conductivity)
-    warn_layers(layers, stacklevel=3)
     warn_walls(electric, stacklevel=3)
-    return mesh, setup, flow, electric, field, layers, solve_coupled(flow, electric, initial_velocity=initial_velocity)
+    try:
+        solution = solve_coupled(flow, electric, initial_velocity=initial_velocity)
+    except (ValueError, MhdConvergenceError):
+        warn_layers(layers, stacklevel=3)
+        raise
+    if moves_the_flow(linear.nodes, electric.current(solution[0], solution[2]), field, solution[0], problem.viscosity):
+        warn_layers(layers, stacklevel=3)
+    return mesh, setup, flow, electric, field, layers, solution
 
 
 def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,

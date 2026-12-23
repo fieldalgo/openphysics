@@ -89,7 +89,8 @@ With `failure`, the result has these arrays per triangle beside those of the [pl
 
 Stresses are those at each triangle's centroid. With a temperature, the loads and the temperature are solved apart:
 supports that restrain expansion react to it, and those reactions must not grow with the loads
-([why](../galerkin/laminate_failure.md#reserve-factor-with-restrained-thermal-expansion)). `summary()["failure"]` gives the lowest factor with its place and, for
+([why](../galerkin/laminate_failure.md#reserve-factor-with-restrained-thermal-expansion)). `summary()["failure"]` gives the lowest factor with its place (among equal
+factors, as with temperatures alone, the place with the highest index) and, for
 the study, the path: the first-ply load factor, every step and how the path ended. If it ended at the step limit, the
 last load is called `last_load_factor`, not `ultimate_load_factor`: it is not a failure load.
 
@@ -100,7 +101,7 @@ Every warning of the engine becomes a diagnostic in the summary, the saved files
 | `W-ULTIMATE-LOAD-MESH` | every `ply_discount` run in which a ply fails: the ultimate load depends on the mesh |
 | `W-DEFLECTION-LARGE` | the displacement at the last load factor exceeds the laminate's thickness |
 | `W-STRENGTH-LOW` | a strength is so low that its unit is probably wrong |
-| `W-LAMINATE-ENGINE` | any other engine warning, in its own words |
+| `W-LAMINATE-ENGINE` | any other engine warning, in its own words, such as a strength above the ply's modulus |
 
 **The ultimate load is not a converged number.** Discounting has no length scale, so failure gathers in one row of
 triangles and the load falls as the mesh is refined. For the example above:
@@ -119,7 +120,7 @@ is largest at the clamped edge and is read at centroids, which approach the edge
 ## Validation
 
 Criteria were registered before the first run (2026-12-23) and are unchanged. Tests:
-`tests/simcase/test_mechanics_laminate.py` (49 tests, about 40 s at one thread); all pass with the Haswell and
+`tests/simcase/test_mechanics_laminate.py` (57 tests, about 45 s at one thread); all pass with the Haswell and
 SkylakeX OpenBLAS kernels.
 
 | | Check | Criterion | Measured |

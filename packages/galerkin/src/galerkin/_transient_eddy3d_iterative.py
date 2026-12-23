@@ -154,6 +154,9 @@ class StepSolver:
             if float(np.linalg.norm(projected)) <= floor:
                 full = float(np.linalg.norm(np.ldexp(full_load, -load_exponent)))
                 return previous.copy(), 0, 0, float(np.linalg.norm(projected)) / full if full > 0 else 0.0
+        # B acceptance against the larger of the new field and the previous step's: each step solves for its
+        # increment with a floor scaled to the previous field, so a drive passing through zero is not refused
+        b_previous = float(np.abs(self.curl_of(base)).max()) if previous is not None else 0.0
         target = max(_curl_iterate.kernel_measure(self.G, b), _curl_iterate.EDDY_PROJECTION_FLOOR)
         A = _Timed(self.A, self.counts)
         at_floor = floor > _curl_iterate.CG_RTOL * float(np.linalg.norm(b))
@@ -161,7 +164,8 @@ class StepSolver:
                                                          self.counts, x0=start, floor=floor)
         total, corrections = used, 0
         if not converged:
-            raise SolveFailed(f"not converged within {used} iterations (cap {self.cap})", dict(self.counts))
+            what = "the iteration cap" if used >= self.cap else "a breakdown of the iteration"
+            raise SolveFailed(f"not converged: {what} after {used} iterations (cap {self.cap})", dict(self.counts))
         for _ in range(_curl_iterate.CORRECTION_ROUNDS):
             residual = b - A @ x
             if not np.all(np.isfinite(residual)):
@@ -187,9 +191,10 @@ class StepSolver:
             x = x + correction
             Bx = np.abs(self.curl_of(base + x)).max()         # B of the full field (the increment's base included)
             Be = np.abs(self.curl_of(correction)).max()
-            if not (np.isfinite(Bx) and Bx > 0.0 and np.isfinite(Be)):
+            scale = max(Bx, b_previous)
+            if not (np.isfinite(Bx) and np.isfinite(Be) and scale > 0.0):
                 break
-            if Be / Bx <= _curl_iterate.ACCEPT_B:
+            if Be <= _curl_iterate.ACCEPT_B * scale:
                 out = np.ldexp(base + x, load_exponent - self.matrix_exponent)
                 if not np.all(np.isfinite(out)):
                     break

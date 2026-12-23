@@ -62,7 +62,7 @@ def governing(f):
     out = {k: [] for k in ("mechanical_reserve_factor", "failure_index", "governing_ply", "governing_height",
                            "failure_mode")}
     for t in range(len(r)):
-        ply, height = min(((i, j) for i in range(r.shape[1]) for j in range(3)), key=lambda q: r[t][q])
+        ply, height = min(((i, j) for i in range(r.shape[1]) for j in range(3)), key=lambda q: (r[t][q], -f.failure_index[t][q]))
         for key, v in zip(out, (r[t, ply, height], f.failure_index[t, ply, height], ply, height,
                                 MODES.index(f.mode[t, ply, height]))):
             out[key].append(v)
@@ -455,3 +455,39 @@ def test_d11_a_temperature_alone_has_no_reserve_factor():
     r = solve(doc)
     assert np.isinf(r.arrays()["mechanical_reserve_factor"]).all() and (r.arrays()["failure_index"] > 0).all()
     assert r.summary()["failure"]["lowest"]["mechanical_reserve_factor"] is None
+
+
+@pytest.mark.parametrize("study", [{}, {"matrix_stiffness_retention": 0.3}])
+@pytest.mark.parametrize("name", ["plate_mindlin_square", "shell_cross_ply_panel", "shell_ply_discount_panel"])
+def test_d7_a_study_without_its_type(name, study):
+    err = _refusal(change(name, lambda doc: doc.update(study=study)))
+    d = next(d for d in err.diagnostics if d.severity == "error")
+    assert (d.code, d.path) == ("E-KEY-MISSING", "study.type")
+
+
+def test_d12_the_worst_place_where_no_load_factor_tells():
+    """Temperatures alone: the highest index, not the first triangle; the same where the temperature alone fails."""
+    doc = load("plate_laminate_reserve")
+    doc["mesh"]["subdivision_count"] = [4, 4]
+    del entry(doc)["gauge_pressure"]
+    r = solve(doc)
+    s, a = r.summary()["failure"], r.arrays()
+    low = s["lowest"]
+    assert low["failure_index"]["value"] == a["failure_index"].max() and low["triangle"] == a["failure_index"].argmax()
+    assert low["position"]["unit"] == "m" and len(low["position"]["values"]) == 2
+    assert "no load to scale" in s["scaled_load"] and "no load to scale, highest index" in r.failure.lines()[0]
+    entry(doc).update(temperature_change="-500 K", gauge_pressure="1 kPa")
+    r = solve(doc)
+    low = r.summary()["failure"]["lowest"]
+    assert low["mechanical_reserve_factor"]["value"] == 0
+    assert low["failure_index"]["value"] == r.failure.points.failure_index.max() > 1
+    assert "the temperatures alone fail a ply" in r.failure.lines()[0]
+
+
+def test_d12_a_strength_in_gpa_for_mpa_warns():
+    doc = load("shell_laminate_cylinder")
+    s = doc["materials"]["graphite_epoxy"]["strength"]
+    s["transverse_tensile_strength"] = s["transverse_tensile_strength"].replace("MPa", "GPa")
+    r = solve(doc)
+    d = next(d for d in r.doc.diagnostics if d.path.endswith("strength.transverse_tensile_strength"))
+    assert d.severity == "warning" and "above its modulus" in d.message

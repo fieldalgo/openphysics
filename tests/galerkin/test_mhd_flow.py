@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 from galerkin import _mhd_common as common
-from galerkin import mhd
+from galerkin import mhd, mhd3d
+from galerkin._mhd_layers import impermeable
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.mhd import MhdConvergenceError, MhdLayerWarning, MhdWallWarning, solve_mhd_flow
 from galerkin.mhd3d import solve_mhd_flow_3d
@@ -128,6 +129,14 @@ def test_f3_f5_a_uniform_field_normal_to_an_insulated_plane_does_nothing():
     assert np.log2(gaps[0]/gaps[1]) >= 1.8 and gaps[1] < 1e-4
 
 
+def test_f5_the_spurious_velocity_at_high_hartmann_numbers_is_the_documented_one():
+    mesh = cases.square(8)
+    plain = cases.solve2(mesh, magnetic_flux_density=(0.0, 0.0, 0.0), prescribed_velocity=CAVITY)[-1][0]
+    for ha, expected in ((200, 3.7e-3), (1000, 8.4e-3), (5000, 1.48e-2)):
+        flow = cases.solve2(mesh, magnetic_flux_density=(0.0, 0.0, float(ha)), prescribed_velocity=CAVITY)[-1][0]
+        assert np.abs(flow-plain).max() == pytest.approx(expected, rel=2e-2)
+
+
 def test_f3_f4_f8_a_cavity_in_3d():
     mesh = cases.cube(2)
     walls = {**dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)),
@@ -240,7 +249,7 @@ def test_f9_a_parabola_develops_into_hartmann_flow():
 
 # -- injected faults ----------------------------------------------------------------------------------------------
 
-def wrong(monkeypatch, name, change):
+def wrong(monkeypatch, name, change, module=mhd):
     """Apply ``change`` to every electric part of kind ``name`` after it is built."""
     kind = getattr(common, name)
 
@@ -248,7 +257,7 @@ def wrong(monkeypatch, name, change):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             change(self)
-    monkeypatch.setattr(mhd, name, Wrong)
+    monkeypatch.setattr(module, name, Wrong)
 
 
 def reverse_ohm(e):
@@ -256,7 +265,12 @@ def reverse_ohm(e):
 
 
 def reverse_force(e):
-    e.uu, e.ut = -e.uu, -e.ut
+    e.uu, e.ut, e.load_u = -e.uu, -e.ut, -e.load_u
+
+
+def reverse_both(e):
+    reverse_ohm(e)
+    reverse_force(e)
 
 
 def force_without_conductivity(e):
@@ -275,6 +289,31 @@ def test_a_wrong_coupling_is_caught(monkeypatch, change):                       
     except (ValueError, MhdConvergenceError):
         return
     assert not error <= 1e-3 and not flow.power_imbalance <= 1e-8
+
+
+@pytest.mark.parametrize("change", [reverse_ohm, reverse_force, reverse_both])
+@pytest.mark.parametrize("space", [False, True])
+def test_a_wrong_sign_with_a_potential_is_caught(monkeypatch, change, space):
+    """In the plane with a normal field and in 3D by F1: the error of the velocity, pressure or current does not fall.
+
+    F3, F4 and F6 do not see both signs reversed together, which is the field reversed; F1 has a prescribed potential
+    and a source in Ohm's law.
+    """
+    wrong(monkeypatch, "PotentialTrace", change, mhd3d if space else mhd)
+    errors = ((cases.manufactured_cube(2), cases.manufactured_cube(3)) if space else
+              (cases.manufactured_plane(8, True), cases.manufactured_plane(16, True)))
+    u, p, j = np.log(np.array(errors[0])/errors[1])/np.log(1.5 if space else 2)
+    assert not u >= 2.7 and not p >= 1.8
+
+
+def test_both_signs_reversed_change_the_sign_of_the_spanwise_field(monkeypatch):
+    """The flow and the power are then right; only the sign that F2 asserts for the spanwise field sees it."""
+    good = channel(10, False)[1]
+    wrong(monkeypatch, "SpanwiseField", reverse_both)
+    error, bad = channel(10, False)
+    assert error <= 1e-3 and bad.power_imbalance <= 1e-8
+    assert bad.spanwise_electric_field == pytest.approx(-good.spanwise_electric_field, rel=1e-9)
+    assert good.spanwise_electric_field < 0
 
 
 def test_a_current_without_the_potential_is_caught(monkeypatch):                             # 10
@@ -802,29 +841,162 @@ def test_electrodes_drive_a_pump_and_the_power_balances():
     assert all(abs(i) < 1e-10 for i in floating.reaction_current_per_depth.values())
 
 
-def test_the_layer_warning_names_still_walls_only():
+def test_the_layer_warning_names_still_and_moving_walls():
     mesh = cases.square(6)
     with pytest.warns(MhdLayerWarning) as seen:
         solve_mhd_flow(mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
                        magnetic_flux_density=(0.0, 200.0, 0.0), prescribed_velocity=CAVITY)
-    assert {(w.message.layer, w.message.tag) for w in seen} == {("hartmann", "bottom"), ("side", "left"),
-                                                                ("side", "right")}
+    assert {(w.message.layer, w.message.tag) for w in seen} == {("hartmann", "bottom"), ("hartmann", "top"),
+                                                                ("side", "left"), ("side", "right")}
     with warnings.catch_warnings():
         warnings.simplefilter("error", MhdLayerWarning)
         solve_mhd_flow(mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
                        magnetic_flux_density=(0.0, 0.0, 200.0), prescribed_velocity=CAVITY)
 
 
+def test_a_moving_wall_with_a_coarse_layer_warns():
+    """Couette flow at Ha 200 without a spanwise field: the flow rate is 1/200, all of it in the layer at the lid."""
+    fine = np.expm1(5*np.linspace(0, 1, 25))/np.expm1(5)
+    for y, wall, exact in ((fine, "top", False), (1-fine[::-1], "bottom", True)):
+        with pytest.warns(MhdLayerWarning) as seen:
+            flow = solve_mhd_flow(cases.grid(np.linspace(0, 1, 3), y), **BASE, magnetic_flux_density=(0.0, 200.0, 0.0),
+                                  spanwise_electric_field=0.0, traction={"left": (0.0, 0.0), "right": (0.0, 0.0)},
+                                  prescribed_velocity={"bottom": (0.0, 0.0), "top": (1.0, 0.0)})
+        assert [(w.message.layer, w.message.tag) for w in seen] == [("hartmann", wall)]
+        assert "not checked" in str(seen[0].message)                   # the coarse layer at the bottom carries nothing
+        assert (abs(flow.volumetric_flow_rate_per_depth["right"]*200-1) <= 1e-3) == exact
+
+
+def test_a_normal_field_that_varies_warns():
+    """Its walls have a layer (mu/(sigma G^2))^(1/4) where the lines of equal field cross them, G = |grad Bz|, and
+    (H sqrt(mu/sigma)/G)^(1/3) along them: here 0.1 and 0.01^(1/3), on cells of 0.25 and 0.5."""
+    mesh = cases.flip_corners(cases.grid(np.linspace(0, 4, 9), np.linspace(-1, 1, 9)))
+    flow = quiet(solve_mhd_flow, mesh, **BASE, prescribed_velocity=dict.fromkeys(cases.SIDES, (0.0, 0.0)),
+                 magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, 100*x], axis=-1))
+    along = 0.01**(1/3)/0.5
+    assert not flow.hartmann_layer_cells
+    assert flow.side_layer_cells == pytest.approx({"bottom": 0.4, "top": 0.4, "left": along, "right": along}, rel=1e-9)
+
+    def magnet(x, y):
+        return np.stack([0*x, 0*x, 500*(1-np.tanh((x-4)/0.5))], axis=-1)
+    with pytest.warns(MhdLayerWarning) as seen:                        # three times the flow rate 6.04e-5
+        flow = solve_mhd_flow(cases.grid(np.linspace(0, 8, 17), np.linspace(-1, 1, 9)), **BASE,
+                              magnetic_flux_density=magnet, prescribed_velocity=WALLS,
+                              traction={"left": (1.0, 0.0), "right": (0.0, 0.0)})
+    assert {w.message.tag for w in seen} == {"bottom", "top"}
+    assert flow.volumetric_flow_rate_per_depth["right"] > 2*6.04e-5
+    with warnings.catch_warnings():                                    # uniform up to rounding: no layer
+        warnings.simplefilter("error", MhdLayerWarning)
+        flow = solve_mhd_flow(
+            cases.square(4), **BASE, prescribed_velocity=CAVITY,
+            magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, 1e4*(1+3e-16*np.sign(np.sin(99*x+y)))], axis=-1))
+    assert not flow.side_layer_cells
+
+
+def test_the_warning_carries_the_thickness_of_the_layer():
+    """By hand for sqrt(mu/sigma) = 2 in the unit square: 2/B, sqrt(2/(2 B)), and for the normal field sqrt(2/G) and
+    (2/(2 G))^(1/3); on a wall where they differ, that of the face with the fewest cells."""
+    runs = [((0.0, 200.0, 0.0), {("hartmann", "bottom"): 0.01, ("side", "left"): 0.005**0.5}),
+            (lambda x, y: np.stack([0*x, 100*(1+x), 0*x], axis=-1), {("hartmann", "bottom"): 2/(100*(1+11/12))}),
+            (lambda x, y: np.stack([0*x, 0*x, 800*x], axis=-1),
+             {("side", "bottom"): 0.05, ("side", "left"): 0.00125**(1/3)})]
+    for field, expected in runs:
+        with pytest.warns(MhdLayerWarning) as seen:
+            solve_mhd_flow(cases.square(6), **{**BASE, "dynamic_viscosity": 4.0}, magnetic_flux_density=field,
+                           prescribed_velocity=CAVITY)
+        found = {(w.message.layer, w.message.tag): w.message.thickness for w in seen}
+        assert {key: found[key] for key in expected} == pytest.approx(expected, rel=1e-9)
+    assert MhdLayerWarning("text").thickness is None
+
+
+@pytest.mark.parametrize("angle, hartmann, side", [
+    (90, {"y0": 0.02, "y1": 0.02}, {"x0": 0.02**0.5/4, "x1": 0.02**0.5/4, "z0": 0.02**0.5/0.5, "z1": 0.02**0.5/0.5}),
+    (45, {"y0": 0.02*2**0.5, "y1": 0.02*2**0.5, "x0": 0.02*2**0.5/4, "x1": 0.02*2**0.5/4},
+     {"z0": (0.02*2**0.5)**0.5/0.5, "z1": (0.02*2**0.5)**0.5/0.5})])
+def test_layer_counts_in_3d_by_hand(angle, hartmann, side):
+    """A box of 20 x 2 x 2 with cells of 4 x 1 x 0.5 and sqrt(mu/sigma)/B = 0.02, with a sliding lid at z1.
+
+    Half a field line is 1 long, and 2^0.5 at 45 degrees; half the extent of the box along that field is 7.8.
+    """
+    mesh = cases.split_corners(box_mesh(20.0, 2.0, 2.0, 5, 2, 4), cases.FACES)
+    walls = {**dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)),
+             "z1": lambda p: np.column_stack([np.prod(p[:, :2]*([20.0, 2.0]-p[:, :2]), axis=1), 0*p[:, 0], 0*p[:, 0]])}
+    field = 50*np.array([np.cos(np.radians(angle)) if angle != 90 else 0.0, np.sin(np.radians(angle)), 0.0])
+    with pytest.warns(MhdLayerWarning) as seen:
+        flow = solve_mhd_flow_3d(mesh, **BASE, magnetic_flux_density=field, prescribed_velocity=walls)
+    assert flow.hartmann_layer_cells == pytest.approx(hartmann, rel=1e-9)
+    assert flow.side_layer_cells == pytest.approx(side, rel=1e-9)
+    thickness = {w.message.tag: w.message.thickness for w in seen}
+    assert set(thickness) == set(cases.FACES) and thickness["z1"] == pytest.approx(side["z1"]/2, rel=1e-9)
+
+
+def test_a_developed_flow_along_the_field_does_not_warn():
+    """No current flows and no layer exists; the smallest part of the field across the walls brings the warning back."""
+    mesh = cases.flip_corners(cases.grid(np.linspace(0, 20, 9), np.linspace(-1, 1, 9)))
+    arguments = dict(BASE, prescribed_velocity={**WALLS, "left": lambda x, y: np.stack([1-y**2, 0*y], axis=-1)},
+                     traction={"right": lambda x, y: np.stack([0*y, -2*y], axis=-1)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MhdLayerWarning)
+        flow = solve_mhd_flow(mesh, magnetic_flux_density=(1000.0, 0.0, 0.0), **arguments)
+    assert flow.side_layer_cells["top"] < 2                                           # the count is still there
+    with pytest.warns(MhdLayerWarning):
+        solve_mhd_flow(mesh, magnetic_flux_density=(1000.0, 1e-3, 0.0), **arguments)
+
+
+def test_a_failed_solve_says_whether_rounding_or_the_flow_rate_stopped_it(monkeypatch):
+    arguments = dict(dynamic_viscosity=1.0, electrical_conductivity=1.0, magnetic_flux_density=(0.0, 0.0, 20.0),
+                     prescribed_velocity=CAVITY)
+    with pytest.raises(MhdConvergenceError, match="lower flow rate through initial_velocity") as failed:
+        solve_mhd_flow(cases.square(4), mass_density=1e6, **arguments)
+    assert "rounding" not in str(failed.value)
+    solve = common._Coupled.solve
+
+    def rough(self, matrix, load):                                     # a solve with nine digits, as at 50 T in SI
+        u, *rest = solve(self, matrix, load)
+        u[self.flow.free] *= 1+1e-9*np.sin(np.arange(len(self.flow.free)))
+        return u, *rest
+    monkeypatch.setattr(common._Coupled, "solve", rough)
+    for density in (0.0, 1.0):
+        with pytest.raises(MhdConvergenceError, match="direct solve .* rounding") as failed:
+            solve_mhd_flow(cases.square(4), mass_density=density, **arguments)
+        assert "initial_velocity" not in str(failed.value) and failed.value.history[-1] > 1e-12
+
+
+def test_which_faces_are_walls():
+    normal = np.array([0.6, 0.8])
+    along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
+    faces = {"at rest": 0*node*along, "sliding": node*along, "sliding, rounded": node*(along+1e-7*normal),
+             "rotating polygon": node*along+np.array([[-0.1], [0.1], [0.0]])*normal,
+             "inlet": node*normal, "inlet at a corner": np.array([[0.0], [1.0], [0.7]])*normal,
+             "slow oblique inlet": node*(along+1e-3*normal)}
+    walls = impermeable(np.array(list(faces.values())), np.tile(normal, (len(faces), 1)))
+    assert dict(zip(faces, walls.tolist())) == {name: "inlet" not in name for name in faces}
+
+
 BASE = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0)
+
+
+def test_a_part_of_the_field_at_rounding_level_is_not_used():
+    mesh = cases.square(6)
+    for clean, noisy in (((0.0, 0.0, 3.0), (2e-12, 0.0, 3.0)), ((0.0, 3.0, 0.0), (0.0, 3.0, 2e-12))):
+        plain, same = (quiet(solve_mhd_flow, mesh, **BASE, magnetic_flux_density=b, prescribed_velocity=CAVITY)
+                       for b in (clean, noisy))
+        assert np.array_equal(plain.velocity, same.velocity)
+        assert np.array_equal(plain.current_density, same.current_density)
+        assert plain.hartmann_layer_cells == same.hartmann_layer_cells
+        assert plain.side_layer_cells == same.side_layer_cells
 
 
 @pytest.mark.parametrize("change, message", [
     (dict(magnetic_flux_density=(1.0, 0.0, 1.0)), "out of the plane"),
+    (dict(magnetic_flux_density=(1e-11, 0.0, 1.0)), "out of the plane"),
     (dict(magnetic_flux_density=(1.0, 0.0)), r"\(Bx, By, Bz\)"),
     (dict(magnetic_flux_density=(0.0, 0.0, 1.0), spanwise_electric_field=1.0), "belong to"),
     (dict(magnetic_flux_density=(1.0, 0.0, 0.0), floating_electrodes=(("left",),)), "belong to"),
     (dict(electrical_conductivity=-1.0), ">= 0"), (dict(initial_velocity=np.zeros((3, 2))), "initial_velocity"),
     (dict(prescribed_electric_potential={"lid": 1.0}), "unknown"), (dict(floating_electrodes=("left",)), "tuple"),
+    (dict(electrical_conductivity=0.0, prescribed_electric_potential={"lid": 1.0}), "unknown"),
+    (dict(electrical_conductivity=0.0, floating_electrodes=(("lid",),)), "unknown"),
     (dict(prescribed_electric_potential={"left": 1.0}, floating_electrodes=(("left",),)), "share a face"),
     (dict(prescribed_velocity={**CAVITY, "top": lambda x, y: np.stack([0*x, x*(1-x)], axis=-1)}), "zero net flux"),
 ])
@@ -836,6 +1008,7 @@ def test_refusals_in_the_plane(change, message):
 
 @pytest.mark.parametrize("change, message", [
     (dict(magnetic_flux_density=(1.0, 0.0)), "Bx, By, Bz"), (dict(floating_electrodes=(("lid",),)), "unknown"),
+    (dict(electrical_conductivity=0.0, prescribed_electric_potential={"lid": 1.0}), "unknown"),
     (dict(electrical_conductivity=-1.0), "> 0"), (dict(initial_velocity=np.zeros((3, 3))), "initial_velocity")])
 def test_refusals_in_3d(change, message):
     arguments = {**BASE, "magnetic_flux_density": (0.0, 0.0, 1.0),
@@ -844,3 +1017,26 @@ def test_refusals_in_3d(change, message):
         quiet(solve_mhd_flow_3d, cases.cube(2), **arguments)
     with pytest.raises(ValueError, match="direct-solve limit"):
         solve_mhd_flow_3d(box_mesh(1.0, 1.0, 1.0, 14, 14, 14), **BASE, magnetic_flux_density=(0.0, 0.0, 1.0))
+
+
+# -- the factorization --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("closed, field", [
+    (True, (0.0, 0.0, 20.0)), (True, (0.0, 20.0, 0.0)), (False, (0.0, 20.0, 0.0))])
+def test_dense_rows_stay_out_of_the_factorization_and_change_nothing(monkeypatch, closed, field):
+    """The pressure's mean and the free spanwise field couple to everything: factored, they fill the whole matrix."""
+    systems, factored = [], []
+    bordered, factorize = common._bordered, common.splu
+    monkeypatch.setattr(common, "_bordered", lambda system, *a: systems.append((system, bordered(system, *a)))
+                        or systems[-1][1])
+    monkeypatch.setattr(common, "splu", lambda matrix: factored.append(matrix) or factorize(matrix))
+    ends = {} if closed else dict(traction={"left": (3.0, 0.0), "right": (0.0, 0.0)})
+    walls = CAVITY if closed else {"bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    quiet(solve_mhd_flow, cases.square(12), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+          magnetic_flux_density=field, prescribed_velocity=walls, **ends)
+    system, solve = systems[-1]
+    assert max(np.diff(m.indptr).max() for m in factored) < 80 < np.diff(system.tocsc().indptr).max()
+    right = np.random.default_rng(1).normal(size=system.shape[0])
+    x = solve(right)
+    exact = factorize(system.tocsc()).solve(right)
+    assert np.abs(x-exact).max() <= 1e-9*np.abs(exact).max()

@@ -35,6 +35,12 @@ nothing beyond NumPy and SciPy.
     `eps^2 = (5 d/L)^3`, `d` the cell's inscribed diameter and `L` the square root of the mesh area. A change of
     units therefore changes nothing (gate U1);
   - `limiter="barth_jespersen"`, or `"none"`;
+
+  **Weak shocks: use Barth–Jespersen.** With K = 5, Venkatakrishnan's limiter barely acts on weak shocks. A shock
+  of p2/p1 = 1.1 moving through the 1 × 0.05 strip, measured over the density jump: Venkatakrishnan leaves an
+  undershoot of 0.11, 0.14 and 0.15 below the jump and 0.044–0.050 above it at h = 1/100, 1/200 and 1/400, and
+  refining does not reduce it. Barth–Jespersen gives at most 0.005 below and 0.014 above. A different K would need its
+  own validation.
   - `reconstruction="constant"` gives the first-order scheme.
 
   If a limited edge state of a cell has `rho <= 0` or `p <= 0`, that cell's gradients are set to zero for that
@@ -75,6 +81,21 @@ speed); it is 0 in a correct use.
 **When the gas pushes back at a `SubsonicInflow`** (it moves outward through the edge, so no inflow speed fits the
 totals), the inflow speed is clipped at 0 and the edge-stage is counted in `clipped_inflow_edge_stages`.
 
+**A `SubsonicOutflow` reached by supersonic gas** applies its pressure only if it exceeds the normal-shock pressure
+of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`; a shock then stands at the exit or moves upstream.
+At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+`ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
+supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
+started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
+
+**Gas entering through a `SubsonicOutflow`** (its inside state moving inward by more than 1e-3 of the sound speed)
+is counted in `outflow_backflow_edge_stages`. **A `SupersonicInflow` given a subsonic state** raises a
+`RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
+`SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
+
+**A `SubsonicInflow` whose `flow_direction` does not point into the domain** at any of its edges is refused before
+the first step, with its tag.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
@@ -96,7 +117,8 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 | `max_steps` | a ValueError when reached before `end_time` |
 
 Refused with a named error before any step: an untagged boundary edge or one without a condition, an unknown
-condition, a non-positive initial density or pressure, `gamma <= 1`, a periodic pair whose edges do not match, text,
+condition, non-finite `output_times`, a single number for `initial_velocity`, a `max_steps` that is not a positive
+integer, a non-positive initial density or pressure, `gamma <= 1`, a periodic pair whose edges do not match, text,
 booleans for numbers, and live (JAX/PyTorch) values. The conditions and the gas take their quantities by
 keyword only.
 
@@ -114,7 +136,7 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
 
@@ -150,7 +172,7 @@ most gates are slow tests.
 | X1 | Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares | L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder | **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met** |
 | S1 | Refusals and positivity | refused before stepping; a non-positive state raises `CompressibleFlowPositivityError` with its place | every case: met |
 | D1 | Repeated runs | bit-identical | met |
-| T1 | Cost, one thread | R1 at 1/400 ≤ 120 s; each test file's default (non-slow) selection ≤ 120 s | R1 at 1/400: 84 s and 86 s alone (121 s with two other runs, 165 s with five); each file's default selection ≤ 7 s (all seven files 25 s): met |
+| T1 | Cost, one thread | R1 at 1/400 ≤ 120 s; each test file's default (non-slow) selection ≤ 120 s | R1 at 1/400: 84 s and 86 s alone (121 s with two other runs, 165 s with five); each file's default selection ≤ 30 s (re-measured 2026-12-23: six of the twelve files have non-slow tests, the longest `injections` at 29.7 s, 58.5 s in all): met |
 | (a)–(f) | Injected defects | (a)–(e) detected | (a) HLLC star speed sign: refused (R1 does not finish); (b) limiter ignored: R2 L1 5.2e-2 > 5e-2; (c) SubsonicInflow normal flipped: F1 8.5e-2; (d) RK3 weight: V1 diverges; (e) γ for γ − 1: refused at the first step: all detected. (f) remedy off: K1 0.078 > 1e-3, reported (the remedy's own value also exceeds the bound) |
 
 **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its
@@ -224,6 +246,13 @@ code; their numbers are those above.
 - Inviscid only (no viscosity, heat conduction or no-slip walls), 2D, one calorically perfect ideal gas.
 - Explicit time stepping with a global time step; steady states by time marching only.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
+- The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
+  `limiter="barth_jespersen"` there (above).
+- No low-Mach correction: the flux's dissipation scales with the sound speed, so it grows against the flow as the
+  Mach number falls. A run whose final state has more than half of its cells moving at Mach 1e-3 to 0.2 ends with a
+  `RuntimeWarning` (gas at rest does not count).
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
+- A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
+  warned, above).
 - On structured split-square triangles a moving strong shock drives a transverse velocity near walls (K1).

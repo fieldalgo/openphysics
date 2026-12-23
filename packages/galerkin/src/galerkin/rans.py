@@ -35,6 +35,7 @@ equations. A step that raises the residual more than tenfold is undone with a sm
 stops when the normalized residual of the flow and of the nt equations is at most 1e-8; otherwise
 RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -49,8 +50,8 @@ from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
-__all__ = ["CONSTANTS", "RansConvergenceError", "RansSpalartAllmarasResult", "solve_rans_spalart_allmaras_2d",
-           "wall_distance"]
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansSpalartAllmarasResult",
+           "solve_rans_spalart_allmaras_2d", "wall_distance"]
 
 CB1, SIGMA, CB2, KAPPA = 0.1355, 2.0 / 3.0, 0.622, 0.41
 CW2, CW3, CV1, CV2, CV3, CT3, CN1 = 0.3, 2.0, 7.1, 0.7, 0.9, 1.2, 16.0
@@ -68,6 +69,18 @@ _CFL_GROWTH = 5.0               # at most this factor per step (switched evoluti
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
 _CIP_GAMMA = 1.0                    # the edge-gradient-jump coefficient gamma (amendment 2)
+
+
+class RansExperimentalWarning(UserWarning):
+    """Issued by every solve: the turbulent results are not validated (docs/packages/galerkin/rans.md#validation)."""
+
+
+EXPERIMENTAL_NOTE = ("galerkin.rans is experimental: on the turbulent flat plate the skin friction is 13 to 17 % above "
+                     "the Coles-Fernholz correlation at the registered momentum-thickness Reynolds number (2.6 to "
+                     "6.6 % with the momentum thickness integrated only to the edge of the layer, post hoc) and not "
+                     "grid-converged within the registered 2 %; use it for "
+                     "verification and method development, not for engineering results "
+                     "(docs/packages/galerkin/rans.md#validation)")
 
 
 class RansConvergenceError(RuntimeError):
@@ -493,7 +506,7 @@ class _Problem:
         total = 2.0 * advective + 2.0 * nu_eff ** 2 * self.metric_norm2[:, None]
         if reaction is not None:
             total = total + reaction ** 2
-        return total ** -0.5
+        return 1.0 / np.sqrt(total)                                   # real or complex; scales exactly by 2^k
 
     def residual(self, L, magnitude=False, stokes=False):
         """Element residuals (T, 21) for local unknowns L (T, 21), real or complex; with ``magnitude`` also the
@@ -661,6 +674,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     (default: the Stokes flow with the boundary velocities, and the largest prescribed nt). characteristic_velocity U_ref (m/s) gives the skin-friction
     coefficient. Raises RansConvergenceError when the normalized residual does not reach 1e-8 in ``max_steps``.
     """
+    warnings.warn(EXPERIMENTAL_NOTE, RansExperimentalWarning, stacklevel=2)
     refuse_text("mass_density", mass_density)
     refuse_text("dynamic_viscosity", dynamic_viscosity)
     rho = _positive(mass_density, "mass_density")
@@ -727,15 +741,63 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         return R, scale
 
     parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
+    momentum_free = np.zeros(size, dtype=bool)
+    momentum_free[:2 * n2] = True
+    momentum_free &= free
+    control_scale = []
 
     def normalized(R, scale):
         return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
                     for part in parts), default=0.0)
 
-    def control_norm(R):
-        # the step control uses the plain residual norm: it grows with a diverging state, which the
-        # self-normalized residual (bounded by 1) does not show
-        return float(np.linalg.norm(R[free]))
+    def control_norm(R, scale):
+        # the step control uses the momentum residual over the momentum rows' largest term at the first assembly,
+        # held fixed: it grows with a diverging state, which the self-normalized residual (bounded by 1) does not
+        # show, and it does not depend on the units. Chosen after measurement (post hoc): the plain 2-norm of all
+        # rows summed different units, and a combination of the three blocks' norms took 37 to 140 steps on the
+        # flat plate M1 depending on the CPU kernel; the momentum block alone takes the old 26 and 34
+        if not control_scale:
+            control_scale.append(max(float(np.max(scale[momentum_free])), np.finfo(float).tiny))
+        return float(np.linalg.norm(R[momentum_free])) / control_scale[0]
+
+    # the blocks of unknowns and of equations: u, v, p (with continuity), nt, and the gauge
+    blocks = np.zeros(size, dtype=int)
+    blocks[n2:2 * n2], blocks[2 * n2:2 * n2 + n1], blocks[2 * n2 + n1:base] = 1, 2, 3
+    if problem.gauge:
+        blocks[-1] = 4
+    n_blocks = int(blocks.max()) + 1
+
+    def factor_solve(J, rhs, rows):
+        """Solve J dx = rhs with powers of two that take the units out: each block of equations times 2^r_b and each
+        block of unknowns times 2^c_b, from the largest entries of the blocks that always carry the coupling (the
+        velocity diagonal blocks, the pressure gradient, the divergence, the nt diagonal block, the gauge, and the
+        momentum's dependence on nt where it is significant), then each row divided by the power of two nearest its
+        largest entry. A change of units by powers of two multiplies every entry of a block pair by the same power of
+        two, so the scaled system, its pivoting and its rounding are the same and the step maps exactly. The step is
+        the same in exact arithmetic for any units."""
+        J = J.tocoo()
+        on = rows[J.row] & (J.data != 0)
+        peak = np.zeros((n_blocks, n_blocks))
+        np.maximum.at(peak, (blocks[J.row[on]], blocks[J.col[on]]), np.abs(J.data[on]))
+
+        def lg(a, b):
+            return float(np.round(np.log2(peak[a, b]))) if peak[a, b] > 0 else 0.0
+        U, V, P, T, G = 0, 1, 2, 3, 4
+        r, c = np.zeros(n_blocks), np.zeros(n_blocks)                   # log2 factors; c_u = 0
+        r[U], r[V] = -lg(U, U), -lg(V, V)
+        c[V] = -lg(V, V) - r[V]
+        c[P] = -lg(U, P) - r[U]
+        r[P] = -lg(P, U) - c[U]
+        coupled = peak[U, T] * peak[T, U] > 1e-30 * peak[U, U] * peak[T, T]   # invariant under a change of units
+        c[T] = -lg(U, T) - r[U] if coupled else 0.0
+        r[T] = -lg(T, T) - c[T]
+        if problem.gauge:
+            r[G], c[G] = -lg(G, P) - c[P], -lg(P, G) - r[P]
+        r, c = np.exp2(r)[blocks], np.exp2(c)[blocks]
+        S = (sp.diags(r) @ J.tocsr() @ sp.diags(c)).tocsr()
+        rowmax = abs(S).max(axis=1).toarray().ravel()
+        rowmax = np.exp2(np.round(np.log2(np.where(rowmax > 0, rowmax, 1.0))))
+        return c * splu((sp.diags(1.0 / rowmax) @ S).tocsc()).solve(rhs * r / rowmax)
 
     def gauge_matrix():
         return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
@@ -760,7 +822,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         frozen = np.union1d(held, np.arange(2 * n2 + n1, base))
         rhs = -R
         rhs[frozen] = 0.0
-        x = x + splu(constrained(J, frozen)).solve(rhs)
+        x = x + factor_solve(constrained(J, frozen), rhs, ~np.isin(np.arange(size), frozen))
 
     history = []
     cfl = _CFL_START
@@ -768,7 +830,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
-        control = control_norm(R)
+        control = control_norm(R, scale)
         if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
             if saved is None:
                 raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
@@ -801,7 +863,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         J = constrained((J + pseudo).tocsr(), held)
         rhs = -R
         rhs[held] = 0.0
-        x = x + splu(J).solve(rhs)
+        x = x + factor_solve(J, rhs, free)
     u = x[:2 * n2]
     velocity = np.stack([u[:n2], u[n2:]], axis=1)
     pressure = x[2 * n2:2 * n2 + n1]

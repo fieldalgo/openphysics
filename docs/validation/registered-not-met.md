@@ -1373,6 +1373,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The differences that remain are of the size the stopping tolerance allows"
   - **Next action:** "The next action is a stopping test and a step control that measure each block of the residual in its own units"
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "ρ = 998 and 1.2, the same ν"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: L × 1e-3; Registered: as above; Measured (default kernel): 23 steps; velocity 1.56e-8, ν̃ 7.6e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "L × 1e-3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: L × 1e3; Registered: as above; Measured (default kernel): 23 steps; velocity 1.54e-8, ν̃ 7.5e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "L × 1e3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: T × 1e-3; Registered: as above; Measured (default kernel): 24 steps; velocity 1.52e-8, ν̃ 7.4e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "T × 1e-3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: T × 1e3; Registered: as above; Measured (default kernel): 22 steps; velocity 1.39e-8, ν̃ 6.7e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "T × 1e3"
 - **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders; Registered: u, v, ν̃ ≥ 2.0; errors fall; Measured: n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges; Verdict: registered, not met
   - **Cause:** "Neither registered signature (a second solution far from the exact one, or a stall above 1e-3) appears, so the cause is not decided beyond too few steps."
   - **Next action:** "Mesh sequencing, with V4 and V5 judged again under a new registration."
@@ -2040,14 +2056,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "u_y −8.56 %"
-- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K7: the warning on built histories and on the engine's case M at p = 0.7; Criterion: fires on M; silent on K3; Measured: fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**
-  - **Cause:** "the warning reads the instantaneous powers, whose alternation cancels over steps"
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K7: the warning on built histories and on the engine's case M at p = 0.7; Criterion: fires on M; silent on K3; Measured: fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2)
+  - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "on K3 it fires"
-- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): - **K7 on K3** is recorded as not met, with D and A. The table in [the interface-power check](../packages/simcase/fsi2d.md#the-interface-power-check) shows why: the warning reads the instantaneous powers, whose alternation cancels over steps.
-  - **Cause:** "the warning reads the instantaneous powers, whose alternation cancels over steps"
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): - **K7 on K3** is recorded as not met, with the registered measure's D (the largest |W_s − W_f| over the largest
+  - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
   - **Next action:** not documented
-  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "recorded as not met, with D and A"
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "recorded as not met"
+- **Item** ([Post-registration changes](../packages/simcase/fsi2d.md#post-registration-changes)): - The interface-power check reads the work exchanged (E > 5e-2), not the registered D and A, after K7 was not met on K3. The new measure, its threshold and the table above are post hoc. The summary's `interface_power_mismatch` and `interface_power_alternation` became `interface_work_mismatch`.
+  - **Cause:** "after K7 was not met on K3"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
@@ -2184,10 +2204,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The boundary forces are the direct integral of the stress, which carries the discretization error of the stress (and, where an inlet meets a no-slip wall, its singular shear)."
   - **Next action:** not documented
   - **Impact:** 3D view in Studio (experimental): not established: "the force balance of the shipped Stokes duct within 1e-8 of the largest force"
-- **Item** ([Explicit dynamics](../packages/simcase/studio_3d.md#explicit-dynamics)): Registered, not met (2026-12-23): a slider redraw within 100 ms at the record's 16 MiB cap. On that bar at 1440 × 900 the median over 20 moves is 143 ms (128 to 328 ms, one at 13 ms). The cap is unchanged. How the time splits between decoding the kept instant and rebuilding the view's surface is not yet measured; that split is the next action.
-  - **Cause:** "How the time splits between decoding the kept instant and rebuilding the view's surface is not yet measured"
-  - **Next action:** "that split is the next action."
-  - **Impact:** 3D view in Studio (experimental): not established: "a slider redraw within 100 ms at the record's 16 MiB cap"
 
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 

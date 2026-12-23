@@ -39,7 +39,7 @@ flow.pressure_drop(length=2.0), flow.friction_factor(), flow.current_density
 정확합니다. Hartmann 벽이 c = 0.1인 정사각 관로에서 고체 벽으로 푼 유량은 얇은 벽보다 Ha 20에서 t가 반폭의 0.2, 0.1, 0.05일 때 1.8 %, 0.5 %, 0.12 %
 크고, Ha 100에서는 5.0 %, 1.4 %, 0.4 % 큽니다. 이보다 두꺼운 벽이나 두 관로가 함께 쓰는 벽은 격자로 나누십시오. `solid_regions`를 쓰면
 유량, 평균 속도, 수력 직경, Hartmann 수는 액체의 값입니다. `joule_power_per_depth`는 액체의 줄 발열이고, `wall_joule_power_per_depth`는 얇은
-벽과 고체 벽을 모두 합한 값입니다. 층의 칸 수에서 경계면의 이름은 `"interface with <영역>"`이고, 자기장 방향 폭은 모든 액체의 폭입니다.
+벽과 고체 벽을 모두 합한 값입니다. 층의 칸 수에서 경계면의 이름은 `"interface with <영역>"`이고, 자기력선은 액체 안에서만 따라갑니다.
 
 **전도성이 아주 좋은 벽.** 수지는 전도도가 얼마든 맞습니다(c = 1e14까지 확인). c가 약 1e4를 넘으면 속도는 완전 도체일 때와 2e-5(Ha 20),
 5e-7(Ha 1,000) 안에서 같습니다. 이때는 숫자를 고를 필요가 없는 `floating_electrodes`를 쓰면 됩니다.
@@ -70,7 +70,8 @@ Hartmann 수는 `Ha = B H sqrt(sigma/mu)`이고 H는 자기장 방향 폭의 절
 15,000에서 10 cm 관로의 Hartmann 층은 3 µm입니다.
 
 `rectangular_duct_mesh`가 직사각형을 두 층에 맞게 나눕니다. 다른 격자도 받으며, **Hartmann 층에 칸이 1개보다 적거나 측벽층에
-2개보다 적은** 벽마다 `MhdLayerWarning`이 이름을 댑니다(`hartmann_layer_cells`, `side_layer_cells`). 칸 수는
+2개보다 적은** 벽마다 `MhdLayerWarning`이 이름을 댑니다(`hartmann_layer_cells`, `side_layer_cells`). 경고에는 `layer`, `tag`, 그리고 칸이 가장 적은
+면에서 본 층의 두께 `thickness`(m)가 있습니다. 칸 수는
 벽에 닿은 칸만이 아니라 층 전체를 보고 셉니다. 벽의 변마다 안쪽으로 층 두께의 다섯 배까지 선을 긋고, 선이 지나는 칸을 벽에서부터
 1.4배씩 커지는 격자와 비교합니다. 그래서 층 안에서 칸이 갑자기 커지면 칸 수가 줄어듭니다. Ha 1,000의 격자 84개(벽 c = 0과 0.05)에서
 경고가 없던 격자는 유량이 모두 1 % 안에서 맞았고, 칸이 갑자기 커져 경고한 격자는 유량이 최대 81 % 작았습니다. 측벽 제트 같은 국소 값은 더

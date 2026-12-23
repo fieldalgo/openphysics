@@ -62,7 +62,7 @@ and Y in tension (t) and compression (c).
 | `"puck"` | Puck's inter-fibre fracture in plane stress, modes A, B and C, with maximum stress along the fibres | `shear_inclination_tension`, `shear_inclination_compression` |
 
 A criterion refuses when its extra input is missing; it assumes nothing. A strength below 1e-4 of the ply's
-modulus raises a warning, because it was probably typed in MPa instead of Pa.
+modulus raises a warning, because it was probably typed in MPa instead of Pa; so does one above the modulus.
 
 - `failure_index` is the criterion's value at the given loads. It is **not** a margin: it grows with
   the load for maximum stress and Puck, with its square for Tsai–Hill, and in a mixed way for
@@ -71,7 +71,8 @@ modulus raises a warning, because it was probably typed in MPa instead of Pa.
   criterion, **with the thermal stresses held fixed**. It is `inf` when no multiple does and 0 when the
   thermal stresses alone have failed. `scaled_load` repeats this in the result.
 - `mode` names what fails. Tsai–Hill and Tsai–Wu do not name a mode themselves: theirs is a label,
-  the largest of |s11|/X, |s22|/Y and |s12|/S.
+  the largest of |s11|/X, |s22|/Y and |s12|/S. Where Hashin's fibre tension is reached mainly by its shear term, the
+  mode is a matrix mode, as in the discount path below.
 - `fracture_angle` is Puck's mode C angle; `notes` lists what the criterion leaves out.
 
 Three things need care:

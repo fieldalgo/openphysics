@@ -32,7 +32,7 @@ duct.joule_power, duct.power_imbalance
 | --- | --- |
 | mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, initial_velocity | As in [2D](navier_stokes.md) and [3D Navier–Stokes flow](navier_stokes3d.md). `mass_density=0` leaves out inertia. The solver adds the Lorentz force; do not add it to `body_force_density` |
 | electrical_conductivity | S/m, scalar or per region, `>= 0`; for a current in the plane and in 3D positive everywhere or 0 everywhere |
-| magnetic_flux_density | `(Bx, By, Bz)` in T or a callback: `(x, y) -> (..., 3)` in 2D, `(n, 3)` points in 3D. In 2D it lies **in the plane or normal to it, not both**: with both, the current would push the liquid out of the plane |
+| magnetic_flux_density | `(Bx, By, Bz)` in T or a callback: `(x, y) -> (..., 3)` in 2D, `(n, 3)` points in 3D. In 2D it lies **in the plane or normal to it, not both**: with both, the current would push the liquid out of the plane. A part of at most 1e-12 of the largest component is taken as rounding and left out |
 | spanwise_electric_field (2D, field in the plane) | V/m along z = x × y. None (the default) finds the one value without net current; 0 stands for side walls that are perfect conductors joined to each other |
 | prescribed_electric_potential (2D with a normal field, 3D) | `{tag: V}` of perfect conductors, a number or a callback of the points |
 | floating_electrodes (2D with a normal field, 3D) | Groups of tags, each one perfect conductor without net current |
@@ -75,8 +75,62 @@ the current into the last cell of the wall changed by 0.3 % of its largest value
 
 In 2D with the field in the plane, the current is `sigma (E + ux By - uy Bx)` out of the plane with one unknown E.
 
-`MhdLayerWarning` names walls at rest with too few cells through their Hartmann or side layers, as in the
-[duct solver](mhd_duct.md#mesh-the-layers).
+## Mesh the layers
+
+`MhdLayerWarning` names walls with too few cells through their Hartmann or side layers, counted and limited as in the
+[duct solver](mhd_duct.md#mesh-the-layers). A wall is an exterior face whose whole velocity is prescribed and that no
+liquid crosses, at rest or moving. A normal velocity up to 1e-6 of the speed on the face counts as rounding, and one
+that changes sign on the face, as on a rotating polygon, still makes a wall. Inlets are not counted. H in the
+thickness of a side layer is half the longest field line in the liquid at the faces of the tag, not half the extent of
+the whole body. With the field along a duct of length L it is still L/2, though the flow may change over less: give
+such walls more cells than the limit.
+
+The warning says only that a layer has too few cells. It does not check how much of the current or of the shear that
+layer carries, with one exception: it is silent where the computed Lorentz force could change the velocity by less
+than 1e-6 of it, as in a developed flow along the field. An outlet that lets such a flow spread drives a current, and
+the warning stays. So it still names layers that carry nothing while a current flows elsewhere, such as the one at the
+wall at rest in Couette flow without a spanwise electric field.
+
+In 2D a **field normal to the plane** makes layers where it varies, through `G = |grad Bz|` alone: near a wall the
+stream function follows `d⁶/dn⁶ = (sigma/mu) G² d²/ds²`, with n across the wall and s along the lines of equal field.
+A wall that these lines cross has a layer `(mu/(sigma G²))^(1/4)`, a wall along them `(H sqrt(mu/sigma)/G)^(1/3)`.
+Both are counted in `side_layer_cells`, with the limit of 2 cells. G is taken from the values of the field at the
+corners of the cells at the wall, so no derivative is needed; a uniform field has no such layer and does not warn. In
+a channel of 8 × 2 with `mu = sigma = 1`, driven by a traction, the flow rate was off by
+
+| Field, T | cells: error of the flow rate |
+| --- | --- |
+| 500 (1 - tanh((x - 4)/0.5)) | 0.15: 200 %; 0.26: 28 %; 0.51: 2.4 %; 1.02: 0.17 %; 4.0: 0.10 % |
+| 500 (1 - tanh((x - 4)/2)) | 0.26: 32 %; 0.51: 3.5 %; 1.01: 0.36 %; 2.02: 0.02 % |
+| 50 (1 - tanh((x - 4)/0.5)) | 0.46: 5.3 %; 0.83: 0.36 %; 1.62: 0.008 % |
+| 125 x | 0.36: 16 %; 0.72: 2.1 %; 1.43: 0.22 %; 11: 0.05 % |
+
+**What silence meant here.** The duct solver's "within 1 %" was measured on that solver only. The table gives the
+number of meshes and the largest errors of the flow rate (cavity and block: of the power that drives the flow; 3D: of
+the pressure gradient) and of the Joule power, by the smallest ratio of a count to its limit over all walls. The
+meshes were uniform, graded by 1.4 or 2, graded by tanh, or had a jump; Ha 10 to 1,000 where not said. The references
+are exact or series solutions, the duct solver's refined solution for the Joule power in 3D, and a finer mesh for the
+cavity, the block and the varying field.
+
+| Case, no inertia | ratio ≥ 1, silent | 0.5 to 1 | below 0.5 |
+| --- | --- | --- | --- |
+| Hartmann channel, E found | 17: 0.06 %, 0.11 % | 11: 0.6 %, 1.5 % | 43: 97 %, 93 % |
+| Hartmann channel, E = 0 | 17: 0.006 %, 0.001 % | 11: 0.04 %, 0.008 % | 43: 2.7 %, 2.7 % |
+| Couette flow, E found or 0 | 34: 0.05 %, 0.19 % | 22: 0.6 %, 2.8 % | 86: 2700 %, 5600 % |
+| Cavity, Ha 10 to 200 | 9: 0.09 %, 0.32 % | 17: 0.6 %, 2.6 % | 19: 500 %, 1100 % |
+| Channel with a square block, Ha 10 to 200 | 4: 0.37 %, 0.32 % | 6: 0.9 %, 1.1 % | 10: 3.4 %, 5.2 % |
+| Channel, varying field normal to the plane | 14: **1.6 %**, 0.87 % | 6: 8.6 %, 4.6 % | 15: 3500 %, 580 % |
+| 3D duct, insulating, Ha 3 to 20 | 4: 0.06 %, 0.05 % | 6: 0.43 %, 2.4 % | 21: 12 %, 42 % |
+| 3D duct, perfect Hartmann walls, Ha 3 to 20 | 4: 0.02 %, 0.07 % | 6: 0.16 %, 0.31 % | 21: 2.9 %, 5.7 % |
+
+The current through half of a perfect Hartmann wall of the 3D duct was off by at most 0.04 % on three silent meshes
+(Ha 5, 10 and 20) and 0.10 % at ratios of 0.55 to 0.60. The current through single walls was not compared in 2D.
+
+**Silent does not mean within 1 % in general.** With a varying normal field two silent meshes were 1.3 and 1.6 % off
+in the flow rate: their cells along the channel, 0.5 long, were too coarse for the field, and the count looks across
+the walls only. Nor does it see the layers at open ends: in a channel with `Bz = 500 y` a silent mesh gave half of the
+Joule power, 0.13 instead of 0.24 % of the pressure's work, with the flow rate within 0.2 %. Local values can be
+further off, and flows with inertia were not measured. Refine once and compare.
 
 ## Validation
 
@@ -106,7 +160,10 @@ registered separately (W1 to W15, with an amendment after the first run); of the
   by about 1e-3.
   Refine the mesh once where local velocities matter.
 - **F5 has a limit.** The computed velocity is divergence free only on average, so a spurious current remains that grows
-  with the field. It was at most 1.8e-4 of the lid speed at Ha 20 on 8 × 8 cells; larger fields were not measured.
+  with the field. In the unit cavity with a lid speed `16 x² (1 - x)²`, `mu = sigma = 1` and 8 × 8 cells, a uniform field
+  normal to the plane changed a velocity component by at most 0.018, 0.37, 0.84 and 1.5 % of the lid speed at
+  `B = 20, 200, 1000, 5000` T (the Hartmann number on the side of the cavity). Refine to reduce it; the layer warning does
+  not see it.
 
 ### Thin conducting walls
 
@@ -144,8 +201,10 @@ Nine faults were injected in the walls, and each fails a registered gate. One of
 only W4's pressure gradient and only narrowly (6.2e-3 against 5e-3): in the registered cases the corner current is zero or passes through the
 liquid beside the corner. A further test with a current that turns the corner shows it clearly (orders below 0.3).
 
-Seven faults were injected in the liquid (signs in Ohm's law and in the force, a missing conductivity, a current without its potential, a
-wrong face orientation, a lagged current, a spanwise field forced to zero); each fails a gate.
+Faults were injected in the liquid (signs in Ohm's law, in the force and in both, each for a spanwise current, a current in the plane and
+3D; a missing conductivity, a current without its potential, a wrong face orientation, a lagged current, a spanwise field
+forced to zero); each fails a gate. Both signs reversed together act as the reversed field: only F1, the electrodes' pump
+and the sign of the spanwise field see that.
 
 ## Cost
 
@@ -157,6 +216,8 @@ in 2D and 100,000 in 3D; the largest sizes were not run.
 
 - Hartmann numbers of some tens in 3D: finer layers need meshes that this direct solve cannot take. The benchmark cases B of
   Smolentsev et al. (2015), a pipe and a duct leaving a magnet at Ha 6,600 and 2,900, are **not covered and were not attempted**.
+- The layer warning counts cells across walls, for layers of the magnetic field only. It does not judge the cells along
+  the flow, layers at open ends or inside the liquid, or corners.
 - Conducting walls are sheets: no meshed solid walls and no contact resistance (the [duct solver](mhd_duct.md) can mesh a wall).
 - No heat or buoyancy, no turbulence, no time dependence, no induced field.
 - Straight-sided cells. NumPy values only, no derivatives.

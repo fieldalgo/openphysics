@@ -20,7 +20,11 @@
 //      against every output time; the cost line gives the kind's numbers;
 //  X7  version 2 sessions hold the record (write → read → write equal); version 1 refuses it; Compare takes two runs of
 //      this kind and refuses a pair with another kind;
-//  X8  the English and Korean words have equal key sets, the Korean entries in Hangul.
+//  X8  the English and Korean words have equal key sets, the Korean entries in Hangul;
+//  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K;
+//  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's;
+//  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last;
+//  X12 a stop is shown as current only while the document is the one that ran; after an edit it is an earlier one's.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -144,7 +148,15 @@ test('X5: the warnings shown are the record\'s, the hint only with the server\'s
 test('X6: the values are of every output; the histories graphed; the cost line in the kind\'s numbers',()=>{
  const r=record(),rows=Object.fromEntries(X.explicitValueRows(r.values));
  assert.equal(rows['Largest |u| (every output)'],`${Number(r.values.maximum_displacement.value.toPrecision(6))} m`);
- assert.match(rows['Impulse (momentum change over the run)'],/^\(.*\) N s$/);
+ assert.match(rows['Momentum change over the run (impulse of every force)'],/^\(.*\) N s$/);
+ // B4: the momentum change is the contact's impulse only when nothing else acts; the record names what else does
+ assert.equal(rows['Other forces'],undefined);   // without the document the table names nothing else
+ const rb=record(),named=Object.fromEntries(X.explicitValueRows(rb.values,rb.document));   // the pressed block: a prescribed velocity
+ assert.deepEqual(X.otherForces(rb.document),['prescribed_velocity']);
+ assert.equal(named['Other forces'],'Not the contact\'s impulse alone: prescribed velocities act as well.');
+ const d=JSON.parse(JSON.stringify(rb.document)),ed=X.explicitOf(d);ed.mass_proportional_damping_coefficient='20 1/s';ed.supports={x0:'fixed'};ed.traction={};
+ assert.deepEqual(X.otherForces(d),['supports','prescribed_velocity','mass_proportional_damping_coefficient']);
+ const still=JSON.parse(JSON.stringify(rb.document));delete X.explicitOf(still).prescribed_velocity;assert.deepEqual(X.otherForces(still),[]);
  const g=X.historyGraphs(r,40);
  for(const id of ['m3-ex-energy','m3-ex-balance','m3-ex-contact','m3-ex-gap','m3-ex-chatter'])assert.match(g,new RegExp(`id="${id}"`));
  assert.equal(r.values.history.x.values.length,41);
@@ -172,4 +184,40 @@ test('X8: the English and Korean words have equal key sets, the Korean entries i
  assert.deepEqual(Object.keys(ko).sort(),Object.keys(en).sort());
  const symbols=new Set(['neo_hookean','mooney_rivlin','ogden','friction','limit','u','v']);
  for(const [k,v] of Object.entries(ko))if(!symbols.has(k))assert.match(v,/[\uac00-\ud7a3]/,k);
+});
+
+test('X9: the colour bar names each field of the run and its unit, the contact force in newtons',async()=>{
+ const L=await import(STATIC+'workspace-model3d-legend.mjs');
+ const r=record(),fields=X.quantitiesOf(r);
+ assert.ok(fields.some(q=>q.field==='contact_force_magnitude'));
+ // the object the view gives the colour bar: the shown surface, the record's format and its document
+ const shown={result:r.result,document:r.document,values:null};
+ for(const q of fields){const l=L.legendOf(shown,q.field);
+  assert.equal(l.title,q.title,q.field);assert.equal(l.unit,q.unit,q.field);assert.notEqual(l.unit,'K',q.field);}
+ assert.equal(L.legendOf(shown,'contact_force_magnitude').unit,'N');
+});
+
+test('X10: a cut answer of a field takes the server\'s unit, not a temperature\'s',async()=>{
+ const F=await import(STATIC+'workspace-model3d-fields.mjs');
+ const values=Buffer.from(new Float32Array([0.5,0.25,0.75]).buffer).toString('base64');
+ const cut=F.fieldCut({field:'velocity_magnitude',location:'points',values,minimum:{value:0.25,unit:'m/s'},maximum:{value:0.75,unit:'m/s'},time_index:60});
+ assert.deepEqual([cut.temperature_min,cut.temperature_max],[{value:0.25,unit:'m/s'},{value:0.75,unit:'m/s'}]);
+ assert.equal(cut.temperature,values);
+});
+
+test('X11: the output a run shows is the one chosen for it only while it is one of its own, else its last',()=>{
+ const r=record(),last=X.lastIndex(r);assert.ok(last>3);
+ assert.equal(X.shownOutput(new Map(),0,r),last);
+ assert.equal(X.shownOutput(new Map([[0,2]]),0,r),2);
+ // another model's index (26 of a run with fewer outputs), a negative one and a non-integer are not this run's
+ for(const k of [last+1,26+last,-1,1.5,NaN])assert.equal(X.shownOutput(new Map([[0,k]]),0,r),last,String(k));
+ assert.equal(X.shownOutput(new Map([[1,2]]),0,r),last);
+});
+
+test('X12: a stop is current only while the document is the one that ran; after an edit it is an earlier one\'s',()=>{
+ const f={code:'E-SOLVE-STOPPED',message:'the run stopped at t = 1 ms: element 4 inverted'};
+ assert.deepEqual(X.stopNotice(f,true),{current:'The run stopped: the run stopped at t = 1 ms: element 4 inverted',earlier:null});
+ assert.deepEqual(X.stopNotice(f,false),{current:null,earlier:'An earlier version of this model stopped; the model has been edited since: the run stopped at t = 1 ms: element 4 inverted'});
+ assert.deepEqual(X.stopNotice({code:'E-CONTRACT',message:'x'},true),{current:null,earlier:null});
+ assert.deepEqual(X.stopNotice(null,false),{current:null,earlier:null});
 });

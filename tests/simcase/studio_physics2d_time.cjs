@@ -80,7 +80,7 @@ test('S4: the colour range is over all kept instants by default, or the instant\
 });
 
 test('S4: the kept instants are said when the run had more',()=>{
- assert.equal(P.keptText(record()),'fields kept at 3 of 5 instants (evenly spaced); the history and the values have every instant');
+ assert.equal(P.keptText(record()),'fields, boundary rows and values kept at 3 of 5 instants (evenly spaced); the Over time history has every instant');
  assert.equal(P.keptText(record({time:{values:[0,0.5,1],unit:'s',of:3}})),'');
  assert.equal(P.keptText(record({time:undefined,steps:undefined})),'');
 });

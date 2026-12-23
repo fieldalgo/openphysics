@@ -12,9 +12,14 @@
 //  S  the run page (the shipped bar at κ = 2, which still warns under the contact step cap): the slider over every output time, the last first, its words in aria-valuetext; moving it draws
 //     another instant; the deformation scale is 1 and so labelled; the energy graph, the warning W-EXPLICIT-ENERGY-
 //     BALANCE with the kind's contact-step-limit sentence and the line that the warnings' absence is not accuracy;
-//  P  the soft pressed block: the warning W-PENETRATION on the run page and on the contact row of the tree;
+//  K  on that run at 300 µs coloured by |v|: a section's cut is of |v| at that time, in m/s, and its CSV is the same
+//     cut (its header names the output time and the field);
+//  R  another model opened in that page: its run shows its own last output (not the index left by the bar);
+//  P  the soft pressed block: the warning W-PENETRATION on the run page and on the contact row of the tree; the
+//     values name the momentum change and, beside it, the prescribed velocity that also acts;
+//  L  its colour bar for the contact force is titled so and in N, never a temperature in K;
 //  X  the inverting impact: the run stops with E-SOLVE-STOPPED, nothing is kept, the banner gives the time reached
-//     and the element;
+//     and the element; E  after an edit, that stop is said to be of an earlier version, not shown as current;
 //  every page without a console error or a CSP violation, and with no horizontal scroll at 390.
 // With --bound, at 1440 × 900 only: the bar at 6.25 mm over 0.11 ms in 151 outputs (189,883,200 element-steps under the
 // engine's contact step cap, just under Studio's 2e8; the kind refuses 301 outputs there; the record at its 16 MiB cap): the run's time on this machine, the kept instants' words, and the
@@ -91,6 +96,18 @@ async function slideTo(page, k) {
   await page.waitForFunction(k => document.getElementById('m3-ex-slider')?.value === String(k), k);
   await page.waitForTimeout(100);
 }
+// a section through the shown run: its cut bar's words and the CSV the link gives
+async function cutAt(page, axis, at) {
+  await page.selectOption('#m3-section-axis', axis); await page.fill('#m3-section-at', String(at)); await page.click('#m3-section-go');
+  await page.waitForSelector('#m3-cut-bar', {timeout: 60000});
+  return page.evaluate(async () => {
+    const spans = [...document.querySelectorAll('#m3-cut-bar span')].map(e => e.textContent), href = document.getElementById('m3-section-csv')?.getAttribute('href') || '';
+    const csv = href ? await (await fetch(href)).text() : '';
+    const rows = csv.split('\n').filter(l => l && !l.startsWith('#') && !l.startsWith('x_m')).map(l => Number(l.split(',')[3]));
+    return {spans, href, header: csv.split('\n').filter(l => l.startsWith('#')), lo: Math.min(...rows), hi: Math.max(...rows), notice: document.getElementById('mp-messages')?.textContent || ''};
+  });
+}
+const sig6 = v => Number(Number(v).toPrecision(6));
 const clean = (tag, seen, page) => async extra => {
   const c = await csp(page), w = await scroll(page);
   record(`${tag}: no console error, no CSP violation, no horizontal scroll`, !seen.console.length && !seen.pageErrors.length && !c.length && w.scrollWidth <= w.innerWidth,
@@ -135,12 +152,29 @@ try {
       await slideTo(page, 60);
       const s1 = await page.$eval('#m3-ex-slider', el => el.getAttribute('aria-valuetext')), p1 = await pixels(page), d1 = await drawn(page);
       record(`S ${tag}: moving the slider draws another instant`, s1 === 't = 300 µs (61 of 121)' && p1 !== p0 && d0 > 0 && d1 > 0, {s1, d0, d1});
+      // K (B1): a cut at the shown time of the shown field, and its CSV the same cut
+      await page.selectOption('#m3-quantity', 'velocity_magnitude'); await page.waitForTimeout(300);
+      const k = await cutAt(page, 'x', 500);
+      record(`K ${tag}: the cut is of |v| at the shown time, in m/s, and its CSV is the same cut`,
+        k.spans[1]?.endsWith(' m/s') && k.spans[3]?.endsWith(' m/s') && /[?&]time=60(&|$)/.test(k.href) && /[?&]field=velocity_magnitude(&|$)/.test(k.href)
+        && k.header.some(l => /output time: 60 of 120/.test(l)) && k.header.some(l => /field: velocity_magnitude \(m\/s\)/.test(l))
+        && sig6(k.lo) === Number(k.spans[1].split(' ')[0]) && sig6(k.hi) === Number(k.spans[3]?.split(' ')[0]) && !/ K\b/.test(k.spans.join(' ')), k);
+      await page.selectOption('#m3-section-axis', ''); await page.waitForTimeout(200);
+      await page.selectOption('#m3-quantity', 'displacement_magnitude'); await page.waitForTimeout(300);
       const energy = await page.evaluate(() => ({graph: !!document.querySelector('#m3-ex-energy svg'), warning: document.getElementById('m3-ex-energy-warning')?.textContent ?? '',
         hint: document.getElementById('m3-ex-hint')?.textContent ?? '', absence: document.getElementById('m3-ex-absence')?.textContent ?? ''}));
       record(`S ${tag}: the energy graph, the warning with the kind's sentence, the absence line`,
         energy.graph && /W-EXPLICIT-ENERGY-BALANCE/.test(energy.warning) && /^In a contact run with this warning, lower contact_step_limit to 0\.35 or 0\.25/.test(energy.hint) && /not thereby accurate/.test(energy.absence), energy);
       await page.locator('#m3-ex-energy').scrollIntoViewIfNeeded();
       await page.screenshot({path: join(out, `energy-warning-${tag}.png`)});
+      // R (B3): another model opened in this page, its run shows its own last output, not the bar's index 60
+      await openFile(page, 'pressed.json', sessionText(pressed()));
+      await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => page.click('#leave-go')).catch(() => {});   // the bar's run is in no file
+      await checked(page);
+      await page.click('#m3-run');   // its messages may still hold the bar's "Run 1 done": wait for this run's slider
+      await page.waitForFunction(() => document.getElementById('m3-ex-slider')?.max === '40', null, {timeout: 600000}); await page.waitForTimeout(300);
+      const r = await page.$eval('#m3-ex-slider', el => ({max: el.max, value: el.value, text: el.getAttribute('aria-valuetext')})), dr = await drawn(page);
+      record(`R ${tag}: another model's run opens at its own last output`, r.max === '40' && r.value === '40' && /\(41 of 41\)$/.test(r.text || '') && !/NaN/.test(r.text || '') && dr > 0, {...r, drawn: dr});
       await clean(`C/S ${tag}`, seen, page)();
       await page.close();
     }
@@ -151,6 +185,14 @@ try {
       await page.click('#m3-run'); await completed(page, 1);
       const w = await page.evaluate(() => ({run: document.getElementById('m3-ex-penetration')?.textContent ?? '',
         row: document.querySelector('[data-m3-node="ex:contact:floor"]')?.textContent ?? ''}));
+      // L (B2): the contact force's colour bar is titled and in newtons
+      await page.selectOption('#m3-quantity', 'contact_force_magnitude'); await page.waitForTimeout(300);
+      const bar = await page.evaluate(() => ({title: document.querySelector('.m3-colourbar:not(.m3-cut-bar) .m3-cb-title')?.textContent ?? '',
+        spans: [...document.querySelectorAll('.m3-colourbar:not(.m3-cut-bar) > span')].map(e => e.textContent)}));
+      record(`L ${tag}: the contact force's colour bar names it, in N`, /contact force/i.test(bar.title) && !/temperature/i.test(bar.title) && / N$/.test(bar.spans[1] || '') && !/ K\b/.test(bar.spans.join(' ')), bar);
+      const values = await page.textContent('#m3-values').catch(() => '');
+      record(`P ${tag}: the momentum change is named, and the prescribed velocity named beside it`,
+        /Momentum change over the run \(impulse of every force\)/.test(values) && /Not the contact's impulse alone: prescribed velocities act as well\./.test(values), {values: values.slice(0, 600)});
       record(`P ${tag}: W-PENETRATION on the run page and the contact row`, /W-PENETRATION/.test(w.run) && /W-PENETRATION/.test(w.row) && !(await page.$('#m3-ex-hint')), w);
       await page.locator('#m3-ex-penetration').scrollIntoViewIfNeeded();
       await page.screenshot({path: join(out, `penetration-${tag}.png`)});
@@ -169,6 +211,14 @@ try {
       record(`X ${tag}: E-SOLVE-STOPPED keeps nothing; the banner gives the time and the element`,
         /the run stopped at t = /.test(banner) && /inverted/.test(banner) && /Nothing is kept/.test(banner) && runs.length === 0, {banner, runs: runs.length});
       await page.screenshot({path: join(out, `stopped-${tag}.png`)});
+      // E (B5): after an edit the stop is no longer this model's: it is said to be of an earlier version
+      await page.fill('[data-m3-ex-times] input[name="steps"]', '20'); await page.click('[data-m3-ex-times] button[type="submit"]');
+      await page.waitForFunction(() => /^21 output times/.test(document.getElementById('m3-ex-times')?.textContent || ''), null, {timeout: 30000});
+      const after = await page.evaluate(() => ({current: !!document.getElementById('m3-stopped'), earlier: document.getElementById('m3-stopped-earlier')?.textContent ?? '',
+        messages: document.getElementById('mp-messages')?.textContent ?? ''}));
+      record(`E ${tag}: after an edit the stop is said to be of an earlier version, not shown as current`,
+        !after.current && /^An earlier version of this model stopped; the model has been edited since: .*the run stopped at t = /.test(after.earlier)
+        && !/The run stopped: /.test(after.messages) && (!/inverted/.test(after.messages) || /An earlier version of this model stopped/.test(after.messages)), after);
       await clean(`X ${tag}`, seen, page)({messages: (await messages(page)).slice(0, 300)});
       await page.close();
     }

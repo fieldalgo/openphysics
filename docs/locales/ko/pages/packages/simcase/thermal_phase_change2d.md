@@ -179,7 +179,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 | `materials.<m>` | **상변화 기록**(직사각형 형식과 같은 `phase_change`와 `source`. k는 상마다 상수 하나이며, 상별 k 표는 거부) 또는 **비활성 기록**(`thermal_conductivity`와 `volumetric_heat_capacity`). 비활성 k는 `temperature_table`일 수 있습니다: 엔진이 이를 정확히 적분하고 표 밖의 온도는 거부합니다. 두 형식을 모두 가진 기록이나 c가 없는 비활성 기록은 거부합니다. |
 | `physics.<n>.material` | 거부: 영역의 재료는 geometry에서 옵니다. 이 키와 구성 요소의 `background.material` 두 곳에서 거부합니다. |
 | `physics.<n>.initial_temperature` | 균일, 또는 영역마다 값 하나: `{"background": ..., "<feature 이름>": ...}`, 모든 영역을 밝힘. |
-| `physics.<n>.prescribed_temperature` | 바깥 경계 이름(영역의 변, `outer` 같은 바깥 태그, 바깥 selection)에: 상수, 또는 연구 시각마다 값 하나. |
+| `physics.<n>.prescribed_temperature` | 바깥 경계 이름(영역의 변, `outer` 같은 바깥 태그, 바깥 selection)에: 상수, 또는 연구 시각마다 값 하나. 이런 경계 둘에 걸친 절점(모서리, 한 변과 그 변의 selection)은 두 값이 모든 연구 시각에 같으면 그 값을 받고, 다르면 문서를 거부합니다(*already carries another temperature*). |
 | `physics.<n>.inward_heat_flux`, `convection` | 바깥 경계 이름에 상수. |
 | `physics.<n>.heat_source_density` | 영역 전체에 상수 하나. 영역별 값은 거부합니다. |
 | `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`. 영역이 공유하는 절점이 잠열을 가진 영역에 속하면 consistent 질량은 `physics.<n>.mass`에서 엔진의 이유와 함께 거부합니다. |
@@ -195,10 +195,20 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 풀이 전에 문서를 거부합니다. 그 영역들이 한 온도에서 시작하면 메시지가 대신 쓸 시각별 배열을 줍니다. 서로 다른
 온도에서 시작하면 시작 온도를 하나로 하라고 요청합니다.
 
+**녹는점의 벽.** 어느 연구 시각에든 경계 절점에 닿는 영역의 등온 녹는점으로 고정한 벽은 풀이 전에 그 영역 이름을 밝혀
+거부합니다: 그런 고정 절점은 엔탈피 하나로 정해지지 않습니다. 벽이 닿지 않는 영역은 묻지 않으므로, 알루미늄 위의 벽은
+그 안에 든 왁스의 녹는점에 있어도 됩니다.
+
 풀이 전에 이름을 밝혀 거부하는 것: 축대칭이나 3D 구성 요소, 구성 요소가 둘 이상인 것; 두 영역 사이의 경계면에 있는
-경계 이름(*lies on an interface between two regions*: 경계면 데이터는 받지 않음); 알 수 없는 경계 이름; 온도를
-고정한 경계의 열유속이나 대류; 영역을 빠뜨리거나 알 수 없는 영역을 밝힌 영역별 초기 온도; 복사, affine 초기 온도,
+경계 이름(*lies on an interface between two regions*: 경계면 데이터는 받지 않음); 알 수 없는 경계 이름; 메시 변이 없는 이름의 경계 데이터, 예컨대 빈 영역의 테두리가 없는 `outer`나 아무것도 고르지
+않은 optional selection(*no mesh edge lies on*); 온도를
+고정한 경계의 열유속이나 대류; 한 무리 안의 두 이름이 같은 메시 변에 있는 것, 예컨대 한 변과 그 변 전체나 일부를
+고른 selection(*share mesh edges*: 열유속이나 대류가 두 번 작용함); 다른 이름이 온도를 고정한 변의 열유속이나
+대류(*shares mesh edges with the prescribed-temperature boundary*); 영역을 빠뜨리거나 알 수 없는 영역을 밝힌 영역별 초기 온도; 복사, affine 초기 온도,
 시간에 따라 바뀌는 열유속·대류·열원; `results.plots`. 직사각형 형식의 거부도 모두 적용됩니다.
+
+메시가 있어야 하는 거부(녹는점의 벽, 변을 함께 쓰는 이름, 변이 없는 이름)는 메시를 만든 뒤 `run`이 합니다.
+`simcase validate`는 이를 볼 수 없으므로 앞의 둘을 그 키에 `I-CHECKED-AT-RUN`으로 알리고, 종료 코드는 0 그대로입니다.
 
 ### 결과
 
@@ -256,6 +266,8 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 - 경계 데이터는 바깥 이름에만; 열원은 영역 전체에 하나; 상변화 기록에서 k는 상마다 상수.
 - 등온 경계 근처의 걸음은 Newton 반복이 많이 필요할 수 있고, 메시가 촘촘할수록 더 그렇습니다. 엔진의 상한(1000회에 자유
   노드마다 8회)에 이른 걸음은 이름을 밝혀 거부합니다.
+- 뒤의 feature에 완전히 덮인 feature는 삼각형이 없습니다. 실행 로그가 그 이름을 밝히며(*shapes fully covered by later
+  shapes*) 다른 영역 종류와 같고, 경고 진단은 없습니다.
 - Studio 화면, 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
 
 ## 한계

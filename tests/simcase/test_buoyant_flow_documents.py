@@ -211,8 +211,8 @@ def test_s4_fluid_parts_touching_at_one_point_are_refused_naming_it():
     comp["features"] = [{"name": "low", "type": "rect", "x": 0, "y": 0, "w": 25, "h": 25, "material": "air"},
                         {"name": "high", "type": "rect", "x": 25, "y": 25, "w": 25, "h": 25, "material": "air"}]
     tree["materials"]["wall"] = {"thermal_conductivity": "1 W/(m K)", "source": "test"}
-    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = {"left": ["0 m/s", "0 m/s"],
-                                                                     "bottom": ["0 m/s", "0 m/s"]}
+    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = {
+        side: ["0 m/s", "0 m/s"] for side in ("left", "bottom", "top", "right")}
     error = refusal(tree)
     assert ("E-CONTRACT", "physics.convection") in codes_of(error)
     assert "touch at the single point (0.025, 0.025)" in str(error)
@@ -274,7 +274,7 @@ def _s6(result):
     hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
     balance = e.relative_energy_balance
     print(f"S6: hot {hot:.9g} W/m, cold {cold:.9g} W/m, balance {balance:.2e}; Nu per gap "
-          + ", ".join(f"{k} {v['nusselt_number']:.4f}" for k, v in result.gap_nusselt().items()))
+          + ", ".join(f"{k} {v['nusselt_number']:.4f}" for k, v in result.gap_nusselt()[0].items()))
     assert abs(hot + cold) <= max(balance, 1e-14) * 10 * abs(hot)
     fm = e.fluid_mesh
     p = np.asarray(e.pressure)
@@ -378,6 +378,27 @@ def test_review_2_a_fluid_heated_from_below_at_rest_above_onset_is_warned():
     assert "W-REST-ABOVE-ONSET" in [d.code for d in result.warnings], [d.code for d in result.warnings]
 
 
+def test_kind_review_7_the_rest_warning_says_what_a_document_can_do():
+    # the engine's recipe ends in initial=, which no document key gives
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"bottom": "298.15 K", "top": "288.15 K"})
+    result = run(with_(tree, "mesh.element_size", "6.25 mm"))
+    (text,) = [d.message for d in result.warnings if d.code == "W-REST-ABOVE-ONSET"]
+    assert "A document has no initial state" in text and "solve_buoyant_flow" in text, text
+    assert "pass that result as initial=" not in text
+
+
+def test_kind_review_7_adjacent_walls_at_different_temperatures_are_refused_as_the_page_says():
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"left": "298.15 K", "bottom": "288.15 K"})
+    error = refusal(with_(tree, "mesh.element_size", "12.5 mm"))
+    assert ("E-CONTRACT", "physics.convection.prescribed_temperature.bottom") in codes_of(error), codes_of(error)
+    assert "corner" in str(error)
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for page in ("docs/packages/simcase/buoyant_flow.md", "docs/locales/ko/pages/packages/simcase/buoyant_flow.md"):
+        assert "`W-REST-ABOVE-ONSET`" in (root / page).read_text(encoding="utf-8")
+        assert "adjacent-walls" in (root / page).read_text(encoding="utf-8"), page
+
+
 def test_review_4_fluid_entering_without_a_temperature_is_warned():
     # the top is open (a zero traction): fluid enters there, and the top has no prescribed temperature
     tree = copy.deepcopy(CAVITY)
@@ -389,3 +410,206 @@ def test_review_4_fluid_entering_without_a_temperature_is_warned():
     tree = with_(tree, "physics.convection.gravitational_acceleration", ["0 m/s^2", "-0.980665 m/s^2"])
     result = run(tree)
     assert "W-BACKFLOW-TEMPERATURE" in [d.code for d in result.warnings], [d.code for d in result.warnings]
+
+
+# ---------------------------------------------------------------------------------------------- review of the kind
+
+def test_kind_review_1_a_fluid_border_without_a_flow_condition_is_refused_naming_it():
+    # the left wall forgotten: it was open (a zero traction) with no word, speed 0.0078 instead of 0.0035 m/s
+    tree = copy.deepcopy(CAVITY)
+    del tree["physics"]["convection"]["flow"]["prescribed_velocity"]["left"]
+    error = refusal(tree)
+    assert ("E-KEY-MISSING", "physics.convection.flow.prescribed_velocity") in codes_of(error), codes_of(error)
+    assert "'left'" in str(error) and "traction" in str(error)
+    # named open, it runs
+    tree["physics"]["convection"]["flow"]["traction"] = {"left": ["0 Pa", "0 Pa"]}
+    tree = with_(tree, "mesh.element_size", "12.5 mm")
+    tree["physics"]["convection"]["prescribed_temperature"] = {"right": "288.15 K", "left": "298.15 K"}
+    assert run(tree).engine.fluid_parts[0]["enclosed"] is False
+
+
+def _hollow_brick(velocity):
+    """A 20 mm air cavity inside a 50 mm brick (k 0.8), hot on the left, cold on the right: every fluid border is
+    the fluid-solid interface."""
+    tree = copy.deepcopy(CAVITY)
+    comp = tree["geometry"]["components"]["cavity"]
+    comp["background"] = {"material": "brick"}
+    comp["features"] = [{"name": "gap", "type": "rect", "x": 15, "y": 15, "w": 20, "h": 20, "material": "air"}]
+    tree["materials"]["brick"] = {"thermal_conductivity": "0.8 W/(m K)", "source": "test value"}
+    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = velocity
+    return with_(tree, "mesh.element_size", "5 mm")
+
+
+def test_kind_review_3_a_cavity_inside_a_solid_takes_an_empty_velocity_map():
+    result = run(_hollow_brick({}))
+    assert result.engine.fluid_parts[0]["enclosed"] and result.engine.continuation[-1][3]
+    hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
+    # hot = cold within the run's energy balance (Taylor–Hood's divergence term; the case is not symmetric)
+    assert abs(hot + cold) <= 10 * result.engine.relative_energy_balance * abs(hot)
+
+
+def test_kind_review_2_the_gap_nusselt_number_follows_g_and_is_left_out_where_the_layout_does_not_fit():
+    base = run(CAVITY).summary()["nusselt_number_by_part"]["part 0"]["nusselt_number"]
+    # the same cavity turned by 90 degrees: g along -x, hot top, cold bottom (it was 9.32 against 4.90)
+    turned = copy.deepcopy(CAVITY)
+    p = turned["physics"]["convection"]
+    p["gravitational_acceleration"] = ["-9.80665 m/s^2", "0 m/s^2"]
+    p["prescribed_temperature"] = {"top": "298.15 K", "bottom": "288.15 K"}
+    rotated = run(turned).summary()["nusselt_number_by_part"]["part 0"]["nusselt_number"]
+    print(f"kind review 2: Nu {base:.6f}, turned {rotated:.6f}")
+    assert abs(rotated / base - 1) < 1e-3
+    # layouts it does not describe: left out with the reason
+    below = with_(CAVITY, "physics.convection.prescribed_temperature", {"bottom": "298.15 K", "top": "288.15 K"})
+    framed = _hollow_brick({})
+    stacked = copy.deepcopy(CAVITY)
+    stacked["geometry"]["components"]["cavity"]["features"] = [
+        {"name": "shelf", "type": "rect", "x": 0, "y": 24, "w": 50, "h": 2, "material": "brick"}]
+    stacked["materials"]["brick"] = {"thermal_conductivity": "0.8 W/(m K)", "source": "test value"}
+    for label, tree, reason in (("heated from below", with_(below, "mesh.element_size", "12.5 mm"), "across g"),
+                                ("a gap in a frame", framed, "full-height"),
+                                ("two gaps one above the other", with_(stacked, "mesh.element_size", "5 mm"),
+                                 "full-height")):
+        summary = run(tree).summary()
+        assert summary["nusselt_number_by_part"] == {}, (label, summary["nusselt_number_by_part"])
+        assert reason in summary["nusselt_number_note"], (label, summary["nusselt_number_note"])
+
+
+def _with_selection(name, boundary):
+    tree = copy.deepcopy(CAVITY)
+    tree["geometry"]["components"]["cavity"]["selections"] = {name: {"boundary": boundary}}
+    return with_(tree, "mesh.element_size", "12.5 mm")
+
+
+@pytest.mark.parametrize("key, entries, where", [
+    # a lid velocity after the top wall: the wall's value was kept, the lid ignored
+    ("flow.prescribed_velocity", {"lid": ["0.01 m/s", "0 m/s"]}, "flow.prescribed_velocity.lid"),
+    # a traction under a wall: dropped
+    ("flow.traction", {"lid": ["0 Pa", "0 Pa"]}, "flow.traction.lid"),
+])
+def test_kind_review_4_two_flow_names_on_the_same_edges_are_refused(key, entries, where):
+    tree = _with_selection("lid", "top")
+    node = tree["physics"]["convection"]
+    for k in key.split(".")[:-1]:
+        node = node[k]
+    node.setdefault(key.split(".")[-1], {}).update(entries)
+    error = refusal(tree)
+    assert ("E-CONTRACT", f"physics.convection.{where}") in codes_of(error), codes_of(error)
+    assert "'lid'" in str(error) and "top" in str(error)
+
+
+@pytest.mark.parametrize("key, value", [
+    ("inward_heat_flux", "50 W/m^2"),       # a flux on a fixed-temperature edge: it was solved, no word
+    ("convection", {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "293.15 K"}),
+])
+def test_kind_review_4_a_natural_condition_on_a_fixed_temperature_edge_is_refused(key, value):
+    tree = _with_selection("strip", "left")
+    tree["physics"]["convection"][key] = {"strip": value}
+    error = refusal(tree)
+    assert ("E-CONTRACT", f"physics.convection.{key}.strip") in codes_of(error), codes_of(error)
+    assert "prescribed_temperature.left" in str(error)
+
+
+def test_kind_review_4_two_equal_fluxes_on_the_same_edges_are_refused():
+    # they doubled: 2 x 20 W/m^2 went in
+    tree = _with_selection("strip", "left")
+    physics = tree["physics"]["convection"]
+    physics["prescribed_temperature"] = {"right": "288.15 K"}
+    physics["inward_heat_flux"] = {"left": "20 W/m^2", "strip": "20 W/m^2"}
+    error = refusal(tree)
+    assert ("E-CONTRACT", "physics.convection.inward_heat_flux.strip") in codes_of(error), codes_of(error)
+    # one entry runs
+    physics["inward_heat_flux"] = {"left": "20 W/m^2"}
+    assert run(tree).engine.continuation[-1][3]
+
+
+def _glazing_with_a_gap_without_viscosity(drop_beta):
+    tree = copy.deepcopy(GLAZING)
+    gas = copy.deepcopy(tree["materials"]["air"])
+    del gas["dynamic_viscosity"]
+    if drop_beta:
+        del gas[BETA]
+    tree["materials"]["still_air"] = gas
+    for f in tree["geometry"]["components"]["glazing"]["features"]:
+        if f["name"] == "outer_gap":
+            f["material"] = "still_air"
+    del tree["physics"]["convection"]["flow"]["prescribed_velocity"]["right"]    # it borders the solid gap only
+    return with_(tree, "mesh.element_size", "5 mm")
+
+
+def test_kind_review_5_a_gas_without_dynamic_viscosity_is_refused_not_solved_as_a_solid():
+    # it was solved as a solid: 2.473 W/m instead of 3.643 W/m through the glazing
+    error = refusal(_glazing_with_a_gap_without_viscosity(drop_beta=False))
+    assert ("E-PROPERTY-MISSING", "materials.still_air.dynamic_viscosity") in codes_of(error), codes_of(error)
+    assert BETA in str(error)
+
+
+def test_kind_review_5_a_solid_with_fluid_properties_is_noted():
+    result = run(_glazing_with_a_gap_without_viscosity(drop_beta=True))
+    notes = [d for d in result.doc.diagnostics if d.code == "I-UNUSED-PROPERTY" and d.path == "materials.still_air"]
+    assert len(notes) == 1 and "solid" in notes[0].message and "mass_density" in notes[0].message, notes
+    assert "still_air" not in result.prepared.kwargs["dynamic_viscosity"]
+
+
+def test_kind_review_6_the_heat_leaving_with_the_fluid_is_reported():
+    # an open top: 1.23 W/m enters through the walls and leaves with the fluid, which the summary did not show.
+    # in - out: 7e-2, 7e-3, 1.4e-4 of in at 12.5, 6.25, 3.125 mm (measured; the bound is post hoc)
+    tree = copy.deepcopy(CAVITY)
+    flow = tree["physics"]["convection"]["flow"]
+    del flow["prescribed_velocity"]["top"]
+    flow["traction"] = {"top": ["0 Pa", "0 Pa"]}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    out = {t: v["value"] for t, v in summary["outward_enthalpy_flow_per_depth"].items()}
+    assert out["left"] == out["right"] == out["bottom"] == 0.0 and out["top"] > 1.0, out
+    balance = {k: v["value"] for k, v in summary["energy_balance"].items()}
+    assert balance["enthalpy_outflow_per_depth"] == pytest.approx(out["top"], rel=1e-12)
+    inward = sum(v["value"] for v in summary["inward_heat_rate_per_depth"].values())
+    assert balance["conductive_in_per_depth"] == pytest.approx(inward, rel=1e-12)
+    assert abs(inward - out["top"]) <= 2e-2 * inward
+
+
+@pytest.mark.parametrize("key, value, word", [
+    # the reviewer's air cavity (2 K, true Nu 3.019) gave 3.199, 3.056 and 3.644 by averaging intake and release
+    ("inward_heat_flux", {"top": "1 W/m^2"}, "inward_heat_flux"),
+    ("heat_source_density", "50 W/m^3", "heat_source_density"),
+    ("convection", {"top": {"heat_transfer_coefficient": "5 W/(m^2 K)", "ambient_temperature": "293.15 K"}},
+     "convection"),
+])
+def test_kind_recheck_the_gap_nusselt_number_is_left_out_when_heat_enters_elsewhere(key, value, word):
+    tree = with_(with_(CAVITY, f"physics.convection.{key}", value), "mesh.element_size", "12.5 mm")
+    summary = run(tree).summary()
+    assert summary["nusselt_number_by_part"] == {}
+    assert word in summary["nusselt_number_note"], summary["nusselt_number_note"]
+
+
+def test_kind_recheck_a_hot_temperature_on_part_of_its_side_is_not_the_layout():
+    # the hot tag on the lower half of the left side only: Nu 2.795 with intake = release
+    tree = copy.deepcopy(CAVITY)
+    comp = tree["geometry"]["components"]["cavity"]
+    comp["features"] = [{"name": "low", "type": "rect", "x": 0, "y": 0, "w": 25, "h": 25, "material": "air"}]
+    comp["selections"] = {"lower_left": {"boundary": "low.left"}}
+    tree["physics"]["convection"]["prescribed_temperature"] = {"lower_left": "298.15 K", "right": "288.15 K"}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    assert summary["nusselt_number_by_part"] == {}
+    assert "covers only part of its side" in summary["nusselt_number_note"], summary["nusselt_number_note"]
+
+
+def test_kind_recheck_the_heat_carried_by_a_through_flow():
+    # 1 mm/s in through the bottom (293.15 K), out through the open top, 1 W/m^2 into each side wall. Net heat out
+    # with the fluid against the conductive heat in: 3.3e-3, 7.7e-4, 1.0e-4 of it at 12.5, 6.25, 3.125 mm (measured;
+    # the bound is post hoc)
+    tree = copy.deepcopy(CAVITY)
+    physics = tree["physics"]["convection"]
+    physics["flow"] = {"prescribed_velocity": {"left": ["0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s"],
+                                               "bottom": ["0 m/s", "1 mm/s"]},
+                       "traction": {"top": ["0 Pa", "0 Pa"]}}
+    physics["prescribed_temperature"] = {"bottom": "293.15 K"}
+    physics["inward_heat_flux"] = {"left": "1 W/m^2", "right": "1 W/m^2"}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    flow = {t: v["value"] for t, v in summary["volumetric_flow_rate_per_depth"].items()}
+    assert flow["bottom"] < 0 < flow["top"] and abs(flow["top"] + flow["bottom"]) <= 1e-12 * flow["top"], flow
+    out = {t: v["value"] for t, v in summary["outward_enthalpy_flow_per_depth"].items()}
+    assert out["bottom"] < 0 < out["top"], out
+    balance = {k: v["value"] for k, v in summary["energy_balance"].items()}
+    assert balance["enthalpy_outflow_per_depth"] == pytest.approx(sum(out.values()), rel=1e-9)
+    assert abs(balance["enthalpy_outflow_per_depth"] - balance["conductive_in_per_depth"]) \
+        <= 2e-3 * balance["conductive_in_per_depth"]

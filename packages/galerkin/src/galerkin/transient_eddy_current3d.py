@@ -262,10 +262,35 @@ def _read_text(path):
         return None
 
 
+def _cgroup_dirs():
+    """The cgroup directories whose memory limits bind this process, innermost first, from /proc/self/cgroup:
+    (v2 dirs, v1 memory dirs). Each list runs from the process's own group up to the mount's root; a nested group
+    (a systemd slice, a batch job, a container) is limited by every ancestor. The roots alone without the file."""
+    v2, v1 = [], []
+    own = _read_text("/proc/self/cgroup")
+    for line in (own.splitlines() if own else []):
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        hierarchy, controllers, path = parts
+        if hierarchy == "0" and controllers == "":
+            root, out = "/sys/fs/cgroup", v2
+        elif "memory" in controllers.split(","):
+            root, out = "/sys/fs/cgroup/memory", v1
+        else:
+            continue
+        rel = path.strip("/")
+        steps = rel.split("/") if rel else []
+        for k in range(len(steps), -1, -1):
+            out.append("/".join([root] + steps[:k]))
+    return (v2 or ["/sys/fs/cgroup"]), (v1 or ["/sys/fs/cgroup/memory"])
+
+
 def _available_memory():
-    """Bytes available to this process: the smallest of Linux MemAvailable and the room left under a cgroup v2
-    (memory.max - memory.current) or v1 (memory.limit_in_bytes - memory.usage_in_bytes) limit; None if none of them
-    can be read (then fallback="auto" re-solves directly)."""
+    """Bytes available to this process: the smallest of Linux MemAvailable and the room left under every cgroup v2
+    (memory.max - memory.current) or v1 (memory.limit_in_bytes - memory.usage_in_bytes) limit of the process's group
+    and its ancestors (/proc/self/cgroup); None if none of them can be read (then fallback="auto" re-solves
+    directly)."""
     found = []
     meminfo = _read_text("/proc/meminfo")
     if meminfo:
@@ -275,9 +300,10 @@ def _available_memory():
                     found.append(int(line.split()[1]) * 1024)
                 except (IndexError, ValueError):
                     pass
-    for limit_path, usage_path in (("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
-                                   ("/sys/fs/cgroup/memory/memory.limit_in_bytes",
-                                    "/sys/fs/cgroup/memory/memory.usage_in_bytes")):
+    v2, v1 = _cgroup_dirs()
+    pairs = ([(f"{d}/memory.max", f"{d}/memory.current") for d in v2]
+             + [(f"{d}/memory.limit_in_bytes", f"{d}/memory.usage_in_bytes") for d in v1])
+    for limit_path, usage_path in pairs:
         limit, usage = _read_text(limit_path), _read_text(usage_path)
         if limit is None or usage is None or limit == "max":
             continue
@@ -329,6 +355,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         raise ValueError(f"solver must be one of {_SOLVERS}, not {solver!r}")
     if isinstance(fallback, bool) or fallback not in _FALLBACKS:
         raise ValueError(f"fallback must be one of {_FALLBACKS}, not {fallback!r}")
+    if solver == "direct" and fallback != "auto":
+        raise ValueError(f'fallback={fallback!r} applies to solver="hx-pcg" only; the direct solve has no fallback')
     args = {"time": time, "electrical_conductivity": electrical_conductivity,
             "relative_permeability": relative_permeability, "flux_walls": flux_walls, "conductors": conductors,
             "conductor_voltage": conductor_voltage, "conductor_current": conductor_current,

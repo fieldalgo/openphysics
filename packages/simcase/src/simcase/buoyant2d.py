@@ -55,6 +55,10 @@ ENERGY_BALANCE_LIMIT = heat2d.ENERGY_BALANCE_LIMIT
 LIBRARY_TEMPERATURE_NOTE = 1.0
 #: fluid properties a document may give as a physmat temperature table, evaluated at T_ref
 TABLE_KEYS = ("mass_density", "dynamic_viscosity", "specific_heat_capacity")
+#: fluid keys that a solid (no dynamic_viscosity) does not read here; they are noted (I-UNUSED-PROPERTY)
+#: the gap Nusselt number is left out when the hot wall's intake and the cold wall's release differ by more
+NUSSELT_BALANCE = 1e-2
+SOLID_NOTE_KEYS = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
 
 LIMITS = ("constant properties at the reference temperature, laminar, steady, Boussinesq buoyancy, planar 2d "
           "(thermal.buoyant2d solves the flow and the heat together)")
@@ -238,6 +242,12 @@ def validate(doc) -> None:
                           f"{_ideal_gas_hint(t_ref)}", f"materials.{m}.{BETA_KEY}", "E-CONTRACT")
     for m in used:
         if m not in fluids:
+            rec = doc.si["materials"].get(m) or {}
+            if BETA_KEY in rec:     # a gas whose viscosity was left out would be solved as a solid
+                at = f"materials.{m}.dynamic_viscosity"
+                common.refuse(f"{at}: {m!r} gives {BETA_KEY} but no dynamic_viscosity; without it {m!r} is a solid "
+                              f"here (conduction only, no flow). Give dynamic_viscosity to make it a fluid, or drop "
+                              f"{BETA_KEY} from a solid", at, "E-PROPERTY-MISSING")
             heat2d._constant(doc, m, "thermal_conductivity", TYPE)
     material_values(doc, used, set(fluids), t_ref)            # refuses a table outside its range
     region_source_03(p, names, path)
@@ -259,9 +269,6 @@ def validate(doc) -> None:
             flow2d._vector(value, at, key)
     if flow.get("body_force_density") is not None:
         flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
-    if not flow.get("prescribed_velocity"):
-        common.refuse(f"{fpath}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
-                      "[0, 0] m/s)", f"{fpath}.prescribed_velocity", "E-KEY-MISSING")
     flow2d._vector(p["gravitational_acceleration"], f"{path}.gravitational_acceleration", "gravitational_acceleration")
     for key, low in (("load_step_count", 1), ("iteration_limit", 1)):
         value = p.get(key)
@@ -326,6 +333,8 @@ def prepare(doc, meshed=None) -> Prepared:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
                               "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
+    _refuse_unnamed_fluid_borders(fluid_mesh, flow, path)
+    _refuse_shared_edges(fluid_mesh, path, [("flow." + key, flow.get(key)) for key in flow2d.BOUNDARY_KEYS])
     t_ref = float(p["reference_temperature"])
     used = list(dict.fromkeys(region_materials[r] for r in region_mesh.region_names))
     values = material_values(doc, used, fluids, t_ref)
@@ -337,6 +346,9 @@ def prepare(doc, meshed=None) -> Prepared:
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     heat = _heat_arguments(doc, mesh)
+    _refuse_shared_edges(mesh, path, [("prescribed_temperature", p.get("prescribed_temperature")),
+                                      ("inward_heat_flux", p.get("inward_heat_flux")),
+                                      ("convection", p.get("convection"))], allowed={("inward_heat_flux", "convection")})
 
     def per_region(key, regions):
         return {r: values[region_materials[r]][key]["value"] for r in regions}
@@ -355,6 +367,44 @@ def prepare(doc, meshed=None) -> Prepared:
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds)
+
+
+def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
+    """Every border of the fluid that is not the fluid–solid interface needs a flow condition: a wall (a
+    prescribed_velocity, [0, 0] m/s) or an open boundary named by a traction ([0, 0] Pa is open). A border left out
+    would be open with no word (a forgotten wall doubles the speed of a cavity), so it is refused by name."""
+    exterior = set(heat2d._exterior_edges(fluid_mesh.triangles))
+    interface = {tuple(sorted(map(int, e))) for e in
+                 np.asarray(fluid_mesh.boundary_edges.get(INTERFACE, np.zeros((0, 2))), dtype=int).reshape(-1, 2)}
+    named = set()
+    for key in flow2d.BOUNDARY_KEYS:
+        for tag in flow.get(key) or {}:
+            named |= {tuple(sorted(map(int, e))) for e in np.asarray(fluid_mesh.boundary_edges[tag]).reshape(-1, 2)}
+    loose = exterior - interface - named
+    if not loose:
+        return
+    tags = sorted(tag for tag, edges in fluid_mesh.boundary_edges.items() if tag != INTERFACE and
+                  {tuple(sorted(map(int, e))) for e in np.asarray(edges).reshape(-1, 2)} & loose)
+    at = f"{path}.flow.prescribed_velocity"
+    common.refuse(f"{at}: the fluid border {', '.join(map(repr, tags)) or '(unnamed edges)'} has no flow condition. "
+                  "Give a wall a prescribed_velocity of [0, 0] m/s, or name an open boundary in flow.traction "
+                  "([0, 0] Pa is open); a border is never open by default here", at, "E-KEY-MISSING")
+
+
+def _refuse_shared_edges(mesh, path, groups, allowed=()):
+    """Two names on the same mesh edges are refused: the engine would keep one of two velocities, drop a traction
+    under a wall, solve a flux on a fixed-temperature edge or add two equal fluxes, each with no word. ``groups``
+    is ``[(key, {tag: value})]``; a pair of keys in ``allowed`` may share edges (a flux and a convection add)."""
+    named = [(key, tag, {tuple(sorted(map(int, e))) for e in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2)})
+             for key, table in groups for tag in (table or {})]
+    for i, (key_a, a, edges_a) in enumerate(named):
+        for key_b, b, edges_b in named[i + 1:]:
+            if (key_a, key_b) in allowed or (key_b, key_a) in allowed or not edges_a & edges_b:
+                continue
+            at = f"{path}.{key_b}.{b}"
+            common.refuse(f"{at}: {b!r} shares {len(edges_a & edges_b)} mesh edges with {key_a}.{a}; a boundary "
+                          "takes one condition of a kind here (one velocity or traction, one temperature or flux). "
+                          "Split the boundary into selections that do not overlap", at, "E-CONTRACT")
 
 
 def _heat_arguments(doc, mesh):
@@ -457,6 +507,24 @@ WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "
                  ("at rest above onset", "W-REST-ABOVE-ONSET"))
 
 
+#: the engine's recipe for the rest state above onset, which takes an initial state a document cannot give
+ENGINE_REST_RECIPE = "; to reach the convective state, solve once"
+DOCUMENT_REST_RECIPE = (". A document has no initial state, so this result is the rest state (conduction only) and "
+                        "no document key reaches the convective state (a small tilt of gravitational_acceleration "
+                        "does not either: 1%% stays at rest on the heated-from-below cavity). Solve it in Python with "
+                        "galerkin.buoyant_flow.solve_buoyant_flow: once with a body_force_density shaped as one roll, "
+                        "of the size of rho beta dT |g|, then with initial= that result "
+                        "(docs/packages/galerkin/buoyant_flow.md, Limits)")
+
+
+def document_rest_recipe(text):
+    """The engine's at-rest warning with its Python recipe replaced by what a document can and cannot do."""
+    head, found, _recipe = text.partition(ENGINE_REST_RECIPE)
+    if not found:
+        raise RuntimeError(f"{TYPE}: the engine's at-rest warning no longer ends with its recipe: {text!r}")
+    return head + DOCUMENT_REST_RECIPE.replace("%%", "%")
+
+
 def warning_code(text):
     """The code of one engine warning; an engine warning with no code is an internal error, never dropped."""
     for prefix, code in WARNING_CODES:
@@ -487,6 +555,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     f"Newton did not converge at full gravity at once; gravity was ramped: {steps}"))
         for text in engine.warnings:
             code = warning_code(text)
+            if code == "W-REST-ABOVE-ONSET":
+                text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow"}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
@@ -510,43 +580,109 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                     notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",
                                             f"{key} of {m} is physmat's constant at {at:g} K, not at "
                                             f"reference_temperature {float(p['reference_temperature']):g} K"))
+        prep = self.prepared
+        for m in dict.fromkeys(prep.region_materials[r] for r in prep.mesh.region_names
+                               if r not in prep.fluid_regions):
+            given = sorted(k for k in SOLID_NOTE_KEYS if k in (self.doc.si["materials"].get(m) or {}))
+            if given:
+                notes.append(Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}",
+                                        f"{m!r} gives {', '.join(given)} but no dynamic_viscosity: it is a solid "
+                                        f"here (conduction only, steady), so these are not read; give "
+                                        "dynamic_viscosity to make it a fluid"))
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
 
     def gap_nusselt(self):
-        """Per enclosed fluid part, for layers in series between a hot and a cold prescribed-temperature wall: the
-        heat rate through the unit (the mean of the hot wall's intake and the cold wall's release) over the
-        conduction rate k (T_left - T_right) H / w of the part, with T_left and T_right the mean temperatures of the
-        part's two sides (its smallest and largest x), w its width and H its height. Empty unless the document has
-        such a pair of walls."""
-        heat = [v for t, v in self.heat_by_tag().items() if t in self.prepared.kwargs["prescribed_temperature"]]
-        intake, release = sum(v for v in heat if v > 0), -sum(v for v in heat if v < 0)
-        if not (intake > 0 and release > 0):
-            return {}
+        """``(by part, note)``. For layers in series across g between a hot and a cold prescribed-temperature wall,
+        per enclosed fluid part: the heat rate through the unit (the mean of the hot wall's intake and the cold
+        wall's release) over the conduction rate k ΔT H / w across the part, with e the direction across g, w the
+        part's width along e, H its height along g and ΔT between the mean temperatures of its two sides across e.
+        Reported only where that layout holds; the note says why it is left out otherwise."""
+        tags = self.prepared.kwargs["prescribed_temperature"]
+        heat = {t: v for t, v in self.heat_by_tag().items() if t in tags}
+        hot = [t for t, v in heat.items() if v > 0]
+        cold = [t for t, v in heat.items() if v < 0]
+        if not hot or not cold:
+            return {}, "no heat crosses between a hot and a cold prescribed-temperature wall"
+        g = np.asarray(self.prepared.kwargs["gravitational_acceleration"], dtype=float)
+        if not np.linalg.norm(g) > 0:
+            return {}, "no gravity"
+        d = g / np.linalg.norm(g)
+        e = np.array([-d[1], d[0]])                                # across g
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        across, along = nodes @ e, nodes @ d
+        lo, hi = float(across.min()), float(across.max())
+        scale = 1e-9 * max(float(np.ptp(across)), float(np.ptp(along)))
+
+        def side(group):
+            sides = set()
+            for t in group:
+                x = across[np.unique(np.asarray(self.mesh.boundary_edges[t], dtype=int))]
+                sides |= {"low" if np.all(np.abs(x - lo) <= scale) else "high" if np.all(np.abs(x - hi) <= scale)
+                          else "other"}
+            return sides
+        if not (side(hot) in ({"low"}, {"high"}) and side(cold) in ({"low"}, {"high"})
+                and side(hot) != side(cold)):
+            return {}, ("the hot and cold walls are not the two sides of the domain across g (layers in series "
+                        "across g are the only layout this number describes)")
+        kw = self.prepared.kwargs
+        source = kw.get("heat_source_density")
+        elsewhere = [name for name, given in (("a heat_source_density", source if not isinstance(source, dict)
+                                                else any(v for v in source.values())),
+                                               ("an inward_heat_flux", kw.get("inward_heat_flux")),
+                                               ("a convection", kw.get("convection"))) if given]
+        if elsewhere:
+            return {}, (f"{' and '.join(elsewhere)} adds or takes heat besides the hot and cold walls, so their "
+                        "heat rates do not measure the heat through the layers")
+        exterior = {tuple(sorted(map(int, edge))) for edge in heat2d._exterior_edges(self.mesh.triangles)}
+
+        def edges_of(group):
+            return {tuple(sorted(map(int, edge))) for t in group
+                    for edge in np.asarray(self.mesh.boundary_edges[t], dtype=int).reshape(-1, 2)}
+        for group, word in ((hot, "hot"), (cold, "cold")):
+            line = lo if side(group) == {"low"} else hi
+            whole = {edge for edge in exterior if np.all(np.abs(across[list(edge)] - line) <= scale)}
+            if not whole <= edges_of(group):
+                return {}, (f"the {word} temperature covers only part of its side across g (it must hold the "
+                            "whole side for this number)")
+        intake, release = sum(heat[t] for t in hot), -sum(heat[t] for t in cold)
+        if abs(intake - release) > NUSSELT_BALANCE * 0.5 * (intake + release):
+            return {}, (f"the hot wall takes in {intake:.6g} W/m and the cold wall gives off {release:.6g} W/m, "
+                        f"which differ by more than {NUSSELT_BALANCE:.0%}: heat enters or leaves elsewhere")
         through = 0.5 * (intake + release)
-        e = self.engine
-        fm = e.fluid_mesh
-        nodes = np.asarray(fm.nodes, dtype=float)
-        T = np.asarray(e.temperature, dtype=float)[np.asarray(e.fluid_nodes)]
+        e_ = self.engine
+        fm = e_.fluid_mesh
+        fnodes = np.asarray(fm.nodes, dtype=float)
+        T = np.asarray(e_.temperature, dtype=float)[np.asarray(e_.fluid_nodes)]
         k = self.prepared.kwargs["thermal_conductivity"]
-        out = {}
-        for index, part in enumerate(e.fluid_parts):
+        height = float(np.ptp(along))
+        out, skipped = {}, []
+        for index, part in enumerate(e_.fluid_parts):
+            label = f"part {index}"
             if not part["enclosed"]:
+                skipped.append(f"{label} is open")
                 continue
             idx = np.asarray(part["nodes"])
-            x, y = nodes[idx, 0], nodes[idx, 1]
-            width, height = float(np.ptp(x)), float(np.ptp(y))
-            scale = 1e-9 * max(width, height)
+            x, y = fnodes[idx] @ e, fnodes[idx] @ d
+            tri = fm.triangles[np.isin(fm.triangles, idx).all(axis=1)]
+            pts = fnodes[tri]
+            area = 0.5 * np.abs((pts[:, 1, 0] - pts[:, 0, 0]) * (pts[:, 2, 1] - pts[:, 0, 1])
+                                - (pts[:, 2, 0] - pts[:, 0, 0]) * (pts[:, 1, 1] - pts[:, 0, 1])).sum()
+            width, tall = float(np.ptp(x)), float(np.ptp(y))
+            if abs(tall - height) > scale or abs(area - width * tall) > 1e-9 * width * tall:
+                skipped.append(f"{label} is not a full-height layer across g")
+                continue
             left, right = np.abs(x - x.min()) <= scale, np.abs(x - x.max()) <= scale
             difference = float(T[idx][left].mean() - T[idx][right].mean())
-            conductivity = float(np.mean([k[r] for r in part["regions"]]))
-            if difference == 0.0 or width == 0.0:
+            if difference == 0.0:
+                skipped.append(f"{label} has no temperature difference across it")
                 continue
-            conduction = conductivity * abs(difference) * height / width
-            out[f"part {index}"] = {"regions": list(part["regions"]), "nusselt_number": through / conduction,
-                                    "temperature_difference": results_common.value_object(abs(difference),
-                                                                                         "temperature_difference")}
-        return out
+            conductivity = float(np.mean([k[r] for r in part["regions"]]))
+            out[label] = {"regions": list(part["regions"]),
+                          "nusselt_number": through / (conductivity * abs(difference) * height / width),
+                          "temperature_difference": results_common.value_object(abs(difference),
+                                                                               "temperature_difference")}
+        return out, "; ".join(skipped) or None
 
     def result_lines(self) -> list:
         e = self.engine
@@ -618,8 +754,22 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                "temperature_by_region": {r: {k: vo(v, "temperature") for k, v in t.items()}
                                          for r, t in self.region_temperatures().items()},
                "inward_heat_rate_per_depth": {t: vo(v, "heat_rate_per_depth") for t, v in self.heat_by_tag().items()},
-               "nusselt_number_by_part": self.gap_nusselt(),
+               "nusselt_number_by_part": self.gap_nusselt()[0],
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0}
+        note = self.gap_nusselt()[1]
+        if note:
+            out["nusselt_number_note"] = note
+        # the heat carried across the fluid's borders (an open side or an inlet), as thermal.conjugate2d reports it:
+        # the inward heat rates alone do not balance when the fluid leaves through a side
+        flows = {t: v for t, v in self.boundary_flows().items() if t != INTERFACE}
+        out["outward_enthalpy_flow_per_depth"] = {t: vo(v["enthalpy_flow"], "heat_rate_per_depth")
+                                                  for t, v in flows.items()}
+        out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
+                                                 for t, v in flows.items()}
+        balance = self.energy_balance(self.boundary_flows())
+        out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
+                                 "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),
+                                 "enthalpy_outflow_per_depth": vo(balance["enthalpy_outflow"], "heat_rate_per_depth")}
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)

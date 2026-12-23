@@ -47,7 +47,7 @@ from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_fo
 |---|---|
 | `mesh` | `fluid_region`과 `solid_region`(기본 "fluid", "solid") 영역을 가진 `galerkin.mesh.Mesh` |
 | `mass_density`, `dynamic_viscosity` | 유체 상수 > 0 |
-| `prescribed_velocity` | 유체의 `{tag: value}`, `galerkin.navier_stokes`와 같음; 경계면은 no-slip |
+| `prescribed_velocity` | 유체의 `{tag: value}`, `galerkin.navier_stokes`와 같음; 경계면은 연성이 정하는 no-slip이며, "interface"라는 항목은 거절함 |
 | `youngs_modulus`, `poisson_ratio` | 고체 상수: E > 0, ν는 (−1, 0.5) 안 |
 | `prescribed_displacement` | 고체의 `{tag: (u_x, u_y) 또는 호출 가능 객체}`(태그 하나 이상) |
 | `relative_tolerance`, `iteration_limit` | 연성의 멈춤 규칙(1e-8, 50) |
@@ -375,8 +375,6 @@ M의 부가 질량은 풀린 유체 기둥의 압력이 나릅니다. 경계면�
   바뀝니다. 정상 연성 상태에서 시작해도 그 상태에서 밀려납니다. `consistent_start=True`는 틀린 시작을 없애지만 교대 진동은 없애지 못합니다. M에서 연성 실행은 여전히 단계마다
 번갈아 바뀌고, 처음 몇 단계 동안 진폭이 커집니다. p = 1에서 면 가속도는 0.13, 0.25, −0.38, 0.82, −0.96, 1.39, … m/s²입니다.
 더 길게 보면 이것은 자라는 모드가 아니라 천천히 감쇠하는 맥놀이입니다. Newmark 규칙의 스펙트럼 반지름은 1입니다.
-- 일반화 알파는 내부 힘을 두 형상 사이에서 잡으므로, 고체가 크게 회전하는 걸음에서는 가짜 늘어남이 생깁니다. 걸음당
-  0.08 rad에서 1.98e-3이며, Newmark 규칙에서는 1.21e-3입니다.
 - 비정상 연성의 에너지 결손은 E에서 시작 에너지의 약 2e-3이며 Δt에 따라 줄지 않습니다([비정상 연성](#비정상-연성) 참고).
 - 무거운 유체 속의 가볍고 얇은 구조(큰 부가 질량비)가 어려운 경우입니다. 비가 약 100이면 기본 시작에서 비정상 연성은
   기본 허용 오차에서 실패하며(M), `restarts`로는 해결되지 않습니다. 시험한 사례에서 수렴한 경우는 다음과 같습니다.

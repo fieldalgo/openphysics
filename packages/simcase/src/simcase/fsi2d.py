@@ -52,7 +52,7 @@ SOLID_KEYS = {STEADY: ("youngs_modulus", "poisson_ratio"), TRANSIENT: ("youngs_m
 MAXIMUM_TIMES = tf.MAXIMUM_TIMES
 MAXIMUM_FIELD_BYTES = tf.MAXIMUM_FIELD_BYTES
 #: A1 of the registration amendment: the interface-power check's thresholds (fixed before any run)
-MISMATCH_WITH_ALTERNATION, ALTERNATION, MISMATCH_ALONE = 1e-2, 0.5, 5e-2
+INTERFACE_WORK_MISMATCH = 5e-2
 ENGINE_DEFAULTS = {STEADY: {"relative_tolerance": 1e-8, "iteration_limit": 50, "mesh_stiffness": "area"},
                    TRANSIENT: {"relative_tolerance": 1e-6, "iteration_limit": 100, "mesh_stiffness": "area",
                                "coupling": "iqn-ils", "reuse_steps": 8, "restarts": 2}}
@@ -216,6 +216,12 @@ def validate(doc) -> None:
         _refuse(f"{kind} takes a version 1 geometry block with one 2d component", "geometry")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
+    reserved = "the boundary name 'interface' is the fluid–solid interface, which the kind tags itself; rename it"
+    if "interface" in (comp.selections or {}):
+        _refuse(f"{where}.selections.interface: {reserved}", f"{where}.selections.interface")
+    for k, entry in enumerate(comp.boundary_tags or []):
+        if entry.get("tag") == "interface":
+            _refuse(f"{where}.boundary_tags[{k}].tag: {reserved}", f"{where}.boundary_tags[{k}].tag")
     region_mesh_settings_03(doc, f"a {kind} document")
     h = handoff_03(doc)
     dropped = dropped_features(h)
@@ -274,11 +280,8 @@ def validate(doc) -> None:
                 "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
-    named = set(p.get("prescribed_velocity") or {}) | set(p.get("prescribed_displacement") or {})
-    voids = any(r["material"] is None for r in h.regions())
-    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    flow2d._default_stress_free(doc, name, {"prescribed_velocity": {t: 0 for t in named}},
-                                [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    # the stress-free notes are decided after meshing, from the fluid edges no prescribed velocity covers
+    # (open_fluid_notes): a name in prescribed_displacement holds only its solid edges
 
 
 # ----------------------------------------------------------------------------- the mesh
@@ -409,6 +412,8 @@ def build(doc):
                         f"{key} acts on the {'fluid' if side == 0 else 'solid'} edges of a name only)", at,
                         "E-SELECTION-UNKNOWN")
             used[key][bname] = len(found)
+    _refuse_contradictions(p, path, mesh)
+    open_fluid_notes(doc, mesh, interface)
     held = set()
     for bname in p["prescribed_displacement"]:
         for a, b in _side_edges(mesh, bname, 1):
@@ -418,17 +423,17 @@ def build(doc):
             centre = np.asarray(mesh.nodes)[tri[part]].reshape(-1, 2).mean(axis=0)
             _refuse(f"{path}.prescribed_displacement: a solid part near ({centre[0]:.6g}, {centre[1]:.6g}) is held by "
                     "no prescribed displacement; it would float", f"{path}.prescribed_displacement")
-    if kind == TRANSIENT:
-        prescribed = set()
-        for bname in p["prescribed_velocity"]:
-            prescribed.update(_side_edges(mesh, bname, 0))
-        exterior_fluid = [e for e, c in zip(*np.unique(edges[owner == 0], axis=0, return_counts=True)) if c == 1]
-        open_ = [tuple(e) for e in np.asarray(exterior_fluid).tolist() if tuple(e) not in interface
-                 and tuple(e) not in prescribed]
-        if not open_:
-            _refuse(f"{path}.prescribed_velocity: every exterior fluid boundary carries a prescribed velocity; an "
-                    "incompressible fluid enclosed by a moving solid has no solution; leave one boundary without data "
-                    "(stress free)", f"{path}.prescribed_velocity")
+    prescribed = set()                      # both kinds: an enclosed fluid has no pressure level
+    for bname in p["prescribed_velocity"]:
+        prescribed.update(_side_edges(mesh, bname, 0))
+    exterior_fluid = [e for e, c in zip(*np.unique(edges[owner == 0], axis=0, return_counts=True)) if c == 1]
+    open_ = [tuple(e) for e in np.asarray(exterior_fluid).tolist() if tuple(e) not in interface
+             and tuple(e) not in prescribed]
+    if not open_:
+        _refuse(f"{path}.prescribed_velocity: every exterior fluid edge carries a prescribed velocity, so the "
+                "fluid's pressure level is fixed by no condition and the solid's load is arbitrary (and, in "
+                f"{TRANSIENT}, an incompressible fluid enclosed by a moving solid has no solution); leave one "
+                "boundary without data (stress free)", f"{path}.prescribed_velocity")
     thin = []
     names = list(region_mesh.region_names)
     for sname in solids:
@@ -441,6 +446,58 @@ def build(doc):
             thin.append(sname)
     mesh, split = split_fluid_corners(mesh, list(p["prescribed_velocity"]))
     return Meshed(mesh, region_mesh, region_materials, solids, split, len(interface), used, thin, seconds)
+
+
+def _refuse_contradictions(p, path, mesh):
+    """Two names that share edges on the same side must carry the same value there; otherwise the order of the names
+    would decide silently. A single shared point (a corner) keeps the first-written rule."""
+    for key, side in (("prescribed_velocity", 0), ("prescribed_displacement", 1)):
+        names = list(p.get(key) or {})
+        edges = {b: set(_side_edges(mesh, b, side)) for b in names}
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                shared = edges[a] & edges[b]
+                if shared and p[key][a] != p[key][b]:
+                    at = f"{path}.{key}.{b}"
+                    _refuse(f"{at}: {b!r} and {a!r} share {len(shared)} edge(s) and give them different values; give "
+                            "the shared edges one value (or one name)", at)
+
+
+def candidate_names(doc):
+    """The boundary names a stress-free note may name: the domain sides (not an axis) and the exterior tags (``outer``
+    only where a void feature makes it), as the steady flow kinds list them."""
+    from .thermal_regions import boundary_names, exterior_sides, handoff_03
+    h = handoff_03(doc)
+    _allowed, axis = common.boundary_choices(h)
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    return [s for s in exterior_sides(h)[1] if s != axis] + tags
+
+
+def open_fluid_notes(doc, mesh, interface):
+    """``I-DEFAULT-BOUNDARY`` for each candidate name with exterior fluid edges that no prescribed velocity covers:
+    those edges are stress-free. Decided on the relabelled mesh, so a name in prescribed_displacement (which holds
+    solid edges only) or a selection that covers a side are counted by their edges, not by their names."""
+    from physmat.units import Diagnostic
+    name, p, _path, _kind = _entry(doc)
+    covered = set()
+    for bname in p.get("prescribed_velocity") or {}:
+        covered.update(_side_edges(mesh, bname, 0))
+    for tag in candidate_names(doc):
+        if tag not in mesh.boundary_edges:
+            continue
+        fluid = [e for e in _side_edges(mesh, tag, 0) if e not in interface]
+        free = [e for e in fluid if e not in covered]
+        if not free:
+            continue
+        where = f"physics.{name}.traction.{tag}"
+        text = (f"boundary {tag!r} has no condition on its fluid edges: they are stress-free (traction 0 Pa), so "
+                "fluid may cross them; give a wall prescribed_velocity [0, 0] m/s") if len(free) == len(fluid) else (
+                f"boundary {tag!r} is partly stress-free: {len(free)} of its {len(fluid)} fluid edges have no "
+                "prescribed velocity")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, text)
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 def _thin_diagnostics(doc, meshed):
@@ -492,6 +549,7 @@ def solver_arguments(doc, meshed):
     else:
         parts = {b: tf.parts_of(v, 2) for b, v in p["prescribed_velocity"].items()}
         velocity, taken = tf.corner_rule(lambda tag: flow2d.boundary_points(mesh, tag), parts, 2)
+    velocity = _interface_wins(doc, mesh, velocity, taken)
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),
               "prescribed_velocity": velocity,
@@ -507,6 +565,65 @@ def solver_arguments(doc, meshed):
         if body is not None:
             kwargs["body_force_density"] = tuple(float(c) for c in body)
     return kwargs, taken
+
+
+def _edge_points(mesh, edges):
+    """The points galerkin prescribes on ``edges`` (vertices and midpoints), as flow2d.boundary_points makes them."""
+    edges = np.asarray(list(edges), dtype=int).reshape(-1, 2)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if not len(edges):
+        return set()
+    pts = np.concatenate([nodes[np.unique(edges)], 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
+    return {tuple(pt) for pt in pts.tolist()}
+
+
+def _interface_edges(mesh):
+    tri, regions = np.asarray(mesh.triangles, int), np.asarray(mesh.regions)
+    edges = _edges_of(tri)
+    owner = np.tile(regions, 3)
+    return {tuple(e) for e in edges[owner == 0].tolist()} & {tuple(e) for e in edges[owner == 1].tolist()}
+
+
+def _no_slip_at(value, points, transient):
+    """``value`` (a constant or a callback) with zero velocity at ``points``: the interface's no-slip value."""
+    def at(x, y, *t):
+        x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        out = np.empty(x.shape + (2,))
+        out[...] = value(x, y, *t) if callable(value) else value
+        for index in np.ndindex(x.shape):
+            if (float(x[index]), float(y[index])) in points:
+                out[index] = 0.0
+        return out
+    if transient:
+        return lambda x, y, t: at(x, y, t)
+    return lambda x, y: at(x, y)
+
+
+def _interface_wins(doc, mesh, velocity, taken):
+    """Where a prescribed-velocity name meets the interface, the interface's no-slip value wins: zero, at every
+    shared point when steady (the steady interface does not move) and, when transient, at the points a prescribed
+    displacement holds (a clamped corner does not move). A transient shared point the solid can move is refused:
+    a fixed velocity there contradicts the moving wall. The overridden points are counted in ``taken`` under
+    ``interface``."""
+    _name, p, path, kind = _entry(doc)
+    interface = _edge_points(mesh, _interface_edges(mesh))
+    held = set()
+    for bname in p["prescribed_displacement"]:
+        held |= _edge_points(mesh, _side_edges(mesh, bname, 1))
+    out = dict(velocity)
+    for tag, value in velocity.items():
+        shared = _edge_points(mesh, _side_edges(mesh, tag, 0)) & interface
+        if not shared:
+            continue
+        if kind == TRANSIENT and shared - held:
+            x, y = sorted(shared - held)[0]
+            at = f"{path}.prescribed_velocity.{tag}"
+            _refuse(f"{at}: {tag!r} meets the solid at ({x:.6g}, {y:.6g}) m, where the solid can move; a fixed "
+                    "velocity there contradicts the moving wall. End the name before the solid, or hold the solid "
+                    "there by a prescribed displacement", at)
+        out[tag] = _no_slip_at(value, shared, kind == TRANSIENT)
+        taken.setdefault(tag, {})["interface"] = len(shared)
+    return out
 
 
 def _probe_points(doc):
@@ -609,6 +726,8 @@ def run(doc, verbose=True):
     except ValueError as exc:
         if "invert" in str(exc) or "collapse" in str(exc):
             _failure(exc, path)
+        if "overlapping interiors" in str(exc):          # the steady engine's moved fluid mesh, built as a Mesh
+            _failure(ValueError(f"the moved fluid mesh inverts a triangle ({exc})"), path)
         common.solver_refusal(exc, path)
     result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved,
                             {"mesh": meshed.seconds, "solve": time.perf_counter() - start}, [])
@@ -624,20 +743,23 @@ def run(doc, verbose=True):
 
 # ----------------------------------------------------------------------------- results
 
-def interface_power_check(solid_power, fluid_power):
-    """``(D, A)`` of amendment A1: the largest |W_s - W_f| relative to the largest |W|, and the share of that
-    mismatch that alternates in sign from step to step (instants k >= 1; both zero at time[0])."""
-    ws, wf = np.asarray(solid_power, float)[1:], np.asarray(fluid_power, float)[1:]
-    d = ws - wf
-    scale = float(max(np.max(np.abs(ws), initial=0.0), np.max(np.abs(wf), initial=0.0)))
-    mismatch = float(np.max(np.abs(d), initial=0.0)) / scale if scale > 0 else 0.0
-    total = float(np.sum(np.abs(d)))
-    alternation = float(np.sum(np.abs(np.diff(d)))) / (2 * total) if total > 0 else 0.0
-    return mismatch, alternation
+def _cumulative(time, f):
+    """The trapezoid integral of f from time[0] to every instant."""
+    t, f = np.asarray(time, float), np.asarray(f, float)
+    return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
 
 
-def interface_power_warns(mismatch, alternation) -> bool:
-    return (mismatch > MISMATCH_WITH_ALTERNATION and alternation > ALTERNATION) or mismatch > MISMATCH_ALONE
+def interface_power_check(time, solid_power, fluid_power) -> float:
+    """The interface work mismatch: the largest |int_0^t (W_s - W_f) dt| over the run, relative to the larger of
+    int |W_s| dt and int |W_f| dt over the run (trapezoid rule on the instants; 0 when both powers vanish). A
+    step-to-step alternation that cancels does not count; a drift of the work exchanged does."""
+    gap = float(np.max(np.abs(_cumulative(time, np.asarray(solid_power, float) - np.asarray(fluid_power, float)))))
+    scale = float(max(_cumulative(time, np.abs(solid_power))[-1], _cumulative(time, np.abs(fluid_power))[-1]))
+    return gap / scale if scale > 0 else 0.0
+
+
+def interface_power_warns(mismatch) -> bool:
+    return mismatch > INTERFACE_WORK_MISMATCH
 
 
 @dataclass
@@ -701,23 +823,24 @@ class Fsi2DRunResult:
         return out
 
     def check_interface_power(self):
-        """Amendment A1: ``W-FSI-INTERFACE-POWER`` when the two sides' interface powers part (transient only)."""
+        """``W-FSI-INTERFACE-POWER`` when the work the two sides exchange across the interface parts (transient
+        only); returns the interface work mismatch."""
         if not self.transient:
             return None
         from physmat.units import Diagnostic
         _name, _p, path, _kind = _entry(self.doc)
-        d, a = interface_power_check(self.solved.interface_power_solid, self.solved.interface_power_fluid)
-        if interface_power_warns(d, a):
+        s = self.solved
+        e = interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid)
+        if interface_power_warns(e):
             found = Diagnostic("W-FSI-INTERFACE-POWER", path,
-                               f"The fluid's and the solid's interface powers differ by up to {d:.1%} of the largest, "
-                               f"{a:.0%} of it alternating from step to step. The coupled energy may not be conserved. "
-                               "The engine page records this defect: it does not fall with the time step, "
-                               "consistent_start removes the wrong start acceleration but not the alternation, and its "
-                               "cause is not established. Compare the probes with another time step and with "
-                               "spectral_radius 0.8 (generalized-α) before relying on the energies")
+                               f"The work the fluid and the solid exchange across the interface parts by up to {e:.1%} "
+                               "of the larger of the two works over the run. The coupled energy may not be conserved. "
+                               "The engine's interface transfer has a recorded defect, and until it is fixed a smaller "
+                               "time step can make a run worse. Compare the probes with a tighter relative_tolerance, "
+                               "another time step and spectral_radius 0.8 (generalized-α) before relying on them")
             if not any(x.code == found.code and x.path == found.path for x in self.doc.diagnostics):
                 self.doc.diagnostics.append(found)
-        return d, a
+        return e
 
     def arrays(self) -> dict:
         """The saved arrays, named as the registry names them: the fluid's ``velocity`` and ``pressure``, the
@@ -822,8 +945,8 @@ class Fsi2DRunResult:
                 last = np.asarray(v)[-1] if self.transient else np.asarray(v)
                 lines.append(f"force {fname}: [{last[0]:.8g}, {last[1]:.8g}] N/m" + (" at the last time" if self.transient else ""))
         if self.transient:
-            d, a = interface_power_check(s.interface_power_solid, s.interface_power_fluid)
-            lines.append(f"interface powers: mismatch {d:.3g} of the largest, {a:.0%} alternating")
+            e = interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid)
+            lines.append(f"interface work: mismatch {e:.3g} of the larger work exchanged")
         return lines
 
     def summary(self) -> dict:
@@ -865,9 +988,9 @@ class Fsi2DRunResult:
             out["outflow_kinetic_energy_flux_per_depth"] = ta(s.outflow_kinetic_flux, "kinetic_energy_flux_per_depth")
             out["interface_power_per_depth"] = {"solid": ta(s.interface_power_solid, "interface_power_per_depth"),
                                                 "fluid": ta(s.interface_power_fluid, "interface_power_per_depth")}
-            d, a = interface_power_check(s.interface_power_solid, s.interface_power_fluid)
-            out["interface_power_mismatch"] = vo(d, "relative_conservation_residual")
-            out["interface_power_alternation"] = vo(a, "relative_conservation_residual")
+            out["interface_work_mismatch"] = vo(
+                interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid),
+                "relative_conservation_residual")
         else:
             out["displacement_probes"] = {n: {"unit": "m", "values": [float(c) for c in v]}
                                           for n, v in self.probes.items()}

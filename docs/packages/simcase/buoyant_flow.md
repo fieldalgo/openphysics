@@ -42,7 +42,10 @@ The geometry is a version 1 block with one `2d` component (planar, with a `depth
 those of the steady heat kinds. The fluid–solid border is a no-slip wall the kind adds by itself, named
 `interface`; a document cannot use that name.
 
-`materials.<m>`: a material that gives `dynamic_viscosity` is a fluid; every other material is a solid.
+`materials.<m>`: a material that gives `dynamic_viscosity` is a fluid; every other material is a solid. A
+material with `isobaric_expansion_coefficient` but no `dynamic_viscosity` is refused (`E-PROPERTY-MISSING`): a gas
+whose viscosity was left out would conduct as a solid. A solid that gives `mass_density` or a heat capacity is
+noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
 
 - A solid needs `thermal_conductivity`. It can be a local value or a physmat material by name
   (`"physmat:fused_silica"`); a constant library value is taken at physmat's own temperature, and an
@@ -68,7 +71,7 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 | `type` | `thermal.buoyant2d` |
 | `reference_temperature` | required, no default: T_ref of the buoyancy rho beta (T − T_ref) g and of the fluid properties |
 | `gravitational_acceleration` | required, no default: `[x, y]` in m/s², such as `["0 m/s^2", "-9.80665 m/s^2"]` |
-| `flow.prescribed_velocity` | required: `{boundary: [x, y]}`; a wall is `[0, 0] m/s` |
+| `flow.prescribed_velocity` | `{boundary: [x, y]}`; a wall is `[0, 0] m/s`. Every border of the fluid other than the fluid–solid interface needs a wall here or an open boundary in `flow.traction`; a fluid bounded by solids only (a cavity in a hollow brick) takes an empty map `{}`; a border with neither is refused by name (`E-KEY-MISSING`), never open by default |
 | `flow.traction` | `{boundary: [x, y]}`, an open boundary (a zero traction is open) |
 | `flow.body_force_density` | `[x, y]` in N/m³, a force besides the buoyancy |
 | `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | as a steady heat region document |
@@ -79,6 +82,13 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.model`, `radiation`,
 `enclosure_radiation`, `natural_convection`, `turbulence`, `initial_temperature`, and material keys on the entry.
 
+<a id="adjacent-walls"></a>Adjacent walls at different temperatures (`left` at 298.15 K and `bottom` at 288.15 K) are refused
+(`E-CONTRACT`, "conflicting corner temperatures"): the corner point would hold two temperatures.
+
+Two names on the same mesh edges (a side and a selection of it) are refused (`E-CONTRACT`), naming both:
+two velocities or a velocity and a traction; two temperatures; a flux or a convection on a fixed-temperature
+edge; two fluxes or two convections. A flux and a convection on one edge add, as in a steady heat document.
+
 ## Diagnostics and errors
 
 | Code | When |
@@ -86,7 +96,7 @@ Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.m
 | `I-CONTINUATION` | Newton did not converge at full gravity at once, so gravity was ramped; the message lists the steps (fraction of g, iterations, residual) |
 | `W-NON-BOUSSINESQ` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 (the engine's warning) |
 | `W-TURBULENCE-LIKELY` | a fluid region's Rayleigh estimate exceeds 1e8 (the engine's warning) |
-| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state; the message gives the recipe (a body force of one roll, then `initial=` in Python) |
+| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state. A document has no initial state, so no document key reaches the convective state (a 1% tilt of gravity stays at rest); the message names the Python route: `galerkin.buoyant_flow.solve_buoyant_flow` with a body force of one roll, then `initial=` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
@@ -104,19 +114,30 @@ The summary holds:
 
 - the heat entering through each boundary (`inward_heat_rate_per_depth`), `relative_energy_balance` and
   `temperature_agreement`;
+- the heat carried by the fluid across each of its borders (`outward_enthalpy_flow_per_depth`, the integral of
+  rho c_p T u·n, as in `thermal.conjugate2d`), `volumetric_flow_rate_per_depth`, and `energy_balance` (source,
+  conductive heat in, enthalpy out). With an open side, the inward heat rates do not sum to zero: the
+  difference leaves with the fluid. On the cavity with an open top, in minus out is 7e-2, 7e-3 and 1.4e-4 of
+  the heat in at 12.5, 6.25 and 3.125 mm;
 - `rayleigh_number` per fluid region, the engine's estimate g beta dT L³ / (nu alpha), with dT the region's
   temperature range and L its extent along g (its height when g is vertical, not a gap's width);
-- `nusselt_number_by_part`, for layers in series between a hot and a cold prescribed-temperature wall: for each
-  enclosed part, the heat through the unit over the conduction k ΔT H / w across that part (ΔT between its two
-  sides, w its width, H its height);
+- `nusselt_number_by_part`, for layers in series across g between a hot and a cold prescribed-temperature wall:
+  for each enclosed part that is a full-height layer, the heat through the unit over the conduction k ΔT H / w
+  across that part (e the direction across g, w the part's width along e, H its height along g, ΔT between its two
+  sides across e). It is computed only where that layout holds: the hot and cold walls must be the domain's two
+  sides across g, each temperature covering its whole side, and all the heat must go from the hot wall to the
+  cold one: no heat source, inward heat flux or convection anywhere, and the hot wall's intake and the cold
+  wall's release within 1 % of each other. A part that is not a full-height layer, an open part, or a fluid
+  heated from below is left out, and so is every part when heat enters or leaves elsewhere;
+  `nusselt_number_note` says why;
 - `fluid_parts` (regions, flow nodes, enclosed), `continuation` (every gravity step tried), `material_values`;
 - `pressure_note`. Each enclosed part's pressure has zero mean over that part, its own zero, so the pressure levels
   of two enclosed parts cannot be compared. A part with an open boundary is not shifted. The hydrostatic
   rho g · x at T_ref is not included.
 
 A fluid region whose walls are all at one temperature, or that has no temperature difference, has no flow. The
-summary then shows a maximum speed of zero to round-off, a Rayleigh estimate of 0 for that region and, for a layer,
-a Nusselt number of 1.
+summary then shows a maximum speed of zero to round-off, a Rayleigh estimate of 0 for that region, and no Nusselt number (no heat
+crosses; `nusselt_number_note` says so).
 
 ## Validation
 

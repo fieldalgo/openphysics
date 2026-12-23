@@ -13,7 +13,9 @@ document type.
 > its skin friction is not yet grid-converged within the registered 2 %, and the registered comparisons with the
 > Coles–Fernholz law and the momentum integral fail. No separated flow has been validated (see
 > [Validation](#validation) and [Limits](#limits)). Use the module for verification and method development only,
-> not for turbulent engineering results.
+> not for turbulent engineering results. Every call issues a `RansExperimentalWarning` that says so: on the flat
+> plate the skin friction is 13 to 17 % above the Coles–Fernholz correlation at the registered Re_θ, and 2.6 to
+> 6.6 % above it with θ integrated only to the edge of the layer (post hoc; T1 below).
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
@@ -66,8 +68,14 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
   - The element Jacobians are the exact derivatives of the element residuals, by complex-step differentiation.
   - A local pseudo time step adds the mass of the velocity and ν̃ equations. It is the CFL number over the sum of the
     element's rates: |u|/h, ν_eff/h_min², the velocity gradient and the production.
-  - The CFL number follows switched evolution relaxation on the residual norm. A step that raises the norm more than
-    tenfold is undone with a smaller CFL number.
+  - The CFL number follows switched evolution relaxation on a residual norm: the 2-norm of the momentum residual over
+    the largest momentum term at the first step, so that it does not depend on the units. A step that raises the
+    norm more than tenfold is undone with a smaller CFL number. The momentum block alone was chosen after
+    measurement (post hoc; see [Unit invariance](#unit-invariance-2026-12-22)).
+  - Each linear solve scales the blocks of equations and of unknowns by powers of two taken from the largest entries
+    of the blocks that always carry the coupling (velocity, pressure gradient, divergence, ν̃), then each row by the
+    power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
+    of the pivoting, so a change of units by powers of two gives bit-identical results.
   - Without `initial_velocity`, the start is the Stokes flow with the boundary velocities.
 - **Stopping:** when the normalized residual of the flow and of the ν̃ equations is at most 1e-8. Otherwise
   `RansConvergenceError` is raised; its `history` holds the residual of every step.
@@ -147,6 +155,46 @@ residual of 6.8e-9, the others below 1e-10. With the tolerance tightened to 1e-1
 option), they fall to at most 1.3e-11 in velocity and 3.2e-10 in ν̃. The tests assert 1e-7 as a regression limit. The
 next action is a stopping test and a step control that measure each block of the residual in its own units,
 registered separately.
+
+#### Step control and linear solves in the units of each block (2026-12-22)
+
+The step control and the linear solves above now take the equations in their own units.
+
+- **Before:** the step-control norm summed residual rows of different units, and the linear solves pivoted on them.
+  The iteration path, and with it the point where the stopping test is first met, therefore depended on the units.
+  Scaling the length unit alone made the flat plate stop at 400 steps without converging, for example with the
+  coordinates in millimetres.
+- **Step control, chosen after measurement (post hoc):** it uses the momentum block alone.
+  - A combination of the three blocks' norms, tried first, took M1 37 steps on the default CPU kernel and 140 on
+    machines without AVX-512. It took M2 at ρ = 998 85 steps.
+  - The momentum block alone takes the earlier 26, 34 and 38 steps.
+- **The checks:**
+  - Registered 2026-12-22, before these changes ran as product code. The bitwise criterion of U1 was registered in an
+    amendment after a probe of three cases.
+  - The tests are in `tests/galerkin/test_rans_unit_invariance.py`, all slow.
+  - The case is the flat plate M1 from the default start, with one base unit scaled at a time and the fields mapped
+    back to the base units.
+  - The base run takes 26 steps on the default kernel and 34 without AVX-512.
+
+| Check | Case | Registered | Measured (default kernel) | Verdict |
+|---|---|---|---|---|
+| U1 | L, T, M each × 2^-10 and × 2^10 | velocity, ν̃, p and c_f bit-identical; the same step count | bit-identical, 26 steps in all six (also without AVX-512, 34 steps) | met |
+| U2 | M × 1e-3 and × 1e3 | the same step count; velocity, ν̃, p and c_f within 1e-8 | 26 steps; at most 4.2e-13 | met |
+| U2 | L × 1e-3 | as above | 23 steps; velocity 1.56e-8, ν̃ 7.6e-8 | registered, not met |
+| U2 | L × 1e3 | as above | 23 steps; velocity 1.54e-8, ν̃ 7.5e-8 | registered, not met |
+| U2 | T × 1e-3 | as above | 24 steps; velocity 1.52e-8, ν̃ 7.4e-8 | registered, not met |
+| U2 | T × 1e3 | as above | 22 steps; velocity 1.39e-8, ν̃ 6.7e-8 | registered, not met |
+
+- **U1 and U4 above, judged again with these changes:** the mass unit × 1e-4, 1e4, 1e-3, 1e3, water and air now
+  agree within 3.3e-13 in velocity, ν̃ and p, and bit for bit at 2^±10. On M2, water has no reversed flow and
+  c_f(0.97) = 2.72039757133e-3. The earlier verdicts stay recorded above.
+- **The U2 misses come from the stopping test:** a decimal unit change perturbs the rounding of the iteration, which
+  crosses the stopping tolerance a few steps earlier, at differences of the size that tolerance allows.
+  - Without AVX-512 the same cases take 25 to 28 steps against 34, and agree within 1e-9.
+  - The test asserts a regression pin fixed after the measurement (post hoc), not an accuracy gate: every field
+    within 1e-7. The step count is recorded and not compared, because it differs between CPU kernels.
+- **The RANS checks above:** every recorded value moves by at most 1.4e-6 relative (T2) and no verdict changes. The
+  flat plate takes 26 and 10 steps on M1 and M2 as before; the sequenced M3 takes 20 instead of 15.
 
 ### Second stage (2026-12-21)
 
@@ -372,9 +420,6 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
   `initial_spalart_allmaras_working_variable`), for example the previous mesh's solution, is more reliable.
 - Planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
-- Every validation case runs at ρ = 1. The solution is independent of ρ and of the mass unit only to the stopping
-  tolerance (U1, U4 above).
-- **Give lengths in metres.** With another length unit the solver may not converge: the flat plate with its
-  coordinates in millimetres (or in units of 1e3 m) stops at 400 steps without converging, because the step control
-  and the stopping test combine residual rows of different units.
+- Every validation case runs at ρ = 1. A change of units by powers of two gives bit-identical results; other changes
+  of units agree to the stopping tolerance (velocity within 2e-8, ν̃ within 1e-7 on the flat plate; U2 above).
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.

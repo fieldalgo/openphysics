@@ -905,6 +905,9 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         raise ValueError('mesh_stiffness must be "area" or "uniform"')
     if not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+    if "interface" in prescribed_velocity:
+        raise ValueError('prescribed_velocity must not name "interface": the coupling sets the fluid velocity there '
+                         "from the solid")
     fluid, fmap = region_submesh(mesh, fluid_region)
     solid, smap = region_submesh(mesh, solid_region)
     _only_two_regions(mesh, fluid_region, solid_region)
@@ -1545,6 +1548,9 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         raise ValueError('mesh_stiffness must be "area" or "uniform"')
     if not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+    if "interface" in prescribed_velocity:
+        raise ValueError('prescribed_velocity must not name "interface": the coupling sets the fluid velocity there '
+                         "from the solid")
     t, dt = _flow.times(time)
     fluid, fmap = region_submesh(mesh, fluid_region)
     solid, smap = region_submesh(mesh, solid_region)

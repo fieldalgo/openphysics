@@ -635,6 +635,51 @@ class FlowSystem:
     newton: object
 
 
+def _bordered(system, continuity, gauge, field):
+    """A solver of ``system`` that keeps its dense rows and columns out of the factorization, where they fill it.
+
+    ``gauge`` is the row of the pressure's zero mean, or None. The constant pressure and the sum of the ``continuity``
+    rows are the null vectors of the rest: the gauge unknown follows from that sum, one pressure is held at zero and the
+    mean is subtracted. With ``field`` the last unknown, the spanwise electric field, is eliminated by its column.
+    """
+    size = system.shape[0]
+    dense = [k for k in (gauge, size-1 if field else None) if k is not None]
+    keep = np.setdiff1d(np.arange(size), dense+([] if gauge is None else [continuity.start]))
+    try:
+        factor = splu(system[keep][:, keep]) if dense else splu(system)
+    except RuntimeError as exc:
+        raise ValueError(f"the coupled flow and current system is singular: {exc}") from exc
+    if not dense:
+        return factor.solve
+    mean = None if gauge is None else system[[gauge]].toarray()[0, continuity]
+
+    def inner(right):
+        """The solution without the spanwise field."""
+        right, x = right.copy(), np.zeros(size)
+        if gauge is not None:
+            x[gauge] = right[continuity].sum()/mean.sum()
+            right[continuity] -= x[gauge]*mean
+        x[keep] = factor.solve(right[keep])
+        if gauge is not None:
+            x[continuity] += (right[gauge]-mean@x[continuity])/mean.sum()
+        return x
+
+    if not field:
+        return inner
+    column, row = system[:, [size-1]].toarray()[:, 0], system[[size-1]].toarray()[0]
+    corner, column[-1], row[-1] = column[-1], 0.0, 0.0
+    response = inner(column)
+    pivot = corner-row@response
+
+    def solve(right):
+        x = inner(np.append(right[:-1], 0.0))
+        value = (right[-1]-row@x)/pivot
+        x -= value*response
+        x[-1] = value
+        return x
+    return solve
+
+
 class _Coupled:
     def __init__(self, flow, electric):
         self.flow, self.electric = flow, electric
@@ -644,13 +689,14 @@ class _Coupled:
         self.reduce = coo_array((np.ones(len(rows)), (rows, index[rows])), shape=(len(index), self.traces)).tocsr()
         self.linear = (flow.viscous+electric.uu).tocsr()
 
-    def residual(self, u, p, gauge, trace, convection):
+    def residual(self, u, p, gauge, trace, convection, load=None):
         """The residuals of momentum, continuity, gauge and charge, and the largest of them over its own scale."""
         f, e = self.flow, self.electric
+        load = f.load if load is None else load
         B = f.divergence
         operator = self.linear if convection is None else self.linear+convection
-        momentum = operator@u+B.T@p+e.ut@trace-f.load-e.load_u
-        size = abs(operator)@abs(u)+abs(B.T)@abs(p)+abs(e.ut)@abs(trace)+abs(f.load)+abs(e.load_u)
+        momentum = operator@u+B.T@p+e.ut@trace-load-e.load_u
+        size = abs(operator)@abs(u)+abs(B.T)@abs(p)+abs(e.ut)@abs(trace)+abs(load)+abs(e.load_u)
         mass = B@u+(gauge*f.mean if f.enclosed else 0.0)
         charge = self.reduce.T@(e.tu@u+e.tt@trace-e.load_t)
         charges = self.reduce.T@(abs(e.tu)@abs(u)+abs(e.tt)@abs(trace)+abs(e.load_t))
@@ -674,13 +720,13 @@ class _Coupled:
         keep = [i for i in range(4) if len(right[i])]
         system = block_array([[blocks[i][j] for j in keep] for i in keep], format="csc")
         right = np.concatenate([right[i] for i in keep])
-        try:
-            factor = splu(system)
-        except RuntimeError as exc:
-            raise ValueError(f"the coupled flow and current system is singular: {exc}") from exc
-        x = factor.solve(right)
+        rows = len(free)
+        gauge_row = rows+B.shape[0] if f.enclosed else None
+        solve = _bordered(system, slice(rows, rows+B.shape[0]), gauge_row,
+                          isinstance(e, SpanwiseField) and self.traces == 1)
+        x = solve(right)
         for _ in range(REFINEMENT_STEPS):
-            x += factor.solve(right-system@x)
+            x += solve(right-system@x)
         if not np.all(np.isfinite(x)):
             raise ValueError("the coupled flow and current system is singular or ill-conditioned")
         a, b = len(free), len(free)+B.shape[0]
@@ -716,6 +762,12 @@ def power_imbalance(flow, electric, u, p, trace, joule, supplied):
     return abs(sum(terms))/largest if largest > 0 else 0.0
 
 
+def _rounding(residual):
+    return (f"the direct solve of the last linear system left a normalized residual of {residual:.3e}, above the "
+            f"tolerance {TOLERANCE:g}: rounding, not a flow rate that is too high, stops it here; it "
+            "depends on the magnetic field and the mesh")
+
+
 def solve_coupled(flow, electric, *, initial_velocity=None):
     """Picard, then Newton, on velocity, pressure and trace together: (u, p, trace, history).
 
@@ -729,7 +781,7 @@ def solve_coupled(flow, electric, *, initial_velocity=None):
         if flow.oseen is None:
             history.append(coupled.residual(u, p, gauge, trace, None))
             if history[-1] > TOLERANCE:
-                raise MhdConvergenceError(f"the linear solve left a normalized residual of {history[-1]:.3e}", history)
+                raise MhdConvergenceError(f"the flow without inertia is linear, and {_rounding(history[-1])}", history)
             return u, p, trace, history
     else:
         u = initial_velocity
@@ -746,13 +798,16 @@ def solve_coupled(flow, electric, *, initial_velocity=None):
     slow = 0
     for step in range(NEWTON_STEPS):
         convection = flow.oseen(u)
-        u, p, gauge, trace = coupled.solve(coupled.linear+convection+flow.newton(u), flow.load+convection@u)
+        tangent, load = convection+flow.newton(u), flow.load+convection@u
+        u, p, gauge, trace = coupled.solve(coupled.linear+tangent, load)
         history.append(coupled.residual(u, p, gauge, trace, flow.oseen(u)))
         if history[-1] <= TOLERANCE:
             return u, p, trace, history
         slow = slow+1 if not history[-1] <= STAGNATION[1]*history[-2] else 0
         if slow >= STAGNATION[0]:
             break
+    linear = coupled.residual(u, p, gauge, trace, tangent, load)
     raise MhdConvergenceError(
         f"no convergence in {len(history)} steps (normalized residual {history[-1]:.3e}, tolerance {TOLERANCE:g}); "
-        "start from the solution at a lower flow rate through initial_velocity", history)
+        + ("start from the solution at a lower flow rate through initial_velocity" if linear <= TOLERANCE else
+           _rounding(linear)), history)
