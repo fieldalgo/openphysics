@@ -4199,6 +4199,28 @@
    "places": ["material", "api"],
    "description": {"en": "Saturation rate of Voce hardening: the inverse of the equivalent plastic strain over which the saturation is approached.", "ko": "Voce 경화의 포화 속도: 포화에 다가가는 등가 소성 변형률 폭의 역수."}
   },
+  "linear_bulk_viscosity_coefficient": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Linear factor of explicit bulk viscosity: the viscous pressure term proportional to the element length, the wave speed and the volumetric strain rate.", "ko": "명시적 체적 점성의 선형 계수: 요소 길이, 파동 속도, 체적 변형률 속도에 비례하는 점성 압력 항."}
+  },
+  "quadratic_bulk_viscosity_coefficient": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Quadratic factor of explicit bulk viscosity: its square times the squared element length and squared volumetric strain rate gives the von Neumann-Richtmyer pressure term.", "ko": "명시적 체적 점성의 2차 계수: 그 제곱에 요소 길이의 제곱과 체적 변형률 속도의 제곱을 곱하면 von Neumann-Richtmyer 압력 항이 된다."}
+  },
   "plastic_dissipated_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",
@@ -4209,6 +4231,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Plastic work accumulated by J2 plasticity, all of it counted as dissipated (output).", "ko": "J2 소성이 누적한 소성 일, 전부를 소산으로 셈(출력)."}
+  },
+  "viscous_dissipated_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Work of the explicit bulk viscosity, all of it counted as dissipated (output).", "ko": "명시적 체적 점성이 한 일, 전부를 소산으로 셈(출력)."}
   },
   "contact_frequency": {
    "dimension": {"T": -1},

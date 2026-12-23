@@ -1712,6 +1712,10 @@ EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "
 STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h"), "load_direction": ("1",)}
 #: contact between deformable bodies in explicit dynamics: the Gershgorin frequency of the pair springs (result)
 EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
+#: bulk viscosity in explicit dynamics: its two factors (api) and its dissipated work (result)
+EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
+                                 "quadratic_bulk_viscosity_coefficient": ("1",),
+                                 "viscous_dissipated_energy": ("mJ", "J", "kJ")}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1963,7 +1967,7 @@ def test_r11_every_menu_equals_the_design_table():
               MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
               DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
               FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
-              EXPLICIT_PAIR_CONTACT_MENUS)
+              EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1993,7 +1997,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
                        **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
                        **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
-                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS}.items():
+                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
+                       **EXPLICIT_BULK_VISCOSITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2805,7 +2810,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("negative_eigenvalue_count").places == ("result",)
     # contact between deformable bodies in explicit dynamics adds contact_frequency (result): 798 and 1054 until then.
     assert units.quantity("contact_frequency").places == ("result",)
-    assert len(units._ENTRIES) == 814 and len(names) == 814
+    # bulk viscosity in explicit dynamics adds linear_bulk_viscosity_coefficient and
+    # quadratic_bulk_viscosity_coefficient (api) and viscous_dissipated_energy (result): 799 and 1055 until then.
+    assert units.quantity("viscous_dissipated_energy").places == ("result",)
+    assert units.quantity("linear_bulk_viscosity_coefficient").places == ("api",)
+    assert len(units._ENTRIES) == 817 and len(names) == 817
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
