@@ -79,6 +79,15 @@ def test_the_direct_solve_is_right(library, permeability):
     assert error(solve_magnetostatics_3d(**data), permeability) <= 1e-16*permeability
 
 
+@pytest.mark.parametrize("tree", ["bfs", "dfs"])
+def test_a_direct_solve_lost_to_rounding_is_refused(tree):
+    """At 1e12 the "dfs" tree gave a wrong field without a notice; up to 1e6 neither tree is refused."""
+    solve_magnetostatics_3d(**problem(1e6), tree=tree)
+    advice = 'relative_permeability or take tree="bfs"$' if tree == "dfs" else "relative_permeability$"
+    with pytest.raises(ValueError, match=r"span a factor of 1e\+1[24], and its correction was .*" + advice):
+        solve_magnetostatics_3d(**problem(1e12 if tree == "dfs" else 1e14), tree=tree)
+
+
 def test_usual_permeabilities_are_not_corrected(monkeypatch):
     """Their answers stay as they were, bit for bit: the correction is not reached."""
     from galerkin import _magnetostatics3d_common as common
