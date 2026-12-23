@@ -527,6 +527,15 @@ def _refuse_after_meshing(doc, mesh):
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
 
 
+def _stopped(doc, path, exc):
+    """``E-SOLVE-STOPPED``: the engine's Newton did not converge; its words are kept. The engine does not name the
+    step of a transient run that failed, so neither does the refusal."""
+    times = doc.si["study"].get("time") if isinstance(doc.si["study"], dict) else None
+    when = (" at one of the study times (the engine does not say which)" if times is not None else "")
+    _refuse(f"{path}: the solve did not converge{when}; no result is returned. The engine: {exc}", path,
+            "E-SOLVE-STOPPED")
+
+
 def run(doc, verbose=True):
     import galerkin.electrochemistry as ec
     doc.validate()
@@ -539,6 +548,8 @@ def run(doc, verbose=True):
         solved = getattr(ec, function)(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    except ec.ElectrochemistryConvergenceError as exc:
+        _stopped(doc, path, exc)
     timings = {"mesh": mesh_seconds, "solve": time.perf_counter() - start}
     cls = Electrochemistry2DTransientRunResult if isinstance(solved, ec.TransientCurrentDistributionResult) \
         else Electrochemistry2DRunResult

@@ -132,6 +132,10 @@ layer.summary()["relative_species_balance"]
 - **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.
 - **풀이:** Newton 반복 수와 마지막 상대 잔차.
 
+**수렴하지 않는 풀이.** 엔진의 Newton 반복이 허용 오차에 닿지 않거나 선 탐색이 잔차를 줄이지 못하면, 실행은
+`physics.<entry>`에서 `E-SOLVE-STOPPED`로 거부되고 엔진의 말을 그대로 담습니다. 결과는 돌려주지 않습니다. 시간에 따른
+실행에서는 해석 시간 가운데 하나에서 실패했다고만 말합니다. 엔진이 어느 걸음인지 알려 주지 않기 때문입니다.
+
 전류, 속도, Faraday 전류는 엔진이 낸 수이므로, 균형은 엔진이 보고하는 수를 검사합니다. `prescribed_concentration`
 경계가 bulk 경계와 모서리에서 만나는 경우도 검사하는 사례 하나입니다
 (`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
