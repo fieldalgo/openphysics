@@ -32,6 +32,9 @@ BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-
 #: how a page says that it does not run a document
 SAID = ("This workspace does not run ", "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
         "This view runs one point. ")
+#: the 3D examples that the 3D page does not run, each with what it says
+NOT_ON_THE_3D_PAGE = {"bolted_plates": "The 3D model does not run a document with bolts yet. Run it with simcase run.",
+                      "motor_bracket_modes": "The 3D model does not run a document with connections yet. Run it with simcase run."}
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +77,9 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
         pytest.skip("3D shapes are meshed with meshloom's kernel")
     base = BASE[route] if route != "multiphysics" else route        # a new page has its route added to BASE
     reply = client.post(f"/api/{base}/run", json={"doc": doc})
+    if name in NOT_ON_THE_3D_PAGE:
+        assert (route, reply.status_code, reply.json()["detail"]) == ("model3d", 400, NOT_ON_THE_3D_PAGE[name])
+        return
     if reply.status_code != 200:
         assert route == "multiphysics" and reply.status_code == 400 and reply.json()["detail"].startswith(SAID), reply.text
         return
