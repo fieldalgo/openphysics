@@ -92,7 +92,7 @@ The two boundary fields were registered before their code on 2026-12-22 (`tests/
 | The per-tag forces against the total reaction of all prescribed dofs, with the corner nodes each tag shares counted once | `1e-12` of the summed reaction magnitudes (the total itself is about `1e-15` by symmetry) | pass |
 | Post hoc (2026-12-22, after the moving mesh joined the engine): `wall_force_per_depth` against `galerkin.fsi.fluid_boundary_force_history` on the same tags, a lid-driven box without body force, on a fixed and on a moving mesh | `1e-10` of the largest force | `1.2e-15` (fixed), `1.1e-15` (moving), of `0.44` N/m |
 
-The spatial-order test takes about an hour on one core, almost all of it at `n = 64` with 181 steps. It is
+The spatial-order test takes about seven minutes on one core, almost all of it at `n = 64` with 181 steps. It is
 defined only with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`, and the main-only job `galerkin-order-gates`
 runs it on every main push and on manual dispatch, inside the required `tests` check
 ([development guide](../../development.md)). Pull request CI does not run it; it runs the file's other tests.
