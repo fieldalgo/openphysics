@@ -5,6 +5,8 @@
 computes around a single cycle; its residual, restriction and prolongation products on galerkin's threads
 (``core.threads.RowSplitMatvec``, now also for BSR), the same bits at every thread count.
 """
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -96,6 +98,14 @@ def test_the_scalar_sweep_is_used_whatever_the_index_type(monkeypatch, index):
     b = np.linspace(-1.0, 1.0, 3000)
     reference = pyamg.smoothed_aggregation_solver(A, B=np.ones((3000, 1)), **_amg.SETUP).aspreconditioner(cycle="V")
     assert apply(b).tobytes() == np.asarray(reference @ b).tobytes()
+
+
+def test_a_level_whose_lengthened_rows_pass_int32_keeps_pyamgs_smoother():
+    """Its entries fit in int32, but not with one more per row; the arrays here are one number seen 2^31 - 5 times."""
+    entries = 2 ** 31 - 5
+    A = SimpleNamespace(format="bsr", blocksize=(1, 1), shape=(5, 5), indices=np.broadcast_to(np.int32(0), entries),
+                        data=np.broadcast_to(1.0, (entries, 1, 1)))
+    assert _amg.scalar_sweep(SimpleNamespace(A=A)) is None
 
 
 def test_the_heat_and_elastic_preconditioners_use_the_cycle(monkeypatch):
