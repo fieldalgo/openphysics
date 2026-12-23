@@ -77,10 +77,12 @@ def _split(graph, position, part):
 
 
 class OrderedFactor:
-    """SuperLU's factor of ``matrix[order][:, order]``, solving in the original order of the unknowns."""
+    """SuperLU's factor of ``matrix[order][:, order]``, solving in the original order of the unknowns.
 
-    def __init__(self, lu, order):
-        self.lu, self.order = lu, order
+    refined: the matrix, when every solve is to be followed by one step of iterative refinement: x + F(b - A x)."""
+
+    def __init__(self, lu, order, refined=None):
+        self.lu, self.order, self.refined = lu, order, refined
 
     @property
     def shape(self):
@@ -100,6 +102,13 @@ class OrderedFactor:
         return self.lu.U
 
     def solve(self, b, trans="N"):
+        x = self._solve(b, trans)
+        if self.refined is None:
+            return x
+        matrix = {"N": self.refined, "T": self.refined.T, "H": self.refined.conj().T}[trans]
+        return x + self._solve(b - matrix @ x, trans)
+
+    def _solve(self, b, trans):
         x = np.empty_like(b)
         x[self.order] = self.lu.solve(b[self.order], trans=trans)
         return x
