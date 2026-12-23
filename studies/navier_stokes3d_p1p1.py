@@ -12,10 +12,11 @@ element: p1 (element_order=1) or th (Taylor-Hood); solver: direct or gmres. Rows
                                (M) or Beltrami (B) case (S1, S2, S11)
     size <n>                   M at rho = 20: peak RSS, wall time and errors (S6, S11)
     duct <n> [rho]             the square duct of test_stokes3d.py: flow rate against the series, the section flow
-                               rate at x = L/2 (S4, S9)
+                               rate at x = L/2 (S4, S9) and the flow-rate spread along x
+                               (galerkin.navier_stokes3d.flow_rate_spread: 21 planes)
     st3 <m>                    Schaefer-Turek 3D-1Z on st3_mesh(m): c_D, c_L, Delta P, the section deficits at
-                               x = 0.45, 0.50, 0.55 and 1.0 (S5, S9, S11); with p1 also the residual-force balance
-                               (S17)
+                               x = 0.45, 0.50, 0.55 and 1.0 and the flow-rate spread along x (S5, S9, S11); with p1
+                               also the residual-force balance (S17)
     cavity <Re> <n> [ref.json] the registered lid-driven cube; for Re > 100 a continuation 100 -> 400 -> 1000
                                through initial_velocity inside the row. The extrema of u on the vertical centreline
                                (x = z = 0.5) and of v on the horizontal centreline (y = 0.5, z = 0.5), both profiles at
@@ -77,6 +78,16 @@ def _solve(element, solver, mesh, kwargs, **extra):
                     "gmres": gmres if solver == "gmres" else None}
 
 
+def _spread(result, axis=0, sections=21):
+    """(max Q - min Q) / max |Q| over the flow rates Q_k through ``sections`` planes x_k = a + (k + 1/2)(b - a)/sections
+    along axis (the definition of galerkin.navier_stokes3d.flow_rate_spread), and the Q_k."""
+    mesh = result.mesh
+    nodes = getattr(mesh, "linear_mesh", mesh).nodes[:, axis]
+    a, b = float(nodes.min()), float(nodes.max())
+    q = np.array([section_flow_rate(result, axis, offset=a + (k + 0.5)*(b - a)/sections) for k in range(sections)])
+    return float((q.max() - q.min())/np.max(np.abs(q))), q.tolist()
+
+
 def orders(element, solver, case, rho, n):
     mesh, kwargs, exact = (pc.manufactured if case == "M" else pc.beltrami)(int(n), float(rho))
     result, row = _solve(element, solver, mesh, kwargs)
@@ -94,8 +105,10 @@ def duct(element, solver, n, rho=1.0):
     series = cases.duct_flow_rate(1.0)
     outlet = result.volumetric_flow_rate["x1"]
     section = section_flow_rate(result, 0, offset=cases.L/2)
+    spread, flows = _spread(result)
     return dict(row, n=int(n), rho=float(rho), series=series, outlet=outlet, outlet_error=(outlet - series)/series,
-                section=section, section_vs_outlet=(section - outlet)/outlet, section_error=(section - series)/series)
+                section=section, section_vs_outlet=(section - outlet)/outlet, section_error=(section - series)/series,
+                flow_rate_spread=spread, section_flows=flows)
 
 
 def _p1_balance(mesh, kwargs, result):
@@ -126,6 +139,7 @@ def st3(element, solver, m):
         force = published.cylinder_forces_3d(result)
     inflow = -result.volumetric_flow_rate["inlet"]
     sections = {x: section_flow_rate(result, 0, offset=x) for x in (0.45, 0.50, 0.55, 1.0)}
+    row["flow_rate_spread"], row["section_flows"] = _spread(result)
     return dict(row, m=int(m), tetrahedra=int(mesh.num_tets), drag=float(scale*force[0]), lift=float(scale*force[1]),
                 dp=float(result.pressure[front] - result.pressure[rear]), inflow=inflow,
                 outflow=result.volumetric_flow_rate["outlet"],
