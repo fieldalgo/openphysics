@@ -202,9 +202,12 @@ def _severity(solid):
 
 
 @contextmanager
-def slender_solids_reported():
-    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself."""
-    token = _REPORTED.set(True)
+def slender_solids_reported(found=None):
+    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself.
+
+    ``found``, a list, is given what the solvers would have warned of, one ``SlenderSolid3D`` a solid and the worst of a
+    solve first. A solver knows supports that a caller may not, such as those that links and springs make."""
+    token = _REPORTED.set(True if found is None else found)
     try:
         yield
     finally:
@@ -214,7 +217,7 @@ def slender_solids_reported():
 def warn_slender_solids(mesh, prescribed_displacement, four_node=True):
     """The solvers' warning, one a solve, at the line that called the solver; nothing inside ``slender_solids_reported``.
     four_node=False: the solver judges four-node tetrahedra by its own result, so only ten-node ones are looked at."""
-    if not _REPORTED.get() and (four_node or isinstance(mesh, QuadraticMesh3D)):
+    if _REPORTED.get() is not True and (four_node or isinstance(mesh, QuadraticMesh3D)):
         _warn(slender_solids(mesh, prescribed_displacement=prescribed_displacement))
 
 
@@ -222,7 +225,7 @@ def warn_joined_solids(mesh, system):
     """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, those that bonds and
     pretension sections join as one, and those that rigid links join too. The worst reading counts: a link over two legs of
     joined blocks makes one wide box of them."""
-    if _REPORTED.get():
+    if _REPORTED.get() is True:
         return
     worst, subject = _slender(mesh, system.holders()), "the solid is"
     for ties in (system.ties(links=False), system.ties(links=True)):
@@ -233,6 +236,10 @@ def warn_joined_solids(mesh, system):
 
 
 def _warn(found, subject="the solid is"):
+    """The warning of the first of ``found``, or the records themselves to a caller's list."""
+    if isinstance(_REPORTED.get(), list):
+        _REPORTED.get().extend(found)
+        return
     if not found:
         return
     solid = found[0]
