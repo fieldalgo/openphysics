@@ -206,9 +206,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "SuperLU still factors it (a rounding-level pivot), and the zero-mean shift then removes the constant, so no field changes"
   - **Next action:** "P8 (amendment 2, added after this result) sees it"
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "With the second part's pressure node not held, its constant pressure is free"
-- **Item** ([Temperature-dependent properties](../packages/galerkin/buoyant_flow.md#temperature-dependent-properties)): - **V2a and injection (d), registered, not met.** As first written the check took |J d − difference| over the largest |J d| of all rows at once. In these SI units the heat rows are about 1e6 times the momentum rows, so with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6. Post hoc the misfit is taken per group of rows (momentum, continuity, heat): the honest Jacobian gives 1.5e-10 either way, the injection 5.1e-2 per group. V2b catches the injection as registered (order 1.04).
+- **Item** ([Temperature-dependent properties](../packages/galerkin/buoyant_flow.md#temperature-dependent-properties)): - **V2a and injection (d), registered, not met.** As first written the check took |J d − difference| over the largest |J d| of all rows at once. In these SI units the heat rows are about 1e6 times the momentum rows, so with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6. Post hoc the misfit is taken per group of rows (momentum, continuity, heat): the honest Jacobian gives 1.8e-10 either way, the injection 5.1e-2 per group, so (d) is now caught by V2a in this form, post hoc. The per-group form is the test that runs; the all-rows value is reported. V2b catches the injection as registered (order 1.04).
   - **Cause:** "In these SI units the heat rows are about 1e6 times the momentum rows"
-  - **Next action:** "Post hoc the misfit is taken per group of rows (momentum, continuity, heat)"
+  - **Next action:** "so (d) is now caught by V2a in this form, post hoc"
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6"
 
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
