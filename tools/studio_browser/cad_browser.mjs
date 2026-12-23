@@ -451,7 +451,8 @@ try {
     await tab.screenshot({path: join(out, 'material-library.png')});
     await tab.close();
     check('ML physmat picker: values with source and temperature, missing ones named, one labelled add with the version\'s fields',
-      JSON.stringify(ml.options) === JSON.stringify(['physmat:SiO2', 'physmat:Si', 'physmat:Si3N4', 'physmat:GaAs', 'physmat:Al2O3', 'physmat:Au', 'physmat:Ag', 'physmat:Cu', 'physmat:Al'])
+      JSON.stringify(ml.options.slice(0, 9)) === JSON.stringify(['physmat:SiO2', 'physmat:Si', 'physmat:Si3N4', 'physmat:GaAs', 'physmat:Al2O3', 'physmat:Au', 'physmat:Ag', 'physmat:Cu', 'physmat:Al'])
+      && ml.options.includes('physmat:aluminum') && ml.options.includes('physmat:dry_air')
       && /standard_air/.test(ml.leftOut) && /no thermal conductivity/.test(ml.leftOut)
       && JSON.stringify(ml.filled) === '["SiO2","1.38"]'
       && ml.lines[0] === 'Thermal conductivity 1.38 W/(m·K), stated at 300 K · source: handbook value, 300 K'
