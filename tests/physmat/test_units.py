@@ -917,9 +917,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
     # W-RADIATION-THIN, -LAYER, -NEGATIVE and -ENGINE of thermal.participating_radiation2d: 103 and 33 until then.
-    assert len(codes) == 116
+    assert len(codes) == 120
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 43
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 47
     # W-BOUNDARY-LAYER-MESH and W-BOUNDARY-LAYER-RANGE of acoustics.thermoviscous2d (walls not resolved; the wall
     # condition near its limits): 103 and 33 until then.
     assert len(codes) == 105
@@ -929,6 +929,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     assert len(codes) == 106
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
+    # W-STRENGTH-LOW, W-LAMINATE-ENGINE, W-DEFLECTION-LARGE and W-ULTIMATE-LOAD-MESH of simcase's laminate documents:
+    # 103 and 33 until then.
+    assert len(codes) == 107
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;
@@ -2417,8 +2421,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # stiffness retentions (api), failure_index, mechanical_reserve_factor, fracture_angle and the first-ply and
     # ultimate load factors (results), and the api place of membrane_force_per_width and
     # moment_per_width: 659 and 851 until then.
+    # simcase's laminate documents add the document place of every one of them.
     for name in LAMINATE_FAILURE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == ("document", "api"), name
     for name in ("membrane_force_per_width", "moment_per_width"):
         assert units.quantity(name).places == ("api", "result"), name
     # galerkin.laminate_failure.solve_progressive_shell adds load_factor_window (api): 675 and 867 until then.

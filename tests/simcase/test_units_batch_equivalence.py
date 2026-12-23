@@ -868,8 +868,9 @@ if (HARNESS / "compare.py").is_file():
     #: 160 until the three thin film ones,
     #: 163 until the three thermoviscous acoustics ones,
     #: 166 until the two buoyant flow ones,
-    #: 168 until the phase-change region one
-    PHASE3_CORPUS_SIZE = 169
+    #: 168 until the phase-change region one,
+    #: 169 until the three laminate ones
+    PHASE3_CORPUS_SIZE = 172
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
