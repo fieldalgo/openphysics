@@ -390,8 +390,7 @@ def run_phase_change(doc, verbose=True):
         solved = solve_phase_change_heat(mesh, **kw)
     except PhaseChangeConvergenceError as exc:
         _refuse(f"{path}: the phase-change step ending at {getattr(exc, 'time', float('nan')):.6g} s (time index "
-                f"{getattr(exc, 'time_index', '?')}) did not converge: {getattr(exc, 'reason', exc)}; take smaller "
-                "steps, or widen the melting range", path, "E-DOMAIN")
+                f"{getattr(exc, 'time_index', '?')}) did not converge: {getattr(exc, 'reason', exc)}", path, "E-DOMAIN")
     except ValueError as exc:
         _refuse(f"{path}: the phase-change solve refused the document: {exc}", path)
     result = PhaseChangeRunResult(doc, mesh, solved, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})

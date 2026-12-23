@@ -37,8 +37,12 @@ __all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "PhaseChangeR
            "solve_phase_change_heat", "solve_phase_change_heat_regions"]
 
 #: Newton limits (module constants, not arguments): iterations, line-search halvings,
-#: normalized residual target and the rounding-floor test.
-MAX_ITERATIONS = 50
+#: normalized residual target and the rounding-floor test. A step may take MAX_ITERATIONS +
+#: ITERATIONS_PER_NODE x (free nodes) iterations: near an isothermal front the line search accepts
+#: very short steps and the residual falls slowly but steadily, and the iterations a step needs grow
+#: with the mesh (measured: up to 5.3 per free node, 2890 in one step of a 400-cell ice strip).
+MAX_ITERATIONS = 1000
+ITERATIONS_PER_NODE = 8
 MAX_HALVINGS = 20
 RESIDUAL_TARGET = 1e-12
 FLOOR_TARGET = 1e-8
@@ -483,10 +487,11 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         R, scale, *_ = residual(H, H_old, dt)
         r = normalized(R, scale)
         norms, iterations, relaxing = [r], 0, 0
+        cap = MAX_ITERATIONS + ITERATIONS_PER_NODE * len(free)
         while r > RESIDUAL_TARGET and len(free):
-            if iterations >= MAX_ITERATIONS:
+            if iterations >= cap:
                 raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
-                                                  reason=f"{MAX_ITERATIONS} iterations")
+                                                  reason=f"{cap} iterations (normalized residual {float(r):.3g})")
             iterations += 1
             if relaxing:
                 relaxing -= 1
