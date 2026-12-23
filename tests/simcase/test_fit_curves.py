@@ -781,7 +781,8 @@ def m7c_spec(offset, seeds=(40, 41, 42)):
 
 
 # amendment 3: the held-out seeds, fixed before they were run
-M7C_SEEDS = ((40, 41, 42), (43, 44, 45))
+# amendment 3a: (40-45) were run once before the approval and are no longer held out; these are, fixed before a run
+M7C_SEEDS = ((60, 61, 62), (63, 64, 65))
 
 
 @pytest.mark.parametrize("seeds", M7C_SEEDS)
