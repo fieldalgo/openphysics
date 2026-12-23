@@ -334,6 +334,10 @@ locally, from the repository root:
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir` (or
 `model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs` or `open_document_browser.mjs` against a fresh server).
 
+Not in CI: `leave_page_browser.mjs` (leaving a page for another model loses nothing; 1 min) and `apply_browser.mjs` with
+`apply_documents.py` (every kind of document in other units: each form applied unchanged, each number changed once;
+271 documents). Run them after a change to a page's fields or to how a page is opened or left.
+
 **Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
 do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
 calls it as the job `main-only`; their checks show as `main-only / <job>`. Until 2026-11-29 the
