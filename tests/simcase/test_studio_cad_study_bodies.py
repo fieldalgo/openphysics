@@ -420,25 +420,11 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
     assert record["ok"], record                           # and after meshing: the part's tetrahedra and nodes
 
 
-# ---- a face a left-out body covers (section 18.2.1), on a hand-made reply of the contact pairs ---------------------
-# The worker's --contact-pairs is not built yet. The reply here is the real one with the two keys of section 18.2.1
-# added the way the worker will give them: the bimetal has one contact with one pair of faces, so every contact facet
-# lies on pair 0 and the pair's area is the contact's.
+# ---- a face a left-out body covers (section 18.2.1), with the worker's contact pairs ---------------------------------
+# The replay asks the worker for --contact-pairs; the switch that turns the solve on is set here.
 
 @pytest.fixture
 def pairs(monkeypatch):
-    from simcase.studio import cad_replay
-    real = cad_replay.replay
-
-    def replay(doc, *a, contact_pairs=False, **k):
-        out = real(doc, *a, **k)
-        if contact_pairs and out.get("ok", True) and "plc" in out:
-            plc = out["plc"]
-            plc["facet_pairs"] = [0 if t.startswith("~") else None for t in plc["tags"]]
-            for c in out.get("contacts", []):
-                c["pair_areas_mm2"] = [c["area_mm2"]] * len(c.get("faces", []))
-        return out
-    monkeypatch.setattr(cad_replay, "replay", replay)
     monkeypatch.setattr(cad_structure, "CONTACT_PAIRS", True)
 
 
@@ -478,3 +464,46 @@ def test_the_pairs_stay_out_of_the_mesh_key_and_a_mesh_kept_without_them_is_made
     rows = M.unpack_mesh(second["volume_mesh"])["contact_pairs"]["~body3|body7"]
     assert len(rows) == len(M.unpack_mesh(second["volume_mesh"])["faces"]["~body3|body7"]) and set(rows.tolist()) == {0}
     assert M.mesh(paired, jobs=O.Jobs())["reused"] and M.mesh(plain, jobs=O.Jobs())["reused"]
+
+
+# The 20 x 10 x 5 mm plate (body3) of the contact-face cases with a 5 mm cube (body6) on its top and a box of air
+# (body51, margin 2 mm) around both. The study lists the plate alone. Its top face, 200 mm², lies in two contacts:
+# 25 mm² under the cube and 175 mm² beside it in the air, both bodies left out; its other faces lie in the air.
+
+def _plate_on_rollers(order, load):
+    import cad_enclosure_docs as D
+    import test_cad_contact_faces as F
+    doc = F.plate_with([D.rect("s4", "wp10", 2, 2, 7, 7, "B"), D.ext("e5", "s4", "body6", "new", 5)], [D.wp(10, 5)])
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    air = dict(id="mat91", name="Air", thermal_conductivity=0.026, density=1.2, specific_heat=1005.0)
+    plate = "body3/e2/s1/"
+    p, area = 1e7, 200e-6
+    top = dict(id="bc4", kind="pressure", pa=p, faces=[plate + "end"], unresolved=[]) if load == "pressure" else \
+        dict(id="bc4", kind="force", fx=0, fy=0, fz=-p * area, faces=[plate + "end"], unresolved=[])
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[plate + face], unresolved=[])
+               for i, face in enumerate(("side/Al3", "side/Al0", "start"), start=1)]
+    return dict(doc, materials=[steel, air], conditions=rollers + [top],
+                bodies=[dict(body="body3", material="mat90"), dict(body="body6", material="mat90"),
+                        dict(body="body51", material="mat91")],
+                studies=[_part_study(order)]), plate, p
+
+
+def test_the_worker_pairs_the_top_of_the_plate_with_the_cube_and_the_air(native):
+    """The real reply: the top face is in two pairs, 25 and 175 mm², and its facets carry the pair they lie in."""
+    from simcase.studio import cad_replay
+    doc, plate, _ = _plate_on_rollers(1, "pressure")
+    reply = cad_replay.replay(doc, for_mesh=True, h_mm=2.0, contact_pairs=True)
+    assert reply["ok"], reply
+    contacts = {c["tag"]: c for c in reply["contacts"]}
+    cube, air = contacts["~body3|body6"], contacts["~body3|body51"]
+    top = cube["faces"].index([plate + "end", "body6/e5/s4/start"])
+    assert cube["pair_areas_mm2"][top] == pytest.approx(25.0, rel=1e-12)
+    in_air = [k for k, pair in enumerate(air["faces"]) if pair[0] == plate + "end"]
+    assert [air["pair_areas_mm2"][k] for k in in_air] == [pytest.approx(175.0, rel=1e-12)]
+    assert sum(air["pair_areas_mm2"]) == pytest.approx(air["area_mm2"], rel=1e-12)
+    plc = reply["plc"]
+    assert len(plc["facet_pairs"]) == len(plc["tags"])
+    used = {(t, k) for t, k in zip(plc["tags"], plc["facet_pairs"]) if t.startswith("~body3|")}
+    assert ("~body3|body6", top) in used and ("~body3|body51", in_air[0]) in used
+    assert all(k is None for t, k in zip(plc["tags"], plc["facet_pairs"]) if not t.startswith("~"))
+
