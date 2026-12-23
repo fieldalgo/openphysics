@@ -186,6 +186,13 @@ def test_sa5_ripples_make_the_voltage_maximum_no_safe_limit(shown, records):
     assert six(limit) in page["run"] and six(top) not in page["run"] and "p2d-attention" in page["limit"]
 
 
+def test_a_model_cut_at_planes_of_symmetry_says_so_beside_the_limit(shown, records):
+    for name in ("ripples", "pull_in"):
+        note = records[name]["actuation"]["stability"]["symmetry_note"]
+        assert (note is not None) == (name == "ripples") == ("data-p2d-symmetry-note" in shown[name]["limit"])
+        assert note is None or note in text(shown[name]["limit"])
+
+
 def test_sa6_no_limit_is_said_with_the_end_of_the_curve(shown, records):
     for name in ("short", "no_voltage"):
         end, block = records[name]["actuation"]["stability"]["curve_end"], text(shown[name]["limit"])
