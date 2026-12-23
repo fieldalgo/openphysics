@@ -1159,7 +1159,7 @@ def solve_point_contact(*, reduced_radius, force, wall_velocity, dynamic_viscosi
     plain = _Oil(viscosity, compressibility, 1.0)
     for j, width in enumerate(contact.weight[1] / contact.dx * c):
         one, two = _wall_shear(contact.x * c, p[:, j] * unit, film[:, j] * thickness, fraction[:, j], plain, mu, upper - lower)
-        shear, push = shear + width * one, push + sign * width * two
+        shear, push = shear + float(width) * one, push + sign * float(width) * two
     turn = (lambda f: f) if sign > 0 else (lambda f: f[::-1])
     whole = lambda f: readonly_copy(turn(_mirrored(f)))
     x, y = contact.x * c, contact.y * c
