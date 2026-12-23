@@ -110,6 +110,21 @@ times longer and warns above a strain of 0.05, where the linear stress-strain la
 
 The warning comes after the solve; `run --strict` then exits with 3, and `accept` acknowledges it.
 
+## A static state of its own supports
+
+`prestress_supports` lets the static solve hold the body in another way than the vibration does. Two things can then go
+wrong, and each has a warning at `physics.<name>.prestress_supports`:
+
+- `W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds a face that `supports` lets go. Its reaction is taken to stay on
+  as a constant load.
+- `W-PRESTRESS-UNSTABLE`, after the solve: the static loads and the centrifugal force have already buckled the body on
+  `prestress_supports` alone, so the result belongs to no real state. `unstable_static_modes` at each speed counts the
+  modes: the negative eigenvalues of the elastic and stress stiffness. Spin softening is left out, because a rotor above its
+  critical speed has not buckled. With `"large"` the shape found is checked in the same way; a straight bar can be found
+  straight although it has buckled.
+
+The check costs one more factorization at each speed, only when `prestress_supports` is given.
+
 ## Results
 
 The result format is `mechanics.rotating_modes3d-result-v1`, layout `rotating-modes3d-p1-node-regions-v1`
@@ -170,9 +185,17 @@ All are met. The beam is a geometrically exact one written for the tests; it sha
 | RM9 | At rest, against `solve_prestressed_modes_3d` with the same loads | ≤ 1e-9 | 1.1e-14 |
 | RM10 | The rotor in mm, GPa and rpm, or m, Pa and deg/s | ≤ 1e-9 | identical |
 | RM11 | Every shipped example of the other types before and after the change | every array identical | identical (98 documents, 1243 arrays) |
+| RM12 | A 10 × 10 × 200 mm bar pressed at 600 MPa as a cantilever, then held at both ends and spun at 0 and 1000 rpm | warned; two unstable modes, as Euler's loads of 103 and 925 MPa give | as required |
+| RM13 | The same just below and above the factor of a `mechanics.buckling3d` document (×(1 ∓ 1e-6)) | none; at least one | as required |
+| RM14 | The shaft of RM2 with its supports repeated as `prestress_supports`, also above its critical speed | no warning; frequencies ≤ 1e-12 | none; within it |
+| RM15 | The bar of RM12 at 150 and 600 MPa with `"large"` | not silent | warned, two unstable modes each |
+| RM16 | A bar pressed by its own spin: the count at five speeds against a dense eigenvalue solve | equal | equal |
+| RM17 | A face that only the static solve holds | warned, and listed as free | as required |
+| RM18 | Both examples, and that of `mechanics.prestressed_modes3d`, before and after this check | every array identical | identical |
 
-RM1, RM9, RM10 and RM11 check consistency, not accuracy. RM2 on meshes of b, b/2 and b/4: 0.63 %, 0.067 %, 0.019 %.
-Sixteen deliberate mistakes were tried one at a time, among them a reversed axis, `position` ignored, a load or a warning
+RM12 to RM18 were fixed later the same day, before the check of the static state was written. RM1, RM9 to RM11, RM16 and
+RM18 check consistency, not accuracy. RM2 on meshes of b, b/2 and b/4: 0.63 %, 0.067 %, 0.019 %.
+Nineteen deliberate mistakes were tried one at a time, among them a reversed axis, `position` ignored, a load or a warning
 dropped, table rows shifted against the speeds, and the rotating frame's sense written as the stationary one. Each made the
 test file fail.
 
@@ -182,8 +205,8 @@ test file fail.
   in another, nor can bearing or internal damping, which decide the stability of real rotors above their critical speed.
 - Supports hold whole faces, so a pinned end cannot be written.
 - Constant speed only: no run-up, no unbalance response.
-- **A static state that has already buckled on its own supports is not noticed** when `prestress_supports` differ from
-  `supports`, as in `mechanics.prestressed_modes3d`.
+- Without `prestress_supports` a buckled static state has no warning of its own: it shows as an unstable mode
+  (`stable: false`), unless the spin stabilizes it.
 - With `"large"`, a critical speed is only seen as a frequency that falls to zero between two listed speeds.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`. The matrices are assembled again for
   the critical speeds and for the shapes.
