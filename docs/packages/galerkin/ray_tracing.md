@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/ray_tracing.md)
 
+New here? Start with the guided example: [First ray tracing: a flat rod that focuses light](ray_tracing_tutorial.md).
+
 `galerkin.ray_tracing.trace_rays_3d` carries rays of geometrical optics through a tetrahedral mesh: straight where
 the refractive index is constant, curved where it varies, refracted or totally reflected where it jumps. It gives
 paths, directions and optical path lengths, **not intensities**: there are no Fresnel coefficients, polarization,
