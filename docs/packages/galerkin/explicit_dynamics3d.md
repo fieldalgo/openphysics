@@ -819,6 +819,12 @@ are those of the judged runs.
     detection and forms pairs; one beyond the element's height lies on the body's other side and is ignored.
 - A pair driven deeper than half its face's reference length stops the run with an `ExplicitDynamicsError` that
   names the node, the depth and the time: the bodies passed through each other.
+- **Coarse curved patches** (registered 2026-12-23, post hoc). `ContactResolutionWarning` (for a rigid surface) or
+  its subclass `PairResolutionWarning` (for a pair) is raised once per surface or pair when, at its largest
+  force, the patch has fewer than 20 formed nodes (and face points) and is curved: a rigid sphere, or nodes whose
+  reference normals bend by more than 0.01 rad. Such a patch is far stiffer than the continuum (below, D2); a flat
+  contact is silent at any size. Refine the faces where they touch, to about 10 cells across the contact radius
+  for 5 % on the peak force.
 - **Results:** `contact_force` holds the pair forces (each node's own and the reactions it receives),
   `contact_energy`, `frictional_dissipated_energy` and `minimum_gap` include the pairs, and `contact_frequency`
   (rad/s) is the pair springs' Gershgorin frequency at each output.
@@ -926,6 +932,26 @@ peak is about 0.4 % of δ*. The grading makes the first cell at the pole a*/h bu
 tetrahedra, 2,435 s) halved both errors, as that cause predicts; resolving the field would take hundreds of
 thousands of tetrahedra per ball. Next: a mesh fine and uniform up to about 5 a* around the
 pole, graded beyond.
+
+**D2, the cause (post hoc, reported).** The registered ladder is "graded toward the poles at a*/h = 4, 8 and 16";
+the grading made only the first cell at the pole a*/h. Away from the pole the cells grow fast: 1, 1, 2 and 3 cells
+lie inside the contact radius on the a*/h = 2, 4, 8 and 16 meshes, and the cell at the patch edge, h_e, is 1.89,
+0.85, 0.80 and 0.52 a*. The same balls pressed quasi-statically (the far half of each moved rigidly over 20 R/c_0
+ramps and holds, mass damping 2 c_0/R) carry, at the Hertz approach δ*, against F = 4/3 E* √R* δ^1.5 (δ corrected
+by the half-space approach of the centre planes):
+
+| mesh | contact | h_e/a* | force at δ* | at δ*/2 |
+|---|---|---|---|---|
+| a*/h = 2 | pair | 1.89 | +251 % | +325 % |
+| a*/h = 2 | one ball on a rigid plane | 1.89 | +253 % | +330 % |
+| a*/h = 4 | one ball on a rigid plane | 0.85 | +100 % | +170 % |
+| a*/h = 8 | pair | 0.80 | +88 % | +113 % |
+
+- The pair and the rigid plane agree to 1 % on the same mesh: the error is the balls' own stiffness under a patch
+  of few cells, not the pair law. The excess follows h_e: about 1.1 to 1.2 h_e/a* in stiffness, about 0.45 h_e/a*
+  on the dynamic peak force.
+- A fair D2 needs the patch resolved; D2b, registered after this, has a patch uniform to 2.5 a*. D2's verdict does
+  not change.
 
 **D13, measured.**
 - Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
