@@ -138,7 +138,7 @@ def test_the_merge_distance_is_a_length_and_the_parametric_bound_is_not():
             f"{label}: the merge distance did not scale, so it is not a length"
         assert param_eps == ref_param, \
             f"{label}: a normalised position scaled with the unit, so it is not dimensionless"
-        assert point_tol / extent == pytest.approx(geometry.MERGE_EPS)
+        assert point_tol / extent == pytest.approx(geometry.MERGE_EPS, rel=1e-6, abs=0)
 
 
 def test_a_quality_mesh_has_no_degenerate_triangle_at_any_scale():
