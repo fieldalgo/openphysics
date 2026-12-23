@@ -64,9 +64,15 @@ SOLVER_ADVICE = ("the solver failed inside the step, not at staggered_iteration_
                  "not help; report the document with this message")
 
 
+#: the advice when the body separated under a traction
+SEPARATION_ADVICE = "a traction cannot follow a crack through the body; prescribe a displacement on that boundary"
+
+
 def stop_advice(reason):
-    """ADVICE when the step reached the staggered iteration limit, SOLVER_ADVICE otherwise."""
-    return ADVICE if "staggered iterations" in reason else SOLVER_ADVICE
+    """ADVICE at the staggered iteration limit, SEPARATION_ADVICE when the body separated, SOLVER_ADVICE otherwise."""
+    if "staggered iterations" in reason:
+        return ADVICE
+    return SEPARATION_ADVICE if "separated" in reason else SOLVER_ADVICE
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y"]),
     "triangles": (None, "triangle_connectivity", None, None),

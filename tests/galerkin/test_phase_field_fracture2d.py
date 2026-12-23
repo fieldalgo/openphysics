@@ -347,3 +347,21 @@ def test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one():
     assert np.ptp(damage) <= 1e-6 and 0.8 <= damage.mean() <= 0.82 and ratio >= 0.2
     seeded_ratio, seeded_damage, seeded_energy = out[True]
     assert seeded_ratio <= 1e-2 and seeded_damage.max() >= 0.99 and seeded_energy < 0.2 * energy
+
+
+# ------------------------------------------------------------------ a traction past the peak separates the body
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_a_traction_past_the_peak_stops_with_the_separation_named(model):
+    """Below the peak stress a traction converges with displacements of order e L; past it the uniform bar breaks
+    and only the residual stiffness carries the traction (displacements of order L / k): the step is refused
+    with PhaseFieldConvergenceError naming the separation, keeping the converged steps."""
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 2 * ell, 20, 10)
+    corner = int(np.argmin(np.hypot(*mesh.nodes.T)))
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
+                length_scale=ell, model=model, prescribed_displacement={("left", 0): 0.0, (corner, 1): 0.0})
+    held = solve_phase_field_fracture_2d(mesh, traction={"right": (1e8, 0.0)}, load_factors=[0.5, 1.0], **base)
+    assert np.abs(held.displacement).max() <= 1e-3 * 4 * ell
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction") as err:
+        solve_phase_field_fracture_2d(mesh, traction={"right": (1e9, 0.0)}, load_factors=[0.1, 1.0], **base)
+    assert err.value.step_index == 1 and err.value.load_factor == 0.1

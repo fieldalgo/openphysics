@@ -87,6 +87,10 @@ H = max ψ⁺로 d를 구동)은 제공하지 않습니다. 그것은 E의 최�
   l/2(`RESOLUTION_LIMIT`) 이하인 삼각형이 없을 때.
 - `PhaseFieldResolutionWarning`: 절점에 d ≥ 0.5가 있는 삼각형이 l/2보다 긴 단계 뒤에 냅니다. 그곳의 띠가 분해되지
   않았다는 뜻입니다.
+- 수렴한 단계가 분리되면 `PhaseFieldConvergenceError`: 가장 큰 변위가 물체의 크기를 넘을 때(`SEPARATION_LIMIT` = 1).
+  최대 응력을 넘는 견인력에서는 부서진 띠가 잔류 강성 k만으로 하중을 버팁니다(균일 막대 4 l × 2 l에서 막대 길이의
+  1.3e3–4.3e3배, 최대 이하에서는 1e-3). 견인력은 물체를 가로지르는 균열을 따라갈 수 없으니, 그곳에는 변위를
+  지정하세요. 그 앞의 수렴한 단계는 오류에 남습니다.
 - TypeError: `galerkin.mesh.Mesh`가 아닌 메시, 문자열 물리량, JAX·PyTorch 값.
 
 ## 검증
