@@ -385,12 +385,17 @@ def check_entry(doc, entry_keys, *plates) -> str:
     return kind
 
 
+def _held_set(comps) -> set:
+    """The components that one side's list holds; "clamped" is all six."""
+    return set(SHELL_COMPONENTS if list(comps) == ["clamped"] else comps)
+
+
 def check_held(doc, p, path, key) -> None:
     for side, comps in (p.get(key) or {}).items():
         if side not in SIDES:
             _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.{key}.{side}", "E-SELECTION-UNKNOWN")
         other = {"bottom": "top", "top": "bottom"}.get(side)
-        if side == "bottom" and other in p[key] and _closed(doc, p) and set(comps) != set(p[key][other]):
+        if side == "bottom" and other in p[key] and _closed(doc, p) and _held_set(comps) != _held_set(p[key][other]):
             _refuse(f"the {p['surface']['type']} closes on itself, so bottom and top are one edge: hold it once, or "
                     "give both the same components", f"{path}.{key}.{other}")
         if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):

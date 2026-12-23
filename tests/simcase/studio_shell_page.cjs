@@ -91,6 +91,27 @@ test('a result says when the document has changed since, and stops saying it whe
  assert.doesNotMatch(p.text(),/data-shell-stale/);
 });
 
+test('a document rewritten in other units is the case that ran; a changed value is not',async()=>{
+ const S=await import(DIR+'workspace-shell.mjs');
+ for(const {document:doc} of [PLATE,PLIES,record('shell-roof')]){
+  let other=S.switchUnits(doc,'length_unit','um');
+  for(const [kind,units] of Object.entries(S.UNITS))other=S.switchUnits(other,kind,Object.keys(units).at(-1));
+  assert.notDeepEqual(other,doc);assert.ok(S.sameCase(doc,other)&&S.sameCase(other,doc));
+  const p=page();p.view.open(other,{runs:[{...structuredClone(PLATE),document:doc}]});await p.pass();assert.doesNotMatch(p.text(),/data-shell-stale/);
+  const moved=structuredClone(other);moved.geometry.domain.xmax*=1+1e-12;assert.ok(!S.sameCase(doc,moved));
+  const unread=structuredClone(doc);S.entryOf(unread).e.gauge_pressure={value:'1 Pa',accept:{}};
+  const twice=structuredClone(unread);S.entryOf(twice).e.gauge_pressure.value='2 Pa';assert.ok(!S.sameCase(unread,twice));
+ }
+});
+
+test('with ?lang=ko the notes about the run are Korean',async()=>{
+ const p=page();globalThis.location={href:'http://127.0.0.1/?lang=ko'};
+ try{
+  p.view.open(PLATE.document,{runs:[structuredClone(PLATE)]});await p.pass();const [nx,ny]=PLATE.document.mesh.subdivision_count;await p.cells(nx+1,ny);
+  assert.match(p.text(),/lang="ko" data-shell-stale>Run 1 뒤에 문서가 바뀌었습니다\./);
+ }finally{delete globalThis.location;}
+});
+
 test('a material whose name has dots opens its settings',async()=>{
  const doc=JSON.parse(JSON.stringify(PLIES.document)),[name]=Object.keys(doc.materials);
  const dotted=JSON.parse(JSON.stringify(doc).replaceAll(JSON.stringify(name),'"IM7.8552.v2"'));
