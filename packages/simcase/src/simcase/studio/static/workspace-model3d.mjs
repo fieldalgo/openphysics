@@ -14,6 +14,7 @@ import {canonicalJson,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspac
 import {runWords} from './workspace-model3d-save.mjs';
 import {meshTimeText} from './workspace-mesh-time.mjs';
 import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
+import {CONDUCTIVITY_KINDS,threeValues,axesNote} from './workspace-model3d-directions.mjs';
 import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
@@ -593,12 +594,17 @@ const onlyPhysics=doc=>{const p=doc?.physics,keys=p&&typeof p==='object'?Object.
 export const heatOf=doc=>{const k=onlyPhysics(doc);return k!==null&&[HEAT,TRANSIENT,JOULE,STRESS].includes(doc.physics[k].type)?doc.physics[k]:null;};   // T1, J1, S1: any heat kind
 const heatKey=doc=>heatOf(doc)?onlyPhysics(doc):'heat';
 const shownQuantity=v=>String(v).replace(/\^3/g,'³');
+/** The materials whose conductivity is three values, and the axes that turn them (on the stress page's own row there). */
+function conductivityNote(doc){
+ const three=Object.entries(doc.materials||{}).filter(([,m])=>Array.isArray(m?.thermal_conductivity)).map(([n])=>n);
+ return three.length?`; ${three.join(', ')}: along the material axes${isStress(doc)?'':axesNote(doc)}`:'';
+}
 function heatRows(doc,check,refused,checking=false){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
  const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false&&!((isJoule(doc)||isStress(doc))&&check.run.path);   // J1, S1: a path marks its own row
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
- rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
+ rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials'+conductivityNote(doc),problem:check?.run?.ok===false&&!isStress(doc)&&/^materials\.[^.]+\.thermal_conductivity|^physics\.[^.]+\.material_axes/.test(check.run.path||'')});
  rows.push(...transientRows(doc));            // T1: heat capacity and initial temperature
  // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
  // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
@@ -744,9 +750,13 @@ export function removeHeatSource(doc,region){
  if(typeof h.heat_source_density!=='object'||!Object.keys(h.heat_source_density).length)delete h.heat_source_density;
  return out;
 }
-/** A material's thermal conductivity: W/(m K), 0.001 to 10000. */
+/** A material's thermal conductivity: W/(m K), 0.001 to 10000; three values, "18, 18, 0.35 W/(m K)", follow the material
+ * axes in the kinds that read them. */
 export function setConductivity(doc,material,raw){
- const value=quantity(raw,K_FIELD),out=copy(doc);
+ const three=String(raw??'').includes(','),type=heatOf(doc)?.type;
+ if(three&&type!==undefined&&!CONDUCTIVITY_KINDS.includes(type))return fail('This physics takes one thermal conductivity per material.');
+ const one=text=>quantity(text,K_FIELD),out=copy(doc);
+ const value=three?threeValues(raw,one,'Enter one thermal conductivity, or three along the material axes, such as 18, 18, 0.35 W/(m K).'):one(raw);
  out.materials={...(out.materials||{})};out.materials[material]={...(out.materials[material]||{}),thermal_conductivity:value};return out;
 }
 /** The meshed regions a heat source can name (the check's display regions). */
