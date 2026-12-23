@@ -38,6 +38,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
+from .schema import Document
 
 SECONDARY = "electrochemistry.secondary2d"
 TERTIARY = "electrochemistry.tertiary2d"
@@ -619,12 +620,37 @@ def _singular(doc, path, exc, kwargs):
             f"is returned. {_advice(exc, kwargs)}", path, "E-SOLVE-STOPPED")
 
 
-def run(doc, verbose=True):
-    import galerkin.electrochemistry as ec
+def electrochemistry2d_mesh(doc):
+    """``(mesh, region_materials)`` of an electrochemistry document: the mesh ``run`` solves on (refused after meshing
+    as ``run`` refuses)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
     doc.validate()
-    _name, _p, path = common.entry(doc)
+    mesh, region_materials, _seconds = common.mesh(doc)
+    _refuse_after_meshing(doc, mesh)
+    return mesh, region_materials
+
+
+def solve_electrochemistry2d(doc, meshed, verbose=False):
+    """Solve an electrochemistry document on ``meshed`` = ``electrochemistry2d_mesh(doc)``: what ``run`` returns on the
+    same mesh (equal arrays and summary but for the timing)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials = meshed
+    return _finish(doc, mesh, region_materials, 0.0, verbose)
+
+
+def run(doc, verbose=True):
+    doc.validate()
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     _refuse_after_meshing(doc, mesh)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
+    import galerkin.electrochemistry as ec
+    _name, _p, path = common.entry(doc)
     function, kwargs = solver_arguments(doc, mesh, region_materials)
     start = time.perf_counter()
     try:
