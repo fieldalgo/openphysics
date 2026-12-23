@@ -371,3 +371,18 @@ def test_exact_data_without_sigma_converge():
     result = fit({"parameters": [dict(K), dict(Q_FLUX)], "data": data}, model=SLAB)
     assert result.status == "converged", result.message
     assert abs(result.parameters[0]["value"] / 2.0 - 1) <= 1e-6, result.parameters[0]
+
+
+# -- F35 a fit far better than its sigma (fit amendment 5, point 7) ------------------------------------------------
+
+TOO_GOOD = "the residuals are far smaller than sigma says"
+
+
+def test_f35_a_sigma_100_times_too_large_is_flagged_and_the_right_sigma_is_not(slab_spec, slab_fit):
+    wide = copy.deepcopy(slab_spec)
+    for row in wide["data"]:
+        row["sigma"] = 100 * row["sigma"]
+    result = fit(wide, model=SLAB)
+    assert result.status == "converged" and result.goodness_of_fit["probability"] > 0.9999
+    assert result.goodness_of_fit["sigma_check"].startswith(TOO_GOOD) and "decimal comma" in result.report()
+    assert slab_fit.goodness_of_fit["sigma_check"] is None and TOO_GOOD not in slab_fit.report()
