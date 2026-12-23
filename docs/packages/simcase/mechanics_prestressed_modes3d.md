@@ -10,7 +10,8 @@ between rigid walls. Tension raises bending frequencies, compression lowers them
 at the buckling load. [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
 holds the method and its limits. Geometry, mesh routes, boundary names, loads and the thermal prestress are those of
 [`mechanics.buckling3d`](mechanics_buckling3d.md). [Studio](studio_3d.md#natural-frequencies-under-load)
-runs this type on its 3D page.
+runs this type on its 3D page. The response of the same body to harmonic loads is
+[`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md).
 
 The example [`prestressed_modes_tension_bar.json`](../../../examples/simcase/prestressed_modes_tension_bar.json) is a
 10 × 10 × 200 mm steel bar pulled at 100 MPa and then held at both ends:

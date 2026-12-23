@@ -1,0 +1,96 @@
+{
+  "openphysics": "0.3",
+  "name": "Steel bar, pulled, held at both ends and shaken sideways",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 10,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 200
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "bar",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "bar",
+                "thickness": 200,
+                "material": "steel"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "mass_density": "7850 kg/m^3"
+    }
+  },
+  "physics": {
+    "bar": {
+      "type": "mechanics.prestressed_harmonic3d",
+      "supports": {
+        "z0": "fixed",
+        "z1": "fixed"
+      },
+      "prestress_supports": {
+        "z0": "fixed"
+      },
+      "static_load": {
+        "traction": {
+          "z1": [
+            "0 Pa",
+            "0 Pa",
+            "100 MPa"
+          ]
+        }
+      },
+      "harmonic_load": {
+        "body_force_density": [
+          "1000 kN/m^3",
+          "0 N/m^3",
+          "0 N/m^3"
+        ]
+      },
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          0,
+          600,
+          1200,
+          1300,
+          1350,
+          1500
+        ]
+      },
+      "mass_proportional_damping_coefficient": "80 1/s",
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
