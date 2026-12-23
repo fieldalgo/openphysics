@@ -12,7 +12,12 @@ where sigma0 is the static stress of the centrifugal force rho (|W|^2 I - W W^T)
 other static load. The centrifugal force is taken at the undeformed positions, so its stress is exactly
 proportional to the speed squared. Everything returned, frequencies included, is measured in the rotating
 frame; the supports turn with the solid. Complex modes follow exp(-i omega t).
+
+That form assumes small static displacements. ``static_deformation="large"`` instead finds the static shape u0 at
+large rotations, with the centrifugal force at the deformed positions, and vibrates about it: K + K_sigma becomes
+the exact tangent K_T(u0) of the St. Venant-Kirchhoff law (:mod:`galerkin._large_static3d`). M, C and K_c are the same.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -20,37 +25,47 @@ import numpy as np
 from scipy import linalg, sparse
 from scipy.sparse.linalg import LinearOperator, eigs
 
-from . import _elasticity3d, _pencil3d, buckling3d
+from . import _elasticity3d, _large_static3d, _pencil3d, buckling3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_integer, real_array
 from .core.eigen import arpack_rng
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CampbellDiagram3DResult", "CriticalSpeeds3DResult", "RotatingModes3DResult", "campbell_diagram_3d",
-           "critical_speeds_3d", "solve_rotating_modes_3d"]
+__all__ = ["CampbellDiagram3DResult", "CriticalSpeeds3DResult", "LargeStaticDeformationWarning", "RotatingModes3DResult",
+           "campbell_diagram_3d", "critical_speeds_3d", "solve_rotating_modes_3d"]
 
 #: a mode whose growth rate is below this fraction of |omega| counts as neither growing nor decaying
 STABLE = 1e-6
 #: searches with the modes already found deflated before a missing mode is reported
 SEARCHES = 4
+#: static rotation (rad) and principal strain above which the small-displacement form warns
+SMALL_ROTATION, SMALL_STRAIN = 0.01, 0.01
+#: principal Green strain above which the St. Venant-Kirchhoff law of the large form warns
+LAW_STRAIN = 0.05
+
+
+class LargeStaticDeformationWarning(RuntimeWarning):
+    """The static deformation is outside the range that the chosen form assumes."""
 
 
 @dataclass(frozen=True, eq=False)
 class RotatingModes3DResult(ResultSurface):
     """Modes in ascending |omega|, all in the rotating frame: frequency Re(omega)/(2 pi), growth rate
     Im(omega) (positive: unstable), complex nodal modes (mode, node, xyz) with phi^H M phi = 1, the sense of
-    whirl about the axis (+1 a circle in the sense of the spin, -1 against it) and relative residuals."""
+    whirl about the axis (+1 a circle in the sense of the spin, -1 against it), relative residuals, and the static
+    displacement (node, xyz) under the centrifugal force and the other loads."""
 
     frequency: np.ndarray
     growth_rate: np.ndarray
     mass_normalized_displacement: np.ndarray
     whirl: np.ndarray
     relative_residual: np.ndarray
+    displacement: np.ndarray
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "growth_rate": "1/s", "mass_normalized_displacement": "1/kg^(1/2)",
-                              "whirl": "1", "relative_residual": "1"})
+                              "whirl": "1", "relative_residual": "1", "displacement": "m"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -90,7 +105,7 @@ def _spin_axis(rotation_axis, position):
 
 
 def centrifugal_stress(mesh, load, *, youngs_modulus, poisson_ratio, stiffness, free):
-    """The stress (T, Q, 3, 3) at the points of buckling3d's K_sigma of nodal forces ``load``."""
+    """(stress (T, Q, 3, 3) at the points of buckling3d's K_sigma, displacement (N, 3)) of nodal forces ``load``."""
     k = stiffness[free][:, free]
     scale, (k,) = _pencil3d.scaled(k, (k,))
     try:
@@ -114,7 +129,7 @@ def centrifugal_stress(mesh, load, *, youngs_modulus, poisson_ratio, stiffness, 
     trace = np.trace(du, axis1=-2, axis2=-1)
     shear, lame = (np.broadcast_to(v, len(mesh.tets)) for v in (shear, lame))
     return (lame[:, None, None, None] * trace[:, :, None, None] * np.eye(3)
-            + shear[:, None, None, None] * (du + du.swapaxes(-1, -2)))
+            + shear[:, None, None, None] * (du + du.swapaxes(-1, -2))), u.reshape(-1, 3)
 
 
 class SpinningSolid:
@@ -123,7 +138,12 @@ class SpinningSolid:
 
     def __init__(self, mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, rotation_axis,
                  position, prestress_displacement, traction, body_force_density, temperature, stress_free_temperature,
-                 linear_expansion_coefficient, allow_rigid_modes=False):
+                 linear_expansion_coefficient, static_deformation="small", allow_rigid_modes=False):
+        if static_deformation not in ("small", "large"):
+            raise ValueError('static_deformation must be "small" or "large"')
+        if static_deformation == "large" and any(
+                v is not None for v in (temperature, stress_free_temperature, linear_expansion_coefficient)):
+            raise ValueError('static_deformation="large" does not take a temperature')
         for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                             ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
                             ("rotation_axis", rotation_axis), ("position", position),
@@ -145,23 +165,55 @@ class SpinningSolid:
         cross = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
         outward = np.eye(3) - np.outer(a, a)
         load = self.scalar_mass @ ((mesh.nodes - point) @ outward)
-        sigma = centrifugal_stress(mesh, load, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                   stiffness=elastic, free=static_free)
-        self.unit_stress, self.unit_load = sigma, load
-        loaded = _pencil3d.static_geometric_stiffness(
-            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prestress_displacement=static,
-            traction=traction, body_force_density=body_force_density, temperature=temperature,
-            stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+        self.large = _large_static3d.LargeStatic(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
 
         def reduce(matrix):
             return matrix.tocsr()[free][:, free]
 
         self.elastic = reduce(elastic)
-        self.stiffness = self.elastic if loaded is None else self.elastic + reduce(loaded)
         self.mass = reduce(_pencil3d.vector_mass(self.scalar_mass))
         self.coriolis = reduce(2 * sparse.kron(self.scalar_mass, sparse.csr_matrix(cross), format="csr"))
-        self.softening = reduce(sparse.kron(self.scalar_mass, sparse.csr_matrix(outward), format="csr"))
+        across = sparse.kron(self.scalar_mass, sparse.csr_matrix(outward), format="csr")
+        self.softening = reduce(across)
+        self.static_deformation = static_deformation
+        if static_deformation == "large":
+            self.static = dict(elastic=elastic, across=across, offset=mesh.nodes - point, fixed=fixed,
+                               dead=_large_static3d.dead_load(mesh, traction, body_force_density, youngs_modulus=youngs_modulus,
+                                                              poisson_ratio=poisson_ratio))
+            return
+        sigma, self.unit_displacement = centrifugal_stress(
+            mesh, load, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, stiffness=elastic, free=static_free)
+        self.unit_stress, self.unit_load = sigma, load
+        loaded = _pencil3d.static_geometric_stiffness(
+            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prestress_displacement=static,
+            traction=traction, body_force_density=body_force_density, temperature=temperature,
+            stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+        self.stiffness = self.elastic if loaded is None else self.elastic + reduce(loaded[0])
+        self.loaded_displacement = np.zeros_like(mesh.nodes) if loaded is None else loaded[1]
         self.stiffening = reduce(buckling3d.geometric_stiffness(mesh, sigma))
+
+    def static_state(self, speed):
+        """(K + K_sigma - K_c or K_T - K_c on the free components, static displacement (N, 3)); warns outside the form's
+        range."""
+        if self.static_deformation == "small":
+            u = self.loaded_displacement + speed ** 2 * self.unit_displacement
+            du = self.large.displacement_gradient(u)
+            strain = np.max(np.abs(np.linalg.eigvalsh((du + du.swapaxes(-1, -2)) / 2)))
+            turn = np.max(np.linalg.norm(du - du.swapaxes(-1, -2), axis=(-2, -1))) / np.sqrt(8)
+            if turn > SMALL_ROTATION or strain > SMALL_STRAIN:
+                warnings.warn(LargeStaticDeformationWarning(
+                    f"at {speed:.6g} rad/s the static loads turn the solid by up to {turn:.3g} rad and strain it by up to "
+                    f"{strain:.3g}; the small-displacement form assumes less than {SMALL_ROTATION} of both. Use "
+                    'static_deformation="large"'), stacklevel=4)
+            return self.stiffness + speed ** 2 * (self.stiffening - self.softening), u
+        u = self.large.equilibrium(squared_speed=speed ** 2, **self.static)
+        du = self.large.displacement_gradient(u)
+        strain = np.max(np.abs(np.linalg.eigvalsh((du + du.swapaxes(-1, -2) + du.swapaxes(-1, -2) @ du) / 2)))
+        if strain > LAW_STRAIN:
+            warnings.warn(LargeStaticDeformationWarning(
+                f"at {speed:.6g} rad/s the static strain reaches {strain:.3g}; the linear stress-strain law of "
+                f'static_deformation="large" assumes less than {LAW_STRAIN}'), stacklevel=4)
+        return self.large.tangent(u)[self.free][:, self.free] - speed ** 2 * self.softening, u.reshape(-1, 3)
 
     def expand(self, vectors):
         """(mode, node, xyz) of columns on the free components."""
@@ -170,11 +222,11 @@ class SpinningSolid:
         return shapes.reshape(len(shapes), self.mesh.num_nodes, 3)
 
     def modes(self, speed, count):
-        """(omega, modes as columns, whirl, residual) of the ``count`` modes of smallest |omega|."""
+        """(omega, modes, whirl, residual, static displacement) of the ``count`` modes of smallest |omega|."""
         if count > self.free.size:
             raise ValueError("mode_count must not exceed the number of free displacement components "
                              f"({self.free.size})")
-        tangent = self.stiffness + speed ** 2 * (self.stiffening - self.softening)
+        tangent, static = self.static_state(speed)
         scale, (k, c, m) = _pencil3d.scaled(self.elastic, (tangent, speed * self.coriolis, self.mass))
         omega, vectors = _gyroscopic_modes(k, c, m, count)
         vectors = scale[:, None] * vectors
@@ -188,7 +240,7 @@ class SpinningSolid:
         if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
             raise ValueError("rotating eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
         shapes = self.expand(vectors)
-        return omega, shapes, self._whirl(shapes), residual
+        return omega, shapes, self._whirl(shapes), residual, static
 
     def _whirl(self, shapes):
         # two unit vectors with first x second = axis
@@ -286,7 +338,8 @@ def _missing(k, c, m, negative, omega, vectors):
 def solve_rotating_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
                             angular_velocity, rotation_axis, position, traction=None,
                             body_force_density=None, temperature=None, stress_free_temperature=None,
-                            linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1):
+                            linear_expansion_coefficient=None, prestress_displacement=None, static_deformation="small",
+                            mode_count=1):
     """The modes of smallest |omega| of a supported solid spinning at a constant speed, in the rotating frame.
 
     ``mesh`` is a ``Mesh3D`` (linear tetrahedra; they lock in bending) or a straight-sided
@@ -296,6 +349,10 @@ def solve_rotating_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density
     ``prestress_displacement`` gives other supports for the static stress. The static loads are those of
     ``solve_prestressed_modes_3d``, fixed in the rotating frame. An unstable solid is returned, not refused:
     its growth rate is positive.
+
+    ``static_deformation``: "small" (default) linearizes about the undeformed solid with the linear static stress, and
+    warns (``LargeStaticDeformationWarning``) when that static solution turns or strains the solid by more than 0.01;
+    "large" vibrates about the static shape found at large rotations (small strains; no temperature).
     """
     refuse_text("mode_count", mode_count)
     count = positive_integer(mode_count, "mode_count")
@@ -306,15 +363,17 @@ def solve_rotating_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density
         prescribed_displacement=prescribed_displacement, rotation_axis=rotation_axis, position=position,
         prestress_displacement=prestress_displacement, traction=traction, body_force_density=body_force_density,
         temperature=temperature, stress_free_temperature=stress_free_temperature,
-        linear_expansion_coefficient=linear_expansion_coefficient)
-    omega, shapes, whirl, residual = solid.modes(speed, count)
-    return RotatingModes3DResult(omega.real / (2 * np.pi), omega.imag, shapes, whirl if speed >= 0 else -whirl, residual)
+        linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
+    omega, shapes, whirl, residual, static = solid.modes(speed, count)
+    return RotatingModes3DResult(omega.real / (2 * np.pi), omega.imag, shapes, whirl if speed >= 0 else -whirl, residual,
+                                 static)
 
 
 def campbell_diagram_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
                         angular_velocity, rotation_axis, position, traction=None,
                         body_force_density=None, temperature=None, stress_free_temperature=None,
-                        linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1):
+                        linear_expansion_coefficient=None, prestress_displacement=None, static_deformation="small",
+                        mode_count=1):
     """``solve_rotating_modes_3d`` at every speed of the one-dimensional ``angular_velocity`` (rad/s), with one
     assembly and one static solution. Each speed is sorted on its own: lines that cross are not followed."""
     refuse_text("mode_count", mode_count)
@@ -328,10 +387,10 @@ def campbell_diagram_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pr
         prescribed_displacement=prescribed_displacement, rotation_axis=rotation_axis, position=position,
         prestress_displacement=prestress_displacement, traction=traction, body_force_density=body_force_density,
         temperature=temperature, stress_free_temperature=stress_free_temperature,
-        linear_expansion_coefficient=linear_expansion_coefficient)
+        linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
     rows = []
     for speed in speeds:
-        omega, _, whirl, _ = solid.modes(float(speed), count)
+        omega, _, whirl, _, _ = solid.modes(float(speed), count)
         rows.append((omega.real / (2 * np.pi), omega.imag, whirl if speed >= 0 else -whirl))
     frequency, growth, whirl = (np.array(column) for column in zip(*rows))
     return CampbellDiagram3DResult(speeds.astype(float), frequency, growth, whirl)
@@ -388,6 +447,7 @@ def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pre
     residual = np.linalg.norm(sum(forces), axis=0) / sum(np.linalg.norm(f, axis=0) for f in forces)
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
         raise ValueError("critical-speed residual exceeds 1e-6; check supports and mesh conditioning")
+    solid.static_state(float(np.sqrt(squared[-1])))                         # warns when the small form is out of its range
     shapes = solid.expand(vectors)
     for shape in shapes:
         shape /= shape.ravel()[np.argmax(np.abs(shape))]
