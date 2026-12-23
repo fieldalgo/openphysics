@@ -125,8 +125,11 @@
   "tests/galerkin/test_fracture2d.py::test_gates_a1_a2_a4_a5_at_r_over_128[strain]": 33.0,
   "tests/galerkin/test_fracture2d.py::test_gates_a1_a2_a4_a5_at_r_over_128[stress]": 31.2,
   "tests/galerkin/test_fracture3d_accuracy.py::test_a_straight_front_in_each_mode[3]": 133.1,
+  "tests/galerkin/test_fracture3d_accuracy.py::test_a_straight_front_in_mixed_mode": 17.3,
   "tests/galerkin/test_fracture3d_accuracy.py::test_a_surface_crack_against_newman_and_raju[0.4-0.6]": 120.4,
   "tests/galerkin/test_fracture3d_accuracy.py::test_averages_on_alternating_elements[1]": 30.1,
+  "tests/galerkin/test_fracture3d_accuracy.py::test_averages_on_alternating_elements[3]": 28.4,
+  "tests/galerkin/test_fracture3d_accuracy.py::test_poisson_ratio_in_shear[0.3]": 28.8,
   "tests/galerkin/test_fracture3d_accuracy.py::test_poisson_ratio_in_shear[0.45]": 35.7,
   "tests/galerkin/test_fracture3d_accuracy.py::test_the_life_of_a_circular_crack": 138.3,
   "tests/galerkin/test_fsi_solid.py::test_v1_manufactured_orders": 46.0,
@@ -449,7 +452,11 @@
   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/gallery_box_cavity.json]": 32.2,
   "tools/tests/test_examples_smoke.py::test_example_runs[sipi/design.py]": 42.4
  },
- "listed_below_the_limit": {},
+ "listed_below_the_limit": {
+  "tests/galerkin/test_fracture3d_accuracy.py::test_a_straight_front_in_mixed_mode": "adds up on pull requests: without the three listed cases this file runs about 32 s there instead of 106 s; main runs them all",
+  "tests/galerkin/test_fracture3d_accuracy.py::test_averages_on_alternating_elements[3]": "adds up on pull requests: without the three listed cases this file runs about 32 s there instead of 106 s; main runs them all",
+  "tests/galerkin/test_fracture3d_accuracy.py::test_poisson_ratio_in_shear[0.3]": "adds up on pull requests: without the three listed cases this file runs about 32 s there instead of 106 s; main runs them all"
+ },
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
   "tests/galerkin/test_buckling3d_columns.py::test_the_finest_mesh_is_within_half_a_percent_of_engesser[lambda1-L/b=20 clamped-free]",
@@ -633,7 +640,7 @@
   "tests/galerkin/test_explicit_dynamics3d_manufactured.py": 0.0,
   "tests/galerkin/test_explicit_dynamics3d_waves.py": 0.0,
   "tests/galerkin/test_fracture2d.py": 1.9,
-  "tests/galerkin/test_fracture3d_accuracy.py": 106.2,
+  "tests/galerkin/test_fracture3d_accuracy.py": 31.7,
   "tests/galerkin/test_fsi_solid.py": 19.2,
   "tests/galerkin/test_fsi_turek_hron.py": 0.0,
   "tests/galerkin/test_fsi_turek_hron_transient.py": 0.0,
