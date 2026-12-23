@@ -94,7 +94,7 @@ Each of these faults, put in on purpose, fails a test: the crack's face tags swa
 ## Limits
 
 - One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces (an overlap is warned about).
-- A [fatigue life](crack_life.md) on request (`results.crack_growth`) for a crack across the whole width or a circular one inside the box. For other cracks use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
+- A [fatigue life](crack_life.md) on request (`results.crack_growth`) for a crack across the whole width, a circular one inside the box and a surface crack. For other cracks use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
 - Not compared with an independent code. Not run on macOS or Windows.
 
 ```sh

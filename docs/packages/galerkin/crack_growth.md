@@ -67,7 +67,7 @@ Between table lengths log K is linear in log a, so the passes are a closed form 
 
 ## Limits
 
-- In a JSON document only for a full-width or circular crack in a box: [`results.crack_growth`](../simcase/crack_life.md).
+- In a JSON document for a full-width, circular or surface crack in a box: [`results.crack_growth`](../simcase/crack_life.md).
 - One crack length. A surface crack whose depth and length grow at different rates needs two, which is not provided.
 - No mesh update, growth direction or mixed-mode combination: you choose the K to tabulate. From [a 3D crack front](fracture3d.md) take the averaged fields, not the `vertex_` ones, and `np.nanmax` for the largest K: ends at a free surface are nan. A table with K ≤ 0 is refused, because such a crack is closed.
 - No overload retardation, crack closure model beyond the cut at zero load, short-crack or environmental effect.
