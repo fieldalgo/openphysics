@@ -51,6 +51,7 @@ BUILTIN = {
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
+    "cohesive2d": {"mechanics.cohesive2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -111,6 +112,7 @@ def test_stage_refusals_keep_their_messages():
         "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
+        "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -123,7 +125,7 @@ def test_stage_refusals_keep_their_messages():
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d", "structural_dynamics3d", "homogenization", "topology2d"]
+        "frame3d", "structural_dynamics3d", "homogenization", "topology2d", "cohesive2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -187,7 +189,7 @@ def test_unknown_type_error_lists_every_registered_type():
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
     # 57 until mechanics.finite_strain_plasticity3d
-    assert len(listed) == 65
+    assert len(listed) == 66
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
