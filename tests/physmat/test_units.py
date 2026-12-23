@@ -950,9 +950,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # W-ITERATIVE-STRETCHED-CELLS of the 3D flow kinds (an iterative solve on cells stretched beyond the engine's
     # limit): 125 and 50 until then.
-    assert len(codes) == 126
+    # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e7 or more):
+    # 126 and 51 until then.
+    assert len(codes) == 127
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
