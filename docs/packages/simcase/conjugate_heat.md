@@ -54,7 +54,7 @@ one solid region.
 |---|---|
 | `type` | `thermal.conjugate2d` or `thermal.conjugate3d` |
 | `flow.model` | `flow.navier_stokes2d`/`3d` (default) or `flow.stokes2d`/`3d` |
-| `flow.prescribed_velocity` | required: `{boundary: [x, y(, z)]}`, the inlets and any moving or no-slip walls of the fluid |
+| `flow.prescribed_velocity` | required: `{boundary: [x, y(, z)]}`, the inlets and any moving or no-slip walls of the fluid; in 2D an inlet may be a [profile](flow2d.md#velocity-profiles) |
 | `flow.traction` | `{boundary: [x, y(, z)]}`, the outlets (a zero traction is an open outlet) |
 | `flow.body_force_density` | `[x, y(, z)]` in N/m³, constant |
 | `prescribed_temperature` | `{boundary: T}` |

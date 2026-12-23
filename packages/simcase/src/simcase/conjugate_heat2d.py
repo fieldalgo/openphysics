@@ -34,7 +34,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import flow2d
-from . import results_common
+from . import results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -91,7 +91,8 @@ def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "trac
            {"pattern": f"{p}.flow.model", "kind": "enum", "values": models, "default": models[0],
             "default_reason": "the flow has inertia unless the document asks for creeping flow"},
            obj("flow.prescribed_velocity", required=True),
-           q("flow.prescribed_velocity.*", velocity, ("SL", "TA")),
+           *(velocity_profile.slots(f"{p}.flow.prescribed_velocity.*", velocity) if type_name == TYPE else
+             [q("flow.prescribed_velocity.*", velocity, ("SL", "TA"))]),
            obj("flow.traction"), q("flow.traction.*", traction, ("SL", "TA")),
            q("flow.body_force_density", body, ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
@@ -192,7 +193,7 @@ def validate(doc) -> None:
             if bname in owner:
                 common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
-            flow2d._vector(value, at, key)
+            (flow2d.check_velocity if key == "prescribed_velocity" else flow2d._vector)(value, at, key)
     if flow.get("body_force_density") is not None:
         flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
     if not flow.get("prescribed_velocity"):
@@ -220,7 +221,8 @@ def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS):
         normal = normals.get(bname)
         if normal is None:
             continue
-        inward = -sum(float(v) * n for v, n in zip(value, normal))
+        inward = max(-sum(c * n for c, n in zip(v, normal, strict=False)) for v in velocity_profile.vectors(value)) \
+            if velocity_profile.is_profile(value) else -sum(float(v) * n for v, n in zip(value, normal))
         if inward > 0 and bname not in prescribed:
             at = f"{path}.prescribed_temperature"
             common.refuse(f"{at}: fluid enters through {bname!r} (its prescribed velocity points into the domain) and "
@@ -274,7 +276,8 @@ def flow_arguments(doc, fluid_mesh, region_materials):
     materials = doc.si["materials"]
     regions = list(fluid_mesh.region_names)
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
-    prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    prescribed.update(flow["prescribed_velocity"])
+    prescribed = flow2d.velocities_on(fluid_mesh, prescribed, f"{path}.flow.prescribed_velocity")
     refuse_contradictions(fluid_mesh.boundary_edges.__getitem__, prescribed, f"{path}.flow.prescribed_velocity")
     prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
