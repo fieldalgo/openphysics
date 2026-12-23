@@ -129,6 +129,7 @@
       "galerkin.reduced_basis",
       "galerkin.contact2d",
       "galerkin.cohesive_zone2d",
+      "galerkin.cohesive_zone3d",
       "galerkin.contact3d",
       "galerkin.hyperelasticity3d",
       "galerkin.plasticity3d",
