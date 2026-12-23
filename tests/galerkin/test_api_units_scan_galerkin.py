@@ -2662,6 +2662,13 @@ def _homogenize_elasticity():
                                        plane="strain")
 
 
+def _homogenize_thermal_expansion():
+    from galerkin.homogenization import homogenize_thermal_expansion
+    from galerkin.mesh3d import box_mesh
+    return homogenize_thermal_expansion, dict(mesh=box_mesh(1.0, 1.0, 1.0, 2, 2, 2), youngs_modulus=70e9,
+                                              poisson_ratio=0.3, linear_expansion_coefficient=23e-6)
+
+
 def _topology_case():
     from galerkin.mesh import rectangle_mesh
     mesh = rectangle_mesh(2.0, 1.0, 2, 1)
@@ -2803,6 +2810,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
                 "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,
+                "galerkin.homogenization:homogenize_thermal_expansion": _homogenize_thermal_expansion,
                 # 2D density-based topology optimization (2026-12-16)
                 "galerkin.topology_optimization:evaluate_compliance": _evaluate_compliance,
                 "galerkin.topology_optimization:optimize_compliance": _optimize_compliance,

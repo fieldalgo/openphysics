@@ -3,6 +3,7 @@
   "seconds": {
    "tests/galerkin/test_first_examples.py": 18.0,
    "tests/galerkin/test_first_examples_f_to_z.py": 47.0,
+   "tests/galerkin/test_homogenized_expansion3d.py": 10.0,
    "tests/galerkin/test_topology_optimization3d_convergence.py": 654.4,
    "tests/simcase/test_anisotropic3d_documents.py": 5.4,
    "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 1.5,
