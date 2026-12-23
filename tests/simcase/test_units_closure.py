@@ -248,41 +248,40 @@ def _vtu_names(folder: Path) -> set:
     return names
 
 
-@pytest.fixture(scope="module")
-def saved_examples(tmp_path_factory):
+def saved_example(path, tmp_path):
+    """(document, summary, array names, VTU names) of an example's run and its saved files."""
     from simcase import Document, export, run
-    out = {}
-    for path in EXAMPLES:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        data["results"] = dict(data.get("results") or {}, plots=False)
-        result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
-        folder = result.save(tmp_path_factory.mktemp(path.stem) / "out")
-        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-        arrays = []
-        vtu = set()
-        if (folder / "fields.npz").exists():
-            with np.load(folder / "fields.npz", allow_pickle=False) as archive:
-                arrays = list(archive.files)
-            target = tmp_path_factory.mktemp(path.stem + "_vtu")
-            for function, name in (("export_fields", "fields.vtu"), ("export_time_series", "series"),
-                                   ("export_sweep", "sweep")):
-                try:
-                    getattr(export, function)(folder / "fields.npz", target / name)
-                except Exception:                            # a layout this export does not take
-                    continue
-            vtu = _vtu_names(target)
-        out[path.stem] = (data, summary, arrays, vtu)
-    return out
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["results"] = dict(data.get("results") or {}, plots=False)
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    folder = result.save(tmp_path / "out")
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    arrays = []
+    vtu = set()
+    if (folder / "fields.npz").exists():
+        with np.load(folder / "fields.npz", allow_pickle=False) as archive:
+            arrays = list(archive.files)
+        target = tmp_path / "vtu"
+        target.mkdir()
+        for function, name in (("export_fields", "fields.vtu"), ("export_time_series", "series"),
+                               ("export_sweep", "sweep")):
+            try:
+                getattr(export, function)(folder / "fields.npz", target / name)
+            except Exception:                            # a layout this export does not take
+                continue
+        vtu = _vtu_names(target)
+    return data, summary, arrays, vtu
 
 
-def test_p2_11_covers_every_example(saved_examples):
-    assert len(saved_examples) == len(EXAMPLES) >= 30
+def test_p2_11_covers_every_example():
+    assert len({p.stem for p in EXAMPLES}) == len(EXAMPLES) >= 30
 
 
 @pytest.mark.parametrize("name", [p.stem for p in EXAMPLES])
-def test_p2_11_result_names_and_units_over_every_example(saved_examples, name):
+def test_p2_11_result_names_and_units_over_every_example(name, tmp_path):
+    # Each case runs its own example, so the parts of a CI run share them out.
     from simcase.export import RETIRED_LAYOUTS, SUPPORTED_LAYOUTS
-    data, summary, arrays, vtu = saved_examples[name]
+    data, summary, arrays, vtu = saved_example({p.stem: p for p in EXAMPLES}[name], tmp_path)
     names = list(_keys(summary)) + list(arrays)
     assert not [k for k in names if UNIT_TOKEN.search(k)], name
     assert not [k for k in names if k.endswith("_unit") and k != "length_unit"], name

@@ -144,6 +144,29 @@
    "shares": [
     "cache test_optimize.py:cantilever"
    ]
+  },
+  "tests/simcase/test_units_closure.py": {
+   "split": true,
+   "why": "each example is run by its own test, about 110 of them",
+   "rest": 3
+  },
+  "tools/tests/test_examples_smoke.py": {
+   "split": true,
+   "why": "each example runs in a process of its own; only a script that reads what another one saved needs that one first, and runs it itself. Those pairs whose first script is long stay together",
+   "together": [
+    [
+     "test_example_runs[galerkin/cavity_modes.py]",
+     "test_example_runs[galerkin/visualize_cavity.py]"
+    ],
+    [
+     "test_example_runs[galerkin/fiber_modes.py]",
+     "test_example_runs[galerkin/visualize_fiber.py]"
+    ]
+   ],
+   "rest": 3,
+   "shares": [
+    "fixture workspace"
+   ]
   }
  }
 }
