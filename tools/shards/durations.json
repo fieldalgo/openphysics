@@ -1,5 +1,5 @@
 {
-  "source": "tools/shards/sources.txt, then the commits of this file",
+  "source": "tools/shards/sources.txt, then the commits of this file. 2D viscoelastic flow (2026-12-23): tests/galerkin/test_log_conformation.py, test_viscoelastic_flow2d_models.py, test_viscoelastic_flow2d_inputs.py, test_viscoelastic_flow2d_newton.py and test_viscoelastic_flow2d_channel.py (default selection), test_viscoelastic_flow2d_giesekus_channel.py and test_viscoelastic_flow2d_limits.py (full selection, slow tests included) from local Linux one-thread wall times, each file alone (Python 3.12, OPENBLAS_NUM_THREADS=1, OPENBLAS_CORETYPE=Haswell; pull request seed tier)",
   "seconds": {
     "tests/galerkin/test_acoustics3d.py": 369.7,
     "tests/galerkin/test_acoustics3d_boundary.py": 84.4,
@@ -445,6 +445,7 @@
     "tests/galerkin/test_level_set_flow.py": 26.9,
     "tests/galerkin/test_level_set_stage2.py": 46.7,
     "tests/galerkin/test_level_set_stage2_bubble.py": 69.9,
+    "tests/galerkin/test_log_conformation.py": 0.9,
     "tests/galerkin/test_lossy_slab_modes.py": 1.6,
     "tests/galerkin/test_magnet_force3d.py": 36.3,
     "tests/galerkin/test_magnetostatics3d.py": 4.7,
@@ -809,6 +810,12 @@
     "tests/galerkin/test_vibroacoustics3d_sphere.py": 5.1,
     "tests/galerkin/test_viscoelastic3d.py": 36.5,
     "tests/galerkin/test_viscoelastic3d_warpage.py": 96.1,
+    "tests/galerkin/test_viscoelastic_flow2d_channel.py": 11.4,
+    "tests/galerkin/test_viscoelastic_flow2d_giesekus_channel.py": 27.6,
+    "tests/galerkin/test_viscoelastic_flow2d_inputs.py": 0.8,
+    "tests/galerkin/test_viscoelastic_flow2d_limits.py": 27.2,
+    "tests/galerkin/test_viscoelastic_flow2d_models.py": 0.8,
+    "tests/galerkin/test_viscoelastic_flow2d_newton.py": 1.6,
     "tests/galerkin/test_waveguide_public_frames.py": 3.5,
     "tests/galerkin/test_waveguide_result_surface.py": 0.0,
     "tests/galerkin/test_waveguide_static_deflation.py": 0.2,

@@ -550,6 +550,28 @@ def _law(name, **kwargs):
     return case
 
 
+def _viscoelastic_flow():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.viscoelastic_flow2d import OldroydB, solve_viscoelastic_flow
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return solve_viscoelastic_flow, dict(mesh=mesh, model=OldroydB(polymer_viscosity=0.41, relaxation_time=0.1),
+                                         solvent_viscosity=0.59, mass_density=0.0, traction={"right": (1.0, 0.0)},
+                                         body_force_density=(0.0, 0.0), inflow_conformation=None)
+
+
+def _viscoelastic(name, **kwargs):
+    def case():
+        import galerkin.viscoelastic_flow2d as ve
+        return getattr(ve, name), kwargs
+    return case
+
+
+def _channel_inflow_conformation():
+    import galerkin.viscoelastic_flow2d as ve
+    return ve.channel_inflow_conformation, dict(model=ve.OldroydB(polymer_viscosity=0.41, relaxation_time=1.0),
+                                                solvent_viscosity=0.59, width=1.0, mean_velocity=1.0)
+
+
 def _hyperelastic_3d():
     from galerkin.hyperelasticity3d import MooneyRivlin, solve_hyperelastic_3d
     from galerkin.mesh3d import box_mesh
@@ -3230,6 +3252,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin._explicit_plasticity:VoceHardening": _voce_hardening,
                 "galerkin._explicit_plasticity:TabularHardening": _tabular_hardening,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
+                # 2D steady viscoelastic flow (2026-12-23): the solve, the models and the inflow helper
+                "galerkin.viscoelastic_flow2d:solve_viscoelastic_flow": _viscoelastic_flow,
+                "galerkin.viscoelastic_flow2d:OldroydB": _viscoelastic("OldroydB", polymer_viscosity=1.0, relaxation_time=1.0),
+                "galerkin.viscoelastic_flow2d:Giesekus": _viscoelastic("Giesekus", polymer_viscosity=1.0, relaxation_time=1.0,
+                                                                mobility_factor=0.3),
+                "galerkin.viscoelastic_flow2d:channel_inflow_conformation": _channel_inflow_conformation,
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
                 "galerkin.non_newtonian:Newtonian": _law("Newtonian", dynamic_viscosity=1.0),
                 "galerkin.non_newtonian:PowerLaw": _law(

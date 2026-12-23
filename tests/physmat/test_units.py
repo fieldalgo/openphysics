@@ -1953,6 +1953,11 @@ NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa"
                        "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
                        "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
                        "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
+# The registry addition of galerkin.viscoelastic_flow2d: the viscoelastic model parameters and the channel inflow
+# helper's mean velocity and wall coordinate.
+VISCOELASTIC_FLOW_MENUS = {"polymer_viscosity": ("Pa s",), "solvent_viscosity": ("Pa s",),
+                           "relaxation_time": ("us", "ms", "s"), "mobility_factor": ("1",),
+                           "mean_velocity": ("mm/s", "m/s"), "wall_coordinate": ("mm", "m")}
 
 
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
@@ -1995,46 +2000,18 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
-              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS,
-              EXPLICIT_DYNAMICS_OUTPUT_ONLY,
-              SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS,
-              FINITE_PLASTICITY_DOCUMENT_MENUS,
-              PARTICLE_MENUS,
-              RAY_MENUS,
-              RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS,
-              CORE_LOSS_MENUS,
-              CORE_LOSS_OUTPUT_ONLY,
-              PLASTIC_MODELS_MENUS,
-              PARTICLE_OUTPUT_ONLY,
-              THERMOELECTRIC_MENUS,
-              MOISTURE_MENUS,
-              MOISTURE_OUTPUT_ONLY,
-              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
-              DUCT_FLOW_MENUS,
-              FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY,
-              EXPLICIT_CONTACT_MENUS,
-              TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY,
-              EXPLICIT_CONTACT_CAP_MENUS,
-              PHASE_CHANGE_DOCUMENT_MENUS,
-              FSI_MENUS,
-              EXPLICIT_DOCUMENT_MENUS,
-              COMPRESSIBLE_FLOW_MENUS,
-              REACTING_SPECIES_OUTPUT_ONLY,
-              PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY,
-              PARTICIPATING_RADIATION_MENUS,
-              PARTICIPATING_RADIATION_OUTPUT_ONLY,
-              LAMINATE_FAILURE_MENUS,
-              LAMINATE_FAILURE_OUTPUT_ONLY,
-              CRACK_BAND_MENUS,
-              CRACK_BAND_OUTPUT_ONLY,
-              FRACTURE_ANGLE_MENUS,
-              THIN_FILM_MENUS,
+              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS,
+              REACTING_SPECIES_MENUS, EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+              SEMICONDUCTOR_MENUS, FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS,
+              RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY,
+              PLASTIC_MODELS_MENUS, PARTICLE_OUTPUT_ONLY, THERMOELECTRIC_MENUS, MOISTURE_MENUS,
+              MOISTURE_OUTPUT_ONLY, STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, DUCT_FLOW_MENUS,
+              FRAME_SPRING_MENUS, TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
+              EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
+              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
+              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, CRACK_BAND_MENUS, CRACK_BAND_OUTPUT_ONLY,
+              FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS, VISCOELASTIC_FLOW_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
@@ -2061,7 +2038,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
-                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
+                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **VISCOELASTIC_FLOW_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS,
@@ -2958,7 +2935,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("thermodynamic_pressure").places == ("api", "result")
     for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
         assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 846 and len(names) == 846
+    # galerkin.viscoelastic_flow2d adds polymer_viscosity, solvent_viscosity, relaxation_time, mobility_factor,
+    # mean_velocity and wall_coordinate: 827 and 1087 until then.
+    for name in VISCOELASTIC_FLOW_MENUS:
+        assert "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 852 and len(names) == 9999
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
