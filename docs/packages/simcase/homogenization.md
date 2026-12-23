@@ -55,9 +55,12 @@ gradients itself. Such keys are refused by name.
 
 The solver ties each boundary node to the node opposite it, so opposite sides need matching nodes:
 
-- **A whole 2D cell always gets them.** Where the sides come out alike, that mesh is used. Where they do not, the cell is
+- **A whole 2D cell gets them**, with one exception below. Where the sides come out alike, that mesh is used. Where they do not, the cell is
   meshed again with [paired sides](../meshine/overview.md#paired-sides). The log says so, and `cell_sides.mesh` in the
   summary is `paired` instead of `as_meshed`. The same drawing can go either way at different element sizes.
+- **The exception: parts drawn a hair apart.** Where the two parts of an inclusion meet opposite sides between about 3e-9
+  and 2e-6 of the cell's size apart, the mesh often cannot be made, and the cell is refused. Give both the same coordinate,
+  to the last digit.
 - **An inclusion that crosses a side needs its other part at the opposite side.** The cell is repeated as drawn. A circle
   on the left side alone is solved with a material boundary where the copies meet. It is not refused, because layers
   drawn across the cell meet the same way and are correct. `cell_sides.material_change_share` gives the share of the
