@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "thermoelectric_generator_leg",
+  "name": "Thermoelectric leg between 300 K and 200 degC feeding a resistor",
   "geometry": {
     "version": 1,
     "components": {

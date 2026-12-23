@@ -17,7 +17,7 @@ extra가 필요합니다. 저장소의 `packages/`, `tests/` 폴더 밖의 작�
 ## 1. 예제 실행
 
 ```bash
-python -m simcase example soi_strip > strip.json
+python -m simcase example soi_strip -o strip.json
 python -m simcase run strip.json -o strip_results
 ```
 

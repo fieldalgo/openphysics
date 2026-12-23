@@ -21,7 +21,7 @@
   items apply (below, [front error](#front-error-mesh-and-time-step)).
 
 ```json
-{"openphysics": "0.3", "name": "neumann_strip",
+{"openphysics": "0.3", "name": "Melting of a strip, Neumann's solution",
  "geometry": {"length_unit": "m", "depth": null, "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 0.01}},
  "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
    "phase_change": {
@@ -250,7 +250,7 @@ A version 1 `2d` component with a `background.material` and features with materi
 melting material or an inert solid.
 
 ```json
-{"openphysics": "0.3", "name": "paraffin_in_aluminium",
+{"openphysics": "0.3", "name": "Paraffin melting in an aluminium wall",
  "geometry": {"version": 1, "components": {"wall": {
    "dimension": "2d", "length_unit": "m", "depth": null,
    "domain": {"xmin": 0, "xmax": 0.03, "ymin": 0, "ymax": 0.01},

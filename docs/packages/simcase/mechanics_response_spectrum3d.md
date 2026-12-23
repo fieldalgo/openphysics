@@ -42,7 +42,7 @@ The box above needs `meshloom`, the 3D mesher that is built from source. A plain
 [one `layers` feature](../../capabilities.md#3d-shapes-that-need-meshloom); the support `x0` is then named `left`.
 
 ```sh
-python -m simcase example response_spectrum_cantilever > cantilever.json
+python -m simcase example response_spectrum_cantilever -o cantilever.json
 python -m simcase run cantilever.json
 ```
 

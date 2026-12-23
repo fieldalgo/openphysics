@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "frame_column_buckling",
+  "name": "Pinned steel column, 10 m, linear buckling",
   "geometry": {
     "frame": {
       "version": 1,

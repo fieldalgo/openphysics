@@ -73,7 +73,7 @@ def strip(n=400, steps=800, *, unit_set="si", t_end=T_END):
                  {"thermal_conductivity": "0.01 W/(cm K)", "volumetric_heat_capacity": "1e-6 MJ/(m^3 K)"},
                  {"value": "1e-5 MJ/m^3", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}})
         study = {"unit": "ms", "values": [1000 * t for t in times]}
-    return {"openphysics": "0.3", "name": "neumann_strip", "geometry": geometry,
+    return {"openphysics": "0.3", "name": "Melting of a strip, Neumann's solution", "geometry": geometry,
             "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
                                   "phase_change": {"solid": props[0], "liquid": props[1],
                                                    "volumetric_latent_heat": props[2], **temps[0]}}},

@@ -50,10 +50,10 @@ headless API와 CLI를 설명합니다. Studio는 전용 열 경로로 이 문�
 완전한 예제를 생성하고 실행합니다.
 
 ```sh
-simcase example thermal_slab > slab.json
+simcase example thermal_slab -o slab.json
 simcase validate slab.json
 simcase run slab.json -o slab_results
-simcase example thermal_mixed > mixed.json
+simcase example thermal_mixed -o mixed.json
 simcase run mixed.json -o mixed_results
 ```
 

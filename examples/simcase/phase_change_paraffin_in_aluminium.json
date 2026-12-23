@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "paraffin_in_aluminium",
+  "name": "Paraffin melting in an aluminium wall",
   "geometry": {
     "version": 1,
     "components": {

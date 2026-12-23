@@ -14,7 +14,7 @@ depends on it.
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 ```
@@ -42,7 +42,8 @@ and effective index per study point, group index, mesh statistics, timings, diag
 ## Supported documents
 
 The runner accepts one physics entry per document. `python -m simcase example <name>`
-prints a supplied example, and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
+prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
+UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-meshloom)).
 
 | Physics type | What it solves | Examples | Contract |
@@ -266,7 +267,7 @@ formulation of a scalar slab can select a different polarization.
 ### Vector fields and single-point studies
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -384,7 +385,7 @@ color scale. The saved PNG displays |E|; the archive preserves complex component
 ### Tracked vector wavelength sweeps
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 
