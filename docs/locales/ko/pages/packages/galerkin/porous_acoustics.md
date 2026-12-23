@@ -78,7 +78,7 @@ print(f"the same foam from its flow resistivity alone: {1 - abs((z - zc) / (z + 
 | 그 벽 위의 C | 10, 14 dB | 11, 18 dB |
 
 - 두 형식은 모두 Biot 이론과 위의 기공 식에 기대며, 그런 층의 측정과는 비교하지 않았습니다. 재료: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, *Acta Polytechnica* **48** (3), 2008, [arXiv:0810.3126](https://arxiv.org/abs/0810.3126), table 1.
-- `outward_normal_velocity`가 다공성 영역의 면을 구동하거나, 그 위의 안쪽 임피던스가 질량이면(−Im Z가 Re Z의 10배 초과) `PorousMaterialWarning`이 나옵니다. 진동하는 벽과 붙인 필름의 경우입니다. 둘 다, 그리고 단단한 맨 폼도 평면 메시에서는 [골격이 움직이는 흡음재](moving_frame.md)로 풉니다.
+- `outward_normal_velocity`가 다공성 영역의 면을 구동하거나, 그 위의 안쪽 임피던스가 질량이면(−Im Z가 Re Z의 10배 초과) `PorousMaterialWarning`이 나옵니다. 진동하는 벽과 붙인 필름의 경우입니다. 둘 다, 그리고 단단한 맨 폼도 평면과 둥근 메시에서는 [골격이 움직이는 흡음재](moving_frame.md)로 풉니다.
 - **움직이지 않는 벽 위의 단단한 폼에는 경고가 없습니다.** 여기서는 강성을 알 수 없기 때문입니다. `frame_resonance_frequency(*, thickness, frame_mass_density, frame_youngs_modulus, poisson_ratio)`가 조심할 주파수를 알려 줍니다. 20 mm의 C는 989 Hz, B는 214 Hz이고, 전체 식으로
   풀면 진동하는 벽 위에서 1033 Hz와 222 Hz에서 울립니다. 폼의 강성과 손실은 불확실합니다. E가 20 ~ 25 % 다르면 공진에서 C의 흡음 계수가 0.06 달라지고, 5 Hz에서 잰 값은 1000 Hz의 값이 아닙니다.
 
@@ -87,7 +87,7 @@ print(f"the same foam from its flow resistivity alone: {1 - abs((z - zc) / (z + 
 - **모델은 재료가 아닙니다.** Johnson–Champoux–Allard–Lafarge 형태는 느린 진동과 빠른 진동에서 정확하고 그 사이를 보간합니다. 둥근 기공 하나의 정확한 해와 비교하면 감쇠는 **11.5 %까지**
   다르고, 기공 반지름이 점성층의 6.5배일 때 가장 큽니다. 파수는 3 %, 체적 탄성률은 1.3 %, 밀도는 5 %까지 다릅니다. 이것은 모델의 오차이며 메시를 줄여도 줄지 않습니다.
 - **Delany–Bazley–Miki**는 맞춤식입니다. f/σ가 0.0065 m³/kg보다 낮으면 밀도의 실수부가 음수가 되는데, 그런 재료는 없으므로 거절합니다. 0.01보다 낮거나 1보다 높으면 경고합니다.
-- **골격은 울리지 않습니다.** 강체 골격은 움직이지 않고 무른 골격에는 강성이 없지만, 실제 골격은 공진할 수 있고 붙어 있는 것을 떠받칩니다([얼마나 중요한가](#골격이-중요할-때)). 평면 메시에서는 [`MovingFrame`](moving_frame.md)이 Biot 식으로 풉니다.
+- **골격은 울리지 않습니다.** 강체 골격은 움직이지 않고 무른 골격에는 강성이 없지만, 실제 골격은 공진할 수 있고 붙어 있는 것을 떠받칩니다([얼마나 중요한가](#골격이-중요할-때)). 평면과 둥근 메시에서는 [`MovingFrame`](moving_frame.md)이 Biot 식으로 풉니다.
   ρ₁은 골격을 이루는 고체의 밀도가 아니라 마른 골격의 겉보기 밀도입니다.
 - 등방성, 선형, 정지한 재료입니다. 타공판은 [타공판](perforated_plates.md)에 있습니다. 3D에서 `pml`, `solver="gmres"`, 그리고 `narrow_regions`에도 있는 영역은 거절합니다.
 
