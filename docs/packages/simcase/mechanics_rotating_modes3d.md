@@ -62,8 +62,9 @@ axis, which its own spin bends far; it uses `"static_deformation": "large"`. Its
 | `physics.<name>.rotation_axis` | required: the direction `[x, y, z]` of the axis, of any length. The body turns about it by the right-hand rule |
 | `physics.<name>.position` | required: one point on the axis, with units. It has no default, because an axis through the origin is seldom meant |
 | `physics.<name>.angular_velocity` | required: one speed, or `{"unit": "rpm", "values": [...]}` with 1 to 100 different speeds, each at least 0. In `rpm`, `deg/s` or `rad/s`; to turn the other way, reverse `rotation_axis` |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`. The supports turn with the body |
-| `physics.<name>.prestress_supports`, `.traction`, `.gauge_pressure`, `.body_force_density` | optional static supports and loads, as in `mechanics.prestressed_modes3d`. They turn with the body, so its weight is not such a load unless the axis is vertical |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or the next is required. The supports turn with the body |
+| `physics.<name>.prescribed_displacement` | [single components](#supports-by-component) held at 0, such as `{"x0": {"y": "0 mm", "z": "0 mm"}}` |
+| `physics.<name>.prestress_supports`, `.prestress_displacement`, `.traction`, `.gauge_pressure`, `.body_force_density` | optional static supports and loads, as in `mechanics.prestressed_modes3d`. They turn with the body, so its weight is not such a load unless the axis is vertical |
 | `physics.<name>.static_deformation` | `"small"` (default) or `"large"`, [see below](#small-or-large-static-deformation) |
 | `physics.<name>.critical_speed_count` | how many critical speeds to find, 0 (default) to 20; with `"small"` only |
 | `physics.<name>.mode_shape_speed` | one of the speeds: the mode shapes and the static displacement are saved there. Absent, no shapes are saved |
@@ -110,12 +111,33 @@ times longer and warns above a strain of 0.05, where the linear stress-strain la
 
 The warning comes after the solve; `run --strict` then exits with 3, and `accept` acknowledges it.
 
+## Supports by component
+
+```json
+"prescribed_displacement": {"x0": {"y": "0 mm", "z": "0 mm"}, "x1": {"x": "0 mm"}}
+```
+
+- **The components are the global x, y and z of the frame that turns with the body**, not radial and tangential ones.
+- **Both components across the axis** hold a face against every motion in its plane. It then can neither widen under the
+  centrifugal force nor twist. It may still tilt and slide along the axis: a pinned end, not a bearing with a clearance or a
+  stiffness.
+- **One component across the axis** gives a support that is stiff in one direction and turns with the body. That is not a
+  stationary bearing that is stiffer in one direction. It is refused with `"axisymmetric_rotor": true`, because the
+  declaration would then be wrong.
+
+**A shaft on two pinned ends** slides along its axis, and the document is refused with the name of that motion. Solve half
+of the length and hold the axial component on the middle face, as above (`x1` is the middle).
+
+> **Half a model leaves out critical speeds.** It has only the modes symmetric about the middle. The second, fourth, …
+> critical speeds of the whole shaft are missing from the result, and nothing in the list shows the gap. Do not choose an
+> operating range from such a list alone.
+
 ## A static state of its own supports
 
-`prestress_supports` lets the static solve hold the body in another way than the vibration does. Two things can then go
+`prestress_supports` and `prestress_displacement` let the static solve hold the body in another way than the vibration does. Two things can then go
 wrong, and each has a warning at `physics.<name>.prestress_supports`:
 
-- `W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds a face that `supports` lets go. Its reaction is taken to stay on
+- `W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds a face, or a component of one, that the vibration lets go. Its reaction is taken to stay on
   as a constant load.
 - `W-PRESTRESS-UNSTABLE`, after the solve: the static loads and the centrifugal force have already buckled the body on
   `prestress_supports` alone, so the result belongs to no real state. `unstable_static_modes` at each speed counts the
@@ -192,8 +214,12 @@ All are met. The beam is a geometrically exact one written for the tests; it sha
 | RM16 | A bar pressed by its own spin: the count at five speeds against a dense eigenvalue solve | equal | equal |
 | RM17 | A face that only the static solve holds | warned, and listed as free | as required |
 | RM18 | Both examples, and that of `mechanics.prestressed_modes3d`, before and after this check | every array identical | identical |
+| P4 | A square shaft (20 × 20 × 400 mm, ν = 0) on two pinned ends, half of it, ten-node tetrahedra of b and b/2: its first critical speed, 17141.3 rpm for Timoshenko's beam | ≤ 1 %, falling | 0.075 %, 0.0044 % |
+| P5 | Its next symmetric critical speed, 152,472 rpm | ≤ 2 %, falling | 0.66 %, 0.042 % |
 
-RM12 to RM18 were fixed later the same day, before the check of the static state was written. RM1, RM9 to RM11, RM16 and
+P4 and P5 belong to the supports by component, registered later the same day; the other checks are in
+`tests/simcase/test_mechanics_prestress_component_supports3d.py`. They check the supports: the gyroscopic term changes the two
+speeds by 0.2 and 1.7 % only. RM12 to RM18 were fixed later the same day, before the check of the static state was written. RM1, RM9 to RM11, RM16 and
 RM18 check consistency, not accuracy. RM2 on meshes of b, b/2 and b/4: 0.63 %, 0.067 %, 0.019 %.
 Nineteen deliberate mistakes were tried one at a time, among them a reversed axis, `position` ignored, a load or a warning
 dropped, table rows shifted against the speeds, and the rotating frame's sense written as the stationary one. Each made the
@@ -203,7 +229,8 @@ test file fail.
 
 - **The supports turn with the body.** A stationary bearing cannot be written when it is stiffer in one direction than
   in another, nor can bearing or internal damping, which decide the stability of real rotors above their critical speed.
-- Supports hold whole faces, so a pinned end cannot be written.
+- Supports hold every node of a face. A shaft on two pinned ends can only be solved for its
+  [symmetric modes](#supports-by-component).
 - Constant speed only: no run-up, no unbalance response.
 - Without `prestress_supports` a buckled static state has no warning of its own: it shows as an unstable mode
   (`stable: false`), unless the spin stabilizes it.
