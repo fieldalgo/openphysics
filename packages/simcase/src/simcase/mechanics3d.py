@@ -789,6 +789,17 @@ def load_scale(mesh, temperature, mech) -> float:
     return float(np.max(bulk * np.abs(per_tet("linear_expansion_coefficient")) * rise * volume ** (2 / 3), initial=0.0))
 
 
+def rounding_summary(solids) -> dict:
+    """How far rounding can still have moved the displacement and the strain, the largest of ``solids`` and relative
+    (galerkin's ``relative_rounding_estimate`` and ``relative_strain_rounding_estimate``); ``checked`` is false, and
+    the numbers null, when a solve made no estimate (an iterated solve on linear tetrahedra)."""
+    values = [(s.relative_rounding_estimate, s.relative_strain_rounding_estimate) for s in solids]
+    if not values or any(v is None for pair in values for v in pair):
+        return {"checked": False, "relative_displacement_estimate": None, "relative_strain_estimate": None}
+    displacement, strain = (max(column) for column in zip(*values))
+    return {"checked": True, "relative_displacement_estimate": displacement, "relative_strain_estimate": strain}
+
+
 def free_residual_ratio(solid, fixed, scale) -> float:
     """max |residual force| over the free components / the thermal load's scale (0 when nothing is loaded
     and nothing is out of balance)."""
@@ -1096,6 +1107,7 @@ class _SolidResult:
                                        "force_imbalance")
         result["maximum_residual_force"] = vo(float(np.abs(residual[free]).max(initial=0.0)),
                                               "maximum_residual_force")
+        result["rounding"] = rounding_summary([self.solid])
 
     def save(self, outdir):
         """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
