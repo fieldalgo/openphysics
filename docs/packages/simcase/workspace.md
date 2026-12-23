@@ -2633,7 +2633,8 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   - a grid of more than 20,000 nodes (the kind's own limit is 50,000), at `mesh.element_size`;
   - a sweep of more than 400,000 node-steps, at the contacts. A node-step is one node of the grid in one
     continuation step at the bias step, counted from the equilibrium;
-  - a record over 8 MB.
+  - a record over 8 MB. The estimate counts the document's warnings, such as `W-DEBYE-MESH`, which the record
+    carries with their messages.
 
   Measured on one thread before the code: the pn diode, 2,211 nodes and 33 steps, took 6.4 s; the MOS capacitor,
   5,661 nodes and 47 steps, 46.6 s; the pn diode at 17,190 nodes and 33 steps, 98.4 s. These bounds are provisional

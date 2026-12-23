@@ -39,6 +39,7 @@ names), the contact that moved most and whether it is a gate.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 
@@ -128,10 +129,19 @@ def continuation_steps(document) -> int:
     return total
 
 
-def record_bytes(nodes, triangles_, points, contacts) -> int:
-    """The estimated size of a record: its arrays with base64 (4/3) and its rows per point, with a margin."""
+def record_bytes(nodes, triangles_, points, contacts, warnings=0) -> int:
+    """The estimated size of a record: its arrays with base64 (4/3), its rows per point and ``warnings`` bytes of
+    warnings, with a margin."""
     raw = BYTES_PER_NODE_POINT * nodes * (points + 1) + MESH_BYTES_PER_NODE * nodes + MESH_BYTES_PER_TRIANGLE * triangles_
-    return int((raw * 4 / 3 + (JSON_BYTES_PER_POINT + JSON_BYTES_PER_CONTACT * contacts) * points) * RECORD_MARGIN)
+    rows = (JSON_BYTES_PER_POINT + JSON_BYTES_PER_CONTACT * contacts) * points
+    return int((raw * 4 / 3 + rows + warnings) * RECORD_MARGIN)
+
+
+def warning_bytes(document) -> int:
+    """The JSON bytes of a validated document's warnings, which the record carries with their messages (a warning
+    the solve adds is not known before it)."""
+    return sum(len(json.dumps({"code": d.code, "path": d.path, "message": d.message}, separators=(",", ":"))) + 1
+               for d in document.diagnostics if d.severity == "warning")
 
 
 def _ends(words) -> str:
@@ -155,7 +165,8 @@ def bound(document, meshed):
                 "code": "E-MESH-COUNT", "path": f"physics.{name}.contacts"}
     points = 1 + len(next(iter(voltage_table(document).values())))
     kept = len(kept_instants(points))
-    size = record_bytes(nodes, len(meshed[0].triangles), kept, len(voltage_table(document)))
+    size = record_bytes(nodes, len(meshed[0].triangles), kept, len(voltage_table(document)),
+                        warning_bytes(document))
     if size > RECORD_BYTES:
         return {"detail": _ends(f"the record of {kept} points on {nodes} nodes would hold about {size / 1e6:.3g} MB; "
                                 f"Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer bias points or a coarser "
