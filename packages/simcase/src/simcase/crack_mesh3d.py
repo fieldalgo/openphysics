@@ -7,8 +7,8 @@ The crack plane is meshed in 2D, stacked in layers along the crack's normal and 
 around the crack front repeat along it (the arrangement ``galerkin.fracture3d`` is most accurate on). Sizes are ``h``
 at the front and grow away from it.
 
-- An ellipse: rings at equal distances from it, then rings that grow to its centre and to the box's sides. The centre may lie inside the box, on one side
-  (a semi-ellipse) or on two (a quarter); the rings then end on those sides.
+- An ellipse: rings at equal distances from it, then rings that grow to its centre and to the box's sides. The
+  centre may lie inside the box, on one side (a semi-ellipse) or on two (a quarter); the rings then end on those sides.
 - A straight front across the whole width: lines parallel to the front.
 
 The two faces of the crack have their own vertices everywhere but on the front. Tags: x0, x1, y0, y1, z0, z1,
@@ -35,8 +35,8 @@ ON_SIDE = 1e-12
 class BoxCrack:
     """A crack in the box ``lower`` to ``upper`` (m), normal to ``axis``, at ``centre`` (m).
 
-    ``semi_axes`` {axis: m} of an ellipse; or, with ``across`` (the axis a straight front runs along), ``centre`` lies on
-    the front and ``direction`` (+1 or -1) tells to which side along the third axis the crack grows."""
+    ``semi_axes`` {axis: m} of an ellipse; or, with ``across`` (the axis a straight front runs along), ``centre`` lies
+    on the front and ``direction`` (+1 or -1) tells to which side along the third axis the crack grows."""
     lower: tuple
     upper: tuple
     axis: int
@@ -156,7 +156,7 @@ def box_crack_mesh(crack: BoxCrack, h: float):
     middle, n = int(np.flatnonzero(z == 0)[0]), len(points)
     ordered = np.sort(triangles, axis=1)
     tets = []
-    for k in range(len(z) - 1):                             # each prism in three, along its vertices' order in the plane
+    for k in range(len(z) - 1):                         # each prism in three, along its vertices' order in the plane
         a, b, c = (ordered + k * n).T
         d, e, f = (ordered + (k + 1) * n).T
         tets += [np.column_stack(t) for t in ((a, b, c, f), (a, b, e, f), (a, d, e, f))]
