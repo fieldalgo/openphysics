@@ -130,7 +130,7 @@ Twelve errors put into the 3D code each fail a check. The meshloom route was not
 
 ## Limits
 
-Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen and no screens given by an impedance alone. No measurement was compared. macOS and Windows are not verified.
+Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen. A cloth or a film is a [screen](acoustic_screens.md). No measurement was compared. macOS and Windows are not verified.
 
 ## Sources
 

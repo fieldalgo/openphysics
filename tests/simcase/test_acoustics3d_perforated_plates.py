@@ -133,7 +133,7 @@ def test_d9_metres_and_a_given_spacing():
     ({f"{PLATE}.between": ["air", "air"]}, "E-CONTRACT", f"{PLATE}.between", "second material record"),
     ({f"{PLATE}.between": ["air", "water"]}, "E-SELECTION-UNKNOWN", f"{PLATE}.between", "'water' is not a region"),
     ({f"{SOUND}.perforated_plates.other": {"between": ["air_behind", "air"], "hole_diameter": "1 mm", "plate_thickness": "1 mm", "open_area_ratio": 0.02,
-                                           "hole_ends": "computed_sharp_edges"}}, "E-CONTRACT", f"{SOUND}.perforated_plates.other.between", "one plate lies at one place"),
+                                           "hole_ends": "computed_sharp_edges"}}, "E-CONTRACT", f"{SOUND}.perforated_plates.other.between", "one plate or screen lies at one place"),
     ({"materials.air.dynamic_viscosity": None}, "E-PROPERTY-MISSING", "materials.air.dynamic_viscosity", "holes of plate 'plate'"),
     ({"materials.air_behind.mass_density": "1.3 kg/m^3"}, "E-CONTRACT", f"{PLATE}.between", "differ in mass_density"),
     ({f"{PLATE}.porous_contact": True}, "E-CONTRACT", f"{PLATE}.porous_contact", "no porous region"),
