@@ -563,6 +563,11 @@ class _Newmark:
         self.alpha = None if spectral_radius is None else _generalized_alpha(spectral_radius)
         self.f_prev = f0                # the external forces of the committed state (generalized-alpha mixes them)
 
+    def __getstate__(self):
+        state = dict(self.__dict__)
+        state["_mlu"] = None                      # a factorization does not pickle; it is rebuilt when needed
+        return state
+
     def solve_acceleration(self, rhs, ah):
         """The acceleration a with M a = rhs at the free (untied) degrees of freedom and a = ah at the held ones."""
         a = np.zeros(self.size)

@@ -198,3 +198,27 @@ def test_g1_on_a_straight_step_the_booked_fluid_power_is_the_solids(cavity, monk
     booked = float(np.asarray(r.interface_power_fluid)[-1])
     solid_side = float(np.sum(seen[-1] * w_v))
     assert abs(booked - solid_side) <= 1e-12 * float(np.sum(np.abs(seen[-1] * w_v)))
+
+
+@pytest.mark.parametrize("straight", [False, True])
+def test_the_coupled_state_pickles(cavity, straight):
+    """A coupled state can be pickled (a checkpoint), with or without the straight interface; the solid's cached mass
+    factorization is dropped and rebuilt."""
+    import pickle
+
+    import galerkin.fsi as fsi
+    from galerkin import _transient_flow as flow
+    mesh, u0 = cavity
+    fluid, fmap = fsi.region_submesh(mesh, "fluid")
+    solid, smap = fsi.region_submesh(mesh, "solid")
+    t, dt = flow.times(np.arange(3) * 0.01)
+    lam, mus = fsi._lame(c.E_S, c.NU_S)
+    start = c.plate_start(mesh, straight=True)[1] if straight else u0
+    coupled = fsi._Coupling(fluid, fmap, solid, smap, t, dt, c.RHO_F, c.MU_F, WALL, ["open"], lam, mus, c.RHO_S,
+                            {"clamp": (0.0, 0.0)}, None, None, start, None, "iqn-ils", 1e-6, 100, 8, "area", 2, None,
+                            False, straight)
+    coupled.step(1)
+    again = pickle.loads(pickle.dumps(coupled))
+    again.step(2)
+    coupled.step(2)
+    assert np.array_equal(again.sstep.u, coupled.sstep.u)
