@@ -461,7 +461,11 @@ def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_lengt
     if d.shape not in ((3,), x.shape):
         raise ValueError(f"ray_direction must have shape (3,) or {x.shape}, got {d.shape}")
     d = np.broadcast_to(d, x.shape)
-    size = np.sqrt(dot(d, d))
+    with np.errstate(over="ignore"):
+        size = np.sqrt(dot(d, d))
+    if not np.all(np.isfinite(size)):
+        raise ValueError(f"ray_direction of ray {int(np.flatnonzero(~np.isfinite(size))[0])} is too long: its length "
+                         "overflows")
     if np.any(size == 0):
         raise ValueError(f"ray_direction of ray {int(np.flatnonzero(size == 0)[0])} is zero")
     medium = _Medium(refractive_index, mesh)
