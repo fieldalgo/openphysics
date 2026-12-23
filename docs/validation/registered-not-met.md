@@ -265,6 +265,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the sawing of the propagation curve at 15 elements per cohesive zone"
   - **Next action:** "use about 30 of them."
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "D3 (registered ≤ 2 %)"
+- **Item** ([Dissipation control that left the path](../packages/galerkin/cohesive_zone2d.md#dissipation-control-that-left-the-path)): The registered table above keeps the first engine's numbers. The 60 MPa run (n_t = 16), solved again after the correction of the dissipated energy, gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met. The runs at 15 and 30 MPa were not repeated.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met"
 
 ### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
 
@@ -1001,6 +1005,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The log-ratio measure assumes that constant is near 1, and the residuals here are only `1e-3` to `1e-5`."
   - **Next action:** "A second attempt, registered before it ran on a new case (a manufactured flow at Re 100 on a `24 × 24` mesh, Newton from the Stokes solution), judged `K_k = r_{k+1} / r_k²` over the steps with `1e-10 < r_k < 1e-2`: `max K / min K <= 10` and `K_max <= 10`."
   - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "The registered measure `log r_{k+1} / log r_k >= 1.8` gave 1.57 and 1.77"
+- **Item** ([Residual scales (2026-12-22)](../packages/galerkin/navier_stokes.md#residual-scales-2026-12-22)): Check: S3: continuity removed from the stop; Result: **registered, not met**: no S1 or S2 test fails; each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases. A unit test of the helper added after this (post hoc, `test_flow_residual_helper.py`) catches it
+  - **Cause:** "each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "continuity removed from the stop"
+- **Item** ([Residual scales (2026-12-22)](../packages/galerkin/navier_stokes.md#residual-scales-2026-12-22)): Check: GMRES row weight, the transient 3D Couette started from its own steady solution; Result: **registered, not met**: refused before and after, at every mu including 1 (GMRES reaches 1,000 iterations at a relative residual of 0.2, target 1e-12): the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it
+  - **Cause:** "the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "the transient 3D Couette started from its own steady solution"
 
 ### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
 
@@ -1431,6 +1443,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [stokes.md](../packages/galerkin/stokes.md)
 
+- **Item** ([Units and thin domains](../packages/galerkin/stokes.md#units-and-thin-domains)): Check (registered 2026-12-23): Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends; Criterion: velocity error at most `1e-15 r + 1e-12`, or refused; Measured: `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit)
+  - **Cause:** "the bound was set from a value rounded to one digit"
+  - **Next action:** not documented
+  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "**At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`"
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
   - **Cause:** "Its large quadrature value acts as a weak penalty on `u_r` at the axis, which explains why turning the condition off does not break the case."
   - **Next action:** "The same injection, registered next attempt on a new manufactured solution"

@@ -96,7 +96,8 @@ Since 2026-12-23 the factors come from a smaller matrix: each tie gives one midp
 which leaves a positive definite matrix, factorized in a symmetric order after its diagonal is scaled to one. The saddle
 system and its refinement are the same, and so are the answers: of 192 result fields of the tests' static solves, 165 agree bit
 for bit and the others to 3e-15 of their largest value.
-Where the pivots cannot be trusted, or one is negative, the whole saddle system is factorized as before.
+Where the pivots cannot be trusted, or one is negative, the whole saddle system is factorized with pivoting, its rows and
+columns scaled in the same way. A solve that still does not settle (a flat plate with span/thickness of 1e7) is refused.
 
 ### Speed
 
@@ -281,7 +282,10 @@ SkylakeX give identical digits).
   (laminated shells: 1.4e-3 of the in-plane displacement at n = 16 in the case above); it
   vanishes at order about 3 with refinement.
 - Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
-- Rounding grows like (span/thickness)², as in the Mindlin plate.
+- A shell too thin for double precision is refused (span/thickness of about 1e7). The check looks at the bending part too, so a
+  shell that only carries membrane forces can be refused although its answer would be right.
+- Rounding grows like (span/thickness)², as in the Mindlin plate: the deflection of a flat cantilever plate (8 × 8 cells)
+  changes by up to 3e-7, 6e-5 and 1e-2 at span/thickness 1e4, 1e5 and 1e6 when only the unit of length changes.
 - `planar_shell_mesh` of a `rectangle_mesh` has one diagonal direction. For shear buckling use a flat
   `parametric_shell_mesh`, whose diagonals alternate ([why](plate_shell_buckling.md#limits)).
 - Static. [Natural frequencies](plate_shell_modes.md) and [linear buckling](plate_shell_buckling.md) use the same

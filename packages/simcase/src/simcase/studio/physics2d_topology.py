@@ -27,8 +27,7 @@ REASONS = {"converged": "the last update changed the design little (converged)",
 
 
 def mesh(document):
-    from simcase.em_axisymmetric import mesh as region_mesh
-    return region_mesh(document)
+    return simcase.preview_mesh2d(document)
 
 
 def triangles(meshed) -> int:

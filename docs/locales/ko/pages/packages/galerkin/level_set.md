@@ -91,6 +91,9 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 
 배열은 읽기 전용입니다.
 
+정규화 잔차는 운동량, 연속 방정식, 압력 게이지를 각각 자기 척도로 나누므로 멈춤이 단위에 따라 달라지지 않습니다
+([잔차 척도](navier_stokes.md#잔차-척도-2026-12-22)).
+
 ## 검증
 
 사례, 참조, 기준(L1–L12)은 코드보다 먼저 등록했습니다.

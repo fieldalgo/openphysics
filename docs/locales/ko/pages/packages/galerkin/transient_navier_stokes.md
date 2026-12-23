@@ -49,6 +49,9 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 
 초기 속도를 투영하지 않으므로 첫 단계들의 압력에 초기층이 생길 수 있습니다.
 
+정규화 잔차는 운동량, 연속 방정식, 압력 게이지를 각각 자기 척도로 나누므로 멈춤이 단위에 따라 달라지지 않습니다
+([잔차 척도](navier_stokes.md#잔차-척도-2026-12-22)).
+
 ## 검증
 
 사례, 기준, 위험은 2026-12-07 결과 전에 등록했습니다. 시험은 `tests/galerkin/test_transient_navier_stokes_solver.py`에
@@ -64,7 +67,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | 충격 출발 뚜껑 구동 공동, Re 100, `16 × 16`, `0.05` 간격 20단계, 같은 메시에서 독립 scikit-fem 풀이의 저장값과 비교(맹검 계산, 양쪽 Newton `1e-12`; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | `t = 1`의 속도와 꼭짓점 압력이 `max(1e-10, 10 ×` 두 반올림 바닥`)` = `1e-10` 안 | 속도 `5.22e-14`, 압력 `9.11e-15` |
 | 거부, Newton 실패 | 지정한 오류 | 통과 |
 
-공간 차수 시험은 한 코어에서 약 한 시간 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
+공간 차수 시험은 한 코어에서 약 7분 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
 `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`일 때만 정의되며, main 전용 job `galerkin-order-gates`가 main push마다와
 수동 dispatch에서 필수 검사 `tests` 안에서 실행합니다([개발 안내](../../development.md)).
 pull request CI는 이 시험을 돌리지 않고, 파일의 다른 시험을 돌립니다.

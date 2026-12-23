@@ -16,7 +16,7 @@ test('each shipped document opens on the page that runs its type, any other in t
  const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d',
   'mechanics.prestressed_modes3d':'model3d',
   'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
-  'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d',
+  'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
   'em.transient_eddy2d':'transient-magnetics','em.rotating_machine2d':'transient-magnetics','em.rotating_machine_static2d':'transient-magnetics',
   'mechanics.plate2d':'plates-shells','mechanics.shell3d':'plates-shells','flow.stokes2d':'physics2d','flow.navier_stokes2d':'physics2d',
   'mechanics.topology2d':'physics2d','mechanics.homogenization2d':'physics2d','thermal.homogenization2d':'physics2d','em.electrostatic_actuation2d':'physics2d',

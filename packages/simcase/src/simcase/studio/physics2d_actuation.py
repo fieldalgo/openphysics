@@ -16,16 +16,14 @@ import numpy as np
 
 import simcase
 from simcase import DocumentError
-from simcase.em_axisymmetric import entry
-from simcase.em_axisymmetric import mesh as region_mesh
-from simcase.em_electrostatic_actuation2d import TYPE, VOLTAGE, voltages
 
 from . import physics2d_solids as solids
 from .physics2d_runs import RECORD_BYTES, b64
 
 ID = "actuation2d"
 TITLE = "Electrostatic actuation"
-TYPES = (TYPE,)
+TYPES = ("em.electrostatic_actuation2d",)
+VOLTAGE = "prescribed_electric_potential"
 #: a run that only looks for the limit takes under 5 minutes at this size (docs/packages/simcase/workspace.md)
 MAX_TRIANGLES = 5_000
 #: the share of a record's bytes its fields may take; the rest is the mesh, the curve and the tables
@@ -37,9 +35,11 @@ PARTS = (("magnitude", "|u|"), ("x", "u_x"), ("y", "u_y"))
 
 def mesh(document):
     """The mesh the run solves on; a document whose fields would not fit in a record is refused before the solve."""
-    meshed = region_mesh(document)
-    _name, p, path = entry(document)
-    states, modes = len(voltages(p)), p.get("mode_count") or 0
+    meshed = simcase.preview_mesh2d(document)
+    (name, p), = document.si["physics"].items()
+    path = f"physics.{name}"
+    asked = p.get(VOLTAGE)
+    states, modes = 0 if asked is None else np.size(asked), p.get("mode_count") or 0
     count, nodes = states * len(PARTS) * (1 + modes), len(meshed[0].nodes)
     size = count * nodes * 4 * 4 / 3               # float32 as base64
     if size > FIELD_SHARE * RECORD_BYTES:

@@ -32,7 +32,7 @@ import simcase
 from simcase import reader
 
 from . import (acoustic_modes3d_runs, acoustics3d_runs, contact3d_runs, contact_friction3d_runs, driven3d_runs,
-               eddy_current3d_runs, elasticity3d_runs, hygrothermal3d_runs, hyperelasticity3d_runs, induction3d_runs,
+               eddy_current3d_runs, elasticity3d_runs, homogenization3d_heat_runs, homogenization3d_runs, hygrothermal3d_runs, hyperelasticity3d_runs, induction3d_runs,
                joule3d_runs, magnetostatics3d_runs, modes3d_runs, moisture3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
                prestressed_modes3d_runs, stress3d_runs, topology3d_runs)
 
@@ -104,6 +104,13 @@ RUN_KINDS: dict[str, RunKind] = {
     "mechanics.prestressed_modes3d": RunKind("mechanics.prestressed_modes3d", prestressed_modes3d_runs.RECORD,
                                              simcase.build_thermal3d_mesh, simcase.solve_prestressed_modes3d,
                                              child_solve=True, answers=prestressed_modes3d_runs),
+    # a periodic cell: a unit load is the menu entry; solved in a child that Cancel ends
+    "mechanics.homogenization3d": RunKind("mechanics.homogenization3d", homogenization3d_runs.RECORD,
+                                          simcase.build_thermal3d_mesh, homogenization3d_runs.solve, child_solve=True,
+                                          answers=homogenization3d_runs),
+    "thermal.homogenization3d": RunKind("thermal.homogenization3d", homogenization3d_heat_runs.RECORD,
+                                        simcase.build_thermal3d_mesh, homogenization3d_heat_runs.solve, child_solve=True,
+                                        answers=homogenization3d_heat_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,

@@ -82,6 +82,11 @@ result.velocity, result.pressure, result.newton_residuals
 Newton; Stokes 시작 풀이는 `1e-8`). 1,000회 안에 닿지 못하면 `NavierStokesConvergenceError`를 냅니다. 반복 풀이는
 Re = 100까지 검증했습니다.
 
+정규화 잔차는 운동량, 연속 방정식, 압력 게이지를 각각 자기 척도로 나누므로 멈춤이 단위에 따라 달라지지 않습니다
+([잔차 척도](navier_stokes.md#잔차-척도-2026-12-22)). 같은 이유로 GMRES는 연속 행에 `c = max|F_ij| / max|B_ij|`를
+곱한 계를 풉니다. 그래서 상대 잔차가 어떤 단위에서든 운동량 행과 연속 행을 똑같이 잽니다. 위의 목표는 이 가중 잔차에
+대한 상대값입니다.
+
 ## 검증
 
 사례, 기준과 측정 정의는 2026-12-15에 코드와 결과보다 먼저 등록했습니다. 시험은 `tests/galerkin/test_navier_stokes3d.py`이고, V1 차수는

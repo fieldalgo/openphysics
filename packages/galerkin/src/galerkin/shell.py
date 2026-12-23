@@ -36,8 +36,8 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import (MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator, solve_refined,
-                            symmetric_factor)
+from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, refine, shear_operator,
+                            solve_pivoted, symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -357,10 +357,6 @@ def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
-#: the largest relative residual of a probe solve with which the factors of the tied stiffness are used
-SOUND = 1e-6
-
-
 def _tied_solver(stiffness, ties):
     """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of a positive definite matrix, or None when there are none
     to trust (the caller then factorizes the whole matrix, with pivoting).
@@ -403,6 +399,15 @@ def _tied_solver(stiffness, ties):
         return np.concatenate([x, (force - stiffness @ x)[eliminated] / pivot])
 
     return solve
+
+
+def _solve_whole(matrix, rhs, size):
+    """The solution of [[K, T^T], [T, 0]] from the factors of the whole matrix with pivoting; ``size`` unknowns, then the
+    multipliers. Its rows and columns are scaled first (``solve_pivoted``)."""
+    diagonal = matrix.diagonal()[:size]
+    unknowns = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
+    ties = abs(matrix[size:, :size] @ sp.diags(unknowns)).max(axis=1).toarray().ravel()
+    return solve_pivoted(matrix, rhs, np.concatenate([unknowns, 1.0 / np.where(ties > 0.0, ties, 1.0)]), size, "shell")
 
 
 def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices):
@@ -458,7 +463,7 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
     rhs = np.concatenate([rhs_f, np.asarray(t_rhs)])
     solve = _tied_solver(kff, tmat)
-    sol = solve_refined(big, rhs) if solve is None else refine(solve, big, rhs)
+    sol = _solve_whole(big, rhs, len(free)) if solve is None else refine(solve, big, rhs)
     x = xh.copy()
     x[free] = sol[:len(free)]
     if not np.all(np.isfinite(x)):

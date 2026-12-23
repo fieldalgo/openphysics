@@ -31,7 +31,8 @@ from galerkin.stokes import solve_stokes
 
 When the velocity is prescribed on the whole boundary, the pressure is fixed by a zero mean
 (`int p = 0`, one Lagrange multiplier) and the prescribed velocity must carry zero net flux.
-Otherwise any natural boundary fixes the pressure.
+Otherwise any natural boundary fixes the pressure. The multiplier and the mean are solved exactly,
+outside the sparse LU, because their dense row and column would make its factors several times larger.
 
 **What counts as zero.** A net flux `F` is refused when it is larger than both of these:
 
@@ -58,6 +59,56 @@ the origin back to it, a long one above all.
 Coordinates that are off by more than rounding, such as a mesh file written with 15 digits or fewer, can still make a sliding
 wall fail the check (a turned square did at 15, 14 and 12 digits). Write 17 digits, or put the nodes back on the line or plane.
 The error says so when the flux is at most 1e-6 of `int |u|` over the boundary.
+
+## Units and thin domains
+
+`A` grows with the viscosity and `B` with the mesh size, and in a long thin gap the entries of `B` along the gap are smaller
+than those across it. The direct solve therefore multiplies the pressure and the continuity rows by
+`2^-3 a max|A| / max|B|`, rounded to a power of two. `a` is the aspect ratio of the domain, read from `B` in a way that does
+not depend on the axes. The mean-pressure condition stays outside the factors, in 2D and 3D. Units that differ by powers of two give the same
+bits. The direct solves of the 2D and 3D Navier–Stokes, non-Newtonian and two-phase flows use the same scales.
+
+Before 2026-12-23 the system was factored without this. A velocity in a 12×12 cavity was `3e-6` off at a viscosity over
+size of `1e13 Pa s/m` and wrong by 55 lid speeds at `1e15` (the Earth's mantle), without an error; so were flows in long
+thin gaps.
+
+An answer is accepted only when both of these hold; otherwise the solve raises `ValueError`:
+- it satisfies momentum and continuity, each to `1e-10` of its own terms;
+- its velocity is estimated to be right to `1e-4` of the largest speed. The estimate is the correction of one more
+  refinement step, which is not added to the answer. In the cases below it was within a factor of about 3 of the error. It says
+  nothing about the pressure.
+
+A fluid at rest is the exception to the second: when every prescribed velocity is zero and the largest speed is at the rounding of the
+loads (at most 100 machine epsilons of the speed they would drive), the answer is accepted whatever the estimate. Do not rely on such a
+velocity. In a closed 1 m cavity of viscosity `1e-3 Pa s` under the body force `-9810 + a sin(πx)` N/m³, the velocity was right to
+`2e-5` at `a = 1e-6` and refused at `1e-8`; at `1e-10` and below it was accepted with errors from a tenth of itself to many times itself.
+
+**What the one scale cannot do.** The aspect ratio is that of the whole domain, so two kinds of problem stay ill-conditioned. Their
+accepted velocities are right to the estimate, and the others are refused:
+- **a thin channel joined to a bulk.** A flow squeezed from a unit square into a channel of height `h` had errors of `2e-11` at
+  `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 long it is refused from `2e-6`,
+  with 100 from `5e-6`. A flow through the channel is refused from `1e-6` and `5e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
+- **a large viscosity contrast.** Two layers under a lid, on 6×6 to 40×40 cells, were accepted with errors of at most `1e-10` up to a
+  contrast of `1e12`. From `1e13` they can be refused, earlier on fine meshes and with the thin fluid on top. Units that
+  differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
+  velocity is right in every one.
+
+**The pressure is not judged.** Its level can be wrong in an accepted answer whose velocity is right. In the lid-driven bulk above, only the
+thin channel ties the pressure to the outlet, and the rounding of the flux times the channel's resistance shifts the
+whole bulk by a constant. With a channel of length 1 the shift was `2e-9` of the largest bulk pressure at `h = 1e-3`, `6e-6` at
+`1e-4`, `7e-3` at `1e-5` and `0.7` at `1e-6`; with length 100 it was `0.3` at `1e-5`. Pressure differences inside the bulk stayed
+right to `5e-12`. The solve before the scaling had shifts of the same kind (`0.2` at `1e-5`). In two layers the pressure is right relative to its
+largest value (`2e-6` at a contrast of `1e12`, `1e-4` at `1e14`), but in the thin fluid below a thick one it was off by up to `2e-4` and
+`1e-2` of that fluid's own largest pressure. In developed channels, 2D to `r = 1e12` and 3D to `1e10`, accepted
+pressures were right to `5e-9`.
+
+| Check (registered 2026-12-23) | Criterion | Measured |
+|---|---|---|
+| The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
+| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12`, or refused | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit) |
+| The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
+| A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
+| Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
 
 ## Results
 
@@ -91,7 +142,7 @@ disconnected mesh.
 integrands with element-constant `mu`; a callback force is sampled at its points), traction
 loads by 5-point Gauss on each edge. The saddle-point system `[[A, B^T], [B, 0]]` (with the mean
 constraint when needed) is solved by sparse LU followed by two steps of iterative refinement,
-with a normalised residual check (`1e-10`).
+with a normalised residual check (`1e-10`), for momentum and continuity each against its own terms.
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the
@@ -207,6 +258,8 @@ These diagnoses were made after results and do not replace the judgement:
 - Steady creeping flow only: no inertia (Navier–Stokes), no time dependence, no free surface.
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
+- Thin domains and large viscosity contrasts: the velocity error of the direct solve grows with the length over the gap, about `3e-16` times it
+  ([Units and thin domains](#units-and-thin-domains)).
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
 - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
   injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty

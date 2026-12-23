@@ -9,8 +9,8 @@ galerkin.navier_stokes3d.
 """
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
+from . import _flow_residual, _saddle_point
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import refuse_text
@@ -39,6 +39,7 @@ class System:
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
+        self.aspect = None                      # the thinness of the domain, for the direct solve
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -82,26 +83,12 @@ class System:
         setup, problem = self.setup, self.problem
         u, free = setup.u.copy(), setup.free
         B = problem.B
-        blocks = [[matrix[free][:, free], B[:, free].T], [B[:, free], None]]
-        parts = [(rhs - matrix @ u)[free], -(B @ u)]
-        if setup.enclosed:
-            c = sp.csr_matrix(problem.mean[None, :])
-            blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
-            parts.append(np.zeros(1))
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate(parts)
-        lu = splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):
-            x += lu.solve(b - system @ x)
-        residual = system @ x - b
-        scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
-        if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10*scale:
-            raise ValueError("Navier-Stokes linear solve failed the normalized residual tolerance (singular or "
-                             "ill-conditioned)")
-        u[free] = x[:len(free)]
-        pressure = x[len(free):len(free) + self.nv]
-        multiplier = float(x[-1]) if setup.enclosed else 0.0
+        if self.aspect is None:
+            self.aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
+        u[free], pressure, multiplier = _saddle_point.solve(matrix[free][:, free], B[:, free],
+                                                            problem.mean if setup.enclosed else None,
+                                                            (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
+                                                            _REFINEMENT_STEPS, held=u)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):
@@ -118,8 +105,7 @@ class System:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+        return _flow_residual.normalized(parts, scales)
 
 
 def density(mesh, value):

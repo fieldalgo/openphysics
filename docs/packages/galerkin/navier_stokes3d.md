@@ -86,6 +86,12 @@ Each linear system is solved to a relative residual of `max(1e-12, min(1e-4, 1e-
 before the step (inexact Newton; `1e-8` for the Stokes start). A linear system that does not reach it within 1,000
 iterations raises `NavierStokesConvergenceError`. The iterative solver is validated up to Re = 100.
 
+The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). For the same reason
+GMRES works on the system with its continuity rows multiplied by `c = max|F_ij| / max|B_ij|`, so that its relative
+residual weighs momentum and continuity rows alike in any units; the target above is relative to that weighted
+residual.
+
 ## Validation
 
 The cases, criteria and measurement definitions were registered before any code or result on 2026-12-15.

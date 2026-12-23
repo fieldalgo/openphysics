@@ -11,9 +11,8 @@ from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
-from . import _electrostatics_p2 as _p2
+from . import _electrostatics_p2 as _p2, _saddle_point
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
@@ -223,6 +222,7 @@ class Stokes:
             bcols.append(np.tile(cells, (1, 3)).ravel())
             bvals.append(block.ravel())
         self.B = sp.csr_matrix((np.concatenate(bvals), (np.concatenate(brows), np.concatenate(bcols))), (self.n1, n_u))
+        self.aspect = _saddle_point.thinness(self.B, [slice(self.n2), slice(self.n2, None)])
         if self.axisymmetric:                                  # int psi_q 2 pi r: not a third of the weighted area
             self.mean = np.bincount(t.ravel(), weights=np.einsum("tq,qa->ta", weights, p1).ravel(), minlength=self.n1)
         else:
@@ -323,25 +323,9 @@ class Stokes:
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
-        blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
-        rhs = [rhs_u, rhs_p]
-        if gauge:
-            c = sp.csr_matrix(self.mean[None, :])
-            blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
-            rhs.append(np.zeros(1))
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate(rhs)
-        lu = splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
-            x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
-        residual = system @ x - b
-        scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
-        if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10 * scale:
-            raise ValueError("Stokes solve failed the normalized residual tolerance (singular or ill-conditioned)")
-        u[free] = x[:len(free)]
-        pressure = x[len(free):len(free) + n1]
-        multiplier = float(x[-1]) if gauge else 0.0
+        u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
+                                                            rhs_u, rhs_p, self.aspect, _ORDERING,
+                                                            _REFINEMENT_STEPS, held=u)
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
 

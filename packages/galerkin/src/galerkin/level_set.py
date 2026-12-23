@@ -32,7 +32,9 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
+from . import _saddle_point
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from .core.backend import is_live
@@ -510,21 +512,16 @@ class _TwoPhase(_ns_common.NavierStokes):
         # dense mean-value row would fill the LU factors.
         rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
         bp = self.B[rows]
-        blocks = [[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]]
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate([(rhs - matrix @ u)[free], -(bp @ u)])
-        lu = splu(system)
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - system @ x)
-        u[free] = x[:len(free)]
         pressure = np.zeros(n1)
-        pressure[rows] = x[len(free):]
+        u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
+                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
 
     def residual(self, u, pressure, multiplier, free, coefficient, load, history):
+        """The normalized residual of one time step: momentum at the free velocity dofs, continuity and (closed)
+        the gauge, each relative to its own scale (galerkin._flow_residual)."""
         C = self.oseen(u)
         momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
         scale = (coefficient*(abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
@@ -534,8 +531,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         if self.closed:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts)/bound
+        return _flow_residual.normalized(parts, scales)
 
 
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
