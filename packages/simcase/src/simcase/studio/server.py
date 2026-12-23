@@ -660,8 +660,7 @@ def _headless_thermal_type(doc):
                                     "electric.steady2d", "joule.steady2d", "joule.temperature2d",
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
-                                    "semiconductor.steady2d", "thermal.phase_change2d",
-                                    "mechanics.explicit_dynamics3d")), None)
+                                    "semiconductor.steady2d", "thermal.phase_change2d")), None)
 
 
 def _require_studio_physics(doc: Document):

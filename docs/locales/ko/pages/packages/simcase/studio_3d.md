@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -794,6 +794,82 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 그 파일을 자기 말로 거부합니다. 비교는 같은 종류의
   쌍을 받습니다(유량, 소산, 최대 압력).
 - **낱말.** 화면 낱말은 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
+
+### 양해법 동역학
+
+3D 실행은 `mechanics.explicit_dynamics3d`도 받습니다. `thermal.steady3d`처럼 메싱하고(메시 1을 같이 쓰고 다시
+씁니다), 남긴 메시에서 `simcase.mechanics_explicit3d.solve_explicit_dynamics3d`로 푸는 일은 **Cancel**로 끝낼 수
+있는 자식 프로세스에서 합니다. 키, 엔진의 검사와 한계는 [3D 양해법 동역학](mechanics_explicit3d.md)의 것입니다.
+
+- **실행 전 비용.** 비용은 이 종류 자신의 추정 `explicit_dynamics3d_cost`입니다: 안정 시간 간격, 시간 간격(엔진의
+  접촉 간격 상한이 정했는지도), 예상
+  단계 수와 요소-단계 수, 이 종류가 밝힌 속도로 계산한 시간. 서버가 구성 요소의 메시를 남겨 두었으면 검사의 실행
+  부분이 비용을 주고, 스터디 페이지가 Run 전에 보여 줍니다. 그렇지 않으면 Run이 메시 단계 뒤, 풀이 자식이 시작하기
+  전에 줍니다. 이 종류의 거부가 먼저 나오며 그 말 그대로입니다(추정보다 큰 고정 시간 간격,
+  `maximum_element_steps`, 저장할 출력, 표면 안에서 시작하는 접촉 절점). 그다음이 Studio의 한도입니다: Studio는
+  **요소-단계 200,000,000**까지 실행합니다(Studio의 선택이며, 이 종류의 속도로 약 5분). 더 큰 실행은 풀이 자식이
+  하나도 시작하기 전에 거부하고(`study.time`에서 `E-EXPLICIT-COST`), 그 수, 들어맞을 끝 시각과 요소 크기, 그리고
+  문서를 그대로 Python(`simcase.run`)이나 명령줄로 자신의 `maximum_element_steps`까지 실행할 수 있다는 말을 함께
+  냅니다.
+- **출력 시각.** 모든 응답은 출력 시각 하나에 대한 것입니다: `time`은 그 번호로 0부터 S − 1까지이고, 없으면
+  마지막입니다. 다른 값은 "time: the index of an output time, 0 to S − 1"로 거부합니다. 두 단계 사이에 놓여(시간에
+  선형으로) 보간한 출력은 표면, 단면, 탐침과 CSV 머리말에서 그렇다고 밝힙니다(`interpolated`).
+- **장.** |u|(기본), u_x, u_y, u_z(m), |v|, v_x, v_y, v_z(m/s), 접촉이 있으면 절점별 접촉력 크기(N). 표면은 다른
+  배율을 고르지 않으면 배율 1로 변형해 그리고, 1이 아닌 배율은 그림에 밝힙니다. 이 종류에는 응력장이 없으며
+  페이지가 그렇게 말합니다.
+- **이력.** 모든 출력 시각에 대해, 이 종류의 `history.csv`에서: 에너지(K, W, W_ext, D, E_c, D_f, W_s), 척도와
+  비율을 곁들인 에너지 수지 오차, 접촉이 있으면 전체 접촉력과 최소 간극. 접촉력 그래프에는 비정렬 면에서 샘플링한
+  힘이 벌칙 진동수로 떨린다는 말을 붙이고, 값 표는 충격량, 곧 실행 동안 물체 운동량의 변화를 줍니다.
+- **실행 최댓값.** 최대 |u|와 |v|, 에너지 검사, 접촉 최댓값은 모든 출력 시각을 담은 이 종류의 요약과 이력에서
+  가져오며, 기록이 남긴 순간에서 가져오지 않습니다.
+- **기록.** `mechanics-explicit-dynamics3d-run-v1`은 `time`(`{values, unit}`, 모든 출력 시각)과 `steps`를 줍니다.
+  `steps`는 남긴 순간마다 하나로, 번호, 시각, 보간 여부, 표면 절점별 u, 접촉이 있으면 표면 절점별 접촉력 크기를
+  담습니다. 최상위는 마지막 출력 시각입니다. 기록은 순간을 101개까지, 그 인코딩한 배열을 16 MiB까지 남깁니다(u는
+  표면 절점·순간마다 12바이트, 접촉력까지 16바이트, base64로 16과 21.3바이트). 넘치면 첫째와 마지막을 넣어 번호로
+  고르게 덜 남기고, 페이지가 "M of S times kept"라고 말합니다. 다른 순간은 서버가 쥔 실행에서 가져옵니다.
+- **내보내기.** `history.csv`(이 종류의 바이트 그대로), 출력 시각 하나의 `cut.csv`와 `surface.csv`, `probe.csv`(모든
+  출력 시각에서 그 점의 u와 v), `run.json`.
+- **경고.** `W-EXPLICIT-ENERGY-BALANCE`는 스터디 행에, `W-PENETRATION`은 접촉 행에 보여 주며, 이 종류가 낼 때만
+  나오고 `accept`가 이유를 주면 확인 표시를 곁들입니다. 접촉 실행에서는 에너지 경고에 이 종류의 문장(`contact_step_limit`를
+  0.35나 0.25로 낮추라)을 붙입니다. 이 경고들이 없다고 정확한 것은 아니며 에너지 수지와 침투만 확인한다는 줄이 함께
+  나옵니다.
+- **멈춘 실행.** `E-SOLVE-STOPPED`(뒤집힌 요소)는 아무것도 남기지 않는 오류이며, 띠에 도달한 시각과 요소를 담은
+  이 종류의 말을 보여 줍니다.
+- **서버가 쥐는 실행.** 끝난 실행은 서버가 쥐는 단계 실행 512 MiB에 들어가며, 가장 오래된 것부터 놓습니다.
+- **엔진과의 동일성.** 풀이 자식의 배열(시각, 보간 여부, u, v, 접촉력)은 `simcase.run`의 것과 비트까지 같고, CLI의
+  `fields.npz`와는 그 척도의 1e-9 안에서 같습니다.
+
+검사: `tests/simcase/test_studio_explicit_dynamics3d.py`(배포 예제 둘과 μ = 0.3의 움직이는 평면·구·속도 표 문서의
+동일성, 자식 전에 하는 비용과 한도, 시간 축과 64 KiB 상한 경우, 한 시각의 응답, 경고, Cancel, 멈춘 실행, 쥐는
+실행의 상한, 거부, 기록 고정본), `studio_model3d_explicit.cjs`(화면), `tools/studio_browser/model3d_explicit_browser.mjs`
+(로컬 브라우저 검사).
+
+개발 컴퓨터(Linux x86_64, OpenBLAS 스레드 하나)에서 잰 값: 배포한 막대(사면체 1,944개, 접촉 간격 상한 아래 2,280단계, 출력 121개)는 경로를
+거쳐 메시 단계를 포함해 5.2 s, 6.25 mm로 0.11 ms까지 출력 151개로 푼 막대(사면체 111,696개, 요소-단계 184,298,400,
+한도 바로 아래)는 브라우저에서 Run부터 그려진 결과까지 124 s로, 이 종류의 대략 4.3분보다 짧았고, 그 기록은 시각
+151개 가운데 88개를 남겼습니다.
+
+등록했으나 미충족(2026-12-23): 기록의 16 MiB 상한에서 슬라이더 다시 그리기 100 ms 이내. 그 막대를 1440 × 900에서
+20번 옮긴 중앙값은 143 ms(128–328 ms, 한 번은 13 ms)입니다. 상한은 바꾸지 않습니다. 그 시간이 남긴 순간의 해독과
+보기 표면의 재구성 사이에 어떻게 나뉘는지는 아직 재지 않았고, 그 나눔을 재는 것이 다음 할 일입니다.
+
+#### 화면에서(양해법 동역학)
+
+열 페이지에는 **양해법 동역학 추가**도 있습니다. 모델의 물리 항목을 바꾸고(실행 취소가 알림에 답합니다) 영역마다
+초기 속도 0을 쓰며 접촉은 쓰지 않습니다. 문서에 시간 스터디가 없으면 1 ms에 걸친 출력 시각 21개의 스터디를 씁니다.
+속도, 운동, 하중, 움직이는 접촉면 가운데 하나를 줄 때까지 트리는 이 종류의 행에 "움직이는 것이 없음"을 표시합니다.
+
+- **트리.** 재료(E, ν ≤ 0.45, ρ)와 모델, 지지, 구동을 곁들인 지정 변위와 속도, 영역별 초기값, 계수 구동을 곁들인
+  표면력과 체적력, 감쇠, 접촉 항목(평면이나 구, μ, 움직이는 면), κ와 시간 간격·안전 계수·접촉 간격 상한 β·`maximum_element_steps`,
+  출력 시각을 곁들인 스터디. 검사가 거부한 행은 표시합니다.
+- **구동.** 글로 씁니다: `2 mm`(상수), `sine 1 mm, 100 Hz, 0.5 rad`(진폭, 진동수, 위상), `table 0 s = 0 m/s; 5 ms =
+  -1 m/s`(시각 = 값 쌍, 단위는 하나씩). 계수 구동에는 단위가 없습니다.
+- **실행 페이지.** 슬라이더는 모든 출력 시각을 마지막부터 지나며, 그 말(시각, 순서, 보간 여부)을 `aria-valuetext`에
+  둡니다. **Colour by** 메뉴, 변형 배율, 경고, 값 표, 이력 그래프가 있고, 탐침은 보이는 시각이나 모든 출력 시각에서
+  답합니다.
+- **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 그런 파일을 자신의 말로 거부합니다. 비교는 이
+  종류의 실행 둘을 받습니다(최대 |u|와 |v|, 끝의 운동 에너지, 에너지 비율, 단계 수, 충격량).
+- **말.** 화면의 말은 영어와 한국어 표에 함께 있고(같은 키), 화면은 영어를 보여 줍니다.
 
 ## 원통과 구
 

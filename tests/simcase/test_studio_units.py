@@ -71,7 +71,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "semiconductor.steady2d",
             # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
             "thermal.phase_change2d",
-            # the explicit dynamics kind is a document for the command line and the API (simcase.mechanics_explicit3d)
+            # the 3D run page checks the explicit dynamics kind through /api/model3d/check, outside this round trip
             "mechanics.explicit_dynamics3d"}
 
 

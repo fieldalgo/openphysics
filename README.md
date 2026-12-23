@@ -39,7 +39,7 @@ electrical heating and mechanical deformation do not run in this workspace's cou
 <!-- capability-summary:begin -->
 - **81 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
 - **66 JSON document types**, run from Python or the command line, cover 53 of them; the other 28 are Python engines only.
-- **Studio** runs 41 of the 66 document types (29 capabilities fully), besides the studies of its CAD workspace.
+- **Studio** runs 42 of the 66 document types (30 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 <!-- capability-summary:end -->
 

@@ -782,8 +782,8 @@ def _run_part(doc: dict) -> dict:
     ``{"ok": true}`` or the reader's refusal in its own words and code. It starts nothing."""
     try:
         heat3d_runs.read_document(doc)
-        _on_kept_mesh(doc)
-        return {"ok": True}
+        estimate = _on_kept_mesh(doc)
+        return {"ok": True} if estimate is None else {"ok": True, "solve_estimate": estimate}
     except heat3d_runs.Refused as exc:
         out = {"ok": False, "refused": exc.message, "code": exc.extra.get("code")}
         if exc.extra.get("path") is not None:       # J1: a Joule reader refusal names its path (the tree's mark)
@@ -791,21 +791,23 @@ def _run_part(doc: dict) -> dict:
         return out
 
 
-def _on_kept_mesh(doc: dict) -> None:
+def _on_kept_mesh(doc: dict) -> dict | None:
     """S1 (B1): a kind's check that needs the mesh (``answers.check_on_mesh``, the supports of a thermal
     stress document) runs when the component's mesh is kept under the document's reuse key; no process
-    starts and the kept meshes keep their order. Without a kept mesh Run answers it after the mesh step."""
+    starts and the kept meshes keep their order. Without a kept mesh Run answers it after the mesh step. X1: a
+    check that returns the kind's cost on the kept mesh (explicit dynamics) gives it to the check's answer."""
     from simcase import mesh3d_from_arrays
     from . import run_kinds
     row = run_kinds.for_document(doc)
     check = getattr(row.answers, "check_on_mesh", None) if row is not None else None
     components = list(((doc.get("geometry") or {}).get("components") or {}))
     if check is None or len(components) != 1:
-        return
+        return None
     with jobs.lock:
         kept = jobs.kept.get((components[0], mesh3d_jobs.reuse_key(doc)))
-    if kept is not None:
-        check(doc, mesh3d_from_arrays(kept.mesh_arrays, doc, components[0]), heat3d_runs.Refused)
+    if kept is None:
+        return None
+    return check(doc, mesh3d_from_arrays(kept.mesh_arrays, doc, components[0]), heat3d_runs.Refused)
 
 
 def _refusal(exc: GeometryError) -> dict:
