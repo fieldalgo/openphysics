@@ -292,8 +292,13 @@ stresses in decreasing order), and for `thermo_structural` `temperature_k` (the 
 `surface` adds `displacement` (three numbers per vertex in m, packed as 32-bit floats like the surface
 temperature, for a deformed view drawn as `positions` plus a scale times `displacement`), `von_mises`,
 `principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra
-around the node), and the ranges of these vertex values `von_mises_min`, `von_mises_max`, `principal_min_min` and
-`principal_max_max` (`{"value", "unit": "Pa"}`); for `thermo_structural` also `temperature` (one array:
+of the vertex's body around the node), and the ranges of these vertex values `von_mises_min`,
+`von_mises_max`, `principal_min_min` and `principal_max_max` (`{"value", "unit": "Pa"}`). The stress jumps
+across a bonded contact, so in a structural record a node that the exposed faces of several bodies share
+(the rim of the contact) is one surface vertex of each of them: same position, displacement and
+temperature, each its own body's stress, and each triangle has the vertices of its own body. The surface
+can therefore have more vertices than the mesh has nodes. Records written before 2026-12-23 have one
+vertex there, with the mean over the tetrahedra of every body around it. For `thermo_structural` also `temperature` (one array:
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in

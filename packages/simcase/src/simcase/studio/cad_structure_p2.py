@@ -289,7 +289,8 @@ def run(mesh, inputs, el, report, kept):
         return unsolved_refusal(exc, lifted.unknowns) or _elastic_refusal(exc)
     structure, u, vm, principal = structure_values(lifted, inputs, el, solved, None)
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
-    out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
+    out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None,
+                                        by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
     return dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],

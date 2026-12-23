@@ -262,9 +262,13 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
 `temperature_k`(하중, 절점 배열 하나)를 더합니다. `surface`는 `displacement`(정점마다 m 단위 수
 셋, 표면 온도처럼 32비트 부동소수로 묶음. 변형 보기는 `positions`에 배율 × `displacement`를 더해 그림),
-`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 이 정점 값의 범위
-`von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`(`{"value", "unit": "Pa"}`)를
-더하고, `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
+`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레에서 그 정점의 물체에 속한 사면체의 부피
+가중 평균)과 이 정점 값의 범위 `von_mises_min`, `von_mises_max`, `principal_min_min`,
+`principal_max_max`(`{"value", "unit": "Pa"}`)를 더합니다. 응력은 접합면을 건너며 끊기므로, 구조 기록에서 여러
+물체의 드러난 면이 함께 쓰는 절점(접합면의 테두리)은 물체마다 표면 정점 하나씩입니다. 위치, 변위, 온도는 같고
+응력은 각자 자기 물체의 값이며, 각 삼각형은 자기 물체의 정점을 가리킵니다. 그래서 표면의 정점은 메시의 절점보다
+많을 수 있습니다. 2026-12-23 전에 쓴 기록은 그 자리에 정점이 하나이고, 값은 둘레에 있는 모든 물체의 사면체
+평균입니다. `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
 `temperature_max`도 더합니다.
 
 **검사.** `force_balance_n`의 어느 성분이 힘 척도의 10⁻⁹를 넘거나, `stress_work_j`와 `load_work_j`가 일
