@@ -93,6 +93,11 @@ What each kind of file holds:
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
 | Browser recovery | The newest sessions with completed runs, in this browser only (not a file). | — | Automatic ([notebook recovery](#automatic-notebook-recovery)) |
 
+**File › Open…** also takes a format 0.3 document as `simcase run` reads it, such as the files of `examples/simcase/`.
+It opens on the page of its physics type: the 3D model, Plates and shells, Transient magnetics or 2D physics; any
+other document with a 2D geometry opens as a multiphysics model, which says itself what it does not run. A 3D document
+of a type without a page is refused with the type's name, and nothing in the tab changes.
+
 Session files and model files are byte for byte what Studio wrote before project files for the same
 model and runs. Messages calls an inputs-only file a *model file*, one model with its runs a
 *session file* and the file of the whole tab a *project file*; "project" on screen means only that

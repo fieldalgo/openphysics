@@ -49,6 +49,8 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {createMagnetics2dView} from './workspace-magnetics2d-view.mjs';
 import {createShellView} from './workspace-shell-view.mjs';
 import {createPhysics2dView} from './workspace-physics2d-view.mjs';
+import {pageOfDocument} from './workspace-open-document.mjs';
+import {writeModel3dSession} from './workspace-model3d-session.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
 import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
@@ -2741,13 +2743,20 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
  const loaded=await workspaceLoads.read(async()=>{if(solverBusy)throw new Error('Calculation is still running.');if(file.size>MAX_SESSION_BYTES)throw new Error('Session exceeds 16 MiB.');
   const text=await file.text();
   // a bare model file opens as the model with no runs (§5), read by the server's reader as written
-  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree))return {model:text.replace(/^\uFEFF/,'')};}
+  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree)){
+   // the page of the document's type; one no page shows is refused before anything is replaced
+   const target=pageOfDocument(tree);if(target.refusal)throw new Error(target.refusal);
+   if(target.page==='model3d')return {session:parseSession(writeModel3dSession(tree))};
+   if(target.page!=='multiphysics')return {document:tree,page:target.page};
+   return {model:text.replace(/^\uFEFF/,'')};}}
   const session=parseSession(text);
   if(session.application==='model3d')await checkCadSession(session);
   // a multiphysics session: the server checks every model before anything in the tab is replaced
   if(session.application==='multiphysics')await checkSessionModels(session,validateModel);
   return {session};});
  if(!loaded)return;if(solverBusy)throw new Error('Calculation started while reading the file.');
+ if(loaded.value.page){const view={shell:shellView,magnetics2d:magView,physics2d:p2dView}[loaded.value.page];
+  if(!leaveMultiphysics())return;fileScope++;view.open(loaded.value.document,{asTitle:file.name});notice(`Opened ${file.name}: the document; nothing was run.`);return;}
  if(loaded.value.model!==undefined){const text=loaded.value.model,asked=!!leaveText(file.name);
   const open=()=>{openingModel=true;fileScope++;multiView.openText(text,file.name,{asSession:true}).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Session open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});};
   // an edited model or one with runs is replaced only after the open question, as a session is
