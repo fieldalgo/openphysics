@@ -269,6 +269,30 @@ def test_c3_refusals_come_before_any_solve(name, monkeypatch):
         assert caught.value.code == code, str(caught.value)
 
 
+def test_the_filter_limit_counts_the_pairs_of_a_locally_refined_mesh(monkeypatch):
+    """Found in review: the limit used a mean triangle size, so a mesh fine in one place passed it with many times the
+    pairs. Here a 10 mm corner of 0.4 mm triangles in the 200 x 100 mm plate, inside one filter radius."""
+    fine = {"name": "fine", "type": "rect", "x": 190, "y": 90, "w": 10, "h": 10, "material": "steel",
+            "element_size": "0.4 mm"}
+    d = changed(cantilever(), (*C, "features"), [fine])
+    doc = Document.from_dict(d)
+    doc.validate()
+    mesh, _materials, _seconds = kind.common.mesh(doc)
+    centre = mesh.nodes[mesh.triangles].mean(axis=1)
+    pairs = sum(int(np.count_nonzero(np.linalg.norm(centre - c, axis=1) <= 0.008)) for c in centre)
+    area = float(mesh.areas().sum())
+    mean_size = len(mesh.triangles) ** 2 * np.pi * 0.008 ** 2 / area
+    print("pairs", pairs, "from the mean size", mean_size, "triangles", len(mesh.triangles))
+    assert kind.filter_pairs(mesh, 0.008) == pairs
+    assert pairs > 3 * mean_size
+    monkeypatch.setattr(kind, "MAXIMUM_FILTER_ENTRIES", pairs - 1)
+    with pytest.raises(DocumentError) as caught:
+        solve(d)
+    assert (caught.value.code, caught.value.path) == ("E-DOMAIN", "physics.design.filter_radius")
+    monkeypatch.setattr(kind, "MAXIMUM_FILTER_ENTRIES", pairs)
+    assert solve(changed(d, (*P, "iteration_limit"), 0)).iteration_count == 0
+
+
 def test_regions_of_one_material_are_one_design_domain():
     d = changed(changed(cantilever(), (*C, "features"), SPLIT), (*P, "iteration_limit"), 1)
     r = solve(d)
