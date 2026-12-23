@@ -298,3 +298,34 @@ if FULL:
                                       membrane_supports=TAN)
             errs.append(_l2(m, r, _navier(angles, h, gauge_pressure=1.0)))
         assert np.log2(errs[0] / errs[1]) >= 1.8
+
+
+# ------------------------------------------------------------------ the factorization
+@pytest.mark.parametrize("thickness", [0.1, 1e-3, 1e-5])
+def test_the_symmetric_factor_gives_the_default_factors_plate(thickness, monkeypatch):
+    """Every array within 1e-12 of its largest value of SciPy's default LU, on a disturbed mesh of an unsymmetric
+    stack; the symmetric factor fills less."""
+    from scipy.sparse.linalg import splu
+
+    from galerkin import laminated_plate, mindlin_plate
+    filled = []
+
+    def noted(factor):
+        def run(matrix):
+            lu = factor(matrix)
+            filled.append(lu.nnz)
+            return lu
+        return run
+    mesh, both = disturbed_square(12), []
+    for factor in (laminated_plate.spd_splu, splu):
+        monkeypatch.setattr(laminated_plate, "spd_splu", noted(factor))
+        monkeypatch.setattr(mindlin_plate, "spd_splu", noted(factor))
+        both.append((solve_laminated_plate(mesh, layers=plies([30, 90], thickness), gauge_pressure=1.0, supports=SS,
+                                           membrane_supports=TAN),
+                     solve_mindlin_plate(mesh, youngs_modulus=1e6, poisson_ratio=0.3, thickness=thickness,
+                                         gauge_pressure=1.0, supports=SS)))
+    for new, old in zip(*both):
+        for name in ("deflection", "rotation", "curvature", "moment_per_width", "shear_force_per_width", "reaction_force"):
+            a, b = getattr(new, name), getattr(old, name)
+            assert np.max(np.abs(a - b)) <= 1e-12 * np.max(np.abs(b)), name
+    assert filled[0] < filled[2] and filled[1] < filled[3]

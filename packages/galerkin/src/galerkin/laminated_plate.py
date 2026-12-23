@@ -34,6 +34,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
+from .core.solve import spd_splu
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (CORNER, MID_RULE, SEVEN_RULE, SUPPORTS, PlateGeometry, bending_operator,
@@ -460,7 +461,7 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
     free = np.setdiff1d(np.arange(ndof), held_dofs)
     a_sol = np.zeros(ndof)
     a_sol[held_dofs] = vals
-    a_sol[free] = solve_refined(kr[free][:, free].tocsc(), fr[free] - kr[free][:, held_dofs] @ vals)
+    a_sol[free] = solve_refined(kr[free][:, free].tocsc(), fr[free] - kr[free][:, held_dofs] @ vals, factor=spd_splu)
     u = tr @ a_sol
     if not np.all(np.isfinite(u)):
         raise ValueError("the plate solve produced non-finite values")

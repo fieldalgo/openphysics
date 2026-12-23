@@ -289,15 +289,16 @@ def _compensated_residual(matrix, x, rhs):
     return s + c
 
 
-def solve_refined(matrix, rhs, steps=3):
-    """Sparse LU solve with iterative refinement (``refine``).
+def solve_refined(matrix, rhs, steps=3, *, factor=spla.splu):
+    """Sparse LU solve with iterative refinement (``refine``); ``factor`` factors the matrix: ``core.solve.spd_splu``
+    for the plates, whose reduced stiffness is symmetric positive definite, SciPy's default for the shell's, which is not.
 
     The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
     rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
     error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
     1000); the compensated residual takes it to the error of the assembled system itself.
     """
-    return refine(spla.splu(matrix).solve, matrix, rhs, steps)
+    return refine(factor(matrix).solve, matrix, rhs, steps)
 
 
 def refine(solve, matrix, rhs, steps=3):

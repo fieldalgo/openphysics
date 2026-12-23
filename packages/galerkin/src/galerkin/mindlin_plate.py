@@ -32,6 +32,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from .core.solve import spd_splu
 from .core.checks import contains_live
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (MID_RULE as _MID, SUPPORTS,
@@ -165,7 +166,7 @@ def solve_mindlin_plate(mesh, *, youngs_modulus, poisson_ratio, thickness, shear
     a = np.zeros(geo.ndof)
     a[held] = vals
     rhs = fr[free] - kr[free][:, held] @ vals
-    a[free] = _solve_refined(kr[free][:, free].tocsc(), rhs)
+    a[free] = _solve_refined(kr[free][:, free].tocsc(), rhs, factor=spd_splu)
     u = tr @ a
     if not np.all(np.isfinite(u)):
         raise ValueError("the plate solve produced non-finite values")
