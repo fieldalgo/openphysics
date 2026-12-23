@@ -21,7 +21,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _flow_coordinates
+from . import _flow_coordinates, _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from .core.checks import readonly_copy
@@ -137,10 +137,13 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         reaction = None
     history = []
     r = problem.residual(u, pressure, multiplier, gauge, free)
-    if initial_velocity is None and r <= _TOLERANCE:
+    settled = _flow_residual.Settled()
+    if initial_velocity is None and r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
         reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
         return problem, u, pressure, multiplier, reaction, history
     for _ in range(_PICARD_STEPS):
+        if r <= _TOLERANCE and initial_velocity is None:                     # only the velocity is left: Newton's part
+            break
         u_next, pressure, multiplier, reaction = problem.solve(problem.A + problem.oseen(u))
         update = np.max(np.abs(u_next - u)) / max(np.max(np.abs(u_next)), np.finfo(float).tiny)
         u = u_next
@@ -149,8 +152,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         if r <= _TOLERANCE or update < _PICARD_UPDATE:
             break
     slow = 0
-    for _ in range(_NEWTON_STEPS):
-        if r <= _TOLERANCE:
+    for step in range(_NEWTON_STEPS + 1):
+        if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest, last=step == _NEWTON_STEPS):
+            break
+        if step == _NEWTON_STEPS:
             break
         C = problem.oseen(u)
         u_next, pressure, multiplier, reaction = problem.solve(problem.A + C + problem.newton_part(u),
@@ -158,7 +163,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         u = u_next
         r_next = problem.residual(u, pressure, multiplier, gauge, free)
         history.append(r_next)
-        slow = slow + 1 if r_next > _STAGNATION[1] * r else 0
+        slow = slow + 1 if r_next > _STAGNATION[1] * r and r_next > _TOLERANCE else 0
         r = r_next
         if slow >= _STAGNATION[0]:
             raise NavierStokesConvergenceError(
