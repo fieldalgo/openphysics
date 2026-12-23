@@ -59,8 +59,9 @@ result.force_per_depth["cylinder"], result.first_normal_stress_difference
 `channel_inflow_conformation(model, *, solvent_viscosity, width, mean_velocity, wall_coordinate=None)`은 벽
 `y = wall_coordinate`와 `wall_coordinate + width`(m; `None`은 0 m) 사이에서 주어진 평균 속도(m/s)로 x 방향
 평판 Poiseuille 유동의 정확한 완전 발달 형상 텐서를 줍니다. Oldroyd-B는 닫힌 꼴, Giesekus는 정상 Giesekus 전단의
-닫힌 꼴과 평균 속도의 근으로 구한 벽 전단율로 구합니다. 유체가 들어오는 견인력 경계에는 형상 텐서의 유입 조건이
-없으므로, 풀이 뒤 한 꼭짓점에서 `u . n < 0`인 견인력 태그는 이름으로 거부합니다(`ValueError`).
+닫힌 꼴과 평균 속도의 근으로 구한 벽 전단율로 구합니다. 유체가 들어오는 자연 경계에는 형상 텐서의 유입 조건이
+없으므로, 풀이 뒤 속도를 지정하지 않은 모든 외부 변(견인력 태그, 또는 조건이 없어 응력이 0인 변) 중 한 꼭짓점에서
+`u . n < 0`인 것은 이름으로 거부합니다(`ValueError`).
 
 JAX, PyTorch 값은 거부하고(`TypeError`), 문자열 물리량도 거부합니다.
 

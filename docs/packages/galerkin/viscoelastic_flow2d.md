@@ -62,8 +62,9 @@ walls or outflow). `channel_inflow_conformation(model, *, solvent_viscosity, wid
 wall_coordinate=None)` gives the exact fully developed conformation of planar Poiseuille flow along x between the
 walls `y = wall_coordinate` and `wall_coordinate + width` (m; `None` is 0 m) with the given mean velocity (m/s):
 Oldroyd-B in closed form, Giesekus from the closed form of steady Giesekus shear with the wall shear rate a root of
-the mean velocity. A traction boundary through which fluid enters has no inflow condition for the conformation:
-after the solve, a traction tag with `u . n < 0` at a vertex is refused by name (a `ValueError`).
+the mean velocity. A natural boundary through which fluid enters has no inflow condition for the conformation:
+after the solve, every exterior edge without a prescribed velocity (a traction tag, or an edge with no condition,
+which is stress-free) with `u . n < 0` at a vertex is refused by name (a `ValueError`).
 
 JAX and PyTorch values are refused (`TypeError`), as are text quantities.
 

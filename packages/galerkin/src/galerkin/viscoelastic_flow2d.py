@@ -384,24 +384,48 @@ def _tag_dofs(flow, tag):
     return np.array(sorted(d for d in dofs if d in flow.held), dtype=int)
 
 
+def _natural_edges(system):
+    """[(name, edges (E, 2))]: the exterior edges with no prescribed velocity (traction tags and edges with no
+    condition, both stress-free or loaded natural boundaries), grouped by the first mesh tag that lists them; edges
+    in no tag under the name None."""
+    flow = system.flow
+    held = flow.held
+    free = [tuple(e) for e in flow.exterior.tolist()
+            if flow.space.edge_dof[(min(e), max(e))] not in held]
+    left = {tuple(sorted(e)): e for e in free}
+    groups = []
+    for tag in list(flow.traction) + [t for t in flow.mesh.boundary_edges if t not in flow.traction]:
+        edges = flow.tag_edges(tag, "boundary_edges")
+        mine = [left.pop(tuple(sorted(e))) for e in edges.tolist() if tuple(sorted(e)) in left]
+        if mine:
+            groups.append((tag, np.array(mine, dtype=int)))
+    if left:
+        groups.append((None, np.array(list(left.values()), dtype=int)))
+    return groups
+
+
 def _refuse_backflow(system, x):
-    """Amendment A5: a traction tag with u . n < 0 at a vertex of one of its edges is refused by name."""
+    """Amendment A5: a natural boundary (a traction tag, or an exterior edge with no condition, which is
+    stress-free) with u . n < 0 at a vertex of one of its edges is refused by name."""
     flow = system.flow
     u = x[:2 * system.n2]
     speed = max(float(np.max(np.abs(u))), np.finfo(float).tiny)
     nodes = flow.mesh.nodes
-    for tag, (edges, _value) in flow.traction.items():
+    for tag, edges in _natural_edges(system):
         d = nodes[edges[:, 1]] - nodes[edges[:, 0]]
         normal = np.column_stack([d[:, 1], -d[:, 0]]) / np.hypot(d[:, 0], d[:, 1])[:, None]
         for k in (0, 1):
             v = edges[:, k]
             un = u[v] * normal[:, 0] + u[v + system.n2] * normal[:, 1]
             if np.any(un < -BACKFLOW_TOLERANCE * speed):
-                worst = float(np.min(un))
-                raise ValueError(f"traction tag {tag!r} has backflow (u . n = {worst:.3e} m/s < 0 at a vertex): the "
-                                 "conformation has no inflow condition there, so the problem is not well posed; "
-                                 "prescribe the velocity and the inflow conformation on that boundary, or move it "
-                                 "downstream")
+                worst = int(np.argmin(un))
+                where = (f"tag {tag!r}" if tag is not None else
+                         f"the exterior edge {edges[worst].tolist()} (in no boundary tag)")
+                kind = "traction" if tag in flow.traction else "stress-free boundary (no condition):"
+                raise ValueError(f"{kind} {where} has backflow (u . n = {float(un[worst]):.3e} m/s < 0 at "
+                                 f"the vertex {nodes[v[worst]].tolist()}): the conformation has no inflow condition "
+                                 "there, so the problem is not well posed; prescribe the velocity and the inflow "
+                                 "conformation on that boundary, or move it downstream")
 
 
 def _solve(mesh, *, model, solvent_viscosity, mass_density, prescribed_velocity=None, traction=None,
