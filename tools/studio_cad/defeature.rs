@@ -591,6 +591,44 @@ mod tests {
         assert_eq!(budget_left(Some(Duration::from_secs(1))), Duration::ZERO);
         assert_eq!(budget_left(Some(Duration::ZERO)), Duration::ZERO);
     }
+
+    /// U7's box (tests/simcase/data/cad_step/box_vertex_off.step) with its vertex where its edges meet.
+    fn u7_box() -> Solid {
+        let text = include_str!("../../tests/simcase/data/cad_step/box_vertex_off.step")
+            .replace("#29=CARTESIAN_POINT('',(20.0005,10.0,5.0));", "#29=CARTESIAN_POINT('',(20.0,10.0,5.0));");
+        let body = kernel::step_import(&text).expect("the box").bodies.remove(0).body;
+        let sources = (0..body.face_count()).map(|f| vec![format!("import1/face/{f}")]).collect();
+        Solid { body, sources }
+    }
+
+    #[test]
+    fn a_kept_result_reads_back_as_it_was_and_a_damaged_one_not_at_all() {
+        // entries are read from what the request keeps before it writes them (step::cache_get)
+        let dir = std::env::temp_dir().join(format!("defeature-cache-test-{}", std::process::id()));
+        let solid = u7_box();
+        let reply = json!({"id": "defeature9", "groups": [], "params": {"tangent_deg": TANGENT_DEG, "axis_point": AXIS_POINT}});
+        let key = "0".repeat(64);
+        keep_in(&dir, &key, &solid, &reply);
+        let (back, again) = cached_in(&dir, &key).expect("the entry kept");
+        assert_eq!(again, reply);
+        assert_eq!(back.sources, solid.sources);
+        let bytes = |b: &kernel::Body| kernel::encode_native_body(b).expect("encoded");
+        assert_eq!(bytes(&back.body), bytes(&solid.body));
+        // another state's key reads nothing
+        assert!(cached_in(&dir, &"1".repeat(64)).is_none());
+        // one byte changed anywhere after the checksum: the entry is not used
+        let name = entry_name(&key);
+        let mut damaged = crate::step::cache_get(&dir, &name).expect("the entry");
+        let at = damaged.len() - 10;
+        damaged[at] ^= 1;
+        crate::step::cache_put(&dir, &name, damaged);
+        assert!(cached_in(&dir, &key).is_none());
+        // an entry that names another key is not used either
+        keep_in(&dir, &key, &solid, &reply);
+        let moved = crate::step::cache_get(&dir, &name).expect("the entry");
+        crate::step::cache_put(&dir, &entry_name(&"2".repeat(64)), moved);
+        assert!(cached_in(&dir, &"2".repeat(64)).is_none());
+    }
 }
 
 /// When the kernel refuses all the groups in one face deletion, they go by halving, on the body as it is
@@ -777,4 +815,59 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
 /// The faces of the groups `set`.
 fn faces_of(groups: &[Group], set: &[usize]) -> Vec<usize> {
     set.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect()
+}
+
+// ---- result cache ----------------------------------------------------------------------------------
+
+/// What an entry of the defeature's result cache starts with; the SHA-256 of the rest follows.
+const ENTRY_MAGIC: &[u8] = b"openphysics-defeature-1\n";
+
+fn entry_name(key: &str) -> String {
+    format!("defeature-{key}.bin")
+}
+
+/// The result a defeature gave before in the state `key` (the document up to it, with the worker
+/// that ran it: `document::read_keyed`): its body, the sources of its faces and its reply, from the
+/// cache directory (`step::cache`). `None` without a cache, without an entry, or for an entry that
+/// does not check out (its checksum, its form, a body the kernel does not read back): the defeature
+/// then runs.
+pub fn cached(key: &str) -> Option<(Solid, Value)> {
+    cached_in(&crate::step::cache()?, key)
+}
+
+fn cached_in(dir: &std::path::Path, key: &str) -> Option<(Solid, Value)> {
+    let bytes = crate::step::cache_get(dir, &entry_name(key))?;
+    let rest = bytes.strip_prefix(ENTRY_MAGIC)?;
+    let (sum, payload) = (rest.get(..64)?, rest.get(64..)?);
+    if std::str::from_utf8(sum).ok()? != crate::step::sha256_hex(payload) {
+        return None;
+    }
+    let len = usize::try_from(u64::from_le_bytes(payload.get(..8)?.try_into().ok()?)).ok()?;
+    let head: Value = serde_json::from_slice(payload.get(8..8usize.checked_add(len)?)?).ok()?;
+    let body = kernel::decode_native_body(payload.get(8 + len..)?).ok()?;
+    let sources: Vec<Vec<String>> = serde_json::from_value(head.get("sources")?.clone()).ok()?;
+    if head.get("key")?.as_str()? != key || sources.len() != body.face_count() {
+        return None;
+    }
+    Some((Solid { body, sources }, head.get("reply")?.clone()))
+}
+
+/// Keep what a defeature gave in the state `key` ([`cached`]): written with the rest of the
+/// request's cache at its end, within its budget (`step::commit_cache`).
+pub fn keep(key: &str, solid: &Solid, reply: &Value) {
+    if let Some(dir) = crate::step::cache() {
+        keep_in(&dir, key, solid, reply);
+    }
+}
+
+fn keep_in(dir: &std::path::Path, key: &str, solid: &Solid, reply: &Value) {
+    let Ok(body) = kernel::encode_native_body(&solid.body) else { return };
+    let Ok(head) = serde_json::to_vec(&json!({"key": key, "sources": solid.sources, "reply": reply})) else { return };
+    let mut payload = (head.len() as u64).to_le_bytes().to_vec();
+    payload.extend_from_slice(&head);
+    payload.extend_from_slice(&body);
+    let mut entry = ENTRY_MAGIC.to_vec();
+    entry.extend_from_slice(crate::step::sha256_hex(&payload).as_bytes());
+    entry.extend_from_slice(&payload);
+    crate::step::cache_put(dir, &entry_name(key), entry);
 }

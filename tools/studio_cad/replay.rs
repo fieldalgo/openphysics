@@ -346,6 +346,12 @@ pub fn replay_commands(
 }
 
 fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
+    replay_keyed(doc, request, export, Vec::new())
+}
+
+/// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
+/// defeature's result cache.
+fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>) -> Result<Value, Error> {
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
@@ -408,6 +414,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
     let mut model = features::Features::new(&doc.commands);
     // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
     model.time_limit = request.is_some().then_some(features::TIME_LIMIT);
+    model.step_keys = step_keys;
     replay_commands(doc.commands, &doc.workplanes, &doc.files, scale, &mut model, &mut sketches)?;
     if export {
         return step::export(&name, &model.export_bodies());
@@ -560,7 +567,7 @@ fn main() {
         return;
     }
     let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
-        read_input(&mut raw).and_then(|()| document::read(&raw)).and_then(|doc| {
+        read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys)| {
             // the server's limit on this request, which bounds the defeature's search (defeature.rs)
             let base = if request.is_some() { 30.0 } else { 20.0 };
             let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
@@ -568,11 +575,11 @@ fn main() {
             defeature::set_time_limit(started, limit_s);
             // and an import's second read (analytic.rs)
             analytic::set_time_limit(started, limit_s);
-            Ok(doc)
-        }).and_then(|doc| match doc.kind {
+            Ok((doc, keys))
+        }).and_then(|(doc, keys)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             document::Kind::Assembly => placement::replay(doc, request),
-            document::Kind::Part => replay(doc, request, false),
+            document::Kind::Part => replay_keyed(doc, request, false, keys),
         })
     });
     step::commit_cache(started.elapsed());
