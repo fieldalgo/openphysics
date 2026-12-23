@@ -58,14 +58,14 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
 - **The mesh: not known to the run.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
   above that of a much finer mesh. Compare two meshes.
 - **Ripples** shorter than the mesh resolves are judged point by point, not by the mesh. For a layer as thick as the gap the limit
-  is 0.8715 of the voltage maximum on every mesh tried. The limit of all motions of the mesh, given next to it, was 0.822 to 0.904.
+  is 0.8715 of the voltage maximum; the meshes tried gave 0.866 to 0.8715, the low ones with a gap much coarser than the solid. The limit of all motions of the mesh, given next to it, was 0.822 to 0.904.
   A coarse mesh can still put the limit too high, **on the unsafe side**: where long ripples decide it (a gap of 0.5 to 0.7 of the
-  thickness) by up to 0.5 %. The summary says so (`mesh_note`), also when no ripples were found, with fewer than 8 element layers
+  thickness) by up to 0.5 % in a uniform layer without corners. With corners the error is not bounded, see below. The summary says so (`mesh_note`), also when no ripples were found, with fewer than 8 element layers
   across the gap or 4 in the solid, or when elements at the surface are longer than half the gap.
 - **Corners of soft solids.** The field at a sharp corner is singular, and the limit of a soft solid can keep falling as the mesh is
   refined: 1440, 1055, 1013, 919 V for a 10 µm square of 1 MPa with elements of 5, 2.5, 1.7, 1.25 µm. The run warns,
   `W-ACTUATION-CORNERS`, when the surface has corners and εV²/(2g²E) is above 1e-3 (0.05 here, 5e-7 for the silicon beam above).
-  With corners, compare two meshes.
+  The limit may then be too high by an unknown amount: halve the element size and compare.
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
