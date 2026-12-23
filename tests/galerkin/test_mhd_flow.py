@@ -419,6 +419,27 @@ def test_the_warning_carries_the_thickness_of_the_layer():
     assert MhdLayerWarning("text").thickness is None
 
 
+@pytest.mark.parametrize("angle, hartmann, side", [
+    (90, {"y0": 0.02, "y1": 0.02}, {"x0": 0.02**0.5/4, "x1": 0.02**0.5/4, "z0": 0.02**0.5/0.5, "z1": 0.02**0.5/0.5}),
+    (45, {"y0": 0.02*2**0.5, "y1": 0.02*2**0.5, "x0": 0.02*2**0.5/4, "x1": 0.02*2**0.5/4},
+     {"z0": (0.02*2**0.5)**0.5/0.5, "z1": (0.02*2**0.5)**0.5/0.5})])
+def test_layer_counts_in_3d_by_hand(angle, hartmann, side):
+    """A box of 20 x 2 x 2 with cells of 4 x 1 x 0.5 and sqrt(mu/sigma)/B = 0.02, with a sliding lid at z1.
+
+    Half a field line is 1 long, and 2^0.5 at 45 degrees; half the extent of the box along that field is 7.8.
+    """
+    mesh = cases.split_corners(box_mesh(20.0, 2.0, 2.0, 5, 2, 4), cases.FACES)
+    walls = {**dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)),
+             "z1": lambda p: np.column_stack([np.prod(p[:, :2]*([20.0, 2.0]-p[:, :2]), axis=1), 0*p[:, 0], 0*p[:, 0]])}
+    field = 50*np.array([np.cos(np.radians(angle)) if angle != 90 else 0.0, np.sin(np.radians(angle)), 0.0])
+    with pytest.warns(MhdLayerWarning) as seen:
+        flow = solve_mhd_flow_3d(mesh, **BASE, magnetic_flux_density=field, prescribed_velocity=walls)
+    assert flow.hartmann_layer_cells == pytest.approx(hartmann, rel=1e-9)
+    assert flow.side_layer_cells == pytest.approx(side, rel=1e-9)
+    thickness = {w.message.tag: w.message.thickness for w in seen}
+    assert set(thickness) == set(cases.FACES) and thickness["z1"] == pytest.approx(side["z1"]/2, rel=1e-9)
+
+
 def test_which_faces_are_walls():
     normal = np.array([0.6, 0.8])
     along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
