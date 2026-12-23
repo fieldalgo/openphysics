@@ -1231,13 +1231,18 @@ def edge_count(tetrahedra):
 def limits_before_meshing(prepared, solve=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
-    ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8)."""
+    ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
+    has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's."""
     try:
         plc = Plc(prepared["solid"])
         sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
         estimate = estimate_tetrahedra(plc, sizes)
     except ValueError as exc:
         return None, _refused("CAD_MESH", str(exc))
+    if "edge_points" in prepared["solid"]["plc"]:
+        # a curved study (version 16 section 17): its edges' mesh has more tetrahedra than the straight one
+        from . import cad_limits
+        estimate *= cad_limits.CURVED_TETRAHEDRA
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
         # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
         # the unrounded estimate

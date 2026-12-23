@@ -293,3 +293,20 @@ def test_an_edge_without_a_point_keeps_its_face_straight():
     listed = {f["face"]: (f["kept"], f["reason"]) for f in place(mesh).straight_faces}
     assert listed.pop(outer) == ("straight", "no_point")
     assert listed and set(listed.values()) == {("partly", "rim")}
+
+
+def test_a_curved_study_s_estimate_counts_the_curved_mesh_s_extra_tetrahedra():
+    """Before meshing, a curved study's expected tetrahedra are cad_limits.CURVED_TETRAHEDRA (1.06) times the
+    straight study's on the same part and size: curved meshes split elements with two faces on one round face (827-9999-907
+    measured 1.055 to 1.058). Its unknowns follow from them."""
+    from simcase.studio import cad_limits
+    doc = quarter()
+    find = faces(doc)
+    conditions = symmetry(find) + [dict(kind="pressure", pa=1e7, faces=find("body3", "cylinder", radius=A))]
+    h = math.sqrt(2 * B * B + L * L) / 20
+    curved = cad_study.estimate(study(doc, conditions, "structural", "curved"), "study99", h, None)
+    straight = cad_study.estimate(study(doc, conditions, "structural", None), "study99", h, None)
+    assert curved["ok"] and straight["ok"], (curved, straight)
+    assert cad_limits.CURVED_TETRAHEDRA == 1.06
+    assert curved["tetrahedra"] == pytest.approx(1.06 * straight["tetrahedra"], abs=2)
+    assert curved["unknowns"] > straight["unknowns"]
