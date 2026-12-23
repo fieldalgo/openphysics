@@ -19,8 +19,9 @@ galerkin.explicit_dynamics3d. The method is the registered one (registration 92b
 - **Rim.** A node whose closest point is on the rim of the master tag (an edge with one incident tag face, or
   a vertex of one) and lies off the face's footprint gets no pair from that tag.
 - **Thin bodies.** A pair forms only if the node was outside the tag at the step before (g >= 0), or, on first
-  detection, at a depth of at most FIRST_DEPTH of the master triangle's shortest edge. A formed pair deeper than
-  STOP_DEPTH of that edge stops the run (PairTooDeep).
+  detection, at a depth of at most FIRST_DEPTH of the master face's reference length: its shortest edge, or the
+  height of its element above it if smaller (the local thickness of a thin body). A formed pair deeper than
+  STOP_DEPTH of that length stops the run (PairTooDeep).
 - **Springs.** k_s = kappa omega_0^2 (m/A)_min A_s / 2 with A_s the tributary area of the slave node on its own
   tag and (m/A)_min the smallest lumped mass over tributary area of all nodes of both tags. The normal force is
   -k_s g n on the slave node and its reaction phi_i k_s g n on the master nodes; Coulomb friction uses a stick
@@ -109,8 +110,10 @@ def _barycentric(x, a, b, c):
 class _Tag:
     """The triangles of one face tag: outward-wound (F, 3), its edges, rim and vertex incidence."""
 
-    def __init__(self, faces, num_nodes):
+    def __init__(self, faces, num_nodes, tets=None):
         self.tri = np.asarray(faces, dtype=np.int64)
+        # the vertex of each face's tetrahedron opposite the face: the element height is the local thickness
+        self.opposite = None if tets is None else _opposite_vertices(self.tri, np.asarray(tets, dtype=np.int64))
         self.nodes = np.unique(self.tri.ravel())
         f = len(self.tri)
         corner_edges = np.stack([self.tri[:, [0, 1]], self.tri[:, [1, 2]], self.tri[:, [2, 0]]], axis=1)  # ab bc ca
@@ -123,7 +126,8 @@ class _Tag:
         self.rim_vertex[self.edges[self.rim_edge].ravel()] = True
 
     def frame(self, x):
-        """Unit face normals (F, 3), edge and vertex pseudo-normals ((E, 3), (N, 3)) and shortest edges (F,)."""
+        """Unit face normals (F, 3), edge and vertex pseudo-normals ((E, 3), (N, 3)) and the reference length of
+        each face (F,): its shortest edge, or the height of its element above it if smaller (a thin body)."""
         a, b, c = x[self.tri[:, 0]], x[self.tri[:, 1]], x[self.tri[:, 2]]
         cross = np.cross(b - a, c - a)
         area2 = np.linalg.norm(cross, axis=1)
@@ -142,7 +146,28 @@ class _Tag:
         vertex_n /= np.where(length > 0, length, 1.0)[:, None]
         lengths = np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
                             np.linalg.norm(a - c, axis=1)], axis=1)
-        return n, edge_n, vertex_n, lengths.min(axis=1)
+        reference = lengths.min(axis=1)
+        if self.opposite is not None:
+            height = np.abs(np.einsum("ki,ki->k", x[self.opposite] - a, n))
+            reference = np.minimum(reference, height)
+        return n, edge_n, vertex_n, reference
+
+
+def _opposite_vertices(tri, tets):
+    """For each face (F, 3) of the tetrahedra (T, 4), the vertex of its tetrahedron not on it."""
+    faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+    opposite = np.concatenate([tets[:, 0], tets[:, 1], tets[:, 2], tets[:, 3]])
+    n = int(max(tets.max(), tri.max())) + 1
+    def key(f):
+        f = np.sort(f, axis=1)
+        return (f[:, 0]*n + f[:, 1])*n + f[:, 2]
+    keys = key(faces)
+    order = np.argsort(keys)
+    where = np.searchsorted(keys[order], key(tri))
+    found = order[np.minimum(where, len(order) - 1)]
+    if not np.array_equal(keys[found], key(tri)):
+        raise ValueError("a tagged face is not a face of any tetrahedron")
+    return opposite[found]
 
 
 def tributary_areas(tag, x):
@@ -169,7 +194,7 @@ class PairContact:
         for (a, b), _ in canonical:
             for name in (a, b):
                 if name not in tags:
-                    tags[name] = _Tag(mesh.tagged_faces[name], self.n)
+                    tags[name] = _Tag(mesh.tagged_faces[name], self.n, mesh.tets)
         self.tags = tags
         # (m/A)_min over all nodes of the paired tags, from the reference configuration
         ratio = np.inf
@@ -204,7 +229,7 @@ class PairContact:
         s = len(self.node)
         return dict(status=np.zeros(s, dtype=np.int8), stick=np.zeros((s, 3)), force=np.zeros((s, 3)),
                     masters=np.zeros((s, 3), dtype=np.int64), phi=np.zeros((s, 3)), gap=np.full(s, np.inf),
-                    penetration=np.array([float(reach)]))
+                    reference=np.full(s, np.inf), penetration=np.array([float(reach)]))
 
     def _project(self, x0, x1, penetration):
         """Per slot at x1: nearest triangle index (-1 if none), its master nodes (S, 3), phi (S, 3), signed gap,
@@ -340,7 +365,7 @@ class PairContact:
         min_gap = float(np.min(gap[visible])) if visible.any() else np.inf
         omega_sq = self.frequency_sq(formed, masters, phi)
         new = dict(status=status.astype(np.int8), stick=new_stick, force=force, masters=masters, phi=phi,
-                   gap=gap, penetration=np.array([float(np.max(-g)) if formed.any() else 0.0]))
+                   gap=gap, reference=edge, penetration=np.array([float(np.max(-g)) if formed.any() else 0.0]))
         return new, nodal.ravel(), energy, dissipated, min_gap, omega_sq
 
     def frequency_sq(self, formed, masters, phi):
