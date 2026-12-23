@@ -32,7 +32,11 @@ from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .stokes3d import CellsAcrossWarning
 
-__all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
+__all__ = ["NavierStokes3DResult", "STRETCH_LIMIT", "cell_stretch", "solve_navier_stokes_3d"]
+
+#: the edge ratio above which the iterative solvers are not validated (the stall advice names it)
+STRETCH_LIMIT = _krylov.STRETCH_LIMIT
+cell_stretch = _krylov.cell_stretch
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
