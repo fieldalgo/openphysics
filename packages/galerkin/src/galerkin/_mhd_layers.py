@@ -22,6 +22,8 @@ MIN_SIDE_CELLS = 2.0
 #: how deep, in layer thicknesses, the cells are looked at, and the growth from cell to cell that costs nothing
 DEPTH = 5.0
 GROWTH = 1.4
+#: barycentric coordinates of a point off the middle of an edge, a triangle and a tetrahedron
+INSIDE = {2: (0.47, 0.53), 3: (0.31, 0.32, 0.37), 4: (0.23, 0.24, 0.26, 0.27)}
 #: a prescribed velocity through a wall below this fraction of the speed on that face is rounding of the mesh or data
 THROUGH = 1e-6
 
@@ -77,28 +79,35 @@ def _neighbours(cells):
     return out.reshape(count, len(cells)).T
 
 
-def _wall_cell(points, cells, corners, normal, owner, thickness):
+def _off_middle(vertices):
+    """(W, d) a point in each simplex (W, k, d), off its middle: lines from it miss the vertices of regular meshes."""
+    return np.einsum("a,wad->wd", np.array(INSIDE[vertices.shape[1]]), vertices)
+
+
+def _step(points, cells, cell, start, direction):
+    """Where the line start + s direction (A, d) leaves each ``cell`` (A,): s, the local face, the cells' vertices."""
+    vertex = points[cells[cell]]                                                      # (A, d+1, d)
+    edges = vertex[:, 1:]-vertex[:, :1]
+    solve = np.linalg.solve(np.swapaxes(edges, 1, 2),
+                            np.stack([start-vertex[:, 0], direction], axis=-1))          # local coordinates, slope
+    value = np.concatenate([1-solve[:, :, 0].sum(axis=1, keepdims=True), solve[:, :, 0]], axis=1)
+    slope = np.concatenate([-solve[:, :, 1].sum(axis=1, keepdims=True), solve[:, :, 1]], axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        leave = np.where(slope < -1e-12*np.max(abs(slope), axis=1, keepdims=True), -value/slope, np.inf)
+    face = np.argmin(leave, axis=1)
+    return leave[np.arange(len(cell)), face], face, vertex
+
+
+def _wall_cell(points, cells, across, corners, normal, owner, thickness):
     """(W,) the wall cell of the coarsest growing mesh that the cells on each inward line fit; ``corners`` (W, d)."""
-    d = points.shape[1]
-    # off the middle, so that a line does not run through the vertices of a regular mesh
-    start = np.einsum("a,wad->wd", np.array({2: (0.47, 0.53), 3: (0.31, 0.32, 0.37)}[d]), points[corners])
-    across = _neighbours(cells)
+    start = _off_middle(points[corners])
     cell, depth, found = owner.copy(), np.zeros(len(owner)), np.zeros(len(owner))
     active = np.arange(len(owner))
     while len(active):
-        vertex = points[cells[cell[active]]]                                          # (A, d+1, d)
-        n = normal[active]
-        extent = np.ptp(np.einsum("avd,ad->av", vertex, n), axis=1)
+        leave, face, vertex = _step(points, cells, cell[active], start[active], -normal[active])
+        extent = np.ptp(np.einsum("avd,ad->av", vertex, normal[active]), axis=1)
         found[active] = np.maximum(found[active], extent-(GROWTH-1)*depth[active])
-        edges = vertex[:, 1:]-vertex[:, :1]
-        solve = np.linalg.solve(np.swapaxes(edges, 1, 2),
-                                np.stack([start[active]-vertex[:, 0], -n], axis=-1))     # local coordinates, slope
-        value = np.concatenate([1-solve[:, :, 0].sum(axis=1, keepdims=True), solve[:, :, 0]], axis=1)
-        slope = np.concatenate([-solve[:, :, 1].sum(axis=1, keepdims=True), solve[:, :, 1]], axis=1)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            leave = np.where(slope < -1e-12*np.max(abs(slope), axis=1, keepdims=True), -value/slope, np.inf)
-        face = np.argmin(leave, axis=1)
-        reached = np.maximum(leave[np.arange(len(active)), face], depth[active])
+        reached = np.maximum(leave, depth[active])
         following = across[cell[active], face]
         go = (following >= 0) & (reached < DEPTH*thickness[active])
         depth[active] = reached
@@ -107,13 +116,33 @@ def _wall_cell(points, cells, corners, normal, owner, thickness):
     return found
 
 
-def _half_extent(points, direction):
-    """(W,) half the extent of the body along each unit ``direction`` (W, d)."""
+def _half_chord(points, cells, across, owner, direction):
+    """(W,) half the length in the body of the line along each unit ``direction`` (W, d) through the ``owner`` cell.
+
+    Never more than half the extent of the whole body along the direction, which it is where a line is not followed to
+    the boundary within as many steps as there are cells.
+    """
     unique, back = np.unique(direction, axis=0, return_inverse=True)
     half = np.empty(len(unique))
     for start in range(0, len(unique), 256):
         half[start:start+256] = np.ptp(unique[start:start+256]@points.T, axis=1)/2
-    return half[back.ravel()]
+    half = half[back.ravel()]
+    start = _off_middle(points[cells[owner]])
+    chord, done = np.zeros(len(owner)), np.ones(len(owner), dtype=bool)
+    for sign in (1.0, -1.0):
+        cell, active = owner.copy(), np.arange(len(owner))
+        reached = np.zeros(len(owner))
+        for _ in range(len(cells)):
+            leave, face, _vertex = _step(points, cells, cell[active], start[active], sign*direction[active])
+            reached[active] = np.maximum(leave, reached[active])
+            following = across[cell[active], face]
+            cell[active] = following
+            active = active[following >= 0]
+            if not len(active):
+                break
+        done[active] = False
+        chord += reached
+    return np.where(done, np.minimum(chord/2, half), half)
 
 
 def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity, *, gradient=None):
@@ -123,14 +152,15 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
     ``field`` (W, d) T, ``viscosity`` and ``conductivity`` (W,).
 
     A wall crossed by the field has a Hartmann layer sqrt(mu/sigma)/|B . n|, one along it a side layer
-    sqrt(H sqrt(mu/sigma)/|B|) with H half the extent of the body along B. Where the first would be thicker
-    than the second (a wall nearly along the field) the side layer is counted.
+    sqrt(H sqrt(mu/sigma)/|B|) with H half the length in the body of the longest field line at the wall (the
+    faces of its tag; lines that cut a corner of the body are short). Where the first would be thicker than the second
+    (a wall nearly along the field) the side layer is counted.
 
     ``gradient`` (W, 2) T/m, in 2D and in place of ``field``, is that of a field normal to the plane. A uniform one does
     nothing; one that varies couples stream function and current through its gradient G alone, with
     d^6/dn^6 = (sigma/mu) G^2 d^2/ds^2 near a wall, n across it and s along the lines of equal field. A wall that these
     lines cross has the layer sqrt(sqrt(mu/sigma)/(G |s . n|)), one along them (H sqrt(mu/sigma)/G)^(1/3) with H half
-    the extent along them. The thinner is counted as a side layer.
+    the length of the longest such line at the wall. The thinner is counted as a side layer.
     """
     hartmann, side, used = {}, {}, {}
     if gradient is not None:
@@ -140,7 +170,10 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
     if not len(rows):
         return LayerCells(hartmann, side)
     direction, size, labels = field[rows]/size[rows, None], size[rows], np.asarray(labels, dtype=object)[rows]
-    half = _half_extent(points, direction)
+    neighbours = _neighbours(cells)
+    half = _half_chord(points, cells, neighbours, owner[rows], direction)
+    for tag in dict.fromkeys(labels.tolist()):
+        half[labels == tag] = half[labels == tag].max()
     delta = np.sqrt(viscosity[rows]/conductivity[rows])/size
     across = np.abs(np.sum(direction*normal[rows], axis=1))
     side_thickness = np.sqrt(half*delta) if gradient is None else np.cbrt(half*delta)
@@ -149,7 +182,7 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
         hartmann_thickness = np.sqrt(hartmann_thickness)
     crossed = hartmann_thickness <= side_thickness
     thickness = np.where(crossed, hartmann_thickness, side_thickness)
-    count = thickness/_wall_cell(points, cells, corners[rows], normal[rows], owner[rows], thickness)
+    count = thickness/_wall_cell(points, cells, neighbours, corners[rows], normal[rows], owner[rows], thickness)
     for tag in dict.fromkeys(labels.tolist()):
         for name, table, kind in (("hartmann", hartmann, crossed & (gradient is None)),
                                   ("side", side, ~crossed | (gradient is not None))):
