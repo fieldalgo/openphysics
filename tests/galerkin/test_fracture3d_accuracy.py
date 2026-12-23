@@ -5,9 +5,13 @@
 The criteria were registered before the results (docs/packages/galerkin/fracture3d.md, "Validation"); each test names
 its row. Errors are relative to the largest exact |K| (or J) on the front. The ends of a front are judged where they lie
 on a symmetry plane and left out at a free surface.
-Every test prints what it measured: run with ``-s`` to see it. All are slow except the coarsest circular crack.
+Every test prints what it measured: run with ``-s`` to see it. All are slow except the coarsest circular crack. By
+default the slow ones are limited to about nine minutes: the case nearest its limit, one surface crack, and the
+circular crack at a / 10. OPENPHYSICS_CRACK3D_FULL=1 runs every registered case (about 50 minutes on one thread, 5.2 GB);
+its results are in the documentation page.
 """
 import dataclasses
+import os
 
 import numpy as np
 import pytest
@@ -19,10 +23,16 @@ from galerkin import QuadraticMesh3D
 from galerkin.crack_growth import crack_growth_life
 from galerkin.fracture3d import CrackClosureWarning, crack_front_integrals
 
+FULL = os.environ.get("OPENPHYSICS_CRACK3D_FULL") == "1"
 NU = 0.3
 RINGS = [(0.2, 0.4), (0.2, 0.6), (0.3, 0.6)]
 JUDGED = 1
 IGNORE = pytest.mark.filterwarnings("ignore::galerkin.fracture3d.CrackClosureWarning")
+
+
+def _registered(test):
+    """A test of the full set only: without OPENPHYSICS_CRACK3D_FULL=1 the name holds None and nothing is collected."""
+    return test if FULL else None
 
 
 def _release(k, nu=NU):
@@ -53,7 +63,7 @@ LEVELS = ((0.1, 16, 1.4), (0.05, 32, 1.4 ** 0.5), (0.025, 64, 1.4 ** 0.25))
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("mode", [1, 2, 3])
+@pytest.mark.parametrize("mode", [1, 2, 3] if FULL else [3])
 def test_a_straight_front_in_each_mode(mode):
     exact = np.zeros((3, 4))
     exact[mode - 1] = 1.0
@@ -112,6 +122,7 @@ def test_a_circular_crack_on_a_coarse_mesh():
     assert k <= 0.02 and not front.faces_overlap.any()
 
 
+@_registered
 @pytest.mark.slow
 @IGNORE
 @pytest.mark.parametrize("load", ["tension", "shear"])
@@ -133,6 +144,7 @@ def test_a_circular_crack_converges(load):
     assert load != "tension" or not front.faces_overlap.any()                                          # N1
 
 
+@_registered
 @pytest.mark.slow
 @pytest.mark.parametrize("load", ["bending", "torsion"])
 def test_a_circular_crack_in_bending_and_torsion(load, recwarn):
@@ -154,6 +166,7 @@ def test_poisson_ratio_in_shear(nu):
     assert k <= 0.04
 
 
+@_registered
 @pytest.mark.slow
 @IGNORE
 @pytest.mark.parametrize("load", ["tension", "shear"])
@@ -166,6 +179,7 @@ def test_the_body_is_large_enough(load):
 
 # ---- C1: an embedded elliptical crack ------------------------------------------------------------------------------
 
+@_registered
 @pytest.mark.slow
 def test_an_embedded_ellipse():
     """a / c = 0.5. The front's smallest radius of curvature is a / 2, so the tube is (0.2, 0.4) a."""
@@ -182,7 +196,7 @@ def test_an_embedded_ellipse():
 # ---- D1: a semi-elliptical surface crack ---------------------------------------------------------------------------
 
 @pytest.mark.slow
-@pytest.mark.parametrize("ac, at", sorted(TP1578))
+@pytest.mark.parametrize("ac, at", sorted(TP1578) if FULL else [(0.4, 0.6)])
 def test_a_surface_crack_against_newman_and_raju(ac, at):
     a, c, t = 1.0, 1.0 / ac, 1.0 / at
     mesh = QuadraticMesh3D.from_mesh(quarter_ellipse(0.05, 16, a=a, c=c, width=5 * c, depth=t, height=5 * c))

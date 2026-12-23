@@ -119,6 +119,14 @@ def test_j_is_the_derivative_of_the_potential_energy(monkeypatch, shape, quadrat
         assert v == pytest.approx((behind - ahead) / (2 * step), rel=1e-6)
 
 
+def _held_outside(mesh):
+    """A cylinder with every mode on its front: the outer surface follows a uniform strain, the ends are free."""
+    strain = np.array([[0.1, 0.3, 0.0], [0.3, 1.0, 0.4], [0.0, 0.5, 0.0]])
+    fixed = {(int(n), axis): mesh.nodes[n] @ strain[axis] for n in np.unique(mesh.tagged_faces["outer"])
+             for axis in range(3)}
+    return solve_elasticity_3d(mesh, prescribed_displacement=fixed, **MATERIAL)
+
+
 def _shear_and_tension(mesh):
     """A quarter body held on z = -height only, under oblique traction on the top: every mode on the front."""
     fixed = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["z0"]) for axis in range(3)}
@@ -131,7 +139,7 @@ def test_the_field_stays_in_the_faces_at_the_ends(monkeypatch):
     nodes = base.nodes.copy()
     nodes[:, 0] += 0.5 * nodes[:, 2]
     mesh = Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
-    front, seen = _recorded(monkeypatch, _shear_and_tension(mesh), mesh, mesh.num_nodes)
+    front, seen = _recorded(monkeypatch, _held_outside(mesh), mesh, mesh.num_nodes)
     assert np.allclose(np.abs(front.extension_direction[1]), np.array([1.0, 0.0, 0.5]) / np.sqrt(1.25))
     for tag in ("z0", "z1"):
         on = np.unique(mesh.tagged_faces[tag])
@@ -169,7 +177,10 @@ def test_rigid_motion_and_numbering(straight):
     nodes[order], u[order] = mesh.nodes @ turn.T + [3.0, -2.0, 5.0], result.displacement @ turn.T
     moved = Mesh3D(nodes, order[mesh.tets], tagged_faces={t: order[f] for t, f in mesh.tagged_faces.items()})
     stress = turn @ result.stress @ turn.T
-    again = _front(dataclasses.replace(result, displacement=u, stress=stress), moved)
+    turned = {name: np.empty_like(u) for name in ("applied_force", "reaction_force")}
+    for name, values in turned.items():
+        values[order] = getattr(result, name) @ turn.T
+    again = _front(dataclasses.replace(result, displacement=u, stress=stress, **turned), moved)
     assert np.allclose(again.position, front.position @ turn.T + [3.0, -2.0, 5.0], atol=1e-12)
     _same(front, again)
 
@@ -219,6 +230,7 @@ def test_a_closed_front_and_two_fronts(straight):
     result = solve_elasticity_3d(whole, prescribed_displacement=held, **MATERIAL)
     ring = _front(result, whole, rings=WIDE)
     assert len(ring.front_nodes) == 16 and not ring.front_end.any()
+    assert np.array_equal(part.on_symmetry_plane, part.front_end) and part.front_end.sum() == 2
     for k, position in enumerate(part.position):
         at = np.argmin(np.linalg.norm(ring.position - position, axis=1))
         # at an end the quarter leaves out mirror images whose quadrature points differ: 1.1e-4 here, 1e-5 with 16^3
@@ -231,8 +243,8 @@ def test_a_closed_front_and_two_fronts(straight):
     shift, n = np.array([5.0, 0.0, 0.0]), mesh.num_nodes
     pair = Mesh3D(np.vstack([mesh.nodes, mesh.nodes + shift]), np.vstack([mesh.tets, mesh.tets + n]),
                   tagged_faces={t: np.vstack([f, f + n]) for t, f in mesh.tagged_faces.items()})
-    both = _front(dataclasses.replace(one, displacement=np.vstack([one.displacement] * 2),
-                                      stress=np.vstack([one.stress] * 2)), pair)
+    both = _front(dataclasses.replace(one, **{name: np.concatenate([getattr(one, name)] * 2) for name in (
+        "displacement", "stress", "applied_force", "reaction_force")}), pair)
     single = _front(one, mesh)
     assert both.front_index.tolist() == [0] * 4 + [1] * 4 and both.arc_length[4] == 0
     assert np.allclose(factors(both), np.tile(factors(single), 2), atol=1e-12)
@@ -281,7 +293,43 @@ def test_refusals(straight, change, message):
 def test_a_load_away_from_the_crack_is_accepted(straight):
     mesh, result = straight
     front = _front(result, mesh, traction={"outer": (1.0, 0.0, 0.0), "upper": (0.0, 0.0, 0.0)})
-    assert front.loads_checked is True
+    assert front.loads_checked is False                                    # no word about a body force
+    front = _front(result, mesh, traction={}, body_force_density=(0.0, 0.0, 0.0))
+    assert front.loads_checked is True and not front.on_symmetry_plane.any()
+
+
+@pytest.mark.parametrize("quadratic", [False, True])
+@pytest.mark.parametrize("load, message", [
+    (dict(traction={"z1": (0.0, 0.0, 2.0)}), "carries a load"),
+    (dict(traction={"upper": (0.0, -0.1, 0.0), "lower": (0.0, 0.1, 0.0)}), "carries a load"),
+    (dict(body_force_density=(0.0, 1.0, 0.0)), "carries a load"),
+    (dict(twist=True), "displacement that varies")])
+def test_a_load_near_the_front_is_refused_without_being_told(load, message, quadratic):
+    """J is wrong for each of these; the nodal forces of the result show them, whatever the caller says."""
+    mesh = cylinder(0.25, 8, layers=2, growth=1.6)
+    mesh = QuadraticMesh3D.from_mesh(mesh) if quadratic else mesh
+    held = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["outer"]) for axis in range(3)}
+    load = dict(load)
+    if load.pop("twist", False):
+        held.update({(int(n), axis): 0.1 * mesh.nodes[n, 0] * (1 - np.hypot(*mesh.nodes[n, :2]))
+                     for n in np.unique(mesh.tagged_faces["z1"]) for axis in range(3)})
+    result = solve_elasticity_3d(mesh, prescribed_displacement=held, **load, **MATERIAL)
+    for told in ({}, dict(body_force_density=(0.0, 0.0, 0.0)), dict(traction={})):
+        with pytest.raises(ValueError, match=message):
+            _front(result, mesh, **told)
+
+
+def test_the_ends_at_free_faces_against_a_closed_form():
+    """With nu = 0 the plane-strain field leaves the end faces free, so K_I, K_II and K_III = 0 are exact at the ends
+    too. Without the integral over the end faces a false K_III of 64 % appears there."""
+    mesh = QuadraticMesh3D.from_mesh(cylinder(0.1, 16, layers=3, growth=1.4))
+    material = dict(youngs_modulus=1.0, poisson_ratio=0.0)
+    front = _front(solve_straight(mesh, (1.0, 0.6, 0.0), free_ends=True, **material), mesh, rings=[(0.2, 0.6)],
+                   **material)
+    error = np.abs(factors(front) - np.array([[1.0], [0.6], [0.0]])).max(axis=1)
+    print(f"\nfree ends, nu = 0: K errors {np.round(100 * error, 2)} %")
+    assert not front.on_symmetry_plane.any() and front.front_end.tolist() == [True, False, False, True]
+    assert error.max() <= 0.03
 
 
 def test_a_crack_that_is_not_planar_is_refused(straight):

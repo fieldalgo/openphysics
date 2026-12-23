@@ -27,7 +27,7 @@ import numpy as np
 
 from ._public import ResultSurface, refuse_text
 from .core.checks import positive_real, real_array
-from .fatigue import RainflowCycles, _flag, rainflow_count
+from .fatigue import RainflowCycles, rainflow_count
 
 __all__ = ["CrackGrowthLife", "crack_growth_life"]
 
@@ -117,7 +117,7 @@ def crack_growth_life(*, crack_length, stress_intensity_factor, load_factor, ref
     loads = real_array(load_factor, "load_factor")
     if loads.ndim != 1 or not len(loads):
         raise ValueError("load_factor must be a one-dimensional series")
-    cycles = rainflow_count(loads, periodic=_flag(periodic, "periodic"))
+    cycles = rainflow_count(loads, periodic=periodic)
     top = np.maximum(cycles.mean + cycles.range / 2, 0.0)
     bottom = np.maximum(cycles.mean - cycles.range / 2, 0.0)
     opening = top - bottom

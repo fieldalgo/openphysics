@@ -31,7 +31,7 @@ front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,
 - A front may be open or closed, and there may be several. `front_index` numbers them.
 - An open front must end inside one flat exterior face. Those vertices are marked in `front_end`.
   - **Symmetry plane** (the front meets it at a right angle and it holds only the normal displacement) or **antisymmetry plane** (only the tangential displacement): the end gets the value of the whole body, and the K that is zero by symmetry is exactly 0.
-  - **Any other face**, such as a free surface: see [Limits](#limits).
+  - **Any other face**, such as a free surface: the values at that end are not to be used, see [Limits](#limits). `on_symmetry_plane` is True only for ends of the first kind.
 - An element edge inside the crack that joins two front vertices is refused. On quadratic tetrahedra its single midpoint would tie the two faces together.
 
 Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate (see [Accuracy](#accuracy-against-closed-forms)).
@@ -63,7 +63,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 - the tags, the shared front, one plane, faces that face each other, one flat face at each end
 - the radii, as above, and a tube that reaches another front
 - the material: inside r_out the result's stress must be the given E and ν times its strain, to 1e-9. A second material or a thermal strain is refused.
-- the loads, when `traction` or `body_force_density` is given: a body force, or a traction on a crack face or end face inside r_out. Without them the result says `loads_checked=False`.
+- the loads: any nodal load of the result inside r_out (a body force, or a traction on a crack face or on the face at the end of the front), whether or not you mention it, and a face at the end of the front that is held at a displacement varying over it. J is wrong for each of these. `traction` and `body_force_density` are checked as well when given. `loads_checked` is True only when you gave both (`traction={}` if there is none).
 
 **Overlapping faces.** A linear solution lets the crack faces pass through each other. Where K_I is below −1 % of the front's largest |K|, `faces_overlap` is set and one `CrackClosureWarning` is issued. The values are not changed, and they do not describe a closed crack.
 
@@ -71,7 +71,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 
 - Planar cracks in one isotropic, linear elastic material. No interface crack, no crack-face load, no thermal strain, no contact between the faces.
 - No half model that uses the crack plane as a symmetry plane, no quarter-point or enriched elements, no crack growth direction.
-- **At a free surface** the singularity is not the square-root one, so K at a `front_end` vertex there is only indicative. No test judges it.
+- **At a free surface neither K nor J is defined at the end of the front.** The singularity at such a corner is not the square-root one, so K has no meaning there and J depends on the size of the elements. The result still holds numbers for those vertices (`front_end` True, `on_symmetry_plane` False): averages over the last element edge. Do not use them, also not as the largest K of the front. The accuracy tests leave them out.
 - **Single vertices scatter with the shape of the elements around them**, and less with distance from the front's ends. The scatter depends on the element size at the front, h, over the spacing of the front's vertices, Δs. On the straight front below (P2, h = Δs = 0.1 of the radius) J is off by 2.65 % at one inner vertex and 0.44 % at the other, while the mean over the front is 1.36 % off. When the mesh was rebuilt with the element diagonals mirrored from layer to layer, the error of J alternated between +7.5 and −4.9 % with nearly the same mean, and with Δs halved between +11.4 and −8.7 %. Refining h at fixed Δs reduces it. Compare neighbours before trusting one vertex, and average along the front if they alternate.
 - NumPy results only. Verified on Linux only. Not available from simcase documents or Studio.
 
@@ -131,6 +131,7 @@ Nearer the surface, where nothing is judged, K_I is within 2.7 % of the equation
 
 - **J is the derivative of the discrete energy.** Moving the mesh by ±δq changes the potential energy by −J A within 1e-6 (registered), for a straight and a circular front, P1 and P2, mixed loads.
 - **Independent code.** Stored scikit-fem 12.0.2 values on two small P2 meshes with mixed loads. Its integrals are written in Cartesian axes with automatic derivatives, without the curvature formulas used here. Displacement agrees to 1.8e-13 and J and K to 2.4e-13 (registered 1e-8 and 1e-7). Both codes have the same author; the stored values were committed before the comparison.
+- **Ends at free faces** with ν = 0, where the plane-strain field leaves the end faces free and K is exact up to the ends: within 1.5 % at h = 0.1 R (test limit 3 %). Without the end-face integral a false K_III of 64 % appears.
 - **Curvature terms** against finite differences of the auxiliary fields.
 - Loads add and scale, rigid motion and renumbering change nothing, and lengths from 1e-9 to 1e3 m and stresses from 1e-6 to 1e12 Pa give the same dimensionless values, all to 1e-9.
 
@@ -138,6 +139,7 @@ Each of these faults, put in on purpose, fails a test: the W term of J dropped, 
 
 ### Changed after the registration
 
+- **Loads are now found from the result's nodal forces.** An independent review showed that a traction on the face at the end of the front gave a wrong J there (−0.35 for 2.23) with `loads_checked=True`, and that `loads_checked` was True when only one of the two loads had been given.
 - **The ends on symmetry planes were first left out of the judgement.** An independent review pointed out that the largest K_II and K_III of the shear case lie there. Judged with the first version, they failed: circular crack in shear 4.8 % (limit 2 %), straight front 2.4 % (limit 1 %), at the finest meshes. The treatment of symmetry planes above was then added, and the thresholds were not changed.
 - The end-face integral of I was missing from the first version, which gave K_III 7.6 % off next to a symmetry plane in shear. It was derived and added before the results above.
 - A position along the front is now measured between the normal planes of its vertices. The first version took the nearest point of the front polygon, which jumps at the vertices.
@@ -147,5 +149,8 @@ Each of these faults, put in on purpose, fails a test: the W term of J dropped, 
 
 ```sh
 python -m pytest -q tests/galerkin/test_fracture3d.py tests/galerkin/test_crosscheck_skfem_fracture3d.py
-python -m pytest -q -s tests/galerkin/test_fracture3d_accuracy.py      # with the slow cases, about 50 minutes on one thread, up to 5.2 GB
+python -m pytest -q -s tests/galerkin/test_fracture3d_accuracy.py                                  # about 9 minutes
+OPENPHYSICS_CRACK3D_FULL=1 python -m pytest -q -s tests/galerkin/test_fracture3d_accuracy.py       # every case above
 ```
+
+The default run judges the straight front in mode III and in mixed mode, shear at h = a/10 for three values of ν, the surface crack a/c = 0.4, a/t = 0.6, and the life of [crack growth](crack_growth.md). The other cases of the tables run only with `OPENPHYSICS_CRACK3D_FULL=1`: about 50 minutes on one thread, up to 5.2 GB. The tables hold the results of the last full run (2026-12-23, Linux, Python 3.12).

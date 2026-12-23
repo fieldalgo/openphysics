@@ -83,11 +83,13 @@ class CrackFrontResult(ResultSurface):
     ``front_nodes`` (P,) are vertex numbers of the mesh, ordered along each front; ``front_index`` (P,) numbers the
     separate fronts and ``arc_length`` (P,) starts at 0 on each. ``extension_direction`` (P, 3) is e1.
     ``energy_release_rate`` is (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, beside the domain integral's
-    ``j_integral``. ``front_end`` (P,) marks nodes where a front meets another face. At a free surface the singularity
-    is not that of the auxiliary fields, so K is only indicative; on a symmetry plane K is that of the whole body.
+    ``j_integral``. ``front_end`` (P,) marks nodes where a front meets another face. Those of them on a
+    symmetry or antisymmetry plane, ``on_symmetry_plane`` (P,), have the values of the whole body. At every other end,
+    such as a free surface, the singularity is not the square-root one: K is not defined there, and the numbers given
+    for K and J are averages over the last element edge, not values to use.
     ``faces_overlap`` (R, P) marks K_I < 0 beyond 1 % of the front's largest |K|. ``front_element_size`` (P,) is the
     largest distance from the front of a vertex of the tetrahedra that touch the front's node. ``loads_checked`` is
-    False when neither ``traction`` nor ``body_force_density`` was given.
+    True when both ``traction`` and ``body_force_density`` were given; the nodal loads of the result are checked always.
     """
     UNITS = MappingProxyType({
         "front_nodes": "1", "front_index": "1", "position": "m", "arc_length": "m", "extension_direction": "1",
@@ -108,6 +110,7 @@ class CrackFrontResult(ResultSurface):
     energy_release_rate: np.ndarray
     faces_overlap: np.ndarray
     front_end: np.ndarray
+    on_symmetry_plane: np.ndarray
     integration_annulus_radii: np.ndarray
     front_element_size: np.ndarray
     loads_checked: bool
@@ -514,8 +517,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     planar slit: ``crack_faces`` names its (upper, lower) exterior face tags, whose vertices are distinct except on
     the front. youngs_modulus (Pa) and poisson_ratio are the material inside r_out; the result's stress there must
     be that material times its strain. body_force_density and traction are the solve's own arguments, if given: a
-    body force, or a traction on a face that reaches inside r_out, is refused; when neither is given
-    ``loads_checked`` is False.
+    body force, or a traction on a face that reaches inside r_out, is refused. Give both
+    (``traction={}`` for none) for ``loads_checked`` to be True. Whatever is given, a nodal load of the result inside
+    r_out is refused, and so is an end face whose prescribed displacement varies there: J holds for neither.
 
     The tube of radius r_out may meet only the crack faces and the flat faces at which the front ends, and r_in must
     lie outside the first layer of elements at the front. ``CrackClosureWarning`` is issued when K_I < 0 beyond 1 %
@@ -561,7 +565,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     near = [_nearest(front, nodes) for front in fronts]
     total = sum(len(f.nodes) for f in fronts)
     values = np.empty((len(radii), total, 4))
-    sizes, ends = np.empty(total), np.zeros(total, dtype=bool)
+    sizes, ends, symmetric = np.empty(total), np.zeros(total, dtype=bool), np.zeros(total, dtype=bool)
     start = 0
     for number, (front, (distance, segment, along)) in enumerate(zip(fronts, near)):
         count = len(front.nodes)
@@ -608,6 +612,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                                  "at which the front ends")
             if traction is not None:
                 _check_traction(traction, linear.tagged_faces, alpha, label)
+            _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label)
+            if planes:
+                symmetric[[start, start + count - 1]] = [m is not None for m in mirrors]
             inside = np.flatnonzero((alpha[linear.tets] > 0).any(axis=1))
             field.check_material(inside)
             for k in range(count):
@@ -645,8 +652,31 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     return CrackFrontResult(
         joined("nodes"), np.repeat(np.arange(len(fronts)), [len(f.nodes) for f in fronts]), joined("points"),
         joined("arc"), joined("ahead"), j_value.copy(), k1, k2, k3,
-        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, radii, sizes,
-        body_force_density is not None or traction is not None)
+        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, symmetric, radii,
+        sizes, body_force_density is not None and traction is not None)
+
+
+def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
+    """Refuse loads inside r_out by the result's own nodal forces, and end faces held at a displacement that varies."""
+    applied, reaction = (getattr(result, name, None) for name in ("applied_force", "reaction_force"))
+    inside = alpha > 0
+    if isinstance(mesh, QuadraticMesh3D):                 # a midpoint counts when both ends of its edge do
+        inside = np.concatenate([inside, inside[mesh.edges].all(axis=1)])
+    if type(applied) is np.ndarray and applied.shape == mesh.nodes.shape and np.any(applied[inside] != 0):
+        raise ValueError(f"{label}: the result carries a load (body force or traction) inside r_out; J needs none")
+    if type(reaction) is not np.ndarray or reaction.shape != mesh.nodes.shape:
+        return
+    for (plane, faces, _), mirror in zip(end_faces, mirrors):
+        if mirror is not None or not len(faces):
+            continue
+        nodes = np.unique(faces)
+        nodes = nodes[alpha[nodes] > 0]
+        u, force = result.displacement[nodes], reaction[nodes]
+        limit, least = _HELD * np.abs(result.displacement).max(), 1e-9 * np.abs(reaction).max()
+        for part in (np.outer(plane, plane), np.eye(3) - np.outer(plane, plane)):
+            if np.abs(force @ part).max(initial=0.0) > least and np.ptp(u @ part, axis=0).max(initial=0.0) > limit:
+                raise ValueError(f"{label}: the face at the end of the front is held at a displacement that varies "
+                                 "over it; J needs a free face or a constant displacement there")
 
 
 def _check_traction(traction, tagged, alpha, label):
