@@ -93,7 +93,7 @@ def test_studio_s_check_and_view_answer(no_meshloom, name):
     pytest.importorskip("fastapi", reason="the studio extra is not installed")
     from fastapi.testclient import TestClient
     from simcase.studio import app, model3d_api
-    feature, _, samples = DOCS[name]
+    feature, _, _ = DOCS[name]
     model3d_api.clear_display_cache()
     with TestClient(app, raise_server_exceptions=False) as client:
         check = client.post("/api/model3d/check", json={"doc": doc(feature), "component": "c"})
@@ -105,11 +105,10 @@ def test_studio_s_check_and_view_answer(no_meshloom, name):
         assert view.json()["ok"] is False
         return
     mesh = body["mesh"]
-    if samples:
-        assert (mesh["ok"], mesh["code"], mesh["path"], mesh["refused"]) == (
-            False, "E-CONTRACT", "geometry.components.c", WORDS)
-    else:
-        assert mesh["ok"] is True and mesh["estimate"]["tetrahedra"] > 0
+    # every route here meshes through meshloom, so the check refuses the mesh in the run's words before Run, the box
+    # too, whose estimate alone counts without meshloom (test_the_estimate_refuses_by_name_where_it_samples)
+    assert (mesh["ok"], mesh["code"], mesh["path"], mesh["refused"]) == (
+        False, "E-CONTRACT", "geometry.components.c", WORDS)
 
 
 # ---- validate's warning and the way out for a plain box ------------------------------------------------------------
