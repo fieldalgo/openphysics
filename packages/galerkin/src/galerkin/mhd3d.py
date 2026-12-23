@@ -20,7 +20,7 @@ from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, PotentialTrace, face_table, power_imbalance, read_electrodes,
                           solve_coupled)
-from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, warn_layers
+from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
@@ -173,8 +173,14 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
                               basis=basis, barycentric=POINTS, weights=6*problem.volumes[:, None]*WEIGHTS, dofs=dofs,
                               size=3*mesh.num_nodes, electrodes=electrodes if conducting else [], source=source)
     layers = _layers(mesh, faces, setup, magnetic_flux_density, conductivity)
-    warn_layers(layers, stacklevel=3)
-    return mesh, setup, flow, electric, field, layers, solve_coupled(flow, electric, initial_velocity=initial_velocity)
+    try:
+        solution = solve_coupled(flow, electric, initial_velocity=initial_velocity)
+    except (ValueError, MhdConvergenceError):
+        warn_layers(layers, stacklevel=3)
+        raise
+    if moves_the_flow(linear.nodes, electric.current(solution[0], solution[2]), field, solution[0], problem.viscosity):
+        warn_layers(layers, stacklevel=3)
+    return mesh, setup, flow, electric, field, layers, solution
 
 
 def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
