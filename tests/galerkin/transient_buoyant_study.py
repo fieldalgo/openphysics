@@ -6,7 +6,11 @@ outside CI. It runs only with OPENPHYSICS_BUOYANT_TRANSIENT_GATES=1:
     OPENPHYSICS_BUOYANT_TRANSIENT_GATES=1 python tests/galerkin/transient_buoyant_study.py PHASE --out DIRECTORY
 
 PHASE is one of
-    spinup             graded 24 x 96 from rest at dt = tau_ref/100 until stationary (cap t = 3000)
+    spinup             graded 24 x 96 from rest: (A) at dt = 0.1 until stationary (cap t = 3000; stopped and reported
+                       if after t = 1500 the theta_1 amplitude drifts by more than 1 % per 100 time units), then
+                       (B) from that state at dt = tau_ref/100 for at least 10 periods, until stationary (cap 20
+                       periods). The spin-up is a start value, not a judged run (deviation 1 from amendment 1,
+                       which spun up at tau_ref/100 from rest: (A) takes about a third of the steps)
     level --n N        graded N x 4N (uniform with --uniform) from the previous level's state at dt = tau_ref/200,
                        until stationary (cap 20 periods), then 3 measured periods; the previous level is the spin-up
                        for N = 24, else the next coarser level run (24 -> 32 -> 48)
@@ -59,6 +63,8 @@ REFERENCE = {"u1_mean": 0.056356, "u1_amplitude": 0.054828, "theta1_mean": 0.265
 THRESHOLDS = {"period": 1e-3, "nu_mean": 1e-3, "u1_mean": 5e-3, "theta1_mean": 2e-3, "u1_amplitude": 3e-2,
               "theta1_amplitude": 3e-2, "nu_amplitude": 3e-2}
 SPIN_CAP, LEVEL_CAP_PERIODS, MEASURED = 3000.0, 20, 3
+SPIN_DT, SPIN_FINE_PERIODS = 0.1, 10              # deviation 1: (A) at dt 0.1, then (B) >= 10 periods at tau_ref/100
+DRIFT_FROM, DRIFT_WINDOW, DRIFT_LIMIT = 1500.0, 100.0, 1e-2
 LENGTHS, AMPLITUDES = 1e-5, 1e-4
 CHECKPOINT_S = 25 * 60          # a restart file at least this often (below the registered 30 minutes)
 
@@ -227,7 +233,7 @@ def resume(path, mesh, dt):
     return result, int(saved["step"]), series, json.loads(str(saved["extra"]))
 
 
-def run(name, out, mesh, dt, start, *, until, max_steps=None, chunk=50, log=print):
+def run(name, out, mesh, dt, start, *, until, max_steps=None, chunk=50, log=print, t_start=0.0):
     """Steps a run in chunks of ``chunk`` steps (each continuing BDF2 from the last), saving a restart file after any
     chunk that ends more than CHECKPOINT_S after the last save, and at the end. ``start`` is (initial_temperature,
     initial_velocity) for a fresh run; ``until(series, step)`` says when to stop. Returns (last result, series)."""
@@ -244,7 +250,7 @@ def run(name, out, mesh, dt, start, *, until, max_steps=None, chunk=50, log=prin
         size = chunk if max_steps is None else min(chunk, max_steps - step)
         if size <= 0:
             break
-        t0 = float(series["time"][-1]) if series["time"] else 0.0
+        t0 = float(series["time"][-1]) if series["time"] else float(t_start)
         time = t0 + dt * np.arange(size + 1)
         tick = clock.time()
         if result is None:
@@ -271,6 +277,50 @@ def transfer(result, mesh):
     points = dof_points(mesh, p2.space(mesh).edges)
     fields = result.fields_at(points, -1)
     return np.asarray(fields["temperature"]), np.asarray(fields["velocity"])
+
+
+def amplitude_drift(t, theta, window=DRIFT_WINDOW):
+    """The relative change of the theta_1 amplitude per ``window`` time units over the last ``window``: |A_last -
+    A_first| / mean(A) scaled to ``window``, from the periods that end inside it (None with fewer than two)."""
+    ups, _lengths, amps = periods(t, theta)
+    if len(amps) < 2:
+        return None
+    ends = ups[1:]
+    inside = (ends >= ends[-1] - window) & np.isfinite(amps)
+    if inside.sum() < 2:
+        return None
+    a, e = amps[inside], ends[inside]
+    return float(abs(a[-1] - a[0]) / np.mean(a) * window / (e[-1] - e[0]))
+
+
+class Drifting(Exception):
+    """Stage A of the spin-up still drifts after DRIFT_FROM: stopped and reported."""
+
+
+def stop_spinup(log=print):
+    """Stage A: stationary, or the time cap; raises Drifting once t >= DRIFT_FROM and the drift exceeds the limit."""
+    stationary_or_cap = stop_stationary(cap_time=SPIN_CAP)
+
+    def until(series, step):
+        done = stationary_or_cap(series, step)
+        if done or not series["time"] or series["time"][-1] < DRIFT_FROM:
+            return done
+        drift = amplitude_drift(np.asarray(series["time"]), series["theta1"])
+        if drift is not None and drift > DRIFT_LIMIT:
+            raise Drifting(f"t = {series['time'][-1]:.1f}: the theta_1 amplitude drifts by {drift:.2%} per "
+                           f"{DRIFT_WINDOW:g} time units (limit {DRIFT_LIMIT:.0%})")
+        return False
+    return until
+
+
+def stop_fine_spinup():
+    """Stage B: at least SPIN_FINE_PERIODS periods, then stationary or LEVEL_CAP_PERIODS periods."""
+    def until(series, step):
+        if len(series["time"]) < 8:
+            return False
+        ok, lengths, _amps = stationary(np.asarray(series["time"]), series["theta1"])
+        return len(lengths) >= SPIN_FINE_PERIODS and (ok or len(lengths) >= LEVEL_CAP_PERIODS)
+    return until
 
 
 def stop_stationary(cap_time=None, cap_periods=None, extra_periods=0):
@@ -329,8 +379,18 @@ def main(argv=None):
         return
     if args.phase == "spinup":
         mesh = graded(24)
-        run("spinup", out, mesh, TAU_REF / 100, (0.5, None), until=stop_stationary(cap_time=SPIN_CAP),
-            max_steps=args.max_steps, chunk=args.chunk, log=log)
+        try:
+            coarse, _series = run("spinup_a", out, mesh, SPIN_DT, (0.5, None), until=stop_spinup(log),
+                                  max_steps=args.max_steps, chunk=args.chunk, log=log)
+        except Drifting as stop:
+            log(f"spinup_a stopped: {stop}; reported, not continued (the restart file holds the last saved state)")
+            raise SystemExit(3)
+        if args.max_steps is not None and not stop_spinup(log)(_series, len(_series["time"])):
+            return                                          # a check that the phase works
+        saved = resume(out / "spinup_a.restart.npz", mesh, SPIN_DT)
+        start = (np.asarray(saved[0].temperature[-1]), np.asarray(saved[0].velocity[-1]))
+        run("spinup", out, mesh, TAU_REF / 100, start, until=stop_fine_spinup(),
+            max_steps=args.max_steps, chunk=args.chunk, log=log, t_start=float(saved[0].time[-1]))
         return
     if args.phase == "dt":
         mesh = graded(24)
