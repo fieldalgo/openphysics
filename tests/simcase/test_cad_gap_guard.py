@@ -56,3 +56,22 @@ def test_touching_bodies_are_not_a_gap(native, case):
     from simcase.studio import cad_mesh
     _, refusal = cad_mesh.prepare(D.CASES[case](), H_MM, None)
     assert refusal is None, refusal
+
+
+@pytest.mark.parametrize("case", ["box_in_box", "two_parts_in_box", "sphere_in_sphere"])
+def test_the_gap_check_and_the_estimate_share_each_bodys_inward_surface(native, monkeypatch, case):
+    """The surface of each body with its inward normals is built once for the two checks before meshing, and the
+    estimate is to the bit the one of a PLC that no gap check has read."""
+    from simcase.studio import cad_mesh
+    built, build = [], cad_mesh._inward_surface
+    monkeypatch.setattr(cad_mesh, "_inward_surface", lambda plc, body: built.append(body) or build(plc, body))
+    doc = D.CASES[case]()
+    prepared, refusal = cad_mesh.prepare(doc, H_MM, None)
+    assert refusal is None, refusal
+    shared, refusal = cad_mesh.limits_before_meshing(prepared)
+    assert refusal is None, refusal
+    bodies = [b["id"] for b in prepared["solid"]["bodies"]]
+    assert len(bodies) > 1 and sorted(built) == sorted(bodies)
+    plc = cad_mesh.Plc(prepared["solid"])
+    assert shared == cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(doc, plc, H_MM))
+    assert sorted(built) == sorted(bodies * 2)                      # a PLC of its own builds them itself

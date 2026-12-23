@@ -106,6 +106,7 @@ class Plc:
         if len(self.tags) != len(self.facets) or not all(isinstance(t, str) and t for t in self.tags):
             raise ValueError("Each CAD facet needs a boundary name.")
         self.bodies = [b["id"] for b in solid["bodies"]]
+        self.inward = {}  # what near_contact_gap leaves of _inward_surface for thin_wall_excess, by body
         self.measures = {b["id"]: b["measure"] for b in solid["bodies"]}
         self.contacts = {c["tag"]: c for c in solid.get("contacts", [])}
         if self.version == 1:
@@ -387,7 +388,8 @@ def thin_wall_excess(plc, body, size):
     triangles, cad_document_v9.md section 7) is not refined: its samples add nothing to the integral,
     and each locked triangle of a tag with thin samples counts LOCKED_THIN_TETRAHEDRA tetrahedra
     instead (divided by TETRAHEDRA_PER_VOLUME, the caller's factor). Returns (excess, thin samples)."""
-    tri, inward, names, owner_tag = _inward_surface(plc, body)
+    # the gap check of the same PLC has built it; taken, so that it is not held while the run solves
+    tri, inward, names, owner_tag = plc.inward.pop(body, None) or _inward_surface(plc, body)
     if not len(tri):
         return 0.0, 0
     points, weights, owner = _surface_samples(tri, size / 2)
@@ -437,7 +439,7 @@ def near_contact_gap(plc, sizes):
         return None
     surf = {}
     for b in bodies:
-        tri, inward, names, owner = _inward_surface(plc, b)
+        tri, inward, names, owner = plc.inward[b] = _inward_surface(plc, b)
         keep = np.array([not names[k].startswith("~") for k in owner], dtype=bool) if len(owner) else np.zeros(0, bool)
         surf[b] = (tri[keep], -inward[keep], [names[k] for k in owner[keep]])
     for i, a in enumerate(bodies):
@@ -482,12 +484,21 @@ def near_contact_gap(plc, sizes):
     return None
 
 
-def gap_refusal(doc, solid):
+def _plc_of(prepared):
+    """The ``Plc`` of ``prepared``'s solid, built once for the checks before meshing."""
+    solid, plc = prepared.get("read", (None, None))
+    if solid is not prepared["solid"]:
+        plc = Plc(prepared["solid"])
+        prepared["read"] = prepared["solid"], plc
+    return plc
+
+
+def gap_refusal(prepared):
     """CAD_MESH_UNSUPPORTED ``gap`` (stage 8 prototype): see near_contact_gap."""
-    plc = Plc(solid)
+    plc = _plc_of(prepared)
     if len(plc.bodies) < 2:
         return None
-    found = near_contact_gap(plc, SizeField(doc, plc, solid.get("h_mm") or 0))
+    found = near_contact_gap(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]))
     if found is None:
         return None
     pair, gap, limit, area, faces = found
@@ -1130,11 +1141,10 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=Fal
     refusal = interface_refusal(model, solid)
     if refusal:
         return None, refusal
-    refusal = gap_refusal(model, dict(solid, h_mm=settings["h_mm"]))
-    if refusal:
-        return None, refusal
     settings.update(quality="practical", alpha=meshloom.ALPHA)
-    return dict(doc=model, solid=solid, settings=settings), None
+    prepared = dict(doc=model, solid=solid, settings=settings)
+    refusal = gap_refusal(prepared)
+    return (None, refusal) if refusal else (prepared, None)
 
 
 def _size_inputs(doc):
@@ -1234,7 +1244,7 @@ def limits_before_meshing(prepared, solve=None):
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
     has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's."""
     try:
-        plc = Plc(prepared["solid"])
+        plc = _plc_of(prepared)
         sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
         estimate = estimate_tetrahedra(plc, sizes)
     except ValueError as exc:
