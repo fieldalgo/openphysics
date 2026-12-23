@@ -67,8 +67,11 @@ Re = ρUa/μ = 10.
 A point two `prescribed_velocity` names both hold (the edge where an inlet meets a wall) takes the value of
 the name written first in the document; galerkin refuses a point with two values. The later name is handed
 to galerkin as a function that returns the earlier value at those points. The summary counts, per name, the
-points it took from each earlier name (`corner_points_taken_from`). The shipped ducts write the inlet first:
-the inlet then carries its full flow rate U a², and the walls' edges at the inlet move with it.
+points it took from each earlier name (`corner_points_taken_from`).
+
+**Write the walls first.** Write an inlet before them only if the walls are parallel to its velocity and it has so few
+elements that the run warns about its flow rate. The shipped ducts write the inlet first, which is harmless there:
+their walls are parallel to the flow, so the walls' edges slide along themselves, and both orders give the same developed flow.
 
 **The inlet carries the flow you prescribe in either order.** With the walls first, the inlet's edge is at rest, and that alone
 would lose 20.8, 16.7, 10.4 and 8.3 % of a 1 × 1 mm duct's flow at 0.5, 0.333, 0.25 and 0.167 mm. The velocity normal to the inlet
@@ -78,11 +81,15 @@ is therefore multiplied, at all of the inlet's own points, by the one factor tha
 The summary's `prescribed_flow` gives, for each name whose velocity has a net flow, the `requested` and the `actual` outward
 flow rate, the `velocity_factor` and the number of `corrected_points`. A factor that would exceed 1.5, as with one element
 across the inlet, is not applied: the values stay as written and the run adds the warning `W-PRESCRIBED-FLOW`, as for any
-difference above 1 %. Write that inlet before the walls, or refine the mesh near them.
+difference above 1 %. Refine the mesh near the walls, or, if they
+are parallel to the inlet's velocity, write the inlet first.
 
-**In a round pipe, write the wall first.** The mesh's wall is made of flat facets that are not all parallel to the axis. With
-the inlet first, the wall's edge points move with it and push fluid through those facets: 0.65 % of the flow at 0.25 mm in a
-1 mm pipe and 0.29 % at 0.167 mm, which the outlet then carries too much. With the wall first nothing crosses it.
+**An inlet written first can leak through the walls**, because their edge points then move with it. Fluid crosses every wall
+that is not parallel to the inlet's velocity: with (1, 0.5, 1) mm/s into a square duct at 0.5 mm, 4.2 and 8.3 % of the inlet's
+flow in through some walls and out through others. A round pipe leaks too, because its mesh wall is made of flat facets
+that are not all parallel to the axis: 2.7, 0.65 and 0.29 % at 0.5, 0.25 and 0.167 mm in a 1 mm pipe. A leak through a name
+without a prescribed flow that exceeds 1 % of the largest prescribed flow rate adds `W-PRESCRIBED-FLOW` at that name; a
+smaller one shows only in its flow rate. With the walls first nothing crosses them.
 
 ## Corner tetrahedra are split
 
