@@ -208,6 +208,17 @@ def test_qe7_refusals_in_words_before_any_solve(change, code, path, words, no_so
         assert got[2].startswith(words) or got[2] == words
 
 
+@pytest.mark.parametrize("first, second", [("x0", "skin"), ("skin", "x0"), ("x0", "side")])
+def test_two_conductivities_of_one_wall_face_are_refused(first, second, no_solve):
+    """The faces where the slab meets x0 are part of ``x0``; the later name took them from the first without a word."""
+    selections = {"skin": {"boundary": {"between": ["slab", "exterior"]}}, "side": {"boundary": "domain.x0"}}
+    code, path, words = _refusal(lambda: run(Document.from_dict(cavity(
+        features=SLAB, materials=DIELECTRIC, selections=selections,
+        boundary={"electrical_conductivity": {first: "58 MS/m", second: "1 MS/m"}})), verbose=False))
+    assert (code, path) == ("E-CONTRACT", f"physics.em1.boundary.electrical_conductivity.{second}")
+    assert f"{second!r} shares mesh faces with {first!r}; give each face one conductivity" in words
+
+
 def test_qe7_a_missing_target_and_both_mesh_keys_are_refused():
     data = cavity()
     del data["physics"]["em1"]["target_frequency"]

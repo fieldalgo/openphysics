@@ -37,7 +37,7 @@
 | `electric_potential` | `{경계: 전압}`, 하나 이상: 지정 전위 전극 |
 | `floating_electrodes` | `[경계, ...]`: 개방 전극, 각자 공유 미지 전위 하나, 총 전하 0 |
 | `traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`의 기계 하중 |
-| `surface_charge_density` | 전극이 아닌 경계에 `{경계: C/m²}` |
+| `surface_charge_density` | 전극이 아닌 경계에 `{경계: C/m²}`. 같은 면에 기계 하중을 함께 줄 수 있지만 전하는 하나만 |
 
 전극은 경계 하나이며 그 이름을 씁니다. 두 전극은 메시 절점을 나눌 수 없습니다(이웃한 경계). 그 밖의 바깥
 면은 견인력이 없고 법선 `D`가 0입니다. 이름으로 거절: `prescribed_displacement`,

@@ -288,7 +288,7 @@ def heat_inputs(doc, mesh, built):
     """``(heat mesh, galerkin.solve_steady_heat_3d keyword arguments, {key: prescribed nodes})``.
 
     A flux or convection name that is a face tag of the mesh is passed as that tag; any other name
-    is added as a face tag of a shallow copy of the mesh (the nodes and tetrahedra are shared)."""
+    becomes a face tag of a shallow copy of the mesh (``with_face_tags``)."""
     name, p = next(iter(doc.si["physics"].items()))
     thermal3d_natural.check(doc, mesh, built)
     kwargs, by_key = t3.solver_inputs(doc, mesh, built)
@@ -298,10 +298,7 @@ def heat_inputs(doc, mesh, built):
     for key, value in (p.get("convection") or {}).items():
         convection[_tag(doc, mesh, built, key, extra)] = (float(value["heat_transfer_coefficient"]),
                                                           float(value["ambient_temperature"]))
-    heat_mesh = mesh
-    if extra:
-        heat_mesh = copy.copy(mesh)
-        heat_mesh.tagged_faces = {**mesh.tagged_faces, **extra}
+    heat_mesh = with_face_tags(mesh, extra)
     if flux:
         kwargs["inward_heat_flux"] = flux
     if convection:
@@ -1424,12 +1421,18 @@ def _load_inputs(doc, mesh, built, axes):
     for (kind, key), t in traction.items():
         tag = _tag(doc, mesh, built, key, extra)
         out[tag] = [float(v) for v in t]
-    load_mesh = mesh
-    if extra:
-        load_mesh = copy.copy(mesh)
-        load_mesh.tagged_faces = _retagged(mesh.tagged_faces, extra)
-        load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
-    return dict(sorted(out.items())), load_mesh
+    return dict(sorted(out.items())), with_face_tags(mesh, extra)
+
+
+def with_face_tags(mesh, extra):
+    """``mesh`` itself when ``extra`` ({tag: faces}) is empty; otherwise a shallow copy (the nodes and tetrahedra
+    are shared) with those tags, each face taken out of the tag that held it (``_retagged``)."""
+    if not extra:
+        return mesh
+    out = copy.copy(mesh)
+    out.tagged_faces = _retagged(mesh.tagged_faces, extra)
+    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
+    return out
 
 
 def _retagged(tagged, extra):

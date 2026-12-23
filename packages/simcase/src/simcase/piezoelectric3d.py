@@ -251,16 +251,7 @@ def solver_inputs(doc, mesh, built, fixed, axes):
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
-    extra, charge = {}, {}
-    for key, value in (p.get("surface_charge_density") or {}).items():
-        if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
-            _refuse("selects no mesh face", f"{path}.surface_charge_density.{key}", "E-SELECTION-UNKNOWN")
-        charge[m3._tag(doc, load_mesh, built, key, extra)] = float(value)
-    if extra:
-        tagged = load_mesh.tagged_faces
-        load_mesh = copy.copy(load_mesh)
-        load_mesh.tagged_faces = m3._retagged(tagged, extra)
-        load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    traction, charge, load_mesh = _charge_inputs(doc, mesh, built, traction, load_mesh, path)
     table = t3._region_materials(doc, mesh)
     tensors = {r: material_tensors(doc, mat) for r, mat in table.items()}
     held = {}
@@ -280,6 +271,46 @@ def solver_inputs(doc, mesh, built, fixed, axes):
               "traction": traction or None, "surface_charge_density": charge or None,
               "body_force_density": None if body is None else [float(v) for v in body], "element_order": 1}
     return kwargs, load_mesh
+
+
+def _charge_inputs(doc, mesh, built, traction, load_mesh, path):
+    """``(traction, charge {tag: C/m^2}, the mesh of both)``: the surface charge added to the tags of ``load_mesh``,
+    on which ``traction`` is given. The solver reads one tag per face, so a face with a traction and a charge keeps
+    its traction's tag when the charge covers that whole tag, and otherwise moves to a tag of its own that carries
+    both. Refused: two charge names sharing a mesh face."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    extra, charge, owner = {}, {}, {}
+    left = {tag: thermal3d_natural.face_keys(load_mesh.tagged_faces[tag]) for tag in traction}
+    loaded = {f: tag for tag, faces in left.items() for f in faces}
+    traction = dict(traction)
+    for key, value in (p.get("surface_charge_density") or {}).items():
+        where = f"{path}.surface_charge_density.{key}"
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)        # on the mesh as made, not as loaded
+        if not len(faces):
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        rows = [tuple(f) for f in np.sort(faces, axis=1).tolist()]
+        other = next((owner[f] for f in rows if f in owner), None)
+        if other is not None:
+            _refuse(f"{where}: {key!r} shares mesh faces with {other!r}, which also has a surface charge; give each "
+                    "face one charge", where)
+        owner.update(dict.fromkeys(rows, key))
+        holder = [loaded.get(f) for f in rows]
+        for tag in dict.fromkeys(holder):                   # the faces of each traction, and those of none
+            part = faces[[h == tag for h in holder]]
+            keys = thermal3d_natural.face_keys(part)
+            if tag is None:
+                same = key in load_mesh.tagged_faces and thermal3d_natural.face_keys(load_mesh.tagged_faces[key]) == keys
+                new = key if same else f"selection:{key}"
+            elif keys == left[tag]:
+                new, same = tag, True
+            else:
+                new, same = f"{tag}&charge:{key}", False
+                left[tag] -= keys
+                traction[new] = traction[tag]
+            charge[new] = float(value)
+            if not same:
+                extra[new] = part
+    return traction, charge, m3.with_face_tags(load_mesh, extra)
 
 
 def _electrode_nodes(doc, mesh, built, key, where):

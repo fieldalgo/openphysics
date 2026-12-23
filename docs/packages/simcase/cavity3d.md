@@ -350,7 +350,8 @@ materials or lossy walls". On the box route `magnetic_walls` is refused.
 - a void feature (`material: null`);
 - a wall or magnetic wall on an inner face ("A wall needs an outer face; slab.z1 is inside");
 - a name that selects nothing (`E-SELECTION-UNKNOWN`);
-- one name that is both a conducting and a magnetic wall.
+- one name that is both a conducting and a magnetic wall;
+- two names with a conductivity that share a mesh face, all or part of a wall.
 
 **Size.** Before any solve the free edges (every edge not on a wall face; a magnetic wall's edges stay
 free) are bounded by the solver the document selects: 85,000 for `solve_cavity`, 45,000 for

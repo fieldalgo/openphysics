@@ -21,7 +21,6 @@ these refusals; the kind names the boundary they concern.
 
 from __future__ import annotations
 
-import copy
 import re
 import time
 from dataclasses import dataclass
@@ -186,31 +185,26 @@ def validate(doc) -> None:
         _refuse(f"results.plots: {TYPE} plotting is not supported; set results.plots to false", "results.plots")
 
 
-def tagged_mesh(doc, mesh, built, names, path):
-    """``(mesh, {name: tag})``: a name that is a face tag keeps it; any other name's triangles go under
-    ``selection:<name>`` on a shallow copy, taken out of the tags they overlap."""
+def tagged_mesh(doc, mesh, built, names):
+    """``(mesh, {name: tag})`` of ``names`` ({name: its document path}): a name that is a face tag keeps it; any
+    other name's triangles go under ``selection:<name>`` on a shallow copy, taken out of the tags they overlap.
+    Refused: two names sharing a mesh face."""
     from . import thermal3d_natural
-    from .mechanics3d import _retagged
-    extra, tags = {}, {}
-    for name in names:
-        if name in mesh.tagged_faces:
-            tags[name] = name
-            continue
+    from .mechanics3d import with_face_tags
+    extra, tags, owner = {}, {}, {}
+    for name, where in names.items():
         faces = thermal3d_natural.selection_faces(doc, mesh, built, name)
         if not len(faces):
-            _refuse(f"{name!r} selects no mesh face", path, "E-SELECTION-UNKNOWN")
-        key = tuple(sorted(map(tuple, np.sort(np.asarray(faces, dtype=int), axis=1))))
-        same = next((t for t, f in extra.items()
-                     if tuple(sorted(map(tuple, np.sort(np.asarray(f, dtype=int), axis=1)))) == key), None)
-        tags[name] = same or f"selection:{name}"
-        if same is None:
+            _refuse(f"{name!r} selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        keys = thermal3d_natural.face_keys(faces)
+        other = next((owner[f] for f in keys if f in owner), None)
+        if other is not None:
+            _refuse(f"{where}: {name!r} shares mesh faces with {other!r}; give each face one condition", where)
+        owner.update(dict.fromkeys(keys, name))
+        tags[name] = name if name in mesh.tagged_faces else f"selection:{name}"
+        if name not in mesh.tagged_faces:
             extra[tags[name]] = faces
-    if not extra:
-        return mesh, tags
-    out = copy.copy(mesh)
-    out.tagged_faces = _retagged(mesh.tagged_faces, extra)
-    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
-    return out, tags
+    return with_face_tags(mesh, extra), tags
 
 
 def solver_call(doc, mesh, built):
@@ -219,7 +213,9 @@ def solver_call(doc, mesh, built):
     from . import thermal3d as t3
     _name, p, path = entry(doc)
     ports, absorbing = _names(p, "ports"), _names(p, "absorbing")
-    mesh, tags = tagged_mesh(doc, mesh, built, ports + absorbing, f"{path}.ports")
+    mesh, tags = tagged_mesh(doc, mesh, built, {
+        name: f"{path}.{key}[{i}]" for key, names in (("ports", ports), ("absorbing", absorbing))
+        for i, name in enumerate(names)})
     table = t3._region_materials(doc, mesh)
     local = doc.si["materials"]
 

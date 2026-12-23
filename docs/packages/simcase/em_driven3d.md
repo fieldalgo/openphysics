@@ -54,7 +54,7 @@ meshed by `mesh.element_size`; cylinders or spheres.
 After meshing, before any factorization (`E-CONTRACT`, naming the port): a port that is not a planar
 rectangle perpendicular to an axis; a square port; a port or absorbing face touching a non-vacuum region;
 a frequency outside the single-mode band of a port, with both cutoffs in Hz. These come from the solver's
-own checks; the kind replaces the solver's face tags by the document's boundary names. Before those, a
+own checks; the kind replaces the solver's face tags by the document's boundary names. Two names that share a mesh face are refused before them, at the second name's path. Before those, a
 mesh with more free unknowns than the limit of its element order is refused (`E-MESH-COUNT` on
 `mesh.element_size`, see Limits); the count comes from the mesh alone, before any assembly.
 

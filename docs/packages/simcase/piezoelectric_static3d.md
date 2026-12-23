@@ -39,7 +39,7 @@ read `relative_permittivity` as an array; other types refuse it (`E-VALUE-FORM`)
 | `electric_potential` | `{boundary: voltage}`, at least one: an electrode at a prescribed potential |
 | `floating_electrodes` | `[boundary, ...]`: open-circuit electrodes, one shared unknown potential each, zero total charge |
 | `traction`, `gauge_pressure`, `body_force_density` | the mechanical loads of `mechanics.elasticity3d` |
-| `surface_charge_density` | `{boundary: C/m²}` on boundaries that are not electrodes |
+| `surface_charge_density` | `{boundary: C/m²}` on boundaries that are not electrodes; a face may also carry a mechanical load, but only one charge |
 
 An electrode is one boundary, named after it. Two electrodes may not share mesh nodes (adjacent boundaries).
 Other exterior faces are traction free with zero normal `D`. Refused by name: `prescribed_displacement`,
