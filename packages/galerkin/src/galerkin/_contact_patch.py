@@ -15,13 +15,16 @@ import scipy.sparse as sp
 
 #: an overlap below these fractions of the shortest slave edge and of the approach is rounding
 OVERLAP_ROUNDING = (1e-9, 1e-6)
+#: with a force, the part of the overlap without contact that is left between the nodes from which part of the contact is missed
+LEFTOVER = 1/3
 _REFINE = ("refine both surfaces there until several slave nodes lie inside the contact patch, and compare two meshes. On curved "
            "surfaces the overlap can also be the facets' own error, larger than a small clearance: then the bodies may not touch "
            "at all, and refining only one surface gives a false force")
 
 
 class MissedContactWarning(UserWarning):
-    """A contact pair carries no force although its surfaces overlap between the slave nodes."""
+    """The surfaces of a contact pair overlap between the slave nodes, with no force or with one that misses part of the
+    contact, or they do not face each other at all."""
 
 
 class CoarseContactWarning(UserWarning):
@@ -37,28 +40,43 @@ class PatchCheck:
 
     def __init__(self, count):
         self.missed = [[] for _ in range(count)]
-        self.largest = [(0.0, None, None)]*count             # force, step, nodes of the patches that are too thin
+        self.largest = [(0.0, None, None, None)]*count       # force, step, nodes of too thin patches, text on a leftover overlap
+        self.faces = [False]*count                           # some slave face is paired at some step
 
     def add(self, pair, step, *, nodes, active, force, edges, shortest, least_gap):
         """nodes: slave nodes with a multiplier; active, force (N or N/m, >= 0): one value per node; edges: (E, 2) slave
-        node pairs of the whole slave surface; least_gap() gives (pointwise gap, approach there, position)."""
-        if np.any(active):
-            total = float(force.sum())
-            if total > self.largest[pair][0]:
-                self.largest[pair] = (total, step, _thin_patch(nodes, active, force, edges))
+        node pairs of the whole slave surface; least_gap() gives (pointwise gap, approach there, position, the pair's
+        largest overlap without contact), which is what an overlap left beside a force is compared with."""
+        if not len(nodes):
             return
-        gap, closing, where = least_gap()
+        self.faces[pair] = True
+        touching, total = bool(np.any(active)), float(force.sum())
+        if touching and not total > self.largest[pair][0]:
+            return
+        gap, closing, where, largest = least_gap()
         overlap = -gap
-        if not np.isfinite(gap) or overlap <= max(OVERLAP_ROUNDING[0]*shortest, OVERLAP_ROUNDING[1]*closing):
-            return
+        found = np.isfinite(gap) and overlap > max(OVERLAP_ROUNDING[0]*shortest, OVERLAP_ROUNDING[1]*closing)
         at = ", ".join(f"{v:.4g}" for v in where)
+        if touching:
+            left = (f"part of the contact is missed: with {int(np.sum(active))} active slave node{'s' if np.sum(active) > 1 else ''}, "
+                    f"the surfaces still overlap by {overlap:.3g} m near ({at}) m, between the nodes, against at most "
+                    f"{largest:.3g} m without contact") if found and overlap >= LEFTOVER*largest else None
+            self.largest[pair] = (total, step, _thin_patch(nodes, active, force, edges), left)
+            return
+        if not found:
+            return
         self.missed[pair].append((step, overlap >= closing/2 and closing >= overlap/2, (
             f"the contact force is 0 N, but the surfaces overlap by {overlap:.3g} m near ({at}) m, between the slave nodes, "
             f"after closing by {closing:.3g} m there")))
 
     def report(self, path=True, stacklevel=3):
         """path: the solver takes load steps, which the messages then name."""
-        for pair, (found, (total, step, thin)) in enumerate(zip(self.missed, self.largest)):
+        for pair, (found, (total, step, thin, left)) in enumerate(zip(self.missed, self.largest)):
+            if not self.faces[pair]:
+                warnings.warn(f"contact pair {pair}: no part of the slave surface faces the master surface along its normal, so the "
+                              "pair cannot carry a force. Check the position of the two surfaces and their tags, and that the "
+                              "triangles of a rigid surface are wound with their normals toward the elastic body",
+                              MissedContactWarning, stacklevel=stacklevel)
             worst = next((entry for entry in found if entry[1]), None)
             if worst is not None and not total > 0:
                 raise MissedContactError(f"contact pair {pair}{f', step {worst[0]}' if path else ''}: {worst[2]}"
@@ -68,7 +86,10 @@ class PatchCheck:
                 steps = f" (steps without force but with an overlap: {', '.join(str(e[0]) for e in found)})" if path else ""
                 warnings.warn(f"contact pair {pair}{f', step {found[0][0]}' if path else ''}: {found[0][2]}{steps}. The "
                               f"mesh is too coarse for this contact: {_REFINE}", MissedContactWarning, stacklevel=stacklevel)
-            if thin is not None:
+            if left is not None:
+                warnings.warn(f"contact pair {pair}{f', step {step}' if path else ''}: {left}. Its force, or under a given force its "
+                              f"pressure and approach, can be far off: {_REFINE}", MissedContactWarning, stacklevel=stacklevel)
+            elif thin is not None:
                 warnings.warn(f"contact pair {pair}{f', step {step}' if path else ''}: the contact patch is fewer than 3 slave "
                               f"nodes across ({thin} active node{'s' if thin > 1 else ''}). Its force, or under a given force "
                               f"its pressure and approach, can be several times too small or too large: {_REFINE}",
@@ -83,18 +104,24 @@ def pair_force(offset, count, dim, *terms):
 
 
 def _thin_patch(nodes, active, force, edges):
-    """None, or the active nodes of the patches without a node whose neighbours are all active, when these patches carry
-    more than half of the force."""
-    index = np.full(int(max(edges.max(), nodes.max())) + 1, -1)
-    index[nodes[active]] = np.arange(int(active.sum()))
-    a, b = index[edges[:, 0]], index[edges[:, 1]]
-    inside = np.ones(int(active.sum()), dtype=bool)
-    inside[a[(a >= 0) & (b < 0)]] = False
-    inside[b[(b >= 0) & (a < 0)]] = False
-    both = (a >= 0) & (b >= 0)
-    count, patch = sp.csgraph.connected_components(
-        sp.coo_array((np.ones(int(both.sum())), (a[both], b[both])), shape=(len(inside),)*2), directed=False)
-    thin = np.bincount(patch, inside, count) == 0
-    if np.bincount(patch, force[active], count)[thin].sum() <= force.sum()/2:
+    """None, or the active nodes of the patches without a node whose neighbours all belong to the patch, when these patches
+    carry more than half of the force. Gaps of one node are bridged first (a dilation, then an erosion): inside the edge of a
+    flat punch the pressure oscillates, and a band of one node drops out of the active set on every mesh."""
+    size = int(max(edges.max(), nodes.max())) + 1
+    a, b = np.concatenate([edges, edges[:, ::-1]]).T
+
+    def reached(marked):
+        out = marked.copy()
+        out[a[marked[b]]] = True
+        return out
+    found = np.zeros(size, dtype=bool)
+    found[nodes[active]] = True
+    patch = ~reached(~reached(found))
+    inside = ~reached(~patch)
+    joined = patch[a] & patch[b]
+    count, label = sp.csgraph.connected_components(
+        sp.coo_array((np.ones(int(joined.sum())), (a[joined], b[joined])), shape=(size, size)), directed=False)
+    thin = np.bincount(label, inside, count) == 0
+    if np.bincount(label[nodes[active]], force[active], count)[thin].sum() <= force.sum()/2:
         return None
-    return int(np.sum(thin[patch]))
+    return int(np.sum(thin[label[nodes[active]]]))
