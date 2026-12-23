@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "thermoelectric_contact_cooling",
+  "name": "Thermoelectric leg cooling a copper plate, with contact resistance",
   "geometry": {
     "version": 1,
     "components": {

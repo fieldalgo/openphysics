@@ -9,7 +9,7 @@
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
@@ -26,7 +26,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 
 ## 지원하는 문서
 
-실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `python -m simcase example --list`는 모든 예제를 보여 줍니다.
+실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `-o model.json`을 붙이면 UTF-8 파일로 씁니다(Windows PowerShell 5.1의 `>`는 UTF-16으로 써서 거부됩니다). `python -m simcase example --list`는 모든 예제를 보여 줍니다.
 †로 표시한 예제에는 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 | 물리 유형 | 해석 내용 | 예제 | 계약 |
@@ -83,8 +83,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
-| `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature`, `joule_temperature_regions` | [JSON/CLI](electric_joule.md) |
-| 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions`, `joule_temperature` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
+| `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
+| 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | — | [3D Joule 가열](joule_steady3d.md) |
 | `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항 | `thermoelectric_contact_cooling`, `thermoelectric_couple_cooler` †, `thermoelectric_generator_leg`, `verification_thermoelectric_generator` † | [열전 소자](thermoelectric3d.md) |
 | `thermoelectric.transient3d` | 같은 문제의 시간 풀이(후진 오일러), 계단 전류(펄스 냉각) | `thermoelectric_pulse_cooling`, `verification_peltier_pulse` | [열전 소자](thermoelectric3d.md) |
@@ -93,10 +93,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` † | [3D 정자기와 와전류](em_magnetic3d.md) |
 | `em.transient_eddy3d` | `3d` 구성 요소 하나에서 정지 상태부터 시간 영역 3D 와전류: 같은 코일과 도체를 전류나 전압(코일은 저항을 거쳐)으로, 상수·사인·표 구동 또는 집중 소자 회로에 연결; BDF2 또는 후진 Euler; 시각마다 B, σE, 포트 전류·전압, 손실, 에너지; Studio에 없음 | `published_felix_brick` †, `transient_eddy3d_coaxial_line_sine` †, `transient_eddy3d_rod_step` †, `transient_eddy3d_saturable_rod_inrush` † | [3D 과도 와전류](em_transient_eddy3d.md) |
 | `em.moving_conductor3d` | `3d` 구성 요소 하나에서 정적 자기장 속 도체의 정상 상태 운동: 직류 코일이나 균일한 거는 자기장 아래 전도 영역의 이동과 회전, J = σ(E + v × B); 움직이는 몸마다 로런츠 힘·토크·손실, B, J, 속도, 요소 Péclet 수; 엔진의 Péclet·자속 벽·표피층·벽의 상 진단을 결과에; Studio에 없음 | `moving_conductor3d_plate_under_coil`, `moving_conductor3d_rotating_sphere` † | [3D 정상 상태 움직이는 도체](em_moving_conductor3d.md) |
-| `mechanics.elasticity2d` | 균질 직사각형의 정적 선형탄성: 평면응력·평면변형률, 변별 변위 성분, 직교좌표계 변 traction, 상수 체적력 | `elastic_plate`, `elastic_regions` | [JSON/CLI](mechanics2d.md) |
-| `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar`, `thermoelastic_regions` | [JSON/CLI](mechanics2d.md) |
-| 영역이 있는 `mechanics.elasticity2d` | 이름 있는 재료 영역의 정적 선형탄성(E·ν는 재료 표에서), 영역 열전도와 같은 경계 이름의 변위·직교좌표계 traction·계기압 | `elastic_regions`, `elastic_plate` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
-| 영역이 있는 `mechanics.thermoelastic2d` | 영역 열전도 후 같은 메시에서 재료별 E·ν·α의 열응력 | `thermoelastic_regions`, `thermoelastic_bar` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
+| `mechanics.elasticity2d` | 균질 직사각형의 정적 선형탄성: 평면응력·평면변형률, 변별 변위 성분, 직교좌표계 변 traction, 상수 체적력 | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
+| `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
+| 영역이 있는 `mechanics.elasticity2d` | 이름 있는 재료 영역의 정적 선형탄성(E·ν는 재료 표에서), 영역 열전도와 같은 경계 이름의 변위·직교좌표계 traction·계기압 | `elastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
+| 영역이 있는 `mechanics.thermoelastic2d` | 영역 열전도 후 같은 메시에서 재료별 E·ν·α의 열응력 | `thermoelastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
 | `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체, [링크·스프링·점 질량](mechanics_connections3d.md) | `motor_bracket_modes` † | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | `buckling_column` | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | `topology_cantilever3d` | [3D 위상 최적화](mechanics_topology3d.md) |
@@ -139,10 +139,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `moisture.transient3d` | `3d` 구성 요소 하나가 흡수하는 수분(Fick 법칙): 균일한 초기 상대 습도와 바깥 면에 유지하는 습도, 불투과 재료, 저장 시각과 따로 주는 풀이 간격 `maximum_step`, P1 사면체 | `verification_moisture_plate` | [3D 수분과 팽윤](moisture3d.md) |
 | `mechanics.hygrothermal3d` | 같은 확산 후 저장 시각마다 팽윤 응력, 단독 또는 균일한 온도 변화와 함께: 등방·직교이방성 재료, `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
 | `mechanics.transient_thermoelastic3d` | `3d` 구성 요소 하나의 과도 열전도(`thermal.transient3d`의 키) 후 같은 메시에서 연구 시각마다 준정적 열응력, 분해 한 번: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체. 요청하면 그 사이클의 [피로 수명](fatigue_life.md) | `fatigue_power_cycle` † | [3D 과도 열응력](mechanics_transient_thermoelastic3d.md) |
-| `thermal.steady2d` | 균질 직사각형 정상 열전도: 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall`, `thermal_regions` | [정상 열전도](thermal_steady2d.md), [경계조건](thermal_steady_boundary2d.md) |
-| 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions`, `layered_wall`, `thermal_boundary`, `thermal_mixed`, `thermal_slab`, `verification_radiating_bar` | [영역 문서](thermal_regions2d.md) |
-| `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate`, `transient_thermal_regions` | [과도 열전도](thermal_transient2d.md) |
-| 영역이 있는 `thermal.transient2d` | 이름 있는 재료 영역의 과도 열전도, 재료별 열전도율·열용량 | `transient_thermal_regions`, `gallery_heated_plate`, `transient_thermal_boundary`, `transient_thermal_uniform` | [영역 문서](thermal_regions2d.md) |
+| `thermal.steady2d` | 균질 직사각형 정상 열전도: 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall` | [정상 열전도](thermal_steady2d.md), [경계조건](thermal_steady_boundary2d.md) |
+| 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
+| `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate` | [과도 열전도](thermal_transient2d.md) |
+| 영역이 있는 `thermal.transient2d` | 이름 있는 재료 영역의 과도 열전도, 재료별 열전도율·열용량 | `transient_thermal_regions` | [영역 문서](thermal_regions2d.md) |
 | `species.transport2d` | 재료 영역의 희석 화학종과 질량작용 반응: 화학종별 확산, 상수 속도 또는 문서가 먼저 푸는 Stokes/Navier–Stokes 흐름(한 방향), 반응 차수와 단위를 대조하는 속도 상수, 표면 반응, 물질 전달과 플럭스; 정상 또는 TR-BDF2; 화학종별 수지(headless) | `species_tubular_reactor`, `species_channel_stokes_reactor`, `published_absorbing_channel`, `published_hires`, `published_pollu` | [화학종 수송](species_transport2d.md) |
 | `flow.thin_film2d` | Reynolds 방정식의 얇은 막: 공동이 있는 기름(기본은 질량 보존), 미끄럼이 있는 정상 기체, 진동하는 판 아래 눌리는 기체; 균일·계단·선형·저널 간격; 하중, 마찰, 측면 유량, 자세각과 Sommerfeld 수, 압착막의 강성과 감쇠(화면 없음) | `thin_film_journal_bearing`, `thin_film_thrust_pad`, `thin_film_squeezed_plate` |
 | `thermal.participating_radiation2d` | 재료 영역의 흡수·방출·산란 매질에서 정상 전도와 회색 복사: P1 또는 구분종좌표, 벽마다의 방사율, 대칭선; 벽마다의 순복사와 에너지 수지(headless) | `participating_gas_slab`, `participating_furnace_square`, `participating_fibrous_insulation` | [매질 속 전도와 복사](participating_radiation2d.md) |
@@ -193,7 +193,7 @@ CLI 요약, 저장 그림, Studio 형상/메시/결과 라벨은 구성 요소�
 ### 벡터 장과 단일 지점 study
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -246,7 +246,7 @@ Studio는 지점마다 `name="unnormalized_electric_field"`, `location="triangle
 ### 추적 벡터 파장 sweep
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 

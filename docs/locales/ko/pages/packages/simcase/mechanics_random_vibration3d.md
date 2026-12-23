@@ -37,7 +37,7 @@
 하나](../../capabilities.md#meshloom이-필요한-3d-형상)로 적으면 없어도 됩니다(그때 지지 `x0`의 이름은 `left`입니다).
 
 ```sh
-python -m simcase example random_vibration_cantilever > shaker.json
+python -m simcase example random_vibration_cantilever -o shaker.json
 python -m simcase run shaker.json
 ```
 

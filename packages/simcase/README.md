@@ -14,7 +14,7 @@ depends on it.
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 ```
@@ -42,7 +42,8 @@ and effective index per study point, group index, mesh statistics, timings, diag
 ## Supported documents
 
 The runner accepts one physics entry per document. `python -m simcase example <name>`
-prints a supplied example, and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
+prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
+UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-meshloom)).
 
 | Physics type | What it solves | Examples | Contract |
@@ -118,8 +119,8 @@ source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-me
 | `flow.mhd2d` | Steady plane flow of a liquid metal, with or without inertia, in a uniform magnetic field in the plane or normal to it: electrodes, thin conducting walls, spanwise electric field | `mhd_channel_brake2d`, `mhd_pump2d` | [Liquid-metal documents](../../docs/packages/simcase/mhd2d.md) |
 | `electric.steady2d` | Homogeneous rectangle steady conduction | `electric_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating | `joule_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
-| `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature`, `joule_temperature_regions` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
-| `joule.temperature2d` with regions | Temperature-dependent steady Joule heating with named material regions (a constant or `linear_resistivity` electrical conductivity per material) | `joule_temperature_regions`, `joule_temperature` | [Region documents](../../docs/packages/simcase/electric_joule.md#material-regions-temperature-dependent-joule-heating) |
+| `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
+| `joule.temperature2d` with regions | Temperature-dependent steady Joule heating with named material regions (a constant or `linear_resistivity` electrical conductivity per material) | `joule_temperature_regions` | [Region documents](../../docs/packages/simcase/electric_joule.md#material-regions-temperature-dependent-joule-heating) |
 | `joule.steady3d` | Steady DC conduction, then steady heat from J·E on the same mesh of one `3d` component: one-way coupling, one constant σ per material, fixed potentials and temperatures, inward flux and convection | — | [3D Joule heating](../../docs/packages/simcase/joule_steady3d.md) |
 | `thermoelectric.steady3d` | DC conduction and heat conduction solved together on one `3d` component, with the Seebeck, Peltier and Thomson effects: σ, k and S as constants or temperature tables, fixed potentials, terminal currents, one external resistor and contact resistance between regions | `thermoelectric_contact_cooling`, `thermoelectric_couple_cooler` †, `thermoelectric_generator_leg`, `verification_thermoelectric_generator` † | [Thermoelectric devices](../../docs/packages/simcase/thermoelectric3d.md) |
 | `thermoelectric.transient3d` | The same in time (backward Euler), with stepped currents (pulsed cooling) | `thermoelectric_pulse_cooling`, `verification_peltier_pulse` | [Thermoelectric devices](../../docs/packages/simcase/thermoelectric3d.md) |
@@ -128,15 +129,15 @@ source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-me
 | `piezoelectric.harmonic3d` | Lossless harmonic response of one `3d` piezoelectric component at 1 to 1000 frequencies: complex displacement, potential and reaction amplitudes, electrode charges, and the admittance and impedance of one driven electrode; the engine's refusal at an undamped resonance is reported at the frequency; P1 or P2 tetrahedra | `piezo_thickness_admittance` | [Piezoelectric harmonic response](../../docs/packages/simcase/piezoelectric_harmonic3d.md) |
 | `em.magnetostatics3d` | 3D magnetostatics of one `3d` component (lowest-order Nédélec): stranded solenoid coils and solid conductors between flux-wall terminals at DC currents; linear μr, Frohlich or tabulated B-H curves (one port) or linear permanent magnets; B, H, energy, flux linkage and the inductance matrix | `magnetostatics_iron_rod_in_solenoid` † | [3D magnetostatics and eddy currents](../../docs/packages/simcase/em_magnetic3d.md) |
 | `em.eddy_current3d` | Time-harmonic 3D eddy currents of one `3d` component at one frequency: the same coils and conductors at real current amplitudes, constant σ and μr per material; σE, B, the loss density and the port impedance R − iωL | `eddy_current_coaxial_line` † | [3D magnetostatics and eddy currents](../../docs/packages/simcase/em_magnetic3d.md) |
-| `mechanics.elasticity2d` | Static linear elasticity of a homogeneous rectangle: plane stress or strain, side displacement components, Cartesian side tractions, constant body force | `elastic_plate`, `elastic_regions` | [JSON/CLI](../../docs/packages/simcase/mechanics2d.md) |
-| `mechanics.thermoelastic2d` | Steady heat with side-constant boundary data, then thermal stress on the same mesh with total side tractions | `thermoelastic_bar`, `thermoelastic_regions` | [JSON/CLI](../../docs/packages/simcase/mechanics2d.md) |
-| `mechanics.elasticity2d` with regions | Static linear elasticity with named material regions (E and ν from the materials table) and the boundary names of region heat: displacements, Cartesian tractions and gauge pressures | `elastic_regions`, `elastic_plate` | [Region documents](../../docs/packages/simcase/mechanics2d.md#material-regions-and-named-boundaries) |
-| `mechanics.thermoelastic2d` with regions | Region heat, then thermal stress with per-material E, ν and α on the same mesh | `thermoelastic_regions`, `thermoelastic_bar` | [Region documents](../../docs/packages/simcase/mechanics2d.md#material-regions-and-named-boundaries) |
+| `mechanics.elasticity2d` | Static linear elasticity of a homogeneous rectangle: plane stress or strain, side displacement components, Cartesian side tractions, constant body force | `elastic_plate` | [JSON/CLI](../../docs/packages/simcase/mechanics2d.md) |
+| `mechanics.thermoelastic2d` | Steady heat with side-constant boundary data, then thermal stress on the same mesh with total side tractions | `thermoelastic_bar` | [JSON/CLI](../../docs/packages/simcase/mechanics2d.md) |
+| `mechanics.elasticity2d` with regions | Static linear elasticity with named material regions (E and ν from the materials table) and the boundary names of region heat: displacements, Cartesian tractions and gauge pressures | `elastic_regions` | [Region documents](../../docs/packages/simcase/mechanics2d.md#material-regions-and-named-boundaries) |
+| `mechanics.thermoelastic2d` with regions | Region heat, then thermal stress with per-material E, ν and α on the same mesh | `thermoelastic_regions` | [Region documents](../../docs/packages/simcase/mechanics2d.md#material-regions-and-named-boundaries) |
 | `mechanics.thermoelastic3d` | Steady heat on one `3d` component, then linear thermal stress on the same mesh: `"fixed"` and `"roller"` supports, no loads, P1 tetrahedra, size-limited direct solve | — | [3D thermal stress](../../docs/packages/simcase/mechanics_thermoelastic3d.md) |
-| `thermal.steady2d` | Steady homogeneous rectangular heat: side Dirichlet, insulation, constant outward flux and convection | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall`, `thermal_regions` | [Steady heat](../../docs/packages/simcase/thermal_steady2d.md), [boundaries](../../docs/packages/simcase/thermal_steady_boundary2d.md) |
-| `thermal.steady2d` with regions | Steady heat with named material regions: shapes over a background, a materials table, a mesh that follows region boundaries | `thermal_regions`, `layered_wall`, `thermal_boundary`, `thermal_mixed`, `thermal_slab`, `verification_radiating_bar` | [Region documents](../../docs/packages/simcase/thermal_regions2d.md) |
-| `thermal.transient2d` | Transient homogeneous rectangular heat: backward Euler, explicit times, constant or sampled side Dirichlet, insulation, constant outward flux and convection | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate`, `transient_thermal_regions` | [Transient heat](../../docs/packages/simcase/thermal_transient2d.md) |
-| `thermal.transient2d` with regions | Transient heat with named material regions, per-material conductivity and heat capacity | `transient_thermal_regions`, `gallery_heated_plate`, `transient_thermal_boundary`, `transient_thermal_uniform` | [Region documents](../../docs/packages/simcase/thermal_regions2d.md) |
+| `thermal.steady2d` | Steady homogeneous rectangular heat: side Dirichlet, insulation, constant outward flux and convection | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall` | [Steady heat](../../docs/packages/simcase/thermal_steady2d.md), [boundaries](../../docs/packages/simcase/thermal_steady_boundary2d.md) |
+| `thermal.steady2d` with regions | Steady heat with named material regions: shapes over a background, a materials table, a mesh that follows region boundaries | `thermal_regions` | [Region documents](../../docs/packages/simcase/thermal_regions2d.md) |
+| `thermal.transient2d` | Transient homogeneous rectangular heat: backward Euler, explicit times, constant or sampled side Dirichlet, insulation, constant outward flux and convection | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate` | [Transient heat](../../docs/packages/simcase/thermal_transient2d.md) |
+| `thermal.transient2d` with regions | Transient heat with named material regions, per-material conductivity and heat capacity | `transient_thermal_regions` | [Region documents](../../docs/packages/simcase/thermal_regions2d.md) |
 | `species.transport2d` | Diluted species with mass-action reactions on material regions: diffusion per species, a constant velocity or a Stokes/Navier–Stokes flow the document solves first (one way), rate constants whose units are checked against each reaction's order, surface reactions, mass transfer and fluxes; steady or TR-BDF2; balances per species (headless) | `species_tubular_reactor`, `species_channel_stokes_reactor`, `published_absorbing_channel`, `published_hires`, `published_pollu` | [Species transport](../../docs/packages/simcase/species_transport2d.md) |
 | `flow.thin_film2d` | A thin film by the Reynolds equation: oil with cavitation (mass-conserving by default), steady gas with slip, or the gas squeezed under a vibrating plate; uniform, stepped, linear or journal gap; load, friction, side flow, attitude angle and Sommerfeld number, stiffness and damping of a squeezed film (headless) | `thin_film_journal_bearing`, `thin_film_thrust_pad`, `thin_film_squeezed_plate` |
 | `thermal.participating_radiation2d` | Steady conduction with grey radiation in an absorbing, emitting and scattering medium on material regions: P1 or discrete ordinates, an emissivity per wall, symmetry lines; net radiation per wall and energy balances (headless) | `participating_gas_slab`, `participating_furnace_square`, `participating_fibrous_insulation` | [Conduction and radiation in a medium](../../docs/packages/simcase/participating_radiation2d.md) |
@@ -256,7 +257,7 @@ formulation of a scalar slab can select a different polarization.
 ### Vector fields and single-point studies
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -374,7 +375,7 @@ color scale. The saved PNG displays |E|; the archive preserves complex component
 ### Tracked vector wavelength sweeps
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 

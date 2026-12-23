@@ -339,7 +339,7 @@ run 모두 거부한다. `"Newton"`, `"secant"`, `"newton"` 옆의 `relaxation_f
 ## 실행·저장
 
 ```sh
-python -m simcase example joule_temperature > model.json
+python -m simcase example joule_temperature -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json -o fresh-results
 ```

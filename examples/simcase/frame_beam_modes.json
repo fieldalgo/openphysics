@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "frame_beam_modes",
+  "name": "Pinned steel beam, 10 m, natural frequencies",
   "geometry": {
     "frame": {
       "version": 1,

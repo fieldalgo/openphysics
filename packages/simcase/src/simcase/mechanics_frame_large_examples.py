@@ -4,7 +4,7 @@
 ``simcase.examples`` lists it: Lee's frame in cm and kN, 20 elements per member, by arc length."""
 
 FRAME_LEE_LARGE_DISPLACEMENT = {'openphysics': '0.3',
- 'name': 'frame_lee_large_displacement',
+ 'name': "Lee's frame at large displacement",
  'geometry': {'frame': {'version': 1,
                         'length_unit': 'cm',
                         'nodes': {'base': [0, 0, 0],

@@ -101,7 +101,7 @@ traction으로 보정하지 않는다. 연계는 단방향이다: 열로 되먹�
 ## 실행·저장
 
 ```sh
-python -m simcase example elastic_plate > model.json
+python -m simcase example elastic_plate -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json -o fresh-results
 ```

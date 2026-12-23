@@ -50,7 +50,7 @@
 하나](../../capabilities.md#meshloom이-필요한-3d-형상)로 적으면 없어도 됩니다(그때 `x0`, `x1`, `y0`의 이름은 `left`, `right`, `bottom`입니다).
 
 ```sh
-python -m simcase example fatigue_power_cycle > cycle.json
+python -m simcase example fatigue_power_cycle -o cycle.json
 python -m simcase run cycle.json
 ```
 

@@ -14,7 +14,7 @@ depends on it.
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # the region complex of a version 1 geometry block
@@ -53,7 +53,8 @@ effective index per study point, group index, mesh statistics, timings, diagnost
 ## Supported documents
 
 The runner accepts one physics entry per document. `python -m simcase example <name>`
-prints a supplied example, and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
+prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
+UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
 | Physics type | What it solves | Examples | Contract |
@@ -110,8 +111,8 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `flow.mhd2d` | Steady plane flow of a liquid metal, with or without inertia, in a uniform magnetic field in the plane or normal to it: electrodes, thin conducting walls, spanwise electric field | `mhd_channel_brake2d`, `mhd_pump2d` | [Liquid-metal documents](mhd2d.md) |
 | `electric.steady2d` | Steady conduction: a homogeneous rectangle, or material regions of a geometry block | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating: a homogeneous rectangle, or material regions | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
-| `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature`, `joule_temperature_regions` | [JSON/CLI](electric_joule.md) |
-| `joule.temperature2d` with regions | Temperature-dependent steady Joule heating with named material regions (a constant or `linear_resistivity` electrical conductivity per material) | `joule_temperature_regions`, `joule_temperature` | [Region documents](electric_joule.md#material-regions-temperature-dependent-joule-heating) |
+| `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
+| `joule.temperature2d` with regions | Temperature-dependent steady Joule heating with named material regions (a constant or `linear_resistivity` electrical conductivity per material) | `joule_temperature_regions` | [Region documents](electric_joule.md#material-regions-temperature-dependent-joule-heating) |
 | `joule.steady3d` | Steady DC conduction, then steady heat from J·E on the same mesh of one `3d` component: one-way coupling, one constant σ per material, fixed potentials and temperatures, inward flux and convection | — | [3D Joule heating](joule_steady3d.md) |
 | `thermoelectric.steady3d` | DC conduction and heat conduction solved together on one `3d` component, with the Seebeck, Peltier and Thomson effects: σ, k and S as constants or temperature tables, fixed potentials, terminal currents, one external resistor and contact resistance between regions | `thermoelectric_contact_cooling`, `thermoelectric_couple_cooler` †, `thermoelectric_generator_leg`, `verification_thermoelectric_generator` † | [Thermoelectric devices](thermoelectric3d.md) |
 | `thermoelectric.transient3d` | The same in time (backward Euler), with stepped currents (pulsed cooling) | `thermoelectric_pulse_cooling`, `verification_peltier_pulse` | [Thermoelectric devices](thermoelectric3d.md) |
@@ -120,10 +121,10 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `em.eddy_current3d` | Time-harmonic 3D eddy currents of one `3d` component at one frequency: the same coils and conductors at real current amplitudes, constant σ and μr per material; σE, B, the loss density and the port impedance R − iωL | `eddy_current_coaxial_line` † | [3D magnetostatics and eddy currents](em_magnetic3d.md) |
 | `em.transient_eddy3d` | 3D eddy currents in the time domain from rest on one `3d` component: the same coils and conductors, each driven by a current or a voltage (coils through a resistance) with constant, sine or table drives, or joined to a lumped circuit; BDF2 or backward Euler; B, σE, port currents and voltages, loss and energy per instant; not in Studio | `published_felix_brick` †, `transient_eddy3d_coaxial_line_sine` †, `transient_eddy3d_rod_step` †, `transient_eddy3d_saturable_rod_inrush` † | [3D transient eddy currents](em_transient_eddy3d.md) |
 | `em.moving_conductor3d` | steady motion of conductors through a static field on one `3d` component: translations and rotations of conducting regions under DC coils or a uniform applied field, J = σ(E + v × B); the Lorentz force, torque and loss per moving body, B, J, the velocity and the element Péclet number; the engine's Péclet, flux-wall, skin-layer and wall-image diagnostics in the result; not in Studio | `moving_conductor3d_plate_under_coil`, `moving_conductor3d_rotating_sphere` † | [3D steady moving conductors](em_moving_conductor3d.md) |
-| `mechanics.elasticity2d` | Static linear elasticity of a homogeneous rectangle: plane stress or strain, side displacement components, Cartesian side tractions, constant body force | `elastic_plate`, `elastic_regions` | [JSON/CLI](mechanics2d.md) |
-| `mechanics.thermoelastic2d` | Steady heat with side-constant boundary data, then thermal stress on the same mesh with total side tractions | `thermoelastic_bar`, `thermoelastic_regions` | [JSON/CLI](mechanics2d.md) |
-| `mechanics.elasticity2d` with regions | Static linear elasticity with named material regions (E and ν from the materials table) and the boundary names of region heat: displacements, Cartesian tractions and gauge pressures | `elastic_regions`, `elastic_plate` | [Region documents](mechanics2d.md#material-regions-and-named-boundaries) |
-| `mechanics.thermoelastic2d` with regions | Region heat, then thermal stress with per-material E, ν and α on the same mesh | `thermoelastic_regions`, `thermoelastic_bar` | [Region documents](mechanics2d.md#material-regions-and-named-boundaries) |
+| `mechanics.elasticity2d` | Static linear elasticity of a homogeneous rectangle: plane stress or strain, side displacement components, Cartesian side tractions, constant body force | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
+| `mechanics.thermoelastic2d` | Steady heat with side-constant boundary data, then thermal stress on the same mesh with total side tractions | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
+| `mechanics.elasticity2d` with regions | Static linear elasticity with named material regions (E and ν from the materials table) and the boundary names of region heat: displacements, Cartesian tractions and gauge pressures | `elastic_regions` | [Region documents](mechanics2d.md#material-regions-and-named-boundaries) |
+| `mechanics.thermoelastic2d` with regions | Region heat, then thermal stress with per-material E, ν and α on the same mesh | `thermoelastic_regions` | [Region documents](mechanics2d.md#material-regions-and-named-boundaries) |
 | `mechanics.modes3d` | The lowest natural frequencies and mass-normalized mode shapes of one supported `3d` component: E, ν and density per material, `"fixed"` and `"roller"` supports, [links, springs and point masses](mechanics_connections3d.md), 1 to 100 modes, P1 tetrahedra | `motor_bracket_modes` † | [3D natural frequencies](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | The lowest positive linear buckling load factors and mode shapes of one supported `3d` component under the prestress of its loads: E and ν per material, `"fixed"` and `"roller"` supports, traction, gauge pressure and a body force, 1 to 100 modes, P1 tetrahedra | `buckling_column` | [3D linear buckling](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | Minimum-compliance topology optimization of one solid material in one supported `3d` component: SIMP, a density filter of physical radius and the optimality-criteria update, fixed supports, traction and a body force, a volume fraction; the final density, displacement and the compliance history, P1 tetrahedra | `topology_cantilever3d` | [3D topology optimization](mechanics_topology3d.md) |
@@ -166,10 +167,10 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `moisture.transient3d` | Moisture taken up by one `3d` component (Fick's law): a uniform initial and held outer relative humidity, impermeable materials, stored times apart from the solver's `maximum_step`, P1 tetrahedra | `verification_moisture_plate` | [3D moisture and swelling](moisture3d.md) |
 | `mechanics.hygrothermal3d` | The same diffusion, then the swelling stress at every stored time, alone or with a uniform temperature change: isotropic or orthotropic materials, `"fixed"` and `"roller"` supports, no loads, P1 or ten-node tetrahedra | — | [3D moisture and swelling](moisture3d.md) |
 | `mechanics.transient_thermoelastic3d` | Transient heat on one `3d` component (the keys of `thermal.transient3d`), then quasi-static thermal stress at every study time on the same mesh, one factorization: `"fixed"` and `"roller"` supports, no loads, P1 tetrahedra; the [fatigue life](fatigue_life.md) of the cycle on request | `fatigue_power_cycle` † | [3D transient thermal stress](mechanics_transient_thermoelastic3d.md) |
-| `thermal.steady2d` | Steady homogeneous rectangular heat: side Dirichlet, insulation, constant outward flux and convection | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall`, `thermal_regions` | [Steady heat](thermal_steady2d.md), [boundaries](thermal_steady_boundary2d.md) |
-| `thermal.steady2d` with regions | Steady heat with named material regions: shapes over a background, a materials table, a mesh that follows region boundaries | `thermal_regions`, `layered_wall`, `thermal_boundary`, `thermal_mixed`, `thermal_slab`, `verification_radiating_bar` | [Region documents](thermal_regions2d.md) |
-| `thermal.transient2d` | Transient homogeneous rectangular heat: backward Euler, explicit times, constant or sampled side Dirichlet, insulation, constant outward flux and convection | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate`, `transient_thermal_regions` | [Transient heat](thermal_transient2d.md) |
-| `thermal.transient2d` with regions | Transient heat with named material regions, per-material conductivity and heat capacity | `transient_thermal_regions`, `gallery_heated_plate`, `transient_thermal_boundary`, `transient_thermal_uniform` | [Region documents](thermal_regions2d.md) |
+| `thermal.steady2d` | Steady homogeneous rectangular heat: side Dirichlet, insulation, constant outward flux and convection | `thermal_slab`, `thermal_mixed`, `thermal_boundary`, `verification_radiating_bar`, `layered_wall` | [Steady heat](thermal_steady2d.md), [boundaries](thermal_steady_boundary2d.md) |
+| `thermal.steady2d` with regions | Steady heat with named material regions: shapes over a background, a materials table, a mesh that follows region boundaries | `thermal_regions` | [Region documents](thermal_regions2d.md) |
+| `thermal.transient2d` | Transient homogeneous rectangular heat: backward Euler, explicit times, constant or sampled side Dirichlet, insulation, constant outward flux and convection | `transient_thermal_uniform`, `transient_thermal_boundary`, `gallery_heated_plate` | [Transient heat](thermal_transient2d.md) |
+| `thermal.transient2d` with regions | Transient heat with named material regions, per-material conductivity and heat capacity | `transient_thermal_regions` | [Region documents](thermal_regions2d.md) |
 | `species.transport2d` | Diluted species with mass-action reactions on material regions: diffusion per species, a constant velocity or a Stokes/Navier–Stokes flow the document solves first (one way), rate constants whose units are checked against each reaction's order, surface reactions, mass transfer and fluxes; steady or TR-BDF2; balances per species (headless) | `species_tubular_reactor`, `species_channel_stokes_reactor`, `published_absorbing_channel`, `published_hires`, `published_pollu` | [Species transport](species_transport2d.md) |
 | `flow.thin_film2d` | A thin film by the Reynolds equation: oil with cavitation (mass-conserving by default), steady gas with slip, or the gas squeezed under a vibrating plate; uniform, stepped, linear or journal gap; load, friction, side flow, attitude angle and Sommerfeld number, stiffness and damping of a squeezed film (headless) | `thin_film_journal_bearing`, `thin_film_thrust_pad`, `thin_film_squeezed_plate` |
 | `thermal.participating_radiation2d` | Steady conduction with grey radiation in an absorbing, emitting and scattering medium on material regions: P1 or discrete ordinates, an emissivity per wall, symmetry lines; net radiation per wall and energy balances (headless) | `participating_gas_slab`, `participating_furnace_square`, `participating_fibrous_insulation` | [Conduction and radiation in a medium](participating_radiation2d.md) |
@@ -271,7 +272,7 @@ formulation of a scalar slab can select a different polarization.
 ### Vector fields and single-point studies
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -418,7 +419,7 @@ color scale. The saved PNG displays |E|; the archive preserves complex component
 ### Tracked vector wavelength sweeps
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 
