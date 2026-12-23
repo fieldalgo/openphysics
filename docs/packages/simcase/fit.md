@@ -105,9 +105,17 @@ the model. The step therefore comes from a stated relative output noise level ε
 
 - **ε, the output noise:** `jacobian.output_noise` when given. Otherwise, for a document, the largest
   `relative_tolerance` of its physics entries: the value written in the document, else the default of
-  its kind's slot table (1e-6 for a slot that states none). A document whose kinds have no such
-  tolerance (a direct solve on a fixed mesh) takes 1e-12. For a callable, ε is the machine epsilon,
-  2.22e-16.
+  its kind's slot table (1e-6 for a slot that states none). A physics entry with no such tolerance
+  takes 1e-12 ("a direct solve") only when its kind is in `DIRECT_KINDS`: `electric.steady2d`,
+  `joule.steady2d`, `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `thermal.steady2d`,
+  `thermal.transient2d`, `em.electrostatics2d`, `flow.stokes2d`, `mechanics.frame3d` and `mechanics.plate2d`,
+  each one direct linear solve (or one per time step) for constant properties. Every other kind is in
+  `ASSUMED_KINDS` and takes 1e-6 with the words "an iterative or nonlinear solve with no stated tolerance
+  (assumed 1e-6)". The tests check that each kind of the registry is in exactly one of the two, and that each
+  direct kind's shipped example reaches no SciPy iterative or eigen solver, root finder, or function named for
+  Newton or Picard iteration. A Newton loop written inline is not seen by that check, and a direct kind with
+  temperature-dependent properties (a `thermal.steady2d` conductivity table) iterates all the same: state
+  `jacobian.output_noise` for such a document. For a callable, ε is the machine epsilon, 2.22e-16.
 - **The step h,** in the scaled coordinates (a fraction of each parameter's range): forward h = √ε,
   central h = ε^(1/3), clipped to [√eps, 0.1] or [eps^(1/3), 0.1]. With a callable's default this is
   SciPy's own default step of `2-point` and `3-point` on the scaled box. `jacobian.step` sets h directly.
