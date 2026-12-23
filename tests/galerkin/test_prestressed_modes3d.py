@@ -171,3 +171,55 @@ def test_refusals():
             solve_prestressed_modes_3d(mesh, **{**good, **change})
     with pytest.raises(TypeError, match="Mesh3D"):
         solve_prestressed_modes_3d(None, **good)
+
+
+# ---- the static state on its own supports (registered 2026-12-23 before the check was written: PS1, PS2, PS5)
+
+def cantilever_then_clamped(quadratic, stress, static=True):
+    """A bar pressed as a cantilever and then held at both ends; (result, dense count of the static negative eigenvalues)."""
+    mesh = box_mesh(P.B, P.B, 12 * P.B, 1, 1, 12)
+    mesh = QuadraticMesh3D.from_mesh(mesh) if quadratic else mesh
+    foot = clamp(C.on_plane(mesh.nodes, 2, 0.0, 12 * P.B))
+    both = {**foot, **clamp(C.on_plane(mesh.nodes, 2, 12 * P.B, 12 * P.B))}
+    load = {"z1": (0.0, 0.0, stress)}
+    result = solve_prestressed_modes_3d(mesh, prescribed_displacement=both, prestress_displacement=foot if static else None,
+                                        traction=load, mode_count=2, **P.STEEL)
+    material = dict(youngs_modulus=P.E, poisson_ratio=P.NU)
+    sigma, _ = buckling3d.prestress_state(
+        mesh, prestress_displacement=foot, traction=load, body_force_density=None, temperature=None,
+        stress_free_temperature=None, linear_expansion_coefficient=None, **material)
+    tangent = (buckling3d.elastic_stiffness(mesh, P.E, P.NU) + buckling3d.geometric_stiffness(mesh, sigma)).toarray()
+    loose = np.setdiff1d(np.arange(len(tangent)), [3 * n + c for n, c in foot])
+    return result, int(np.sum(np.linalg.eigvalsh(tangent[np.ix_(loose, loose)]) < 0))
+
+
+@pytest.mark.parametrize("quadratic", [False, True], ids=["P1", "P2"])
+def test_a_static_state_that_has_buckled_on_its_own_supports_is_counted(quadratic):
+    mesh = box_mesh(P.B, P.B, 12 * P.B, 1, 1, 12)
+    mesh = QuadraticMesh3D.from_mesh(mesh) if quadratic else mesh
+    foot = clamp(C.on_plane(mesh.nodes, 2, 0.0, 12 * P.B))
+    critical = buckling3d.solve_linear_buckling_3d(mesh, youngs_modulus=P.E, poisson_ratio=P.NU,
+                                                   prescribed_displacement=foot, traction={"z1": (0, 0, -1.0)}).load_factor[0]
+    counts = []
+    for factor in (0.99, 1.01, 9.5):
+        result, dense = cantilever_then_clamped(quadratic, -critical * factor)
+        assert result.unstable_static_modes == dense, factor
+        counts.append(dense)
+    assert counts[0] == 0 < counts[1] < counts[2]
+
+
+def test_static_supports_that_hold_all_the_vibration_s_need_no_factorization(monkeypatch):
+    block = box_mesh(0.12, 0.018, 0.012, 10, 2, 2)
+    foot = clamp(block.boundary["x0"])
+    both = {**foot, **clamp(block.boundary["x1"])}
+    given = dict(mode_count=2, body_force_density=(0.0, 0.0, 1e6), **P.STEEL)
+    calls, original = [], _pencil3d.factorize
+    monkeypatch.setattr(_pencil3d, "factorize", lambda m: calls.append(m.shape) or original(m))
+    for static, extra in ((None, 0), (foot, 0), (both, 0)):
+        calls.clear()
+        assert solve_prestressed_modes_3d(block, prescribed_displacement=foot, prestress_displacement=static,
+                                          **given).unstable_static_modes == 0
+        assert len(calls) == 2 + extra                      # the solve's own: the stiffness and the count of modes
+    calls.clear()
+    solve_prestressed_modes_3d(block, prescribed_displacement=both, prestress_displacement=foot, **given)
+    assert len(calls) == 3
