@@ -1557,6 +1557,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     _stiff_cells.note(doc, mesh, solid.stress, kwargs, "mesh.element_size",
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
