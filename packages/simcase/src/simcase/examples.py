@@ -300,6 +300,8 @@ from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LO
                                        FRAME_PORTAL_LATERAL_LOAD)
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
                 frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
+from .mechanics_frame_large_examples import FRAME_LEE_LARGE_DISPLACEMENT
+EXAMPLES.update(frame_lee_large_displacement=FRAME_LEE_LARGE_DISPLACEMENT)
 from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP_CHANNEL
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
 from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING

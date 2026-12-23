@@ -77,6 +77,7 @@ def test_the_frozen_table_equals_its_generator():
                                            "mechanics.poroelasticity2d"],
                               "frame3d": ["mechanics.frame3d", "mechanics.frame_buckling3d",
                                           "mechanics.frame_modes3d"],
+                              "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
                               "thermal.buoyant2d": ["thermal.buoyant2d"],
                               "thermal.conjugate3d": ["thermal.conjugate3d"],
