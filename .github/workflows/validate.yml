@@ -137,9 +137,12 @@ jobs:
           # the CPU build (the PyPI Linux wheel pulls CUDA packages).
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
           python -m pip install -r tools/requirements-py312-linux-backends.txt
+      # meshloom with its compiled kernel, from the cache when no file of the package changed
+      - uses: ./.github/actions/meshloom
+      - name: Install the other packages and check the environment
+        run: |
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
           python -m pip check
           gmsh --version
@@ -568,12 +571,14 @@ jobs:
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install the pinned environment and the packages
+      - name: Install the pinned environment
+        run: python -m pip install -r tools/requirements-py312-linux.txt
+      # meshloom with its compiled kernel, from the cache when no file of the package changed
+      - uses: ./.github/actions/meshloom
+      - name: Install the other packages
         run: |
-          python -m pip install -r tools/requirements-py312-linux.txt
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
           python -m pip check
           python -c "import meshloom; assert meshloom.kernel_available(), meshloom.__file__"
@@ -585,9 +590,33 @@ jobs:
       - name: Install the pinned Playwright
         working-directory: tools/studio_browser
         run: npm ci
-      - name: Install Playwright's Chromium and its system libraries
+      - name: Install Playwright's Chromium
         working-directory: tools/studio_browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
+      # `playwright install --with-deps` fetches every package list first. Its dry run names the packages that
+      # apt would add or upgrade; those not installed at all, mostly fonts, are the ones to add.
+      - name: Ask Playwright which system packages Chromium lacks
+        id: chromium-packages
+        working-directory: tools/studio_browser
+        run: |
+          status=0
+          report=$(npx playwright install-deps --dry-run chromium) || status=$?
+          echo "$report"
+          names=$(sed -n 's/^  \([a-z0-9][a-z0-9.+-]*\)$/\1/p' <<< "$report" | sort -u | tr '\n' ' ')
+          # 1 with names, or 0 and nothing missing; anything else, such as a runner without package lists, leaves
+          # it to Playwright's own way
+          if [ -z "$names" ] && ! grep -q "All system dependencies are installed" <<< "$report"; then
+            echo "::warning::Playwright's dry run named no packages (exit $status); installing them its own way"
+            npx playwright install-deps chromium
+          fi
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+      - name: Install Chromium's missing system packages
+        if: steps.chromium-packages.outputs.names != ''
+        timeout-minutes: 8
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ steps.chromium-packages.outputs.names }}
+          components: main universe
       - name: Run the faces browser check against a local Studio
         # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
         # already answers fails the step before the server starts, and a server that exits (port

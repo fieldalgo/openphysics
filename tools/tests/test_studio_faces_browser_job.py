@@ -59,7 +59,11 @@ def test_the_job_runs_the_script_against_a_local_studio_and_skips_drafts():
     assert job["runs-on"] == "ubuntu-24.04" and job["timeout-minutes"] == 15
     runs = [(step.get("working-directory"), step["run"].strip()) for step in job["steps"] if "run" in step]
     assert ("tools/studio_browser", "npm ci") in runs
-    assert ("tools/studio_browser", "npx playwright install --with-deps chromium") in runs
+    assert ("tools/studio_browser", "npx playwright install chromium") in runs
+    lacking = next(s for s in job["steps"] if s.get("id") == "chromium-packages")
+    assert "npx playwright install-deps --dry-run chromium" in lacking["run"]
+    install = next(s for s in job["steps"] if s.get("uses") == "./.github/actions/apt-packages")
+    assert install["with"]["packages"] == "${{ steps.chromium-packages.outputs.names }}"
     script = [run for _, run in runs if SCRIPT in run]
     assert len(script) == 1, script
     assert "python -m simcase.studio --no-browser --port 8765" in script[0]
