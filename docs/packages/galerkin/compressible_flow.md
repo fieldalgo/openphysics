@@ -82,14 +82,19 @@ speed); it is 0 in a correct use.
 totals), the inflow speed is clipped at 0 and the edge-stage is counted in `clipped_inflow_edge_stages`.
 
 **A `SubsonicOutflow` reached by supersonic gas** applies its pressure only if it exceeds the normal-shock pressure
-of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`; a shock then stands at the exit or moves upstream.
-At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`. Its ghost is then the state behind a shock of
+strength `pb/p` facing into the domain (the Rankine–Hugoniot relations), so the edge's Riemann problem is that
+shock, and it moves upstream at its own speed: in a Mach 2 channel at 1.1 times the normal-shock pressure the shock
+is within 0.006 of its exact place after t = 3, and a nozzle started supersonic at pb/p0 = 0.752 finds its subsonic
+exit (M 0.64). **Close above the normal-shock pressure, the carbuncle remedy's HLLE holds the shock at the exit:** up
+to about 1.03 times that pressure in the same channel the shock stays in the exit cell (1.02 times: at x = 0.975
+after t = 3 and after t = 6, exact 0.942 and 0.885); without the remedy it moves (0.899 at t = 6). At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
 `ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
 
 **Gas entering through a `SubsonicOutflow`** (its inside state moving inward by more than 1e-3 of the sound speed)
-is counted in `outflow_backflow_edge_stages`. **A `SupersonicInflow` given a subsonic state** raises a
+is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag. **A `SupersonicInflow` given a subsonic state** raises a
 `RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
 `SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
 
@@ -248,11 +253,13 @@ code; their numbers are those above.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).
-- No low-Mach correction: the flux's dissipation scales with the sound speed, so it grows against the flow as the
-  Mach number falls. A run whose final state has more than half of its cells moving at Mach 1e-3 to 0.2 ends with a
-  `RuntimeWarning` (gas at rest does not count).
+- No low-Mach correction: the scheme's pressure error grows as the Mach number falls. A run whose final state has
+  more than half of its cells moving at Mach 1e-8 to 0.2 ends with a `RuntimeWarning` (gas at rest does not
+  count).
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
+- With the carbuncle remedy on, a `SubsonicOutflow` pressure up to about 1.03 times the normal-shock pressure of a
+  supersonic exit leaves the shock at the exit, silently (above).
 - A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
   warned, above).
 - On structured split-square triangles a moving strong shock drives a transverse velocity near walls (K1).

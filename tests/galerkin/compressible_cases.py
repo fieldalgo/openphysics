@@ -492,9 +492,9 @@ def area_mach(ratio, supersonic, g=1.4):
     return brentq(f, 1.0 + 1e-12, 10.0) if supersonic else brentq(f, 1e-6, 1.0 - 1e-12)
 
 
-def nozzle(size, end_time, **options):
+def nozzle(size, end_time, outlet=None, **options):
     """Half of the slender nozzle (symmetry plane y = 0 as a slip wall), SubsonicInflow at x = 0 (p0 = 1,
-    T0 = 1, R = 1), SupersonicOutflow at x = 10 (Gmsh, unstructured; the wall as a polyline of 41 points), started
+    T0 = 1, R = 1), ``outlet`` (default SupersonicOutflow) at x = 10 (Gmsh, unstructured; the wall as a polyline of 41 points), started
     from the quasi-1D isentropic flow."""
     import galerkin.compressible_flow as cf
     xs = np.linspace(10.0, 0.0, 41)
@@ -510,7 +510,7 @@ def nozzle(size, end_time, **options):
         temp = 1.0 / (1 + 0.2 * mach ** 2)
         return temp, mach * np.sqrt(1.4 * temp)
     bc = {"inlet": cf.SubsonicInflow(total_pressure=1.0, total_temperature=1.0, flow_direction=(1.0, 0.0)),
-          "outlet": cf.SupersonicOutflow(), "wall": cf.SlipWall(),
+          "outlet": outlet or cf.SupersonicOutflow(), "wall": cf.SlipWall(),
           "axis": cf.SlipWall()}
     result = cf.solve_compressible_flow_2d(
         mesh, gas=gas, initial_mass_density=lambda x: start(x)[0] ** 2.5,
