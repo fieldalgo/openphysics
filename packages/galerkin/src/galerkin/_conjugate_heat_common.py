@@ -59,6 +59,12 @@ def source_values(mesh, value, points):
         if not np.all(np.isfinite(array)):
             raise ValueError("heat_source_density must be finite")
         return array
+    if isinstance(value, np.ndarray) and value.ndim == 2:
+        if value.dtype.kind not in "iuf" or value.shape != shape or not np.all(np.isfinite(value)):
+            raise ValueError(f"heat_source_density as an array must be finite and {shape}: one value per triangle and "
+                             "quadrature point, as heat_source_density() of a liquid-metal flow on this mesh gives. "
+                             "For a flow on a region_submesh put its rows at the kept triangles, zero elsewhere")
+        return value.astype(float)
     return np.broadcast_to(signed_per_triangle(mesh, value, "heat_source_density")[:, None], shape).copy()
 
 

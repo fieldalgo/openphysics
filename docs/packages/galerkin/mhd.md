@@ -320,5 +320,5 @@ layer for about a quarter of the unknowns.
 - The layer warning counts cells across walls, for layers of the magnetic field only. It does not judge the cells along
   the flow, layers at open ends or inside the liquid, or corners.
 - Conducting walls are sheets: no meshed solid walls and no contact resistance (the [duct solver](mhd_duct.md) can mesh a wall).
-- No heat or buoyancy, no turbulence, no time dependence, no induced field.
+- No buoyancy, no turbulence, no time dependence, no induced field. In 2D `heat_source_density()` gives the flow's heat to [conjugate heat transfer](duct_heat.md#heat-in-a-plane-flow); the 3D result has no such method.
 - Straight-sided cells. NumPy values only, no derivatives.

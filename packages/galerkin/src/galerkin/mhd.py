@@ -12,7 +12,7 @@ Equations, limits and measured errors: docs/packages/galerkin/mhd.md. 3D: ``gale
 
 SI units per metre of depth, NumPy values only.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field as _record
 from types import MappingProxyType
 
 import numpy as np
@@ -22,6 +22,7 @@ from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, SpanwiseField, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
+from ._mhd_heat import HeatOfFlow, PlaneHeat
 from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, readonly_copy, real_array, refuse_live
@@ -37,7 +38,7 @@ ROUNDING = 1e-12
 
 
 @dataclass(frozen=True)
-class MhdFlowResult(ResultSurface):
+class MhdFlowResult(HeatOfFlow, ResultSurface):
     """The flow of ``solve_mhd_flow``, per metre of depth.
 
     ``velocity`` (N + E, 2) m/s at the nodes, then at the midpoints of ``edges``; ``pressure`` (N,) Pa.
@@ -54,6 +55,7 @@ class MhdFlowResult(ResultSurface):
     ``power_imbalance`` the gap in the balance of boundary work, supplied electric power, viscous and Joule power and
     convected kinetic energy over the largest of them. ``newton_residuals`` has every step, Picard first.
     ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer} as in ``galerkin.mhd_duct``.
+    ``heat_record`` holds what ``heat_source_density`` needs of the solve besides these fields.
     """
 
     mesh: Mesh
@@ -77,6 +79,7 @@ class MhdFlowResult(ResultSurface):
     side_layer_cells: dict
     newton_residuals: tuple
     iteration_count: int
+    heat_record: PlaneHeat = _record(repr=False, compare=False)
 
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates, currents and powers"
@@ -324,4 +327,6 @@ def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conducti
         readonly_copy(potential), spanwise, MappingProxyType(currents), rates, shear, problem.dissipation(u), joule,
         MappingProxyType(sheets), wall_joule, float(supplied), imbalance,
         power_imbalance(flow, electric, u, p, trace, joule+wall_joule, supplied),
-        MappingProxyType(layers.hartmann), MappingProxyType(layers.side), tuple(history), len(history))
+        MappingProxyType(layers.hartmann), MappingProxyType(layers.side), tuple(history), len(history),
+        PlaneHeat(problem.mu, electric.conductivity, None if isinstance(electric, SpanwiseField) else current,
+                  magnetic_flux_density, np.any(field != 0, axis=(0, 1)), electric.wall_heat(trace)))
