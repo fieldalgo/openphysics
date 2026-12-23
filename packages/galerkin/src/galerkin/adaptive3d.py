@@ -42,7 +42,7 @@ from . import _spd_solve
 from .adaptive import STOP_REASONS, AdaptiveIteration
 from .core.checks import positive_integer, positive_real
 from .core.materials import is_per_region
-from .mesh3d import Mesh3D
+from .mesh3d import Mesh3D, face_owners
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 
@@ -167,14 +167,16 @@ class _Bisection:
         self.regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int).copy()
         self.region_names = mesh.region_names
         self.tag_names = list(mesh.tagged_faces)
+        self.interior_names = list(mesh.interior_faces)
         self.facetag = self._initial_facetags(mesh)
         self.mid_keys = np.zeros(0, dtype=np.int64)
         self.mid_nodes = np.zeros(0, dtype=np.int64)
         self.base = np.int64(2 ** 31)
 
     def _initial_facetags(self, mesh):
-        """(T, 4) index into tag_names of the face opposite each local vertex of the ordered tetrahedra, -1 if
-        the face is not tagged."""
+        """(T, 4) index into tag_names, then interior_names, of the face opposite each local vertex of the ordered
+        tetrahedra, -1 if the face is not tagged. An interior face is marked in its side 1 only, so that ``mesh``
+        lists it once, wound as it was given."""
         facetag = -np.ones((len(self.tets), 4), dtype=np.int64)
         n = np.int64(len(mesh.nodes))
         for local in range(4):
@@ -186,6 +188,11 @@ class _Bisection:
                 pos = np.minimum(np.searchsorted(tagged, keys), max(len(tagged) - 1, 0))
                 hit = (tagged[pos] == keys) if len(tagged) else np.zeros(len(keys), dtype=bool)
                 facetag[hit, local] = index
+        for index, name in enumerate(self.interior_names, len(self.tag_names)):
+            slots, _count = face_owners(mesh.tets, n, mesh.interior_faces[name])
+            t, k = slots[:, 0] // 4, slots[:, 0] % 4
+            local = np.argmax(self.tets[t] == np.asarray(mesh.tets)[t, k][:, None], axis=1)
+            facetag[t, local] = index
         return facetag
 
     def coordinates(self):
@@ -290,7 +297,7 @@ class _Bisection:
         used[self.tets.ravel()] = True
         if not used.all():                                            # cannot happen: midpoints are vertices
             raise RuntimeError("refinement left an unused node")
-        faces = {name: [] for name in self.tag_names}
+        faces = [[] for _ in self.tag_names + self.interior_names]
         for local in range(4):
             rows = np.flatnonzero(self.facetag[:, local] >= 0)
             tri = np.delete(self.tets[rows], local, axis=1)
@@ -298,11 +305,13 @@ class _Bisection:
             a, b, c = p[tri[:, 0]], p[tri[:, 1]], p[tri[:, 2]]
             inward = np.einsum("ij,ij->i", np.cross(b - a, c - a), opposite - a) > 0
             tri[inward] = tri[inward][:, [0, 2, 1]]                      # wind outward
-            for index, name in enumerate(self.tag_names):
-                faces[name].append(tri[self.facetag[rows, local] == index])
-        faces = {k: np.vstack(v) if v else np.zeros((0, 3), dtype=np.int64) for k, v in faces.items()}
+            for index, found in enumerate(faces):
+                found.append(tri[self.facetag[rows, local] == index])
+        faces = [np.vstack(found) for found in faces]
+        interior = dict(zip(self.interior_names, faces[len(self.tag_names):]))
+        faces = dict(zip(self.tag_names, faces))
         mesh = Mesh3D(p, self.tets.copy(), {k: np.unique(v) for k, v in faces.items()},
-                      regions=self.regions, region_names=self.region_names)
+                      regions=self.regions, region_names=self.region_names, interior_faces=interior)
         mesh.tagged_faces = faces
         return mesh
 

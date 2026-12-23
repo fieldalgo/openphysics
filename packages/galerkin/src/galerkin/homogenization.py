@@ -146,7 +146,7 @@ def mirror_octant_cell(mesh):
     """Mesh3D of the full cell from a Mesh3D of its lower octant, by reflection about x = xm, y = ym, z = zm.
 
     As mirror_quarter_cell in 3D: the octant is the bounding box of mesh.nodes, the nodes on the three
-    mirror planes are merged (1e-9 of the octant's diagonal), regions and region names are copied and the
+    mirror planes are merged (1e-9 of the octant's diagonal), regions, region names and interior_faces are copied and the
     faces of the full cell are tagged 'x0', 'x1', 'y0', 'y1', 'z0', 'z1'.
     """
     if not isinstance(mesh, Mesh3D):
@@ -156,6 +156,7 @@ def mirror_octant_cell(mesh):
     tol = PAIR_TOLERANCE * diag
     tets = np.asarray(mesh.tets)
     regions = None if mesh.regions is None else np.asarray(mesh.regions)
+    interior = mesh.interior_faces
     for axis in (0, 1, 2):
         on_plane = np.abs(nodes[:, axis] - hi[axis]) <= tol
         mirrored = nodes.copy()
@@ -166,6 +167,7 @@ def mirror_octant_cell(mesh):
         new_index[fresh] = len(nodes) + np.arange(len(fresh))
         nodes = np.vstack([nodes, mirrored[fresh]])
         reflected = new_index[tets][:, [1, 0, 2, 3]]          # keep the orientation positive
+        interior = {name: np.vstack([f, new_index[f][:, [0, 2, 1]]]) for name, f in interior.items()}   # and side 1
         tets = np.vstack([tets, reflected])
         if regions is not None:
             regions = np.concatenate([regions, regions])
@@ -177,7 +179,7 @@ def mirror_octant_cell(mesh):
         sets[name + "0"] = np.flatnonzero(np.abs(nodes[:, axis] - lo[axis]) <= tol)
         sets[name + "1"] = np.flatnonzero(np.abs(nodes[:, axis] - hi[axis]) <= tol)
     names = None if mesh.region_names is None else list(mesh.region_names)
-    full = Mesh3D(nodes, tets, sets, regions=regions, region_names=names)
+    full = Mesh3D(nodes, tets, sets, regions=regions, region_names=names, interior_faces=interior)
     full.tagged_faces = _tag_faces(full, sets)
     return full
 
