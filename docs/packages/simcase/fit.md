@@ -271,8 +271,17 @@ result = fit({
   residual), dof_c its effective degrees of freedom from the hat matrix; the covariance is the sandwich with those
   scales, and each interval uses t with the Welch–Satterthwaite degrees of freedom of its parameter (`dof` in its
   entry). A curve with fewer than 3 effective degrees of freedom takes the pooled scale, and the report says so.
-- **Runs.** Each curve runs at its own parameters, so a Jacobian costs Σ_c (1 + n_c) runs (forward), and a column of a
-  parameter a curve does not take is exactly 0 in its rows. All runs of a Jacobian go to the workers together.
+- **Runs.** Each curve runs at its own parameters, and a column of a parameter a curve does not take is exactly 0 in its
+  rows. All runs of a Jacobian go to the workers together.
+- **The Jacobian with two curves or more.** At the first Jacobian each curve is run twice more per parameter, at 0.1
+  and 0.2 of the range; when every second difference is within the rounding of its outputs, the curve is linear in
+  that parameter and its column is the secant over 0.1 of the range (exact up to that rounding, about 1e-15 relative
+  for the test models and below 1e-9 for outputs near 1e6). Otherwise the column is a central difference with the
+  curve's own step, (ε_c ρ_c)^(1/3), ρ_c its rms over its spread (relative accuracy about (ε_c ρ_c)^(2/3)). The
+  search keeps the first decision; the polish and the uncertainty test linearity again at the fitted point, so a
+  parameter linear only near the start gets a central difference there (`jacobian.linear` lists, per curve, the
+  parameters the final Jacobian took as linear). One curve keeps the step of
+  [The step](#the-finite-difference-step); τ and the convergence check keep that step in all cases.
 - **Output noise.** The largest of the curves' (each by the rule of [The step](#the-finite-difference-step));
   `noise_source` names the curve.
 - **Identifiability.** The rules above run on all rows together. Each curve's own rows are also judged
@@ -282,12 +291,16 @@ result = fit({
 - **Goodness of fit per curve** (`curves[c].goodness_of_fit`): its effective `dof` (Σ over its rows of the diagonal
   of (I − P)(I − P)ᵀ, P the hat matrix), with σ its chi-square and probability, without σ its residual standard
   deviation and `noise_scale` (`own` or `pooled`).
-- **A curve that disagrees** (`curves[c].disagreement`, two curves or more): the rise in the minimum chi-square that
-  the curve brings to the others' fit, linearized at the optimum (exact for a linear model), with m_c minus the
-  directions only it determines as degrees of freedom; with σ a chi-square test, without σ an F test against the
-  others' residuals; `shift_without` gives the change of each estimate, in standard errors, if the curve were dropped.
-  A probability below 0.01 puts the curve in `disagreeing` and a sentence in the report. Nothing here changes an
-  estimate or an interval.
+- **A curve that disagrees** (`curves[c].disagreement`, two curves or more), linearized at the optimum (exact for a
+  linear model): the curve's residuals at the fit of the other curves, in the directions those curves determine,
+  against their covariance and the curve's own noise. With σ a chi-square test (its own misfit added); without σ a
+  Welch-type F test, with the curve's own scale from its own fit and the others' from theirs, and degrees of freedom
+  by Welch–Satterthwaite on the trace. `shift_without` gives the change of each estimate, in standard errors, if the
+  curve were dropped. **Holm step-down:** the curve with the smallest probability is flagged when it is below
+  0.01 / K (K curves), then leaves the reference set, and the remaining curves are tested again against 0.01 / (K − 1),
+  and so on; so one biased curve does not flag the rest, and an unbiased fit flags a curve with a chance of at most
+  0.01. Flagged curves are in `disagreeing`, in order, with a sentence each in the report; `holm` in a curve's entry
+  gives the round and threshold. Nothing here changes an estimate or an interval.
 - **Refused** (`FitError`, `E-CONTRACT`, before any run): a repeated curve name; one CSV file (the same path or the
   same bytes) in two curves; a curve equal to another (the same model and the same rows: a copy); a weight that is 0,
   negative, not finite or not a number; a curve without rows or with every row left out; a parameter no curve takes;
@@ -350,13 +363,9 @@ is evaluated in this process and takes no workers.
 - **A nonlinear parameter with a very far bound.** y = exp(−b x) with an upper bound of 1e10 on b gets a coarse step
   and can end far from the truth (b = 0.61 against 2, misfit probability 0, in a review's case). The convergence check
   reports such a search `not_converged` in the test case; a misfit probability below 0.01 also says so.
-- **Several curves.** The disagreement test is linearized at the optimum. Without σ its F test assumes that the
-  weights state the curves' relative noise; each curve's rows are divided by its own data scale, so curves of
-  different spreads are judged against a common scale they do not share (see the validation, M7b). With one biased
-  curve among three, the clean curves can also disagree with the others, which then hold the biased one (M7c): read
-  the curve with the largest statistic first. `shift_without` comes from the finite-difference Jacobian, to about
-  1e-8 relative. Correlated errors within or across curves, a noise scale per curve with σ given, and refits without
-  each curve are not in this version.
+- **Several curves.** The disagreement test is linearized at the optimum, and its F test without σ uses an
+  approximate (Welch–Satterthwaite) number of degrees of freedom. Correlated errors within or across curves, a noise
+  scale per curve with σ given, and refits without each curve are not in this version.
 - **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
   `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
@@ -411,16 +420,18 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | Gate | Check | Threshold | Measured |
 |---|---|---|---|
 | M1 | the existing fit tests' 1292 fits in the current form, against the code before this change; the slab and y = a exp(−b t) as one curve in the `curves` form | byte for byte (`as_dict()` without timings, `report()`); bit for bit | identical; identical |
-| M2 | three linear curves sharing four parameters, σ 0.01, 0.05, 0.2, weights (1, 4, 0.25): the weighted normal equations and the sandwich; equal weights | 1e-9 (θ), 1e-6 (C) | θ 1.5e-11; C 7.2e-10; equal weights 4.2e-10 |
-| M2 | without σ: each curve's scale from its effective dof (7.14, 8.02, 5.00), the sandwich, Welch–Satterthwaite ν (13.7, 8.1, 8.1, 6.0); a curve of 3 rows (dof 2.00) pooled | 1e-6 (C), 1e-9 (ν and t) | C 9.5e-10, ν 1.6e-11; pooled C 9.7e-10, reported |
-| M2 | replication: without σ a weight 2 against the curve's rows twice; with σ a weight 4 against σ / 2 | 1e-10 | with σ 0; without σ 1.4e-11 (**Haswell 1.4e-8, registered, not met**) |
+| M2 | three linear curves sharing four parameters, σ 0.01, 0.05, 0.2, weights (1, 4, 0.25): the weighted normal equations and the sandwich; equal weights | 1e-9 (θ), 1e-6 (C) | θ 1.8e-15; C 3.4e-15; equal weights 2.3e-15 |
+| M2 | without σ: each curve's scale from its effective dof (7.14, 8.02, 5.00), the sandwich, Welch–Satterthwaite ν (13.7, 8.1, 8.1, 6.0); a curve of 3 rows (dof 2.00) pooled | 1e-6 (C), 1e-9 (ν and t) | C 1.5e-14, ν 7.5e-15; pooled C 2.1e-14, reported |
+| M2 | replication: without σ a weight 2 against the curve's rows twice; with σ a weight 4 against σ / 2 | 1e-10 | with σ 0; without σ 1.0e-15 (both kernels) |
 | M4 | y = (a + b) x and y = (a − b) x²: covariance; the flag; each curve's own direction | 1e-6; flagged; 1e-3 rad | 1.4e-9; both flagged; 0 and 1.5e-8 rad; a third parameter no curve sees: not determined, `seen_by` [] |
-| M5 | the slab's two load cases (Q / k and k): k and Q from five probes each, 0.05 K | truth inside, within 1 %; Q flagged, k not | k = 1.99989, Q = 9.99948e5, both inside; Q flagged; 37 runs (Haswell 42), none repeated |
+| M5 | the slab's two load cases (Q / k and k): k and Q from five probes each, 0.05 K | truth inside, within 1 %; Q flagged, k not | k = 1.99989, Q = 9.99948e5, both inside; Q flagged; 73 runs (Haswell 61), none repeated |
 | M6 | per-curve effective dof against the closed form; mean chi-square over 400 draws, weights (1, 1) and (1, 9) | 1e-9; within 3 standard errors | equal; A 10.58 vs 10.41 (SE 0.23), B 6.44 vs 6.59 (0.18); with (1, 9) A 11.81 vs 11.80, B 5.95 vs 6.03 |
 | M6 | two noise levels a factor 10 apart, no σ, 400 draws: coverage of the 95 % intervals | 91.7 % to 98.3 % | 95.75 %, 96.5 %, 93.75 % |
-| M7 | the disagreement statistic against brute-force least-squares minima, with σ (chi-square) and without (F), and a curve that alone fixes its two parameters | 1e-9; not testable | 3.1e-10 and 5.1e-11; not testable |
-| M7 | `shift_without` against brute-force refits | 1e-9 (in standard errors, at least) | **1.75e-9 under SkylakeX, registered, not met** (Haswell met); the Jacobian's relative error is about 1e-8 |
-| M7 | calibration over 400 draws: share of probabilities below 0.05, with σ and without | 1.73 % to 8.27 % | with σ 5.5 % and 3.75 %; **without σ 0.0 % and 47.5 %, registered, not met**: the F test assumes the weights state the curves' relative noise |
-| M7 | three exponential curves, the third offset by 3 σ; the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 2.9e-22 and largest; **`disagreeing` ["c1", "c2", "c3"] (0.0022, 6.5e-5), registered, not met**; control 0.86, 0.061, 0.070 |
+| M7 | the leave-one-out test against brute force: with σ the rise in the minimum chi-square (`lstsq`), without σ the Welch-type T, ν and probability from exact refits; a curve that alone fixes its two parameters | 1e-9; not testable | with σ within 1e-9; without σ 2.6e-14; not testable |
+| M7 | `shift_without` against brute-force refits | 1e-9 (in standard errors, at least) | 5.1e-14 (Haswell 3.5e-14) |
+| M7 | calibration over 400 draws: share of probabilities below 0.05, with σ and without | 1.73 % to 8.27 % | with σ 5.5 % and 3.75 %; without σ 4.25 % and 4.25 % |
+| M7 | three exponential curves, the third offset by 3 σ, on held-out seeds (60–62, 63–65); the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 9.8e-12 and 7.5e-18, largest; `disagreeing` ["c3"] for both; controls 0.090 or more |
+| M7 | fits without a bias that flag any curve (Holm): 2 curves with σ and without (400 draws each); without σ also 3 and 5 curves (400 draws each) | each at most 2.49 %; the 1200 without σ at most 1.86 % | with σ 1.0 %; without σ 0.0 % (2), 1.25 % (3), 0.75 % (5), 0.67 % together |
+| M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
-| R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; covariance against the closed form; left out against deleted | 1e-6; 1e-6; bit for bit | every converged cost; **covariance: 14 of 200 seeds (Haswell 15) over 1e-6 (largest 9.5e-4), registered, not met**, each with a curve at offset 1e6 (outputs rounded to about 1e-10 against differences of about 1e-5); left out identical |
+| R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; left out against deleted; covariance against the closed form | 1e-6; bit for bit; 1e-6 | every converged cost; identical; covariance within 7.1e-8 for the 47 seeds with no parameter withheld |
