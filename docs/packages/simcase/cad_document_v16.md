@@ -187,9 +187,13 @@ other solid the three keys are absent, not `null`. Judging this repeats the impo
 listing judges a solid only while it has at least three times the time it has already taken left before the
 server's limit (version 7 section 10); after that the keys are absent, as on a solid that is not handed over, the
 solid gives `"judged": false`, and the listing is otherwise complete. The key is absent on every other solid, one
-judged or one with nothing to judge; it is never `true` or `null`. The import cache (version 7 section 4) keeps the judgments and the time the read
-took, so a later listing of the same text gives the same answer: one that finds the read in the cache counts the
-time it took when it was made, not the moment it takes to fetch. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
+judged or one with nothing to judge; it is never `true` or `null`. This is the one way a reply depends on the import cache (version 7 section 4),
+which keeps a listing's judgments (these keys and section 4.9's `acceptable`) and the time the read took. With a
+cache, a later listing of the same text gives the judgments of the first listing that judged every solid; failing
+those, it judges by the time the first read took when it was made, not the moment it takes to fetch. Without a
+cache, a listing judges by its own time. Near the limit the keys can therefore differ between machines, and
+between a listing with the cache and one without. Every other key, and every import, replay and record, is the
+same with or without the cache. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
@@ -1545,7 +1549,9 @@ A record of a run with the key gives, besides the fields of section 15.5:
   ratio to the straight element's: the least of each element's 20 Bernstein coefficients, a proven lower bound,
   always above 0. Where a ring does not make every element valid, the inner nodes of the elements that
   fold are placed one by one; these need not lie in the rings. Where no element folds before the move, the moved
-  nodes are kept only if this least value rises by it; else nothing moves and `rings` is 0.
+  nodes are kept only if this least value rises with the move; else the inner nodes stay where they were: `rings`,
+  `vertices` and `edge_nodes` are 0, and `least_jacobian` is that of the mesh with only the middle nodes of its
+  curved edges on the geometry.
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
 - Per body, right after `max_von_mises_pa`: `max_von_mises_nodal_pa`, the largest von Mises stress read at the
