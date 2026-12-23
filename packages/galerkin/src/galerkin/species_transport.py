@@ -481,6 +481,7 @@ class _Problem:
                                      for k, r in enumerate(rxs)]
         self.source = self._source(species_source_density)
         self.edge_geometry = {}
+        self._refuse_doubled_edges()
         self.fixed = np.zeros(self.N * self.S, dtype=bool)
         self.fixed_values = np.zeros(self.N * self.S)
         for (i, tag), (nodes, values) in self.dirichlet.items():
@@ -594,20 +595,27 @@ class _Problem:
 
     def _edge_geo(self, tag):
         if tag not in self.edge_geometry:
-            edges = self._edges(tag, "boundary")
-            a, b = self.mesh.nodes[edges[:, 0]], self.mesh.nodes[edges[:, 1]]
-            length = np.linalg.norm(b - a, axis=1)
-            tangent = (b - a) / length[:, None]
-            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
-            # outward: away from the triangle that owns the edge
-            centroid = self._edge_centroids(edges)
-            flip = _einsum("ei,ei->e", normal, 0.5 * (a + b) - centroid) < 0
-            normal[flip] *= -1
-            points = a[:, None, :] + p1.GAUSS_EDGE_POINTS[None, :, None] * (b - a)[:, None, :]
-            shape = np.stack([1 - p1.GAUSS_EDGE_POINTS, p1.GAUSS_EDGE_POINTS], axis=1)    # (3, 2)
-            weights = length[:, None] * p1.GAUSS_EDGE_WEIGHTS[None, :]
-            self.edge_geometry[tag] = (edges, points, shape, weights, normal)
+            self.edge_geometry[tag] = self._geometry(self._edges(tag, "boundary"))
         return self.edge_geometry[tag]
+
+    def _own_edge_geo(self, tag):
+        """The geometry of the edges ``tag`` owns (``tags``): each boundary edge is counted once."""
+        self.tags()
+        return self._own_geometry[tag]
+
+    def _geometry(self, edges):
+        a, b = self.mesh.nodes[edges[:, 0]], self.mesh.nodes[edges[:, 1]]
+        length = np.linalg.norm(b - a, axis=1)
+        tangent = (b - a) / length[:, None]
+        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
+        # outward: away from the triangle that owns the edge
+        centroid = self._edge_centroids(edges)
+        flip = _einsum("ei,ei->e", normal, 0.5 * (a + b) - centroid) < 0
+        normal[flip] *= -1
+        points = a[:, None, :] + p1.GAUSS_EDGE_POINTS[None, :, None] * (b - a)[:, None, :]
+        shape = np.stack([1 - p1.GAUSS_EDGE_POINTS, p1.GAUSS_EDGE_POINTS], axis=1)    # (3, 2)
+        weights = length[:, None] * p1.GAUSS_EDGE_WEIGHTS[None, :]
+        return (edges, points, shape, weights, normal)
 
     def _edge_centroids(self, edges):
         if not hasattr(self, "_edge_owner"):
@@ -628,7 +636,46 @@ class _Problem:
 
     # -- the residual
     def tags(self):
-        return sorted(set(self.mesh.boundary_edges or {}))
+        """The boundary tags in the order they claim edges, each with the edges no earlier tag holds (a tag whose
+        edges all belong to earlier ones is left out): the tags with a condition or a surface reaction first (sorted),
+        then the others, fewer edges first (a side before a selection that holds it). Advective inflows and the inflow warning count each edge once, so a selection
+        that lies on a domain side does not double the side's inflow (independent review, 2026-12-23)."""
+        if not hasattr(self, "_own_geometry"):
+            given = {tag for (_i, tag) in (*self.dirichlet, *self.flux, *self.transfer)} | set(self.surface)
+            every = sorted(set(self.mesh.boundary_edges or {}))
+            claimed, order, self._own_geometry = set(), [], {}
+            rest = sorted((t for t in every if t not in given), key=lambda t: (len(self._edges(t, "boundary")), t))
+            for tag in [t for t in every if t in given] + rest:
+                edges = self._edges(tag, "boundary").reshape(-1, 2)
+                keys = [tuple(sorted(e)) for e in edges.tolist()]
+                keep = np.array([k not in claimed for k in keys], dtype=bool)
+                claimed.update(keys)
+                if keep.any():
+                    order.append(tag)
+                    self._own_geometry[tag] = (self._edge_geo(tag) if keep.all() else self._geometry(edges[keep]))
+            self._tag_order = sorted(order)
+        return self._tag_order
+
+    def _refuse_doubled_edges(self):
+        """Two tags that share mesh edges may not both carry a condition for the same species, nor both a surface
+        reaction: the condition would act twice on those edges."""
+        def keys(tag):
+            return {tuple(sorted(e)) for e in self._edges(tag, "boundary").reshape(-1, 2).tolist()}
+        labels = {"dirichlet": "prescribed_concentration", "flux": "inward_species_flux", "transfer": "mass_transfer"}
+        for i, name in enumerate(self.names):
+            held = [(labels[k], tag) for k in ("dirichlet", "flux", "transfer") for (j, tag) in getattr(self, k)
+                    if j == i]
+            for x, (ka, ta) in enumerate(held):
+                for kb, tb in held[x + 1:]:
+                    if ta != tb and keys(ta) & keys(tb):
+                        raise ValueError(f"{ka}[{ta!r}] and {kb}[{tb!r}] give species {name!r} a condition on the "
+                                         "same mesh edges; give that boundary one condition")
+        tags = sorted(self.surface)
+        for x, ta in enumerate(tags):
+            for tb in tags[x + 1:]:
+                if keys(ta) & keys(tb):
+                    raise ValueError(f"surface_reactions[{ta!r}] and surface_reactions[{tb!r}] share mesh edges; give "
+                                     "those edges their reactions once")
 
     def natural_inflow(self, time):
         """``{tag: [species]}`` of the tagged edges where the velocity enters (u . n < 0 at an edge quadrature point,
@@ -638,7 +685,7 @@ class _Problem:
             return {}
         speeds = {}
         for tag in self.tags():
-            edges, pts, shape, wq, normal = self._edge_geo(tag)
+            edges, pts, shape, wq, normal = self._own_edge_geo(tag)
             u = self._boundary_velocity(edges, pts, shape, time)
             speeds[tag] = (_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0))
         top = max((v[1] for v in speeds.values()), default=0.0)
@@ -785,7 +832,7 @@ class _Problem:
     def _advective_inflow(self, C, time):
         out = {}
         for tag in self.tags():
-            edges, pts, shape, wq, normal = self._edge_geo(tag)
+            edges, pts, shape, wq, normal = self._own_edge_geo(tag)
             un = _einsum("eqi,ei->eq", self._boundary_velocity(edges, pts, shape, time), normal)
             cqe = _einsum("qa,sea->seq", shape, C[:, edges])
             out[tag] = -_einsum("eq,seq,eq->s", wq, cqe, un)
@@ -1115,7 +1162,7 @@ def _steady_anchored(problem):
     if problem.velocity.kind != "none":
         speeds = []
         for tag in problem.tags():
-            edges, pts, shape, wq, normal = problem._edge_geo(tag)
+            edges, pts, shape, wq, normal = problem._own_edge_geo(tag)
             u = problem._boundary_velocity(edges, pts, shape, 0.0)
             speeds.append((_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0)))
         top = max((v[1] for v in speeds), default=0.0)
