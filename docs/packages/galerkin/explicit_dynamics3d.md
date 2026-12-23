@@ -724,8 +724,8 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
   c_0 = √(E/ρ), c_1 = √(E_t/ρ) with E_t = E H/(E + H), and the plateau σ_y + ρ c_1 (V − σ_y/(ρ c_0)) = 348.8 MPa.
   - Plateau −0.02, −0.87 and −0.85 %; c_e −1.3, −1.4 and −3.4 %; c_p +10.8, +16.3 and +15.0 %. Energy 1.4e-4 to
     2e-5 of K0.
-  - The plastic stations are 5 and 15 mm from the face, within 1.5 widths of it, where lateral inertia keeps the
-    section from uniaxial stress. Reported, not bounded.
+  - The plastic stations are 5 and 15 mm from the face, within 1.5 widths of it. Lateral inertia there likely keeps
+    the section from uniaxial stress; this was not measured. Reported, not bounded.
 - Next: register the finite-strain solution as the reference of a later P4.
 
 **P5, measured.**
