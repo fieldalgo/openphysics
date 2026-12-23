@@ -959,26 +959,41 @@ def test_review_a_back_pressure_above_the_band_drives_the_shock_upstream(record_
     assert s.ignored_outflow_pressure_edge_stages == 0
 
 
-def test_review_a_shock_held_at_the_exit_is_the_matching_warning(tmp_path, capsys, record_property):
-    """1.05 times the normal-shock pressure behind the Mach 2 tube at h = 50 mm, to 2 ms: the driven shock is still
-    within two cells of the exit (0.969 m, exact 0.967 m), where the engine cannot tell it from a held one and
-    warns. The kind passes that warning on as W-OUTFLOW-SHOCK-HELD at the outflow's pressure (it dropped every
-    engine warning on a SubsonicOutflow before), and --strict exits 3 on it. To 8 ms this document's shock moves
-    (0.875 m, exact 0.868 m) and nothing is warned."""
-    from simcase.cli import main
-    data = _tube(NORMAL_SHOCK * 1.05)
-    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+def _held_document(end_ms):
+    """The review's document: the Mach 2 tube 1 m x 0.05 m (h = 50 mm, 64 triangles), 1.05 times the normal-shock
+    pressure, a single study to ``end_ms``."""
+    entry = {"initial": state(RHO, 2 * C, 1e5), "supersonic_inflow": {"left": inflow(RHO, 2 * C, 1e5)},
+             "subsonic_outflow": {"right": {"pressure": f"{NORMAL_SHOCK * 1.05!r} Pa"}}, "slip_wall": ["bottom", "top"],
+             "end_time": f"{end_ms} ms"}
+    return document(entry, domain=(1.0, 0.05), element_size="50 mm")
+
+
+def _shock_place(result, pressure):
     s = result.solved
     a = areas(result.mesh)
-    behind = s.pressure[-1] > 0.5 * (1e5 + NORMAL_SHOCK * 1.05)
-    x = 1.0 - float(np.sum(a[behind]) / np.sum(a))
+    behind = s.pressure[-1] > 0.5 * (1e5 + pressure)
+    return 1.0 - float(np.sum(a[behind]) / np.sum(a))
+
+
+def test_review_a_shock_held_at_the_exit_is_the_matching_warning(tmp_path, capsys, record_property):
+    """The review's document at 8 ms holds the shock at the exit (0.974 m, exact 0.868 m). The engine's warning is
+    W-OUTFLOW-SHOCK-HELD at the outflow's pressure; --strict exits 3 on it, and 0 when ``accept`` names it."""
+    from simcase.cli import main
+    data = _held_document(8)
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
     ms = math.sqrt(1 + (1.05 * NORMAL_SHOCK / 1e5 - 1) * (G + 1) / (2 * G))
-    record_property("shock_x", {"measured": x, "exact": 1.0 - (ms - 2) * C * float(s.time[-1])})
+    record_property("shock_x", {"measured": _shock_place(result, 1.05 * NORMAL_SHOCK),
+                                "exact": 1.0 - (ms - 2) * C * float(result.solved.time[-1])})
     assert ("W-OUTFLOW-SHOCK-HELD", "physics.gas.subsonic_outflow.right.pressure") in run_time(result)
     model = tmp_path / "held.json"
     model.write_text(json.dumps(data), encoding="utf-8")
     assert main(["run", str(model), "-o", str(tmp_path / "b"), "--quiet", "--strict"]) == 3
     assert "W-OUTFLOW-SHOCK-HELD" in capsys.readouterr().err
+    others = {d.code for d in result.doc.diagnostics if d.code.startswith("W-")} - {"W-OUTFLOW-SHOCK-HELD"}
+    data["physics"]["gas"]["accept"] = {code: "not the subject of this test" for code in others}
+    data["physics"]["gas"]["accept"]["W-OUTFLOW-SHOCK-HELD"] = "a test of the acknowledgement"
+    model.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", str(model), "-o", str(tmp_path / "c"), "--quiet", "--strict"]) == 0
 
 
 def test_review_a_wrong_periodic_translation_is_refused_at_its_path(tmp_path, capsys):
