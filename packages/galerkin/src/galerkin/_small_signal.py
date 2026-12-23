@@ -118,6 +118,57 @@ class Linearisation:
                          ROUNDING_FACTOR * EPS * (c_im + omega * q_re))
         return out
 
+    def laplace_weights(self):
+        """{contact: u}: the eps-weighted discrete-harmonic weight, 1 on the contact's nodes and 0 on every other
+        contact's, for the weighted displacement current."""
+        if getattr(self, "_laplace", None) is not None:
+            return self._laplace
+        p = self.problem
+        N = self.N
+        fixed = np.zeros(N, dtype=bool)
+        fixed[p.psi_fixed] = True
+        rows = np.concatenate([p.ei, p.ei, p.ej, p.ej])
+        cols = np.concatenate([p.ei, p.ej, p.ej, p.ei])
+        vals = np.concatenate([p.b, -p.b, p.b, -p.b])
+        keep = ~fixed[rows]
+        ident = np.flatnonzero(fixed)
+        A = CooMatrix(np.concatenate([rows[keep], ident]).astype(np.int64),
+                      np.concatenate([cols[keep], ident]).astype(np.int64),
+                      np.concatenate([vals[keep], np.ones(len(ident))]), (N, N))
+        out = {}
+        for name, (nodes, _) in self.contacts.items():
+            rhs = np.zeros(N)
+            rhs[nodes] = 1.0
+            out[name] = _sparse_solve(A, rhs)
+        self._laplace = out
+        return out
+
+    def weighted(self, x, s):
+        """{contact: inward current} by weighted residuals: the carrier rows of (J + s M) x weighted by the
+        contact's harmonic weight, plus -i omega times the Poisson rows weighted by its Laplace weight. At a solved
+        state the free rows vanish, so it differs from the contact sum only by the linear solve's residual and by
+        rounding: a cross-check."""
+        N, Ns, s_index = self.N, self.Ns, self.problem.d.semi_index
+        full = _matvec(self.raw, x) + s * _matvec(self.M_free, x)
+        size = np.abs(x)
+        mag = _abs_matvec(self.raw, size) + abs(s) * _abs_matvec(self.M_free, size)
+        weights = self.problem.contact_weights()
+        laplace = self.laplace_weights()
+        sn = self.problem.s
+        out = {}
+        for name, (nodes, kind) in self.contacts.items():
+            u = np.abs(laplace[name])
+            q = self.charge_unit * complex(np.sum(laplace[name] * full[:N]))
+            scale = abs(s) * self.charge_unit * float(np.sum(u * mag[:N]))
+            if kind == "ohmic":
+                w = weights[name][sn]
+                cond = self.unit * complex(np.sum(w * (full[N:N + Ns] + full[N + Ns:])))
+                scale += self.unit * float(np.sum(np.abs(w) * (mag[N:N + Ns] + mag[N + Ns:])))
+            else:
+                cond = 0.0
+            out[name] = (cond + s * q, ROUNDING_FACTOR * EPS * scale)
+        return out
+
     def _shares(self, residual):
         """Per contact: the linear solve's residual carried to it, unit * sum_i w_i (|r_n,i| + |r_p,i|) with the
         contact's harmonic weight (as the steady currents' residual share)."""
@@ -141,12 +192,16 @@ class Linearisation:
         names = list(self.contacts)
         n = len(names)
         Y = np.zeros((n, n), dtype=complex)
+        W = np.zeros((n, n), dtype=complex)
+        WS = np.zeros((n, n))
         sr, si = np.zeros((n, n)), np.zeros((n, n))
         for j, name in enumerate(names):
             x, residual = self.solve(s, self.boundary[name].astype(complex))
             terms = self.terminal(x, s)
             shares = self._shares(residual)
+            weighted = self.weighted(x, s)
             for i, other in enumerate(names):
+                W[i, j], WS[i, j] = weighted[other]
                 Y[i, j], sr[i, j], si[i, j] = terms[other]
                 sr[i, j] += shares[other]
                 si[i, j] += shares[other]
@@ -157,6 +212,7 @@ class Linearisation:
                     Y[i, i] = -np.sum(Y[i, off[i]])
                     sr[i, i], si[i, i] = np.sum(sr[i, off[i]]), np.sum(si[i, off[i]])
         cols = [names.index(name) for name in self.driven]
+        self.last_weighted = W[:, cols], WS[:, cols]
         return Y[:, cols], sr[:, cols], si[:, cols]
 
     def diagonal(self, name, frequency):
