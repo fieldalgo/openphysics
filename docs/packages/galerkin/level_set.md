@@ -109,6 +109,7 @@ The solvers refuse the following, each with a named error:
 | `area`, `centroid`, `mean_velocity` | m^2, m, m/s | of the inside phase; `mean_velocity` is `int_inside u / area` (the rise velocity) |
 | `circularity` | 1 | perimeter of the circle of equal area over the length of the zero contour |
 | `newton_residuals` | — | final normalized residual of every step |
+| `pressure_error_estimate` | (S, N) | Pa, the estimated error of `pressure`, judged by phase; one warning names the worst time ([error of the pressure](stokes.md#error-of-the-pressure)) |
 
 Arrays are read-only.
 

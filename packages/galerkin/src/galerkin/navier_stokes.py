@@ -55,7 +55,8 @@ class NavierStokesResult(ResultSurface):
     nodes, then the midpoints of ``edges``), pressure (N,) Pa, volumetric_flow_rate_per_depth {tag: m^2/s},
     wall_shear_stress {tag: (E_tag,) Pa} and viscous_dissipation_per_depth (W/m, ``int 2 mu eps:eps``);
     plus newton_residuals, the normalized residuals after every nonlinear step (Picard, then Newton), and
-    iteration_count, the number of those steps. Arrays are read-only.
+    iteration_count, the number of those steps. Arrays are read-only. pressure_error_estimate is of the nonlinear
+    system, what the iteration left included.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -66,13 +67,15 @@ class NavierStokesResult(ResultSurface):
     viscous_dissipation_per_depth: float
     newton_residuals: tuple
     iteration_count: int
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates and powers"
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate_per_depth": "m^2/s", "wall_shear_stress": "Pa",
-        "viscous_dissipation_per_depth": "W/m", "iteration_count": "1"})
+        "viscous_dissipation_per_depth": "W/m", "iteration_count": "1",
+        "pressure_error_estimate": "Pa"})
 
 
 @dataclass(frozen=True)
@@ -91,13 +94,15 @@ class AxisymmetricNavierStokesResult(ResultSurface):
     reaction_force: dict
     newton_residuals: tuple
     iteration_count: int
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "flow rates, powers and forces"
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s", "wall_shear_stress": "Pa",
-        "viscous_dissipation": "W", "reaction_force": "N", "iteration_count": "1"})
+        "viscous_dissipation": "W", "reaction_force": "N", "iteration_count": "1",
+        "pressure_error_estimate": "Pa"})
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
@@ -111,6 +116,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
                          "violates the discrete inf-sup condition and is not offered")
     problem = _ns_common.NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction,
                                       body_force_density, _flow_coordinates.is_axisymmetric(coordinate_system))
+    problem.keep_factors = True
     n_u = 2 * problem.n2
     fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2, problem.axis_radial])     # axis: u_r = 0
     free = np.setdiff1d(np.arange(n_u), fixed)
@@ -186,6 +192,7 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         traction=traction, body_force_density=body_force_density, initial_velocity=initial_velocity,
         element_order=element_order, coordinate_system=coordinate_system)
     flow, shear = _stokes.boundary_summaries(problem, mesh, u)
+    error = problem.pressure_error("solve_navier_stokes", u, pressure, _reaction)
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
@@ -194,7 +201,7 @@ def solve_navier_stokes(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         return AxisymmetricNavierStokesResult(
             snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
             readonly_copy(pressure), flow, shear, problem.dissipation(u),
-            problem.axial_reactions(_reaction), tuple(history), len(history))
+            problem.axial_reactions(_reaction), tuple(history), len(history), error)
     return NavierStokesResult(snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)),
                               readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
-                              problem.dissipation(u), tuple(history), len(history))
+                              problem.dissipation(u), tuple(history), len(history), error)

@@ -45,7 +45,7 @@ result.velocity, result.pressure, result.newton_residuals
 ## 결과
 
 `NavierStokes3DResult`는 `Stokes3DResult`의 필드(`velocity`, `edges`, `pressure`, `volumetric_flow_rate`,
-`wall_shear_stress`, `viscous_dissipation`)에 두 필드를 더합니다.
+`wall_shear_stress`, `viscous_dissipation`, `pressure_error_estimate`(`solver="gmres"`에서는 `None`): [압력의 오차](stokes.md#압력의-오차))에 두 필드를 더합니다.
 
 - `newton_residuals`: 비선형 단계마다의 정규화 잔차입니다. Picard 단계가 먼저, 그다음 Newton 단계입니다.
 - `iteration_count`: 그 단계의 수입니다.

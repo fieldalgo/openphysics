@@ -12,7 +12,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
-from . import _stokes3d_adapter as adapter
+from . import _pressure_error, _stokes3d_adapter as adapter
 from ._public import refuse_text
 from ._stokes_common import rounded_mesh_hint
 from ._tetra_materials import region_property
@@ -298,6 +298,24 @@ class Setup:
                                  f"(it carries {flux:.3e} m^3/s): incompressible flow has nowhere to go"
                                  + net_flux_hint(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u, flux))
         self.problem, self.keys, self.u, self.free, self.enclosed, self.load = problem, keys, u, free, enclosed, load
+
+
+def pressure_error(solver, problem, u, pressure, error, stacklevel=3):
+    """``error``, the estimated pressure error at the vertices or None, read-only, after the warning it may call for."""
+    if error is None:
+        return None
+    mesh = problem.mesh
+    _, deriv = adapter.tet10_basis(GAUSS2)
+    grad = np.einsum("qnk,tki->tqni", deriv, problem.gradients)
+    local = u.reshape(-1, 3)[mesh.tets]
+    scales = _pressure_error.element_scales(local, np.einsum("tqni,tnc->tqci", grad, local), problem.viscosity)
+    linear = mesh.linear_mesh
+    found = _pressure_error.findings(pressure, error, linear.tets, linear.nodes, problem.volumes, *scales,
+                                     *_pressure_error.regions_of(linear, len(linear.tets)))
+    _pressure_error.warn(solver, found, stacklevel=stacklevel + 1)
+    error = np.array(error)
+    error.setflags(write=False)
+    return error
 
 
 def summaries(problem, mesh, u, pressure):
