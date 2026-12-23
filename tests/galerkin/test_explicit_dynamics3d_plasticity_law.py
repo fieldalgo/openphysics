@@ -117,3 +117,20 @@ def test_the_return_lands_on_the_yield_surface_and_books_the_exact_work(hardenin
 def test_p10a_bad_hardening_data_are_refused(make, message):
     with pytest.raises((ValueError, TypeError), match=message):
         make()
+
+
+@pytest.mark.parametrize("hardening", [xp.LinearHardening(isotropic_hardening_modulus=H), xp.VoceHardening(saturation_stress=80.0, saturation_rate=12.0, isotropic_hardening_modulus=300.0),
+                                       xp.TabularHardening(equivalent_plastic_strain=[0.0, 0.01, 0.05, 0.2], flow_stress=[SY, 230.0, 260.0, 270.0])])
+def test_the_hardening_slope_equals_the_central_difference_of_the_flow_stress(hardening):
+    # post hoc, after the judgement: injection P9-e (the Voce derivative doubled in the Newton step) leaves every
+    # judged result unchanged, because the safeguarded Newton still reaches the same root. This check on the
+    # derivative itself catches it (the doubled slope is off by 1.0).
+    flow = xp.FlowStress(xp.J2Plasticity(yield_stress=SY, hardening=hardening))
+    ep = np.random.default_rng(4).uniform(0.0, 0.3, 200)
+    if isinstance(hardening, xp.TabularHardening):
+        knots = hardening.equivalent_plastic_strain
+        ep = ep[np.min(np.abs(ep[:, None] - knots[None, :]), axis=1) > 1e-4]
+    d = 1e-6
+    difference = (flow.value(ep + d) - flow.value(ep - d))/(2*d)
+    scale = max(np.max(np.abs(difference)), 1.0)
+    assert np.max(np.abs(flow.slope_at(ep) - difference)) <= 1e-6*scale
