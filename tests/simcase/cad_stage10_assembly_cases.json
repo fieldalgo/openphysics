@@ -2442,6 +2442,291 @@
    }
   },
   {
+   "id": "IA18",
+   "title": "A replaced file moves an instance the user did not move",
+   "contract": "section 4.3 (QA1, the coordinator's decision), section 12 IA18",
+   "fixture": "generated at test time by studies/cad_assembly_step_fixtures.py ia1_replaced(): IA1 with pin-pair moved to (65,0,0) and block to (0,0,45); its SHA-256 and listing are in cad_assembly_step_expected.json under 'ia1_replaced (generated, not stored)'",
+   "replaces": "stage10/ia1_two_levels.step",
+   "replacing_sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
+   "steps": "build IA1's assembly document; replace its file by the replacing file; touch no instance",
+   "expect": {
+    "instances_take_new_placement": {
+     "pin_a": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       65.0,
+       0.0,
+       0.0
+      ]
+     },
+     "pin_b": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       65.0,
+       0.0,
+       25.0
+      ]
+     },
+     "block_1": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       0.0,
+       45.0
+      ]
+     }
+    },
+    "old_placements": {
+     "pin_a": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       60.0,
+       0.0,
+       0.0
+      ]
+     },
+     "pin_b": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "translation_mm": [
+       60.0,
+       0.0,
+       25.0
+      ]
+     },
+     "block_1": {
+      "rotation_matrix": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "translation_mm": [
+       0.0,
+       0.0,
+       40.0
+      ]
+     }
+    },
+    "notice_names_moved_by_user": [],
+    "tolerance": "1e-9 of the model size, rotation entries 1e-12"
+   }
+  },
+  {
+   "id": "IA19",
+   "title": "An instance moved and moved back counts as not moved",
+   "contract": "section 12 IA19",
+   "fixture": "generated at test time by studies/cad_assembly_step_fixtures.py ia1_replaced(): IA1 with pin-pair moved to (65,0,0) and block to (0,0,45); its SHA-256 and listing are in cad_assembly_step_expected.json under 'ia1_replaced (generated, not stored)'",
+   "replaces": "stage10/ia1_two_levels.step",
+   "replacing_sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
+   "steps": "build IA1's document; move block_1 by (5,0,0) and then by (-5,0,0) so its placement equals, entry for entry, the one section 4.2.1's rule gives from the old file's text; replace the file",
+   "expect": {
+    "block_1": {
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "translation_mm": [
+      0.0,
+      0.0,
+      45.0
+     ]
+    },
+    "compared": "entry for entry against the old file's placement by section 4.2.1's rule (translation omitted when 0, rotation axis/angle as written)",
+    "notice_names_moved_by_user": []
+   }
+  },
+  {
+   "id": "IA20",
+   "title": "A moved instance and one whose fixed constraint was removed keep their placements",
+   "contract": "section 12 IA20",
+   "fixture": "generated at test time by studies/cad_assembly_step_fixtures.py ia1_replaced(): IA1 with pin-pair moved to (65,0,0) and block to (0,0,45); its SHA-256 and listing are in cad_assembly_step_expected.json under 'ia1_replaced (generated, not stored)'",
+   "replaces": "stage10/ia1_two_levels.step",
+   "replacing_sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
+   "steps": "build IA1's document; move block_1 to (0,0,70); remove pin_b's fixed constraint (its placement unchanged); replace the file",
+   "expect": {
+    "block_1": {
+     "translation_mm": [
+      0.0,
+      0.0,
+      70.0
+     ],
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "pin_b": {
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "translation_mm": [
+      60.0,
+      0.0,
+      25.0
+     ]
+    },
+    "pin_a": {
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "translation_mm": [
+      65.0,
+      0.0,
+      0.0
+     ]
+    },
+    "notice_names": [
+     "block_1",
+     "pin_b"
+    ]
+   }
+  },
+  {
    "id": "PA1",
    "title": "A public assembly: NIST AM Bench build plate",
    "contract": "section 4.2 (no case in the draft)",
