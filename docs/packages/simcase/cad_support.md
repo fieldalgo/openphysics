@@ -17,6 +17,17 @@ Studio and the worker read the same document grammar; the worker replays it with
 and returns bodies, faces and, for meshing, the PLC (worker protocol 8). It holds no state between
 runs: every run, and every point of a sweep, replays its whole document.
 
+### Which worker Studio runs
+
+Studio runs `OPENPHYSICS_CAD_WORKER` when it is set, else the executable of an installed
+`openphysics-cad-worker` wheel, else `openphysics-cad-worker` on PATH. `GET /api/model3d/cad/worker` says which,
+without running it: `{ok, found, source, wheel_version, simcase_version, protocol, step_protocol, kernel_commit}`.
+`source` is `variable`, `wheel` or `path` (null when none is found); `wheel_version` is the installed
+`openphysics-cad-worker` wheel's version and `simcase_version` simcase's, each null when it is not installed;
+`protocol`, `step_protocol` and `kernel_commit` are what a worker reply must carry. The executable's path is not
+given. A worker of another release is used when its replies carry those values; the two versions show when they
+differ.
+
 ### Features
 
 | Feature | Since | What it takes |
