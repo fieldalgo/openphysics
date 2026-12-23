@@ -14,6 +14,7 @@ The stable step is estimated from the element eigenvalue bound: omega^2 <= max_e
 K_e the element's current tangent (material and geometric) and M_e its lumped mass, dt_est = 2/omega. See
 docs/packages/galerkin/explicit_dynamics3d.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from types import MappingProxyType
@@ -30,8 +31,8 @@ from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_s
                                 ogden_stress)
 from .mesh3d import Mesh3D
 
-__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D", "RigidSphere3D",
-           "solve_explicit_dynamics_3d"]
+__all__ = ["ContactResolutionWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D",
+           "RigidSphere3D", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -212,6 +213,11 @@ class _CenterReached(Exception):
         self.node = node
 
 
+class ContactResolutionWarning(UserWarning):
+    """A contact surface that the node-to-surface check cannot resolve: a rigid sphere whose radius is below twice
+    the largest edge of its contact faces can enter the body between the nodes with no force."""
+
+
 class _Contact:
     """Node-to-surface penalty contact of the declared (node, surface) pairs, with Coulomb friction.
 
@@ -233,9 +239,18 @@ class _Contact:
             items = list(value) if isinstance(value, (list, tuple)) else [value]
             if not items:
                 raise ValueError(f"contact[{tag!r}] holds no surface")
+            faces = np.asarray(mesh.tagged_faces[tag])
+            corners = mesh.nodes[faces]
+            edge = float(np.max(np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)))
             for surface in items:
                 if not isinstance(surface, (RigidPlane3D, RigidSphere3D)):
                     raise TypeError(f"contact[{tag!r}] must hold RigidPlane3D or RigidSphere3D surfaces")
+                if isinstance(surface, RigidSphere3D) and surface.radius < 2*edge:
+                    warnings.warn(f"the RigidSphere3D of radius {surface.radius:.3g} m on contact[{tag!r}] is below "
+                                  f"twice the largest edge of those faces ({edge:.3g} m): the contact check is at "
+                                  "the nodes, so the sphere can enter the body between them with no force; refine "
+                                  f"the faces to edges of at most {surface.radius/2:.3g} m",
+                                  ContactResolutionWarning, stacklevel=4)
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
                 self.surfaces.append(surface)
