@@ -1455,7 +1455,7 @@ A record of a run with the key gives, besides the fields of section 15.5:
 - `mesh.moved` `{"rings", "vertices", "edge_nodes", "least_jacobian"}`: the layers of elements around the round
   faces in which nodes moved (0 to 3), the inner vertices and edge nodes moved, and the least Jacobian left, as a
   ratio to the straight element's: the least of each element's 20 Bernstein coefficients, a proven lower bound,
-  always above 0. Where one ring does not make every element valid, the bad elements are stiffened tenfold and the
-  nodes moved once more.
+  always above 0. Where a ring does not make every element valid, the inner nodes of the elements that
+  fold are placed one by one; these need not lie in the rings.
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
