@@ -79,6 +79,13 @@ shell.load_factor[0]                  # 1 MN/m에 곱하는 값
 `OPENPHYSICS_PLATE_SHELL_FULL=1`): `tests/galerkin/test_plate_shell_buckling.py`, 표:
 `studies/plate_shell_buckling.py`. "고전값"은 폭당 E h²/(R √(3(1 − ν²)))입니다.
 
+**CI는 등록한 메시를 돌리지 않고** 성긴 기본 시험만 돌립니다. 직접 돌리는 명령입니다(코어 하나로 약 4분, 2026-12-23에
+Linux에서 직접 돌려 모두 통과):
+
+```bash
+OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_shell_buckling.py
+```
+
 | 경우 | 기준값 | 기준 | 결과 |
 |---|---|---|---|
 | B1(본 것) 정사각 판, 단순지지, x 압축, h/a = 0.2–0.001, n = 16, 32, 64 | Mindlin Navier 해 | n = 64에서 1e-3, 차수 ≥ 1.8 | 충족: ≤ 5.7e-4, 차수 1.99 |
@@ -107,7 +114,18 @@ shell.load_factor[0]                  # 1 MN/m에 곱하는 값
   메시에서 압축 원통의 계수는 너무 낮게 나왔습니다(h/R = 0.01, 16 × 16에서 −9 %).
 - B9에서는 축 이동을 가운데 고리에서 잡습니다. 그러면 반파수가 짝수인 모드가 바뀌거나 빠집니다. 가장 낮은 모드는 반파가 하나라 그곳에서
   움직이지 않고, 짝수 가운데 가장 낮은 것은 더 높으며(고전값의 0.896), 잡으면 올라가기만 합니다.
-- 전단에는 대각선을 번갈아 둔 메시를 쓰십시오. 한 방향 대각선은 한쪽 부호에 유리합니다.
+- **전단에는 대각선을 번갈아 둔 메시를 쓰십시오.** `rectangle_mesh`는 대각선이 한 방향이라 전단의 한쪽 부호에
+  유리합니다(두 부호의 차가 n = 16에서 12–15 %, n = 64에서 0.7–0.9 %). `parametric_shell_mesh`는 대각선을 번갈아
+  두므로, 평면으로 만들면 판 메시가 됩니다:
+
+  ```python
+  import numpy as np
+  from galerkin.mesh import Mesh, parametric_shell_mesh
+
+  flat = parametric_shell_mesh(lambda p: np.column_stack([p, np.zeros(len(p))]),
+                               u_range=(0.0, 0.3), v_range=(0.0, 0.1), nx=48, ny=16)
+  mesh = Mesh(flat.nodes[:, :2], flat.triangles, {}, flat.boundary_edges)   # tags left, right, bottom, top
+  ```
 - 하중은 방향이 고정됩니다(위). 열 초기 응력은 없습니다. 온도장은 먼저 막력으로 바꿔야 합니다.
 - 이어진 부분마다 모든 강체 운동을 막아야 합니다.
 - 미분은 없습니다. JAX와 PyTorch 값은 거부합니다.
