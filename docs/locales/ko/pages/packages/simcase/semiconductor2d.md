@@ -9,6 +9,7 @@
 - 전자·정공 연속 방정식과 함께 푸는 Poisson 방정식;
 - Boltzmann 통계, 완전 이온화, 영역마다 상수인 이동도;
 - SRH와 Auger 재결합;
+- 문서가 나열한 영역의 충돌 이온화(Chynoweth의 국소 모형);
 - P1 삼각형 위의 Scharfetter–Gummel 박스 방법.
 
 이 kind는 그 함수만 부르고 그 결과 클래스만 읽습니다. 그래서 엔진 내부 변수가 바뀌어도 문서는 바뀌지 않습니다.
@@ -63,7 +64,11 @@ diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
   - `intrinsic_carrier_concentration`(`1/cm^3` 또는 `1/m^3`);
   - `electron_mobility`와 `hole_mobility`(`cm^2/(V s)` 또는 `m^2/(V s)`);
   - SRH에는 `electron_lifetime`과 `hole_lifetime`;
-  - Auger에는 `electron_auger_coefficient`와 `hole_auger_coefficient`.
+  - Auger에는 `electron_auger_coefficient`와 `hole_auger_coefficient`;
+  - 충돌 이온화에는 `electron_impact_ionisation_coefficient`와 `hole_impact_ionisation_coefficient`(Chynoweth의 `a`,
+    `1/cm` 또는 `1/m`, 0 이상), `electron_impact_ionisation_critical_field`와 `hole_impact_ionisation_critical_field`
+    (`b`, `kV/cm` 또는 `V/m`, 양수). 기본값은 없습니다. 발표된 실리콘 값들은 서로 다른 전기장 구간에서 서로 다른 맞춤으로
+    나온 것이라, 문서가 수를 줍니다.
 - **절연체:** `relative_permittivity`만. 절연체 재료의 캐리어 성질은 읽히지 않으므로 거부합니다(`E-UNREAD`).
 
 ## 물리 키
@@ -77,6 +82,15 @@ diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
 
   나열한 메커니즘은 그 영역 재료에 계수가 있어야 합니다(`E-KEY-MISSING`). 어떤 메커니즘도 읽지 않는 계수는
   거부합니다(`E-UNREAD`).
+- `impact_ionisation`: 반도체 영역 이름 목록. 없거나 `[]`이면 충돌 이온화가 없습니다. 그 영역 재료에는 네 계수가 있어야
+  하고(`E-KEY-MISSING`), 나열되지 않은 영역의 재료가 그 계수를 주면 거부합니다(`E-UNREAD`). 모르는 영역은
+  `E-SELECTION-UNKNOWN`, 절연체 영역은 `E-UNREAD`입니다. 나열하지 않은 영역에는 충돌 이온화가 없습니다(`a = 0`). 항복을
+  넘으면 엔진은 아주 많은 반복 끝에 직렬 저항과 공간 전하가 정하는 전류로 수렴할 수 있습니다. 바이어스 점은 엔진의 반복
+  한계(11,000)에서 `E-SOLVE-STOPPED`로 멈춥니다. 엔진의 [한계](../galerkin/semiconductor.md#한계)를 보십시오.
+- **`W-AVALANCHE-BREAKDOWN`**(풀이 뒤, `physics.<이름>.impact_ionisation`): 어떤 바이어스 점의 증배 추정
+  (`1 / (1 - e int G / I)`)이 1e3을 넘어, 그 점은 사태 항복을 넘었습니다. 그곳의 전류는 직렬 저항과 공간 전하가 정하고,
+  Chynoweth의 국소 모형은 적용 범위 밖입니다. 첫 그런 점과 그 아래 마지막 점을 밝힙니다. `--strict`는 여기서 멈추고,
+  `accept`로 확인할 수 있습니다.
 - **도핑** — 다음 중 하나만 씁니다. 둘 다 쓰면 거부합니다(`E-CONTRACT`).
   - `doping`: 영역 표 `{영역: {"donor_concentration", "acceptor_concentration"}}`.
     - 빠진 반도체 영역은 거부합니다. 0을 가정하지 않으므로 `"0 1/cm^3"`라고 적습니다.
