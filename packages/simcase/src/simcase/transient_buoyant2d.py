@@ -35,7 +35,7 @@ import numpy as np
 from . import buoyant2d as steady
 from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
-from . import results_common
+from . import flow2d, results_common
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -809,7 +809,7 @@ class TransientBuoyantRunResult:
             code = warning_code(text)
             notes.append(Diagnostic(code, self.warning_path(code), document_advice(code, text)))
         if self.instants and self.instants[-1] > 0:     # the first instant is at rest, whatever the inlet prescribes
-            notes += steady.flow_rate_notes(self.instant(self.instants[-1]).prescribed_flow(), path)
+            notes += flow2d.flow_rate_notes(self.instant(self.instants[-1]).prescribed_flow(), f"{path}.flow")
         entering = {}
         for k in self.instants:
             instant = self.instant(k)
@@ -959,7 +959,7 @@ class TransientBuoyantRunResult:
                 "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                    for t, v in flows.items()}}
             if k > 0:
-                out["last_instant"]["prescribed_flow"] = steady.flow_rate_values(instant.prescribed_flow(flows))
+                out["last_instant"]["prescribed_flow"] = flow2d.flow_rate_values(instant.prescribed_flow(flows))
             if note:
                 out["last_instant"]["nusselt_number_note"] = note
         defect = c.array("relative_heat_defect")

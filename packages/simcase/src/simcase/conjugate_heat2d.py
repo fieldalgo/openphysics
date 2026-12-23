@@ -266,6 +266,13 @@ def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
     return split, len(corner)
 
 
+def fluid_velocities(doc, fluid_mesh) -> dict:
+    """The velocities of the fluid's borders in the order that settles a shared point: the interface at rest first."""
+    prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
+    given = common.entry(doc)[1]["flow"]["prescribed_velocity"]
+    return prescribed | {tag: tuple(float(c) for c in v) for tag, v in given.items()}
+
+
 def flow_arguments(doc, fluid_mesh, region_materials):
     """``(keyword arguments of the flow solve on the fluid sub-mesh, corner points taken)``: the interface is a
     no-slip wall written first, so it wins at the points it shares."""
@@ -273,8 +280,7 @@ def flow_arguments(doc, fluid_mesh, region_materials):
     flow = p["flow"]
     materials = doc.si["materials"]
     regions = list(fluid_mesh.region_names)
-    prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
-    prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    prescribed = fluid_velocities(doc, fluid_mesh)
     refuse_contradictions(fluid_mesh.boundary_edges.__getitem__, prescribed, f"{path}.flow.prescribed_velocity")
     prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
@@ -339,6 +345,8 @@ class Prepared:
     heat_kwargs: dict
     split: int
     mesh_seconds: float
+    #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
+    requested_flow: dict = field(default_factory=dict)
 
 
 def prepare(doc, meshed=None) -> Prepared:
@@ -369,7 +377,8 @@ def prepare(doc, meshed=None) -> Prepared:
     flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials)
     heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions)
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, flow.get("model", FLOW_MODELS[0]), flow_kwargs,
-                    taken, heat_kwargs, split, mesh_seconds)
+                    taken, heat_kwargs, split, mesh_seconds,
+                    flow2d.boundary_values(fluid_mesh, fluid_velocities(doc, fluid_mesh))[2])
 
 
 def conjugate_heat2d_mesh(doc):
@@ -519,6 +528,7 @@ class ConjugateRunResult:
     warnings: list = field(default_factory=list)
 
     physics_type = TYPE
+    flow_rate_unit = "m^2/s"
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -540,6 +550,13 @@ class ConjugateRunResult:
         edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
         return flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature), self.mesh,
                                     self.heat.element_order, edge_dof)
+
+    def prescribed_flow(self, flows=None) -> dict:
+        """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
+        velocity has a net flow, as ``flow2d``: the outward flow rates in m^2/s."""
+        requested = self.prepared.requested_flow
+        flows = (self.boundary_flows() if flows is None else flows) if requested else {}
+        return {tag: {**entry, "actual": float(flows[tag]["flow"])} for tag, entry in requested.items()}
 
     def flow_node_map(self) -> np.ndarray:
         """(n_flow,) the parent-mesh node of each flow node."""
@@ -661,6 +678,7 @@ class ConjugateRunResult:
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
@@ -787,6 +805,7 @@ class ConjugateRunResult:
                "solid_to_fluid_heat_rate_per_depth": {}, "solid_balance": {},
                "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                   for t, v in flows.items() if t != INTERFACE},
+               "prescribed_flow": flow2d.flow_rate_values(self.prescribed_flow(flows)),
                "mean_pressure": {t: vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
                "mixing_cup_temperature": {}, "backflow": {t: {"inflow_per_depth": vo(v["inflow"],

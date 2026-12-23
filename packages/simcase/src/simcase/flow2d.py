@@ -523,6 +523,20 @@ def flow_rate_messages(prescribed_flow, unit="m^2/s"):
     return out
 
 
+def flow_rate_notes(prescribed_flow, path, unit="m^2/s"):
+    """``W-PRESCRIBED-FLOW`` of a kind that solves this flow in its ``flow`` block, at ``path``."""
+    from physmat.units import Diagnostic
+    return [Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}", message)
+            for tag, message in flow_rate_messages(prescribed_flow, unit).items()]
+
+
+def flow_rate_values(prescribed_flow, quantity="volumetric_flow_rate_per_depth"):
+    """``prescribed_flow`` as a summary gives it, with units."""
+    vo = results_common.value_object
+    return {tag: {**f, "requested": vo(f["requested"], quantity), "actual": vo(f["actual"], quantity)}
+            for tag, f in prescribed_flow.items()}
+
+
 
 @dataclass
 class FlowRunResult:
