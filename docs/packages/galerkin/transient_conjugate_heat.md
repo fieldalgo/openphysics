@@ -54,11 +54,12 @@ these differences:
 | `initial_prescribed_mismatch` | the largest difference (K) between the initial field given and the prescribed values at `time[0]` |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | step counts and sparse LU factorizations made |
 
-Three warnings flag likely mistakes:
+Four warnings flag likely mistakes:
 
 - `ExcursionWarning`: the excursion exceeds 1% of the data's range, without a heat source or an inward flux (with
   either, the true solution may leave that range, so the warning is off and the excursion is only reported). It
   means an overshoot of a coarse mesh or of P2 at a sharp front.
+- `AdvectedRegionsWarning`: one velocity, not given per region, moves more than one region. A constant or a callable moves every region it is not zero in, a solid included. The engine cannot tell which region is meant to rest. Give `{region name: velocity}` for the fluid (the others rest), or a velocity that is zero in the solid. Two fluid regions under one velocity also warn; the region form silences it.
 - `LoadResolutionWarning`: a load given as a function of time (a prescribed temperature, a flux, a convection coefficient or ambient, a source) is sampled at four points inside every accepted step. If it leaves the range of the values the step's stages saw by more than 1% of its scale, the engine warns once per load and names the step. A pulse shorter than an eighth of a step can still be missed. A smooth load that the steps resolve poorly also warns.
 - `HeatCapacityRangeWarning`: a region's `rho_c` is outside 1e2 to 1e7 J/(m³ K). Gases near 1 atm are about 1.2e3,
   water 4.2e6 and metals 2e6 to 4e6, so a value given in kJ instead of J is caught. **A specific heat in J/(kg K)
