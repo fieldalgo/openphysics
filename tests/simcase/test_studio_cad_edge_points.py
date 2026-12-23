@@ -13,10 +13,16 @@ import json
 import math
 import subprocess
 
+from pathlib import Path
+
 import pytest
 import cad_worker
 from test_cad_contact_groups import package
 from test_studio_cad_defeature import plate
+
+from simcase.studio import cad_replay
+
+DATA = Path(__file__).parent / "data" / "cad_step"
 
 H = ["--plc", "--h-mm=2.0"]
 
@@ -74,3 +80,59 @@ def test_the_option_belongs_to_a_meshing_replay(worker):
     doc, _ = plate()
     reply = json.loads(ask(worker, doc, "--edge-points"))
     assert (reply["ok"], reply["code"]) == (False, "CAD_WORKER")
+
+
+def split_top(text):
+    """box_mm.step with its top face (z = 5) split by a circle of radius 3 about (10, 5, 5) into an annulus and a
+    disk on the same plane, as a file splits a face for a load: a curved model edge both of whose faces are
+    planar, so that no facet of a curved face has an edge on it."""
+    circle = (
+        "#200=CARTESIAN_POINT('',(13.0,5.0,5.0));\n#201=VERTEX_POINT('',#200);\n"
+        "#202=CARTESIAN_POINT('',(10.0,5.0,5.0));\n#203=DIRECTION('',(0.0,0.0,1.0));\n#204=DIRECTION('',(1.0,0.0,0.0));\n"
+        "#205=AXIS2_PLACEMENT_3D('',#202,#203,#204);\n#206=CIRCLE('',#205,3.0);\n#207=EDGE_CURVE('',#201,#201,#206,.T.);\n"
+        "#208=ORIENTED_EDGE('',*,*,#207,.F.);\n#209=EDGE_LOOP('',(#208));\n#210=FACE_BOUND('',#209,.T.);\n"
+        "#211=ORIENTED_EDGE('',*,*,#207,.T.);\n#212=EDGE_LOOP('',(#211));\n#213=FACE_OUTER_BOUND('',#212,.T.);\n"
+        "#214=ADVANCED_FACE('z1disk',(#213),#165,.T.);\n")
+    top = "#166=ADVANCED_FACE('z1',(#160),#165,.T.);"
+    shell = "#167=CLOSED_SHELL('',(#66,#98,#120,#142,#154,#166));"
+    assert top in text and shell in text
+    text = text.replace(top, circle + "#166=ADVANCED_FACE('z1',(#160,#210),#165,.T.);")
+    return text.replace(shell, "#167=CLOSED_SHELL('',(#66,#98,#120,#142,#154,#166,#214));")
+
+
+def test_a_circle_between_two_planar_faces_gets_its_points_on_the_circle(worker):
+    """Section 17.2's rule for every segment of a curved model edge that only planar facets use: the box whose
+    top is split by a circle has no curved face, so no locked facet, and every edge point is a segment of the
+    circle, its point on the circle (radius 3 about (10, 5, 5)) within 1e-12 mm. Each segment between two
+    neighbouring PLC vertices on the circle is listed once, and nothing else changes."""
+    text = split_top((DATA / "box_mm.step").read_text(encoding="utf-8"))
+    listing = json.loads(subprocess.run([worker, "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                                        capture_output=True, timeout=600, check=True).stdout)
+    (solid,) = listing["solids"]
+    assert (solid["closed"], solid["faces"]) == (True, 7)
+    sha256, size = cad_replay.text_digest(text)
+    doc = {"format": "openphysics-cad", "version": 9, "name": "Split top", "unit": "mm", "next_id": 4,
+           "files": [{"id": "file1", "name": "part.step", "sha256": sha256, "bytes": size, "text": text}],
+           "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                           "item": solid["item"], "occurrence": solid["occurrence"]}],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": []}
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    options = ["--plc", "--h-mm=1.0"]
+    plain = json.loads(ask(worker, upgraded["document"], *options))
+    reply = json.loads(ask(worker, upgraded["document"], *options, "--edge-points"))
+    plc = reply["plc"]
+    points = plc.pop("edge_points")
+    assert reply == plain
+    assert plc["locked"] == [] and plc["curved"] == []
+    vertices = plc["vertices_mm"]
+    on_circle = sorted(i for i, (x, y, z) in enumerate(vertices) if abs(math.hypot(x - 10, y - 5) - 3) <= 1e-9 and z == 5)
+    assert len(on_circle) >= 8
+    for a, b, q in points:
+        assert a in on_circle and b in on_circle, (a, b)
+        assert abs(math.hypot(q[0] - 10, q[1] - 5) - 3) <= 1e-12 and q[2] == 5, q
+    # one segment per pair of neighbours around the circle
+    angle = {i: math.atan2(vertices[i][1] - 5, vertices[i][0] - 10) for i in on_circle}
+    ring = sorted(on_circle, key=angle.get)
+    expected = sorted(tuple(sorted((ring[k], ring[(k + 1) % len(ring)]))) for k in range(len(ring)))
+    assert [(a, b) for a, b, _ in points] == expected
