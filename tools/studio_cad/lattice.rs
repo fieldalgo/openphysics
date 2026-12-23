@@ -469,16 +469,44 @@ fn snap(values: &mut [&mut f64], eps: f64) {
     }
 }
 
+/// With `relay`, a face whose first laying gave a triangle under the lattice's smallest angle is laid again
+/// (sample.rs `build`, which asks it only of such a face).
+#[allow(clippy::too_many_arguments)]
 pub fn fill(
     rev: &Revolution,
     loops: &[Vec<(u32, Vec3)>],
     h: f64,
     tolerance: Option<f64>,
     size: f64,
+    relay: bool,
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
     if let Shape::Torus { .. } = rev.shape {
         return fill_torus(rev, loops, h, tolerance, size, add);
+    }
+    // A face laid again whose boundary is sampled far finer than its step, its median segment under a
+    // quarter of it (a band whose rim a neighbour of small radius samples: NIST FTC-07 face 657, a cone band
+    // 2.2 mm wide under a fillet of 0.3 mm, its lower rim in 16 pieces of 0.35 mm against a step of 2.4 mm,
+    // one row of two points between, triangles of 9.2 degrees): laid at twice the median segment of its
+    // boundary, as a plane is (`fill_plane`). Only a face its first laying gave a triangle under the
+    // lattice's smallest angle is laid again; every other face is laid as before, to the bit.
+    if relay {
+        let step = match tolerance {
+            Some(tol) => {
+                let found = unwrap(rev, loops, size)?;
+                let s0 = found[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+                let s1 = found[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
+                h.min((8. * rev.least_radius(s0, s1) * tol).sqrt())
+            }
+            None => h,
+        };
+        let mut sides: Vec<f64> = loops.iter().flat_map(|l| (0..l.len()).map(move |i| len(l[(i + 1) % l.len()].1 - l[i].1))).filter(|&d| d > 0.).collect();
+        sides.sort_by(f64::total_cmp);
+        if let Some(&median) = sides.get(sides.len() / 2) {
+            if 4. * median < step {
+                return fill(rev, loops, 2. * median, tolerance, size, false, add);
+            }
+        }
     }
     let mut loops = unwrap(rev, loops, size)?;
     // Equal angles and equal meridian coordinates made exactly equal (a rim, a seam).
@@ -1449,16 +1477,20 @@ pub enum Domain {
 
 impl Domain {
     /// The triangles of the face whose boundary is `loops` (see [`fill`] and [`fill_plane`]).
+    /// `relay`: lay again a face whose first laying gave a triangle under the lattice's smallest angle
+    /// ([`fill`]; only a face of revolution other than a torus is laid otherwise).
+    #[allow(clippy::too_many_arguments)]
     pub fn fill(
         &self,
         loops: &[Vec<(u32, Vec3)>],
         h: f64,
         tolerance: Option<f64>,
         size: f64,
+        relay: bool,
         add: &mut dyn FnMut(Vec3) -> u32,
     ) -> Result<Vec<[u32; 3]>, NotLattice> {
         match self {
-            Domain::Revolution(rev) => fill(rev, loops, h, tolerance, size, add),
+            Domain::Revolution(rev) => fill(rev, loops, h, tolerance, size, relay, add),
             Domain::Plane(plane) => fill_plane(plane, loops, h, add),
             Domain::Sphere(rev, area, inner) => fill_sphere(rev, loops, h, tolerance, size, *area, *inner, add),
         }
