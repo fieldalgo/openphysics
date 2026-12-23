@@ -15,7 +15,7 @@ from galerkin.chaboche_plasticity3d import solve_chaboche_plasticity_3d
 from galerkin.drucker_prager3d import solve_drucker_prager_3d
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.finite_strain_plasticity3d import solve_finite_strain_j2_plasticity_3d
-from galerkin.hyperelasticity3d import MooneyRivlin, Ogden, solve_hyperelastic_3d
+from galerkin.hyperelasticity3d import MooneyRivlin, Ogden, StVenantKirchhoff, solve_hyperelastic_3d
 from galerkin.mesh3d import Mesh3D
 from galerkin.plasticity3d import PlasticityConvergenceError, solve_j2_plasticity_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -53,6 +53,7 @@ SOLVERS = {
     "neo-hookean": lambda mesh, **k: solve_hyperelastic_3d(mesh, load_steps=1, **k),
     "mooney-rivlin": lambda mesh, **k: solve_hyperelastic_3d(mesh, load_steps=1, model=MooneyRivlin(c01_fraction=0.4), **k),
     "ogden": lambda mesh, **k: solve_hyperelastic_3d(mesh, load_steps=1, model=Ogden(((1.0, 1.3), (-0.5, -2.0))), **k),
+    "st-venant-kirchhoff": lambda mesh, **k: solve_hyperelastic_3d(mesh, load_steps=1, model=StVenantKirchhoff(), **k),
 }
 
 

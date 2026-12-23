@@ -179,7 +179,9 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
   volume change over the element, which bending varies across it. An elastic cantilever of 1 × 0.1 × 0.1 under its own
   weight deflected 72 %, 8 % and 4 % more than beam theory with one, two and three cells across the thickness at a
   Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. No warning is
-  given. Use more elements across the thickness, or `mean_dilatation=False` where little of it yields.
+  given. Use at least three elements across the thickness, or `mean_dilatation=False` where little of it yields. A bar one
+  element thick also moves sideways when it is only pulled: by 49 to 76 % of its stretch, against 0 to 3 % with
+  `mean_dilatation=False`.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
 - With perfect plasticity the result depends on how the load path is divided into increments,
