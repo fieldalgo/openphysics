@@ -362,8 +362,11 @@ def meshed_cell(doc):
         doc.diagnostics = before                                 # they were of the mesh that is not used
         try:
             mesh, region_materials, _tri = build_region_mesh_03(doc, periodic=PAIRED_SIDES)
-        except (MeshingError, MeshInputError) as exc:
-            raise DocumentError(f"{refusal}. A mesh with the sides paired could not be made either: {exc}",
+        except (MeshingError, MeshInputError, DocumentError) as exc:
+            # the drawing meshed before, so a DocumentError is the hand-off missing a vertex that pairing moved
+            why = "two vertices of opposite sides are a hair apart" if isinstance(exc, DocumentError) else str(exc)
+            raise DocumentError(f"{refusal}. A mesh with the sides paired could not be made either: {why}. Draw the two parts "
+                                "of what crosses opposite sides at the same place on both, to the last digit",
                                 path=refusal.path, code=refusal.code) from exc
     return cell_mesh(doc, mesh), region_materials, route, built, True
 
