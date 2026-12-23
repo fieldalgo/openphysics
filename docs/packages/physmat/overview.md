@@ -504,12 +504,27 @@ automatically: the flow engines take constant properties (see the example below)
 | `liquid_water_vs_temperature` | density | Thiesen 1904, NBS Circular 19 (1924), Table 31 | 273.15–314.15 K | Chappuis 1907, same Circular, Table 32: 0.001 % | not stated (0.5 % shown) |
 | `liquid_water_vs_temperature` | dynamic viscosity | Bingham & Jackson 1918, Table 6 (1 °C steps) | 278.15–368.15 K | Hardy & Cottington 1949: 0.30 % at 95 °C (possibly not independent: their scale is set to Bingham & Jackson's 1.0050 cP at 20 °C, which is not compared); Swindells, Coe & Godfrey 1952, an absolute measurement at 20 °C: 0.31 % | not stated (2 % shown) |
 | `liquid_water_vs_temperature` | c_p | Osborne, Stimson & Ginnings 1939, Table 6 | 278.15–368.15 K | Barnes 1909 (as printed in the same paper, Table 9): 0.28 % at 95 °C | not stated (1 % shown) |
+| `liquid_water_vs_temperature` | static relative permittivity | Malmberg & Maryott 1956, J. Res. NBS 56, Table 2 (5 °C steps) | 283.15–363.15 K | Fernández et al., bridge measurements printed in JPCRD 24, 33 (1995): 0.20 % at 10 °C, over ten temperatures | ±0.05 (0.09 %; the spread is shown) |
 
 For the air density, the second source is the ideal-gas law with NASA's molar mass (28.9651 g/mol), so this pair
 checks only Circular 564's molar mass and its small non-ideality at 1 atm. The air c_p is compared with ideal-gas
 values; the real-gas part at 1 atm is not corrected for. Temperatures are the sources' own (hydrogen scale, ITS-27,
 IPTS-48) and are not converted to ITS-90. The water densities are in grams per millilitre of the 1901 litre
 (1 ml = 1.000028 cm³) and converted exactly.
+
+The permittivity of water is in `dielectric_tables.json`, which adds `relative_permittivity` to the water record, with a
+class R tolerance of 0.5 %. It is the **static** value: it gives no loss, and it does not hold at microwave
+frequencies, where the permittivity of water falls and its loss rises. The source also prints 0–5 °C and 95–100 °C, which
+are not entered because the second source has no partner there or the source has no measurement. Both sources had been
+seen before the tolerance was registered. The two sources' temperatures were paired on ITS-90 to within 0.005 K. The
+equation in the text of the 1956 paper has a misprint (0.4008 for 0.40008, as its abstract prints it), so the table is
+stored, not the equation. No simulation document reads this table: evaluate it and give the number.
+
+```python
+water = physmat.material("liquid_water_vs_temperature").properties
+float(water["relative_permittivity"](temperature=298.15))     # 78.304
+water["relative_permittivity"](temperature=373.15)            # OutOfRange: the table ends at 363.15 K
+```
 
 **Registered, not entered.** Each item keeps its reason, and its numbers where there are any, under `not_entered`:
 

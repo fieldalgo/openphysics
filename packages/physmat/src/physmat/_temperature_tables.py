@@ -53,6 +53,10 @@ Further metal records live in ``metal_tables.json`` (same record shape). Its ``m
 ``additions`` give further property keys to a record of ``temperature_tables.json``, whose file is unchanged. An
 addition never replaces a property, and its description is appended to the record's.
 
+Dielectric tables live in ``dielectric_tables.json``: its ``additions`` give the key ``relative_permittivity`` (the
+static value, dimensionless) to a record of ``fluid_tables.json``, whose file is unchanged, with the class tolerance
+stored in that file.
+
 A third kind holds a **value at a stated temperature** (``"kind": "value_at_temperature"``, registered for density
 only): the printed value and the exact scale to SI, and the source's temperature, either a number in K
 (``temperature_k``) or, when the source states none, a text (``temperature_text``) that no code path turns into a
@@ -107,8 +111,17 @@ def _metal_data() -> dict:
 
 METAL_DATA = _metal_data()
 
+
+def _dielectric_data() -> dict:
+    text = resources.files(__package__).joinpath("dielectric_tables.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+DIELECTRIC_DATA = _dielectric_data()
+
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
-UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m", "dynamic_viscosity": "Pa s"}
+UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m", "dynamic_viscosity": "Pa s",
+        "relative_permittivity": "-"}
 INTERPOLATIONS = ("linear", "reciprocal_of_linear")
 #: the property keys a value at a stated temperature may hold (registered for density only)
 VALUE_KEYS = ("density",)
@@ -433,7 +446,7 @@ def second_values(entry: dict, table, second: dict | None = None) -> list[tuple[
 def tolerance(klass: str, key: str) -> float:
     """The class tolerance of ``key``: the constants file's, or this file's own (electrical conductivity,
     registered by amendment before any comparison)."""
-    for data in (DATA, FLUID_DATA):
+    for data in (DATA, FLUID_DATA, DIELECTRIC_DATA):
         own = data.get("tolerances", {}).get(klass, {})
         if key in own:
             return float(own[key])
@@ -601,7 +614,8 @@ def with_additions(records: list[dict], additions: list[dict]) -> list[dict]:
 
 
 MATERIALS: list[Material] = [_material(r) for r in with_additions(DATA["materials"], METAL_DATA["additions"])
-                             + ALLOY_DATA["materials"] + METAL_DATA["materials"] + FLUID_DATA["materials"]]
+                             + ALLOY_DATA["materials"] + METAL_DATA["materials"]
+                             + with_additions(FLUID_DATA["materials"], DIELECTRIC_DATA["additions"])]
 BY_NAME: dict[str, Material] = {m.name: m for m in MATERIALS}
 
 
