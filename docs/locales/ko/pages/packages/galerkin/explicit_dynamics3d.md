@@ -555,6 +555,10 @@ energy balance 2e-03`을 출력합니다. 아래 P5의 Taylor 막대가 둥근 �
 - **복귀.** `finite_strain_plasticity3d`의 후진 지수 사상입니다: 등체적 시험 `be`의 주 로그 변형률에서 반경 복귀를 하고
   `det Cp^-1 = 1`을 지킵니다. 초과량 `F - I`와 `Cp^-1 - I`로 쓰므로 거의 1인 늘음도 자릿수를 잃지 않습니다. Voce는 단조
   잔차에 대한 보호된 Newton 방법을 쓰고, 표는 구간마다 정확히 풉니다.
+- **항복.** 유동 응력은 Hencky 법칙대로 Kirchhoff 응력 `tau = J sigma`의 von Mises 노름과 비교합니다: 항복에서 Cauchy
+  von Mises 응력은 `sigma_f / J`입니다. 금속에서 `J - 1`은 탄성 부피 변화로 압력을 체적 탄성률로 나눈 값입니다: 400 MPa
+  단축 응력의 구리에서 약 1e-3, Taylor 막대의 충돌 뒤(압력 약 ρ c V ≈ 9 GPa)에서 약 7e-2이며, 거기서 두 척도는 그만큼
+  다릅니다.
 - **상태.** 요소마다 `Cp^-1`과 `ep`이며, 받아들인 단계마다 한 번 갱신하고 되돌리기에서 복원합니다.
 - **결과.** `plastic_dissipated_energy` (S), `equivalent_plastic_strain` (S, T), `pressure` (S, T, Cauchy 평균 응력,
   인장이 양). 소성이 없으면 0과 빈 (S, 0) 배열입니다.

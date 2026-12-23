@@ -620,6 +620,10 @@ impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged v
   principal log strains of the isochoric trial `be`, with `det Cp^-1 = 1` kept. It is written in the excesses
   `F - I` and `Cp^-1 - I`, so nearly unit stretches keep their digits. Voce takes a safeguarded Newton method on a
   monotone residual; the table is solved exactly segment by segment.
+- **Yield.** The flow stress is compared with the von Mises norm of the Kirchhoff stress `tau = J sigma`, as in
+  the Hencky law: the Cauchy von Mises stress at yield is `sigma_f / J`. In metals `J - 1` is the elastic volume
+  change, the pressure over the bulk modulus: about 1e-3 for copper under 400 MPa of uniaxial stress, and about
+  7e-2 behind the impact of the Taylor bar (pressure about ρ c V ≈ 9 GPa), where the two measures differ by that.
 - **State.** Per element, `Cp^-1` and `ep`, updated once per accepted step and restored on a rollback.
 - **Results.** `plastic_dissipated_energy` (S), `equivalent_plastic_strain` (S, T) and `pressure` (S, T, the Cauchy
   mean stress, tension positive). Without plasticity they are zeros and empty (S, 0) arrays.
