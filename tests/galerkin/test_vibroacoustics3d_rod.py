@@ -349,4 +349,4 @@ def test_near_a_resonance_an_answer_is_right_or_refused():
             scaled_rod(1.0, frequency, support=lambda mesh: {})
     for frequency in (0.02, 0.1):                                              # right within 5.3e-5 and 4.7e-6
         free = scaled_rod(1.0, frequency, support=lambda mesh: {})
-        assert np.abs(free.displacement).max() == pytest.approx(4.516e-10, rel=2e-4)
+        assert np.abs(free.displacement).max() == pytest.approx(4.516e-10, rel=2e-4, abs=0)

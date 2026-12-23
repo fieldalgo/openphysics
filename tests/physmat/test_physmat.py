@@ -244,7 +244,7 @@ def test_rii_record_parsing_on_fixture(tmp_path):
     rec = physmat.rii.load_record(tmp_path / "x.yml")
     assert isinstance(rec.dispersion, kernels.Composite)
     assert abs(rec.dispersion.n(0.5876) - 1.4585) < 1e-4
-    assert np.isclose(rec.dispersion.k(1.5), 3e-8)
+    assert np.isclose(rec.dispersion.k(1.5), 3e-8, atol=0)
     assert rec.dispersion.range_um == (0.21, 6.7)          # validity follows the n model
 
 

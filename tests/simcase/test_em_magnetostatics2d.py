@@ -157,7 +157,7 @@ def test_m2_uniform_field_is_exact():
     energy = (A0 / W) ** 2 * W * H / (2 * mu_0 * mu_r)
     assert abs(result.magnetic_energy - energy) <= 1e-10 * energy
     s = result.summary()
-    assert s["magnetic_energy"]["value"] == pytest.approx(energy * 5e-3, rel=1e-10)
+    assert s["magnetic_energy"]["value"] == pytest.approx(energy * 5e-3, rel=1e-10, abs=0)
 
 
 def test_m2_two_permeability_layers_are_exact():

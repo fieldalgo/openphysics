@@ -127,9 +127,9 @@ def test_e2_two_layer_parallel_plate_is_exact():
     assert abs(result.charge["bottom"] + q) <= 1e-10 * q
     assert abs(result.stored_energy - q * V0 / 2) <= 1e-10 * q * V0 / 2
     s = result.summary()
-    assert s["charge_per_depth"]["top"]["value"] == pytest.approx(q, rel=1e-10)
-    assert s["charge"]["top"]["value"] == pytest.approx(q * depth, rel=1e-10)
-    assert s["stored_energy"]["value"] == pytest.approx(q * V0 / 2 * depth, rel=1e-10)
+    assert s["charge_per_depth"]["top"]["value"] == pytest.approx(q, rel=1e-10, abs=0)
+    assert s["charge"]["top"]["value"] == pytest.approx(q * depth, rel=1e-10, abs=0)
+    assert s["stored_energy"]["value"] == pytest.approx(q * V0 / 2 * depth, rel=1e-10, abs=0)
     assert s["corner_nodes_taken_from"] == {}
 
 

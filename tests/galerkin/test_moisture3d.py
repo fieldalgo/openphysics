@@ -111,7 +111,8 @@ def steady_check():
 def test_m3_steady_two_layers():
     result = steady_check()
     interface = 1 - (.8 / (1e-3 / 4e-12 + .5e-3 / 30e-12)) * 1e-3 / 4e-12
-    assert result.moisture_mass == pytest.approx(1e-8 * (4e-3 * (1 + interface) / 2 + 5e-3 * (interface + .2) / 2), rel=1e-11)
+    assert result.moisture_mass == pytest.approx(1e-8 * (4e-3 * (1 + interface) / 2 + 5e-3 * (interface + .2) / 2),
+                                                   rel=1e-11, abs=0)
 
 
 def cube_with_die(n=3):

@@ -183,8 +183,8 @@ def test_d1_d2_the_flow_is_the_prescribed_one_in_every_order(kind, size):
         r = solve(ordered_duct(order, size, kind))
         flow = r.summary()["prescribed_flow"]
         assert set(flow) == {"z0"} and not _flow_warnings(r)
-        assert flow["z0"]["requested"]["value"] == pytest.approx(-1e-9, rel=1e-12), order
-        assert flow["z0"]["actual"]["value"] == pytest.approx(-1e-9, rel=1e-12), order
+        assert flow["z0"]["requested"]["value"] == pytest.approx(-1e-9, rel=1e-12, abs=0), order
+        assert flow["z0"]["actual"]["value"] == pytest.approx(-1e-9, rel=1e-12, abs=0), order
         assert (flow["z0"]["corrected_points"] == 0) == (order == "inlet first")
 
 
@@ -207,8 +207,8 @@ def test_d1_d2_a_round_pipe(size):
         x = np.asarray(r.mesh.nodes)[np.asarray(r.mesh.tagged_faces[r.tag_of["pipe.bottom"]])]
         area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1).sum()
         flow = r.prescribed_flow["pipe.bottom"]
-        assert flow["requested"] == pytest.approx(-1e-3 * area, rel=1e-12)
-        assert flow["actual"] == pytest.approx(-1e-3 * area, rel=1e-12)
+        assert flow["requested"] == pytest.approx(-1e-3 * area, rel=1e-12, abs=0)
+        assert flow["actual"] == pytest.approx(-1e-3 * area, rel=1e-12, abs=0)
         # the wall's flat facets leak when the inlet moves its edge: 2.7 % at 0.5 mm, below 1 % on the finer meshes
         leak = abs(r.volumetric_flow_rate["pipe.side"] / flow["requested"])
         assert leak == 0.0 or next(iter(velocity)) == "pipe.bottom"
@@ -234,7 +234,7 @@ def test_a_leak_through_walls_is_warned_about(order):
     doc = ordered_duct(order)
     doc["physics"]["f"]["prescribed_velocity"]["z0"] = ["1 mm/s", "0.5 mm/s", "1 mm/s"]
     r = solve(doc)
-    assert r.prescribed_flow["z0"]["actual"] == pytest.approx(-1e-9, rel=1e-12)
+    assert r.prescribed_flow["z0"]["actual"] == pytest.approx(-1e-9, rel=1e-12, abs=0)
     leaking = {w for w in WALLS if abs(r.volumetric_flow_rate[w]) > 1e-2 * 1e-9}
     after = list(ORDERS[order])[list(ORDERS[order]).index("z0") + 1:]
     assert leaking == set(after)
@@ -271,7 +271,7 @@ def test_d6_too_few_elements_are_left_as_written_and_warned_about():
     r = solve(ordered_duct("walls first", "2 mm"))
     flow = r.prescribed_flow["z0"]
     assert flow["corrected_points"] == 0 and flow["velocity_factor"] == 1.0 and own_factor(r) > 1.5
-    assert flow["actual"] == pytest.approx(flow["requested"] / own_factor(r), rel=1e-12)
+    assert flow["actual"] == pytest.approx(flow["requested"] / own_factor(r), rel=1e-12, abs=0)
     found, = _flow_warnings(r)
     assert found.path == "physics.f.prescribed_velocity.z0"
     assert "% below" in found.message and "only if the walls are parallel" in found.message and "finer mesh" in found.message
@@ -332,7 +332,7 @@ def test_f2_rigid_translation_is_exact(kind):
     assert r.pressure_gauge == "zero mean"
     # post hoc (not registered): the corner split runs here (44 tetrahedra at 0.25 mm) and keeps the volume
     assert r.split_corner_tetrahedra > 0
-    assert r.mesh.volumes().sum() == pytest.approx(1e-9, rel=1e-12)
+    assert r.mesh.volumes().sum() == pytest.approx(1e-9, rel=1e-12, abs=0)
     assert np.max(np.abs(r.velocity - U)) <= 1e-10 * np.linalg.norm(U)
     assert np.max(np.abs(r.pressure)) <= 1e-9 * MU * np.linalg.norm(U) / 1e-3
 
