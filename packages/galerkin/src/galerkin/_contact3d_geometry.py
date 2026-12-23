@@ -100,6 +100,25 @@ class Jet:
                 hs.append(np.zeros(shape + (n, n)) if j.h is None else np.broadcast_to(j.h, shape + (n, n)))
         return Jet(np.stack(vs, axis=a), np.stack(gs, axis=a), np.stack(hs, axis=a) if any_h else None, order)
 
+    def reshape(self, shape):
+        """Reshape the leading axes."""
+        g, h = self.full()
+        n = self.g.shape[-1]
+        return Jet(self.v.reshape(shape), g.reshape(tuple(shape) + (n,)),
+                   None if self.h is None else h.reshape(tuple(shape) + (n, n)), self.order)
+
+    @staticmethod
+    def concat(jets):
+        """Concatenate along the first leading axis."""
+        order = jets[0].order
+        parts = [j.full() for j in jets]
+        any_h = order == 2 and any(j.h is not None for j in jets)
+        h = None
+        if any_h:
+            h = np.concatenate([ph if ph is not None else np.zeros(j.v.shape + (j.g.shape[-1],) * 2)
+                                for j, (_, ph) in zip(jets, parts)])
+        return Jet(np.concatenate([j.v for j in jets]), np.concatenate([pg for pg, _ in parts]), h, order)
+
     def take(self, index):
         """Fancy-index the leading axes with a tuple of integer arrays."""
         return self[index]
@@ -360,17 +379,35 @@ def candidate_pairs(xs, faces, ym, mfaces, chunk=32):
     ok &= np.abs(a2) > 1e-12 * size[pf] ** 2
     out_f, out_m, out_perm, out_lab, out_poly = [], [], [], [], []
     covered = np.zeros(len(faces))
-    for i in np.flatnonzero(ok):
+    idx = np.flatnonzero(ok)
+    perms = np.where((a2[idx] > 0)[:, None], np.array([0, 1, 2]), np.array([0, 2, 1]))
+    qc = np.take_along_axis(q[idx], perms[:, :, None], axis=1)           # (n, 3, 2) counterclockwise
+    st = s2[pf[idx]]
+    inside = np.ones(len(idx), dtype=bool)
+    for e in range(3):
+        a, b = st[:, e], st[:, (e + 1) % 3]
+        edge = b - a
+        side = edge[:, None, 0] * (qc[:, :, 1] - a[:, None, 1]) - edge[:, None, 1] * (qc[:, :, 0] - a[:, None, 0])
+        inside &= np.all(side >= 0, axis=1)
+    # master triangles inside their slave triangle: the clip returns them whole (labels 3, 4, 5)
+    fi = pf[idx[inside]]
+    np.add.at(covered, fi, 0.5 * np.abs(a2[idx[inside]]))
+    out_f.extend(int(v) for v in fi)
+    out_m.extend(int(v) for v in pm[idx[inside]])
+    out_perm.extend(tuple(int(c) for c in pr_) for pr_ in perms[inside])
+    out_lab.extend([3, 4, 5] for _ in range(int(inside.sum())))
+    out_poly.extend(list(qc[inside]))
+    for k in np.flatnonzero(~inside):
+        i = idx[k]
         f = int(pf[i])
-        perm = (0, 1, 2) if a2[i] > 0 else (0, 2, 1)
-        labels, poly = _clip_labels(q[i][list(perm)], s2[f])
+        labels, poly = _clip_labels(qc[k], s2[f])
         if not labels:
             continue
-        tris = np.stack([np.broadcast_to(poly[0], (len(poly) - 2, 2)), poly[1:-1], poly[2:]], axis=1)
-        covered[f] += 0.5 * float(_area2(tris).sum())
+        x, y = poly[:, 0], poly[:, 1]
+        covered[f] += 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
         out_f.append(f)
         out_m.append(int(pm[i]))
-        out_perm.append(perm)
+        out_perm.append(tuple(int(c) for c in perms[k]))
         out_lab.append(labels)
         out_poly.append(poly)
     if np.any(covered > area * (1 + 1e-9)):
@@ -430,30 +467,42 @@ def piece_jets(X, Y, perm, labels, *, rigid, order, xbar=None, ybar=None):
     rows = np.arange(P)[:, None]
     qc = q.take((rows, perm))                                                       # counterclockwise
     gc = gb.take((rows, perm))
-    # the 15 candidate vertices per pair: 3 slave corners, 3 master corners, 9 edge intersections
-    sa = Jet.stack([s_tri[:, e, :] for e in range(3) for _ in range(3)], axis=1)        # (P, 9, 2) edge starts
-    sb = Jet.stack([s_tri[:, (e + 1) % 3, :] for e in range(3) for _ in range(3)], axis=1)
-    mc = Jet.stack([qc[:, b, :] for _ in range(3) for b in range(3)], axis=1)
-    md = Jet.stack([qc[:, (b + 1) % 3, :] for _ in range(3) for b in range(3)], axis=1)
-    den = cross2(sb - sa, md - mc)
-    safe = np.where(np.abs(den.v) > 0, 1.0, 0.0)
-    den = den + (1.0 - safe)                                   # unused intersections of parallel edges
-    t = cross2(mc - sa, md - mc) / den
-    inter = sa + scale_vec(sb - sa, t)
-    cand = Jet.stack([s_tri[:, k, :] for k in range(3)] + [qc[:, k, :] for k in range(3)]
-                     + [inter[:, k, :] for k in range(9)], axis=1)                  # (P, 15, 2)
+    # the polygon vertices: slave corners (labels 0-2), master corners (3-5) and, only where a label uses one, the
+    # intersection of slave edge e with master edge b (label 6 + 3 e + b)
+    need = sorted({(p, lab) for p, labs in enumerate(labels) for lab in labs if lab >= 6})
+    tables = [s_tri.reshape((3 * P, 2)), qc.reshape((3 * P, 2))]
+    where = {}
+    if need:
+        ip = np.array([p for p, _ in need], dtype=int)
+        il = np.array([lab - 6 for _, lab in need], dtype=int)
+        e, b = il // 3, il % 3
+        sa, sb = s_tri.take((ip, e)), s_tri.take((ip, (e + 1) % 3))
+        mc, md = qc.take((ip, b)), qc.take((ip, (b + 1) % 3))
+        den = cross2(sb - sa, md - mc)
+        den = den + np.where(np.abs(den.v) > 0, 0.0, 1.0)      # never used for parallel edges
+        t = cross2(mc - sa, md - mc) / den
+        tables.append(sa + scale_vec(sb - sa, t))
+        where = {key: 6 * P + i for i, key in enumerate(need)}
+    cand = Jet.concat(tables)
+
+    def row(p, lab):
+        if lab < 3:
+            return 3 * p + lab
+        if lab < 6:
+            return 3 * P + 3 * p + lab - 3
+        return where[(p, lab)]
     # fans
     fp, f0, f1, f2 = [], [], [], []
     for p, lab in enumerate(labels):
         for i in range(1, len(lab) - 1):
             fp.append(p)
-            f0.append(lab[0])
-            f1.append(lab[i])
-            f2.append(lab[i + 1])
+            f0.append(row(p, lab[0]))
+            f1.append(row(p, lab[i]))
+            f2.append(row(p, lab[i + 1]))
     fp = np.array(fp, dtype=int)
-    v0 = cand.take((fp, np.array(f0, dtype=int)))
-    v1 = cand.take((fp, np.array(f1, dtype=int)))
-    v2 = cand.take((fp, np.array(f2, dtype=int)))
+    v0 = cand.take((np.array(f0, dtype=int),))
+    v1 = cand.take((np.array(f1, dtype=int),))
+    v2 = cand.take((np.array(f2, dtype=int),))
     A = 0.5 * cross2(v1 - v0, v2 - v0)                                              # (F,)
     corners = Jet.stack([v0, v1, v2], axis=1)                                       # (F, 3, 2)
     xi = Jet.stack([(corners * _BETA[q_][None, :, None]).sum(axis=1) for q_ in range(3)], axis=1)  # (F, 3, 2)
