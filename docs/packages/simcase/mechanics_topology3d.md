@@ -26,6 +26,8 @@ result.compliance                 # (n + 1,) J, at the start and after every upd
 result.summary()["reason"]        # "converged" or "iteration_limit"
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 4 elements across the body; 6 take over 90 s.
+
 ## Keys
 
 `materials.<m>` gives `youngs_modulus` and `poisson_ratio`; every region names the same material (a second solid
@@ -34,6 +36,7 @@ material is refused at `materials`). `physics.<n>`:
 | Key | Meaning |
 |---|---|
 | `supports` | required: `{boundary: "fixed"}`, zero displacement; a roller and `prescribed_displacement` are refused (the engine holds every component of a support at zero) |
+| `accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
 | `traction` | `{boundary: [x, y, z]}` in Pa, the total traction |
 | `body_force_density` | `[x, y, z]` in N/m³, constant (not scaled by the density) |
 | `volume_fraction` | required: in (0, 1), the volume-weighted mean of the filtered density every design keeps |
@@ -79,4 +82,7 @@ Linux, 2026-12-21:
 
 - Convergence of a design is the engine's: T checks the bar's optimum and the invariants, not the cantilever's
   converged shape (the engine's own page keeps its convergence checks Q6c and Q8 open).
+- **Only the starting shape is checked for too few elements in bending** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)). The optimization makes
+  members thinner than the starting body; those are not checked, and linear tetrahedra make them too stiff, so the
+  compliance of a design with thin members comes out too small. Solve the final design again on a finer mesh.
 - One solid material, fixed supports, P1 tetrahedra, linear elasticity, compliance only.

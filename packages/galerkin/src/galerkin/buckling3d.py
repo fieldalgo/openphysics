@@ -32,6 +32,7 @@ from .core.eigen import arpack_rng
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import slender_solids_reported, warn_slender_solids
 from .thermoelasticity3d import solve_thermoelasticity_3d
 
 __all__ = ["LinearBuckling3DResult", "solve_linear_buckling_3d", "RULE14", "ZERO_THETA"]
@@ -91,10 +92,12 @@ def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displaceme
     if temperature is None:
         if stress_free_temperature is not None or linear_expansion_coefficient is not None:
             raise ValueError("stress_free_temperature and linear_expansion_coefficient need a temperature")
-        static = solve_elasticity_3d(mesh, **common)
+        with slender_solids_reported():                             # the solver that asked for the prestress warns
+            static = solve_elasticity_3d(mesh, **common)
     else:
-        static = solve_thermoelasticity_3d(mesh, temperature=temperature, stress_free_temperature=stress_free_temperature,
-                                           linear_expansion_coefficient=linear_expansion_coefficient, **common)
+        with slender_solids_reported():
+            static = solve_thermoelasticity_3d(mesh, temperature=temperature, stress_free_temperature=stress_free_temperature,
+                                               linear_expansion_coefficient=linear_expansion_coefficient, **common)
     if isinstance(mesh, Mesh3D):
         return np.asarray(static.stress, dtype=float)[:, None], static        # one point: the element stress
     bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
@@ -219,6 +222,7 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     free = np.setdiff1d(np.arange(3 * mesh.num_nodes), np.fromiter(fixed, dtype=int))
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement)
     sigma, _static = prestress_state(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
