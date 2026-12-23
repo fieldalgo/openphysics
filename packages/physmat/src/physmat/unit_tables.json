@@ -4111,6 +4111,7 @@
   "sheet_thickness": "sheet_thickness",
   "skin_depth": "skin_depth",
   "sliding_stress_intensity_factor": "sliding_stress_intensity_factor",
+  "softening_zone_element_count": "softening_zone_element_count",
   "solidus_temperature": "solidus_temperature",
   "solve_wall_time": "solve_wall_time",
   "spalart_allmaras_source": "spalart_allmaras_source",
