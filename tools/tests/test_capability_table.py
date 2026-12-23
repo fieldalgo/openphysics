@@ -93,6 +93,12 @@ def test_the_studio_column_follows_the_run_tables():
         assert cell == ("no" if expected == 0 else "yes" if expected == len(row.documents) else "partly")
 
 
+def test_a_3d_run_without_a_form_on_the_page_does_not_count(monkeypatch):
+    assert table.run_kinds() <= table.page_kinds()
+    monkeypatch.setattr(table, "page_kinds", lambda: {t for t in table.run_kinds() if t != "mechanics.state_space3d"})
+    assert "mechanics.state_space3d" not in table.studio_types() and "thermal.state_space3d" in table.studio_types()
+
+
 def test_a_studio_route_missing_from_the_run_tables_is_reported(monkeypatch):
     sources = tuple(s for s in table.STUDIO_SOURCES if s[0] != "simcase.studio.shell_runs")
     monkeypatch.setattr(table, "STUDIO_SOURCES", sources)
