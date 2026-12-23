@@ -60,5 +60,8 @@ def test_lame_keeps_the_linear_bound_and_order():
 def test_refusal_order_and_limit():
     e = C["EO10"]["expect"]
     assert e["two_apply"]["params"]["reason"] == "heat_study"           # heat_study, then tables, then meshes (Q16)
-    assert C["EO11"]["expect"]["order_2"]["params"]["limit"] == 820000
+    e11 = C["EO11"]
+    assert "820 000" in e11["setup"]["limit"] and "provisional" in e11["setup"]["limit"]
+    assert e11["expect"]["order_2_at_h_minus"]["params"]["reason"] == "unknowns"
+    assert e11["registered_again"]["previous"]["expect"]["order_2"]["params"]["limit"] == 820000
     assert set(C["EO9"]["setup"]["values"].values()) == {"CAD_RANGE", "CAD_SCHEMA"}

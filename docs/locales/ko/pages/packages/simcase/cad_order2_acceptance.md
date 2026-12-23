@@ -38,4 +38,4 @@
 | EO8 | 등록 | 1차를 적거나 생략: 기록이 비트까지 같음 | EL1, TE4, EL5 | EL1·TE4·EL5에서 키 생략과 1 기록의 fields·values·mesh·key가 비트까지 같음, 요약만 키를 되돌림 |
 | EO9 | 등록 | 키의 읽기 거부 | EL1 | 0·3은 `CAD_RANGE`, 1.5·"2"·true는 `CAD_SCHEMA`, 열 스터디·버전 15·순서 틀림은 `CAD_SCHEMA`, 경로 `/studies/<i>/element_order` |
 | EO10 | 등록 | CAD_ELEMENT_ORDER: heat_study, tables, meshes와 먼저 해당하는 이유 | TE4, the 7b and 7d studies | 각 이유의 `CAD_ELEMENT_ORDER`와 params, 둘이 해당하면 heat_study, 메싱 전 |
-| EO11 | 등록 | CAD_MESH_LIMIT unknowns: 1차는 받고 2차는 메싱 전에 거부 | EL1 (its plate) | 2차 추정 미지수가 820 000을 넘는 가장 큰 h에서 2차는 `CAD_MESH_LIMIT` `unknowns`, 1차는 통과 |
+| EO11 | 2026-12-23 다시 등록 | CAD_MESH_LIMIT unknowns: 1차는 받고 2차는 메싱 전에 거부, 추정은 상한 | EL1 (its plate); EO4–EO6의 메시 | 추정 2.5 e + 91.81 e^(2/3)(15.6절); 현재 한도(820 000, 임시)와 만나는 h보다 0.002 mm 작은 곳에서 2차는 `CAD_MESH_LIMIT` `unknowns`(`estimate`, `limit`, `tetrahedra`, `volume_tetrahedra`), 1차는 통과; 0.002 mm 큰 곳에서 거부 없음; 판(h 2, 1, 0.7)과 EO4–EO6의 모든 실행에서 센 미지수 3 (N + E) ≤ 추정. 이전: 추정 3 (N + (N + T)), 등록 뒤에 바뀜 |

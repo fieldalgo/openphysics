@@ -368,30 +368,60 @@
   },
   {
    "id": "EO11",
-   "title": "CAD_MESH_LIMIT unknowns: refused at 2 before meshing where 1 is accepted",
+   "title": "CAD_MESH_LIMIT unknowns: refused at 2 before meshing where 1 is accepted, and the estimate an upper bound",
    "based_on": "EL1 (its plate)",
    "setup": {
-    "h_mm": "the largest h at which the estimate route's order 2 unknowns, 3 (N + (N + T)), exceed 820 000 while the order 1 unknowns, 3 N, do not"
+    "estimate": "order 2 displacement unknowns = 2.5 e + 91.81 e^(2/3), e the expected tetrahedra of version 12 section 8 (the estimate route's own e, reported as params.tetrahedra)",
+    "limit": "the current value, 820 000 displacement unknowns (provisional: the engine's bound, not yet the user's)",
+    "h_mm": "on EL1's plate, the crossing h* where the order 2 estimate equals the limit, found from the route's e by bisection to 1e-4 mm; h- = h* - 0.002 mm and h+ = h* + 0.002 mm",
+    "upper_bound_meshes": "EL1's plate at h 2, 1 and 0.7, and the meshes of EO4 (h 4, 2, 1), EO5 (h 2, 1, 0.5) and EO6 (h 2, 1, 0.5), each run at order 2"
    },
    "expect": {
-    "order_2": {
+    "order_2_at_h_minus": {
      "code": "CAD_MESH_LIMIT",
      "params": {
       "reason": "unknowns",
       "element_order": 2,
-      "limit": 820000,
-      "estimate": "above 820 000"
+      "limit": "the current value",
+      "estimate": "2.5 e + 91.81 e^(2/3) of the reported e, above the limit",
+      "tetrahedra": "e rounded up",
+      "volume_tetrahedra": "present"
      },
      "before_meshing": true
     },
-    "order_1": "the same document at 1 passes the estimate"
+    "order_1_at_h_minus": "the same document at 1 passes the estimate",
+    "order_2_at_h_plus": "not refused for unknowns by the estimate",
+    "estimate_is_an_upper_bound": "on every upper_bound_meshes run, the counted displacement unknowns 3 (N + E) (N the record's vertices, E its quadratic_nodes) are at most the estimate 2.5 e + 91.81 e^(2/3) of the same document and h"
    },
    "contract": "v16 15.6",
-   "why": null,
+   "why": "The estimate is the registered quantity; it was refitted after registration on measured order 2 meshes (contract version 16 section 15.6), so the case follows the new estimate, and the claim that it bounds the count from above is checked on meshes it was not fitted to.",
    "platforms": [
     "linux"
    ],
-   "status": "registered"
+   "status": "registered",
+   "registered_again": {
+    "date": "2026-12-23",
+    "decided_by": "the coordinator, before any EO11 run",
+    "previous": {
+     "setup": {
+      "h_mm": "the largest h at which the estimate route's order 2 unknowns, 3 (N + (N + T)), exceed 820 000 while the order 1 unknowns, 3 N, do not"
+     },
+     "expect": {
+      "order_2": {
+       "code": "CAD_MESH_LIMIT",
+       "params": {
+        "reason": "unknowns",
+        "element_order": 2,
+        "limit": 820000,
+        "estimate": "above 820 000"
+       },
+       "before_meshing": true
+      },
+      "order_1": "the same document at 1 passes the estimate"
+     }
+    },
+    "reason": "the estimate formula changed from 3 (N + (N + T)) to 2.5 e + 91.81 e^(2/3) (section 15.6: the old one was 2.2 to 2.7 times too high on large meshes and 0.91 times the count on the coarsest); what is measured changed, the limit did not loosen"
+   }
   }
  ]
 }
