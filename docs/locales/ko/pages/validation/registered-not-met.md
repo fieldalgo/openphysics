@@ -3218,19 +3218,18 @@
   - **영향:** 2D 계면의 박리(`mechanics.cohesive2d`): 확립되지 않음: "0.125 mm의 오차가 0.25 mm보다 크지 않음"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
-### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
-
-- **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9
-  - **원인:** "이만큼 가는 봉이 이만큼 좌굴에 가까우면 배정밀도의 한계에 닿습니다."
-  - **다음 조치:** "이 결과를 본 뒤 시험의 봉을 100 mm로 바꾸었고, 거기서는 같은 커널 넷에서 차이가 1.7e-10 이하입니다."
-  - **영향:** 정적 하중을 받는 3D 구성 요소의 조화 응답 (`mechanics.prestressed_harmonic3d`): 확립되지 않음: "좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보"
-
-### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_contact2d.md#검증)): **D는 등록한 문구대로는 충족하지 못했습니다.** 등록한 시험 "접촉이 호를 벗어나도록 원기둥을 옮기면 거절"은 만들 수 없습니다. 소미끄러짐은 접선 병진을 무시하고 대미끄러짐은 호가 원기둥과 함께 움직이므로, 옮겨서는 접촉이 호의 끝에 닿지 않습니다. 또 이 깊이에서 접촉 폭은 요소 하나보다 좁아, 블록 모서리 너머에 둔 원기둥도 R·sin 60° − a에서 실행됩니다. 그래서 시험은 원기둥을 옮기지 않고 놓습니다(post hoc): 모서리가 호의 끝에서 h/20 앞에 닿으면 거절, 3a와 a에서는 실행. 거절 자체는 충족하고, 등록한 방법으로 거기에 이르는 것은 충족하지 못했습니다.
   - **원인:** "소미끄러짐은 접선 병진을 무시하고 대미끄러짐은 호가 원기둥과 함께 움직이므로"
   - **다음 조치:** 문서에 없음
   - **영향:** 평면 몸체의 접촉, 작은 미끄러짐 또는 대미끄러짐(`mechanics.contact2d`): 확립되지 않음: "D는 등록한 문구대로는 충족하지 못했습니다"
+
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_crack3d.md#검증)): 검사: C3; 경우: 같음, h를 줄이면 줄어듦; 문턱: 줄어듦; 측정: **등록, 미충족**: 0.45 % 다음 0.47 %
+  - **원인:** "상자는 일부만 설명합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 상자 안 균열의 응력 확대 계수(`mechanics.crack3d`): 확립되지 않음: "0.45 % 다음 0.47 %"
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
@@ -3281,12 +3280,12 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
 
-### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
-- **항목** ([검증](../packages/simcase/mechanics_crack3d.md#검증)): 검사: C3; 경우: 같음, h를 줄이면 줄어듦; 문턱: 줄어듦; 측정: **등록, 미충족**: 0.45 % 다음 0.47 %
-  - **원인:** "상자는 일부만 설명합니다."
-  - **다음 조치:** 문서에 없음
-  - **영향:** 상자 안 균열의 응력 확대 계수(`mechanics.crack3d`): 확립되지 않음: "0.45 % 다음 0.47 %"
+- **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9
+  - **원인:** "이만큼 가는 봉이 이만큼 좌굴에 가까우면 배정밀도의 한계에 닿습니다."
+  - **다음 조치:** "이 결과를 본 뒤 시험의 봉을 100 mm로 바꾸었고, 거기서는 같은 커널 넷에서 차이가 1.7e-10 이하입니다."
+  - **영향:** 정적 하중을 받는 3D 구성 요소의 조화 응답 (`mechanics.prestressed_harmonic3d`): 확립되지 않음: "좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

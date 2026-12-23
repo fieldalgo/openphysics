@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward", "potential_inward", "potential_outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage", "region", "interface", "interface_positive", "interface_negative"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage", "region", "interface", "interface_positive", "interface_negative"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -4141,9 +4141,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["prescribed", "initial", "modal", "missing_mass", "rms"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
+   "qualifiers": {"role": ["prescribed", "initial", "modal", "missing_mass", "static", "rms"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
    "name_rank": {"maximum_displacement": ["scalar"]},
-   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "modal_displacement": false, "missing_mass_displacement": false, "rms_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
+   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "modal_displacement": false, "missing_mass_displacement": false, "static_displacement": false, "rms_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
    "statistic_definitions": {"maximum_displacement": {"en": "Largest nodal Euclidean norm of the displacement.", "ko": "절점 변위의 유클리드 노름 가운데 가장 큰 값."}, "mean_displacement": {"en": "Length-weighted mean of the displacement over a boundary tag's edges (per component).", "ko": "경계 태그의 변에 걸친 변위의 길이 가중 평균(성분별)."}},
    "symbols": ["u"],
    "description": {"en": "Displacement.", "ko": "변위."}
@@ -4532,9 +4532,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["modal", "missing_mass", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
+   "qualifiers": {"role": ["modal", "missing_mass", "static", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
    "name_rank": {"maximum_stress": ["scalar"]},
-   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "rms_stress": false},
+   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "static_stress": false, "rms_stress": false},
    "statistic_definitions": {"maximum_stress": {"en": "Largest absolute in-plane Cartesian stress component over elements.", "ko": "요소들에 걸친 면내 직교 응력 성분의 절댓값 가운데 가장 큰 값."}},
    "symbols": ["sigma_stress"],
    "description": {"en": "Cauchy stress.", "ko": "코시 응력."}

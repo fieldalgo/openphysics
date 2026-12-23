@@ -39,7 +39,8 @@ GROUPS = {STATIC: (*m3.BUCKLING_LOADS, *HEAT_KEYS), HARMONIC: m3.BUCKLING_LOADS}
 FIELDS = {
     **{key: (key, *m3.HARMONIC_FIELDS[key]) for key in ("frequency", "displacement", "stress", "reaction_force",
                                                         "relative_residual")},
-    **{key: dyn.PRESTRESSED_FIELDS[key] for key in ("static_displacement", "static_stress")},
+    "static_displacement": ("static_displacement", "static_displacement", "nodes", dyn._XYZ),
+    "static_stress": ("static_stress", "static_stress", "tetrahedra", dyn._T),
 }
 VIBRATION_ONLY = ("displacement, stress and reaction_force are the amplitudes of the vibration alone; the static ones are "
                   "static_displacement and static_stress and are not added")
@@ -258,11 +259,11 @@ def _prepared(doc, mesh, route, built):
         dyn.warn_released_on_mesh(doc, p, axes, static_axes)
     heat = None
     with _viewed(doc, STATIC) as view:
-        static = m3._load_inputs(view, mesh, built, held, held_by)
+        static = m3._load_inputs(view, mesh, built, static_axes)
         if m3.buckling_thermal(view):
             heat = m3.prestress_heat_inputs(view, mesh, route, built, quadratic)
     with _viewed(doc, HARMONIC) as view:
-        shaking = m3._load_inputs(view, mesh, built, fixed, supports)
+        shaking = m3._load_inputs(view, mesh, built, axes)
     solve_mesh, (static_traction, traction) = _load_tags(mesh, static, shaking)
     if quadratic is not None:                    # every ten-node dof of a support's faces
         fixed, supports, _axes = m3.displacement_inputs(doc, mesh, built, quadratic)
@@ -427,7 +428,7 @@ def summary(doc) -> str:
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=66, validate=validate, run=dyn._run(_solve), summary=summary,
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=34, validate=validate, run=dyn._run(_solve), summary=summary,
     result_types=(PrestressedHarmonic3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
