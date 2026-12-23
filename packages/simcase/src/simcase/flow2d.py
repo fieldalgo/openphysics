@@ -49,6 +49,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
@@ -580,8 +582,9 @@ def flow_rate_messages(prescribed_flow, unit="m^2/s", solid=False):
     for tag, flow in prescribed_flow.items():
         off = flow["actual"] / flow["requested"] - 1.0
         if abs(off) > FLOW_RATE_LIMIT:
-            out[tag] = (f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
-                        f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
+            told = told_apart(flow['actual'], flow['requested'])
+            out[tag] = (f"the solved flow rate through {tag!r} is {told[0]} {unit}, {100 * abs(off):.3g} % "
+                        f"{'below' if off < 0 else 'above'} the {told[1]} {unit} of its prescribed "
                         "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
                         "to make up for it; use a smaller element_size"
                         + (f" near the walls or, only if the walls are parallel to its velocity, write {tag!r} before them in "

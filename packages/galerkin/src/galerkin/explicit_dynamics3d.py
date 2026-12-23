@@ -36,6 +36,7 @@ from . import _explicit_plasticity as _xp
 from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
+from ._wording import told_apart
 
 __all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
@@ -1547,7 +1548,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         return bound
 
     if check_step and fixed_step is not None and fixed_step > estimate:
-        raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
+        told = told_apart(fixed_step, estimate)
+        raise ValueError(f"time_step {told[0]} s is above the stable-step estimate {told[1]} s")
     # pairs (and face points) formed at the start set the step from the first step on: a pressed start released in
     # one step is never cut afterwards
     if pair_omega_sq > 0:
@@ -1556,7 +1558,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                              f"{pair_allowed(pair_omega_sq):.6g} s (omega_c {np.sqrt(pair_omega_sq):.6g} 1/s)")
         pair_cap[0] = pair_allowed(pair_omega_sq)
     if check_step and fixed_step is not None and fixed_step > contact_cap:
-        raise ValueError(f"time_step {fixed_step:.6g} s is above the contact step cap {contact_cap:.6g} s "
+        told = told_apart(fixed_step, contact_cap)
+        raise ValueError(f"time_step {told[0]} s is above the contact step cap {told[1]} s "
                          f"(contact_step_limit {contact_step_limit:g} over omega_c {omega_c:.6g} 1/s)")
     if check_step and fixed_step is not None and fixed_step > pair_allowed(pair_omega_sq):
         raise ValueError(f"time_step {fixed_step:.6g} s is above the step the paired surfaces allow "
@@ -1793,9 +1796,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     if np.any(beyond):
                         touch.jump_warned = True
                         k = int(np.flatnonzero(beyond)[0])
-                        warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
+                        told = told_apart(moved[k], touch.shortest_edge[touch.surface[k]], spec=".3g")
+                        warnings.warn(f"rigid surface {int(touch.surface[k])} moves {told[0]} m in the step from "
                                       f"t = {t:.9g} s, more than the shortest edge of its contact faces "
-                                      f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
+                                      f"({told[1]} m): it can pass nodes without a "
                                       "force; give it a continuous displacement history or a smaller time_step",
                                       ContactStepWarning, stacklevel=3)
                 try:
@@ -1977,8 +1981,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                                             element=None if isinstance(exc, _InvertedNode) else exc.element) from None
             if cut or (check_step and max_used > estimate*(1 + 1e-12)):
                 if fixed_step is not None:
+                    told = told_apart(fixed_step, estimate)
                     raise ExplicitDynamicsError(
-                        f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s at "
+                        f"time_step {told[0]} s is above the stable-step estimate {told[1]} s at "
                         f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
                 rollbacks += 1
                 rollbacks_total[0] += 1

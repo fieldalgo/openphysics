@@ -31,6 +31,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import results_common
 from .diagnostics import DocumentError
 from .mechanics import (COMPONENTS, MechanicsRunResult, PLANES, displacement_components_03, entry_03, single_study_03,
@@ -915,9 +917,10 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
                     motion[pair] = (ratio, node, moved, length, k)
         for pair, (ratio, node, moved, length, k) in motion.items():
             if ratio > 1.0:
+                told = told_apart(moved, length)
                 warnings.append({"code": LARGE_SLIDING_WARNING, "path": f"{path}.contact.{pair}",
-                                 "message": f"contact.{pair}: slave node {node} moved tangentially by {moved:.6g} m "
-                                            f"(more than the master edge length {length:.6g} m) at step {k}; small "
+                                 "message": f"contact.{pair}: slave node {node} moved tangentially by {told[0]} m "
+                                            f"(more than the master edge length {told[1]} m) at step {k}; small "
                                             "sliding pairs the surfaces once, in the reference configuration; use "
                                             "sliding: \"large\""})
     for pair in p["contact"]:

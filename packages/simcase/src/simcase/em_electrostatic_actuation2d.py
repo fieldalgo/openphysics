@@ -36,6 +36,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common
 from .diagnostics import DocumentError
@@ -584,12 +586,14 @@ class ElectrostaticActuation2DRunResult:
             at = f"{path}.{VOLTAGE}" + (f".values[{k}]" if isinstance(self.doc.si["physics"][name][VOLTAGE], (list, tuple,
                                                                                                           np.ndarray)) else "")
             if row["status"] == "no_stable_equilibrium":
+                told = told_apart(row['volts'], limit)
                 add(Diagnostic("W-ACTUATION-ABOVE-LIMIT", at,
-                               f"{row['volts']:.6g} V is at or above the usable limit {limit:.6g} V: no stable equilibrium, "
+                               f"{told[0]} V is at or above the usable limit {told[1]} V: no stable equilibrium, "
                                "no displacement is given"))
             elif row["status"] == "beyond_the_end_of_the_curve":
+                told = told_apart(row['volts'], float(self.curve.electric_potential[-1]))
                 add(Diagnostic("W-ACTUATION-ABOVE-LIMIT", at,
-                               f"{row['volts']:.6g} V is above {float(self.curve.electric_potential[-1]):.6g} V, where the "
+                               f"{told[0]} V is above {told[1]} V, where the "
                                "curve ended at maximum_travel; no displacement is given: raise maximum_travel"))
             elif row["sensitivity"] is not None and row["sensitivity"] > SENSITIVITY_LIMIT:
                 add(Diagnostic("W-ACTUATION-NEAR-LIMIT", at,

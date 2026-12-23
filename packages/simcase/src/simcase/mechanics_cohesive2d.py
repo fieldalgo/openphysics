@@ -26,6 +26,8 @@ import warnings
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
@@ -179,8 +181,9 @@ def cohesive_law(p, path):
                              ("cohesive_shear_strength", "mode_ii_fracture_energy")):
         final, onset = 2 * values[energy] / values[strength], values[strength] / values["cohesive_stiffness"]
         if not final > onset:
-            _refuse(f"{path}.interface.{energy}: the final separation 2 {energy} / {strength} = {final:.6g} m must "
-                    f"exceed the onset separation {strength} / cohesive_stiffness = {onset:.6g} m; raise {energy} or "
+            told = told_apart(final, onset)
+            _refuse(f"{path}.interface.{energy}: the final separation 2 {energy} / {strength} = {told[0]} m must "
+                    f"exceed the onset separation {strength} / cohesive_stiffness = {told[1]} m; raise {energy} or "
                     "cohesive_stiffness", f"{path}.interface.{energy}", "E-DOMAIN")
     return CohesiveLaw2D(**values, mixed_mode_exponent=eta)
 

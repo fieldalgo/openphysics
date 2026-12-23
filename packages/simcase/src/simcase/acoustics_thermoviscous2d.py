@@ -31,6 +31,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
@@ -233,8 +235,9 @@ def _check_boundaries(doc, h, p, path, name):
         gas = _gas(doc)
         zc, z = gas["mass_density"] * gas["speed_of_sound"], _real(p["specific_acoustic_impedance"][ends["to"]])
         if abs(z / zc - 1) > ANECHOIC_TOLERANCE:
+            told = told_apart(z, zc)
             _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.to",
-                  f"the impedance at {ends['to']!r}, {z:.6g} Pa s/m, is not the gas's rho c, {zc:.6g} Pa s/m: that end reflects, so "
+                  f"the impedance at {ends['to']!r}, {told[0]} Pa s/m, is not the gas's rho c, {told[1]} Pa s/m: that end reflects, so "
                   "transmission_loss is not the usual quantity, which has an anechoic end")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)

@@ -32,6 +32,8 @@ from scipy.optimize import linear_sum_assignment
 from galerkin import EdgeSpace
 from galerkin.kernels import assemble_edge_mass, assemble_mass
 
+from physmat.kernels import told_apart
+
 from .fields import VectorField
 from .tracking import ModeTrackingError
 
@@ -173,12 +175,14 @@ def _component_evidence(neff, component, saturated, settings):
     lower = float(neff[stop - 1] - neff[stop]) if stop < len(neff) else None
     problems = []
     if span > settings["cluster_span_max"]:
-        problems.append(f"span {span:.6g} exceeds cluster_span_max {settings['cluster_span_max']:g} "
+        told = told_apart(span, settings['cluster_span_max'])
+        problems.append(f"span {told[0]} exceeds cluster_span_max {told[1]} "
                         "(chained near neighbours)")
     for side, gap in (("upper", upper), ("lower", lower)):
         if gap is not None and gap <= settings["external_gap_min"]:
-            problems.append(f"{side} gap {gap:.6g} is not above external_gap_min "
-                            f"{settings['external_gap_min']:g} (ambiguous isolation)")
+            told = told_apart(gap, settings['external_gap_min'])
+            problems.append(f"{side} gap {told[0]} is not above external_gap_min "
+                            f"{told[1]} (ambiguous isolation)")
     if lower is None:
         why = ("the candidate budget is exhausted" if saturated else
                "no lower guided candidate was found within the search (the mesh may also cap the candidate count)")
@@ -500,14 +504,16 @@ class SubspaceTracker:
         for i, j in enumerate(picked):
             squared = spectra[i, j]
             if squared[-1] < self.settings["min_overlap"]:
-                self._fail(location, f"cluster {i + 1} has weakest principal value squared {squared[-1]:.6g} "
-                           f"< min_overlap {self.settings['min_overlap']:g} (mean {squared.mean():.6g}; "
+                told = told_apart(squared[-1], self.settings['min_overlap'])
+                self._fail(location, f"cluster {i + 1} has weakest principal value squared {told[0]} "
+                           f"< min_overlap {told[1]} (mean {squared.mean():.6g}; "
                            f"a direction was lost, or the partition changed: tracked ranks {self.ranks}, "
                            f"observed component ranks {observed})",
                            "reduce the wavelength step, expand search_modes or check cluster_span_max")
             if margins[i] is not None and margins[i] < self.settings["min_margin"]:
-                self._fail(location, f"cluster {i + 1} has ambiguous assignment margin {margins[i]:.6g} "
-                           f"< min_margin {self.settings['min_margin']:g}", "reduce the wavelength step")
+                told = told_apart(margins[i], self.settings['min_margin'])
+                self._fail(location, f"cluster {i + 1} has ambiguous assignment margin {told[0]} "
+                           f"< min_margin {told[1]}", "reduce the wavelength step")
             chosen.append(candidates[j][0])
             principal.append(squared)
             chosen_scores.append(float(squared.mean()))

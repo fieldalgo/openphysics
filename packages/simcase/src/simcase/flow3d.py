@@ -45,6 +45,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, engine_words, leak_text, pressure_uncertain, solve_noting_pressure,
@@ -938,8 +940,9 @@ class Flow3DRunResult:
         for name, flow in flows.items():
             off = flow["actual"] / flow["requested"] - 1.0
             if abs(off) > FLOW_RATE_LIMIT:
-                warn(name, f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
-                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed "
+                told = told_apart(flow['actual'], flow['requested'])
+                warn(name, f"the solved flow rate through {name!r} is {told[0]} m^3/s, {100 * abs(off):.3g} % "
+                           f"{'below' if off < 0 else 'above'} the {told[1]} m^3/s of its prescribed "
                            "velocity: the points it shares with a boundary written before it keep that boundary's "
                            "velocity, and it has too few elements to make up for it. Use a finer mesh near the walls, "
                            f"or, only if the walls are parallel to its velocity, write {name!r} before them in "

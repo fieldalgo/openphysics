@@ -43,6 +43,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import contains_live, one_of
 from .core.triangles import vector_strain
 from .mesh import Mesh
+from ._wording import told_apart
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
            "PhaseFieldConvergenceError", "PhaseFieldLengthScaleWarning", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
@@ -740,8 +741,9 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
-                raise ValueError(f"prescribed_damage: node {node} is held at {value:g}, below its initial_damage "
-                                 f"{float(start[node]):g}; the damage cannot decrease")
+                told = told_apart(value, float(start[node]))
+                raise ValueError(f"prescribed_damage: node {node} is held at {told[0]}, below its initial_damage "
+                                 f"{told[1]}; the damage cannot decrease")
     if body.h.min() > RESOLUTION_LIMIT * ell:
         raise ValueError(f"mesh: too coarse for length_scale {ell:g} m: the shortest longest-edge is "
                          f"{body.h.min() / ell:.3g} l, and the damage band needs triangles of at most "

@@ -21,6 +21,8 @@ import uuid
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import cad_heat, cad_mesh, cad_replay
 
 ANALYSIS_ADAPTER_VERSION = 1
@@ -1209,9 +1211,10 @@ def laws_of(by_body):
 def range_refusal(exc, materials, prop):
     """CAD_MATERIAL_RANGE ``range`` for a ``TableRangeError`` of a body's table (section 11)."""
     body = exc.region
+    told = told_apart(exc.kelvin, exc.range[0], exc.range[1])
     return dict(ok=False, code="CAD_MATERIAL_RANGE",
-                refused=f"Body {body} reaches {exc.kelvin:g} K, outside the {prop.replace('_', ' ')} table of material "
-                        f"{materials.get(body)} ({exc.range[0]:g} to {exc.range[1]:g} K); tables are not extrapolated.",
+                refused=f"Body {body} reaches {told[0]} K, outside the {prop.replace('_', ' ')} table of material "
+                        f"{materials.get(body)} ({told[1]} to {told[2]} K); tables are not extrapolated.",
                 params=dict(reason="range", material=materials.get(body), property=prop, body=body,
                             kelvin=exc.kelvin, range=list(exc.range)))
 

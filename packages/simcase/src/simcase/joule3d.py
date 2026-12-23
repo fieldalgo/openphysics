@@ -37,6 +37,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -338,10 +340,12 @@ def _validate_steady_model(p, path, plan, materials, doc=None):
         for where, t in temperatures:
             if not lo <= t <= hi:
                 if is_table(spec):                       # a physmat table, named with its range
-                    _refuse(f"{t:g} K lies outside the electrical conductivity table {spec['record']} of material "
-                            f"{mname}, which covers {lo:g} to {hi:g} K as entered and is not extrapolated",
+                    told = told_apart(t, lo, hi)
+                    _refuse(f"{told[0]} K lies outside the electrical conductivity table {spec['record']} of material "
+                            f"{mname}, which covers {told[1]} to {told[2]} K as entered and is not extrapolated",
                             where, "E-DOMAIN")
-                _refuse(f"{t:g} K lies outside the valid.temperature range [{lo:g}, {hi:g}] K of material {mname}",
+                told = told_apart(t, lo, hi)
+                _refuse(f"{told[0]} K lies outside the valid.temperature range [{told[1]}, {told[2]}] K of material {mname}",
                         where, "E-OUTSIDE-VALID")
 
 
@@ -366,16 +370,19 @@ def _validate_transient(doc, p, path, plan, materials):
             lo, hi = temperature_range(spec)
             if not lo <= t0 <= hi:
                 if is_table(spec):                       # a physmat table, named with its range
-                    _refuse(f"{t0:g} K lies outside the electrical conductivity table {spec['record']} of material "
-                            f"{mname}, which covers {lo:g} to {hi:g} K as entered and is not extrapolated",
+                    told = told_apart(t0, lo, hi)
+                    _refuse(f"{told[0]} K lies outside the electrical conductivity table {spec['record']} of material "
+                            f"{mname}, which covers {told[1]} to {told[2]} K as entered and is not extrapolated",
                             f"{path}.initial_temperature", "E-DOMAIN")
-                _refuse(f"{t0:g} K lies outside the valid.temperature range "
-                        f"[{lo:g}, {hi:g}] K of material {mname}", f"{path}.initial_temperature",
+                told = told_apart(t0, lo, hi)
+                _refuse(f"{told[0]} K lies outside the valid.temperature range "
+                        f"[{told[1]}, {told[2]}] K of material {mname}", f"{path}.initial_temperature",
                         "E-OUTSIDE-VALID")
     for key, value in (p.get("prescribed_temperature") or {}).items():
         if value != t0:
+            told = told_apart(value, t0)
             _refuse(f"{path}.prescribed_temperature.{key}: a fixed temperature must equal initial_temperature "
-                    f"({value:g} K and {t0:g} K): the transient starts from a uniform temperature",
+                    f"({told[0]} K and {told[1]} K): the transient starts from a uniform temperature",
                     f"{path}.prescribed_temperature.{key}")
     window = p.get("electric_potential_window")
     if window is not None:
@@ -639,9 +646,10 @@ def range_refusal(doc, mesh, exc):
             f"materials.{material}.electrical_conductivity: {covers(spec)}; {step} the temperature of material "
             f"{material} reached {reached:.4g} K; {remedy(spec)}",
             path=f"materials.{material}.electrical_conductivity", code="E-DOMAIN")
+    told = told_apart(reached, lo, hi, spec=(".4g", ".6g", ".6g"))
     return DocumentError(
-        f"On interval {interval} (midpoint {midpoint} s) the temperature of material {material} reached {reached:.4g} K, "
-        f"outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen valid.temperature where the model "
+        f"On interval {interval} (midpoint {midpoint} s) the temperature of material {material} reached {told[0]} K, "
+        f"outside the conductivity model's valid range [{told[1]}, {told[2]}] K; widen valid.temperature where the model "
         "holds, end the study earlier or lower the potentials.",
         path=f"materials.{material}.electrical_conductivity.valid.temperature", code="E-OUTSIDE-VALID")
 
@@ -686,10 +694,11 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
                     f"the temperature of material {material} reached {reached:.4g} K ({low:.6g} to {high:.6g} K in "
                     f"region {region!r}); {remedy(spec)}",
                     path=f"materials.{material}.electrical_conductivity", code="E-DOMAIN") from exc
+            told = told_apart(reached, lo, hi, spec=(".4g", ".6g", ".6g"))
             raise DocumentError(
                 f"In {'Newton state' if iteration_method(p) == 'newton' else 'Picard iteration'} "
                 f"{len(exc.history) + 1} the temperature of material {material} reached "
-                f"{reached:.4g} K, outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen "
+                f"{told[0]} K, outside the conductivity model's valid range [{told[1]}, {told[2]}] K; widen "
                 "valid.temperature where the model holds or lower the potentials.",
                 path=f"materials.{material}.electrical_conductivity.valid.temperature",
                 code="E-OUTSIDE-VALID") from exc

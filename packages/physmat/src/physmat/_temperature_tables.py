@@ -78,6 +78,7 @@ import numpy as np
 from . import _thermomechanical, thermal
 from ._material import Material, Property
 from .dispersion import OutOfRange
+from ._wording import told_apart
 
 
 def _data() -> dict:
@@ -181,8 +182,9 @@ class TemperatureTable:
         lo, hi = self.range_k
         if np.any(T < lo) or np.any(T > hi):
             outside = T[(T < lo) | (T > hi)]
-            raise OutOfRange(f"{self.name}.{self.key}: temperature {float(outside.flat[0]):g} K outside the table "
-                             f"[{lo:g}, {hi:g}] K; a temperature table is not extrapolated")
+            told = told_apart(float(outside.flat[0]), lo, hi)
+            raise OutOfRange(f"{self.name}.{self.key}: temperature {told[0]} K outside the table "
+                             f"[{told[1]}, {told[2]}] K; a temperature table is not extrapolated")
         t, v = np.asarray(self.temperature), np.asarray(self.values)
         if self.interpolation == "reciprocal_of_linear":
             return 1.0 / np.interp(T, t, 1.0 / v)

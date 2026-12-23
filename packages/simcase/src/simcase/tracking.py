@@ -15,6 +15,8 @@ from scipy.optimize import linear_sum_assignment
 from galerkin import EdgeSpace
 from galerkin.kernels import assemble_edge_mass, assemble_mass
 
+from physmat.kernels import told_apart
+
 from .fields import VectorField
 
 
@@ -120,8 +122,9 @@ class ModeTracker:
             overlap = scores[rows, selected]
             for mode, score in enumerate(overlap):
                 if score < self.settings["min_overlap"]:
-                    fail(f"mode {mode + 1} has weak overlap {score:.6g} "
-                         f"< {self.settings['min_overlap']:g} (lost or unresolved branch)",
+                    told = told_apart(score, self.settings['min_overlap'])
+                    fail(f"mode {mode + 1} has weak overlap {told[0]} "
+                         f"< {told[1]} (lost or unresolved branch)",
                          "reduce the wavelength step or expand search_modes; use single studies near cutoff")
             # Exclude each selected match to measure the best alternative FULL
             # assignment. Row-only runner-up checks needlessly reject some
@@ -138,8 +141,9 @@ class ModeTracker:
                     margin = None
                 margins.append(margin)
                 if margin is not None and margin < self.settings["min_margin"]:
-                    fail(f"mode {mode + 1} has ambiguous assignment margin {margin:.6g} "
-                         f"< {self.settings['min_margin']:g}",
+                    told = told_apart(margin, self.settings['min_margin'])
+                    fail(f"mode {mode + 1} has ambiguous assignment margin {told[0]} "
+                         f"< {told[1]}",
                          "reduce the wavelength step or use single studies for unresolved modes")
             phase = np.exp(-1j * np.angle(cross[rows, selected]))
 
@@ -202,7 +206,8 @@ def match_modes(tracker: ModeTracker, reference, neff, field, location):
     boundary = count - 1 if tracker.seed_target is None else int(np.argmax(abs(neff - tracker.seed_target)))
     for mode, column, score in zip(rows, selected, overlap):
         if score < settings["min_overlap"]:
-            fail(mode, f"weak overlap {score:.6g} < {settings['min_overlap']:g} (lost or unresolved branch)")
+            told = told_apart(score, settings['min_overlap'])
+            fail(mode, f"weak overlap {told[0]} < {told[1]} (lost or unresolved branch)")
         alternative = scores.copy()
         alternative[mode, column] = -np.inf
         try:
@@ -211,7 +216,8 @@ def match_modes(tracker: ModeTracker, reference, neff, field, location):
         except ValueError:  # no alternative complete assignment exists
             margin = None
         if margin is not None and margin < settings["min_margin"]:
-            fail(mode, f"ambiguous assignment margin {margin:.6g} < {settings['min_margin']:g}")
+            told = told_apart(margin, settings['min_margin'])
+            fail(mode, f"ambiguous assignment margin {told[0]} < {told[1]}")
         if count >= settings["search_modes"] and column == boundary:
             fail(mode, "the match is the last candidate of the search (an unseen partner may exist)")
         others = np.delete(neff, column)

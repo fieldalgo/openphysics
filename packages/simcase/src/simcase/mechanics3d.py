@@ -33,6 +33,7 @@ import warnings
 
 import numpy as np
 
+from physmat.kernels import told_apart
 from . import (_small_strain, _stiff_cells, anisotropic3d, fatigue_life, mechanics_connections3d as connected, mesh3d_hexahedra,
                mesh3d_locking, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
@@ -470,8 +471,9 @@ def displacement_inputs(doc, mesh, built, quadratic=None, keys=SUPPORT_KEYS):
                 pair = (node, c)
                 if pair in values:
                     if values[pair] != value:
+                        told = told_apart(values[pair], value, spec=".12g")
                         _refuse(f"{where}: sets the {COMPONENTS[c]} displacement of a node that {owner[pair]!r} "
-                                f"holds at {values[pair]:.12g} m to {value:.12g} m; the two names must agree where "
+                                f"holds at {told[0]} m to {told[1]} m; the two names must agree where "
                                 "they meet", where)
                     continue
                 values[pair] = value

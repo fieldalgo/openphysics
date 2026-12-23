@@ -48,6 +48,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import em_circuit
 from . import em_transient_eddy2d as te
@@ -506,8 +508,9 @@ def rotor_angles(doc):
         bad = np.flatnonzero(np.abs(steps - k) > ON_PITCH)
         if bad.size:
             j = int(bad[0])
-            _refuse(f"{path}.rotor_angles: angle {j + 1} ({math.degrees(values[j]):.9g} deg) is not a whole pitch "
-                    f"(360/{n} = {360 / n:.9g} deg); the nearest is {math.degrees(k[j] * pitch):.9g} deg",
+            told = told_apart(math.degrees(values[j]), math.degrees(k[j] * pitch), spec=".9g")
+            _refuse(f"{path}.rotor_angles: angle {j + 1} ({told[0]} deg) is not a whole pitch "
+                    f"(360/{n} = {360 / n:.9g} deg); the nearest is {told[1]} deg",
                     f"{path}.rotor_angles", "E-DOMAIN")
         return k * pitch
     t = np.asarray(doc.si["study"]["time"], dtype=float)
@@ -523,9 +526,10 @@ def rotor_angles(doc):
         if abs(start / pitch - round(start / pitch)) > ON_PITCH:
             _refuse(f"{path}.initial_rotor_angle: {math.degrees(start):.9g} deg is not a whole pitch "
                     f"(360/{n} = {360 / n:.9g} deg)", f"{path}.initial_rotor_angle", "E-DOMAIN")
-        _refuse(f"{path}.rotor_speed: {omega:.9g} rad/s turns the rotor {per_step:.9g} pitches per time step "
+        told = told_apart(omega, nearest, spec=".9g")
+        _refuse(f"{path}.rotor_speed: {told[0]} rad/s turns the rotor {per_step:.9g} pitches per time step "
                 f"({dt:.9g} s); the angle must be a whole pitch (360/{n} deg) at every time. The nearest speed that "
-                f"is: {nearest:.9g} rad/s ({round(per_step)} pitches per step)", f"{path}.rotor_speed", "E-DOMAIN")
+                f"is: {told[1]} rad/s ({round(per_step)} pitches per step)", f"{path}.rotor_speed", "E-DOMAIN")
     return k * pitch
 
 

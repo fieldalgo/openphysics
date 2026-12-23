@@ -22,6 +22,7 @@ import numpy as np
 from ._public import refuse_text
 from ._tetra_materials import DEFINITE_TOLERANCE, refuse_live_3d
 from .core.checks import finite_scalar, real_array
+from ._wording import told_apart
 
 __all__ = ["isotropic_elasticity_tensor", "orthotropic_elasticity_tensor", "rotate_elasticity_tensor",
            "rotate_expansion_tensor", "principal_tensor"]
@@ -45,9 +46,10 @@ def checked_tensors(values, where):
     if bad.any():
         i = int(np.argmax(bad))
         row, column = np.unravel_index(int(np.argmax(gap[i])), (6, 6))
+        told = told_apart(values[i, row, column], values[i, column, row])
         raise ValueError(f"{where(i)} must be symmetric: entry ({COMPONENTS[row]}, {COMPONENTS[column]}) is "
-                         f"{values[i, row, column]:.6g} Pa and ({COMPONENTS[column]}, {COMPONENTS[row]}) is "
-                         f"{values[i, column, row]:.6g} Pa")
+                         f"{told[0]} Pa and ({COMPONENTS[column]}, {COMPONENTS[row]}) is "
+                         f"{told[1]} Pa")
     values = values / 2 + values.swapaxes(1, 2) / 2
     scale = np.where(size > 0, size, 1.0)
     lowest = np.linalg.eigvalsh(values / scale[:, None, None])[:, 0]
@@ -136,8 +138,9 @@ def orthotropic_elasticity_tensor(*, youngs_modulus, poisson_ratio, shear_modulu
     ratio = np.array([nu[k] * np.sqrt(e[j] / e[i]) for k, (i, j) in enumerate(pairs)])
     for k, (i, j) in enumerate(pairs):
         if not abs(ratio[k]) < 1:
-            raise ValueError(f"poisson_ratio nu{i + 1}{j + 1} = {nu[k]:.6g} is not possible: its magnitude must be "
-                             f"below sqrt(E{i + 1}/E{j + 1}) = {np.sqrt(e[i] / e[j]):.6g}")
+            told = told_apart(nu[k], np.sqrt(e[i] / e[j]))
+            raise ValueError(f"poisson_ratio nu{i + 1}{j + 1} = {told[0]} is not possible: its magnitude must be "
+                             f"below sqrt(E{i + 1}/E{j + 1}) = {told[1]}")
     a, b, c = ratio
     determinant = 1 - a * a - b * b - c * c - 2 * a * b * c
     if not determinant > 0:

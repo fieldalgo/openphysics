@@ -244,7 +244,8 @@ def warn_concentration_jump(doc, given, results):
     pairs = {}
     for species, held in given.items():
         for a, b in meeting_potentials({t: (nodes, c) for t, (_path, nodes, c) in held.items()}):
-            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {held[a][2]:.6g} and {held[b][2]:.6g} mol/m^3")
+            told = told_apart(held[a][2], held[b][2])
+            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {told[0]} and {told[1]} mol/m^3")
     for (a, b, path), values in pairs.items():
         found = Diagnostic(
             "W-CONCENTRATION-JUMP", path,

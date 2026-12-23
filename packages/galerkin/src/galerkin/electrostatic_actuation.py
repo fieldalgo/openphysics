@@ -54,6 +54,7 @@ from ._rigid_parts import free_motions_2d, separate_parts_2d
 from .core.checks import positive_integer, readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
+from ._wording import told_apart
 
 __all__ = ["UnjudgedMotionWarning", "ActuationConvergenceError", "PullInError", "ElectrostaticActuation2DResult",
            "ElectrostaticActuationModes2DResult", "solve_electrostatic_actuation_2d", "electrostatic_actuation_path_2d",
@@ -1055,7 +1056,8 @@ def _judged_states(model, volts, step):
         return found, checks, None if unjudged is None or volts[-1] < unjudged else unjudged
     if limit is not None and volts[refused] >= limit or refused < len(found):
         if path.stability_limit_index == path.pull_in_index and limit is not None:
-            raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the pull-in voltage {limit:.6g} V: "
+            told = told_apart(volts[refused], limit)
+            raise PullInError(f"electric_potential {told[0]} V is above the pull-in voltage {told[1]} V: "
                               "no equilibrium exists on this curve", path)
         below = "" if limit is None else f" of {limit:.6g} V, although the voltage has no maximum there"
         raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the stability limit{below}: another "

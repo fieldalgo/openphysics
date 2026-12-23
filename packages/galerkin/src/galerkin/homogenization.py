@@ -48,6 +48,7 @@ from ._elasticity3d import (elastic_moduli as _elastic_moduli, element_geometry 
 from ._tetra_materials import region_property as _region_property
 from .mesh import Mesh
 from .mesh3d import Mesh3D, tag_faces_by_node_sets as _tag_faces
+from ._wording import told_apart
 
 __all__ = ["periodic_node_map", "mirror_quarter_cell", "mirror_octant_cell", "ConductivityHomogenizationResult",
            "ElasticityHomogenizationResult", "ElasticityHomogenization3DResult",
@@ -220,7 +221,8 @@ def _cell(mesh):
     cell = float(np.prod(hi - lo))
     covered = float(measure.sum())
     if abs(covered - cell) > 1e-9 * cell:
-        raise ValueError(f"the cells cover {covered:.12g} {unit} of the {cell:.12g} {unit} unit cell: it "
+        told = told_apart(covered, cell, spec=".12g")
+        raise ValueError(f"the cells cover {told[0]} {unit} of the {told[1]} {unit} unit cell: it "
                          f"must be filled (give a void a small conductivity or stiffness)")
     master = periodic_node_map(mesh)
     independent, column = np.unique(master, return_inverse=True)
