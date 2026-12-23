@@ -111,13 +111,14 @@ Material numbers are test inputs ("silicon-like").
 | S4b | Reverse-biased junction, `-Im Y / omega` at 1 kHz against `C(0)` | within 1e-6 | about 5e-10: met |
 | S4c | MOS strip, 3.9 / 0 at -1, 0, 0.5 V, `C_gg(0)` against the gate charge's derivative | within 1e-5 | met |
 | S4d | Reverse-biased junction, 1, 5, 20 V, `C(0)` against the derivative of the p-side charge | within 1e-5 | 3e-9 to 4e-8: met |
-| S5 | Depletion capacitance, h = 5, 2.5, 1.25 nm, reverse 0–20 V | within 1e-3 on the finest mesh, order >= 1.8 | 1.3e-5, 5.7e-6, 1.7e-6, 4.8e-7 at 0, 1, 5, 20 V; order 2.00: met |
+| S5 | Depletion capacitance, h = 5, 2.5, 1.25 nm, reverse 0–20 V | within 1e-3 on the finest mesh, order >= 1.8 | 1.3e-5, 5.7e-6, 1.7e-6, 4.8e-7 at 0, 1, 5, 20 V; order 2.00: met (`studies/semiconductor_small_signal_s5.py`, 26 minutes) |
+| S5r | S5 reduced (*post hoc*, for the time limit): reverse 0, 1, 5 V, h = 10, 5, 2.5 nm | as S5 | 5.2e-5, 2.3e-5, 7.0e-6; order 2.00: met (the slow test, 3 minutes) |
 | S6 | Short diode without SRH, `kW coth kW` | Re ratio within 5e-3, Im difference within 1e-2, `Re Y(0)` within 1e-2 | 8.7e-4, 1.3e-3, 9.4e-4: met |
 | S7 | Long diode with a layer without SRH, layered closed form | as S6 | 1.4e-3, 1.0e-3, 2e-4: met |
 | S8 | MOS low-frequency C–V against the first integral, three levels | within 1e-3 on the finest level, falling | met in five cases (1e-6 to 4.4e-4). **Registered, not met:** 3.9 / 0 at -1 V 1.0e-3 and 11.7 / 0 at -1 V 6.6e-3 (strong accumulation), 3.9 / -0.9 at 0 V 2.3e-3, all falling as h^2; 11.7 / -0.9 at 0 V 9.8e-3, not falling |
 | S9a, S9b | MOS high-frequency plateau | `C(1e7) / C(1e9)` and `C(1e8) / C(0)` within 1e-4 (rad/s) | <= 1.9e-5 and <= 1.9e-7: met |
 | S9c | Weak inversion, `C(0) - C(1e8)` against the frozen-electron-number reference (Brews), by quadrature on the first-integral profile | within 5e-2 of the difference | 8.07e-6 against 8.01e-6 of C: 7.4e-3: met |
-| S10 | Stored DEVSIM small-signal record | within 1e-6 | not run yet |
+| S10 | Stored DEVSIM small-signal record | within 1e-6 | reference not run (DEVSIM's environment is not set up here); the closed forms and the solver's own DC derivatives stand as the comparisons |
 | S11 | Weighted-residual estimate | within the larger rounding scale | 4.2e-3 of it: met |
 | S12 | Every capacitive case | `C > 0` | met |
 | S13 | No regression | the steady gates as recorded | met |
@@ -130,4 +131,4 @@ Material numbers are test inputs ("silicon-like").
   falls as h^2 except nearest strong inversion. A graded interface mesh is the next step.
 - S4a at -1 V: the DC current's rounding scale is the limit of the decision, not the agreement.
 
-Tests: `tests/galerkin/test_semiconductor_small_signal.py` (S4d, S5 and S15 are slow).
+Tests: `tests/galerkin/test_semiconductor_small_signal.py` (S4d, S5r and S15 are slow).
