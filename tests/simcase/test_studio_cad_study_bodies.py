@@ -555,3 +555,30 @@ def test_a_symmetry_face_a_left_out_body_covers_in_part_holds_on_all_of_it(nativ
     coef, misfit = _affine(_points(field), _unpack(field["displacement_m"], "<f8").reshape(-1, 3))
     assert misfit <= 1e-12
     assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * p / E).max() <= 1e-9 * p / E
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_heat_structure_study_holds_a_face_a_left_out_body_covers_in_part(native, built, pairs, order):
+    """The heat-structure kind on the plate and the left-out cube (no air): the bottom held at 350 K and pressed,
+    the rest insulated, so the whole model's heat is 350 K; rollers on two sides and on the top, which the cube
+    covers in part. The plate expands freely by alpha 50 K and is compressed by the pressure, exactly."""
+    doc = _plate_with_cube(air=False)
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    plate, p = "body3/e2/s1/", 1e7
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[plate + face], unresolved=[])
+               for i, face in enumerate(("side/Al3", "side/Al0", "end"), start=1)]
+    bottom = [dict(id="bc4", kind="pressure", pa=p, faces=[plate + "start"], unresolved=[]),
+              dict(id="bc5", kind="fixed_temperature", kelvin=350.0, faces=[plate + "start"], unresolved=[])]
+    doc = dict(doc, materials=[steel], conditions=rollers + bottom,
+               bodies=[dict(body="body3", material="mat90"), dict(body="body6", material="mat90")],
+               studies=[_part_study(order, "thermo_structural", reference_kelvin=300.0)])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    field = record["record"]["field"]
+    assert field["region_names"] == ["body3"]
+    points = _points(field)
+    assert np.abs(_unpack(field["temperature_k"], "<f8") - 350.0).max() <= 1e-9
+    coef, misfit = _affine(points, _unpack(field["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    expected = ALPHA * 50.0 + np.array([NU, NU, -1.0]) * p / E
+    assert np.abs(np.diag(coef[:3]) - expected).max() <= 1e-9 * np.abs(expected).max()
