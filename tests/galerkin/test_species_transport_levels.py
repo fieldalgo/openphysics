@@ -230,3 +230,24 @@ def test_negative_output_times_end_and_match_the_shifted_run(stepping):
     assert negative.accepted_steps == shifted.accepted_steps
     for a, b in zip(negative.states, shifted.states):
         assert np.allclose(a.concentration["A"], b.concentration["A"], rtol=1e-12, atol=1e-14)
+
+
+# ---- independent review, 2026-12-23, item 11: warnings that were missing --------------------------------------------
+
+def test_a_cell_peclet_number_above_one_without_supg_warns():
+    kwargs = dict(species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-9)],
+                  reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1e-3)],
+                  advection_velocity=(1e-3, 0.0), prescribed_concentration={"left": {"A": 1.0}})
+    mesh = strip(0.01, 0.002, 10, 2)
+    with pytest.warns(st.CellPecletWarning, match="cell Peclet number is .* > 1 without stabilization"):
+        st.solve_species_transport(mesh, **kwargs)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", st.CellPecletWarning)
+        st.solve_species_transport(mesh, stabilization="supg", **kwargs)
+
+
+def test_a_species_left_out_of_the_initial_state_warns():
+    with pytest.warns(st.MissingInitialConcentrationWarning, match="does not give B: it starts at 0"):
+        st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A", "B"), time=[0.0, 1.0],
+                                   initial_concentration={"A": 1.0}, prescribed_concentration={"left": {"A": 1.0}})
