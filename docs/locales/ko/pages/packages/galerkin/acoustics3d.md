@@ -16,7 +16,7 @@
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
-  narrow_regions=None, porous_regions=None)`는
+  narrow_regions=None, porous_regions=None, interior_impedances=None)`는
   `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
   (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -33,6 +33,8 @@
   [좁은 관과 틈](#좁은-관과-틈-점성열-손실)을 보십시오.
 - `porous_regions={영역 이름: 재료}`는 폼이나 섬유 흡음재를 메시 영역에 넣습니다. 그때 결과에 `porous_dissipation`(W)이 있습니다.
   [다공성 흡음재](porous_acoustics.md)를 보십시오.
+- `interior_impedances={태그: PerforatedPlate 또는 복소 Z}`는 메시 안쪽의 이름 붙은 면에 압력이 Z v_n만큼 뛰는 얇은 층을 놓습니다.
+  그 위의 절점은 둘로 나뉘므로 `acoustic_pressure`의 값은 메시의 절점보다 많습니다. [타공판](perforated_plates.md#3차원)을 보십시오.
 
 `frequency`는 Hz입니다. `mass_density`(kg/m³)와 `speed_of_sound`(m/s)는 양의 실수 스칼라나
 `{영역 이름: 값}` 매핑입니다.
