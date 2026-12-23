@@ -34,10 +34,18 @@ nodal tangent basis) on the same slave nodes, load steps with slip measured from
 step, and a semismooth Newton method (active, stick and slip sets; the slip direction is
 linearised). The frictionless solve is unchanged by it.
 
+Large sliding (``solve_large_sliding_contact_3d``, ``solve_large_sliding_frictional_contact_3d``):
+the pairing, normals, gaps, mortar integrals and slip are evaluated in the current configuration
+and linearised exactly (value, gradient and Hessian jets of the clipped-polygon integrals), and
+each load step is one semismooth Newton iteration on the displacement and the multipliers. The
+bulk stays small-strain linear elasticity, exact for large rigid translations. The small-sliding
+solves are unchanged by it.
+
 First-stage limits: every body must be held against rigid motion by its own
 ``prescribed_displacement`` (a body held only through contact is refused with a ValueError
-naming it); no large deformation or large sliding, self contact, dynamics, P2, bonded or
-spring interfaces, or JAX/PyTorch values. See docs/packages/galerkin/contact3d.md.
+naming it); no large deformation (large sliding only in the large-sliding functions), self
+contact, dynamics, P2, bonded or spring interfaces, or JAX/PyTorch values. See
+docs/packages/galerkin/contact3d.md.
 """
 from __future__ import annotations
 
@@ -1607,9 +1615,12 @@ class _Concat:
 
 
 def _chunked_jets(X, Y, cand, sel, rigid, order, xb, ybar):
+    # an elastic master doubles the local DOFs (18), so a Hessian is four times larger: a quarter of the chunk
+    # keeps the memory of a chunk that of a rigid master (each pair's jet is computed on its own)
+    chunk = _JET_CHUNK if rigid else _JET_CHUNK // 4
     outs = []
-    for k in range(0, len(sel), _JET_CHUNK):
-        s_ = sel[k:k + _JET_CHUNK]
+    for k in range(0, len(sel), chunk):
+        s_ = sel[k:k + chunk]
         outs.append(_geo.piece_jets(X[s_], Y[s_], cand["perm"][s_], [cand["labels"][i] for i in s_], rigid=rigid,
                                     order=order, dx=None if xb is None else xb[s_],
                                     dy=None if ybar is None else ybar[s_]))
