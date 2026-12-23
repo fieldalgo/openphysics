@@ -1021,6 +1021,7 @@ script / CLI  ->  runs the document      simcase.run
 | Porous-media documents | [Contract](porous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/porous2d.md) |
 | Thermoelectric documents | [Contract](thermoelectric3d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermoelectric3d.md) |
 | Variably saturated flow documents (Richards) | [Contract](richards2d.md) | [한국어](../../locales/ko/pages/packages/simcase/richards2d.md) |
+| Mesh check of heat and elasticity rectangles | [Contract](mesh_check.md) | [한국어](../../locales/ko/pages/packages/simcase/mesh_check.md) |
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Laminate and failure documents | [Contract](mechanics_laminate.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_laminate.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |

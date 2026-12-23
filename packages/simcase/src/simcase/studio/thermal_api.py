@@ -41,6 +41,8 @@ NONLINEAR_FIELDS = (("radiation", "outward_radiative_heat_rate_per_depth"),
 STRUCTURAL = ("triangles", "prescribed_node_ids")
 FORMAT_03 = ('thermal Studio reads format 0.3 rectangle documents ("openphysics": "0.3", values with their '
              'units); format 0.2 rectangle documents are not read')
+MESH_CHECK_REFUSED = ("results.mesh_check: Studio does not show the mesh check of a heat document yet; run the document "
+                      "with simcase, or remove the key")
 
 
 def limited_text(value, limit):
@@ -212,6 +214,9 @@ def _preflight(doc, limits):
         raise ThermalAPIError("invalid_document", FORMAT_03, path="openphysics")
     if ("inward_heat_flux" in p or "convection" in p) and not v2_available():
         raise ThermalAPIError("unsupported_result_format", "matching public steady boundary runtime is required")
+    results = doc.get("results")
+    if isinstance(results, dict) and results.get("mesh_check") is True:
+        raise ThermalAPIError("invalid_document", MESH_CHECK_REFUSED, path="results.mesh_check")
     subdivisions(doc, limits)
 
 

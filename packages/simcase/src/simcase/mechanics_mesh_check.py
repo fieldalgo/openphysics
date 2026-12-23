@@ -85,16 +85,18 @@ def displacement_change(coarse_points, coarse, fine_points, fine, fine_triangles
     return compare(coarse_points, coarse, fine_points, fine, fine_triangles).deformation
 
 
-def compare(coarse_points, coarse, fine_points, fine, fine_triangles) -> Change:
+def compare(coarse_points, coarse, fine_points, fine, fine_triangles, *, same=None) -> Change:
     """The ``Change`` between two displacement fields, on the vertices of the coarser mesh, which are vertices of the finer
     one too. A large rigid motion would hide the change of the deformation, a small one can make it look large, so both
-    are given. Fields (N, 3), or (N,) for a plate's deflection; points (N, 3) or, for a plate, (N, 2)."""
+    are given. Fields (N, 3), or (N,) for a plate's deflection; points (N, 3) or, for a plate, (N, 2). ``same``: the finer
+    mesh's vertex of each coarser one, found by position where it is not given."""
     from scipy.spatial import cKDTree
     a, b = (np.column_stack([p, np.zeros(len(p))]) if p.shape[1] == 2 else np.asarray(p, dtype=float)
             for p in (np.asarray(coarse_points, dtype=float), np.asarray(fine_points, dtype=float)))
-    distance, same = cKDTree(b).query(a)
-    if distance.max() > 1e-9 * np.ptp(b, axis=0).max():
-        raise ValueError("a vertex of the coarser mesh is no vertex of the finer one")
+    if same is None:
+        distance, same = cKDTree(b).query(a)
+        if distance.max() > 1e-9 * np.ptp(b, axis=0).max():
+            raise ValueError("a vertex of the coarser mesh is no vertex of the finer one")
     fine, coarse = np.asarray(fine, dtype=float), np.asarray(coarse, dtype=float)
     rigid_fine, rigid_coarse = _rigid(b, fine, _areas(b, np.asarray(fine_triangles)), a)
     size = lambda v: np.abs(v) if v.ndim == 1 else np.linalg.norm(v, axis=1)      # noqa: E731
@@ -264,6 +266,8 @@ class MeshCheck:
 
 
 def _percent(fraction) -> str:
+    if 0 < fraction < 1e-5:
+        return "under 0.001 %"
     return f"{float(f'{100 * fraction:.3g}'):g} %"
 
 

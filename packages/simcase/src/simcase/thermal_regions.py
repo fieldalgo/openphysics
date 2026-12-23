@@ -574,6 +574,8 @@ def validate_region_thermal_03(doc):
                                                           'inward_heat_flux', 'convection', 'radiation',
                                                           'natural_convection', 'enclosure_radiation'})
     region_mesh_settings_03(doc)
+    from . import rectangle_mesh_check
+    rectangle_mesh_check.refuse_regions(doc)
     h = handoff_03(doc)
     if is_axisymmetric(h):
         from .thermal_nonlinear import refuse_enclosure

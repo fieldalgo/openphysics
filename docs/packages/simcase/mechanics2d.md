@@ -108,6 +108,9 @@ meaning changes:
 | `heat_source_w_m3` | `heat_source_density` |
 | `mesh.size`, `mesh.min_angle` (regions) | `mesh.element_size` (a length with its unit), `mesh.minimum_angle` (`"28 deg"` by default) |
 
+`"results": {"mesh_check": true}` solves a rectangle on a second grid and says how much the displacement changed ([Is the mesh fine
+enough?](mesh_check.md)).
+
 ## Run and save
 
 ```sh
