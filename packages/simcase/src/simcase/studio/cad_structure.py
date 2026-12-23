@@ -200,6 +200,41 @@ def capacity_refusal(doc, solid, study, heat):
     return None
 
 
+def listed_solid(solid, bodies):
+    """The worker's reply as the elastic solve of a study listing ``bodies`` sees it (cad_document_v16.md section
+    18.2): the listed bodies, in the reply's order, and the contacts between two of them; ``solid`` itself without
+    the key."""
+    if bodies is None:
+        return solid
+    keep = set(bodies)
+    return dict(solid, bodies=[b for b in solid["bodies"] if b["id"] in keep],
+                contacts=[c for c in solid.get("contacts", []) if all(b in keep for b in c["bodies"])])
+
+
+def uncounted_refusal(doc, solid, study):
+    """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18.2): a structural condition on a face of a listed
+    body that lies in a contact with an unlisted body. That part of the face counts as exposed for the study, but
+    which contact triangles are the face's needs the worker's contact pairs (section 18.2.1), not built yet."""
+    if study.get("bodies") is None:
+        return None
+    keep = set(study["bodies"])
+    touching = set()
+    for contact in solid.get("contacts", []):
+        a, b = contact["bodies"]
+        for fa, fb in contact.get("faces", []):
+            if a in keep and b not in keep:
+                touching.add(fa)
+            if b in keep and a not in keep:
+                touching.add(fb)
+    for c in _structural(doc):
+        for face in c.get("faces", []):
+            if face in touching:
+                return _refused("CAD_STUDY_BODIES", f"Condition {c['id']} is on face {face}, which touches a body "
+                                f"study {study['id']} leaves out; such a face needs the worker's contact pairs, not "
+                                "built yet.", reason="not_built", study=study["id"], condition=c["id"], face=face)
+    return None
+
+
 def anchor_refusal(doc, solid, bonded):
     """CAD_STRUCTURE_ANCHOR reason none (section 9, step 5): a structural group without an exposed face of
     a support."""
@@ -306,15 +341,17 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     size = float(np.ptp(plc.points, axis=0).max()) if len(plc.points) else 0.0
     held = {f: a[0] for f, a in axes.items() if a[2] <= SYMMETRY_TOLERANCE * size}
     unit_m = cad_mesh.UNIT_MM[doc.get("unit", "mm")] / 1000.0
-    for c in (lambda: interface_refusal(model, solid),
+    elastic = listed_solid(solid, study.get("bodies"))      # the bodies of the elastic solve (section 18)
+    for c in (lambda: uncounted_refusal(model, solid, study),
+              lambda: interface_refusal(model, solid),
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
-              lambda: property_refusal(model, solid, thermal),
+              lambda: property_refusal(model, elastic, thermal),
               lambda: element_order_refusal(model, solid, study, heat, several_meshes),
-              lambda: study_runs.table_refusal(model, solid, study, ("young_modulus",)) if not thermal else None,
+              lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, solid, study, heat),
-              lambda: anchor_refusal(model, solid, bonded),
+              lambda: anchor_refusal(model, elastic, bonded),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
         if refusal:
@@ -340,7 +377,7 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
     entries = {e["body"]: e for e in model.get("bodies", [])}
     unit_m = cad_mesh.UNIT_MM[model.get("unit", "mm")] / 1000.0
     props = {}
-    for b in solid["bodies"]:
+    for b in listed_solid(solid, study.get("bodies"))["bodies"]:   # an unlisted body needs no elastic value
         m = materials[entries[b["id"]]["material"]]
         number = study_runs._number_or_table
         props[b["id"]] = dict(E=number(m["young_modulus"]), nu=float(m["poisson_ratio"]),
@@ -532,6 +569,14 @@ class _Elastic:
         return self._operator
 
 
+def bodies_coupled(study):
+    """CAD_STUDY_BODIES ``coupled`` (cad_document_v16.md section 18.4): a study that lists its bodies and whose heat
+    reads the structure back (coupled thermo-elasticity, or a structure inside a coupled Joule loop)."""
+    return dict(ok=False, code="CAD_STUDY_BODIES", refused=f"Study {study['id']} lists the bodies of its elastic "
+                "solve, and its heat is coupled to the structure; the heat would read a mechanical term only on the "
+                "listed bodies. Remove the list, or the coupling.", params=dict(reason="coupled"))
+
+
 def _elastic_refusal(exc):
     if getattr(exc, "bodies", None) is not None:
         return dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="Supports leave a part free to move or turn.",
@@ -653,12 +698,21 @@ def solve(volume_mesh, inputs, report, kept=None):
             if placed is None:
                 return volume_mesh                        # the refusal
         mesh = hmesh = emesh = study_runs.Mesh(volume_mesh, inputs)
+    listed = inputs["study"].get("bodies")
+    if listed is not None:
+        # cad_document_v16.md section 18.2: the elastic solve on the listed bodies' tetrahedra; the heat and the
+        # electric part stay the whole model's
+        if meshes is not None:
+            from .cad_study import bodies_refusal
+            return bodies_refusal(inputs["study"])           # with several meshes: not built
+        mesh = hmesh.listed(listed)
     s = inputs["structure"]
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
         lifted = cad_structure_p2.Lifted(mesh, placed)
         el = _Elastic(mesh, s, lifted.area_vectors if lifted.curved else None)
-        return cad_structure_p2.run(mesh, inputs, el, report, kept, lifted)
+        whole = None if mesh is hmesh or inputs["kind"] != "thermo_structural" else cad_structure_p2.Lifted(hmesh, placed)
+        return cad_structure_p2.run(mesh, inputs, el, report, kept, lifted, whole)
     el = _Elastic(mesh, s)
     values, temperature, load_time, version, coupled = {}, None, None, None, False
     electric, heat_temperature = None, None
@@ -667,7 +721,10 @@ def solve(volume_mesh, inputs, report, kept=None):
             report("heat")
             hv = inputs["heat_study"]
             heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
-            if thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None):
+            coupled_heat = thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None)
+            if listed is not None and (coupled_heat or study_runs.coupled_joule(heat_inputs)):
+                return bodies_coupled(inputs["study"])        # section 18.4 (the check refuses it before meshing)
+            if coupled_heat:
                 return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes)
             if study_runs.coupled_joule(heat_inputs):
                 loop = _kept_loop(kept, emesh, hmesh, meshes)
@@ -711,7 +768,9 @@ def solve(volume_mesh, inputs, report, kept=None):
                     kept.keep("heat", dict(temperature=np.asarray(temps[-1], dtype=float)),
                               dict(values=values["heat"]), timer.seconds())
             temperature = heat_temperature = np.asarray(temps[-1], dtype=float)
-            if hmesh is not mesh:
+            if mesh.whole is not None:                   # section 18.3: read at the listed bodies' nodes
+                temperature = heat_temperature[mesh.whole]
+            elif hmesh is not mesh:
                 temperature = study_runs.kept_transfer(meshes, kept, "heat", "structure", "temperature",
                                                        lambda: heat_temperature)
             if study_runs.transient(hv):
