@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import views
+from . import mechanics_laminate, views
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -54,10 +54,10 @@ SEAM_TOLERANCE = 1e-12
 SEAM_ROUNDING = 5e-12
 ENTRY_KEYS = {
     PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
-                      "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
+                      "laminate", "failure", "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
                       "temperature_gradient"}),
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
-                      "layers", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
+                      "layers", "laminate", "failure", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
                       "temperature_change", "temperature_gradient"})}
 #: result array -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
@@ -76,6 +76,7 @@ FIELDS = {
     "frame_transform": (None, "triangles", None),
     "applied_force": ("applied_force", "nodes", None),
     "reaction_force": ("reaction_force", "nodes", None),
+    **mechanics_laminate.FIELDS,
 }
 
 
@@ -112,6 +113,7 @@ def _slots(kind):
            q("layers[].rotation", "rotation", default="0 rad", default_reason="a ply along the reference axis"),
            q("gauge_pressure", "gauge_pressure"),
            q("temperature_change", "temperature_change"), q("temperature_gradient", "temperature_gradient"),
+           *mechanics_laminate.physics_slots(p, kind),
            lst("point_forces"), obj("point_forces[]"),
            q("point_forces[].position", "position", ("SL",), required=True)]
     if kind == PLATE:
@@ -151,6 +153,7 @@ def all_slots():
     """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
     out = _slots(PLATE) + _slots(SHELL)
     reads = {t: ["youngs_modulus", "poisson_ratio", "linear_expansion_coefficient"] for t in TYPES}
+    out += mechanics_laminate.study_slots()
     out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
@@ -247,7 +250,7 @@ def _ply(doc, where, layer):
 
 def plies(doc):
     name, p, path, kind = _entry(doc)
-    return [_ply(doc, f"{path}.layers[{i}]", layer) for i, layer in enumerate(p.get("layers") or [])]
+    return [_ply(doc, where, layer) for where, layer in mechanics_laminate.stack(doc, p, path)]
 
 
 def validate_shell(doc) -> None:
@@ -262,12 +265,14 @@ def validate_shell(doc) -> None:
     if extra:
         _refuse(f"{kind} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     _rectangle(doc, kind)
-    layered = bool(p.get("layers"))
+    stack = mechanics_laminate.stack(doc, p, path)
+    layered = bool(stack)
     if layered:
         for key in ("thickness", "youngs_modulus", "poisson_ratio"):
             if key in p:
                 _refuse(f"a laminate takes its section from layers; remove {key} (or give no layers for an "
                         "isotropic section)", f"{path}.{key}")
+        mechanics_laminate.check_materials(doc, stack)
         plies(doc)
     else:
         if "layers" in p:
@@ -328,14 +333,17 @@ def validate_shell(doc) -> None:
         for side, comps in (p.get("held") or {}).items():
             if side not in SIDES:
                 _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
+            other = {"bottom": "top", "top": "bottom"}.get(side)
+            if side == "bottom" and other in p["held"] and _closed(doc, p) and set(comps) != set(p["held"][other]):
+                _refuse(f"the {p['surface']['type']} closes on itself, so bottom and top are one edge: hold it once, or "
+                        "give both the same components", f"{path}.held.{other}")
             if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
                 _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
         for i, pf in enumerate(p.get("point_forces") or []):
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    mechanics_laminate.validate(doc, p, path, kind, stack)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
 
@@ -418,6 +426,13 @@ def _seam_text(doc, limit):
 def _full_circumference(doc, limit):
     _base, number, unit = _seam_text(doc, limit)
     return f'; the full circumference is "ymin": -{number}, "ymax": {number} in {unit}'
+def _closed(doc, p):
+    """Whether a cylinder or sphere's v range is its whole circumference."""
+    if p["surface"]["type"] == "plane":
+        return False
+    grid = views.rectangle_mesh(doc, "corners")
+    around = 2 * np.pi * float(p["surface"]["radius"])
+    return bool(abs(float(grid.upper[1]) - float(grid.origin[1]) - around) <= 1e-9 * around)
 
 
 def surface_map(surface):
@@ -460,10 +475,11 @@ def _vertex(mesh, position, where):
 def solver_inputs(doc, mesh):
     """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
     name, p, path, kind = _entry(doc)
-    layered = bool(p.get("layers"))
+    layers = plies(doc)
+    layered = bool(layers)
     kw = {}
     if layered:
-        kw["layers"] = plies(doc)
+        kw["layers"] = layers
     else:
         kw.update(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
                   thickness=float(p["thickness"]))
@@ -519,13 +535,21 @@ def run_shell(doc, verbose=True):
     except ValueError as exc:
         raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
-    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    failure = None
+    if "failure" in p:
+        failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, solved, kw,
+                                              mechanics_laminate.stack(doc, p, path))
+    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
     peak = result.peak()
     printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
                f"strain energy {float(solved.strain_energy):.6g} J"]
+    if failure is not None:
+        printed += failure.lines()
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
+        if failure is not None:                         # the log lists every diagnostic itself
+            printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.severity == "warning"]
         print("\n".join(printed))
     result.summary()
     return result
@@ -536,15 +560,16 @@ def run_shell(doc, verbose=True):
 class ShellRunResult:
     """The result of a ``mechanics.plate2d`` or ``mechanics.shell3d`` run: the mesh (metres), galerkin's result
     (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
-    keyword arguments."""
+    keyword arguments, and with ``failure`` its ``mechanics_laminate.Failure``."""
 
-    def __init__(self, doc, mesh, solved, function, inputs, timings):
+    def __init__(self, doc, mesh, solved, function, inputs, timings, failure=None):
         self.doc = doc
         self.mesh = mesh
         self.solved = solved
         self.function = function
         self.inputs = inputs
         self.timings = timings
+        self.failure = failure
         self.log = []
         self.physics_type = _entry(doc)[3]
         self.result_format = RESULT_FORMATS[self.physics_type]
@@ -570,6 +595,8 @@ class ShellRunResult:
             out["frame_transform"] = np.asarray(s.frame, dtype=float)
         out["applied_force"] = np.asarray(s.applied_force, dtype=float)
         out["reaction_force"] = np.asarray(s.reaction_force, dtype=float)
+        if self.failure is not None:
+            out.update(self.failure.arrays())
         return out
 
     def laminate(self):
@@ -600,7 +627,7 @@ class ShellRunResult:
                             f"{self.function}",
                   "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
                            "edges": int(len(s.edges))},
-                  "study": {"type": "single"},
+                  "study": dict(doc.si["study"]),
                   "strain_energy": vo(float(s.strain_energy), "strain_energy"),
                   "maximum_displacement": vo(self.peak(), "maximum_displacement"),
                   "reaction_force_total": [float(v) for v in np.atleast_1d(
@@ -613,10 +640,12 @@ class ShellRunResult:
         if stiffness is not None:
             result["layers"] = [{"material": layer["material"], "thickness": vo(float(layer["thickness"]), "thickness"),
                                  "rotation": vo(float(layer.get("rotation", 0.0)), "rotation")}
-                                for layer in p["layers"]]
+                                for _, layer in mechanics_laminate.stack(doc, p, path)]
             result["laminate"] = {key: [[float(v) for v in row] for row in np.asarray(getattr(stiffness, key))]
                                   for key in ("extensional_stiffness", "coupling_stiffness", "bending_stiffness",
                                               "transverse_shear_stiffness")}
+        if self.failure is not None:
+            result["failure"] = self.failure.summary(self.mesh)
         results_common.dumps_summary(result)
         return result
 
@@ -655,7 +684,8 @@ def summary_shell(doc) -> str:
     doc.validate()
     from .thermal import _authored
     name, p, path, kind = _entry(doc)
-    section = (f"{len(p['layers'])} ply laminate" if p.get("layers") else
+    stack = mechanics_laminate.stack(doc, p, path)
+    section = (f"{len(stack)} ply laminate" + (f" {p['laminate']}" if "laminate" in p else "") if stack else
                f"isotropic, thickness {_authored(doc, f'{path}.thickness')}")
     nx, ny = (int(v) for v in doc.si["mesh"]["subdivision_count"])
     what = "a plate in its rectangle" if kind == PLATE else f"a {p['surface']['type']} shell over its rectangle"
@@ -667,6 +697,8 @@ def summary_shell(doc) -> str:
     loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
              if k in p]
     out.append("  loads " + (", ".join(loads) if loads else "none"))
+    if "failure" in p:
+        out.append(f"  failure {p['failure']['criterion']}; study {doc.si['study']['type']}")
     out.append(f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUTS[kind]}")
     return "\n".join(out)
 

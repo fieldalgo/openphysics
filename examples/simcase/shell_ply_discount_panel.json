@@ -1,0 +1,102 @@
+{
+  "openphysics": "0.3",
+  "name": "Clamped [0/90] sheet under pressure: first ply to collapse",
+  "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 50,
+      "ymin": 0,
+      "ymax": 50
+    }
+  },
+  "materials": {
+    "graphite_epoxy": {
+      "orthotropic": {
+        "youngs_modulus": [
+          "181 GPa",
+          "10.3 GPa"
+        ],
+        "poisson_ratio": 0.28,
+        "shear_modulus": [
+          "7.17 GPa",
+          "7.17 GPa",
+          "3 GPa"
+        ],
+        "linear_expansion_coefficient": [
+          "0.02 ppm/K",
+          "22.5 ppm/K"
+        ]
+      },
+      "strength": {
+        "longitudinal_tensile_strength": "1500 MPa",
+        "longitudinal_compressive_strength": "1500 MPa",
+        "transverse_tensile_strength": "40 MPa",
+        "transverse_compressive_strength": "246 MPa",
+        "in_plane_shear_strength": "68 MPa"
+      }
+    },
+    "sheet": {
+      "laminate": {
+        "symmetry": "symmetric",
+        "plies": [
+          {
+            "material": "graphite_epoxy",
+            "thickness": "0.5 mm",
+            "rotation": "0 deg"
+          },
+          {
+            "material": "graphite_epoxy",
+            "thickness": "0.5 mm",
+            "rotation": "90 deg"
+          }
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      8,
+      8
+    ]
+  },
+  "physics": {
+    "sheet": {
+      "type": "mechanics.shell3d",
+      "surface": {
+        "type": "plane"
+      },
+      "laminate": "sheet",
+      "material_axis": [
+        1,
+        0,
+        0
+      ],
+      "failure": {
+        "criterion": "maximum_stress"
+      },
+      "gauge_pressure": "1 MPa",
+      "held": {
+        "left": [
+          "clamped"
+        ],
+        "right": [
+          "clamped"
+        ],
+        "bottom": [
+          "clamped"
+        ],
+        "top": [
+          "clamped"
+        ]
+      }
+    }
+  },
+  "study": {
+    "type": "ply_discount",
+    "matrix_stiffness_retention": 0.3,
+    "fiber_stiffness_retention": 0.001,
+    "load_factor_window": 0.02
+  }
+}

@@ -39,7 +39,8 @@ This is `examples/simcase/shell_scordelis_lo_roof.json`: a quarter of the Scorde
 (`right`) and along the crown (`bottom`); the edge `top` is free. The other examples are
 `plate_mindlin_square.json` (an isotropic clamped plate), `plate_angle_ply_clamped.json` (a clamped [45/−45]
 laminate) and `shell_cross_ply_panel.json` (a clamped [0/90] cylindrical panel whose material axis is not along the
-cylinder's).
+cylinder's). The three examples with a named laminate and a failure criterion are on the
+[laminates](mechanics_laminate.md) page.
 
 ```python
 from simcase import Document, run
@@ -65,6 +66,7 @@ roof.summary()["strain_energy"]
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
 | `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
+| `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
 | `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |
 
@@ -154,7 +156,8 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
 - Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
-  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity, no ply stresses.
+  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
+  Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
