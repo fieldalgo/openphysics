@@ -2475,6 +2475,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [fit.md](../packages/simcase/fit.md)
 
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F10; Check: m − n = 3, σ unknown: interval half-width / standard error; the standard errors against the closed form; Threshold: 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2); 1e-9; Measured: 3.18245; σ given 1.95996 (1.960); standard errors **2.02e-8, registered, not met** since the step at the optimum follows the value (round 5): a forward difference at √ε rounds to about 1.5e-8 relative at a value-sized step
+  - **Cause:** "a forward difference at h = √ε rounds to about 1.5e-8 relative there"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "standard errors **2.02e-8, registered, not met**"
 - **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F16; Check: y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws; Threshold: b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies; Measured: **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged)
   - **Cause:** "with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143."
   - **Next action:** not documented
