@@ -1031,6 +1031,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D J2 (von Mises) plasticity: not established: "the cap without the plastic term is not caught"
 
+### [plate_shell_buckling.md](../packages/galerkin/plate_shell_buckling.md)
+
+- **Item** ([Validation](../packages/galerkin/plate_shell_buckling.md#validation)): Case: B3 the two signs of the shear; Reference: each other; Criterion: 1e-9; Result: **registered, not met: 0.12 to 0.15 at n = 16.** `rectangle_mesh` has one diagonal direction, so the two are different discrete problems (0.9 % at n = 64). Post hoc, with alternating diagonals: 2e-12
+  - **Cause:** "`rectangle_mesh` has one diagonal direction, so the two are different discrete problems (0.9 % at n = 64)."
+  - **Next action:** not documented
+  - **Impact:** Linear buckling of plates and shells: not established: "B3 the two signs of the shear; Reference: each other; Criterion: 1e-9"
+- **Item** ([Validation](../packages/galerkin/plate_shell_buckling.md#validation)): Case: B7 same, h/a = 0.01; Reference: same; Criterion: same; Result: **registered, not met: 4.2e-3**, order 1.93. Post hoc: 1e-3 at n = 128, so the mesh is the cause
+  - **Cause:** "Post hoc: 1e-3 at n = 128, so the mesh is the cause"
+  - **Next action:** not documented
+  - **Impact:** Linear buckling of plates and shells: not established: "B7 same, h/a = 0.01"
+- **Item** ([Validation](../packages/galerkin/plate_shell_buckling.md#validation)): Case: B8 rigid rotation under a self-balanced prestress; Reference: K_σ r = 0; Criterion: 1e-10; Result: **registered, not met: 5e-4** on an unsymmetric laminate, whose prestress has moments; their terms are not in K_σ. Post hoc, a flat sheet without moments: 7e-5, 5e-6, 3e-7 at n = 8, 16, 32, in proportion to the drilling penalty (8e-11 at 1e-6 of it): the static solution balances N₀ together with that penalty
+  - **Cause:** "the static solution balances N₀ together with that penalty"
+  - **Next action:** not documented
+  - **Impact:** Linear buckling of plates and shells: not established: "B8 rigid rotation under a self-balanced prestress; Reference: K_σ r = 0; Criterion: 1e-10"
+
 ### [plate_shell_modes.md](../packages/galerkin/plate_shell_modes.md)
 
 - **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M4 [0/90/90/0], h/a = 0.01; Reference: same; Criterion: same; Result: **registered, not met: 8.4e-3**, order 1.85: the mode with two half waves along the outer fibres. Post hoc: 2e-3 at n = 128, so the mesh is the cause
@@ -1915,6 +1930,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): **Registered, not met.** Both misses are reported by the tests and not asserted; the gates are unchanged.
   - **Why not an item:** Introduces the list of misses and states they are reported, not asserted; the outcomes (S2(a), S4 on P2) are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/plate_shell_buckling.md#validation)): As for the [frequencies](../packages/galerkin/plate_shell_modes.md#validation): criteria fixed before the product's first run, *seen* marks rows whose values a prototype had shown, "registered, not met" is reported and not asserted, "post hoc" came after a first result. ν = 0.3, k = 5/6. The Navier and Ritz solutions are by the same author (the cylinder's equations were derived again in an independent review). Tests (registered meshes with `OPENPHYSICS_PLATE_SHELL_FULL=1`): `tests/galerkin/test_plate_shell_buckling.py`; tables: `studies/plate_shell_buckling.py`. "Classical" is E h²/(R √(3(1 − ν²))) per width.
+  - **Why not an item:** States the page's convention for reporting criteria that are not met; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): The criteria were fixed before the product's first run, after a prototype of the same element had shown the values of the rows marked *seen*; the other rows had not been computed. "Registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "post hoc" marks what was changed or added after a first result. The verdict is that of the first run. ν = 0.3, k = 5/6. Errors are relative errors of the frequencies. The Navier, Ritz and sphere solutions were derived for this work by the same author; an independent review derived the cylinder equations again and compared them with 3D elasticity. The tests run coarser meshes by default and the registered ones with `OPENPHYSICS_PLATE_SHELL_FULL=1`: `tests/galerkin/test_plate_shell_modes.py`, `tests/galerkin/test_reference_plate_shell_modes.py`; tables: `studies/plate_shell_modes.py`.
   - **Why not an item:** States the page's convention for reporting criteria that are not met; the outcomes are listed as their own items.
 - **Line** ([Published values: NAFEMS LE1, NAFEMS LE10, Schäfer–Turek 2D-1, and a measured warpage](../packages/galerkin/public_benchmarks.md#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage)): Four more cases, added on 2026-12-18. Each reference value, quantity, mesh ladder, tolerance and expected convergence order was registered before any of them was computed, and the verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers and is not asserted by the tests. The cases, meshes and point recovery are in `tests/galerkin/published_benchmark_cases.py`, and the gates are in `tests/galerkin/test_public_benchmarks_published.py`. No engine code changed. Only the published numbers are quoted; no figure, table or text of the documents is reproduced.

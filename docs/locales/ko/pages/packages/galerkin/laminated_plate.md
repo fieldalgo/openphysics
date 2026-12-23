@@ -110,4 +110,4 @@ Mindlin 판의 Durán–Liberman 형 삼각형(β P2, w P1, 최저차 Nédélec 
   판 결과는 `galerkin.mindlin_plate`와 1e-10 근처에서 다릅니다.
 - 평면 안에서 변하는 온도를 받는 clamped 판은 2차로 수렴하지만 상수가 큽니다(위 사례 n = 64에서 1.6 %); 이런 하중에는 더 세분하세요.
 - 판 전체에 단면 하나(영역별 적층 없음), 전단 보정 계수 하나, 층간 응력·층 응력 없음, 막 변 하중 없음, 기하 비선형 없음.
-  [고유진동수](plate_shell_modes.md)가 같은 요소를 씁니다.
+  [고유진동수](plate_shell_modes.md)와 [선형 좌굴](plate_shell_buckling.md)이 같은 요소를 씁니다.
