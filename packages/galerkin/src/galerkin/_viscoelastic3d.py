@@ -242,8 +242,8 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
     scalar or (K,) m}; tied [(nodes, component)]; body_force_density (3,) N/m^3 and traction {tag: (3,) Pa}
     scaled by load_factor (K,) (1 when omitted). The state at time[0] is the instantaneous (glassy) elastic
     response to the loads and temperatures there. Each step is one linear solve; the free-residual norms
-    before and after it are reported, not iterated on. Issues one ViscoelasticLayerWarning when a thin layer of one
-    material bends with fewer than 8 cells through it.
+    before and after it are reported, not iterated on. Issues one ViscoelasticLayerWarning when a body or
+    the stiffest layer of a stack bends on cells too large for linear tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D viscoelasticity takes a galerkin.Mesh3D")
@@ -332,9 +332,9 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
         r = internal - external
         reaction[k, constraints.constrained] = r[constraints.constrained]
     disp = disp.reshape(count, -1, 3)
-    layers = ({"the body": np.arange(n_t)} if element_material is None
-              else {f"the layer of material {i}": np.flatnonzero(index == i) for i in np.unique(index)})
-    found = stiff_layer(mesh, layers, disp, strain)
+    young = np.array([9*m.instantaneous_bulk_modulus*m.instantaneous_shear_modulus
+                      / (3*m.instantaneous_bulk_modulus + m.instantaneous_shear_modulus) for m in materials])
+    found = stiff_layer(mesh, disp, strain, young[index] if len(materials) > 1 else None)
     if found:
         warnings.warn(found, ViscoelasticLayerWarning, stacklevel=2)
     return ViscoelasticHistory(t.copy(), disp, strain, stress, xi,
