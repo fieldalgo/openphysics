@@ -73,7 +73,7 @@ def material_slots(m, types):
     def q(key, quantity, form, **extra):
         return leaf(key, "quantity", quantity=quantity, forms=[form], **extra)
 
-    def record(key, what):
+    def record(key, what, types=types):
         return leaf(key, "structural", forms=["OBJECT"], read_types=list(types),
                     unread_message=f"{key} ({what}) is read by {' and '.join(types)} only; give the properties the "
                                    "physics reads")
@@ -81,6 +81,9 @@ def material_slots(m, types):
     return [record("strength", "the strengths of a ply"),
             *(q(f"strength.{name}", name, "QS") for name in (*BASIC, "transverse_shear_strength")),
             *(q(f"strength.{name}", name, "BD") for name in ("tsai_wu_interaction", *EXTRA["puck"])),
+            record("fracture_energy", "the fracture energies of a ply", ["mechanics.laminate_damage2d"]),
+            *(q(f"fracture_energy.{mode}_fracture_energy", f"{mode}_fracture_energy", "QS") for mode in (
+                "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")),
             record("laminate", "a stack of plies"),
             leaf("laminate.symmetry", "enum", values=list(SYMMETRIES), default="none",
                  default_reason="the plies are the whole stack"),

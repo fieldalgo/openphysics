@@ -1,0 +1,112 @@
+{
+  "openphysics": "0.3",
+  "name": "Strip pulled across its fibres until it splits",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "coupon": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 4,
+          "ymin": 0,
+          "ymax": 6
+        },
+        "background": {
+          "material": "laminate"
+        }
+      }
+    }
+  },
+  "materials": {
+    "carbon": {
+      "orthotropic": {
+        "youngs_modulus": [
+          "171.42 GPa",
+          "9.08 GPa"
+        ],
+        "poisson_ratio": 0.32,
+        "shear_modulus": [
+          "5.29 GPa",
+          "5.29 GPa",
+          "3 GPa"
+        ],
+        "linear_expansion_coefficient": [
+          "-5.5 ppm/K",
+          "25.8 ppm/K"
+        ]
+      },
+      "strength": {
+        "longitudinal_tensile_strength": "2326.2 MPa",
+        "longitudinal_compressive_strength": "1200.1 MPa",
+        "transverse_tensile_strength": "62.3 MPa",
+        "transverse_compressive_strength": "199.8 MPa",
+        "in_plane_shear_strength": "92.3 MPa"
+      },
+      "fracture_energy": {
+        "fiber_tension_fracture_energy": "81.5 kJ/m^2",
+        "fiber_compression_fracture_energy": "106.3 kJ/m^2",
+        "matrix_tension_fracture_energy": "277.4 N/m",
+        "matrix_compression_fracture_energy": "1309.2 N/m",
+        "shear_fracture_energy": "787.9 N/m"
+      },
+      "source": "IM7/8552, NASA 20070035071; the matrix compression energy is an assumption"
+    },
+    "laminate": {
+      "laminate": {
+        "symmetry": "none",
+        "plies": [
+          {
+            "material": "carbon",
+            "thickness": "0.131 mm",
+            "rotation": "90 deg"
+          }
+        ]
+      }
+    }
+  },
+  "physics": {
+    "pull": {
+      "type": "mechanics.laminate_damage2d",
+      "material_axis": [
+        0,
+        1
+      ],
+      "failure": {
+        "criterion": "hashin_rotem"
+      },
+      "tooth_count": 10,
+      "held": {
+        "bottom": [
+          "x",
+          "y"
+        ]
+      },
+      "prescribed_displacement": {
+        "top": [
+          "0 mm",
+          "0.01 mm"
+        ]
+      },
+      "accept": {
+        "W-TOOTH-COUNT": "the strip breaks at once, so its largest force is that of the first damage and does not depend on the teeth",
+        "W-LAMINATE-DAMAGE-EXPERIMENTAL": "an example of the document, not a strength for design",
+        "W-ULTIMATE-LOAD-MESH": "a small strip that shows how a ply splits, not a force to use",
+        "W-CRACK-MESH-LINES": "the strip is pulled across its fibres, where a crack that crosses the mesh lines costs what it should",
+        "W-LAMINATE-ENGINE": "the engine's own note that the method is experimental"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
