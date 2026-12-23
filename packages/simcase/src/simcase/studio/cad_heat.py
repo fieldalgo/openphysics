@@ -532,7 +532,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
                       measured=dict(cad_measured.measured(t0, child_start, child),
                                     reuse=plan.finish(solved)))
         from . import cad_amounts, cad_assembly
-        return cad_amounts.beside(dict(ok=True, record=cad_assembly.with_instances(record)), solid)
+        record = cad_assembly.with_accepted(cad_assembly.with_instances(record), cad_assembly.accepted_bodies(solid))
+        return cad_amounts.beside(dict(ok=True, record=record), solid)
     except subprocess.TimeoutExpired:
         return _refused("CAD_HEAT_TIMEOUT", "Steady heat exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError):
