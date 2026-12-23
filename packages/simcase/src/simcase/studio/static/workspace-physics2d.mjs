@@ -21,7 +21,7 @@ export const STRINGS=Object.freeze({
   problem_types:'Problem types',open_example:'Open example',open_file:'Open document',save_session:'Save session',
   open_session:'Open session',run:'Run',running:'Running…',cancel:'Cancel',cancelled:'Run cancelled; no result was kept.',
   field:'Colour by',arrows:'Arrows',streamlines:'Streamlines',clear_streamlines:'Clear streamlines',
-  click_mode:'A click',click_seed_label:'places a seed of {label}',clear_label:'Clear {label}',click_probe:'reads a value',click_seed:'places a streamline seed',
+  click_mode:'A click',progress:'t = {t} s of {end} s · {accepted} steps accepted ({rejected} rejected) · {seconds} s',progress_open:'t = {t} s · {accepted} steps accepted ({rejected} rejected) · {seconds} s',click_seed_label:'places a seed of {label}',clear_label:'Clear {label}',click_probe:'reads a value',click_seed:'places a streamline seed',
   probe:'Click the field to read a value',outside:'Outside the mesh.',boundaries:'Boundaries',balance:'Balance',
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_none:'sum {sum} {unit}; no inflow',
@@ -59,7 +59,7 @@ export const STRINGS=Object.freeze({
   problem_types:'문제 종류',open_example:'예제 열기',open_file:'문서 열기',save_session:'세션 저장',
   open_session:'세션 열기',run:'실행',running:'실행 중…',cancel:'취소',cancelled:'실행을 취소했습니다. 결과는 남지 않습니다.',
   field:'색칠 기준',arrows:'화살표',streamlines:'유선',clear_streamlines:'유선 지우기',
-  click_mode:'클릭하면',click_seed_label:'{label}의 시작점을 놓음',clear_label:'{label} 지우기',click_probe:'값을 읽음',click_seed:'유선 시작점을 놓음',
+  click_mode:'클릭하면',progress:'t = {t} s / {end} s · 받아들인 걸음 {accepted}개(버린 걸음 {rejected}개) · {seconds} s',progress_open:'t = {t} s · 받아들인 걸음 {accepted}개(버린 걸음 {rejected}개) · {seconds} s',click_seed_label:'{label}의 시작점을 놓음',clear_label:'{label} 지우기',click_probe:'값을 읽음',click_seed:'유선 시작점을 놓음',
   probe:'장을 눌러 값을 읽으세요',outside:'메시 밖입니다.',boundaries:'경계',balance:'수지',
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_none:'합 {sum} {unit}; 유입 없음',
@@ -535,6 +535,13 @@ export function pointText(record,k){
 export function streamlineWords(adapter,doc){
  const label=typeof adapter?.streamlineLabel==='function'?adapter.streamlineLabel(doc):null;
  return label?{seed:words('click_seed_label',{label}),clear:words('clear_label',{label})}:{seed:W.click_seed,clear:W.clear_streamlines};
+}
+/** The words of a running run's progress (its status's `progress` and `elapsed_seconds`): the time reached of the
+ * end time, the steps accepted and rejected, the seconds so far; '' when the status has none. */
+export function progressText(status){
+ const p=status?.progress;if(!p||!Number.isFinite(p.time))return '';
+ const vars={t:sig(p.time,3),end:sig(p.end_time,3),accepted:p.accepted_steps??0,rejected:p.rejected_steps??0,seconds:sig(status.elapsed_seconds??0,2)};
+ return words(Number.isFinite(p.end_time)?'progress':'progress_open',vars);
 }
 /** The shown instant k's place on the record's axis, {value, unit}: a run in time its t, a load path its load factor
  * (unit "1"), a frequency axis its frequency; null for a bias sweep (its history marks the point itself) or no axis.
