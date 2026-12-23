@@ -100,7 +100,12 @@ def unstable_static_modes(mesh, elastic, geometric, prestress_displacement, free
     loose = np.flatnonzero(~held)
     if np.isin(loose, free).all():
         return 0
-    _, (tangent,) = scaled(elastic[loose][:, loose], ((elastic + geometric)[loose][:, loose],))
+    return negative_modes(elastic, elastic + geometric, loose)
+
+
+def negative_modes(elastic, tangent, loose) -> int:
+    """The negative eigenvalues of ``tangent`` on the components ``loose``, scaled by ``elastic``; a zero one counts."""
+    _, (tangent,) = scaled(elastic[loose][:, loose], (tangent[loose][:, loose],))
     try:
         return factorize(tangent)[1]
     except Singular:                                   # a zero pivot: move the zero to the unstable side and count
