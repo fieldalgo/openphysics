@@ -104,6 +104,12 @@ T = z_hat (N / (z1 - z0)) tau(r) chi(z),   r < b에서 tau = 1, b <= r <= c에�
 - 전도 사면체에서 전류 밀도가 (가장 큰 값의 10⁻⁹까지) 0이 아닌 권선, 그 영역 이름을 적음;
 - 메시에서 전류가 흐르지 않는 권선.
 
+메시가 풀지 못하는 권선은 메시 뒤에 경고합니다(코일에서 `W-COIL-RESOLUTION`). 메시 위 코일의 자기 모멘트
+½ ∫ (x − x_c) × J dV를 정확한 모멘트 πN(c³ − b³)/(3(c − b))와 비교해, 비가 1에서 2 % 넘게 벗어나면 그 비, 권선의
+너비, 권선을 나르는 셀의 평균 크기를 적습니다. 실행은 계속되며, 힘·장·임피던스는 그 모멘트를 따라 바뀝니다. 5 mm
+메시에서 6–14 mm 권선은 0.994, 2–3 mm는 0.588, 0.5–1 mm는 3.32입니다. 이 코일을 받는 모든 종류(`em.magnetostatics3d`,
+`em.eddy_current3d`, `em.transient_eddy3d`, `em.moving_conductor3d`)가 같은 방식으로 검사합니다.
+
 ## 결과
 
 `em.induction_heating3d-result-v1`, 배치 `induction3d-p1-node-tet-regions-v1`, `summary.json`, `fields.npz`,
