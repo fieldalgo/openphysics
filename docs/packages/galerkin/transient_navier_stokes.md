@@ -60,7 +60,7 @@ start step. The start step's local error is `O(dt²)`, so the global order stays
 Every step is solved by Newton's method with the exact Jacobian, which includes the mass term. The
 start value is the extrapolation `2 u^n - u^{n-1}` (`u^0` for the first step). Only the velocity is
 extrapolated; every Newton solve computes the pressure afresh. Every step takes at least one Newton
-solve and stops at a normalized residual of `1e-10`, with at most 10 solves; otherwise
+solve and stops at a normalized residual of `1e-10` [with a converged velocity](#convergence-of-the-velocity-in-a-step), with at most 10 solves; otherwise
 `TransientNavierStokesConvergenceError` gives the `time_index` of the step and its residuals.
 
 Because the initial velocity is not projected, the pressure of the first steps can carry an
@@ -68,6 +68,21 @@ initial layer.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
 does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+
+### Convergence of the velocity in a step
+
+The residual alone stopped some steps too early, as in [steady flow](navier_stokes.md#convergence-of-the-velocity): pushed through a long thin
+channel, a step met `1e-10` with the velocity off by up to `4e-4` of the largest speed. A step now asks for its velocity too, by
+the same rule. The speed it is held against is the largest of the step and of the two states it starts from, because a flow that turns
+back is nearly still for a moment. Most steps need no further solve. If 10 solves leave the velocity uncertain by more than
+`1e-4`, the step has not converged and the error says so.
+
+| Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
+|---|---|---|
+| 138 random runs from rest with a jump in the driving velocity: a bulk with a channel 1 to 100 long and `1e-3` to `1e-1` high, Re 0.1 to 32, 3 or 5 steps; 82 with this solver (2 on a moving mesh), 56 [two-phase](level_set.md) | the velocity at every time within `1e-7`, or ten times the rounding, of three more Newton solves in every step | 137: met; **one two-phase flow registered, not met**: `1.6e-7`, each step within `1e-8` but growing from step to step in a fast interface. The residual alone: 31 outside, up to `3.7e-4` |
+| 4 runs in [3D](transient_navier_stokes3d.md), a duct | the same | met, also with the residual alone |
+| 248 runs of the existing tests | none newly refused; changes over `1e-9` explained | 247 keep their bits; one, at the rounding of a weight, moves by `1e-6` of its speed: met |
+| CPU time added to 20 steps on `32 × 32`: cavities at Re 1 and 100, a two-phase flow | at most 5 % | at most 1.0 %, no Newton solve more: met |
 
 ## Validation
 

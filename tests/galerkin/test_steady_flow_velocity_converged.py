@@ -104,7 +104,7 @@ def test_without_density_the_stokes_velocity_is_taken_as_it_is():
 
 class Estimated:
     """A problem whose velocity estimates are given, and what roundings do to its velocity; the largest speed is 2."""
-    at_rest, solver = False, "Navier–Stokes"
+    at_rest, solver, earlier_speed = False, "Navier–Stokes", 0.0
 
     def __init__(self, rounding, *estimates):
         self.size, self.states, self.now = rounding, iter(estimates), None
@@ -182,3 +182,53 @@ def test_a_non_newtonian_flow_that_cannot_go_on_is_judged_as_it_is(monkeypatch, 
             flow()
     else:
         assert flow().newton_residuals[-1] <= 1e-10
+
+
+# -- time steps ------------------------------------------------------------------------------------
+
+def pushed_in_time(length=82.1, h=2.3e-3, reynolds=22.4, step=2.6e-3, **options):
+    """From rest, three steps; the residual alone left the worst of the registered runs 4e-4 off."""
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    return solve_transient_navier_stokes(
+        bulk_with_channel(h, length), mass_density=reynolds, dynamic_viscosity=1.0, time=step*np.arange(4),
+        initial_velocity=lambda x, y: np.stack([0*x, 0*x], axis=-1),
+        prescribed_velocity={"top": lambda x, y, t: push(x, y), "wall": (0.0, 0.0)}, **options).velocity
+
+
+def two_phase(jacobian):
+    from galerkin.level_set import solve_two_phase_flow
+    return solve_two_phase_flow(
+        bulk_with_channel(3.1e-3, 2.32, n=22), time=0.02*np.arange(3), mass_density=(26.4, 0.264),
+        initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25, dynamic_viscosity=(1.0, 0.01),
+        surface_tension=0.1, prescribed_velocity=HELD, newton_jacobian=jacobian).velocity
+
+
+def moving():
+    return pushed_in_time(mesh_displacement=lambda x, y, t: np.stack([0.02*np.sin(t/2.6e-3)*x*(1 - x)*(x < 1)*y, 0*y], axis=-1))
+
+
+@pytest.mark.parametrize("run", [pushed_in_time, moving, lambda: two_phase("exact")], ids=["fixed mesh", "moving mesh", "two-phase"])
+def test_every_time_step_has_a_converged_velocity(monkeypatch, run):
+    def distance(a, b):
+        return np.max(np.abs(a - b))/np.max(np.abs(b))
+    found = run()
+    monkeypatch.setattr(_flow_residual.Settled, "__call__", lambda self, velocity: True)
+    early = run()
+
+    def three_more(self, velocity):
+        self.asked = getattr(self, "asked", -1) + 1
+        return self.asked >= 3
+    monkeypatch.setattr(_flow_residual.Settled, "__call__", three_more)
+    best = run()
+    assert distance(found, best) <= 1e-7 < 1e-6 < distance(early, best)
+
+
+def test_a_reused_jacobian_asks_for_the_velocity_too():
+    assert np.max(np.abs(two_phase("reused") - two_phase("exact"))) <= 1e-7*np.max(np.abs(two_phase("exact")))
+
+
+def test_a_step_whose_velocity_does_not_converge_is_named(monkeypatch):
+    import galerkin.transient_navier_stokes as transient
+    monkeypatch.setattr(transient, "_NEWTON_STEPS", 2)
+    with pytest.raises(transient.TransientNavierStokesConvergenceError, match="time step 1 .*the velocity is not converged"):
+        pushed_in_time()

@@ -27,7 +27,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 
 **Two-phase flow.**
 - **Flow solver.** As in [2D transient Navier–Stokes](transient_navier_stokes.md): Taylor–Hood P2/P1, BDF2 after
-  one backward Euler step, and Newton in every step to a normalized residual of 1e-10 (at most 10 solves).
+  one backward Euler step, and Newton in every step to a normalized residual of 1e-10 and [a converged velocity](transient_navier_stokes.md#convergence-of-the-velocity-in-a-step) (at most 10 solves).
 - **Phase properties.** Density and viscosity are evaluated at the quadrature points as
   `rho = rho_out + (rho_in - rho_out)(1 - H_eps(phi))`, and the same for `mu`. The smoothed Heaviside is
   `H_eps = (1 + phi/eps + sin(pi phi/eps)/pi)/2` on `|phi| <= eps`, with `eps = 1.5 h` (h the longest mesh edge).
@@ -63,7 +63,7 @@ spurious currents grow without bound (see L5 below). The solver does not check t
   values on the sub-triangles that the zero contour cuts. Redistancing then leaves the contour and the area exactly
   unchanged.
 - **`newton_jacobian="reused"`** factorizes the Newton Jacobian once per time step and iterates Newton corrections
-  with it. It refactorizes when a correction contracts the residual less than tenfold, with the same 1e-10 stop and
+  with it. It refactorizes when a correction contracts the residual less than tenfold, with the same stop and
   10-solve cap.
 
 ## Inputs
