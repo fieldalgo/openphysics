@@ -1153,6 +1153,31 @@ def interface_refusal(doc, solid):
     return None
 
 
+#: The condition kinds each part of a run solves with (cad_parts.ORDER): those whose faces must carry triangles.
+PART_CONDITIONS = {"electric": ("potential", "current"), "heat": THERMAL,
+                   "structure": ("fixed", "displacement", "symmetry", "pressure", "force")}
+
+
+def no_triangle_refusal(doc, volume_mesh, parts):
+    """CAD_MESH_UNSUPPORTED ``no_triangle`` (cad_document_v16.md section 11), or None: a condition of one of ``parts``
+    (``PART_CONDITIONS``) whose face got no triangle of ``volume_mesh``. A face with an exposed area can get none (a
+    very small face the mesher leaves without one), and a condition on it would act on nothing: the solve would
+    fail without naming it. Checked after meshing, before the solve, in the document's order of conditions and
+    faces."""
+    kinds = {k for p in parts for k in PART_CONDITIONS.get(p, ())}
+    faces = volume_mesh.get("boundary_faces", {})
+    carried = lambda face: bool(faces.get(face)) and len(base64.b64decode(faces[face])) > 0
+    for c in doc.get("conditions", []) if isinstance(doc, dict) else []:
+        if c.get("kind", "fixed_temperature") not in kinds:
+            continue
+        for face in c.get("faces", []):
+            if not carried(face):
+                return _refused("CAD_MESH_UNSUPPORTED", f"Face {face} of condition {c.get('id')} gets no triangle in the "
+                                "volume mesh, so the condition would act on nothing. Take the face out of the condition, "
+                                "or mesh with a smaller size.", reason="no_triangle", face=face, condition=c.get("id"))
+    return None
+
+
 def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False):
     """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
     CAD_UNRESOLVED, the settings, the worker's --plc replay of ``doc`` (CAD_MESH_UNSUPPORTED and the
