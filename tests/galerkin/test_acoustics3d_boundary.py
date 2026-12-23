@@ -550,3 +550,16 @@ def test_documented_example_runs_in_both_languages():
     area = 4 * np.pi * a ** 2
     assert result.radiated_power == pytest.approx(0.5 * 1e-3 * area * exact.real, rel=2e-2, abs=0)
     assert names["echo"].radiated_power == 0.0
+
+
+def test_the_resolution_warning_points_at_the_line_that_called_the_solver():
+    surface = ClosedSurface3D(*cases.sphere_mesh(1))
+
+    def caller():
+        return solve_acoustic_exterior_3d(surface, frequency=cases.frequency(8.0), **FLUID, incident=WAVE)
+
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        caller()
+    lines = [w.lineno for w in seen if "of the wavelength" in str(w.message) and w.filename == __file__]
+    assert lines == [caller.__code__.co_firstlineno + 1]
