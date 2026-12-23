@@ -14,7 +14,7 @@ const load=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8'));
 
 test('each shipped document opens on the page that runs its type, any other in the multiphysics view',()=>{
  const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d','mechanics.rotating_modes3d':'model3d',
-  'mechanics.prestressed_modes3d':'model3d',
+  'mechanics.prestressed_modes3d':'model3d','moisture.transient3d':'model3d',
   'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
   'thermoelectric.steady3d':'model3d','thermoelectric.transient3d':'model3d',
   'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
@@ -93,8 +93,11 @@ test('leaving a page loses and changes nothing unseen',()=>{
  assert.deepEqual(Object.keys(own).sort(),['physics2d','plates-shells','tracing','transient-magnetics']);
  for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`),view);   // a run of a page that was left
  assert.match(body('openTemplateCard'),/if\(view\.document\(\)\)\{view\.show\(\);topOfPage\(\);\}else view\.openExample\(0\)/);          // the document it holds, not the example
- for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
- assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
+ for(const name of ['chooseTemplate','requestLoad','guardLeave','askReplace3d'])assert.match(body(name),/if\(heldByRun\(\)\)return;/,name);
+ assert.ok(body('chooseTemplate').indexOf('heldByRun()')<body('chooseTemplate').indexOf('.leave()'));
+ assert.ok(app.includes('const holding=()=>m3View.holds()??traceView.holds();'));                                          // the views that end their run when left
+ for(const name of ['physics2d','shell','magnetics2d'])assert.doesNotMatch(/ leave\(\)\{[^\n]*/.exec(fs.readFileSync(path.join(dir,`workspace-${name}-view.mjs`),'utf8'))[0],/cancel/,name);
+ assert.match(body('render'),/releaseHeld\(\);/);                                                                          // the words go when the run has ended
  assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/disabled=ownPage\(\)\|\|/);
  for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>{if(ownPage())return;`),key);
 });

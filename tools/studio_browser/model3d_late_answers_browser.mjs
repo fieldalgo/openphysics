@@ -9,6 +9,7 @@
 // For steady heat, transient heat, induction heating and a thermoelectric device, each answer is held back until another
 // document is open:
 //  run     the late start of a run is cancelled and does not reach the open document, which still runs;
+//          (while the page waits for an answer it asks to wait or cancel; it opens another document after 15 s of silence);
 //  record  a finished run whose record comes late does not reach it either;
 //  mesh    the late start of a mesh is cancelled and no mesh is drawn; the open document still meshes;
 //  twice   Run pressed twice before the server names the run starts one run, and Mesh one mesh;
@@ -54,7 +55,9 @@ async function hold(page, pattern) {
   await page.route(pattern, async route => { const reply = await route.fetch(); came(); await free; await route.fulfill({response: reply}).catch(() => {}); }, {times: 1});
   return {go, asked};
 }
-async function openOther(page) {
+/** Open the other document; `held`: the page asks to wait for a run or mesh until the server has been silent for 15 s. */
+async function openOther(page, held = false) {
+  if (held) await page.waitForFunction(() => /The Studio server has not answered/.test(document.querySelector('#mp-messages').innerText), null, {timeout: 30000});
   await openFile(page, 'other', other);
   await page.click('#leave-go', {timeout: 1500}).catch(() => {});
   await page.waitForSelector(OTHER, {timeout: 20000}); await page.waitForSelector('#m3-run:not([disabled])', {timeout: 60000});
@@ -68,7 +71,7 @@ for (const [name, doc] of Object.entries(documents)) {
     const {page, errors} = await start(name, doc), cancelled = [];
     page.on('request', r => { if (/\/runs\/[^/]+\/cancel$/.test(r.url())) cancelled.push(r.url()); });
     const late = await hold(page, '**/api/model3d/run');
-    await page.click('#m3-run'); await late.asked; await openOther(page); late.go(); await page.waitForTimeout(1500);
+    await page.click('#m3-run'); await late.asked; await openOther(page, true); late.go(); await page.waitForTimeout(1500);
     const reached = await runs(page);
     await page.waitForTimeout(1500); await finishRun(page);                       // the open document still runs
     record(`${name}: run`, reached === 0 && cancelled.length === 1 && !errors.length, {reached, cancelled: cancelled.length, errors});
@@ -76,7 +79,7 @@ for (const [name, doc] of Object.entries(documents)) {
   }
   {
     const {page, errors} = await start(name, doc), late = await hold(page, '**/api/model3d/runs/*/record*');
-    await page.click('#m3-run'); await late.asked; await openOther(page);
+    await page.click('#m3-run'); await late.asked; await openOther(page, true);
     const before = await messages(page); late.go(); await page.waitForTimeout(1500);
     const reached = await runs(page), said = await messages(page);
     record(`${name}: record`, reached === 0 && said === before && !errors.length, {reached, before, said, errors});
@@ -86,7 +89,7 @@ for (const [name, doc] of Object.entries(documents)) {
     const {page, errors} = await start(name, doc), cancelled = [];
     page.on('request', r => { if (/\/jobs\/[^/]+\/cancel$/.test(r.url())) cancelled.push(r.url()); });
     const late = await hold(page, '**/api/model3d/mesh');
-    await page.click('#m3-mesh'); await late.asked; await openOther(page);
+    await page.click('#m3-mesh'); await late.asked; await openOther(page, true);
     const before = await messages(page); late.go(); await page.waitForTimeout(2500);
     const jobs = await page.locator('.m3-mesh-job').count(), said = await messages(page);
     await page.click('#m3-mesh'); await page.waitForFunction(() => /nodes/.test(document.querySelector('#mp-messages')?.innerText ?? ''), null, {timeout: 60000});

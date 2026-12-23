@@ -15,7 +15,8 @@ import {EXAMPLES_URL,SHAPES,words,setLanguage,entryOf,kindWords,statusWords,mode
  releaseColour,statusColour} from './workspace-tracing.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=250,LONG_MS=15*60*1000,PLAY_MS=200;
+const POLL_MS=250,ANSWER_MS=5000,SILENT=3,      // a server that does not answer SILENT questions in a row holds the page no longer
+ LONG_MS=15*60*1000,PLAY_MS=200;
 const MARKER_PX={moving:9,stopped:11,escaped:12,ended:13};
 
 /** Vertex colours are read as linear light, the page's colours are sRGB: the linear value of each byte, so that a path has
@@ -109,10 +110,12 @@ export function createTracingView(ctx){
   render();
  }
  function open(next,{asTitle=null}={}){
-  entryOf(next);if(running)cancel();stop();
+  entryOf(next);if(running){if(!running.cancelled)cancel();if(running.unanswered>=SILENT)running=null;}stop();
   doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||words('app');record=model=picked=null;runs=0;instant=0;highlight='';by='status';
   visible=true;ctx.onShow?.();selection='document';ctx.ui.page='Model';check();render();
  }
+ /** The words that ask to wait while leaving the page or opening another document would end the run, or null. */
+ const holds=()=>visible&&running&&!running.cancelled&&running.unanswered<SILENT?words('wait'):null;
  /** Cancel the run. Before the server has named it, the wish is kept and sent once it has. */
  async function cancel(){
   if(!running)return;running.cancelled=true;if(!running.id)return;
@@ -121,12 +124,17 @@ export function createTracingView(ctx){
  async function run(){
   if(running||!doc)return;
   if(refusal){say(refusal.detail,'error');return;}
-  const mine=running={id:null,cancelled:false,started:Date.now()},asked=doc;stop();render();
+  const mine=running={id:null,cancelled:false,unanswered:0,started:Date.now()},asked=doc;stop();render();
   try{
-   mine.id=(await ctx.request('/api/tracing/run',{doc:asked})).run;if(mine.cancelled)await cancel();
+   const slow=setTimeout(()=>{mine.unanswered=SILENT;if(running===mine&&asked===doc)say(words('silent'),'error');},SILENT*ANSWER_MS);
+   try{mine.id=(await ctx.request('/api/tracing/run',{doc:asked})).run;}finally{clearTimeout(slow);}
+   if(running!==mine)mine.cancelled=true;else mine.unanswered=0;
+   if(mine.cancelled&&running!==mine){ctx.request(`/api/tracing/runs/${encodeURIComponent(mine.id)}/cancel`,{}).catch(()=>{});return;}   if(mine.cancelled)await cancel();
    const url=`/api/tracing/runs/${encodeURIComponent(mine.id)}`;let status,long=false;
    for(;;){
-    status=await ctx.get(url);if(status.status!=='running')break;
+    status=await Promise.race([ctx.get(url),new Promise(r=>setTimeout(r,ANSWER_MS,null))]);if(running!==mine)return;
+    if(status===null){if(++mine.unanswered===SILENT&&asked===doc)say(words('silent'),'error');continue;}      // it is asked again; the page may be left
+    mine.unanswered=0;if(status.status!=='running')break;
     // a long run is only announced: it goes on at the server, so the page keeps following it and offers Cancel
     if(!long&&Date.now()-mine.started>LONG_MS){long=true;if(asked===doc)say(words('still_running',{minutes:LONG_MS/60000}));}
     await new Promise(r=>setTimeout(r,POLL_MS));
@@ -143,6 +151,7 @@ export function createTracingView(ctx){
   finally{if(running===mine)running=null;render();}
  }
  async function openFile(file){
+  const wait=holds();if(wait){say(wait);return;}
   try{open(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),{asTitle:file.name});say(words('opened',{file:file.name}));}
   catch(e){say(e.message,'error');}
  }
@@ -209,7 +218,7 @@ export function createTracingView(ctx){
   const had=focused(host);
   host.innerHTML=`<div translate="no" data-trace-page>${toolbar()}${refusal?`<p class="m3-refused" role="alert" data-trace-refused>${esc(refusal.detail)}${refusal.path?` <code>${esc(refusal.path)}</code>`:''}${refusal.code?` <code>${esc(refusal.code)}</code>`:''}</p>`:''}${record?pictureHtml():`<p class="note">${esc(words('no_run'))}</p>`}</div>`;
   const on=(sel,type,fn)=>host.querySelector(sel)?.addEventListener(type,fn);
-  on('[data-trace-example]','change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  on('[data-trace-example]','change',ev=>{const i=ev.target.value,wait=holds();if(wait){say(wait);render();return;}if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   on('[data-trace-file]','change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f);});
   on('[data-trace-run]','click',()=>run());on('[data-trace-cancel]','click',()=>cancel());
   const again=()=>{if(had)(host.querySelector(had+':not([disabled])')??host.querySelector(had==='[data-trace-cancel=""]'?'[data-trace-run]':'[data-trace-cancel]'))?.focus({preventScroll:true});};
@@ -271,7 +280,7 @@ export function createTracingView(ctx){
  }
  $('cad-language')?.addEventListener('change',()=>render());
  return {
-  kind:'tracing',active:()=>visible,open,run,cancel,renderPage,
+  kind:'tracing',active:()=>visible,open,run,cancel,holds,renderPage,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;stop();if(running)cancel();},

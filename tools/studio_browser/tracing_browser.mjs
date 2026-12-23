@@ -212,6 +212,10 @@ async function lateAnswers(browser) {
   const long = await page.evaluate(() => [/Still running after 15 minutes/.test(document.body.innerText), !!document.querySelector('[data-trace-cancel]')]);
   record('a long run goes on with Cancel', long[0] && long[1], {long});
   await page.selectOption('[data-trace-example]', '1'); await page.waitForTimeout(600);
+  const held = await page.evaluate(() => /Wait for the run of Particles and rays to finish, or cancel it/.test(document.body.innerText));
+  record('another example is held until the run is cancelled', held && cancels === 0, {held, cancels});
+  await page.click('[data-trace-cancel]');
+  await page.selectOption('[data-trace-example]', '1'); await page.waitForTimeout(600);
   answer = {status: 'failed', error: {detail: 'the refusal of the run before', code: 'E-DOMAIN', path: 'physics'}};
   await ready(page); await page.waitForTimeout(400);
   const after = {refused: await page.$('[data-trace-refused]') !== null, said: await page.evaluate(() => /the refusal of the run before/.test(document.body.innerText)), cancels};

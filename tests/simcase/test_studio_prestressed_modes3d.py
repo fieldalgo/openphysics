@@ -149,6 +149,10 @@ def test_sp6_sp17_the_warnings_are_the_run_s_and_go_with_every_frequency(client,
             for d in direct.doc.diagnostics if d.severity == "warning"]
     assert ([w["code"] for w in want if w["code"].startswith("W-PRESTRESS")]) == [code]
     fresh = json.loads(client.get(f"/api/model3d/runs/{run_id}/record").text.replace(run_id, stored_id))
+    # the unstable bar has one linear element across its 10 mm and warns since 2026-12-23; the kept record is older
+    if code == "W-PRESTRESS-UNSTABLE":
+        assert [w["code"] for w in fresh["warnings"]] == ["W-P1-LOCKING", code]
+        fresh["warnings"] = fresh["warnings"][1:]
     assert_same_record(fresh, json.loads((fx.FIXTURES / fixture).read_text(encoding="utf-8")))   # the page's checks read it
     exported = json.loads(client.get(f"/api/model3d/runs/{run_id}/export/run.json").text)
     for record in (client.get(f"/api/model3d/runs/{run_id}/record").json(),

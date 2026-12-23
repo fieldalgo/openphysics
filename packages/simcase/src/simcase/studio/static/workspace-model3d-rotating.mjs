@@ -10,6 +10,7 @@
 // The page's own sections are written in the chosen language (STRINGS, English and Korean, equal keys) and marked
 // translate="no"; the shared tree, legend and notices keep English and the page's translator.
 import {chosenLanguage} from './workspace-warnings.mjs';
+import {KOREAN} from './workspace-warning-words.mjs';
 import {componentsOf,writtenQuantity} from './workspace-number.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
 
@@ -26,7 +27,7 @@ export const STRINGS=Object.freeze({
   speeds_key:'Rotation speeds',axis:'Rotation axis (direction)',point:'A point on the axis',mode_count:'Mode count',critical_count:'Critical speeds to find',
   shape_speed:'Speed of the mode shapes',static_form:'Static deformation',small:'small',large:'large',axisymmetric:'Axisymmetric rotor',
   element_order:'Element order',support:'Support',static_support:'Support of the static solve',component_support:'Support by component',static_component:'Support by component of the static solve',load:'Static load',materials:'Materials',
-  fixed:'fixed',roller:'roller',yes:'declared',no:'not declared',none_asked:'none',not_saved:'not saved',
+  fixed:'fixed',roller:'roller',yes:'declared',no:'not declared',none_asked:'none',not_saved:'not saved',add_one:'not set: add a support',
   read_only:'These are kept as the file has them; edit them there.',
   speeds_hint:'a list with one unit, such as 0, 1000, 2000 rpm (rpm, deg/s or rad/s)',point_hint:'x, y, z with units, such as 5 mm, 5 mm, 0 mm',
   empty_none:'empty: none',form_hint:'large for a body that its spin bends, such as a blade inclined to the axis',
@@ -37,6 +38,7 @@ export const STRINGS=Object.freeze({
   frame_stationary:'Frequencies are those that a probe at rest sees. Modes without a single value there are not shown.',
   frame_undeclared:'The stationary frame is not offered: the document does not declare axisymmetric_rotor, and other bodies have no single frequency there for a mode.',
   unstable_item:'Unstable at {speeds}: the motion grows by itself.',
+  coarse:'About {across} elements across the thickness: linear tetrahedra bend too stiffly there, and the frequencies come out too high. Use a mesh element size of at most {size}.',
   range_small:'From {speed} on, the static deformation is larger than the small form assumes; set the static deformation to large.',
   range_large:'From {speed} on, the static strain is larger than the linear stress-strain law assumes.',
   only_listed:'Stability is known at the listed speeds only, not between them.',
@@ -62,7 +64,7 @@ export const STRINGS=Object.freeze({
   speeds_key:'회전수',axis:'회전축(방향)',point:'축 위의 한 점',mode_count:'모드 개수',critical_count:'구할 임계 회전수 개수',
   shape_speed:'모드 모양을 볼 회전수',static_form:'정적 변형',small:'작음(small)',large:'큼(large)',axisymmetric:'축대칭 회전체',
   element_order:'요소 차수',support:'지지',static_support:'정적 풀이의 지지',component_support:'성분별 지지',static_component:'정적 풀이의 성분별 지지',load:'정적 하중',materials:'재료',
-  fixed:'고정',roller:'롤러',yes:'밝힘',no:'밝히지 않음',none_asked:'없음',not_saved:'저장하지 않음',
+  fixed:'고정',roller:'롤러',yes:'밝힘',no:'밝히지 않음',none_asked:'없음',not_saved:'저장하지 않음',add_one:'미설정: 지지를 추가하세요',
   read_only:'파일에 적힌 대로 둡니다. 파일에서 고치세요.',
   speeds_hint:'단위 하나를 붙인 목록, 예: 0, 1000, 2000 rpm (rpm, deg/s, rad/s)',point_hint:'단위를 붙인 x, y, z, 예: 5 mm, 5 mm, 0 mm',
   empty_none:'비우면 없음',form_hint:'축과 비스듬한 날개처럼 도는 힘에 휘는 물체는 큼(large)',
@@ -73,6 +75,7 @@ export const STRINGS=Object.freeze({
   frame_stationary:'진동수는 멈춰 있는 탐침이 보는 값입니다. 여기서 값이 하나로 정해지지 않는 모드는 보이지 않습니다.',
   frame_undeclared:'정지 좌표계는 볼 수 없습니다. 문서가 axisymmetric_rotor를 밝히지 않았고, 그 밖의 물체는 모드 하나의 진동수가 거기서 하나로 정해지지 않습니다.',
   unstable_item:'{speeds}에서 불안정합니다. 운동이 스스로 커집니다.',
+  coarse:'두께에 요소가 {across}개쯤 있습니다. 1차 사면체는 이런 메시에서 너무 뻣뻣하게 휘어 진동수가 높게 나옵니다. 메시 요소 크기를 {size} 이하로 하세요.',
   range_small:'{speed}부터 정적 변형이 작은 변형 방식이 가정한 범위보다 큽니다. 정적 변형을 «큼(large)»으로 바꾸세요.',
   range_large:'{speed}부터 정적 변형률이 선형 응력-변형률 법칙이 가정한 범위보다 큽니다.',
   only_listed:'안정한지는 준 회전수에서만 압니다. 그 사이는 모릅니다.',
@@ -201,10 +204,11 @@ export function markedRotatingRows(path){
  if(/^materials/.test(path))marks.add('wave:material');
  return marks;
 }
-/** The tree rows of the document; row(key,label,level,note,problem) adds one. */
-export function rotatingRows(doc,e,row){
+/** The tree rows in the words W of one language: [key, label, level, note, problem]. */
+function rowsIn(doc,e,W){
+ const rows=[],row=(...r)=>rows.push(r);
  const held=Object.keys({...e.supports,...e.prescribed_displacement}).length;
- row('wave',W.kind,2,held?'':'not set: add a support',!held);
+ row('wave',W.kind,2,held?'':W.add_one,!held);
  row('wave:speeds',W.speeds_key,3,speedsWords(e.angular_velocity)||'—',e.angular_velocity===undefined);
  row('wave:axis',W.axis,3,`(${componentsOf(e.rotation_axis).join(', ')})`,e.rotation_axis===undefined);
  row('wave:point',W.point,3,componentsOf(e.position).join(', ')||'—',e.position===undefined);
@@ -221,6 +225,13 @@ export function rotatingRows(doc,e,row){
  row('wave:axisymmetric',W.axisymmetric,3,e.axisymmetric_rotor?W.yes:W.no);
  row('wave:element_order',W.element_order,3,String(e.element_order??'—'),e.element_order===undefined);
  row('wave:material',W.materials,3,Object.entries(doc.materials||{}).map(([n,m])=>`${n} E ${m?.youngs_modulus??'—'}, ν ${m?.poisson_ratio??'—'}, ρ ${m?.mass_density??'—'}`).join(' · '));
+ return rows;
+}
+/** The tree rows of the document; row(key,label,level,note,problem,korean) adds one. The tree is written in English;
+ * korean {labelKo, noteKo} is what the Korean page shows. */
+export function rotatingRows(doc,e,row){
+ const korean=rowsIn(doc,e,STRINGS.ko);
+ rowsIn(doc,e,STRINGS.en).forEach(([key,label,level,note,problem=false],i)=>row(key,label,level,note,problem,{labelKo:korean[i][1],...(korean[i][3]===note?{}:{noteKo:korean[i][3]})}));
 }
 
 // ---- a run --------------------------------------------------------------------------------------------
@@ -236,6 +247,11 @@ export const hasShapes=r=>typeof r.surface?.rotating_mode_shapes==='string';
 /** Whether the shapes are those of the chosen speed. */
 export const shapesHere=(r,state)=>r.values.speeds[state.speed]?.angular_velocity===r.values.mode_shape_speed?.value;
 
+/** The warning of linear elements too few across the thickness, in short; null for another warning. */
+function coarseWords(w,T){
+ const m=w.code==='W-P1-LOCKING'?/about ([\d.e+-]+) elements across[^]*element_size of at most ([\d.e+-]+ \w+)/.exec(w.message):null;
+ return m?fill(T.coarse,{across:m[1],size:m[2]}):null;
+}
 /** The things to check before the numbers are used, in the page's language: an unstable speed, and every warning, also one
  * that the document accepts: it still says what the result is (the static deformation in this page's words, any other by its code
  * and place). */
@@ -247,7 +263,7 @@ export function attention(r,language=chosenLanguage()){
   const first=v.static_deformation.first_speed_outside_range;
   if(w.code==='W-LARGE-STATIC-DEFORMATION'&&first&&/\.angular_velocity$/.test(w.path))say(fill(v.static_deformation.form==='large'?T.range_large:T.range_small,{speed:speedText(first.value)}));
   else if(w.code==='W-PRESTRESS-UNSTABLE')say(fill(T.static_unstable,{count:Math.max(...v.speeds.map(s=>s.unstable_static_modes))}));
-  else say(`${w.code} (${w.path})`);
+  else say((coarseWords(w,T)??(language==='ko'?KOREAN[w.code]:null))||w.message.split(/(?<=[^\d])\. /)[0]+'.');
  }
  return out;
 }
