@@ -18,22 +18,38 @@ a solid: that region then stores no heat (quasi-static conduction).
 
 ```python
 import numpy as np
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
 
+side = 0.02                                           # a 20 mm air cavity, 8 x 8 cells of two triangles
+grid = rectangle_mesh(side, side, 8, 8)
+nodes, triangles = grid.nodes, []
+for tri in grid.triangles.tolist():                   # a corner triangle (three vertices on no-slip walls) has
+    xy = grid.nodes[tri]                              # no free velocity: split it at its centroid
+    if np.all(np.any(np.isclose(xy, 0.0) | np.isclose(xy, side), axis=1)):
+        nodes = np.vstack([nodes, xy.mean(axis=0)])
+        m = len(nodes) - 1
+        triangles += [[tri[0], tri[1], m], [tri[1], tri[2], m], [tri[2], tri[0], m]]
+    else:
+        triangles.append(tri)
+mesh = Mesh(nodes, np.array(triangles), grid.boundary, grid.boundary_edges,
+            np.zeros(len(triangles), dtype=int), ["air"])
+
 result = solve_transient_buoyant_flow(
-    mesh, fluid_regions="air",                        # mesh: a galerkin.mesh.Mesh with named regions
+    mesh, fluid_regions="air",
     mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
-    thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
+    thermal_conductivity=0.026, volumetric_heat_capacity=1200.0,
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
     prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
-    prescribed_temperature={"left": lambda x, y, t: 300.0 + 10.0 * np.minimum(t / 60.0, 1.0), "right": 300.0},
-    time=np.linspace(0.0, 600.0, 601), initial_temperature=300.0,
-    probes={"centre": (0.5, 0.5)}, field_interval=100)
-result.time, result.field_steps           # (S+1,) s; the stored levels (every 100th and the last two)
+    prescribed_temperature={"left": lambda x, y, t: 300.0 + 10.0 * np.minimum(t / 30.0, 1.0), "right": 300.0},
+    time=np.linspace(0.0, 60.0, 61), initial_temperature=300.0,
+    probes={"centre": (0.01, 0.01)}, field_interval=20)
+result.time, result.field_steps           # (S+1,) s; the stored levels (every 20th and the last two)
 result.velocity, result.temperature       # at the stored levels, as BuoyantFlowResult's fields
 result.reaction_heat_rate_per_depth       # {tag: (S,)} W/m per step, the consistent reactions
 result.probe_temperature["centre"]        # (S+1,) K
-result.fields_at(points, level=-1)        # the stored fields evaluated at points (P, 2)
+points = np.array([[0.005, 0.01], [0.015, 0.01]])
+result.fields_at(points, level=-1)        # the stored fields evaluated at points (P, 2) in m
 ```
 
 ## Discretization and solve

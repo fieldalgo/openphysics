@@ -773,7 +773,8 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual {tolerance:g} in "
         f"{len(history) - 1} solve(s) (residuals {', '.join(f'{r:.3e}' for r in history)}); "
         + ("the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
-           if getattr(system, "at_rounding", False) else "a smaller time step may help"), step, time=tn, history=history)
+           if getattr(system, "at_rounding", False) else "a smaller time step may help"),
+        step, time=tn, history=history)
 
 
 def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories, solves,
