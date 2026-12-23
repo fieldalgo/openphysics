@@ -1898,7 +1898,8 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
                   "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
                   # simcase's mechanics.cohesive2d documents: the weights of the load and control patterns
-                  "load_pattern_weight": ("1",)}
+                  "load_pattern_weight": ("1",),
+                  "softening_zone_element_count": ("1",)}
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
@@ -2882,7 +2883,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("delaminated_area").places == ("result",)
     # simcase's mechanics.cohesive2d documents add load_pattern_weight (document): 628 and 871 until then.
     assert units.quantity("load_pattern_weight").places == ("document",)
-    assert len(units._ENTRIES) == 817 and len(names) == 1075
+    # galerkin.cohesive_zone3d adds softening_zone_element_count (result): 629 and 872 until then.
+    assert units.quantity("softening_zone_element_count").places == ("result",)
+    assert len(units._ENTRIES) == 818 and len(names) == 1076
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
