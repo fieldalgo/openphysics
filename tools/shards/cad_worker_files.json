@@ -62,6 +62,7 @@
   "tests/simcase/test_studio_cad_memory_advice.py",
   "tests/simcase/test_studio_cad_memory_paths.py",
   "tests/simcase/test_studio_cad_mesh.py",
+  "tests/simcase/test_studio_cad_mesh_counts.py",
   "tests/simcase/test_studio_cad_mesh_input_cache.py",
   "tests/simcase/test_studio_cad_open_shells.py",
   "tests/simcase/test_studio_cad_order2.py",
