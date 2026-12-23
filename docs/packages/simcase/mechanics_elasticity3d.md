@@ -192,9 +192,9 @@ elasticity types judge that too, at the cost of a second linear solve when the d
 The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Heated shells and the thermoelastic
 types do not judge it.** Shells do, at 1 to 2 % of the solve.
 
-A plate document does not say whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
+A plate document cannot state whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
 `membrane_supports` are used as given), so a plate between two opposite supports that can slide in is reported although linear
-theory is right for it. Modes, buckling, contact and plasticity documents are not judged.
+theory is right for it. If the supports let the edges move in, accept the warning. Modes, buckling, contact and plasticity documents are not judged.
 
 ## Validation
 
