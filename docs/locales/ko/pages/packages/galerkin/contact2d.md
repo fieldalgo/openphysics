@@ -77,7 +77,7 @@ result.contact[0].contact_force_per_depth   # N/m, slave 물체가 받는 힘
 - `contact_pressure` (Pa)
 - `weighted_gap` (m²), `gap` (m, 가중 틈을 `∫ φ_j`로 나눈 값)
 - `active`
-- `contact_force_per_depth`: slave 물체가 받는 (2,) N/m
+- `contact_force_per_depth`: slave 물체가 이 쌍에서만 받는 (2,) N/m
 - `contact_width` (m): `p_h > 0`인 변에서 짝이 있는 slave 길이
 
 ## 한계

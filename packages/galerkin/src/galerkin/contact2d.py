@@ -58,6 +58,7 @@ from .core.checks import contains_live, one_of, real_array
 from .core.constraints import vector_dirichlet
 from .core.triangles import triangle_geometry, vector_strain
 from .mesh import Mesh
+from ._contact_patch import pair_force
 from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive as _constitutive,
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
@@ -153,7 +154,7 @@ class ContactSurface2DResult(ResultSurface):
     positive) holds the nodal multipliers lambda_j of p_h = sum lambda_j phi_j;
     ``weighted_gap`` is int phi_j g ds (m^2) and ``gap`` = weighted_gap / int phi_j ds (m),
     both after deformation. ``contact_force_per_depth`` (2,) N/m is the force the slave body
-    receives; ``contact_width`` (m) the paired slave length on edges where p_h > 0;
+    receives from this pair; ``contact_width`` (m) the paired slave length on edges where p_h > 0;
     ``active`` the slave node indices of the final active set.
     """
     UNITS = MappingProxyType({"coordinates": "m", "contact_pressure": "Pa", "weighted_gap": "m^2", "gap": "m",
@@ -489,7 +490,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
         width = float(sum(paired[e] for e, (i, j) in enumerate(pr["edges"])
                           if max(by_node[int(i)], by_node[int(j)]) > 0))
         si, so = pr["si"], offsets[pr["si"]]
-        force = contact_force[so:so + sizes[si]].reshape(-1, 2).sum(axis=0)
+        force = pair_force(so, sizes[si], 2, (pr["B"][keep], lam_p))
         surfaces.append(ContactSurface2DResult(nodes, systems[si]["p"][nodes], lam_p, gt_p,
                                                gt_p / pr["weight"][keep], nodes[act_p], force, width))
     disp, strain, stress, applied, react, cforce = [], [], [], [], [], []
@@ -867,7 +868,7 @@ def _friction_step_result(d, keep, u, lam_n, lam_t, gap, dslip, slip_total, code
         stick_w = float(sum(paired[e] for e, (i, j) in enumerate(pr["edges"])
                             if node_state.get(int(i)) == 1 and node_state.get(int(j)) == 1))
         so, n = d["offsets"][pr["si"]], d["sizes"][pr["si"]]
-        force = contact_force[so:so + n].reshape(-1, 2).sum(axis=0)
+        force = pair_force(so, n, 2, (pr["B"][k], lam_n[sl]), (pr["BT"][k], lam_t[sl]))
         surfaces.append(FrictionalContactSurface2DResult(
             nodes, xs[nodes], tangent, lam_n[sl], lam_t[sl], gap[sl], gap[sl] / weight[sl], dslip[sl],
             dslip[sl] / weight[sl], slip_total[sl].copy(), codes[sl].astype(np.int8), force, width, stick_w))
@@ -1166,7 +1167,7 @@ def _large_sliding_step_result(d, pairs, u, lam, gap, active, f, reaction, conta
                           if max(by_node[int(i)], by_node[int(j)]) > 0))
         si, so = pr["si"], offsets[pr["si"]]
         n = 2 * len(systems[si]["p"])
-        force = contact_force[so:so + n].reshape(-1, 2).sum(axis=0)
+        force = pair_force(so, n, 2, (pr["B"][keep], lam_p))
         surfaces.append(ContactSurface2DResult(nodes, systems[si]["p"][nodes], lam_p, gt_p,
                                                gt_p / pr["weight"][keep], nodes[act_p], force, width))
     disp, strain, stress, applied, react, cforce = [], [], [], [], [], []
