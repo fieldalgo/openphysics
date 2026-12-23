@@ -1564,6 +1564,10 @@ EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "
                              "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
 #: contact between deformable bodies in explicit dynamics: the Gershgorin frequency of the pair springs (result)
 EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
+#: the energy balance warning of explicit dynamics: the largest error over the steps, its time and the energy scale
+EXPLICIT_ENERGY_CHECK_MENUS = {"largest_energy_balance_error": ("mJ", "J", "kJ"),
+                               "largest_energy_balance_error_time": ("ns", "us", "ms", "s"),
+                               "energy_scale": ("mJ", "J", "kJ")}
 #: bulk viscosity in explicit dynamics: its two factors (api) and its dissipated work (result)
 EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
                                  "quadratic_bulk_viscosity_coefficient": ("1",),
@@ -1790,7 +1794,7 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, EXPLICIT_PAIR_CONTACT_MENUS,
-              EXPLICIT_BULK_VISCOSITY_MENUS)
+              EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1817,7 +1821,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
-                       **EXPLICIT_BULK_VISCOSITY_MENUS}.items():
+                       **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2538,7 +2542,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # quadratic_bulk_viscosity_coefficient (api) and viscous_dissipated_energy (result): 746 and 998 until then.
     assert units.quantity("viscous_dissipated_energy").places == ("result",)
     assert units.quantity("linear_bulk_viscosity_coefficient").places == ("api",)
-    assert len(units._ENTRIES) == 749 and len(names) == 1001
+    # the energy balance warning of explicit dynamics adds largest_energy_balance_error, its time and energy_scale
+    # (results): 749 and 1001 until then.
+    assert units.quantity("energy_scale").places == ("result",)
+    assert len(units._ENTRIES) == 752 and len(names) == 1004
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

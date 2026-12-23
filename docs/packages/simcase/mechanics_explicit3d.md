@@ -113,9 +113,12 @@ estimates again from the state it starts in.
 
 ## After the run
 
-- **`W-EXPLICIT-ENERGY-BALANCE`** at `physics.<e>`: the largest |`energy_balance_error`| is above 1e-3 of the energy scale,
-  max over the outputs of K + W + E_c + |W_ext| + |W_s|. That is the engine page's level for its smooth cases, with
-  the contact terms added.
+- **`W-EXPLICIT-ENERGY-BALANCE`** at `physics.<e>`: the engine's judgement of the run. The largest
+  |`energy_balance_error`| over its steps is above `ENERGY_BALANCE_LEVEL` (1e-3) of the energy scale, the largest over
+  the steps of K + W + E_c + |W_ext| + |W_s|; the summary's `energy` gives them and the `status` (`"judged"`, or
+  `"not judged: below rounding"` for a run whose energies are rounding). The kind does not repeat the engine's
+  `EnergyBalanceWarning`. Until 2026-12-23 the kind judged at its outputs; the G5 numbers below are of that rule, and
+  under the engine's: G1(a) 1.1e-9, G4 3.2e-4, the strain-rounding case 0.95, the unresolved drive 0.13.
   In a contact run with this warning, lower `contact_step_limit` to 0.35 or 0.25. The energy is made where face nodes
   enter and leave contact, and it grows steeply with ω_c dt. On the bar of G4 at 25 mm, the default cap gives 3.8e-4
   of the impact energy at κ = 1 but 1.1e-3 to 2.2e-3 at κ = 2 and 4; β = 0.35 or 0.25 brings every case from κ = 1

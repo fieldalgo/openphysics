@@ -14,7 +14,7 @@ from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
 from galerkin.mesh3d import box_mesh
 
 # a 1 m steel bar, struck on x = 0 by a 0.1 ms velocity pulse of 0.5 m/s peak; the far end is free
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)                                  # bar wave speed, m/s
 tau = 0.5 / c
 pulse = lambda t: 0.5 * np.sin(np.pi * t / tau) ** 4 if t <= tau else 0.0
@@ -28,9 +28,9 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
       f"(2 x 0.5 m/s for a free end), energy balance {abs(result.energy_balance_error).max():.2e} J")
 ```
 
-출력은 `steps 90, peak far-end velocity 0.955 m/s (2 x 0.5 m/s for a free end), energy balance
-3.37e-03 J`입니다. 20칸의 성긴 메시에서는 반사된 정점이 4.5 % 낮고, 아래 C1 사다리는 160칸에서 0.02 %에
-이릅니다.
+출력은 `steps 180, peak far-end velocity 1.019 m/s (2 x 0.5 m/s for a free end), energy balance
+7.63e-04 J`입니다. 이 40칸 메시에서 반사된 정점은 1.9 % 높고, 아래 C1 사다리는 160칸에서 0.02 %에 이릅니다. 20칸에서는
+정점이 4.5 % 낮고 수지가 에너지 척도의 2.6e-3이며, 실행은 `EnergyBalanceWarning`으로 끝납니다.
 
 ## 기법
 
@@ -149,17 +149,22 @@ eps = 1e-6에서 약 1e-4, eps = 1e-7에서 1e-2입니다. 이런 변형의 파�
 
 **EnergyBalanceWarning.** 단계에 대한 `|energy_balance_error|`의 최대가 그 실행의 에너지 척도의 `ENERGY_BALANCE_LEVEL = 1e-3`을
 넘는 실행은 `EnergyBalanceWarning`으로 끝납니다. 척도는 단계에 대한 `K + W + E_c + |W_ext| + |W_s|`의 최대입니다. 경고는 오차,
-그 시각, 비율을 밝힙니다.
+그 시각, 비율을 밝히며 결과도 이를 지닙니다: `largest_energy_balance_error`(J), `largest_energy_balance_error_time`(s),
+`energy_scale`(J), `energy_balance_status`.
 - 단계마다 판정하므로 끝에서 상쇄되는 오차도 밝혀지며, 되돌림 뒤 다시 한 단계는 세지 않습니다.
-- 실행 전체의 에너지 척도가 메시 위 균일 변형 1e-7의 변형 에너지(`ENERGY_BALANCE_FLOOR_STRAIN`)보다 작으면 판정하지
-  않습니다: 그 에너지는 반올림이고, 정지한 물체는 척도만 한 오차를 가집니다.
-- 문서 종류는 출력에서 판정하는 `W-EXPLICIT-ENERGY-BALANCE`에 같은 수준을 쓰며 엔진의 경고를 되풀이하지 않습니다.
+- 반올림 바닥. 에너지 척도가 위치의 반올림이 만드는 변형, 곧 `ENERGY_BALANCE_ROUNDING_MARGIN`(100) 곱하기 eps 곱하기 가장 큰
+  |좌표| 나누기 가장 작은 요소 높이의 변형 에너지보다 작으면 수지를 판정하지 않습니다. 그때 `energy_balance_status`는
+  `"not judged: below rounding"`이고, 그 밖에는 `"judged"`입니다. 정지한 물체는 그 아래이고, 변형 1e-9의 실행은 훨씬 위라
+  판정됩니다.
+- 문서 종류의 `W-EXPLICIT-ENERGY-BALANCE`는 이 판정(같은 값과 수준)이며, 엔진의 경고를 되풀이하지 않습니다: 실행마다 경고 하나.
 - 경고하는 시험 실행(가장 큰 비율), 기준은 그대로 둠:
-  - 이 쪽의 예제: 첫 예제 2.6e-3, 접촉 1.5e-3, 소성 1.7e-3;
+  - 소성 예제(1.7e-3, 아래): 성긴 2 x 2 x 20 막대는 에너지가 수렴하지 않았습니다; 4 x 4 x 40은 9e-4로 조용하지만 23 s가
+    걸립니다;
   - C5e 1.5e-3, C10 2.6e-3, K1 1.6e-3, K10과 짧은 막대 되튐 1.5e-3, 접촉 간격 상한 시험 1.1e-3과 9.4e-3, 큰 진동 1.6e-2,
     P12 3.6e-3;
   - 짝: D3 1.0e-3, D7t 2.2e-3, D9-c 2.8e-3, D14와 검색 여유 시험 1.0e-3, 거부되는 시작 침투 2.4e-2;
-  - 일부러 안정 간격을 넘는 실행: C5b(561)와 K7(1.0).
+  - 일부러 안정 간격을 넘는 실행: C5b(561)와 K7(1.0);
+  - 문서 종류 G5의 변형 반올림과 분해되지 않는 구동 사례(0.95와 0.13), 설계대로 경고합니다.
 
 ## 검증
 
@@ -254,7 +259,7 @@ from galerkin.explicit_dynamics3d import RigidPlane3D, solve_explicit_dynamics_3
 from galerkin.mesh3d import box_mesh
 
 # the 1 m steel bar of the first example, thrown at 1 m/s against a rigid wall just in front of x = 0
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)
 velocity = np.zeros((mesh.num_nodes, 3))
 velocity[:, 0] = -1.0
@@ -269,8 +274,9 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
       f"energy balance {abs(result.energy_balance_error).max():.1e} J")
 ```
 
-출력은 `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e-02 J`입니다. 정확한 접촉 시간은 2 L/c이고 정확한
-반발 속도는 1 m/s입니다. 에너지 수지 오차는 20칸의 성긴 막대에서 충돌 에너지(9.75 J)의 1.4e-3입니다.
+출력은 `contact from 0.02 to 2.04 L/c, rebound 0.983 m/s, energy balance 6.5e-03 J`입니다. 정확한 접촉 시간은 2 L/c이고 정확한
+반발 속도는 1 m/s입니다. 에너지 수지 오차는 이 40칸 막대에서 충돌 에너지(9.75 J)의 6.7e-4이며, 20칸에서는 1.5e-3이고 실행은
+`EnergyBalanceWarning`으로 끝납니다.
 
 ### 면과 접촉
 
@@ -551,7 +557,9 @@ print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equ
 ```
 
 이 성긴 2 × 2 × 20 막대에서 `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the impact energy,
-energy balance 2e-03`을 출력합니다. 아래 P5의 Taylor 막대가 둥근 단면에서 판정한 판입니다.
+energy balance 2e-03`을 출력합니다. 아래 P5의 Taylor 막대가 둥근 단면에서 판정한 판입니다. 실행은 `EnergyBalanceWarning`(에너지 척도의
+1.7e-3)으로 끝납니다: 이 성긴 막대에서는 에너지가 메시에 대해 수렴하지 않았습니다. 4 × 4 × 40셀에서는 수지가 9e-4이고 실행은
+조용합니다(23 s).
 
 ### 법칙
 

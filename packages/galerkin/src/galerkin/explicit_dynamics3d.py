@@ -50,10 +50,10 @@ ESTIMATE_INTERVAL = 20
 #: EnergyBalanceWarning: the largest |energy_balance_error| over the steps of a run above this fraction of the run's
 #: energy scale, the largest K + W + E_c + |W_ext| + |W_s| over its steps (the simcase document kind uses the same)
 ENERGY_BALANCE_LEVEL = 1e-3
-#: no EnergyBalanceWarning when the whole run's energy scale is below the strain energy of this uniform strain over
-#: the mesh, (lambda + 2 mu)/2 strain^2 V: there the energies are rounding (about 1e-2 of W at a strain of 1e-7, see
-#: the page's Limits), and a body at rest has error and scale of the same rounding size
-ENERGY_BALANCE_FLOOR_STRAIN = 1e-7
+#: the energy balance is not judged when the run's energy scale is below the strain energy, (lambda + 2 mu)/2 e^2 V
+#: over the mesh, of the strain e that rounding of the positions makes, ENERGY_BALANCE_ROUNDING_MARGIN times
+#: eps (the largest |coordinate|) / (the smallest element height): a body at rest has error and scale of that size
+ENERGY_BALANCE_ROUNDING_MARGIN = 100.0
 #: rollbacks allowed in a row when the step used exceeded a later estimate
 ROLLBACK_LIMIT = 8
 #: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
@@ -140,6 +140,10 @@ class ExplicitDynamics3DResult(ResultSurface):
     contact_step_limited: np.ndarray
     contact_step_product: np.ndarray
     contact_frequency: np.ndarray
+    largest_energy_balance_error: float
+    largest_energy_balance_error_time: float
+    energy_scale: float
+    energy_balance_status: str
     step_count: int
     rollback_count: int
 
@@ -152,7 +156,8 @@ class ExplicitDynamics3DResult(ResultSurface):
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
         "plastic_dissipated_energy": "J", "viscous_dissipated_energy": "J", "equivalent_plastic_strain": "1",
         "pressure": "Pa",
-        "contact_step_product": "1", "contact_frequency": "rad/s"})
+        "contact_step_product": "1", "contact_frequency": "rad/s", "largest_energy_balance_error": "J",
+        "largest_energy_balance_error_time": "s", "energy_scale": "J"})
 
 
 
@@ -1601,6 +1606,15 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             record["cprod"].append(float(np.sqrt(rigid_sq + cs["pomega"]**2))*last_dt[0])
         record["cfreq"].append(cs["pomega"])
 
+    # the strain energy of the strain that rounding of the positions makes: below it the balance is not judged
+    rounding_strain = (ENERGY_BALANCE_ROUNDING_MARGIN*np.finfo(float).eps*float(np.max(np.abs(mesh.nodes)))
+                       * float(np.max(np.linalg.norm(body.gradients, axis=2))))
+    energy_floor = 0.5*rounding_strain**2*float(body.volumes @ (body.lame + 2.0*body.shear))
+
+    def energy_status():
+        """'judged' or 'not judged: below rounding', for the steps taken so far."""
+        return "judged" if acc["scale_max"] > energy_floor else "not judged: below rounding"
+
     def result():
         if not record["time"]:
             return None
@@ -1617,6 +1631,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"],
             contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
             contact_frequency=arrays["cfreq"],
+            largest_energy_balance_error=float(acc["err_max"]), largest_energy_balance_error_time=float(acc["err_t"]),
+            energy_scale=float(acc["scale_max"]), energy_balance_status=energy_status(),
             step_count=steps[0],
             rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
@@ -1952,8 +1968,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             output += 1
             plan = None
     _warn_coarse_patches(cs["peaks"], touch, pairs)
-    floor = 0.5*ENERGY_BALANCE_FLOOR_STRAIN**2*float(body.volumes @ (body.lame + 2.0*body.shear))
-    if acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"] and acc["scale_max"] > floor:
+    if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
         warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
                       f"t = {acc['err_t']:.6g} s, {acc['err_max']/acc['scale_max']:.3g} of the energy scale "
                       f"{acc['scale_max']:.6g} J (the largest K + W + E_c + |W_ext| + |W_s| over the steps), above "

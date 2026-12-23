@@ -16,7 +16,7 @@ from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
 from galerkin.mesh3d import box_mesh
 
 # a 1 m steel bar, struck on x = 0 by a 0.1 ms velocity pulse of 0.5 m/s peak; the far end is free
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)                                  # bar wave speed, m/s
 tau = 0.5 / c
 pulse = lambda t: 0.5 * np.sin(np.pi * t / tau) ** 4 if t <= tau else 0.0
@@ -30,9 +30,10 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
       f"(2 x 0.5 m/s for a free end), energy balance {abs(result.energy_balance_error).max():.2e} J")
 ```
 
-It prints `steps 90, peak far-end velocity 0.955 m/s (2 x 0.5 m/s for a free end), energy balance
-3.37e-03 J`. On this coarse 20-cell mesh the reflected peak is 4.5 % low; the C1 ladder below reaches
-0.02 % at 160 cells.
+It prints `steps 180, peak far-end velocity 1.019 m/s (2 x 0.5 m/s for a free end), energy balance
+7.63e-04 J`. On this 40-cell mesh the reflected peak is 1.9 % high; the C1 ladder below reaches 0.02 % at 160
+cells. On 20 cells the peak is 4.5 % low and the balance 2.6e-3 of the energy scale, and the run ends with an
+`EnergyBalanceWarning`.
 
 ## Scheme
 
@@ -163,21 +164,26 @@ displacements and velocities are not affected. Judge the energy at strains of ab
 
 **EnergyBalanceWarning.** A run whose largest `|energy_balance_error|` over its steps is above
 `ENERGY_BALANCE_LEVEL = 1e-3` of its energy scale ends with an `EnergyBalanceWarning`. The scale is the largest
-`K + W + E_c + |W_ext| + |W_s|` over the steps. The warning names the error, its time and the ratio.
+`K + W + E_c + |W_ext| + |W_s|` over the steps. The warning names the error, its time and the ratio, and the result
+keeps them: `largest_energy_balance_error` (J), `largest_energy_balance_error_time` (s), `energy_scale` (J) and
+`energy_balance_status`.
 - It is judged at every step, so an error that cancels by the end is still named; a step redone after a rollback
   does not count.
-- A run whose whole energy scale is below the strain energy of a uniform strain of 1e-7 over the mesh
-  (`ENERGY_BALANCE_FLOOR_STRAIN`) is not judged: its energies are rounding, and a body at rest has an error the size
-  of its scale.
-- The document kind uses the same level for its `W-EXPLICIT-ENERGY-BALANCE`, judged at its outputs, and does not
-  repeat the engine's warning.
+- Rounding floor. The balance is not judged when the energy scale is below the strain energy of the strain that
+  rounding of the positions makes: `ENERGY_BALANCE_ROUNDING_MARGIN` (100) times eps times the largest |coordinate|
+  over the smallest element height. `energy_balance_status` then says `"not judged: below rounding"` (otherwise
+  `"judged"`). A body at rest is below it; a run at a strain of 1e-9 is far above it and is judged.
+- The document kind's `W-EXPLICIT-ENERGY-BALANCE` is this judgement (the same numbers and level), and the kind does
+  not repeat the engine's warning: one warning per run.
 - Runs of the tests that warn (largest ratio), the limit left as it is:
-  - the page's examples: the first 2.6e-3, contact 1.5e-3, plasticity 1.7e-3;
+  - the plasticity example (1.7e-3, below): its coarse 2 x 2 x 20 bar is not converged in energy; 4 x 4 x 40 is at
+    9e-4 and silent but takes 23 s;
   - C5e 1.5e-3, C10 2.6e-3, K1 1.6e-3, K10 and the short bar rebound 1.5e-3, the contact step-cap tests 1.1e-3 and
     9.4e-3, the large vibration 1.6e-2, P12 3.6e-3;
   - pairs: D3 1.0e-3, D7t 2.2e-3, D9-c 2.8e-3, D14 and the search-skin test 1.0e-3, a refused starting penetration
     2.4e-2;
-  - runs above the stable step on purpose: C5b (561) and K7 (1.0).
+  - runs above the stable step on purpose: C5b (561) and K7 (1.0);
+  - the strain-rounding and unresolved-drive cases of the document kind's G5 (0.95 and 0.13), which warn by design.
 
 ## Validation
 
@@ -282,7 +288,7 @@ from galerkin.explicit_dynamics3d import RigidPlane3D, solve_explicit_dynamics_3
 from galerkin.mesh3d import box_mesh
 
 # the 1 m steel bar of the first example, thrown at 1 m/s against a rigid wall just in front of x = 0
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)
 velocity = np.zeros((mesh.num_nodes, 3))
 velocity[:, 0] = -1.0
@@ -297,9 +303,9 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
       f"energy balance {abs(result.energy_balance_error).max():.1e} J")
 ```
 
-It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e-02 J`: the exact contact time is
-2 L/c and the exact rebound 1 m/s. The energy balance error is 1.4e-3 of the impact energy (9.75 J) on this coarse
-20-cell bar.
+It prints `contact from 0.02 to 2.04 L/c, rebound 0.983 m/s, energy balance 6.5e-03 J`: the exact contact time is
+2 L/c and the exact rebound 1 m/s. The energy balance error is 6.7e-4 of the impact energy (9.75 J) on this 40-cell
+bar; on 20 cells it is 1.5e-3 and the run ends with an `EnergyBalanceWarning`.
 
 ### Surfaces and contact
 
@@ -616,7 +622,9 @@ print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equ
 ```
 
 On this coarse 2 × 2 × 20 bar it prints `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the
-impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section.
+impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section. The run ends with an `EnergyBalanceWarning` (1.7e-3 of its
+energy scale): on this coarse bar the energy is not converged in the mesh. On 4 × 4 × 40 cells the balance is 9e-4
+and the run is silent (23 s).
 
 ### Law
 
