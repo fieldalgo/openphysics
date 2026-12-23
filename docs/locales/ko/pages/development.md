@@ -469,11 +469,21 @@ gh workflow run validate.yml --ref <branch>
 있으면 시험이 실패합니다.
 
 **pull request에서는 부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 pull
-request에서는 소스 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 30부분의 k번째가
-60부분의 2k−1번째와 2k번째를 돌리며, CAD 부분도 같습니다. 배정은 전처럼 시험이 시작되기 전에 정해지고 모든 시험은 한 번씩
-돕니다. 2026-12-23에 두 번 재니 8.2분과 10.7분이었고, 프로세스 하나일 때는 12.8~13.8분이었습니다. 시험 하나의 시간은
+request에서는 소스와 CAD 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 무거운 시험을
+모두 돌리는 `main`은 부분마다 프로세스 하나를 유지합니다.
+러너의 메모리는 16 GB이고 어떤 파일은 그 대부분을 씁니다. 그래서 한 러너의 시험을 세 몫으로 나눕니다. 첫 몫이 혼자 돌고,
+그다음 나머지 두 몫이 함께 돕니다. `tools/shards/memory_files.json`에 3 GB 이상 쓰는 파일과 잰 최댓값이 있습니다. 7.5 GB
+이상인 파일은 첫 몫에서, 나머지는 둘째 몫에서만 돕니다. 그래서 pull request 하나가 여러 개를 함께 바꿔도 둘이 나란히 돌지
+않습니다. 목록에 있어도 바뀌지 않은 파일은 빠른 시험만 돌므로 혼자 돌 필요가 없습니다. 배정은 전처럼 시험이 시작되기 전에
+정해지고 모든 시험은 한 번씩 돕니다. 소스 부분은 시험마다 잰 최댓값을 artifact의 `source-tests-memory-of-<몫>.jsonl`에
+남깁니다. 새 시험이 3 GB 이상 쓰면 그 파일만 따로 재서 목록에 넣으십시오. 프로세스는 앞 시험의 메모리를 쥐고 있기 때문입니다.
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
+```
+
+무거운 파일의 자리를 따로 두기 전인 2026-12-23에 두 번 재니 8.2분과 10.7분이었고, 프로세스 하나일 때는 12.8~13.8분이었습니다. 시험 하나의 시간은
 중앙값으로 그대로였고, 메모리는 가장 적을 때 6.8 GB가 남았습니다(부분마다 artifact의 `source-tests-memory-<k>.txt`).
-`main`은 부분마다 프로세스 하나를 유지합니다. 가장 무거운 시험들이 하나에 9.5 GB까지 쓰기 때문입니다.
 
 목록은 완전한 main 실행들과 빠른 시험 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
 

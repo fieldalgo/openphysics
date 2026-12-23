@@ -562,12 +562,23 @@ every log names it (`kept whole, … min`). A test fails when a file of twelve m
 nobody has reviewed.
 
 **Two processes per part on pull requests.** A runner has four virtual CPUs and most tests use one, so on a
-pull request each source part runs two pytest processes at once (`.github/actions/source-tests/run.sh`): part k
-of 30 runs parts 2k−1 and 2k of 60, and the CAD parts likewise. The assignment is still fixed before any test
-starts, and every test runs once. On 2026-12-23 two such runs took 8.2 and 10.7 minutes against 12.8 to 13.8 with
+pull request each source and CAD part runs two pytest processes at once (`.github/actions/source-tests/run.sh`).
+`main`, which runs every heavy test, keeps one process per part. A runner has 16 GB of memory and some files need most of it, so
+its tests are three shares: the first runs alone, then the other two at the same time. `tools/shards/memory_files.json`
+lists the files that need 3 GB or more, with the peak measured. Files from 7.5 GB run in first shares; the others
+run in second shares, so no two of them ever run at once, also when one pull request changes several of them. A
+listed file that did not change runs only its fast tests and does not need to be alone. The
+assignment is still fixed before any test starts, and every test runs once. Each source part writes the peak of every
+test to `source-tests-memory-of-<share>.jsonl` in its artifact. When a new test needs 3 GB or more, measure its file by itself,
+since a process keeps memory of the tests before, and add the peak to the list:
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
+```
+
+On 2026-12-23, before the heavy files had a place of their own, two such runs took 8.2 and 10.7 minutes against 12.8 to 13.8 with
 one process; a test took as long as before in the median, and at least 6.8 GB of memory stayed free
-(`source-tests-memory-<k>.txt` in each part's artifact). `main` keeps one process per part: its heaviest tests
-use up to 9.5 GB each.
+(`source-tests-memory-<k>.txt` in each part's artifact).
 
 Rebuild the list from complete main runs, each run's source JUnit files in its own folder, and from
 runs of the fast tier:
