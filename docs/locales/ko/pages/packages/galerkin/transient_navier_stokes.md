@@ -21,7 +21,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | 인자 | 뜻 |
 |---|---|
 | `mass_density`, `dynamic_viscosity`, `element_order` | [`solve_navier_stokes`](navier_stokes.md)와 같음 |
-| `time` | s 단위 `(S+1,)` 시각. 엄격 증가, 균일 간격(상대 `1e-12`), `S >= 1` |
+| `time` | s 단위 `(S+1,)` 시각. 엄격 증가, 균일 간격([반올림까지](transient_eddy_current.md#시간-격자)), `S >= 1` |
 | `initial_velocity` | P2 자유도 위치의 `(N + E, 2)` 배열(결과의 `velocity[0]`과 같은 형태), 또는 그 위치에서 보간하는 콜백 `(x, y) -> (..., 2)`. 주어진 그대로 쓰며, 이산 무발산장으로 투영하지 않습니다. |
 | `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes`](stokes.md)와 같되 모든 콜백이 `(x, y, t)`를 받습니다. 상수는 시간에 대해 일정합니다. |
 
