@@ -81,6 +81,11 @@ Plane stress: E-1 curved 7.36e-6 (orders 3.06, 3.03, 3.01), E-2 1.59e-5 (H1 1.75
 | G-3 | finest curved L2 at least 10 times below straight's, last order 0.5 higher | met for E-1 (42 and 42 times); order part met everywhere; ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times) |
 | G-9 | free residual ≤ 1e-9 of the largest applied force; applied + reaction = 0 per component within 1e-10 | met (at most 3.4e-13 and 1.3e-13) |
 
+**G-3's ratio follows the level, not a defect of the curved element** (measured after the results, plane strain). The
+straight-sided error falls at order 2 and the curved one at order 3, so their ratio about doubles with each level, and the level where it passes 10
+depends on the case. One level further, at n = 32, E-3 reaches 11.8 times. E-2 gives 2.7 times at n = 32 and 5.2 times at n = 64, where its curved error is 1.10 times
+that of the P2 nodal interpolant of the exact displacement (2.78 times at n = 8).
+
 On the Kirsch plate both solves are still before their asymptotic rates at these levels: the
 straight-sided L2 order rises to 2.89 before falling to 2.71, and the curved H1 order reaches 1.8 only
 over (16, 32). The cause was not investigated further.

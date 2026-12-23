@@ -89,6 +89,10 @@ the discrete domain (36 points per mapped triangle, the exact solution at the ma
 | G-3 | H-1b, H-2, H-3: finest curved L2 at least 10 times below straight's and its last order 0.5 higher | met for H-1b (80 times; 2.95 against 2.02); **registered, not met** for the ratio of H-2 (9.7 times) and H-3 (1.5 times), whose order parts are met (2.96 against 1.97; 3.04 against 2.52) |
 | G-9 | free residual ≤ 1e-9 of the largest applied rate; the heat balance within 1e-10 | balance met everywhere (at most 4.4e-13); free residual met where heat is applied; **registered, not met** for H-1a and H-4, which apply no heat (the bound is 0): their free residual is 2.2e-12 to 4.2e-11 W/m, at most 3.4e-12 of the largest reaction |
 
+**G-3's ratio follows the level, not a defect of the curved element** (measured after the results). The ratio about doubles with
+each level, and the level where it passes 10 depends on the case: one level further, at n = 32, H-2 reaches 19.4 times and H-3 2.6 times. In both, the curved
+error is within 3 % of that of the P2 nodal interpolant of the exact temperature at n = 16 and 32, so the element does as well as P2 can.
+
 The straight-sided H-3 solve takes its inner temperatures from the exact solution at the polygon's
 own points, so only its outer convection data carries the polygon's error, and it converges faster
 than order 2; the registration had predicted order 2. The registered two-layer mesh at `n = 2` has
