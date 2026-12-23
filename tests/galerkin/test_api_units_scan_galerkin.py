@@ -2705,7 +2705,8 @@ MOVED_HELPERS = {"elasticity": ["lame", "constitutive", "element_materials", "el
                  # module name is also bound on galerkin once imported)
                  "mode_coordinates": ["mode_coordinates", "scalar_coordinate_system", "solve_scalar_coordinates"]}
 MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: always in galerkin.core
-NEVER_PUBLIC = {"region_property", "uniform_step", *MOVED_HELPERS["mode_coordinates"]}
+MOVED_HELPERS["core.solve"] = ["spd_splu"]                       # likewise
+NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["mode_coordinates"]}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

@@ -26,6 +26,8 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.solver``);
 - the check of a uniform time grid that the transient solvers use, ``uniform_step(t)``
   (``galerkin.core.checks``), so that a document is refused before its mesh is built;
+- the sparse factor of a symmetric positive definite matrix, ``spd_splu(matrix)``
+  (``galerkin.core.solve``), so that a factor's size is estimated with the ordering galerkin factors with;
 - heat: the boundary system of the 2D heat solve, ``scalar_boundary_system``; the 3D
   source load and face-tag Dirichlet map, ``source_load_3d`` and ``dirichlet_from_faces``
   (all three from the package-private ``galerkin._heat_kernels`` since L2 commit 6, so
@@ -80,6 +82,7 @@ matrices these assembly functions place, for galerkin's own modules.
 from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, assemble_stiffness
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from .core.checks import uniform_step
+from .core.solve import spd_splu
 from .edge import assemble_curlcurl, assemble_edge_grad, assemble_edge_mass, eval_edge_field
 from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d, eval_edge_field_3d
 from .mode_coordinates import mode_coordinates, scalar_coordinate_system, solve_scalar_coordinates
@@ -106,6 +109,8 @@ __all__ = [
     "tet_gradients", "assemble_stiffness_3d", "assemble_mass_3d", "solve_dirichlet",
     # the check of a uniform time grid
     "uniform_step",
+    # the factor of a symmetric positive definite matrix
+    "spd_splu",
     # heat
     "scalar_boundary_system", "source_load_3d", "dirichlet_from_faces", "region_property",
     # mechanics
