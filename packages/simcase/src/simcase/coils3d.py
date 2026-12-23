@@ -27,6 +27,8 @@ COIL_MOMENT_TOLERANCE = 2e-2
 MAXIMUM_PORTS = 8
 #: a coil's current density must vanish in conducting tetrahedra to this fraction of its largest value (galerkin's)
 COIL_LEAK = 1e-9
+#: m, the grid of the geometry's coordinates
+PICOMETRE = 1e-12
 COIL_TYPES = ("solenoid",)
 COIL_KEYS = ("type", "center", "inner_radius", "outer_radius", "zmin", "zmax", "turns", "current")
 
@@ -109,7 +111,8 @@ def coil_current_densities(doc, mesh, sigma):
     edges = np.unique(np.sort(tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2), axis=1), axis=0)
     za, zb = nodes[edges[:, 0], 2], nodes[edges[:, 1], 2]
     middle = nodes[edges].mean(axis=1)
-    tolerance = 1e-9 * max(float(np.ptp(nodes, axis=0).max()), np.finfo(float).tiny)
+    # the geometry is on the integer picometre grid and the coil's ends are not: they may differ by half a picometre
+    tolerance = max(1e-9 * float(np.ptp(nodes, axis=0).max()), PICOMETRE)
     out = {}
     for coil, spec in (p.get("coils") or {}).items():
         where = f"physics.{name}.coils.{coil}"
