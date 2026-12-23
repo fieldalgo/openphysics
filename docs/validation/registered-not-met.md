@@ -2976,6 +2976,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
+- **Item** ([Core loss](../packages/simcase/em_transient_eddy2d.md#core-loss)): E4, the ratio in `W-WAVEFORM-SAMPLING` against the ratio of the solved losses (200 steps per period as the reference) to 2e-2: registered, not met. With copper bars the square gave 0.525 against 0.556 at 20 steps and 0.693 against 0.720 at 40; the triangle stayed within 9e-3. Eddy currents in the bars round the edges of B. With bars of 1e5 S/m all four agree within 1e-3.
+  - **Cause:** "Eddy currents in the bars round the edges of B."
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "the ratio in `W-WAVEFORM-SAMPLING` against the ratio of the solved losses"
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
   - **Cause:** "the shared study schema of every transient kind takes a tagged time array only"
   - **Next action:** not documented
