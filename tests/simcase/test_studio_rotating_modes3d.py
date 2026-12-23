@@ -59,6 +59,17 @@ def direct_of(data):
     return run(Document.from_dict(copy.deepcopy(data)), verbose=False)
 
 
+def done_beside_simcase(client, data):
+    """The run and ``simcase.run`` of the same document, which this process solves while the server's own process does."""
+    run_id = client.post("/api/model3d/run", json={"doc": data}).json()["run"]
+    direct, t0 = direct_of(data), time.monotonic()
+    while (status := client.get(f"/api/model3d/runs/{run_id}").json())["status"] == "running":
+        assert time.monotonic() - t0 < 120, status
+        time.sleep(0.05)
+    assert status["status"] == "done", status
+    return run_id, direct
+
+
 def exports_and_a_probe(client, run_id, direct):
     text = client.get(f"/api/model3d/runs/{run_id}/export/campbell.csv").text
     assert "the frame that turns with the body" in text and "need not be the same mode" in text
@@ -79,12 +90,7 @@ def exports_and_a_probe(client, run_id, direct):
 @pytest.mark.parametrize("name", [ROTOR, BLADE])
 def test_rs1_an_example_run_here_is_simcase_run(client, name):
     data = example(name)
-    run_id = client.post("/api/model3d/run", json={"doc": data}).json()["run"]
-    direct, t0 = direct_of(data), time.monotonic()          # while the server's own process solves
-    while (status := client.get(f"/api/model3d/runs/{run_id}").json())["status"] == "running":
-        assert time.monotonic() - t0 < 120, status
-        time.sleep(0.05)
-    assert status["status"] == "done", status
+    run_id, direct = done_beside_simcase(client, data)
     values = client.get(f"/api/model3d/runs/{run_id}/values").json()
     s = direct.summary()
     assert [row["angular_velocity"] for row in values["speeds"]] == direct.angular_velocity.tolist()
@@ -132,17 +138,13 @@ def test_rs6_a_run_without_shapes_keeps_its_surface_and_says_so(client):
 
 
 def test_rs9_the_warnings_of_the_reader_and_of_the_solve_are_kept(client):
-    data = example(BLADE, "10 mm", static_deformation="small", element_order=1, mode_shape_speed=None,
-                   prestress_supports={"z0": "fixed", "z1": "fixed"})
-    run_id = done(client, data)
-    direct = direct_of(data)
+    data = example(BLADE, static_deformation="small", element_order=1, mode_shape_speed=None,
+                   angular_velocity="20000 rpm", prestress_supports={"z0": "fixed", "z1": "fixed"})
+    run_id, direct = done_beside_simcase(client, data)
     want = [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": d.acknowledged}
             for d in direct.doc.diagnostics if d.severity == "warning"]
-    assert "W-PRESTRESS-SUPPORT-RELEASED" in [w["code"] for w in want]
+    assert [w["code"] for w in want] == ["W-PRESTRESS-SUPPORT-RELEASED", "W-LARGE-STATIC-DEFORMATION"]     # the reader's, the solve's
     assert client.get(f"/api/model3d/runs/{run_id}/record").json()["warnings"] == want
-    data = example(BLADE, "10 mm", static_deformation="small", element_order=1, mode_shape_speed=None)
-    run_id = done(client, data)
-    assert [w["code"] for w in client.get(f"/api/model3d/runs/{run_id}/record").json()["warnings"]] == ["W-LARGE-STATIC-DEFORMATION"]
 
 
 P = "physics.rotor"
