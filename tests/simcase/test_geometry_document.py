@@ -78,7 +78,7 @@ def test_all_current_documents_are_walked():
     # example and its file); 65 until the thin-film, buoyant-flow and later rectangle examples came;
     # 71 until the Richards rectangle came (a built-in example and its file); 73 until the freezing square of the
     # published problems came
-    assert len(DOCS) == 74
+    assert len(DOCS) == 82
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))
