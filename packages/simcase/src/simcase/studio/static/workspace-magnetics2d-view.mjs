@@ -18,7 +18,7 @@ const POLL_MS=250,DEADLINE_MS=10*60*1000;
 export function createMagnetics2dView(ctx){
  const $=ctx.$;
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
-  selection='kind',probe='',opened={},failed=false;
+  selection='kind',probe='',failed=false,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
