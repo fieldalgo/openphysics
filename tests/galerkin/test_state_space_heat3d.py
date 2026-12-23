@@ -1,0 +1,256 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""State-space models of 3D heat conduction (galerkin.state_space3d): the registered gates D2, D4, D6 to D11 and D16 for heat.
+
+Two kinds of reference: the full discrete model (its own matrices, or solve_transient_heat_3d) and closed forms that do not use the
+engine, a slab (series and hyperbolic functions) and a two-body RC chain.
+"""
+import warnings
+
+import numpy as np
+import pytest
+from scipy.linalg import eigh, expm
+from scipy.optimize import brentq
+from scipy.sparse.linalg import splu
+
+from galerkin.assembly3d import assemble_mass_3d, assemble_stiffness_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.state_space3d import (AmbientTemperatureInput, HeatFluxInput, HeatRateInput, HeatSourceInput, MeanTemperatureOutput,
+                                    PointTemperatureOutput, StateSpaceRangeWarning, reduce_heat_3d)
+from galerkin.transient_heat3d import solve_transient_heat_3d
+
+LENGTH, K, RHO_C, H = 0.1, 2.0, 1e6, 40.0
+RANGE = (20.0, 1e5)
+
+
+def slab(cells, unit=1.0, order=1, **extra):
+    """The slab 0 <= x <= L with convection at x = 0 and a flux at x = L, in units of 1/unit m."""
+    mesh = box_mesh(LENGTH * unit, 0.02 * unit, 0.02 * unit, cells, 2, 2)
+    inputs = {"flux": HeatFluxInput("x1"), "air": AmbientTemperatureInput("x0", heat_transfer_coefficient=H / unit ** 2)}
+    corner = np.array([LENGTH, 0.02, 0.02]) * unit
+    outputs = {"hot": PointTemperatureOutput(position=corner), "cold": MeanTemperatureOutput(faces="x0"),
+               "mean": MeanTemperatureOutput(region=None, faces="x1")}
+    return reduce_heat_3d(mesh, thermal_conductivity=K / unit, volumetric_heat_capacity=RHO_C / unit ** 3,
+                          inputs=dict(list(inputs.items())[::order]), outputs=dict(list(outputs.items())[::order]), time_range=RANGE,
+                          initial_temperature=0.0, **extra)
+
+
+def slab_step(x, time, terms=400):
+    """(T for unit flux at L, T for unit ambient temperature at 0) of the slab from rest at 0 K, by its eigenfunction series."""
+    biot = H * LENGTH / K
+    roots = np.array([brentq(lambda m: m * np.sin(m) - biot * np.cos(m), n * np.pi + 1e-12, n * np.pi + np.pi / 2 - 1e-12) for n in range(terms)])
+    xi = 1 - x / LENGTH
+    norm = 0.5 + np.sin(2 * roots) / (4 * roots)
+    decay = np.exp(-np.outer(roots ** 2 * K / (RHO_C * LENGTH ** 2), time))
+    scale = LENGTH / K
+    steady = scale * (1 / biot + 1 - xi)
+    of_flux = scale * ((1 / biot + 1) * np.sin(roots) / roots - np.sin(roots) / roots - (np.cos(roots) - 1) / roots ** 2) / norm
+    of_air = np.sin(roots) / roots / norm
+    shape = np.cos(roots * xi)
+    return steady - (of_flux * shape) @ decay, 1 - (of_air * shape) @ decay
+
+
+def slab_response(x, omega):
+    """The same two temperatures as complex amplitudes for exp(-i omega t)."""
+    g = np.sqrt(-1j * omega * RHO_C / K)
+    # T = A cosh(g x) + B sinh(g x); K T'(0) = H (T(0) - u), K T'(L) = q.
+    out = []
+    for q, u in ((1.0, 0.0), (0.0, 1.0)):
+        m = np.array([[-H, K * g], [K * g * np.sinh(g * LENGTH), K * g * np.cosh(g * LENGTH)]])
+        a, b = np.linalg.solve(m, [-H * u, q])
+        out.append(a * np.cosh(g * x) + b * np.sinh(g * x))
+    return np.array(out)
+
+
+def full_response(cells, omega):
+    """(output, input, frequency) of the slab's full matrices, assembled here."""
+    mesh = box_mesh(LENGTH, 0.02, 0.02, cells, 2, 2)
+    a, e = assemble_stiffness_3d(mesh, K).tolil(), assemble_mass_3d(mesh, RHO_C).tocsc()
+    load, mean = np.zeros((mesh.num_nodes, 2)), np.zeros((2, mesh.num_nodes))
+    for column, tag in enumerate(("x1", "x0")):
+        for face in mesh.tagged_faces[tag]:
+            p = mesh.nodes[face]
+            area = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0])) / 2
+            load[face, column] += (1.0 if tag == "x1" else H) * area / 3
+            mean[column, face] += area / 3 / 0.02 ** 2
+            if tag == "x0":
+                for i in face:
+                    for j in face:
+                        a[i, j] += H * area / 12 * (2 if i == j else 1)
+    hot = np.zeros(mesh.num_nodes)
+    hot[np.argmax(mesh.nodes.sum(axis=1))] = 1
+    sense, a = np.array([hot, mean[1], mean[0]]), a.tocsc()
+    return np.stack([sense @ splu((a - 1j * w * e).tocsc()).solve(load.astype(complex)) for w in omega], axis=-1), a, e, load, sense
+
+
+OMEGA = np.geomspace(1 / RANGE[1], 1 / RANGE[0], 50)
+
+
+def test_d2_the_steady_response_is_that_of_the_full_mesh():
+    full, a = full_response(40, [0.0])[:2]
+    model = slab(40)
+    error = np.abs(model.frequency_response(frequency=0.0)[..., 0] / full[..., 0].real - 1)
+    print("condition number", np.linalg.cond(a.toarray()), "error", error.max(), "states", model.order)
+    assert np.all(error <= 1e-9)
+
+
+def test_d4_d10_the_frequency_response_and_an_honest_estimate():
+    model = slab(40)
+    full = full_response(40, OMEGA)[0]
+    error = np.abs(model.frequency_response(frequency=OMEGA / (2 * np.pi)) - full).max(axis=2) / np.abs(full).max(axis=2)
+    print("states", model.order, "error", error.max(), "estimate", model.estimated_relative_error.max())
+    assert np.all(error <= 0.01)
+    assert np.all(error <= 3 * model.estimated_relative_error + 1e-12)
+
+
+def test_d4_the_frequency_response_against_hyperbolic_functions():
+    errors = []
+    for cells in (20, 40, 80):
+        got = slab(cells, relative_tolerance=1e-3).frequency_response(frequency=OMEGA / (2 * np.pi))
+        exact = np.stack([[slab_response(LENGTH, w) for w in OMEGA], [slab_response(0.0, w) for w in OMEGA]]).transpose(0, 2, 1)
+        errors.append((np.abs(got[:2] - exact).max(axis=2) / np.abs(exact).max(axis=2)).max())
+    print(errors)
+    assert errors[-1] <= 0.01 and errors[0] > errors[1] > errors[2]
+
+
+def test_d6_a_step_of_flux_and_of_the_ambient_temperature():
+    time = np.concatenate([[0.0], np.geomspace(RANGE[0], RANGE[1], 60)])
+    errors = []
+    for cells in (20, 40, 80):
+        model = slab(cells)
+        worst = 0.0
+        for name, column in (("flux", 0), ("air", 1)):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = model.simulate(time=time, inputs={"flux": 0.0, "air": 0.0, name: 1.0}).output[1:]
+            exact = np.array([slab_step(x, time[1:])[column] for x in (LENGTH, 0.0)]).T
+            worst = max(worst, np.max(np.abs(got[:, :2] - exact)) / np.ptp(exact))
+        errors.append(worst)
+    # Every eigenvector of the full matrices, which are assembled here.
+    _, a, e, load, sense = full_response(20, [0.0])
+    rate, modes = eigh(a.toarray(), e.toarray())
+    drive = modes.T @ load @ [1.0, 5.0]
+    full = (sense @ modes @ (drive[:, None] * -np.expm1(-np.outer(rate, time[1:])) / rate[:, None])).T
+    few = slab(20)
+    against_full = np.max(np.abs(few.simulate(time=time, inputs={"flux": 1.0, "air": 5.0}).output[1:] - full)) / np.ptp(full)
+    print("series", errors, "against", len(rate), "full states", against_full, "with", few.order)
+    assert errors[-1] <= 0.01 and errors[0] > errors[1] > errors[2]
+    assert against_full <= 0.01
+
+
+def test_d7_two_blocks_and_a_weak_link_are_an_rc_chain():
+    side, gap, conductivity = 0.02, 0.001, 200.0
+    biot = 1e-3
+    box = box_mesh(2 * side + gap, side, side, 41, 4, 4)
+    x = box.nodes[box.tets].mean(axis=1)[:, 0]
+    mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, regions=np.where(x < side, 0, np.where(x < side + gap, 1, 2)),
+                  region_names=["left", "link", "right"])
+    per_area = biot * conductivity / side
+    model = reduce_heat_3d(mesh, thermal_conductivity={"left": conductivity, "link": per_area * gap, "right": conductivity},
+                           volumetric_heat_capacity={"left": 2e6, "link": 1.0, "right": 3e6},
+                           inputs={"power": HeatRateInput(region="left"), "air": AmbientTemperatureInput("x1", heat_transfer_coefficient=per_area)},
+                           outputs={"a": MeanTemperatureOutput(region="left"), "b": MeanTemperatureOutput(region="right")},
+                           time_range=(100.0, 1e5), initial_temperature=300.0)
+    conductance, ca, cb = per_area * side ** 2, 2e6 * side ** 3, 3e6 * side ** 3
+    m = np.array([[-conductance / ca, conductance / ca], [conductance / cb, -2 * conductance / cb]])
+    drive = np.array([0.5 / ca, conductance * 320.0 / cb])
+    steady = -np.linalg.solve(m, drive)
+    time = np.concatenate([[0.0], np.geomspace(100.0, 5e4, 40)])
+    exact = np.array([steady + expm(m * t) @ (300.0 - steady) for t in time])
+    got = model.simulate(time=time, inputs={"power": 0.5, "air": 320.0}).output
+    error = np.max(np.abs(got - exact)) / np.ptp(exact)
+    print("RC chain", error, "states", model.order)
+    assert error <= 0.01
+
+
+@pytest.mark.parametrize("shape", ["ramp", "sine", "pulses"])
+def test_d8_a_varying_heat_source_against_the_transient_solver(shape):
+    drive = {"ramp": lambda t: t / 2000, "sine": lambda t: 1 + np.sin(2 * np.pi * t / 500), "pulses": lambda t: float(t % 400 < 200)}[shape]
+    box = box_mesh(0.06, 0.04, 0.02, 9, 6, 3)
+    mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, regions=(box.nodes[box.tets].mean(axis=1)[:, 0] > 0.04).astype(int),
+                  region_names=["body", "chip"])
+    data = dict(thermal_conductivity={"body": 20.0, "chip": 5.0}, volumetric_heat_capacity=2e6, convection={"z0": (60.0, 300.0)})
+    model = reduce_heat_3d(mesh, inputs={"source": HeatSourceInput("chip")}, outputs={"chip": MeanTemperatureOutput(region="chip")},
+                           time_range=(5.0, 2e4), initial_temperature=310.0, **data)
+    weight = np.zeros(mesh.num_nodes)
+    np.add.at(weight, mesh.tets, (mesh.volumes() * (mesh.regions == 1))[:, None] / 4)
+    histories = []
+    for steps in (400, 800):
+        time = np.linspace(0.0, 2000.0, steps + 1)
+        result = solve_transient_heat_3d(mesh, time=time, initial_temperature=np.full(mesh.num_nodes, 310.0),
+                                         heat_source_density=lambda t: {"body": 0.0, "chip": 1e6 * drive(t)}, **data)
+        histories.append((result.temperature @ weight / weight.sum())[:: steps // 400])
+    time = np.linspace(0.0, 2000.0, 401)
+    if shape == "pulses":
+        values = np.array([drive(t + 1e-9) for t in time])
+        got = model.simulate(time=time, inputs={"source": 1e6 * values}, hold=True).output[:, 0]
+    else:
+        got = model.simulate(time=time, inputs={"source": 1e6 * np.array([drive(t) for t in time])}).output[:, 0]
+    span = np.ptp(histories[1])
+    errors = [np.max(np.abs(got - h)) / span for h in histories]
+    print(shape, errors, "states", model.order)
+    assert errors[1] <= 0.01
+
+
+def test_one_long_step_of_a_ramp_equals_many_short_ones():
+    model = slab(20)
+    one = model.simulate(time=[0.0, 3000.0], inputs={"flux": [0.0, 90.0], "air": [5.0, 1.0]}).output[-1]
+    time = np.linspace(0.0, 3000.0, 1001)
+    many = model.simulate(time=time, inputs={"flux": 0.03 * time, "air": 5.0 - time / 750.0}).output[-1]
+    np.testing.assert_allclose(one, many, rtol=1e-11)
+
+
+def test_d9_no_state_grows_and_heat_only_leaves_without_input():
+    rng = np.random.default_rng(4)
+    for _ in range(20):
+        size = rng.uniform(0.01, 1.0, 3)
+        mesh = box_mesh(*size, *rng.integers(2, 5, 3))
+        k, c, h = 10 ** rng.uniform(-1, 3), 10 ** rng.uniform(5, 7), 10 ** rng.uniform(0, 4)
+        slow = c * size.max() ** 2 / k + c * size.max() / h
+        start = 300 + 50 * rng.standard_normal(mesh.num_nodes)
+        model = reduce_heat_3d(mesh, thermal_conductivity=k, volumetric_heat_capacity=c, convection={"x0": (h, 0.0)},
+                               inputs={"q": HeatFluxInput("z1")}, outputs={"t": MeanTemperatureOutput(faces="z1")},
+                               time_range=(slow / 1e3, 10 * slow), initial_temperature=start)
+        assert np.all(model.decay_rate > 0)
+        field = model.rebuild(model.simulate(time=np.linspace(0, 3 * slow, 200), inputs={"q": 0.0}).state)
+        capacity = assemble_mass_3d(mesh, c)
+        energy = np.einsum("tn,tn->t", field, (capacity @ field.T).T)
+        assert np.all(np.diff(energy) <= 1e-12 * energy[0])
+
+
+def test_d11_units_and_the_order_of_names_do_not_matter():
+    time = np.linspace(0.0, 5000.0, 101)
+    base = slab(40).simulate(time=time, inputs={"flux": 100.0, "air": 20.0}).output
+    millimetres = slab(40, unit=1e3).simulate(time=time, inputs={"flux": 100.0 / 1e6, "air": 20.0}).output
+    turned = slab(40, order=-1).simulate(time=time, inputs={"air": 20.0, "flux": 100.0}).output[:, ::-1]
+    print(np.max(np.abs(millimetres - base)) / np.ptp(base), np.max(np.abs(turned - base)) / np.ptp(base))
+    np.testing.assert_allclose(millimetres, base, atol=1e-9 * np.ptp(base), rtol=0)
+    np.testing.assert_allclose(turned, base, atol=1e-9 * np.ptp(base), rtol=0)
+
+
+def test_a_fast_request_warns_by_name():
+    model = slab(20)
+    with pytest.warns(StateSpaceRangeWarning, match="the highest frequency"):
+        model.frequency_response(frequency=1.0)
+    with pytest.warns(StateSpaceRangeWarning, match="'flux' jump"):
+        model.simulate(time=[0.0, 100.0, 101.0], inputs={"flux": [0.0, 0.0, 1.0], "air": 0.0})
+
+
+def test_d16_refusals():
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    good = dict(thermal_conductivity=1.0, volumetric_heat_capacity=1e6, inputs={"q": HeatFluxInput("x1")},
+                outputs={"t": MeanTemperatureOutput(faces="x1")}, time_range=(1.0, 1e6), initial_temperature=300.0,
+                convection={"x0": (10.0, 300.0)})
+    for change, error, text in (
+            (dict(outputs={"t": "maximum"}), TypeError, "not a linear output"),
+            (dict(inputs={"t": 300.0}), TypeError, "a prescribed temperature that varies is not an input"),
+            (dict(convection=None), ValueError, "steady temperature is not determined"),
+            (dict(inputs={"q": HeatFluxInput("nowhere")}), ValueError, "'nowhere' is not a nonempty exterior face tag"),
+            (dict(outputs={"t": MeanTemperatureOutput(region="chip")}), ValueError, "'chip' is not a region"),
+            (dict(outputs={"t": PointTemperatureOutput(position=(2.0, 0.0, 0.0))}), ValueError, "outside the mesh"),
+            (dict(time_range=(1.0, 1.0)), ValueError, "shortest and a longer"),
+            (dict(inputs={}), ValueError, "inputs must map names")):
+        with pytest.raises(error, match=text):
+            reduce_heat_3d(mesh, **{**good, **change})
+    with pytest.raises(ValueError, match="exactly the inputs"):
+        reduce_heat_3d(mesh, **good).simulate(time=[0.0, 1.0], inputs={"Q": 1.0})
