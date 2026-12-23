@@ -361,9 +361,10 @@ def worker_mismatch(expected_protocol, result):
     """CAD_VERSION ``worker``: the installed worker answers another protocol or kernel than this server needs, with
     both sides' protocol and kernel commit in ``params`` and the message."""
     found_protocol, found_kernel = result.get("protocol"), result.get("kernel_commit")
-    short = lambda k: str(k)[:12]
+    # a reply without the key gives null in params (section 10) and "none" in the message
+    short = lambda k: "none" if k is None else str(k)[:12]
     return dict(ok=False, code="CAD_VERSION",
-                refused=(f"The installed CAD worker does not match this Studio server: it answers protocol {found_protocol} "
+                refused=(f"The installed CAD worker does not match this Studio server: it answers protocol {'none' if found_protocol is None else found_protocol} "
                          f"and kernel {short(found_kernel)}, and this server needs protocol {expected_protocol} and kernel "
                          f"{short(REVISION)}. " + WORKER_INSTALL),
                 params={"reason": "worker", "protocol": found_protocol, "kernel": found_kernel,
@@ -453,7 +454,7 @@ def upgrade(doc):
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
-        if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
+        if result.get("protocol") != PROTOCOL or result.get("kernel_commit") != REVISION:
             return worker_mismatch(PROTOCOL, result)
         if not isinstance(result["document"], dict) or result["document"].get("version") != DOCUMENT_VERSION:
             raise ValueError("The CAD worker did not return a document of the current version")
@@ -529,7 +530,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
-        if result["protocol"] != reply_protocol(doc) or result["kernel_commit"] != REVISION:
+        if result.get("protocol") != reply_protocol(doc) or result.get("kernel_commit") != REVISION:
             return worker_mismatch(reply_protocol(doc), result)
         if result.get("stage") not in ("empty", "sketch"):
             _check_sources(result)
@@ -633,7 +634,7 @@ def _run_step(request, raw, seconds):
             raise ValueError("not a worker reply")
         if not result["ok"]:
             return result
-        if result["protocol"] != STEP_PROTOCOL or result["kernel_commit"] != REVISION:
+        if result.get("protocol") != STEP_PROTOCOL or result.get("kernel_commit") != REVISION:
             return worker_mismatch(STEP_PROTOCOL, result)
         return result
     except subprocess.TimeoutExpired:
