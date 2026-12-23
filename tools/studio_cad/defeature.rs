@@ -906,8 +906,9 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
 /// `kernel` refusal of [`remove`]): with the survey's groups (each size the box diagonal) of the asked kinds whose
 /// size is at most the asked size. A small round on a larger one, which the kernel removes only with it, is then
 /// not tried alone. `None`, and the first refusal stands, when there is no such group, when they are the groups
-/// already tried, or when the kernel refuses these too or the time runs out. A result says what it left
-/// (`regrouped`): each group found at the asked sizes that it did not remove, with the survey group that holds it.
+/// already tried, or when the kernel refuses these too or the time runs out. A result numbers its groups by their
+/// rows in the survey and says what it left (`regrouped`): each group found at the asked sizes that it did not
+/// remove, with the survey group (and row) that holds it.
 pub fn regrouped(
     target: &Solid,
     asked: &[Group],
@@ -918,18 +919,23 @@ pub fn regrouped(
     name: &dyn Fn(usize) -> Value,
 ) -> Option<(Solid, Value)> {
     let all = find_all(&target.body, diagonal).ok()?;
-    let groups: Vec<Group> = all.iter().filter(|g| within(g, sizes)).cloned().collect();
+    // the survey's row of each group tried: the reply numbers them as the survey does
+    let rows: Vec<usize> = (0..all.len()).filter(|&i| within(&all[i], sizes)).collect();
+    let groups: Vec<Group> = rows.iter().map(|&i| all[i].clone()).collect();
     let same = groups.len() == asked.len() && groups.iter().zip(asked).all(|(a, b)| a.faces == b.faces);
     if groups.is_empty() || same {
         return None;
     }
     let (solid, mut reply) = remove(target, &groups, keep, name).ok()?;
+    for (entry, &row) in reply["groups"].as_array_mut()?.iter_mut().zip(&rows) {
+        entry["group"] = json!(row);
+    }
     let names = |g: &Group| g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>();
     let left: Vec<Value> = left_behind(asked, &groups, &all)
         .into_iter()
         .map(|(i, holder)| {
             let g = &asked[i];
-            let with = holder.map(|h| json!({"kind": all[h].kind.name(), "size_mm": all[h].size, "faces": names(&all[h])}));
+            let with = holder.map(|h| json!({"group": h, "kind": all[h].kind.name(), "size_mm": all[h].size, "faces": names(&all[h])}));
             json!({"kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "with": with})
         })
         .collect();
