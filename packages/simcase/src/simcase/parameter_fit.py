@@ -893,6 +893,30 @@ def _bound_side(p: _Parameter, u: float, gradient: float, curvature: float) -> i
     return -1 if lower_side else 1
 
 
+def _drift(parameters, x, directions) -> dict:
+    """{name: the largest shift, in SI, of a parameter outside an undetermined direction when the fit moves along
+    that direction across the box} (the interval of the move that keeps every parameter within its bounds)."""
+    names = [p.name for p in parameters]
+    theta = [float(p.si(float(u))) for p, u in zip(parameters, x)]
+    out: dict = {}
+    for d in directions:
+        if len(d["parameters"]) < 2:
+            continue
+        w = [d["si"].get(name, 0.0) for name in names]
+        low, high = -math.inf, math.inf
+        for k, p in enumerate(parameters):
+            if w[k] == 0:
+                continue
+            a, b = (float(p.lower) - theta[k]) / w[k], (float(p.upper) - theta[k]) / w[k]
+            low, high = max(low, min(a, b)), min(high, max(a, b))
+        if not high > low:
+            continue
+        for j, name in enumerate(names):
+            if name not in d["parameters"] and w[j] != 0:
+                out[name] = max(out.get(name, 0.0), abs(w[j]) * (high - low))
+    return out
+
+
 def _covariance(J, free: list, norms, r, absolute: bool):
     """(covariance in SI of the ``free`` columns, s^2 or None), the columns scaled to unit length for the solve."""
     import numpy as np
@@ -1016,6 +1040,15 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     for j in range(n):
         side = _bound_side(parameters[j], float(x[j]), float(gradient[j]), float(norms[j] ** 2))
         out["side"][j] = side
+    # a parameter outside an undetermined direction can still move with it, by a small weight: when moving along
+    # the direction across the box shifts it by more than its standard error, its interval would be tight and wrong
+    drift = _drift(parameters, x, out["not_determined"])
+    trial = [j for j in range(n) if names[j] not in out["in_undetermined"] and out["side"][j] == 0]
+    if drift and trial:
+        provisional = _covariance(J, trial, norms, r, settings["absolute"])[0]
+        for a, j in enumerate(trial):
+            if drift.get(names[j], 0.0) > math.sqrt(provisional[a, a]):
+                out["in_undetermined"].add(names[j])
     withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
     free = [j for j in range(n) if j not in withheld]
     out["conditional_on"] = [names[j] for j in withheld]
