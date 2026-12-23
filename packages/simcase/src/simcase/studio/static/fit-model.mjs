@@ -42,7 +42,11 @@ export const STRINGS=Object.freeze({
   saved:'Saved {file}',opened:'Opened {file}',
   'status:converged':'converged','status:not_converged':'not converged','status:run_failed':'run failed',
   'flag:at the lower bound':'at the lower bound','flag:at the upper bound':'at the upper bound','flag:not determined':'not determined',
-  'flag:not determined within the bounds':'not determined within the bounds','flag:strongly correlated with':'strongly correlated with {name}'}),
+  'flag:not determined within the bounds':'not determined within the bounds','flag:strongly correlated with':'strongly correlated with {name}',
+  goodness:'Goodness of fit',chi_square:'χ² = {chi} with {dof} degree(s) of freedom; reduced χ² = {reduced}; probability {p}',
+  residual_sd:'residual standard deviation s = {s} {unit} with {dof} degree(s) of freedom (σ not given)',
+  misfit:'the residuals are larger than sigma explains; the intervals assume that the model is right',
+  level_note:'{text}'}),
  ko:Object.freeze({app:'매개변수 맞춤',title:'문서의 값을 측정 데이터에 맞춤',
   scope:'thermal.steady2d 또는 mechanics.elasticity2d 문서의 물리 값과 재료 값을 simcase.fit으로 CSV 파일의 행에 맞춥니다. 한 번에 하나씩 맞춥니다.',
   example:'예제',choose:'선택…',open_document:'문서 열기',open_session:'세션 열기',save_session:'세션 저장',
@@ -70,7 +74,11 @@ export const STRINGS=Object.freeze({
   saved:'{file} 저장함',opened:'{file} 열었음',
   'status:converged':'수렴','status:not_converged':'수렴하지 않음','status:run_failed':'실행 실패',
   'flag:at the lower bound':'하한에 있음','flag:at the upper bound':'상한에 있음','flag:not determined':'정해지지 않음',
-  'flag:not determined within the bounds':'범위 안에서 정해지지 않음','flag:strongly correlated with':'{name}와 강한 상관'}),
+  'flag:not determined within the bounds':'범위 안에서 정해지지 않음','flag:strongly correlated with':'{name}와 강한 상관',
+  goodness:'맞음의 정도',chi_square:'χ² = {chi}, 자유도 {dof}; 축소 χ² = {reduced}; 확률 {p}',
+  residual_sd:'잔차 표준편차 s = {s} {unit}, 자유도 {dof} (σ 없음)',
+  misfit:'잔차가 σ로 설명되는 것보다 큽니다. 구간은 모델이 옳다고 가정합니다',
+  level_note:'{text}'}),
 });
 
 let LANG='en';
@@ -86,7 +94,15 @@ const isNumber=v=>typeof v==='number'&&Number.isFinite(v);
 
 // -- numbers: the page's one formatter (G1, G13)
 /** The shortest text that reads back as the record's float. */
-export const full=v=>isNumber(v)?String(v):'—';
+export function full(v){
+ if(!isNumber(v))return '—';
+ const a=Math.abs(v);
+ if(v!==0&&(a<1e-4||a>=1e16)){
+  const [m,e]=v.toExponential().split('e'),n=Number(e);
+  return `${m}e${n<0?'-':'+'}${String(Math.abs(n)).padStart(2,'0')}`;
+ }
+ return String(v);
+}
 /** floor(log10 |x|), corrected for the rounding of Math.log10. */
 export function decade(x){
  let p=Math.floor(Math.log10(Math.abs(x)));
@@ -115,6 +131,9 @@ export function formatValue(v,se=null,{fullPrecision=false}={}){
  const q=placeOf(se);
  return {text:q===null?v.toPrecision(6):atPlace(v,q),title};
 }
+/** The fit's sentence when the residuals are larger than σ explains (simcase.fit's MISFIT_WORDS, a line of
+ * report()); the page shows it when the record's report holds it, and decides nothing itself. */
+export const MISFIT='the residuals are larger than sigma explains; the intervals assume that the model is right';
 /** A number shown on its own (a cost, a step, a ratio): 6 significant digits, the full value as its title. */
 export const formatNumber=(v,{fullPrecision=false}={})=>formatValue(v,null,{fullPrecision});
 
@@ -266,6 +285,16 @@ export function identifiabilityLines(r){
  return out;
 }
 
+/** The goodness of fit as the record's ``goodness_of_fit`` holds it (no arithmetic of the page). */
+export function goodnessLines(r){
+ const g=r.fit.goodness_of_fit;
+ if(!isObject(g))return [];
+ if(isNumber(g.reduced_chi_square))return [words('chi_square',{chi:formatNumber(g.chi_square).text,dof:g.dof,reduced:formatNumber(g.reduced_chi_square).text,p:formatNumber(g.probability).text})];
+ if(isNumber(g.residual_standard_deviation))return [words('residual_sd',{s:formatNumber(g.residual_standard_deviation).text,unit:r.fit.residuals[0]?.unit??'',dof:g.dof})];
+ return [];
+}
+/** The misfit sentence when the record's report() text holds it, else null. */
+export const misfitOf=r=>typeof r.report==='string'&&r.report.split('\n').some(l=>l.trim()===MISFIT)?words('misfit'):null;
 /** The Jacobian line, the cost line and the starts, as report() states them. */
 export function summaryLines(r){
  const f=r.fit,j=f.jacobian,out=[];

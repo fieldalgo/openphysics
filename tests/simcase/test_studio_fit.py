@@ -21,8 +21,12 @@ Registered before the code (2026-12-23; amendments 1 and 1b; thresholds never lo
 - G7: the statuses shown as such (``not_converged``, ``run_failed``, a bound, a pair not determined).
 - G12a: the residuals the page draws equal data − model within 1e-12 relative to the largest |data|.
 - G14: with rows in K, degC and mK the drawn data and half-bars equal the SI data and σ within 1e-12 relative.
-G6 and G13 are in ``studio_fit.cjs``; G9 and G10 in ``tools/studio_browser/fit_browser.mjs``. G8 and G12b wait for
-amendment 2 of the fit.
+- G8 (amendment 1c): the fit's per-entry ``conditional on`` flag beside the interval it qualifies (a parameter at a
+  bound; two parameters not determined and a third conditional on them), none for F1-doc; the identifiability ratio
+  and threshold in the record's spelling.
+- G12b (amendment 1c): the record's goodness of fit as given; the misfit sentence from the record's report for the
+  slab fitted without its source, none for F1-doc.
+G6 and G13 are in ``studio_fit.cjs``; G9 and G10 in ``tools/studio_browser/fit_browser.mjs``.
 """
 from __future__ import annotations
 
@@ -93,6 +97,21 @@ def _held():
     return doc, {"parameters": [source, c.K], "data": {"result": "derived.T"}}, c.csv_text(values)
 
 
+def _withheld_and_conditional():
+    """Q and k not determined (both faces at 300 K, a source), the left temperature conditional on them."""
+    doc, spec, csv = _held()
+    left = {"name": "TL", "path": "physics.heat.prescribed_temperature.left", "lower": "250 K", "upper": "350 K",
+            "start": "310 K"}
+    return doc, {**spec, "parameters": [*spec["parameters"], left]}, csv
+
+
+def _no_source():
+    """The slab's data (with its source) fitted by the same document without a source."""
+    doc = copy.deepcopy(c.SLAB)
+    del doc["physics"]["heat"]["heat_source_density"]
+    return doc, c.SLAB_SPEC, c.SLAB_CSV
+
+
 def _off_segment():
     doc = copy.deepcopy(c.SLAB)
     doc["results"]["derived"][0]["points"][2] = ["10 mm", "1.5 mm"]
@@ -118,7 +137,7 @@ CASES = {"slab": _slab, "no_sigma": _slab_no_sigma, "bound": _slab_bound, "fine"
          "bar": lambda: (c.BAR, c.BAR_SPEC, c.BAR_CSV),
          "not_converged": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_evaluations": 3}, c.SLAB_CSV),
          "run_failed": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_nodes": 10}, c.SLAB_CSV),
-         "off_segment": _off_segment, "same_place": _same_place, "units": _units}
+         "withheld": _withheld_and_conditional, "no_source": _no_source, "off_segment": _off_segment, "same_place": _same_place, "units": _units}
 
 
 # -- G1 ----------------------------------------------------------------------------------------------
@@ -427,3 +446,55 @@ def test_g14_the_error_bars_in_si_for_rows_in_k_degc_and_mk(client):
     want = [values[0], (values[1] - 273.15) + 273.15, values[2] * 1e3 / 1e3, values[3], (values[4] - 273.15) + 273.15]
     for got, v, s in zip(drawn, want, sigma):
         assert abs(got["data"] - v) <= 1e-12 * abs(v) and abs(got["sigma"] - s) <= 1e-12 * s, (got, v, s)
+
+
+# -- G8, G12b: the fit's amendment 2 on the page -------------------------------------------------------
+
+def _conditional(view):
+    return {r["name"]: (r["conditional"] or {}).get("text") for r in view["rows"]}
+
+
+def test_g8_the_conditional_flag_beside_the_interval_it_qualifies(client):
+    bound = routed(client, "bound")[4]
+    shown = c.page({"action": "view", "record": bound})
+    k = next(p for p in bound["fit"]["parameters"] if p["name"] == "k")
+    assert k["conditional_on"] == ["q"] and "conditional on q" in k["flags"]
+    assert _conditional(shown) == {"k": "conditional on q", "q": None}
+    row = {r["name"]: r for r in shown["rows"]}
+    assert row["k"]["interval"] is not None and row["q"]["interval"] is None
+    assert "conditional on q" not in [f["flag"] for f in row["k"]["flags"]]      # once, beside the interval
+    withheld = routed(client, "withheld")[4]
+    shown = c.page({"action": "view", "record": withheld})
+    flags = {r["name"]: [f["flag"] for f in r["flags"]] for r in shown["rows"]}
+    print("G8 (b):", flags, _conditional(shown))
+    assert flags["Q"] == ["not determined"] and flags["k"] == ["not determined"]
+    assert _conditional(shown) == {"Q": None, "k": None, "TL": "conditional on Q, k"}
+    rows = {r["name"]: r for r in shown["rows"]}
+    assert rows["Q"]["interval"] is None and rows["k"]["interval"] is None and rows["TL"]["interval"] is not None
+    plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
+    assert set(_conditional(plain).values()) == {None}
+    for record, view in ((bound, c.page({"action": "view", "record": bound})), (routed(client, "slab")[4], plain)):
+        ident = record["fit"]["identifiability"]
+        assert f"ratio: {ident['ratio']!r}" in view["identifiability"]
+        assert f"threshold: {ident['threshold']!r}" in view["identifiability"]
+
+
+def test_g12b_the_goodness_of_fit_and_the_misfit_sentence_as_the_fit_gives_them(client):
+    misfit = "the residuals are larger than sigma explains; the intervals assume that the model is right"
+    wrong = routed(client, "no_source")[4]
+    shown = c.page({"action": "view", "record": wrong})
+    g = wrong["fit"]["goodness_of_fit"]
+    print("G12b no source:", g)
+    assert g["probability"] < 0.01 and misfit in [line.strip() for line in wrong["report"].splitlines()]
+    assert shown["misfit"] == misfit
+    good = routed(client, "slab")[4]
+    plain = c.page({"action": "view", "record": good})
+    assert plain["misfit"] is None and misfit not in good["report"]
+    gg = good["fit"]["goodness_of_fit"]
+
+    chi, reduced, p = c.page({"action": "format", "values": [gg["chi_square"], gg["reduced_chi_square"],
+                                                             gg["probability"]]})
+    assert plain["goodness"] == [f"χ² = {chi} with {gg['dof']} degree(s) of freedom; reduced χ² = "
+                                 f"{reduced}; probability {p}"]
+    estimated = c.page({"action": "view", "record": routed(client, "no_sigma")[4]})
+    assert len(estimated["goodness"]) == 1 and estimated["goodness"][0].startswith("residual standard deviation s = ")
