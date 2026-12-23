@@ -30,6 +30,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [First layout optimization: a stiff cantilever](../packages/galerkin/topology_optimization_tutorial.md)
 - [First contact calculation: a roller on a block](../packages/galerkin/contact2d_tutorial.md)
 - [First large deformation: a soft strip bent far](../packages/galerkin/hyperelasticity3d_tutorial.md)
+- [First vibration under load: a strip that changes pitch](../packages/galerkin/prestressed_modes3d_tutorial.md)
 
 ## Execution routes and limits
 
