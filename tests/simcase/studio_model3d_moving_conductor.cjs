@@ -113,3 +113,21 @@ test('e: no setter writes a key of the kind; the tree rows are read-only and the
   assert.equal(JSON.stringify(doc),was);
  }
 });
+
+test('f: the probe line in the kind words: field, current, the force density J × B, Joule, speed and Péclet; the bar',async()=>{
+ const q=(value,unit)=>({value,unit});
+ const answer={point:[0.01,0,0],region:'aluminium',magnetic_flux_density_magnitude:q(0.012,'T'),
+  current_density_magnitude:q(3.5e4,'A/m^2'),joule_power_density:q(1.2e3,'W/m^3'),speed:q(8,'m/s'),
+  magnetic_peclet_number:q(0.025,'1'),lorentz_force_density:q([-420,0,12],'N/m^3'),lorentz_force_density_magnitude:q(420.2,'N/m^3')};
+ const text=V.waveProbeText(answer,'m');
+ for(const part of ['|B| = 0.012 T','|J| = 35000 A/m²','J × B = (-420, 0, 12) N/m³','|J × B| = 420.2 N/m³','|v| = 8 m/s'])
+  assert.ok(text.includes(part),`${part} in ${text}`);
+ assert.ok(/péclet number 0\.025/i.test(text),text);
+ assert.ok(!/loss density/i.test(text),text);
+ const L=await import(STATIC+'workspace-model3d-legend.mjs');
+ const rec={result:S.MOVING_RECORD};
+ const pe=L.legendOf(rec,'magnetic_peclet_number');
+ assert.equal(pe.unit,'(dimensionless)');
+ assert.equal(pe.title,V.quantityOf(rec,'magnetic_peclet_number').title);
+ assert.equal(L.legendOf(rec,'speed').unit,'m/s');
+});

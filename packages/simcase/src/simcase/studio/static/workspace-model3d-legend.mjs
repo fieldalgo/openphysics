@@ -5,7 +5,7 @@
 // field of a record whose kind has no list here, is shown with a visible "no unit known", never as a temperature in K.
 import {colourBarTitle} from './workspace-model3d.mjs';
 import {QUANTITIES as JOULE_QUANTITIES} from './workspace-model3d-fields.mjs';
-import {RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD} from './workspace-model3d-session.mjs';
+import {RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,MOVING_RECORD} from './workspace-model3d-session.mjs';
 import {QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {QUANTITIES as STRUCTURE_QUANTITIES} from './workspace-model3d-structure.mjs';
 import {QUANTITIES as MODES_QUANTITIES} from './workspace-model3d-modes.mjs';
@@ -38,6 +38,8 @@ export function legendQuantity(rec,field){
 export function legendOf(rec,field){
  const q=legendQuantity(rec,field);
  if(!q)return {title:field?`${UNKNOWN_TITLE} (${field})`:UNKNOWN_TITLE,unit:NO_UNIT,quantity:null};
+ // a moving conductor's Peclet number: each end of the bar reads "0.2 (dimensionless)", not "0.2 1"
+ if(rec?.result===MOVING_RECORD&&q.unit==='1')return {title:q.title,unit:nlUnitWords(q).slice(2),quantity:q};
  return {title:q.title,unit:isNonlinearRecord(rec)?nlUnitWords(q):q.unit,quantity:q};
 }
 /** A cut answer with the unit of its range: the server's, else its field's, else "no unit known" (never K by default). */

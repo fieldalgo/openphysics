@@ -976,7 +976,10 @@ The 3D run also takes `em.moving_conductor3d` ([moving conductors](em_moving_con
   Korean sentence and its acknowledgement (a reason the document's `accept` gives); the screen shows it as a row of
   the value table, whatever its code, with "(acknowledged: <reason>)" when the document accepts it.
 - **Fields.** Per tetrahedron: |B| (T, the default), |J| (A/m²), the Joule power density (W/m³), the conductor speed
-  |v| (m/s, zero at rest) and the magnetic Péclet number (1). The kind has no menu; the probe answers all five.
+  |v| (m/s, zero at rest) and the magnetic Péclet number (1, its colour bar reads "(dimensionless)" at each end).
+  The kind has no menu. The probe answers all five and the Lorentz force density J × B (N/m³, the force per volume
+  on the conductor at the point, whose integral over a body is its Lorentz force), and its line reads
+  |B|, |J|, J × B and |J × B|, the Joule power density, |v| and the Péclet number.
 - **Records.** `em-moving-conductor3d-run-v1` keeps the five fields per surface triangle with their ranges. Compare
   takes a pair of this kind (the conductor loss and each body's loss).
 - **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_moving_conductor3d` on the
