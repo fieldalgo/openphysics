@@ -1549,7 +1549,9 @@ A record of a run with the key gives, besides the fields of section 15.5:
   ratio to the straight element's: the least of each element's 20 Bernstein coefficients, a proven lower bound,
   always above 0. Where a ring does not make every element valid, the inner nodes of the elements that
   fold are placed one by one; these need not lie in the rings. Where no element folds before the move, the moved
-  nodes are kept only if this least value rises by it; else nothing moves and `rings` is 0.
+  nodes are kept only if this least value rises with the move; else the inner nodes stay where they were: `rings`
+  and `vertices` are 0, and `least_jacobian` is that of the mesh with only its edges' middle nodes on the geometry
+  (counted in `edge_nodes`).
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
 - Per body, right after `max_von_mises_pa`: `max_von_mises_nodal_pa`, the largest von Mises stress read at the
