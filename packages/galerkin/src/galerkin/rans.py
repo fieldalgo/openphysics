@@ -32,7 +32,8 @@ Solution: Newton's method on the coupled system with pseudo-transient continuati
 exact derivatives of the element residuals, computed by complex-step differentiation; a local pseudo time step,
 whose CFL number grows as the residual falls (switched evolution relaxation), adds the mass of the velocity and nt
 equations. A step that raises the residual more than tenfold is undone with a smaller CFL number. The iteration
-stops when the normalized residual of the flow and of the nt equations is at most 1e-8; otherwise
+stops when the normalized residual of the momentum, the continuity and the nt equations, each against its own
+largest term, is at most 1e-8; otherwise
 RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
 """
 import warnings
@@ -563,8 +564,11 @@ class _Problem:
         if not magnitude:
             return out
         am = sum(np.abs(t) for t in m_terms)
-        mag = np.concatenate([am[..., 0], am[..., 1], sum(np.abs(t) for t in c_terms),
-                              sum(np.abs(t) for t in s_terms)], axis=1)
+        # the continuity magnitude: int q |u| (tr G)^(1/2), a velocity over the cell length in the rows' units. The
+        # rows' own terms (du/dx, dv/dy) vanish in a developed flow and cannot measure them
+        speed = np.sqrt(np.abs(np.einsum("tqc,tqc->tq", w, w)))
+        ac = np.einsum("tq,qa,tq,t->ta", W, self.P1, speed, np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2))))
+        mag = np.concatenate([am[..., 0], am[..., 1], ac, sum(np.abs(t) for t in s_terms)], axis=1)
         return out, mag
 
     def jacobian(self, L, stokes=False):
@@ -740,7 +744,18 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
             scale[-1] = mean @ np.abs(xv[prange])
         return R, scale
 
-    parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
+    # each block of equations against its own largest term: the momentum rows (N), the continuity rows (m^2/s per
+    # metre of depth), the gauge row and the nt rows have different units, so one scale over the flow rows let a
+    # change of units end the iteration early (the laminar air plate in mm-tonne-s: 3 steps, c_f 34 times too large)
+    continuity_rows = np.zeros(size, dtype=bool)
+    continuity_rows[prange] = True
+    gauge_row = np.zeros(size, dtype=bool)
+    if problem.gauge:
+        gauge_row[-1] = True
+    momentum_rows = flow_rows & ~continuity_rows & ~gauge_row
+    # the gauge row is linear in p, so every Newton step meets it to rounding; its own scale (the mean of |p|) is 0
+    # for a zero pressure, so it is left out of the stopping test
+    parts = [part for part in (momentum_rows & free, continuity_rows & free, ~flow_rows & free) if np.any(part)]
     momentum_free = np.zeros(size, dtype=bool)
     momentum_free[:2 * n2] = True
     momentum_free &= free
