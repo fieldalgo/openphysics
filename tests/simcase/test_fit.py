@@ -665,3 +665,32 @@ def test_f17_active_bounds_by_position_and_gradient_match_lsq_linear(seed):
     for p, active in zip(result.parameters, ref.active_mask):
         if active == 0:
             assert p["at_bound"] is None and p["interval"] is not None, p
+
+
+
+# -- F19 an unused parameter under a large output offset ------------------------------------------------
+
+X19 = np.linspace(0.0, 1.0, 10)
+Y19 = 300 + 2.0 * X19 + np.random.default_rng(1).normal(0, 0.05, X19.size)
+
+
+class NoisyOffset:
+    """y = 300 + a x (b unused) times (1 + noise g), g standard normal per call."""
+
+    def __init__(self, noise: float):
+        self.noise, self.rng = noise, np.random.default_rng(0)
+
+    def __call__(self, v):
+        y = 300 + v["a"] * X19 + 0.0 * v["b"]
+        return {"y": y * (1 + self.noise * self.rng.standard_normal(X19.size))}
+
+
+def test_f19_a_column_at_the_noise_of_a_large_output_is_not_determined():
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 1},
+                           {"name": "b", "lower": 0, "upper": 10, "start": 5}], "data": rows(Y19, 0.05),
+            "jacobian": {"output_noise": 1e-5}}
+    result = fit(spec, model=NoisyOffset(1e-5))
+    assert result.status == "converged", result.message
+    a, b = result.parameters
+    assert "not determined" in b["flags"] and b["interval"] is None, b
+    assert a["interval"] is not None and a["interval"][0] <= 2.0 <= a["interval"][1], a
