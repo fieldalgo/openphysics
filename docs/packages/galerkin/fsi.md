@@ -32,7 +32,9 @@ use; that coupling itself is a later stage.
 - **Elements:** P2 displacement for the solid, Taylor–Hood P2/P1 for the fluid, straight-sided triangles of one mesh;
   the two regions share their interface nodes.
 - **Solid:** Newton's method with the exact element tangent (complex-step differentiation of the element residual).
-  The loads can be applied in increments; an increment that fails is halved.
+  The loads can be applied in increments; an increment that fails is halved. The iteration stops at the larger of
+  1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
+  round.
 - **Coupling:** a partitioned Dirichlet–Neumann iteration with Aitken relaxation.
   1. The interface displacement moves the fluid mesh. A Laplace problem extends it into the fluid region, with the
      element stiffness scaled by 1/area so that small cells near the interface move almost rigidly. Every other
@@ -84,6 +86,11 @@ Code verification (fast tests):
 | V2, rigid rotation by 90° | stress ≤ 1e-12 E | 1.3e-14 E | met |
 | V3, the CSM1 bar at 1e-4 of its load against linear plane strain | u_y(A) within 1e-3 | SVK / linear − 1 = −1.7e-9 | met |
 | I, N2 | input refusals; two FSI1 runs on B1 bit-identical | as registered | met |
+| S (2026-12-23), a cantilever under its own weight, b L/E = 1e-7, 1e-5 and 1e-3, L from 1e-9 to 1e5 m | u/L equal within 1e-10 | 6.5e-12 | met |
+
+Before S, the floor of the Newton iteration was 1e-13 E times the area, a force instead of a force per depth. Parts of
+1 mm and below did not converge at the two smaller loads, and parts of 1 km and above stopped early, up to 2.0e-6 off.
+The FSI1 results below are the same with either floor to the digits given (u_y(A) on B3 changes by 7e-13 relative).
 
 V1 applies its load in 8 increments. In a single increment at n = 16 the Newton iteration settles on another
 discrete equilibrium (L2 error 1.84e-5 instead of 7.17e-6); this was found after registration.
