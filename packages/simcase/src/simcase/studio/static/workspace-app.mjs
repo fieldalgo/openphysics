@@ -581,13 +581,12 @@ function topOfPage(){for(const id of ['canvas','inspector']){const el=$(id);if(e
 function openTemplateCard(id){
  fileScope++;
  // a view card (review A4): its page as it was left when it holds a document, else its first example
- const view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[id];
+ const view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView}[id];
  if(view){
   if(!leaveMultiphysics())return;
   if(viewCardAction(view)==='show'){view.show();topOfPage();notice(`${VIEW_TEMPLATES.find(t=>t.id===id).title} shown as it was left. Nothing was computed.`);return;}
   view.openExample(0).catch(e=>notice(e.message));return;
  }
-if(id==='tracing'){if(!leaveMultiphysics())return;traceView.openExample(0).catch(e=>notice(e.message));return;}
  if(id==='heated-waveguide'){multiView.openTemplate({note:multiView.active()?null:opticalRunsNote()});return;}
  if(!leaveMultiphysics())return;projectId('workspace');
  Object.assign(state,templatePhysics(id));shortcutModes.clear();state.modeCount=DEFAULT_MODE_COUNT;state.groupIndex=false;state.openBoundary=null;state.searchTarget=null;ui.closedNear=null;ui.pmlCheck=false;newModelInputs=signature();select('Geometry');notice(isHeat()||isOptical()||isJoule()?'Model ready. Edit settings, review the study, then run explicitly.':'Setup preview ready. Coupled calculation is unavailable.');
