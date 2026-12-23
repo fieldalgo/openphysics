@@ -19,13 +19,14 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import LinearOperator, eigsh
 
 from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, shell as _sh
 from ._plate_common import SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints
 from ._public import refuse_text
 from .core.checks import contains_live
 from .core.eigen import arpack_rng
+from .core.solve import spd_splu
 from .mesh import ShellMesh
 
 #: pencils up to this size are solved densely
@@ -413,7 +414,7 @@ def reduced(model, matrix):
 
 def _factor(stiffness):
     try:
-        return splu(stiffness.tocsc())
+        return spd_splu(stiffness.tocsc())
     except RuntimeError as exc:
         raise ValueError("the supported stiffness is singular; check the supports and the mesh") from exc
 
