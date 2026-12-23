@@ -8,6 +8,8 @@
   stable, warns W-PATH-END-UNSTABLE ("the final state is unstable: ..."); one whose count was not determined says
   that its stability was not determined. An unstable end can be right: the first case is a correct path, stopped on
   the descending branch of a shallow arch past its limit point.
+- R2: an arc-length step that fails the engine's branch-continuity test at the minimum arc length warns
+  W-PATH-BRANCH-UNSURE at physics.<e>.path.
 """
 import numpy as np
 import pytest
@@ -71,3 +73,19 @@ def test_an_end_count_that_was_not_determined_says_so_never_stable(monkeypatch):
     assert w.message.startswith("the final state's stability was not determined")
     assert r.summary()["end_state"]["stability"] == "not determined"
     assert "end state: not determined, W-PATH-END-UNSTABLE" in r.headline()
+
+
+def test_a_step_that_fails_the_branch_test_at_the_minimum_arc_length_warns_w_path_branch_unsure():
+    """R2 in the kind: fixed 30 mm steps on the 20-chord arch with 12 kN at the crown (1e-3 sideways); the step to
+    state 34 cannot be shortened and fails the branch-continuity test."""
+    d = cases.parabolic_arch({"control": "arc_length",
+                              "arc_length": {"initial": "30 mm", "minimum": "30 mm", "maximum": "30 mm",
+                                             "stop_load_factor": 1, "max_steps": 300}})
+    d["physics"]["frame"]["nodal_loads"][0]["force"] = ["12 N", "-12 kN", "0 N"]
+    r = run(Document.from_dict(d), verbose=False)
+    (w,) = [x for x in r.doc.diagnostics if x.code == "W-PATH-BRANCH-UNSURE"]
+    assert w.path == "physics.frame.path"
+    assert w.message.startswith("the arc-length step to state 34, between load factors -2.10")
+    assert "may have changed branch" in w.message and "a sign, not a proof" in w.message
+    assert "W-FRAME-ENGINE" not in _codes(r)
+    assert "W-PATH-END-UNSTABLE" in _codes(r)                         # and it ends on an unstable state
