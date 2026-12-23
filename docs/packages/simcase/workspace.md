@@ -2492,14 +2492,16 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has seven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has nine adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
 `flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
 `flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
 semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); electrochemistry,
-`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); and 2D
-contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)). It opens with the channel past a post.
+`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); 2D contact,
+`mechanics.contact2d` ([below](#contact-on-the-2d-page)); acoustics with boundary-layer losses,
+`acoustics.thermoviscous2d` ([below](#acoustics-with-boundary-layer-losses-on-the-2d-page)); and species transport,
+`species.transport2d` ([below](#species-transport-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2948,6 +2950,72 @@ foam layer on a rigid wall (its absorption coefficient).
 Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
 a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
+
+### Species transport on the 2D page
+
+**Problem types → Species transport** runs [`species.transport2d`](species_transport2d.md), steady or in time
+(TR-BDF2 at the study times), on the kind's own mesh and with its own solve (`simcase.species_transport2d_mesh` and
+`simcase.solve_species_transport2d`, the same as `simcase.run`; the record keeps the SHA-256 of every result array).
+With a `flow` block the solve splits the flow's corner triangles and solves the flow first, and the record's mesh is
+that split mesh. **Open example** adds the shipped tubular reactor and the channel with its Stokes flow, and the
+page's own tubular reactor filling up from empty to 120 s (12 study intervals of 10 s, adaptive steps at a relative
+tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with one thread).
+
+- **Edit.** The tree lists:
+  - the study, steady or in time. In time every species gets an initial concentration (0 mol/m³ where none is
+    given) and the times from 0 to 10 s in 10 intervals; steady drops the keys of a study in time;
+  - each species' diffusion coefficient (m^2/s, cm^2/s; above 0). A per-region form and the elements are shown and
+    kept as written;
+  - each reaction's forward and reverse rate-constant text (a blank reverse constant removes the reverse
+    reaction). The setter takes a number above 0 and a unit; the reader then checks the unit against the reaction's
+    order n, the sum of its orders (1/s for n = 1, m^3/(mol s) for n = 2), and its refusal (`E-UNIT-DIMENSION`) is
+    shown at the reaction's row. Orders and Arrhenius records are shown and kept as written, and so are surface
+    reactions;
+  - the constant advection velocity (m/s, mm/s; blank removes it) and the temperature (K, degC). A `flow` block is
+    shown and kept as written;
+  - one condition for each (boundary, species) pair: a prescribed concentration, an inward species flux, a mass
+    transfer (k_m at or above 0 and c_b), or none (zero diffusive flux). The pair leaves its other map, and a pair
+    that keeps its map keeps its place in it. The units are the reader's (mol/m^3, mmol/cm^3; mol/(m^2 s),
+    mol/(cm^2 s); m/s, mm/s, cm/s);
+  - the stabilization (none or SUPG) and the element size;
+  - in time, each species' initial concentration, the study times as an end and a number of intervals (uneven times
+    are shown and kept as written), and the time stepping (adaptive or fixed). The tolerances are shown and kept.
+- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is the triangles times a fitted
+  cost (2e-4 s each, 1e-3 s with a flow block; one thread: the tube at 1,882 to 30,432 triangles, the channel at
+  6,863 and 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run. The
+  estimate is its fast end, one step for each study interval (6e-5 s per triangle and step), and the line under it
+  says so. Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
+  refused after meshing and before the solve. So is a run in time whose record would exceed 8 MB, at
+  `study.time.values`. The record's estimated size was measured within 2 % above the record on five runs.
+- **Results.** **Colour by** offers each species' concentration (mol/m³), in the document's order, the first shown
+  first. A steady record adds each reaction's rate density and, when a reaction gives its enthalpy, the reaction
+  heat. These two are of the last state only, so a record in time has neither. With a `flow` block the page adds
+  the flow's pressure, and the arrows and streamlines follow its P2 velocity; the flow is solved once and steady, so
+  it is the same at every instant. The probe reads the shown species.
+- **Boundaries.** One row for each boundary and species ("left · A"), every pair listed, sorted by species. The
+  columns are the diffusive and the advective inflow per metre of depth from the kind's balance. A boundary without
+  a condition for that species reads "—" (zero diffusive flux). In time the rows are the run's totals, the same at
+  every instant, and the note says "over the whole run": a state's own balance is that of the engine's last internal
+  step, not of the output interval.
+- **Values.** Each species' minimum concentration and nodes below 0 (in time at the instant), its balance closure and
+  production, the largest cell Péclet number, and the Newton iterations and residual (steady) or the run's accepted
+  and rejected steps (in time). With a `flow` block they add the flow's net volume flow share and largest
+  |div u|·h/U, as reports, not gates. The warnings (`W-INFLOW-NO-INLET`) are listed with their paths, and the tree
+  marks the row of each.
+- **In time.** The record keeps the fields and values of at most 101 instants (all of them when there are no more;
+  otherwise evenly spaced, the first and the last included). State 0 is the initial state, and every state is at a
+  study time. **Over time** draws each species' total amount Σ wᵢ cᵢ in mol per metre of depth (wᵢ the lumped nodal
+  area) at every study time.
+- **Not yet.** The run's progress (simulated time, accepted steps) is not shown while it runs. The species list and
+  the stoichiometry, orders, Arrhenius records, surface reactions, per-element balances and the flow block are
+  edited in the document.
+
+Checks: `tests/simcase/test_studio_physics2d_species.py` (the route against `simcase.run`, the record against the
+result at every kept instant, the kept instants, the bound and the size estimate, nine refusals and a solve that does
+not converge, Cancel), `tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
+setters' units against the reader, a refusal and a warning at their rows, sessions and an older Studio's refusal) and
+`studio_physics2d_species.cjs` (the setters write the shipped tube, each setter and its removal, the refusals, what is
+kept as written, words).
 
 ## 3D frames
 
