@@ -295,6 +295,10 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`(또는 새 서버에 대고
 `model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`)를 실행합니다.
 
+CI에 없는 것: `leave_page_browser.mjs`(다른 모델을 열며 화면을 떠날 때 잃는 것이 없음, 1분)와 `apply_browser.mjs`,
+`apply_documents.py`(모든 종류의 문서를 다른 단위로 써서, 고치지 않고 적용하기와 숫자 하나씩 바꾸기, 문서 271개). 화면의 칸이나
+화면을 열고 떠나는 방식을 고친 뒤에 돌리세요.
+
 **main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은
 `.github/workflows/main-only.yml`(`on: workflow_call`)에만 적혀 있습니다. `validate.yml`은 이것을 job `main-only`로
 부르고, 그 검사는 `main-only / <job>`으로 보입니다. 2026-11-29까지 형상 검사는 job 하나 `geometry3d-full`(패키지
