@@ -1221,8 +1221,12 @@ A `structural` or `thermo_structural` study with `"element_order": 2` may carry 
 after `element_order`. Absent, the edges are straight, as in section 15; `"straight"` is not written. The key on a
 study without `"element_order": 2`, or any other value, is refused with `CAD_SCHEMA` at
 `/studies/<i>/element_shape`; in a document of a version before the key's, it is an unknown key. A study with the key
-meshes as without it: the same PLC, the same tetrahedra, the same vertex nodes; only the edge nodes move (section
-17.3).
+does not share its mesh with a straight one. Its PLC carries `edge_points` (section 17.2), so its mesh key differs,
+and the mesher, given a PLC with `edge_points`, splits the elements that would have two faces on one round surface
+by adding points inside them. The skin triangles, the given points and the numbering of the PLC's points stay as
+they are; the added points come after them. Without `edge_points` the mesh is byte for byte today's. The mesh's
+`stats` gain `curved_split` `{"nodes", "left"}` beside version 9's `flat_removed`: the points added and the
+tetrahedra that could not be split. The edge nodes are then placed on the curved geometry (section 17.3).
 
 ### 17.2 The worker's edge points
 
