@@ -89,7 +89,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | Python only | no | [page](packages/galerkin/contact2d.md#validation) |
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
-| Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
+| Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | Python only | no | [page](packages/galerkin/fatigue.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
