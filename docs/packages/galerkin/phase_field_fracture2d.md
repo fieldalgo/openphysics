@@ -99,16 +99,24 @@ node (h_e the longest edge).
   a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
   `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
   (`RESOLUTION_LIMIT`).
-- `UserWarning` when l is more than a quarter of the body's largest extent (`LENGTH_SCALE_WARNING` 0.25): the
-  damage band no longer fits, and a crack's surface energy falls to about size / (2 l) of Gc (0.50, 0.17 and
-  0.055 Gc at l = 1, 3 and 9 times the body in an independent 3D check); a unit slip such as mm for m is the
-  extreme case. A uniform state that does not localise, such as the closed-form bars of G1, is not affected.
+- `UserWarning` when l is more than a quarter of the body's smaller extent H (`LENGTH_SCALE_WARNING` 0.25): the
+  damage band no longer fits across it, and a crack across that extent keeps about tanh(H / (2 l)) of Gc (AT2:
+  0.965 to 0.124 Gc at l/H = 0.25 to 4, measured on a 20 × 1 strip by an independent check, where a rule on the
+  larger extent stayed silent). A unit slip such as mm for m is the extreme case. A uniform state that does not
+  localise, such as the closed-form bars of G1, is not affected.
 - `PhaseFieldResolutionWarning` after a step (1) in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there; or (2) in which any of the triangles whose damage driving force (1 − d̄) ψ⁺ is at
   least half the largest (`DRIVING_SHARE`) is longer than l/2: a crack would start in a coarse region, which
   carries a larger load before any damage reaches 0.5 (in an independent 3D check of a notched strip, AT1: 0.601
   of the reference load with l/4 at the tip, 0.685 with l, 0.804 with 2 l). The second warns at the first loaded
-  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere.
+  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere. A step warns
+  once, naming both. The warning carries `step_index` and `load_factor`.
+- `PhaseFieldLoadStepWarning` after a step in which the crack grew by more than 2 l (`JUMP_LENGTH`; the increase of
+  the fracture energy over Gc, from the damage relaxed at zero load for the first step) while the load factor rose
+  by more than 10 % of its size (`JUMP_LOAD`): the crack path and its length then depend on the load step (an
+  independent check: one step to 4 or 16 times a load spread the crack to y = 0.32 and 0.63 mm, fracture energy
+  3.71 and 4.19 J/m against 3.24 J/m in small steps). A crack that runs at a small load increase past the peak is
+  not warned; it is the unstable growth of the body. It carries `step_index` and `load_factor`.
 - `PhaseFieldConvergenceError` when a converged step under a traction has separated: the residual stiffness
   carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
   alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
@@ -264,6 +272,11 @@ and it did not lower the G2b floor.
   50,176 triangles ended with the crack 3.7 l further and the energy 1.8e-4 lower under the default (see
   [Staggered scheme and tolerance](#staggered-scheme-and-tolerance)). Neither is the better solution; compare
   such steps with `staggered_scheme="alternate"`, or load them in smaller steps.
+- A narrow remaining section is not warned: a ligament of l left the reaction 54 % below that of a fine sharp-crack
+  reference, one of 2 l 30 % below (an independent check). The band takes part of the section; keep the ligament
+  several l wide, or treat such loads as an upper bound of the damage and a lower bound of the strength.
+- A hole smaller than l barely changes the result: the band smears it (an independent check); model such holes only
+  when l is well below their size.
 - Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
   displacement matrix. The registered shear case took hours on one thread; see
   [Cost and practical size](#cost-and-practical-size).
