@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Phase change: the first prescribed temperature must equal the initial one, also for temperatures below 1 K.
+"""Phase change at small temperatures and with small sources: the checks do not refuse them, nor lose their meaning.
+
+The first prescribed temperature must equal the initial one, also for temperatures below 1 K.
 
 Both are compared with a tolerance of 32 eps. Before the fix it was 32 eps of at least 1 K, so with
 temperatures of about 1e-12 K (a rise measured from a reference, for example) a mismatch of 1e-3 of the rise
@@ -41,3 +43,33 @@ def test_a_prescribed_oscillation_that_starts_at_rounding_noise_is_accepted(melt
         prescribed_temperature={int(i): lambda t: 10*np.cos(2*t + np.pi/2)
                                 for i in np.unique(mesh.boundary_edges["left"])})
     assert np.min(result.temperature[-1]) < -1.0
+
+
+@pytest.mark.parametrize("step, sources", [(1.0, (1e-4, 1e-5, 1e-6, 1e-7)), (1e-4, (1e-2, 1e-3, 1e-4))])
+def test_a_small_source_heats_in_proportion(step, sources):
+    """At 300 K, below melting: the temperature rise per source is that of 1 W/m^3 (registered R7: within 1e-5).
+
+    The heat balance left out the rounding of its sum, and all these sources were refused."""
+    mesh = rectangle_mesh(1.0, 1.0, 8, 8)
+
+    def rise(source):
+        result = solve_phase_change_heat(
+            mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1.0, volumetric_latent_heat=100.0,
+            solidus_temperature=400.0, liquidus_temperature=410.0, time=step*np.arange(4),
+            initial_temperature=np.full(mesh.num_nodes, 300.0), heat_source_density=source,
+            prescribed_temperature={int(i): 300.0 for i in np.unique(mesh.boundary_edges["left"])})
+        return (result.temperature[-1] - 300.0)/source
+
+    reference = rise(1.0)
+    for source in sources:
+        assert np.max(np.abs(rise(source) - reference)) <= 1e-5*np.max(np.abs(reference)), source
+
+
+def test_a_source_lost_in_rounding_is_refused():
+    """1e-9 W/m^3 for 1e-4 s: the rounding of 300 K is more than 1e-6 of the heat rates."""
+    mesh = rectangle_mesh(1.0, 1.0, 8, 8)
+    with pytest.raises(ValueError, match="heat balance"):
+        solve_phase_change_heat(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1.0, volumetric_latent_heat=100.0,
+                                solidus_temperature=400.0, liquidus_temperature=410.0, time=[0.0, 1e-4],
+                                initial_temperature=np.full(mesh.num_nodes, 300.0), heat_source_density=1e-9,
+                                prescribed_temperature={int(i): 300.0 for i in np.unique(mesh.boundary_edges["left"])})
