@@ -5,7 +5,7 @@
 
 An assembly of version 16 may hold ``files`` of its own after ``next_id``. A part definition's import may name one of
 them, and its file text then counts once over the document. An import with an ``occurrence`` may carry
-``"unplaced": true``. An instance may carry ``"source": {"file", "occurrence"}`` after its placement. All three are
+``"unplaced": true``. An instance may carry ``"source": {"file", "occurrence"}`` before its placement. All three are
 read back as written. The readers refuse:
 - ``CAD_SCHEMA`` at ``/commands/<i>/unplaced`` under the part definition, for a value other than ``true`` or the key
   on an import with an empty occurrence;
@@ -65,8 +65,8 @@ def assembly(version=16):
             "instances": [{"id": "inst5", "name": "left", "part": "partdef1",
                            "source": {"file": "file9", "occurrence": [0, 0]}},
                           {"id": "inst6", "name": "right", "part": "partdef1",
-                           "placement": {"translation": [-40, 50, 10], "rotation": {"axis": [0, 0, 1], "angle": 90}},
-                           "source": {"file": "file9", "occurrence": [0, 1]}}],
+                           "source": {"file": "file9", "occurrence": [0, 1]},
+                           "placement": {"translation": [-40, 50, 10], "rotation": {"axis": [0, 0, 1], "angle": 90}}}],
             "constraints": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
 
 
