@@ -132,7 +132,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Acoustics** | | | | | | | |
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
 | Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
-| Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | no | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
+| Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | yes | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
 | Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/porous_acoustics.md#validation) |
 | Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/perforated_plates.md#validation) |
 | Layered absorbers and walls: angles, diffuse field, finite sample (closed forms) | layers; strip or rectangle | frequency | linear | `layered_acoustics` | Python only | no | [page](packages/galerkin/layered_acoustics.md#validation) |
