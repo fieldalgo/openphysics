@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/thin_film2d.md) | **한국어**
 
-[문서 홈](../../../README.md) · [simcase 개요](overview.md) · [문서 형식 0.3](document_format.md)
+[문서 홈](../../index.md) · [simcase 개요](overview.md) · [문서 형식 0.3](document_format.md)
 
 폭에 비해 매우 얇은 막을 Reynolds 방정식으로 풉니다. [`galerkin.thin_film`](../galerkin/thin_film.md)을 통해 공동이 있는 기름 막, 미끄럼이 있는 정상 기체 막, 진동하는 판 아래에서 눌리는
 기체를 다룹니다. 힘은 전체 값(N)입니다.
