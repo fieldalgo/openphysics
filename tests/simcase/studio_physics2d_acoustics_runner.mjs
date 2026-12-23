@@ -31,7 +31,7 @@ const C=await import(root+'workspace-physics2d-acoustics.mjs');
 const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 if(request.menus)C.useMenus(request.menus);   // the server's /api/quantities, as the shell passes it
-const SETTERS={setRow:C.setRow,setFrequencies:C.setFrequencies,setBoundary:C.setBoundary,setSlipWalls:C.setSlipWalls,
+const SETTERS={setRow:C.setRow,setFrequencies:C.setFrequencies,setBoundary:C.setBoundary,addBoundary:C.addBoundary,setSlipWalls:C.setSlipWalls,
  setTransmission:C.setTransmission,setAbsorption:C.setAbsorption,setPorousModel:C.setPorousModel,setType:C.setType};
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
