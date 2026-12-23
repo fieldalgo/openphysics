@@ -1415,7 +1415,8 @@ POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth":
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
                     "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE}
-PLATE_HOLE_OUTPUT_ONLY = {"interior_impedance_dissipation": "W", "interior_impedance_dissipation_per_depth": "W/m"}
+PLATE_HOLE_OUTPUT_ONLY = {"interior_impedance_dissipation": "W", "interior_impedance_dissipation_per_depth": "W/m",
+                          "interior_transfer_impedance": "Pa s/m"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2705,7 +2706,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("api",), name
     for name in PLATE_HOLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 815 and len(names) == 1071
+    assert len(units._ENTRIES) == 816 and len(names) == 1072
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
