@@ -220,6 +220,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PHASE-STEP` | 한 걸음 안에서 절점의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `W-INFLOW-NO-INLET` | 지정 농도도 물질 전달도 없는 화학종이 있는 경계로 속도가 들어오는 `species.transport2d` 문서나 결과; 그 경계의 `prescribed_concentration` 경로에서 화학종을 이름으로 댐([화학종 수송](species_transport2d.md#결과)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | `thermal.participating_radiation2d` 풀이에 대한 엔진의 경고: 얇은 매질의 P1, 경계층에 비해 거친 셀, 음의 복사, 그 밖의 것([거부와 경고](participating_radiation2d.md#거부와-경고)) |
+| `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
+| `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

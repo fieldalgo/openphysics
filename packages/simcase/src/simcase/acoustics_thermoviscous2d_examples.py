@@ -1,0 +1,47 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The shipped ``acoustics.thermoviscous2d`` examples (``examples/simcase/thermoviscous_*.json``), as
+``simcase.examples`` lists them."""
+
+AIR = {"source": "document value: dry air near 20 degC, 1 atm", "mass_density": "1.2043 kg/m^3",
+       "speed_of_sound": "343.2 m/s", "dynamic_viscosity": "1.814e-5 Pa s", "thermal_conductivity": "0.02587 W/(m K)",
+       "specific_heat_capacity": "1006 J/(kg K)"}
+
+
+def _document(name, component, entry, mesh):
+    return {"openphysics": "0.3", "name": name, "geometry": {"version": 1, "components": component},
+            "materials": {"air": dict(AIR)},
+            "physics": {"sound": {"type": "acoustics.thermoviscous2d", "ambient_temperature": "293.15 K", **entry}},
+            "mesh": mesh, "study": {"type": "single"}, "results": {"save_fields": True, "plots": False}}
+
+
+#: half of a slit 0.2 mm wide and 5 mm long (``bottom`` is its centre plane), 1 Pa in, closed by rho c
+THERMOVISCOUS_SLIT = _document(
+    "Sound through a narrow slit with viscous and thermal wall losses",
+    {"slit": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 0.1},
+              "background": {"material": "air"}}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "specific_acoustic_impedance": {"right": "413.32 Pa s/m"},
+     "slip_walls": ["bottom"], "frequency": {"unit": "kHz", "values": [1, 3, 10]},
+     "transmission": {"from": "left", "to": "right"}},
+    {"element_size": "25 um", "controls": [{"select": "top", "near": "10 um", "far": "25 um",
+                                            "refinement_distance": "60 um"}]})
+
+#: half of a planar Helmholtz resonator (``left`` is the symmetry plane): cavity 20 x 20 mm, neck 2.3 mm wide, 5 mm long
+THERMOVISCOUS_RESONATOR = _document(
+    "Helmholtz resonator with boundary-layer losses",
+    {"resonator": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 25},
+                   "background": {"material": "air"},
+                   "features": [{"name": "block", "type": "rect", "x": 1.15, "y": 20, "w": 8.85, "h": 5,
+                                 "material": None}]}},
+    {"prescribed_acoustic_pressure": {"top": "1 Pa"}, "slip_walls": ["left"], "wall_model": "boundary_layer",
+     "frequency": {"unit": "Hz", "values": [1000, 1200, 1400, 1450, 1500, 1520, 1540, 1560, 1600, 1700, 1800, 2000]}},
+    {"element_size": "0.5 mm"})
+
+#: the air gap of a MEMS microphone, axisymmetric: 2 um high, 100 um in radius, its floor moving, its rim open
+THERMOVISCOUS_MICROPHONE_GAP = _document(
+    "Squeezed air gap of a microphone, floor moving at 1 mm/s",
+    {"gap": {"dimension": "axisymmetric", "length_unit": "um", "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 2},
+             "background": {"material": "air"}}},
+    {"outward_normal_velocity": {"bottom": "-1 mm/s"}, "prescribed_acoustic_pressure": {"right": "0 Pa"},
+     "frequency": {"unit": "kHz", "values": [1, 10, 100]}},
+    {"element_size": "0.4 um"})

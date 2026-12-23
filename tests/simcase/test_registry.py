@@ -66,6 +66,7 @@ BUILTIN = {
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "thin_film2d": {"flow.thin_film2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
+    "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -138,6 +139,8 @@ def test_stage_refusals_keep_their_messages():
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
+        "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
+                                     "acoustics.thermoviscous2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -152,7 +155,8 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "homogenization", "topology2d", "thermoelectric3d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d",
         "thin_film2d",
-        "participating_radiation2d"]
+        "participating_radiation2d",
+        "acoustics_thermoviscous2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -227,7 +231,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 76 until mechanics.phase_field_fracture2d
     # 77 until flow.thin_film2d
     # 78 until thermal.participating_radiation2d
-    assert len(listed) == 79
+    # 79 until acoustics.thermoviscous2d
+    assert len(listed) == 80
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
