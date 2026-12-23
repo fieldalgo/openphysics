@@ -56,7 +56,8 @@ def faradaic(state):
 def test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused(u):
     """One 10 s step: from 0 V the first attempt stops, and the restart converged (before this change) to a second
     solution of the step, +7.4e-4 A/m with P at -3.84 mol/m^3 (a cathodic collector passing an anodic current). It is
-    refused now, as E-SOLVE-STOPPED with smaller first steps as the next step; it never returns that current."""
+    refused now, as E-SOLVE-STOPPED with smaller steps throughout as the next step (amendment 1 of the step-halving
+    study: a small first step alone leads to a long, unchecked second step); it never returns that current."""
     with pytest.raises(ec.ElectrochemistryConvergenceError) as caught:
         engine(accelerating(u))()
     e = caught.value
@@ -68,7 +69,9 @@ def test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused(u):
     e = caught.value
     assert e.code == "E-SOLVE-STOPPED", (e.code, str(e))
     assert "from the zero-overpotential start it converged to a clearly negative concentration" in str(e), str(e)
-    assert str(e).endswith("Next step: take smaller first steps: put the first study time closer to 0"), str(e)
+    assert str(e).endswith("Next step: take smaller steps throughout the study, or refine the steps where the current "
+                           "changes (a small first step alone does not help when the next step is long)"), str(e)
+    assert "closer to 0" not in str(e), str(e)
 
 
 def test_with_small_steps_the_restart_gives_the_answer_of_the_start_at_0_volts():

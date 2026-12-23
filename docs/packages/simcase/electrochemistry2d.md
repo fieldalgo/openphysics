@@ -162,9 +162,15 @@ does not name the step. Two of the engine's stops have their own next step:
   `W-ROUNDING-RESOLUTION`. The next step: measure the potentials from a nearby level (an equilibrium potential and
   its collector lowered together), or ask for a larger current;
 - a restarted first step that reached a clearly negative concentration (next section), or one that the same interval in
-  two half steps does not reproduce: take smaller first steps, with the first study time closer to 0. An ordinary first
-  step that its halves do not reproduce gets `W-STEP-HALVES-DISAGREE` at the porous electrode instead (galerkin's
-  electrochemistry page: where the first step is checked, and what it costs).
+  two half steps does not reproduce (the step is too coarse, or has more than one solution): take smaller steps
+  throughout the study, or refine the steps where the current changes. A small first step alone does not help when
+  the next step is long. Any other judged step that its halves do not reproduce (a first step, or a later step longer
+  than twice the last judged one, or one where a species falls by more than half) gets `W-STEP-HALVES-DISAGREE`
+  instead: one per porous electrode (or at the entry for a boundary electrode), with the first such step's words and
+  the number of judged steps that disagree there. `simcase run --strict` then exits 3 (the results are written)
+  unless the physics block acknowledges it with `"accept": {"W-STEP-HALVES-DISAGREE": "<reason>"}`; the same `accept`
+  takes `W-NEGATIVE-CONCENTRATION`, and each code is acknowledged on its own (galerkin's electrochemistry page: which
+  steps are judged, and what it costs).
 
 **A porous solid far from 0 V.** A steady solve starts from zero overpotential: each porous electrode's solid at its
 collector's potential, or at U plus the electrolyte's start where it has none, and, where no electrolyte potential is
