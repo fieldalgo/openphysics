@@ -2924,7 +2924,8 @@ foam layer on a rigid wall (its absorption coefficient).
   largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
   quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
   and the probe reads the same sub-triangle, as the note under the map says. The kind gives no velocity field, so
-  there are no arrows.
+  there are no arrows. With an absorber whose [frame moves](acoustics_porous_regions.md) there is also the size of the
+  frame's displacement, |u| = √(|u_x|² + |u_y|²) (m), grey and "no moving frame here" everywhere else.
 - **Boundaries.** One row per boundary a condition names: the condition, and the mean pressure, the mean outward
   normal velocity (+ out of the gas) and the specific impedance, each as its real and imaginary part (time dependence
   exp(−iωt)), from the run's summary.
@@ -2932,13 +2933,15 @@ foam layer on a rigid wall (its absorption coefficient).
   impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
   pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
-  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
-  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model.
+  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, the part of the
+  porous dissipation lost in a moving frame, each [screen](acoustic_screens.md)'s dissipation and transfer impedance, and
+  each perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model
+  and its share of that limit in percent. The share holds for the drive as given: it doubles when the drive doubles.
 - **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
   closure: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
-  defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
+  defined), the porous dissipation and the losses in the plates, the screens and the moving frame, against frequency (a log axis past one decade), the shown frequency marked.
 - **Warnings** are listed at the rows their paths name: `W-POROUS-RANGE` and `W-POROUS-MESH` at the porous region and
   the element size, `W-ABSORPTION-PLANE-WAVE` at the absorption row, `W-TRANSMISSION-END` at the transmission row,
   `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
@@ -2946,11 +2949,13 @@ foam layer on a rigid wall (its absorption coefficient).
   row, not a number.
 - **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
   document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
-  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
+  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s; a
+  moving frame adds two unknowns per node of the absorber and takes about twice as long per unknown); a
   record that would not hold even one frequency's fields in 8 MB, which binds first near 150,000 unknowns (the
   resonator at 0.1 mm is refused by it, an estimated 8.9 MB). A run estimated over 30 s asks first.
 
-Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
+Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
+`tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
 a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
 
