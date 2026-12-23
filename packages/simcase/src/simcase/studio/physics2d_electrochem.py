@@ -44,6 +44,9 @@ MAX_TRIANGLES = 100_000
 SECONDS_PER_TRIANGLE = {SECONDARY: 7e-5, TERTIARY: 9e-5}
 SECONDS_PER_TRIANGLE_STEP = 1e-4
 NO_SOLID_NOTE = "outside the porous electrodes: no solid phase"
+#: a transient run's first state holds the engine's start for the potentials, not a solution (they have no equation
+#: in time): the page shows no value there and leaves it out of the colour range
+START_NOTE = "at t = 0 the potential is the solver's start, not a solution"
 INITIAL_NOTE = "initial state: nothing solved yet"
 #: the keys that name a boundary, in the order the rows read them
 CONDITIONS = ("electrodes", "prescribed_electric_potential", "inward_current_density", "prescribed_electrode_potential",
@@ -253,6 +256,8 @@ def record(result) -> dict:
                 "scale": float(np.abs(data).max()) if data.size else 0.0}
         if mask:
             spec["mask"] = mask
+        if transient and key in ("electric_potential", "electrode_potential") and kept and kept[0] == 0:
+            spec["no_value_at"], spec["no_value_note"] = [0], START_NOTE
         fields.append(spec)
         if transient:
             steps_fields[key] = [b64(data[k], "f4") for k in kept]
