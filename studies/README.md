@@ -37,6 +37,7 @@ the tests in `tests/` and the checks in `tools/` are.
 | `plate_shell_modes.py` | The registered checks of `galerkin.plate_shell_modes`, one table per case ([natural frequencies of plates and shells](../docs/packages/galerkin/plate_shell_modes.md#validation)) |
 | `plate_shell_buckling.py` | The registered checks of `galerkin.plate_shell_buckling`, one table per case ([linear buckling of plates and shells](../docs/packages/galerkin/plate_shell_buckling.md#validation)) |
 | `species_transport_long_runs.py` | The long registered runs of 2D diluted-species transport outside required CI: V7's temporal order, the V8 SUPG ladder and its Galerkin report, and V8b's τ on a 1D line ([validation](../docs/packages/galerkin/species_transport.md#validation)) |
+| `mesh_diagonals.py` | How far symmetric problems miss their symmetry on structured meshes cut along one diagonal direction, and on alternating ones ([cell diagonals](../docs/packages/galerkin/mesh_diagonals.md#measured-asymmetry-on-the-default-meshes)) |
 | `species_transport_long_cases.py` | The long registered cases of 2D diluted-species transport, judged by hand outside required CI: V6 (Taylor–Aris), V7's temporal order, the V8 SUPG ladder and its Galerkin report, and V8b's τ on a 1D line; the tests keep a short regression case of each ([validation](../docs/packages/galerkin/species_transport.md#validation)) |
 
 Run a study from the repository root in the pinned environment of the
