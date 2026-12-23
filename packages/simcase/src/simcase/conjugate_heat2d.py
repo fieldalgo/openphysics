@@ -398,7 +398,8 @@ def run(doc, verbose=True):
 
 def _finish(doc, prep, verbose):
     _name, _p, path = common.entry(doc)
-    from galerkin.conjugate_heat import solve_conjugate_heat
+    from galerkin.conjugate_heat import ConjugateHeatResolutionWarning, solve_conjugate_heat
+    from .conjugate_common import solve_heat
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
@@ -409,12 +410,13 @@ def _finish(doc, prep, verbose):
         common.solver_refusal(exc, path)
     flow_seconds = time.perf_counter() - start
     try:
-        heat = solve_conjugate_heat(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+        heat, outside = solve_heat(solve_conjugate_heat, ConjugateHeatResolutionWarning, prep.mesh,
+                                   prescribed_velocity=flow, **prep.heat_kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = ConjugateRunResult(doc, prep, flow, heat,
                                 {"mesh": prep.mesh_seconds, "flow": flow_seconds,
-                                 "solve": time.perf_counter() - start}, [])
+                                 "solve": time.perf_counter() - start}, [], temperature_outside_data=outside)
     result.add_warnings()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -517,6 +519,7 @@ class ConjugateRunResult:
     timings: dict
     log: list
     warnings: list = field(default_factory=list)
+    temperature_outside_data: str | None = None          # the engine's words, W-TEMPERATURE-OUTSIDE-DATA
 
     physics_type = TYPE
     result_format = RESULT_FORMAT
@@ -661,6 +664,8 @@ class ConjugateRunResult:
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
+        if self.temperature_outside_data:
+            notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
         for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "

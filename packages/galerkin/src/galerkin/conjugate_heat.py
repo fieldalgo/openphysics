@@ -16,6 +16,7 @@ solved on the fluid part (``region_submesh``). The default ``stabilization="supg
 upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form. NumPy only. See
 docs/packages/galerkin/conjugate_heat.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -25,6 +26,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
+from . import _conjugate_resolution as _resolution
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -40,11 +42,16 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      enthalpy_terms as _enthalpy_terms)
 
-__all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
+__all__ = ["ConjugateHeatResolutionWarning", "ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
+
+
+class ConjugateHeatResolutionWarning(_resolution.ResolutionWarning):
+    """The mesh does not resolve the temperature: linear elements above cell Peclet number 1 across a change of
+    temperature (``coarse``), or a temperature outside the range its data allow (``outside``). The result is unchanged."""
 
 
 @dataclass(frozen=True)
@@ -270,7 +277,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     stabilization: "supg" (the default; zero where u = 0 or rho_c = 0) or "none".
 
     Every connected part of the mesh needs a prescribed temperature or a positive convection coefficient.
-    Raises ValueError for invalid input, a singular system, or a normalized free residual above 1e-10.
+    Raises ValueError for invalid input, a singular system, or a normalized free residual above 1e-10. Issues one
+    ConjugateHeatResolutionWarning when the mesh does not resolve the temperature (see the Limits of the page).
     """
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
@@ -295,6 +303,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     grad, area, bary, weights, points = _p2.affine_geometry(mesh)
     w = area[:, None] * weights[None, :]                                           # (T, Q)
     q_source = _source(mesh, heat_source_density, points)                         # (T, Q)
+    source_range = [float(q_source.min()), float(q_source.max())]
     u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
 
     p2_values = _p2.basis(bary)                                                    # (Q, 6)
@@ -453,6 +462,13 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     temperature = increment + anchor
     reaction = np.zeros(n_dof)
     reaction[fixed] = residual[fixed]
+    sources = source_range + [float(q) for q in (inward_heat_flux or {}).values()]
+    found = _resolution.finding(
+        cells, temperature, order, peclet, h_stream,
+        list(fixed_values.values()) + [float(pair[1]) for pair in (convection or {}).values() if pair[0] > 0],
+        (min(sources), max(sources)))
+    if any(found):
+        warnings.warn(ConjugateHeatResolutionWarning(*found), stacklevel=2)
     advective = (C + S) @ increment - F_supg
     convective = None if B is None else H @ increment - (B - held)
 
