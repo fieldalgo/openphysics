@@ -3162,14 +3162,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
     # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
     # galerkin.structural_connections3d adds the four bases of CONNECTION_MENUS: 784 and 1045 until then.
-    
     # simcase's mechanics.cohesive3d documents add the front's five names: 660 and 912 until then.
     assert units.quantity("strip_count").places == ("document",)
     for name in ("delaminated_length_increase", "delaminated_area_increase", "front_spread", "strip_edges"):
         assert units.quantity(name).places == ("result",), name
     # results.crack_growth of a surface crack adds surface_growth_ratio (a document key): 793 and 1054 until then.
     assert units.quantity("surface_growth_ratio").places == ("document",)
-    assert len(units._ENTRIES) == 888 and len(names) == 1178
+    # The static solution under a vibration (mechanics.prestressed_harmonic3d) is a role word, "static": 1055 names until then.
+    assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
+    assert len(units._ENTRIES) == 888 and len(names) == 1193
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3299,7 +3300,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative",
                                         "curve", "unbiased", "region", "interface", "interface_positive",
                                         "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
