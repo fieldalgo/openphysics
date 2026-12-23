@@ -2900,6 +2900,18 @@
    "hint": false,
    "description": {"en": "Deformation gradient F = I + grad_X u of a finite deformation, on the reference configuration.", "ko": "유한 변형의 변형 기울기 F = I + grad_X u(기준 형상에서)."}
   },
+  "seebeck_coefficient": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1, "Theta": -1},
+   "unit": "V/K",
+   "menu": ["V/K", "mV/K", "uV/K"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "hint": false,
+   "description": {"en": "Seebeck coefficient S in J = -sigma (grad V + S grad T); the Peltier coefficient is S T.", "ko": "J = -sigma (grad V + S grad T)의 제베크 계수 S. 펠티에 계수는 S T."}
+  },
   "inverse_plastic_right_cauchy_green": {
    "dimension": {},
    "unit": "1",
