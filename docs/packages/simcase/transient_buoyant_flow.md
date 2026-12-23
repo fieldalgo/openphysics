@@ -1,0 +1,192 @@
+# Natural convection in time in 2D documents (`thermal.transient_buoyant2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/transient_buoyant_flow.md)
+
+[Documentation home](../../README.md)
+
+`thermal.transient_buoyant2d` solves the start-up and the time history of laminar natural convection. A fluid in
+material regions is moved by its own buoyancy (Boussinesq), solid regions conduct, and the flow and the temperature
+are solved together at every step. The document is that of the steady kind
+[`thermal.buoyant2d`](buoyant_flow.md) with a transient study and an initial temperature; the engine is
+[`galerkin.transient_buoyant_flow`](../galerkin/transient_buoyant_flow.md): Taylor–Hood P2/P1 flow on the fluid
+regions, a P2 temperature on every region, SUPG by default, backward Euler in the first step and BDF2 after, on
+uniform steps, from rest.
+
+The limits are the engine's and are listed under [Limits](#limits): uniform steps, rest as the only initial
+velocity, the flux, convection, velocities, traction and body force constant in time. A document that asks for
+more is refused by name.
+
+Two examples:
+
+- [`examples/simcase/transient_buoyant_cavity.json`](../../../examples/simcase/transient_buoyant_cavity.json): a
+  square air cavity, 20 mm, its left wall at 298.15 K and its right wall at 288.15 K, from rest at 293.15 K. 30 steps
+  of 0.1 s on 2.5 mm elements take it to the start of the circulation; the fields are saved at 0, 1.5 and 3 s and
+  two probes (`hot_side` at (2, 10) mm, `centre` at (10, 10) mm) are sampled at every step. At 3 s the hot wall
+  takes in 0.542464 W/m and the largest speed is 0.01869 m/s. About 6 s.
+- [`examples/simcase/transient_buoyant_glazing_warmup.json`](../../../examples/simcase/transient_buoyant_glazing_warmup.json):
+  the double glazing of the steady kind (two 20 mm air gaps and a 4 mm fused silica pane, 100 mm tall), uniform at
+  283.15 K. Its inner side is ramped by a table, one value per study time, to 293.15 K over 20 s (16 steps of
+  1.25 s), the outer side stays at 283.15 K, and the fields are saved at 0, 5, 10 and 20 s. At 20 s the inner side
+  takes in 1.93654 W/m and the largest speed is 0.03909 m/s. About 8 s.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/transient_buoyant_cavity.json"))
+result.output_times                       # [0, 1.5, 3] s
+result.field("velocity")                  # (3, n_f + e_f, 2) m/s at those instants
+s = result.summary()
+s["series"]["inward_heat_rate_per_depth"]["left"]   # per step, W/m
+s["series"]["probes"]["centre"]["temperature"]      # at every instant, K
+s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit": "m/s"}
+```
+
+## Keys
+
+The geometry, the materials and every key of the steady kind's `physics.<n>` are those of
+[`thermal.buoyant2d`](buoyant_flow.md#keys), with its refusals and its review rules (a fluid border without a flow
+condition, two names on the same edges, a gas without `dynamic_viscosity`, a net flux into an enclosed fluid,
+adjacent walls at different temperatures, the Nusselt layout). The changes:
+
+| Key | Meaning |
+|---|---|
+| `type` | `thermal.transient_buoyant2d` |
+| `initial_temperature` | required, no default. A temperature (`"293.15 K"`); the affine object of [`thermal.transient2d`](thermal_transient2d.md) (`{"type": "affine", "reference_temperature": ..., "temperature_gradient": {"unit": "K/m", "values": [gx, gy]}}`, from the lower-left corner of the component); or `{region: K}`, one value per region of the mesh, every region given, a node shared by regions taking the mean of their values. The velocity starts at rest |
+| `prescribed_temperature.<tag>` | as the steady kind, or a tagged array `{"unit": "K", "values": [...]}` with one value per study time, linear in time between instants. Its first value must equal the initial temperature on that boundary, to 1e-12 relative (the engine's rule for two temperatures of one degree of freedom); a constant may differ from the initial temperature (a step at the start) |
+| `heat_source_density` | as the steady kind, or a tagged array in W/m³ with one value per study time, linear in time between instants |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two instants, strictly increasing and uniformly spaced by the engine's rule (steps equal to 1e-12 relative, or within the rounding of the instants: 4 eps max\|t\| and 1e-9 of a step) |
+| `results.output_times` | optional tagged array of instants, each a study time (to 1e-9 of a step); another instant is refused naming the nearest study time. Default: the first and the last. Fields are saved at these instants only |
+| `results.probes` | optional `{name: [x, y]}` in the geometry's length unit: velocity, temperature and pressure at every step. A point outside the mesh is refused |
+| `results.save_fields` | as every kind |
+
+Refused by name (`E-CONTRACT`): `load_step_count` and `iteration_limit` (the steady kind's continuation; the message
+names `study.time`), `initial_velocity` (rest is the only initial velocity), `restart` and `initial` (no restart
+from an earlier run), `density_model` (non-Boussinesq), `turbulence`, `radiation`, `enclosure_radiation`,
+`natural_convection`, `element_order`, `flow.model`; an `inward_heat_flux`, a `convection` value, a
+`flow.prescribed_velocity`, a `flow.traction` or a `flow.body_force_density` given per time (the engine takes them
+constant); any `study` key but `type` and `time` (no adaptive or non-uniform steps). Non-uniform instants are
+refused at `study.time`, naming the engine's limit. A table whose length is not that of `study.time` is
+`E-VALUE-FORM` at its path; a region of `initial_temperature` that is not a region of the mesh is
+`E-SELECTION-UNKNOWN` at its path, and a region left out is `E-KEY-MISSING`.
+
+## The solve
+
+The run is solved in chunks that end at the output instants (and at the last instant), each continuing BDF2 from
+the last two levels of the one before (`initial=` of the engine, bit for bit an unbroken run: check U2). Memory
+holds two levels, the saved instants and the series.
+
+Before the solve the kind states its estimate (`I-RUN-ESTIMATE` at `study.time`): the unknowns N (velocity,
+pressure and temperature), the steps, the wall time 2.2 s × (N / 29,475)^1.5 per step and the peak memory
+0.56 GB × (N / 29,475)^1.25 plus 8 bytes × 4 N per saved instant. The model comes from single-thread measurements of
+the engine: 2.2, 5.0 and 17.6 s per BDF2 step and 0.56, 1.1 and 3.2 GB at 29,475, 52,603 and 118,827 unknowns
+(graded and uniform 8:1 meshes, two Newton solves a step). A run estimated beyond 24 h or 8 GB is refused before any
+solve (`E-RUN-ESTIMATE`), the message giving both estimates and the bound: such a study belongs in a script on the
+engine. On small documents set-up dominates and the estimate is low (the cavity example: 0.98 s estimated, about
+6 s measured); on a 32 × 32 cavity of 50 steps it was about 3 times low (see U11).
+
+A step that does not converge is `E-STEP-STOPPED` at `study.time`, naming the step, its time and the engine's
+reason. The instants reached before it and the series up to the last converged step are kept with the error
+(`error.partial`): their summary says `"complete": false` with `stopped_at_step` (the step, its time and the
+reason), and `simcase run` saves them and exits 2. When fluid enters, at the last level computed, through a border of
+the fluid without a prescribed temperature (the rule of `W-BACKFLOW-TEMPERATURE`), the message names that border as
+the likely cause and advises a `prescribed_temperature` there or a reversed flow; otherwise it advises a smaller
+step.
+
+## Diagnostics and errors
+
+| Code | When | Path |
+|---|---|---|
+| `I-RUN-ESTIMATE` | always, before the solve: the unknowns, the steps, the estimated wall time and peak memory | `study.time` |
+| `E-RUN-ESTIMATE` | the estimate exceeds 24 h of wall time or 8 GB of memory; nothing is solved | `study.time` |
+| `W-NON-BOUSSINESQ` | the engine's `non-Boussinesq` warning: beta · max\|T − T_ref\| over the fluid above 0.1, at the step where it is largest | `physics.<n>.reference_temperature` |
+| `W-TURBULENCE-LIKELY` | the engine's `turbulence likely` warning: a Rayleigh estimate above 1e8 | `physics.<n>.gravitational_acceleration` |
+| `W-ROUNDING-RESOLUTION` | the engine's `rounding limits the resolution` warning | `physics.<n>.prescribed_temperature` |
+| `W-INPUT-JUMP` | the engine's `time-dependent inputs jump` warning: an input discontinuous in time makes BDF2 first order from there (a table is linear between instants, so it has kinks, not jumps) | `physics.<n>.prescribed_temperature` (`heat_source_density` when the source is the only table) |
+| `W-HEAT-DEFECT` | the engine's `heat balance` warning: at some step the heat crossing the boundary and stored misses more than 1e-3 of the largest heat term (the divergence heat defect −∫ρc T div u and Newton's residual) | `study.time` |
+| `W-NEWTON-RESIDUAL` | the engine's `Newton's residual` warning: the free temperature rows leave more than 1e-3 of the largest heat term | `study.time` |
+| `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
+| `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
+| `I-LIBRARY-TEMPERATURE`, `I-UNUSED-PROPERTY` | as the steady kind | `materials.<m>` |
+| `E-STEP-STOPPED` | a step does not converge; the instants before it are kept, marked incomplete | `study.time` |
+
+Each chunk is one engine call, so a warning given in several chunks appears once per chunk, each naming its instant;
+its step numbers are counted from the start of the run.
+
+## Results
+
+Fields at the output instants (`fields.npz`, with `output_times`): `temperature` (F, N + E) K at the P2 dofs of the
+mesh (nodes, then the midpoints of `edges`), `velocity` (F, n_f + e_f, 2) m/s at the flow sub-mesh's P2 dofs,
+`pressure` (F, n_f) Pa at its nodes (zero mean per enclosed part; NaN at the first instant, where the run starts
+without one), `flow_node_part`, and the mesh arrays of the steady kind.
+
+The summary holds:
+
+- `series` at every step: `time`, `stored_heat_per_depth` and `kinetic_energy_per_depth` (S+1 values),
+  `inward_heat_rate_per_depth` per prescribed-temperature tag (the engine's reactions, mass term included),
+  `inward_flux_heat_rate_per_depth`, `inward_convective_heat_rate_per_depth`, `generated_heat_rate_per_depth`,
+  `heat_storage_rate_per_depth`, `prescribed_heat_rate_per_depth`, `advective_heat_rate_per_depth`,
+  `residual_heat_rate_per_depth`, `outward_enthalpy_flow_per_depth`, `relative_energy_balance`,
+  `relative_heat_defect`, `newton_solves` (S values, each at the instant its step reaches), and `probes` (velocity
+  and temperature at every instant, pressure per step);
+- `last_instant`: the steady kind's summary at the last saved instant: the time, `maximum_speed`,
+  `temperature_by_region`, `inward_heat_rate_per_depth`, `nusselt_number_by_part` with its layout rules and
+  `nusselt_number_note` (while the run is not stationary the hot wall's intake and the cold wall's release differ,
+  and the number is left out), `outward_enthalpy_flow_per_depth` and `volumetric_flow_rate_per_depth`;
+- `rayleigh_number` per fluid region, the largest over the steps; `fluid_parts`, `material_values`,
+  `pressure_note`;
+- `time_step`, `step_count`, `steps_computed`, `saved_times`, `largest_relative_heat_defect` (its value, step and
+  time), `run_estimate`, `complete` and, for a partial result, `stopped_at_step`;
+- `warnings`.
+
+## Validation
+
+`tests/simcase/test_transient_buoyant_flow_documents.py` holds the checks, with their thresholds fixed before the
+code (2026-12-23, with one amendment the same day). Measured on Linux, single thread, 2026-12-23. Unless named, the
+case is the example cavity on 5 mm elements, 12 steps of 0.1 s, fields at 0, 0.6 and 1.2 s.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| U1 | the run against one direct `solve_transient_buoyant_flow` call on the run's mesh, inputs taken by the test (physmat at T_ref, walls as constants), `field_interval=1` | bit for bit at every output instant and in every series and probe | equal |
+| U2 | output at every 5th instant (four chunks) against output at the last only (one chunk) | bit for bit at the common instants and in every series | equal |
+| U3 | the SI document (Ra 8.39e3, Pr 0.710) against the engine's nondimensional cavity on the mesh scaled by 1/L, t* = t alpha / L² | u, p, T ≤ 1e-9 of the range | u 2.0e-14, p 1.2e-13, T 5.7e-14 |
+| U4 | the example cavity from rest, 120 steps of 10 s, against `thermal.buoyant2d` on the same mesh (slow) | last step's change ≤ 1e-9 of the range; u, p, T ≤ 1e-8 of the range; heat rates ≤ 1e-8 relative | change u 4.6e-16, p 6.3e-16, T 5.7e-15; u 9.1e-12, p 1.1e-11, T 1.6e-12; heat rates 2.8e-12 |
+| U5 | the physmat tables | at `reference_temperature` to 1e-15 relative | as required |
+| U6 | 17 refusals: the keys not in scope, non-uniform time, an output time that is no study time, a table of the wrong length, a first table value against the initial temperature, `load_step_count` and `iteration_limit`, a region that is not in the mesh | each code at its path | as required |
+| U7 | the six engine prefixes and a made-up one, added to the engine's result | each code at its path; the made-up one `W-BUOYANT-ENGINE`, the run succeeds | as required |
+| U8 | the left wall ramped by a table, 293.15 to 298.15 K, against the direct call with the same piecewise-linear callback | bit for bit | equal |
+| U9 | the stored heat change over the run, 3/2 H_S − 1/2 H_{S−1} − 1/2 H_1 − 1/2 H_0 (backward Euler, then BDF2), against dt times the summed net heat rate, from the saved series | 1e-10 of the largest term | 4.6e-13 of 0.676 J/m (the heat through each wall over the run; post hoc: the first version took the net prescribed rate, which this centro-symmetric cavity makes rounding) |
+| U10 | the cavity at 10 K levels (walls 15 and 5 K, constant air properties) against the same shifted by 300 K | u and T − 300 K ≤ 1e-12 of the range, no `W-ROUNDING-RESOLUTION` | u 9.1e-15, T 3.2e-14; no warning |
+| U11 | the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow) | refused before the engine is called; within a factor of 3 | refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05) |
+| U12 | a step made to fail at t = 0.8 s, against the same run stopped at 0.7 s; and through `simcase run` | the instants before it bit for bit, `"complete": false`, a non-zero exit | equal at 0, 0.3, 0.6 s and in every series; exit 2 |
+
+Injections, each run through its check:
+
+| Injection | Check | Measured |
+|---|---|---|
+| time read in ms | U3 | u 0.50 |
+| the initial temperature in °C taken as K | U3; U10 | U3: T 27; U10 does not see it (registered, not met): both documents move by the same 273.15 K, 9.3e-16 and 1.7e-15 |
+| output instants off by one level | U1 | the fields at 0 and 0.6 s differ |
+| a table held stepwise instead of linear | U8 | the fields at 0.6 s differ |
+| chunks restarted with backward Euler | U2 | T 5.9e-2 K |
+| beta read in ppm/K | U3 | p 0.65 |
+| a warning code swapped | U7 | caught |
+| the probes in mm taken as m | U1 | the points fall outside the cavity and the run is refused (`E-SELECTION-UNKNOWN`) |
+
+Notes:
+
+- The default tests of this page take about 20 s (43 tests, each below 2 s); U4 (12 s), U11's factor (about 300 s)
+  and the two examples (6 s and 8 s, each below 10 s) are in the slow set.
+- U11's factor is not met: the 32 × 32 cavity took about 6 s per step, three times the model's 1.9 s. The model was
+  measured with two Newton solves a step, and the test keeps the registered bound, so that slow test fails.
+
+## Limits
+
+- Constant in time: the inward heat flux, the convection, the velocities, the traction and the body force; only
+  prescribed temperatures and the source may follow a table.
+- Uniform steps, no adaptivity; rest is the only initial velocity; no restart from a saved run.
+- Solids conduct without storing heat (quasi-static, as in the steady kind: their heat capacity is 0 here); a
+  solid's heat capacity is noted `I-UNUSED-PROPERTY` and not read.
+- The engine's limits: laminar, Boussinesq with constant properties at the reference temperature, planar 2D, per
+  metre of depth (see [transient buoyant flow in 2D](../galerkin/transient_buoyant_flow.md)).
+- The run estimate is a model of the engine on one machine; on small documents it is low (set-up dominates).
+- Headless: Python and the CLI only.
