@@ -73,22 +73,23 @@ def thermal_inputs(mesh, stress_free_temperature, linear_expansion_coefficient, 
     return reference, alpha, given
 
 
+def free_strain(system, mesh, delta, coefficient):
+    """Free strain of a nodal change ``delta`` in ``system``'s form: the element means of linear tetrahedra, (T,) or
+    (T, 6), or the values at the ten nodes of quadratic ones."""
+    if isinstance(mesh, QuadraticMesh3D):
+        return system.bulk.thermal_strain(delta, coefficient)
+    with np.errstate(over="ignore", invalid="ignore"):
+        mean = np.sum(delta[mesh.tets] / 4., axis=1)
+        strain = coefficient * (mean if coefficient.ndim == 1 else mean[:, None])
+    if not np.isfinite(strain).all():
+        raise ValueError("thermal expansion strain exceeds floating-point range")
+    return strain
+
+
 def thermal_fields(system, mesh, nodal, reference, alpha, given):
     """The fields of ``system`` (an equilibrium of ``mesh``) at the nodal temperatures ``nodal``."""
-    quadratic = isinstance(mesh, QuadraticMesh3D)
-    linear = mesh.linear_mesh if quadratic else mesh
     delta = nodal - reference
     delta.flags.writeable = False
     if given is not None:
-        thermal = given
-    elif quadratic:
-        thermal = system.bulk.thermal_strain(delta, alpha)
-    else:
-        with np.errstate(over="ignore", invalid="ignore"):
-            mean = np.sum(delta[linear.tets] / 4., axis=1)
-            thermal = alpha * (mean if alpha.ndim == 1 else mean[:, None])
-        if not np.isfinite(thermal).all():
-            raise ValueError("thermal expansion strain exceeds floating-point range")
-    if given is not None:
-        return system.fields(thermal, expansion=given)      # the section stress uses the given strain, not alpha
-    return system.fields(thermal, temperature_delta=delta, expansion=alpha)
+        return system.fields(given, expansion=given)        # the section stress uses the given strain, not alpha
+    return system.fields(free_strain(system, mesh, delta, alpha), temperature_delta=delta, expansion=alpha)

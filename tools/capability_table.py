@@ -197,6 +197,8 @@ ROWS: tuple[Row, ...] = (
         ("mechanics.thermoelastic3d",), "3D", "steady", "linear", S + "mechanics_thermoelastic3d.md#validation"),
     Row("structures", "Orthotropic and anisotropic solids with thermal expansion", "직교 이방·일반 이방 고체와 열팽창",
         ("anisotropic_material",), (), "3D", "steady", "linear", G + "anisotropic_elasticity3d.md#validation"),
+    Row("structures", "Moisture diffusion and hygroscopic swelling stress", "수분 확산과 흡습 팽윤 응력", ("moisture3d",), (),
+        "3D", "steady, transient", "linear", G + "moisture3d.md#validation"),
     Row("structures", "Transient heat then quasistatic stress", "과도 열 후 준정적 응력", ("transient_thermoelasticity3d",),
         ("mechanics.transient_thermoelastic3d",), "3D", "transient", "linear",
         S + "mechanics_transient_thermoelastic3d.md#validation"),
