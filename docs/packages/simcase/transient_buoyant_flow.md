@@ -193,8 +193,10 @@ Injections, each run through its check:
 Notes:
 
 - The default tests of this page take about 23 s (51 tests, each below 2 s; 36 s on a loaded machine); U4 (12 to
-  14 s), U13's mesh orders (11 s), U11's cavity (240 to 300 s) and the two examples (7 s and 9 s, each below 10 s)
-  are in the slow set.
+  14 s), U13's mesh orders (11 s), U11's cavity (240 to 300 s) and the two examples (4.9 s and 9.4 s, each below 10 s)
+  are in the slow set. The examples' 10 s bound is measured as CPU time of a child process with one BLAS and
+  OpenMP thread, not as wall time: changed after registration, because a loaded machine stretched the glazing
+  warm-up's wall time to about 11 s (8.0 to 9.3 s idle). On an idle machine the two agree (4.9 and 9.4 s both).
 - U13's time order at 5 s is not met for the interface temperature (1.69 and 1.74): 5 to 20 steps after the face is
   stepped the error has not settled to its order; at 10 s it has (2.31 and 2.04), and the stored heat meets it at
   both instants.
