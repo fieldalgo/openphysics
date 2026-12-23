@@ -63,33 +63,36 @@ const frictional=e=>e.friction_coefficient!==undefined&&e.friction_coefficient!=
 export const routeOf=e=>{const large=(e.sliding??'small')==='large';return frictional(e)?(large?'large_frictional':'frictional'):(large?'large':'frictionless');};
 const masterOf=c=>c.master!==undefined?'master':c.rigid_line?'rigid_line':c.rigid_cylinder?'rigid_cylinder':null;
 
-// the reader's spellings, the first the default
-export const UNITS=Object.freeze({modulus:['GPa','MPa','kPa','Pa'],traction:['Pa','kPa','MPa','GPa'],length:['mm','um','m','cm']});
+// The reader decides: a field names the quantity the kind's reader reads at its path (simcase's slots), the form lists
+// that quantity's menu from the server's /api/quantities (no second copy here), and a setter checks only that a value is
+// a number and a unit (or a number). The unit, the sign and the range are the reader's: the check route answers each
+// edit and its refusal is shown at the row. So the page refuses nothing the reader accepts.
+let MENUS=null;
+/** The reader's menus ({quantity: {unit, menu}}), from /api/quantities; the shell passes them (menusUrl). */
+export function useMenus(table){MENUS=table&&typeof table==='object'?table:null;}
+export const menuOf=quantity=>MENUS?.[quantity]?.menu??null;
+export const MENUS_URL='/api/quantities';
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind, written as typed (trimmed, its spacing kept); refused in named words. */
-export function quantity(raw,kind,what,{sign='any'}={}){
- const m=QNUM.exec(String(raw??'')),units=UNITS[kind];
- if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
+export function quantity(raw,name,what){
+ const m=QNUM.exec(String(raw??'')),menu=menuOf(name);
+ if(!m)fail(`Enter ${what} as a number and a unit${menu?` such as 1 ${menu[0]}`:''}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
- const u=(m[2]??'').trim();
- if(!u)fail(`Give ${what} a unit (${units.join(', ')}).`);
- if(!units.includes(u))fail(`${u} is not a unit of ${what} (${units.join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
+ if(!(m[2]??'').trim())fail(`Give ${what} a unit${menu?` (${menu.join(', ')})`:''}.`);
  return String(raw).trim();
 }
-function number(raw,what,{min=-Infinity,max=Infinity,open=false}={}){
+/** A dimensionless value: a finite number (its range is the reader's). */
+function number(raw,what){
  const t=String(raw??'').trim(),v=Number(t);
  if(t===''||!Number.isFinite(v))fail(`Enter ${what} as a number.`);
- if(v<min||v>max||(open&&(v===min||v===max)))fail(`${what[0].toUpperCase()+what.slice(1)} is from ${min} to ${max}${open?' (not included)':''}.`);
  return v;
 }
 /** "x, y": two quantities of a kind (each written as typed), or two numbers for a direction. */
-function pair2(raw,kind,what){
+function pair2(raw,name,what){
  const parts=String(raw??'').split(',').map(s=>s.trim());
  if(parts.length!==2||parts.some(p=>p===''))fail(`Enter ${what} as two values, x and y, separated by a comma.`);
- if(kind==='number'){const v=parts.map(p=>number(p,`each component of ${what}`));if(v[0]===0&&v[1]===0)fail(`${what[0].toUpperCase()+what.slice(1)} is not (0, 0).`);return v;}
- return parts.map((p,i)=>quantity(p,kind,`the ${'xy'[i]} component of ${what}`));
+ if(name==='number')return parts.map(p=>number(p,`each component of ${what}`));
+ return parts.map((p,i)=>quantity(p,name,`the ${'xy'[i]} component of ${what}`));
 }
 /** The load factors, a comma-separated list of numbers (1 to MAX_STEPS of them); written as the reader's tagged
  * array of bare numbers, {values: [...]}, whatever their count. */
@@ -102,7 +105,7 @@ export function factorList(raw){
 export function translationRows(raw){
  const rows=String(raw??'').split(/[;\n]/).map(s=>s.trim()).filter(s=>s!=='');
  if(!rows.length||rows.length>MAX_STEPS)fail(`A translation has 1 to ${MAX_STEPS} rows of x, y.`);
- return rows.map((r,k)=>pair2(r,'length',`row ${k+1} of the translation`));
+ return rows.map((r,k)=>pair2(r,'displacement',`row ${k+1} of the translation`));
 }
 const shown=v=>v===undefined||v===null?'—':Array.isArray(v)?`(${v.map(shown).join(', ')})`:isObject(v)?Object.entries(v).map(([k,x])=>`${k} ${shown(x)}`).join(', '):String(v);
 const pairText=v=>Array.isArray(v)?v.join(', '):'';
@@ -116,39 +119,39 @@ export function pathRows(e){
  const t=Object.values(p.translation??{});return t.length?t[0].length:1;
 }
 
-/** The rows of the tree: [key, label, text, fields]; a field is {path, label, kind, …} with path from the physics
- * entry (or, with root, from the document). Kinds: a unit kind, 'number', a choice list, 'vector' (two quantities
- * of `of`), 'direction' (two numbers), 'factors' or 'translation'. */
+/** The rows of the tree: [key, label, text, fields]; a field is {path, label, quantity (the reader's at that path),
+ * kind, optional} with path from the physics entry (or, with root, from the document). Kinds: none (a number and a
+ * unit), 'number', a choice list, 'vector' (two quantities), 'direction' (two numbers), 'factors' or 'translation'. */
 export function rows(doc){
  const {e}=entryOf(doc),route=routeOf(e),out=[['type',W.kind,`${CONTACT} · ${W[`route_${route}`]}`,[]]];
  const add=(key,label,text,fields)=>out.push([key,label,text,fields]);
  add('entry',W.entry,`${W.sliding} ${W[e.sliding??'small']}${frictional(e)?`, μ ${shown(e.friction_coefficient)}, ${W.multipliers} ${W[e.multipliers??'standard']}`:''}`,
   [{path:['sliding'],label:W.sliding,kind:[['small',W.small],['large',W.large]]},
-   {path:['friction_coefficient'],label:W.friction,kind:'number',min:0,optional:true},
+   {path:['friction_coefficient'],label:W.friction,kind:'number',quantity:'friction_coefficient',optional:true},
    ...(frictional(e)?[{path:['multipliers'],label:W.multipliers,kind:[['standard',W.standard],['dual',W.dual]]}]:[])]);
  for(const [m,v] of Object.entries(doc.materials??{}))add(`material.${m}`,`${W.material}: ${m}`,`E ${shown(v.youngs_modulus)}, ν ${shown(v.poisson_ratio)}`,
-  [{path:['youngs_modulus'],root:['materials',m],label:W.youngs_modulus,kind:'modulus',sign:'positive'},
-   {path:['poisson_ratio'],root:['materials',m],label:W.poisson_ratio,kind:'number',min:0,max:0.5,open:true}]);
+  [{path:['youngs_modulus'],root:['materials',m],label:W.youngs_modulus,quantity:'youngs_modulus'},
+   {path:['poisson_ratio'],root:['materials',m],label:W.poisson_ratio,kind:'number',quantity:'poisson_ratio'}]);
  for(const [pair,c] of Object.entries(e.contact??{})){
-  const shape=masterOf(c),fields=[{path:['contact',pair,'friction_coefficient'],label:W.pair_friction,kind:'number',min:0,optional:true}];
-  if(shape==='rigid_cylinder')fields.push({path:['contact',pair,'rigid_cylinder','center'],label:W.center,kind:'vector',of:'length'},
-   {path:['contact',pair,'rigid_cylinder','radius'],label:W.radius,kind:'length',sign:'positive'},
-   {path:['contact',pair,'rigid_cylinder','displacement'],label:W.displacement,kind:'vector',of:'length',optional:true});
-  if(shape==='rigid_line')fields.push({path:['contact',pair,'rigid_line','point'],label:W.point,kind:'vector',of:'length'},
-   {path:['contact',pair,'rigid_line','normal'],label:W.normal,kind:'direction'},
-   {path:['contact',pair,'rigid_line','displacement'],label:W.displacement,kind:'vector',of:'length',optional:true});
+  const shape=masterOf(c),fields=[{path:['contact',pair,'friction_coefficient'],label:W.pair_friction,kind:'number',quantity:'friction_coefficient',optional:true}];
+  if(shape==='rigid_cylinder')fields.push({path:['contact',pair,'rigid_cylinder','center'],label:W.center,kind:'vector',quantity:'position'},
+   {path:['contact',pair,'rigid_cylinder','radius'],label:W.radius,quantity:'length'},
+   {path:['contact',pair,'rigid_cylinder','displacement'],label:W.displacement,kind:'vector',quantity:'displacement',optional:true});
+  if(shape==='rigid_line')fields.push({path:['contact',pair,'rigid_line','point'],label:W.point,kind:'vector',quantity:'position'},
+   {path:['contact',pair,'rigid_line','normal'],label:W.normal,kind:'direction',quantity:'normal_direction'},
+   {path:['contact',pair,'rigid_line','displacement'],label:W.displacement,kind:'vector',quantity:'displacement',optional:true});
   const against=shape==='master'?words('against_master',{master:c.master}):shape==='rigid_line'?W.against_line:W.against_cylinder;
   add(`contact.${pair}`,`${W.pair}: ${pair}`,`${c.slave} ${against}`,fields);
  }
  if(route!=='frictionless'||e.load_path||e.load_factors){
   const rigid=Object.entries(e.contact??{}).filter(([,c])=>masterOf(c)!=='master').map(([q])=>q);
-  add('load_path',W.load_path,words('steps',{n:pathRows(e)}),[{path:['load_path','load_factor'],label:W.load_factor,kind:'factors',optional:true},
-   ...rigid.map(q=>({path:['load_path','translation',q],label:words('translation',{pair:q}),kind:'translation',optional:true}))]);
+  add('load_path',W.load_path,words('steps',{n:pathRows(e)}),[{path:['load_path','load_factor'],label:W.load_factor,kind:'factors',quantity:'load_path_factor',optional:true},
+   ...rigid.map(q=>({path:['load_path','translation',q],label:words('translation',{pair:q}),kind:'translation',quantity:'displacement',optional:true}))]);
  }
  for(const [tag,comps] of Object.entries(e.prescribed_displacement??{}))add(`prescribed.${tag}`,`${W.prescribed}: ${tag}`,shown(comps),
-  ['x','y'].map(c=>({path:['prescribed_displacement',tag,c],label:W[c],kind:'length',optional:true})));
- for(const [tag,v] of Object.entries(e.traction??{}))add(`traction.${tag}`,`${W.traction}: ${tag}`,shown(v),[{path:['traction',tag],label:W.value,kind:'vector',of:'traction'}]);
- add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,kind:'length',sign:'positive'}]);
+  ['x','y'].map(c=>({path:['prescribed_displacement',tag,c],label:W[c],quantity:'prescribed_displacement',optional:true})));
+ for(const [tag,v] of Object.entries(e.traction??{}))add(`traction.${tag}`,`${W.traction}: ${tag}`,shown(v),[{path:['traction',tag],label:W.value,kind:'vector',quantity:'traction'}]);
+ add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,quantity:'element_size'}]);
  return out;
 }
 export const treeRows=(doc,refusal=null)=>rows(doc).map(([key,label,text])=>[key,label,text+(refusal?.path&&rowOfPath(doc,refusal.path)===key&&key!=='type'?' ⚠':'')]);
@@ -181,13 +184,13 @@ export function setRow(doc,key,values){
   const what=`the ${String(f.label).replace(/\s*\(.*\)$/,'').toLowerCase()}`;
   let v;
   if(Array.isArray(f.kind)){if(!f.kind.some(([x])=>x===raw))fail(`${f.label} is ${f.kind.map(([,t])=>t).join(' or ')}.`);v=raw;}
-  else if(f.kind==='number')v=number(raw,what,f);
-  else if(f.kind==='vector')v=pair2(raw,f.of,what);
+  else if(f.kind==='number')v=number(raw,what);
+  else if(f.kind==='vector')v=pair2(raw,f.quantity,what);
   else if(f.kind==='direction')v=pair2(raw,'number',what);
   else if(f.kind==='factors'){const list=factorList(raw);   // the document's own form: a list (up to 3) or a tagged array
    v=Array.isArray(current)&&list.length<=3?list:isObject(current)?{...current,values:list}:{values:list};}
   else if(f.kind==='translation')v=translationRows(raw);
-  else v=quantity(raw,f.kind,what,f);
+  else v=quantity(raw,f.quantity,what);
   setAt(h,f.path,accepted(current)?{...current,value:v}:v);
  }
  const {e}=entryOf(out),p=e.load_path??{};
@@ -234,7 +237,7 @@ export function settingsOf(doc,selection,h){
  const fields=row[3].map(f=>{const v=getAt(holder(doc,f),f.path);
   if(Array.isArray(f.kind))return h.select(f.label,f.label,f.kind,shownText(f,v));
   const text=shownText(f,v);
-  const units=UNITS[f.kind]??(f.kind==='vector'||f.kind==='translation'?UNITS[f.of??'length']:null);
+  const menu=menuOf(f.quantity),units=menu&&!(menu.length===1&&menu[0]==='1')?menu:null;   // a bare number lists no unit
   return h.input(f.label,`${f.label}${units?` (${units.join(', ')})`:''}`,text??'');}).join('');
  return h.form(`data-ct-row="${h.esc(selection)}"`,row[1],fields)+h.refusedAt(selection);
 }
@@ -247,4 +250,5 @@ export const checkLines=()=>[];
 /** The adapter as the shell registers it. */
 export const CONTACT_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
  rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,opensExampleForType:true,confirmAboveSeconds:CONFIRM_ABOVE_SECONDS,
+ menusUrl:MENUS_URL,useMenus,
  unsettledLines});
