@@ -284,7 +284,7 @@ class Grid:
     def mesh(self, order, claims=None):
         """The solver's mesh, of 8- or 27-node cells. ``claims`` {name: mask} are named faces of their own, taken out of the
         tags they overlap: galerkin names every exterior face once."""
-        from galerkin.hexahedra import HexMesh3D, QuadraticHexMesh3D
+        from galerkin.hexahedra import HexMesh3D
         linear = self.linear
         if claims:
             free = ~np.any(list(claims.values()), axis=0)
@@ -292,7 +292,7 @@ class Grid:
             tagged = {**{t: f for t, f in tagged.items() if len(f)}, **{n: self.faces[mask] for n, mask in claims.items()}}
             linear = HexMesh3D(linear.nodes, linear.hexes, regions=linear.regions, region_names=linear.region_names,
                                tagged_faces=tagged)
-        return linear if order == 1 else QuadraticHexMesh3D.from_mesh(linear)
+        return linear if order == 1 else quadratic_hexahedra3d(linear)
 
 
 def _inside(face, centres):
@@ -310,13 +310,20 @@ def _inside(face, centres):
 
 def build_hexahedra3d(document):
     """The 8-node grid (``galerkin.hexahedra.HexMesh3D``, metres) a document with ``mesh.element_type`` "hexahedron" is
-    solved on, without solving. ``QuadraticHexMesh3D.from_mesh`` of it is the 27-node mesh."""
+    solved on, without solving. ``quadratic_hexahedra3d`` of it is the 27-node mesh."""
     from .schema import Document
     doc = document if isinstance(document, Document) else Document.from_dict(document)
     if not wanted(doc.data):
         _refuse('build_hexahedra3d takes a document with mesh.element_type "hexahedron"', "mesh.element_type")
     doc.validate()
     return Grid(doc.copy()).linear
+
+
+def quadratic_hexahedra3d(mesh):
+    """The 27-node mesh (``galerkin.hexahedra.QuadraticHexMesh3D``) that ``element_order`` 2 solves on, of the 8-node
+    ``mesh`` of ``build_hexahedra3d``: its nodes first, then those of the edges, faces and cells."""
+    from galerkin.hexahedra import QuadraticHexMesh3D
+    return QuadraticHexMesh3D.from_mesh(mesh)
 
 
 def triangles(quads):

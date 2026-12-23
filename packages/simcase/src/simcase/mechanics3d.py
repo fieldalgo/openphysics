@@ -739,9 +739,10 @@ def mechanics_inputs(doc, mesh, fixed):
 
 
 def von_mises(stress):
+    """The von Mises stress (...) of stress tensors (..., 3, 3), in their unit."""
     s = np.asarray(stress, dtype=float)
-    d = (s[:, 0, 0] - s[:, 1, 1]) ** 2 + (s[:, 1, 1] - s[:, 2, 2]) ** 2 + (s[:, 2, 2] - s[:, 0, 0]) ** 2
-    shear = s[:, 0, 1] ** 2 + s[:, 1, 2] ** 2 + s[:, 0, 2] ** 2
+    d = (s[..., 0, 0] - s[..., 1, 1]) ** 2 + (s[..., 1, 1] - s[..., 2, 2]) ** 2 + (s[..., 2, 2] - s[..., 0, 0]) ** 2
+    shear = s[..., 0, 1] ** 2 + s[..., 1, 2] ** 2 + s[..., 0, 2] ** 2
     return np.sqrt(0.5 * d + 3.0 * shear)
 
 
