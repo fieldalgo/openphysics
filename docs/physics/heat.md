@@ -34,6 +34,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Natural convection in 2D documents (`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
 - [Natural convection in time in 2D documents (`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
 - [State-space models from documents (`thermal.state_space3d`)](../packages/simcase/state_space3d.md)
+- [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 - [Multiphysics documents: steady heat coupled to the optical modes](../packages/simcase/multiphysics_document.md)
 - [A finned heat sink, checked by hand](../packages/simcase/thermal_regions2d.md#example-a-finned-heat-sink)
 - [Steady heat in Studio](../packages/simcase/thermal_studio.md)

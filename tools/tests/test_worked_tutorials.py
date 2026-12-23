@@ -31,7 +31,7 @@ PAGES = [
     'validation/convergence.md', 'guide/troubleshooting.md',
     'modeling/materials.md', 'guide/execution-paths.md', 'results/waveguide-modes.md',
     'validation/slab-tutorial.md', 'results/thermoelastic-controls.md', 'results/run-records.md',
-    'packages/simcase/cad_coupled_studies.md',
+    'packages/simcase/cad_coupled_studies.md', 'packages/galerkin/unit_cell_tutorial.md',
 ]
 
 
@@ -203,3 +203,19 @@ def test_coupled_studies_page_prints_its_outputs_and_matches_closed_forms():
     # case R8 of the contract: rho c_eps 2e6, delta 0.5, the free factor -0.9
     rho_c_eps, uniaxial, free = namespace['factors'](1e9, .25, 1e-3, 300., 3.8e6)
     assert (rho_c_eps, uniaxial, free) == (pytest.approx(2e6, rel=1e-12), pytest.approx(.5, rel=1e-12), pytest.approx(-.9, rel=1e-12))
+
+
+def test_unit_cell_tutorial_prints_its_table_and_the_sheet_is_the_laminate(monkeypatch):
+    example = runpy.run_path(str(ROOT / 'examples/galerkin/unit_cell_laminate.py'))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        sheet, laminate, _pad, _spread = example['main']([])
+    np.testing.assert_allclose(sheet, laminate, rtol=1e-10, atol=0)
+    text = (ROOT / 'docs/packages/galerkin/unit_cell_tutorial.md').read_text(encoding='utf-8')
+    assert re.search(r'^```text\n(.*?)^```', text, re.M | re.S).group(1) == out.getvalue()
+    code, = re.findall(r'^```python\n(.*?)^```', text, re.M | re.S)
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    namespace = {}
+    exec(compile(code, 'docs/packages/galerkin/unit_cell_tutorial.md', 'exec'), namespace)
+    assert namespace['stiffness'].shape == (6, 6) and namespace['expansion'].shape == (6,)
