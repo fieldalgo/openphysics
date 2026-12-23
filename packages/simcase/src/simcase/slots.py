@@ -144,15 +144,23 @@ MATERIAL_READERS.update({
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d and thermal.buoyant2d (a fluid's rho c_p) only; give the property the physics reads"}
+                      "acoustics.thermoviscous2d and thermal.buoyant2d (a fluid's rho c_p) only; give the property "
+                      "the physics reads"}
 MATERIAL_READERS.update({
-    name: {"read_types": ["acoustics.thermoviscous2d"],
-           "unread_message": f"{name} is read by acoustics.thermoviscous2d only; give the property the physics reads"}
-    for name in ("bulk_viscosity", "isobaric_expansion_coefficient")})
+    "bulk_viscosity": {
+        "read_types": ["acoustics.thermoviscous2d"],
+        "unread_message": "bulk_viscosity is read by acoustics.thermoviscous2d only; give the property the physics "
+                          "reads"}})
+#: a solid's cubic expansion: no physics of this release reads it; the message names the fluid's quantity
 MATERIAL_READERS["volumetric_expansion_coefficient"] = {
-    "read_types": ["thermal.buoyant2d"],
-    "unread_message": "volumetric_expansion_coefficient is read by thermal.buoyant2d only (a fluid's buoyancy); give "
-                      "the property the physics reads"}
+    "read_types": [],
+    "unread_message": "volumetric_expansion_coefficient (a solid's cubic expansion) is a registry property that this "
+                      "release does not read; for the buoyancy of a fluid (thermal.buoyant2d) give "
+                      "isobaric_expansion_coefficient"}
+MATERIAL_READERS["isobaric_expansion_coefficient"] = {
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d"],
+    "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d and "
+                      "thermal.buoyant2d only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
