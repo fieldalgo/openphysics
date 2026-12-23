@@ -319,7 +319,7 @@ documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-
 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents,
 `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`, the latter also of `mechanics.crack3d`,
 `W-CRACK-END` and `W-CRACK-TUBES` of `mechanics.crack3d`, `W-CRACK-GROWTH-SCALE` and `W-CRACK-LENGTHS` of its `results.crack_growth`,
-`W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
+`W-SOLID-WAVELENGTH-MESH`, `W-FLUID-WAVELENGTH-MESH`, `W-NARROW-GAP-MESH`, `W-WET-SURFACE-MESH`, `W-SLOW-COUPLING`, `W-POINT-NEAR-SURFACE` and `W-EXTERIOR-ACOUSTICS` of `mechanics.vibroacoustic_exterior3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
@@ -504,6 +504,7 @@ Selected menus:
 | `solidus_temperature`, `liquidus_temperature` (where a [phase-change](../galerkin/phase_change.md) material is wholly solid or wholly liquid) | K | `K mK degC` |
 | `base_acceleration_spectral_density` (one-sided base-acceleration PSD, (m/s²)²/Hz, of [random vibration](../galerkin/random_vibration3d.md); > 0) | m^2/s^3 | `m^2/s^3` |
 | `modal_damping_ratio` (fraction of critical damping per structural mode; > 0) | 1 | `1` |
+| `propagation_direction` (direction of travel of an incident plane wave; normalized) | 1 | `1` |
 | `excitation_direction` (direction of a uniform base excitation; normalized) | 1 | `1` |
 | `period`, `frequency` (breakpoints of a [design response spectrum](../galerkin/response_spectrum3d.md); > 0) | s, Hz | `s ms` |
 | `spectral_acceleration` (pseudo-acceleration Sa = ω² Sd; > 0), `zero_period_acceleration` (a₀ of the missing-mass correction; ≥ 0) | m/s^2 | `mm/s^2 m/s^2` |

@@ -93,6 +93,7 @@ BUILTIN = {
     "em.electroquasistatic2d": {"em.electroquasistatic2d"},
     "em.transient_electroquasistatic3d": {"em.transient_electroquasistatic3d"},
     "em.electroquasistatic3d": {"em.electroquasistatic3d"},
+    "vibroacoustic_exterior3d": {"mechanics.vibroacoustic_exterior3d"},
 }
 
 
@@ -187,6 +188,7 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "vibroacoustic_exterior3d": "{stage} is an EM 2D stage; use run(document) for mechanics.vibroacoustic_exterior3d",
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
         "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
         "compressible_flow2d": "{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
@@ -220,7 +222,7 @@ def test_stage_refusals_keep_their_messages():
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "mechanics_shell_modes", "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d",
-        "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d"]
+        "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d", "vibroacoustic_exterior3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -311,7 +313,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
     # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
     # load
-    assert len(listed) == 115
+    # 115 until mechanics.vibroacoustic_exterior3d
+    assert len(listed) == 116
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

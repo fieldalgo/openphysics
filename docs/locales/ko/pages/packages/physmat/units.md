@@ -283,7 +283,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의
-`W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`W-INFLOW-NO-INLET`, `mechanics.vibroacoustic_exterior3d`의 `W-SOLID-WAVELENGTH-MESH`·`W-FLUID-WAVELENGTH-MESH`·`W-NARROW-GAP-MESH`·`W-WET-SURFACE-MESH`·`W-SLOW-COUPLING`·`W-POINT-NEAR-SURFACE`·`W-EXTERIOR-ACOUSTICS`, `em.driven3d`·`em.cavity3d`의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `results.mesh_check`를 받는 문서의 `W-MESH-CHANGE`와 `W-PEAK-UNBOUNDED`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
 `I-FSI-THIN-SOLID`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터
 `W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE`, 축대칭 자기장 종류의 `W-AXISYMMETRIC-FLUX` 등이고, 그 밖에 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를
@@ -439,6 +439,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `solidus_temperature`, `liquidus_temperature`([상변화](../galerkin/phase_change.md) 물질이 모두 고체 또는 모두 액체인 온도) | K | `K mK degC` |
 | `base_acceleration_spectral_density`([랜덤 진동](../galerkin/random_vibration3d.md)의 단측 기저 가속도 PSD, (m/s²)²/Hz, 0보다 큼) | m^2/s^3 | `m^2/s^3` |
 | `modal_damping_ratio`(구조 모드별 임계 감쇠 대비 비율, 0보다 큼) | 1 | `1` |
+| `propagation_direction`(입사 평면파가 나아가는 방향; 정규화됨) | 1 | `1` |
 | `excitation_direction`(균일 기저 가진 방향, 정규화됨) | 1 | `1` |
 | `period`, `frequency`([설계 응답 스펙트럼](../galerkin/response_spectrum3d.md)의 꺾임점, 0보다 큼) | s, Hz | `s ms` |
 | `spectral_acceleration`(의사 가속도 Sa = ω² Sd, 0보다 큼), `zero_period_acceleration`(누락 질량 보정의 a₀, 0 이상) | m/s^2 | `mm/s^2 m/s^2` |
