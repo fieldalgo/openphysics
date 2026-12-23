@@ -48,6 +48,7 @@ from fastapi.responses import JSONResponse
 
 from simcase import Document, DocumentError, frame_member_axes, frame_model
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 
@@ -286,7 +287,7 @@ def record_body(result) -> dict:
         if kind == BUCKLING:
             out["prestress_normal_force"] = {"shape": list(a["normal_force"].shape),
                                              "values": b64(a["normal_force"], "f8")}
-    return out
+    return run_warnings.add(out, run_warnings.of(result))
 
 
 def record_text(record) -> str:
