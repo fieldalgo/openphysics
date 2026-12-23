@@ -22,6 +22,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {reload} from './reload.mjs';
 import {readSettled} from './download_wait.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assertNotNow, libraryRestore} from './library_restore_checks.mjs';
 import {servedOriginLine} from './served_origin.mjs';
@@ -694,7 +695,7 @@ async function checkSession(page, base, server, startServer) {
   await page.click('nav [data-page=Compare]'); await page.until("!!document.getElementById('compare-neff')", 'Compare before reload');
   await page.until("/^Browser recovery updated/.test(document.getElementById('notebook-recovery-detail').textContent)", 'browser recovery updated', 20000); await sleep(1500);
   // Reload: the start page offers the last session; recovering it restores the comparison.
-  await page.call('Page.reload');
+  await reload(page);
   // round 9 (J3): the one stored session is the optical one; after rounds 26–30 the box offers it once
   // (#resume-newest) and the Optical waveguide card only says so; the session file route and its note
   // are at the top of the page (P2)
@@ -833,7 +834,7 @@ async function checkSession(page, base, server, startServer) {
   // round 10 (K6): restoring opens the page shown when the record was written (Results, Run 1), not Compare or the newest run
   // the stored record names the page shown and the run selected (read back from browser storage)
   await page.until("import('/workspace-assets/workspace-notebook-recovery.mjs').then(async m=>{const r=await m.indexedNotebookStore().load();const d=JSON.parse(r.session);return r.page==='Results'&&d.selected===d.runs[0].job;})", 'recovery of the Results page', 20000);
-  await page.call('Page.reload'); await page.until("!!document.querySelector('#resume-newest')", 'resume offer after Results');
+  await reload(page); await page.until("!!document.querySelector('#resume-newest')", 'resume offer after Results');
   await page.click('#resume-newest'); await page.until("!!document.getElementById('optical-field')", 'restored on Results');
   const restored = await page.eval("({page:[...document.querySelectorAll('nav [data-page]')].filter(b=>b.getAttribute('aria-selected')==='true').map(b=>b.dataset.page),heading:document.querySelector('.dock-title>span').textContent,pressed:[...document.querySelectorAll('.run-item[aria-pressed=true]')].map(b=>b.textContent),header:document.getElementById('autosave-status').textContent})");
   stage('K6 restored on Results', restored);
@@ -1199,7 +1200,7 @@ async function checkSession(page, base, server, startServer) {
     throw new Error('timed out: ' + label);
   };
   const recoveryUpdated = "/^Browser recovery updated/.test(document.getElementById('notebook-recovery-detail').textContent)";
-  const freshPage = async label => { await page.call('Page.reload'); await page.until("/^Connected/.test(document.getElementById('connection-status').textContent)&&!!document.querySelector('[data-template=optical]')&&!document.getElementById('recover-notebook').disabled", label, 30000); };
+  const freshPage = async label => { await reload(page); await page.until("/^Connected/.test(document.getElementById('connection-status').textContent)&&!!document.querySelector('[data-template=optical]')&&!document.getElementById('recover-notebook').disabled", label, 30000); };
   const openFile = async label => {
     await page.eval("document.getElementById('notebook-recovery-detail').textContent=''");
     await setFile('#session-file', join(downloads, sessionFile));
@@ -2886,10 +2887,10 @@ async function checkOpticalContexts(base, debugPort) {
     // record is checked by studio_session_numbers.cjs, K2, and studio_run_retention_fields.cjs, K2)
     await r.click('nav [data-page=Results]'); const keptNumbers = (await runItems()).map(t => t.replace('Pinned · ', '').split(' · ')[0]);
     // after rounds 26–30 the card has no Start new: choosing the card opens the model without the kept runs
-    await r.call('Page.reload'); await r.until("!!document.querySelector('[data-template=optical] .card-kept')", 'R19 Library after reload');
+    await reload(r); await r.until("!!document.querySelector('[data-template=optical] .card-kept')", 'R19 Library after reload');
     await r.click('[data-template=optical]'); await r.until("!!document.getElementById('shape-w')", 'R19 new model');
     await clearRecorded(); await rRun(); await recorded('R19 one run kept');
-    await r.call('Page.reload'); await r.until("!!document.getElementById('resume-newest')&&!!document.querySelector('[data-template=optical] .card-kept')", 'R19 Library offers'); await sleep(800);
+    await reload(r); await r.until("!!document.getElementById('resume-newest')&&!!document.querySelector('[data-template=optical] .card-kept')", 'R19 Library offers'); await sleep(800);
     const offers = () => r.eval("({box:[...document.querySelectorAll('.resume-card [data-resume-record]')].map(b=>({id:b.id,record:b.dataset.resumeRecord,text:b.textContent,detail:(b.nextElementSibling?.textContent)??null})),card:{line:document.querySelector('[data-template=optical] .card-kept')?.textContent??null},earlier:[...document.querySelectorAll('#earlier-sessions button')].map(b=>b.textContent),boxShown:!!document.querySelector('.resume-card'),lastSession:!document.getElementById('recover-notebook').disabled})");
     const y1 = {before: await offers()};
     await rOverflow('Y1 Library');
@@ -2984,7 +2985,7 @@ async function checkOpticalContexts(base, debugPort) {
     await clearRecorded(); await rRun();
     await rTree('Optical modes', "!!document.getElementById('mode-count-number')"); await r.type('#mode-count-number', 3); await sleep(400);
     await rRun(); await recorded('R20 two runs kept');
-    await r.call('Page.reload'); await r.until("!!document.getElementById('resume-newest')", 'R20 Library offers'); await sleep(800);
+    await reload(r); await r.until("!!document.getElementById('resume-newest')", 'R20 Library offers'); await sleep(800);
     await r.click('#resume-newest'); await r.until("/^Recovered from this browser/.test(document.getElementById('file-status').textContent)", 'R20 restored');
     await rTree('Optical modes', "!!document.getElementById('mode-count-number')");
     await r.type('#mode-count-number', 2); await sleep(600);
@@ -3688,7 +3689,7 @@ async function checkOpticalContexts(base, debugPort) {
       }
       // the browser record holds the names and the pair before the reload
       await r.until(`import('/workspace-assets/workspace-notebook-recovery.mjs').then(async m=>{const x=await m.indexedNotebookStore().load();const d=JSON.parse(x.session);return JSON.stringify(d.comparison)===${JSON.stringify(JSON.stringify(jobs))}&&d.runs[0].label==='Strip A'&&d.runs[1].label==='Strip B';})`, 'R38 record', 30000);
-      await r.call('Page.reload'); await r.until("!!document.querySelector('#resume-newest')", 'R38 resume offer', 30000);
+      await reload(r); await r.until("!!document.querySelector('#resume-newest')", 'R38 resume offer', 30000);
       await r.click('#resume-newest'); await r.until("!!document.querySelector('.run-item')||!!document.getElementById('compare-a')", 'R38 resumed', 30000);
       const newest = async tag => {
         await r.click('nav [data-page=Compare]'); await r.until("!!document.getElementById('compare-newer-button')", 'R38 offer ' + tag);
