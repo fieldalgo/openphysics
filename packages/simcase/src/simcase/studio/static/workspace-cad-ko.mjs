@@ -1708,6 +1708,20 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`These two runs cannot be compared${en ? `: ${en}` : ''}.`, `이 두 실행은 비교할 수 없습니다${ko ? `: ${ko}` : ''}.`, false);
     }
     // version 11 (cad_document_v11.md section 11)
+    // version 16 section 18: a study that names the bodies of its elastic solve
+    case 'CAD_STUDY_BODIES': {
+      const named = (doc?.studies ?? []).find(x => x.id === p.study)?.name, study = named ? `${p.study} (${named})` : (p.study ?? '?');
+      if (p.reason === 'not_built')
+        return pair(`Study ${study} lists the bodies of its elastic solve, and solving on some of the bodies is not built yet. Tick every body under Bodies solved to solve the whole model.`,
+          `스터디 ${study}이(가) 탄성 풀이의 바디를 나열하지만, 일부 바디만 푸는 기능은 아직 만들어지지 않았습니다. 푸는 바디에서 모든 바디를 체크해 모델 전체를 푸세요.`, false);
+      if (p.reason === 'condition')
+        return pair(`Condition ${p.condition ?? '?'} has face ${p.face ?? '?'} on ${p.body ?? 'a body'}, which the study leaves out, beside faces on bodies it solves, so its load would be shared over fewer faces than chosen. Take ${p.body ?? 'that body'} into the study, or split the condition by body.`,
+          `조건 ${p.condition ?? '?'}은(는) 스터디가 빼는 ${p.body ?? '바디'}에 있는 면 ${p.face ?? '?'}와(과) 푸는 바디의 면을 함께 가져, 하중이 고른 면보다 적은 면에 나뉩니다. ${p.body ?? '그 바디'}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`, false);
+      if (p.reason === 'coupled')
+        return pair('A study whose structure is coupled both ways (thermoelastic heat, or a structure in a coupled Joule loop) solves every body: the heat would miss the mechanical term outside the listed bodies. Tick every body, or turn the coupling off.',
+          '구조가 양방향으로 연성된 스터디(열탄성 발열, 또는 연성 줄 루프 안의 구조)는 모든 바디를 풉니다. 나열하지 않은 바디에서는 열이 기계적 항을 놓치기 때문입니다. 모든 바디를 체크하거나 연성을 끄세요.', false);
+      return null;
+    }
     case 'CAD_STRUCTURE_ANCHOR': {
       const bodies = p.bodies ?? [], one = bodies.length === 1;
       const who = bodies.length ? list(bodies) : 'A group of bodies', kwho = bodies.length ? list(bodies) : '바디 묶음';
