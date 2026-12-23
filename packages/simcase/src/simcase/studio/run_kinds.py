@@ -18,6 +18,8 @@ solve with their public ``simcase.solve_*`` on the kept mesh; a driven port, a f
 entry (``MODES = True``). M2: ``em.magnetostatics3d`` and ``em.eddy_current3d`` (``simcase.solve_magnetic3d``),
 ``piezoelectric.modes3d`` and ``piezoelectric.harmonic3d`` likewise; a piezoelectric mode or frequency is the menu
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu.
+``moisture.transient3d`` and ``mechanics.hygrothermal3d`` (``simcase.solve_moisture3d``): a stored time is the menu
+entry, and the solve runs in a child, as the transient heat run's does.
 """
 
 from __future__ import annotations
@@ -29,8 +31,8 @@ import simcase
 from simcase import reader
 
 from . import (acoustic_modes3d_runs, acoustics3d_runs, contact3d_runs, contact_friction3d_runs, driven3d_runs,
-               eddy_current3d_runs, elasticity3d_runs, hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
-               magnetostatics3d_runs, modes3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
+               eddy_current3d_runs, elasticity3d_runs, hygrothermal3d_runs, hyperelasticity3d_runs, induction3d_runs,
+               joule3d_runs, magnetostatics3d_runs, modes3d_runs, moisture3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
                stress3d_runs, topology3d_runs)
 
 
@@ -92,6 +94,12 @@ RUN_KINDS: dict[str, RunKind] = {
                                         answers=piezo_harmonic3d_runs),
     "mechanics.topology3d": RunKind("mechanics.topology3d", topology3d_runs.RECORD, simcase.build_thermal3d_mesh,
                                     simcase.solve_topology3d, answers=topology3d_runs),
+    # the moisture kinds: a stored time is the menu entry; solved in a child that Cancel ends
+    "moisture.transient3d": RunKind("moisture.transient3d", moisture3d_runs.RECORD, simcase.build_thermal3d_mesh,
+                                    simcase.solve_moisture3d, child_solve=True, answers=moisture3d_runs),
+    "mechanics.hygrothermal3d": RunKind("mechanics.hygrothermal3d", hygrothermal3d_runs.RECORD,
+                                        simcase.build_thermal3d_mesh, simcase.solve_moisture3d, child_solve=True,
+                                        answers=hygrothermal3d_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
