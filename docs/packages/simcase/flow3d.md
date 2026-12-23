@@ -142,6 +142,8 @@ iterative solvers are validated up to Re 100.
 
 - **`W-DIRECT-SOLVE-COST`:** a direct solve from 60,000 unknowns gets this warning, with an estimate of its time and
   memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above.
+  At 73,834 unknowns the laws give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
+  last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low.
 - **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
