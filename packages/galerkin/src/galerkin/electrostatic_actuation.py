@@ -69,8 +69,9 @@ _STATES_MAX = 2000                  # a curve that has not reached an end by the
 _RULE = triangle_symmetric_rule(6)
 
 
-SYMMETRY_NOTE = ("stable within the symmetry of sliding_boundary only: motions that are not symmetric about those planes, such as tilting, are "
-                 "not judged and may lose their stability at a lower voltage; the whole structure shows them")
+SYMMETRY_NOTE = ("stable within the symmetry of the model only: a sliding_boundary, or a side of the solid held in some directions only, may be "
+                 "a plane of symmetry. Motions that are not symmetric about it, such as tilting, are not judged and may lose their stability "
+                 "at a lower voltage; the whole structure shows them")
 
 
 class ActuationConvergenceError(RuntimeError):
@@ -118,7 +119,8 @@ class ElectrostaticActuation2DResult(ResultSurface):
     limit over all motions of the mesh, or None; its distance from the stability limit is an error of the mesh, which
     refining need not reduce; surface_edges_near_corners: of the surface_edge_count edges of the surface, those within two edges of a corner of more than 30
     degrees, where short waves are not judged (the field or the stress is singular there); longest_surface_element_edge (m):
-    of the elements at the surface, on both of its sides, and their neighbours. symmetry_note: with a sliding_boundary, that
+    of the elements at the surface, on both of its sides, and their neighbours. symmetry_note: with a sliding_boundary or a
+    side of the solid held in one direction only, that
     "stable" means stable within that symmetry; otherwise None."""
     mesh: Mesh
     edges: np.ndarray
@@ -417,6 +419,10 @@ class _Model:
             for k, v in enumerate(pair):
                 if v is not None:
                     free[dofs + k*self.n] = False
+        # a side held in one direction only may be a plane of symmetry, whether or not the gap slides along it
+        middles = np.array([self.space.edge_dof[tuple(e)] for tag in prescribed for e in np.sort(np.asarray(
+            self.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist()], dtype=int)
+        self.partly_held = bool(np.any(free[middles] != free[middles + self.n]))
 
     def _check_supports(self, free, tri, in_solid, ground, surface):
         """Every connected part of the solid must be held against its three rigid motions; every part of the gap must
@@ -895,7 +901,8 @@ def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None):
         stability_limit_index=limit, stability_limit_reason=kind, mesh_stability_limit_electric_potential=mesh_limit,
         surface_edge_count=len(model.surface_points.left_out),
         surface_edges_near_corners=int(np.sum(model.surface_points.left_out)),
-        longest_surface_element_edge=model.surface_element_size, symmetry_note=SYMMETRY_NOTE if model.slides else None)
+        longest_surface_element_edge=model.surface_element_size, 
+        symmetry_note=SYMMETRY_NOTE if model.slides or model.partly_held else None)
 
 
 def _step(value):
