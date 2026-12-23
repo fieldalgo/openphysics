@@ -62,7 +62,7 @@ from .core.checks import finite_scalar, positive_real
 from .mesh3d import OUTWARD_FACES, Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CrackFrontResult", "CrackClosureWarning", "crack_front_integrals"]
+__all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackEndWarning", "crack_front_integrals"]
 
 _PLANAR = 1e-6          # crack faces and end faces: distance from their plane / element size at the front
 _CONSISTENT = 1e-9      # stress against E, nu times strain, relative to the largest stress
@@ -77,6 +77,10 @@ _PROJECT = True         # project q onto the end faces; tests inject False
 
 class CrackClosureWarning(UserWarning):
     """K_I is negative on part of the front: the linear solution lets the crack faces overlap there."""
+
+
+class CrackEndWarning(UserWarning):
+    """The face at an end of the front is held at a displacement that varies over it: that end has no values."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -94,9 +98,11 @@ class CrackFrontResult(ResultSurface):
     difference of any vertex K from its average, relative to the largest |K|: a large value asks for a better mesh.
 
     ``front_end`` (P,) marks nodes where a front meets another face. Those of them on a symmetry or antisymmetry plane,
-    ``on_symmetry_plane`` (P,), have the values of the whole body. At every other end, such as a free surface, the
-    singularity is not the square-root one, so K and J are not defined: the averages are nan there, and the numbers in
-    the ``vertex_`` fields are not values to use (nan too if the face is held at a displacement that varies).
+    ``on_symmetry_plane`` (P,), have the values of the whole body. ``end_held_unevenly`` (R, P) marks the ends with
+    no value at all, single-vertex ones included, because their face is held at a displacement that varies over it. At
+    every other end, such as a free surface, the singularity is not the square-root one, so K and J are not defined: the
+    averages are nan there, and the numbers in the ``vertex_`` fields are not values to use. The averages of the other
+    vertices, ``front_scatter`` and the largest |K| in ``faces_overlap`` leave these ends out.
 
     ``front_element_size`` (P,) is the largest distance from the front of a vertex of the tetrahedra that touch the
     front's node. ``loads_checked`` is True when both ``traction`` and ``body_force_density`` were given; the nodal
@@ -125,6 +131,7 @@ class CrackFrontResult(ResultSurface):
     faces_overlap: np.ndarray
     front_end: np.ndarray
     on_symmetry_plane: np.ndarray
+    end_held_unevenly: np.ndarray
     vertex_j_integral: np.ndarray
     vertex_opening_stress_intensity_factor: np.ndarray
     vertex_sliding_stress_intensity_factor: np.ndarray
@@ -591,8 +598,8 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     body force, or a traction on a face that reaches inside r_out, is refused. Give both
     (``traction={}`` for none) for ``loads_checked`` to be True. Whatever is given, a nodal load of the result inside
     r_out is refused, and so is a support there, except on a face at the end of the front: J holds for none of
-    these. Where such a face is held at a displacement that varies over it, the end's own values are all nan; if the
-    front meets it obliquely the call is refused.
+    these. Where such a face is held at a displacement that varies over it, the end's own values are all nan, with a
+    ``CrackEndWarning``; if the front meets it obliquely the call is refused.
 
     front_averaging_length: half width (m) of the window along the front over which J and K are averaged; None is twice
     the length of the front's edges at each vertex, 0 gives the vertex values. A length above half the front's smallest
@@ -647,6 +654,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     total = sum(len(f.nodes) for f in fronts)
     values, averages = np.empty((len(radii), total, 4)), np.empty((len(radii), total, 4))
     sizes, ends, symmetric = np.empty(total), np.zeros(total, dtype=bool), np.zeros(total, dtype=bool)
+    uneven = np.zeros((len(radii), total), dtype=bool)
     start = 0
     for number, (front, (distance, segment, along)) in enumerate(zip(fronts, near)):
         count = len(front.nodes)
@@ -736,7 +744,8 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
             parity = [None if m is None else np.concatenate([[1.0], 2 * m - 1]) for m in mirrors]
             averages[row, rows] = _averages(values[row, rows], front.arc, area, spacing,
                                             float(length.sum()) if front.closed else None, width, parity)
-            values[row, [start + end for end in unusable]] = np.nan
+            uneven[row, [start + end for end in unusable]] = True
+            values[row, uneven[row]] = np.nan
         start += count
     effective = e / (1 - nu * nu)
     scale = np.array([1.0, effective / 2, effective / 2, field.shear])
@@ -749,11 +758,15 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     if overlap.any():
         warnings.warn(f"K_I < 0 at {int(overlap.any(axis=0).sum())} of {total} front vertices: the crack faces overlap "
                       "there, because contact between them is not modelled", CrackClosureWarning, stacklevel=2)
+    if uneven.any():
+        at = np.concatenate([f.nodes for f in fronts])[uneven.any(axis=0)]
+        warnings.warn(f"no values at the front's end at vertex {', '.join(map(str, at))}: the face there is held at a "
+                      "displacement that varies over it", CrackEndWarning, stacklevel=2)
     joined = lambda name: np.concatenate([getattr(f, name) for f in fronts])
     return CrackFrontResult(
         joined("nodes"), np.repeat(np.arange(len(fronts)), [len(f.nodes) for f in fronts]), joined("points"),
         joined("arc"), joined("ahead"), j_value.copy(), k1.copy(), k2.copy(), k3.copy(),
-        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, symmetric,
+        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, symmetric, uneven,
         *(v.copy() for v in single), scatter, radii, sizes, body_force_density is not None and traction is not None)
 
 

@@ -23,7 +23,7 @@ from crack_cases import (CRACK, TP1578, circular_crack, embedded_ellipse, factor
 from crack_meshes import cylinder, quarter_disc, quarter_ellipse
 from galerkin import QuadraticMesh3D
 from galerkin.crack_growth import crack_growth_life
-from galerkin.fracture3d import CrackClosureWarning, crack_front_integrals
+from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, crack_front_integrals
 
 FULL = os.environ.get("OPENPHYSICS_CRACK3D_FULL") == "1"
 DATA = Path(__file__).parent / "data"
@@ -112,8 +112,9 @@ def test_a_straight_front_in_mixed_mode():
     one, two = (solve_straight(mesh, k, youngs_modulus=1.0, poisson_ratio=NU)
                 for k in ((1.0, 0.6, 0.0), (0.0, 0.0, 0.8)))
     # The sum holds the ends at displacements that vary over them, so only the inner vertices have values.
-    front = _front(dataclasses.replace(one, **{name: getattr(one, name) + getattr(two, name) for name in (
-        "displacement", "stress", "reaction_force")}), mesh)
+    with pytest.warns(CrackEndWarning):
+        front = _front(dataclasses.replace(one, **{name: getattr(one, name) + getattr(two, name) for name in (
+            "displacement", "stress", "reaction_force")}), mesh)
     assert np.isnan(front.vertex_j_integral[:, front.front_end]).all()
     k, j = _errors(front, np.array([[1.0], [0.6], [0.8]]) + np.zeros(4), ends=False)
     print(f"\nA1 mixed h={h}: K, J error {100 * k:.3f} %, {100 * j:.3f} %")

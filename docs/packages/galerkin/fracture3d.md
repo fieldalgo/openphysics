@@ -56,7 +56,7 @@ s is the length along the front, A_i the area that vertex i sweeps, and L the ha
 
 - **`front_averaging_length`** is L in m. By default L is twice the mean length of the front's edges at the vertex. 0 gives the values of single vertices. More than half the front's smallest radius of curvature is refused. A window with fewer than three points is widened to three.
 - **At a symmetry or antisymmetry plane** the front is continued by its mirror image, with the sign each K has there. A closed front continues around.
-- **At any other end**, such as a free surface, the value of the end vertex is not used and the average there is nan. Take the largest K of a front with `np.nanmax`.
+- **At any other end**, such as a free surface, the value of the end vertex is not used and the average there is nan. The averages of the other vertices, `front_scatter` and the reference of `faces_overlap` leave that end out, so nothing they report covers it. Take the largest K of a front with `np.nanmax`, and say that the ends in `front_end & ~on_symmetry_plane` are missing from it.
 - **`front_scatter`** is, for each pair of radii, the largest difference between a vertex value of K and its average, over the front's largest |K|. A large value asks for better elements at the front.
 - `vertex_j_integral`, `vertex_opening_stress_intensity_factor`, `vertex_sliding_stress_intensity_factor` and `vertex_tearing_stress_intensity_factor` hold the values of single vertices.
 
@@ -84,7 +84,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 - the radii, as above, and a tube that reaches another front
 - the material: inside r_out the result's stress must be the given E and ν times its strain, to 1e-9. A second material or a thermal strain is refused.
 - the loads: any nodal load of the result inside r_out (a body force, or a traction on a crack face or on the face at the end of the front), whether or not you mention it, and a support inside r_out that holds the body anywhere but on a face at the end of the front (crack faces pushed open by a prescribed displacement, or held points inside the body). J is wrong for each of these. The supports are found from the result's reactions, down to 1e-9 of the largest. `traction` and `body_force_density` are checked as well when given. `loads_checked` is True only when you gave both (`traction={}` if there is none).
-- a face at the end of the front held at a displacement that varies over it, if the front meets it obliquely. At a right angle only the values at that end are wrong, so they are nan, the `vertex_` ones too, and the other vertices keep theirs.
+- a face at the end of the front held at a displacement that varies over it, if the front meets it obliquely. At a right angle only the values at that end are wrong, so they are nan, the `vertex_` ones too, and the other vertices keep theirs. `end_held_unevenly` marks such an end and one `CrackEndWarning` names its vertex. "Varies" means by more than 1e-10 of the largest displacement, on a face whose reaction exceeds 1e-9 of the largest.
 
 **Overlapping faces.** A linear solution lets the crack faces pass through each other. Where K_I is below −1 % of the front's largest |K|, `faces_overlap` is set and one `CrackClosureWarning` is issued. The values are not changed, and they do not describe a closed crack.
 

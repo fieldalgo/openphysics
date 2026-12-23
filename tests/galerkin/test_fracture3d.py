@@ -16,7 +16,7 @@ from crack_cases import CRACK, circular_crack, factors as front_factors, solve_q
 from crack_meshes import cylinder, joined, quarter_ellipse
 from galerkin import QuadraticMesh3D, fracture3d
 from galerkin.elasticity3d import solve_elasticity_3d
-from galerkin.fracture3d import CrackClosureWarning, crack_front_integrals
+from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, crack_front_integrals
 from galerkin.mesh3d import Mesh3D
 
 NU = 0.3
@@ -449,9 +449,12 @@ def test_an_end_held_at_a_varying_displacement_spoils_only_its_own_vertex(monkey
     base = cylinder(0.25, 8, layers=2, growth=1.6)
     mesh_at = lambda nodes: Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
     energy = lambda r: 0.5 * np.sum(r.reaction_force * r.displacement)
-    front, seen = _recorded(monkeypatch, _twisted(base), base, base.num_nodes)
+    with pytest.warns(CrackEndWarning, match="held at a displacement that varies") as caught:
+        front, seen = _recorded(monkeypatch, _twisted(base), base, base.num_nodes)
+    assert sum(w.category is CrackEndWarning for w in caught) == 1
     held = front.position[:, 2] == base.nodes[:, 2].max()
     assert held.sum() == 1 and np.array_equal(np.isnan(front.vertex_j_integral[0]), held)
+    assert np.array_equal(front.end_held_unevenly[0], held) and np.isfinite(front.front_scatter).all()
     assert np.array_equal(np.isnan(front.j_integral[0]), front.front_end)
     errors = []
     for value, field in seen:
