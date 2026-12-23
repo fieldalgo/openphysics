@@ -13,6 +13,7 @@
   "tests/simcase/test_cad_physics_runner.py",
   "tests/simcase/test_cad_plc_pinned.py",
   "tests/simcase/test_cad_region_contacts_repeat.py",
+  "tests/simcase/test_cad_stage10_assembly_cases.py",
   "tests/simcase/test_cad_stage7c_contacts.py",
   "tests/simcase/test_cad_structure_runner.py",
   "tests/simcase/test_cad_sweep_runner.py",
