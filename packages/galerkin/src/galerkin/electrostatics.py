@@ -45,8 +45,8 @@ from .core.measure import ScalarMeasure
 from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from . import _electrostatics_p2 as p2
-from ._electrostatics_common import (ROUTE_TOLERANCE as _ROUTE_TOLERANCE, conductors as _conductors,
-                                     gauges as _gauges, is_index as _is_index,
+from ._electrostatics_common import (ROUTE_TOLERANCE as _ROUTE_TOLERANCE, check_charges, conductors as _conductors,
+                                     element_flux, gauges as _gauges, is_index as _is_index,
                                      permittivity_scalar as _permittivity_scalar)
 from ._conventions import to_kernel, to_public
 from ._potential_differences import Stiffness, linear_basis_gradients, local_gradient, solve_in_parts
@@ -258,15 +258,33 @@ def _gradient(mesh, space, parts):
     return local_gradient(p2.centroid_basis_gradients(mesh, space), space.cells, parts)
 
 
-def _field_energies(mesh, eps_r, xp, measure, space, solutions):
+def _integration(mesh, measure, space, shared):
+    """The unknowns (T, m) of each triangle, and the weights (T, points) and basis gradients (T, points, m, 2) that
+    integrate a product of two gradients over it; kept in ``shared``."""
+    if "integration" not in shared:
+        shared["integration"] = (
+            (np.asarray(mesh.triangles), (mesh.areas()*measure.cell_factor())[:, None],
+             linear_basis_gradients(mesh)[:, None]) if space is None
+            else (space.cells, *p2.integration_basis_gradients(mesh, space, measure.axisymmetric)))
+    return shared["integration"]
+
+
+def _flux_of_the_fields(mesh, stiffness, eps_r, measure, space, parts, shared):
+    """``K V`` and its magnitudes (``element_flux``) from the element fields of a potential given as NumPy parts, with
+    the open boundary's own term."""
+    cells, weights, basis = _integration(mesh, measure, space, shared)
+    field = local_gradient(basis, cells, parts)
+    flux, magnitude = element_flux(len(parts[0]), cells, weights, basis, -epsilon_0*eps_r[:, None, None]*field)
+    if stiffness.outer is None:
+        return flux, magnitude
+    outer, potential = stiffness.outer_numbers, sum(parts)
+    return flux+outer@potential, magnitude+abs(outer)@abs(potential)
+
+
+def _field_energies(mesh, eps_r, xp, measure, space, solutions, shared):
     """(k, k) ``int eps0 eps_r grad V_i . grad V_j`` over the triangles, of k solutions given as parts: integrated from
     the element fields, so neither the stiffness nor a reaction enters."""
-    if space is None:
-        weights, basis = (mesh.areas()*measure.cell_factor())[:, None], linear_basis_gradients(mesh)[:, None]
-        cells = np.asarray(mesh.triangles)
-    else:
-        weights, basis = p2.integration_basis_gradients(mesh, space, measure.axisymmetric)
-        cells = space.cells
+    cells, weights, basis = _integration(mesh, measure, space, shared)
     fields = [local_gradient(basis, cells, [lift(xp, part) for part in parts]) for parts in solutions]
     density = lift(xp, eps_r)[:, None]*xp.asarray(weights)*epsilon_0                          # (T, points)
     return xp.stack([xp.stack([xp.sum(density*xp.sum(a*b, axis=2)) for b in fields]) for a in fields])
@@ -701,6 +719,8 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     electric = -_gradient(mesh, space, parts)
     eps_abs = lift(xp, eps_r)*epsilon_0
     displacement = eps_abs[:, None]*electric
+    check_charges(sets, residual_numbers, load_numbers,
+                  *_flux_of_the_fields(mesh, stiffness, to_numpy(eps_r), measure, space, numbers, shared))
     energy = 0.5*(increment@(residual+lift(xp, load)))
     total = xp.sum(lift(xp, load))
     if not all(np.all(np.isfinite(to_numpy(v))) for v in (electric, displacement, energy)):
@@ -785,7 +805,7 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, 
             held = {int(i): 0.0 for i in p2.extend(space, np.array(sorted(held), dtype=int))}
         exterior = _open_boundary(mesh, open_boundary, held, mesh.triangles, space)
     measure = ScalarMeasure(mesh, coordinate_system)
-    energy = _field_energies(mesh, eps_r, xp, measure, space, [r.parts for r in results])
+    energy = _field_energies(mesh, eps_r, xp, measure, space, [r.parts for r in results], shared)
     if exterior is not None:                                                    # the energy beyond the boundary
         outer = _open_stiffness(exterior, eps_r, xp)
         whole = [sum(lift(xp, part) for part in r.parts) for r in results]

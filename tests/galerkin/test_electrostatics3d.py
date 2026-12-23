@@ -82,17 +82,25 @@ def test_ec1_charge_and_energy_routes_agree_before_symmetrising():
     assert np.max(np.abs(charge - charge.T)) <= 1e-10 * scale
 
 
-def test_ec1_a_doctored_stiffness_is_refused(monkeypatch):
-    mesh, bottom, top, eps = plate()
-    stiffness = es3._stiffness                       # the potentials stay right: only the reactions are 1% off
-    monkeypatch.setattr(es3, "_stiffness", lambda *args: 1.01 * stiffness(*args))
+def refused_by_both_checks(monkeypatch, mesh, bottom, top, eps):
+    """A single solve refuses by its own charge check, and without it the matrix refuses by the energy route."""
+    with pytest.raises(ValueError, match="electrostatic solve failed the charge check: the charge of 'hot'"):
+        solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors={"hot": (bottom, 1.0)}, ground=top)
+    monkeypatch.setattr(es3.common, "check_charges", lambda *args: None)
     with pytest.raises(ValueError, match="energy and charge routes disagree"):
         capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"hot": bottom}, ground=top)
 
 
+def test_ec1_a_doctored_stiffness_is_refused(monkeypatch):
+    mesh, bottom, top, eps = plate()
+    stiffness = es3._stiffness                       # the potentials stay right: only the reactions are 1% off
+    monkeypatch.setattr(es3, "_stiffness", lambda *args: 1.01 * stiffness(*args))
+    refused_by_both_checks(monkeypatch, mesh, bottom, top, eps)
+
+
 @pytest.mark.parametrize("loss", [0.0, 0.02])
 def test_ec1_a_flux_wrong_on_the_held_nodes_is_refused(loss, monkeypatch):
-    """0.1% on every held node keeps the charge balance and the free residual: only the energy route sees it."""
+    """0.1% on every held node keeps the charge balance and the free residual; the element fields do not have it."""
     mesh, bottom, top, eps = plate()
     held, flux = np.concatenate([bottom, top]), es3._flux
 
@@ -101,8 +109,34 @@ def test_ec1_a_flux_wrong_on_the_held_nodes_is_refused(loss, monkeypatch):
         out[held] *= 1.001
         return out
     monkeypatch.setattr(es3, "_flux", wrong)
-    with pytest.raises(ValueError, match="energy and charge routes disagree"):
-        capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"hot": bottom}, ground=top)
+    refused_by_both_checks(monkeypatch, mesh, bottom, top, eps)
+
+
+def test_ec1_a_charge_moved_between_grounded_conductors_is_refused(monkeypatch):
+    """The energy does not change with the charges of conductors at the datum: each conductor is checked by itself."""
+    mesh, bottom, top, eps = plate()
+    left, right = np.array_split(top, 2)
+    flux = es3._flux
+
+    def wrong(K, differences):
+        out = flux(K, differences)
+        moved = 1e-3 * np.sum(out[left])
+        out[left[0]] += moved
+        out[right[0]] -= moved
+        return out
+    monkeypatch.setattr(es3, "_flux", wrong)
+    with pytest.raises(ValueError, match="failed the charge check: the charge of 'left'"):
+        solve_electrostatics_3d(mesh, relative_permittivity=eps, ground=bottom, free_charge_density=1e-9,
+                                conductors={"left": (left, 0.0), "right": (right, 0.0)})
+
+
+def test_ec1_a_free_charge_far_above_the_flux_is_solved():
+    """Every node held, 1e-9 V across the gap and 1 C/m^3 in it: the reactions keep the rounding of the load."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 1)
+    bottom, top = (np.unique(mesh.tagged_faces[name]) for name in ("z0", "z1"))
+    result = solve_electrostatics_3d(mesh, relative_permittivity=1.0, conductors={"top": (top, 1e-9)}, ground=bottom,
+                                     free_charge_density=1.0)
+    assert result.charge["top"] == pytest.approx(-0.5, rel=1e-12, abs=0)
 
 
 def _plate_exact(z, eps_low, eps_high):

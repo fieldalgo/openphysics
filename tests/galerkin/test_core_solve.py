@@ -11,7 +11,8 @@ them first checks that both import.
 import numpy as np
 import pytest
 
-from galerkin.core.solve import solve
+from galerkin.core.backend import namespace
+from galerkin.core.solve import nan_derivative, solve
 from galerkin.core.sparse import CooMatrix
 
 
@@ -439,3 +440,25 @@ def test_a_solve_does_not_copy_its_factor(monkeypatch, complex_values, complex_r
     real = module.splu
     monkeypatch.setattr(module, "splu", lambda *a, **k: NoCopy(real(*a, **k)))
     assert np.array_equal(solve(A, b), expected)
+
+
+@pytest.mark.parametrize("name", ["jax", "torch"])
+def test_an_undefined_derivative_stays_nan_in_higher_derivatives(name):
+    """A second derivative of a degenerate output is NaN, not the zero of a constant; an unused one adds nothing."""
+    lib = _jax().numpy if name == "jax" else _torch()
+
+    def objective(x, weight):
+        return weight*nan_derivative(namespace(x), np.asarray(3.0), [x])**2*x + x**3
+
+    def derivatives(weight):
+        if name == "jax":
+            first = _jax().grad(objective)
+            return [float(f(2.0, weight)) for f in (first, _jax().grad(first), _jax().grad(_jax().grad(first)))]
+        x, out = lib.tensor(2.0, dtype=lib.float64, requires_grad=True), []
+        value = objective(x, weight)
+        for _ in range(3):
+            value, = lib.autograd.grad(value, x, create_graph=True)
+            out.append(float(value.detach()))
+        return out
+    assert np.isnan(derivatives(1.0)).all()
+    assert derivatives(0.0) == [12.0, 12.0, 6.0]
