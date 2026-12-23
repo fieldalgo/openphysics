@@ -312,6 +312,9 @@ def test_the_summary_reports_the_energy_balance_and_the_engines_warnings(peel, m
     print("largest imbalance of a step", np.abs(left / s.external_work_per_depth).max())
     assert np.abs(left / s.external_work_per_depth).max() <= 0.01
     assert peel.summary()["warnings"] == []
+    grown = s.delaminated_length[-1] - peel.summary()["interface"]["initial_crack_length"]["value"]
+    assert peel.summary()["delaminated_length_increase"] == {"unit": "m", "value": grown}
+    assert f"{grown:.6g} m more than drawn" in "\n".join(peel.log)
     import galerkin.cohesive_zone2d as engine_module
     real = engine_module.solve_cohesive_zone_2d
 
