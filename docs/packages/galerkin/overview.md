@@ -263,7 +263,8 @@ src/galerkin/
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
   mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
-  _mhd_duct_common.py # its boundary conditions, element integrals and layer counts (package-private)
+  _mhd_duct_common.py # its boundary conditions and element integrals (package-private)
+  _mhd_layers.py # cells through the Hartmann and side layers, and the warning for too few (package-private)
   particle_tracing.py # Charged and drag particles through given 3D fields, with walls
   ray_tracing.py      # Rays through 3D regions of given refractive index: refraction, total reflection, graded index
   _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)

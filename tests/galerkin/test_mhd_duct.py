@@ -64,7 +64,7 @@ def potential_difference(flow):
     return np.subtract(*(flow.electric_potential[np.argmin(np.hypot(p[:, 0]-x, p[:, 1]))] for x in (1.0, -1.0)))
 
 
-@pytest.mark.parametrize("ha, c", [(500, 0.0), (15000, 0.01)])
+@pytest.mark.parametrize("ha, c", [pytest.param(500, 0.0, marks=pytest.mark.slow), (15000, 0.01)])
 def test_a1_a8_a11_a12_a14_flow_rate_of_the_published_ducts(ha, c):
     with warnings.catch_warnings():
         warnings.simplefilter("error", MhdLayerWarning)
@@ -101,6 +101,7 @@ def test_a4_a5_conducting_walls_on_the_refined_mesh(ha, c, exact):
     assert all(abs(i) <= 1e-9*scale for i in flow.reaction_current_per_depth.values())
 
 
+@pytest.mark.slow
 def test_a7_a9_order_and_bound_of_the_flow_rate():
     exact = series(20, 0.1, 0.0).volumetric_flow_rate
     with warnings.catch_warnings():
@@ -176,6 +177,44 @@ def test_a12_the_layer_warning_on_both_sides_of_its_limits():
     found, seen = warned(uniform(20), 500)
     assert len(found) == 4
     assert "'bottom' has 0.02 cells across its Hartmann layer, fewer than 1" in str(seen[0].message)
+
+
+def _layered(first, cells, jump, growth):
+    """Coordinates over [-1, 1]: ``cells`` wall cells of size ``first``, then one ``jump`` times larger, then growth."""
+    widths, size = [first]*cells, first*jump
+    while sum(widths) < 1:
+        size = min(size, 0.1)
+        widths.append(size)
+        size *= growth
+    widths = np.array(widths)
+    widths[cells:] *= (1-widths[:cells].sum())/widths[cells:].sum()
+    x = np.concatenate([[0.0], np.cumsum(widths)])
+    x[-1] = 1.0
+    return np.concatenate([x-1, (1-x)[-2::-1]])
+
+
+@pytest.mark.parametrize("layer, first, cells, jump, growth, warns", [
+    ("hartmann", 0.95, 1, 1.4, 1.4, False), ("hartmann", 0.95, 1, 1e3, 1.0, True),          # the wall cell passes
+    ("hartmann", 0.5, 3, 1e3, 1.0, True), ("hartmann", 0.5, 1, 4.0, 1.4, True),
+    ("side", 0.48, 1, 1.4, 1.4, False), ("side", 0.25, 1, 2.6, 1.4, True),
+    ("side", 0.05, 5, 1e3, 1.0, True)])
+def test_the_layer_warning_looks_through_the_layer(layer, first, cells, jump, growth, warns):
+    """Ha 1000 with c = 0.05 (side) or insulating walls: a silent mesh is within 1 %, a jump to coarse cells warns."""
+    ha, c = 1000, 0.05 if layer == "side" else 0.0
+    thickness = {"hartmann": 1/ha, "side": ha**-0.5}
+    lines = {"hartmann": _layered(0.5/ha, 10, 1.4, 1.4), "side": _layered(0.125*ha**-0.5, 40, 1.4, 1.4)}
+    lines[layer] = _layered(first*thickness[layer], cells, jump, growth)
+    x, y = lines["side"], lines["hartmann"]
+    mesh = rectangle_mesh(1.0, 1.0, len(x)-1, len(y)-1)
+    mesh = Mesh(np.column_stack([np.tile(x, len(y)), np.repeat(y, len(x))]), mesh.triangles, mesh.boundary,
+                mesh.boundary_edges)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        flow = solve(mesh, ha, (c, c, 0, 0))
+    found = {w.message.layer for w in seen if isinstance(w.message, MhdLayerWarning)}
+    assert found == ({layer} if warns else set())
+    if not warns:
+        assert error(flow.volumetric_flow_rate, series(ha, c, 0.0).volumetric_flow_rate) < 1e-2
 
 
 # -- injected faults ----------------------------------------------------------------------------------------------

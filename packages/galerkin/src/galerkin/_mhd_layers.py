@@ -1,0 +1,133 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Cells across the Hartmann and side layers of liquid-metal flow, and the warning for too few (package-private).
+
+A layer needs cells through its whole thickness, not only at the wall. From every wall face a line goes inward, and each
+cell that it enters within ``DEPTH`` layer thicknesses is compared with a mesh whose cells grow by 1.4 from the wall:
+such a mesh with the wall cell h has the cell h + 0.4 s at the distance s. The count is the layer thickness over the
+wall cell h of the coarsest such mesh that all of them fit, so a jump to coarse cells lowers it.
+"""
+from dataclasses import dataclass
+import warnings
+
+import numpy as np
+
+__all__ = ["LayerCells", "MhdLayerWarning", "count_layers", "warn_layers"]
+
+#: |B . n| below this fraction of |B| makes a wall parallel to the field
+PARALLEL = 1e-3
+#: fewer cells than this across a layer raise the warning (from the interpolation error of an exponential)
+MIN_HARTMANN_CELLS = 1.0
+MIN_SIDE_CELLS = 2.0
+#: how deep, in layer thicknesses, the cells are looked at, and the growth from cell to cell that costs nothing
+DEPTH = 5.0
+GROWTH = 1.4
+
+
+class MhdLayerWarning(UserWarning):
+    """A wall has too few cells across its boundary layer: ``layer`` is "hartmann" or "side", ``tag`` the wall."""
+
+    def __init__(self, message, layer=None, tag=None):
+        super().__init__(message)
+        self.layer = layer
+        self.tag = tag
+
+
+@dataclass(frozen=True)
+class LayerCells:
+    """Cells across the boundary layer of each no-slip wall by tag, the smallest on the wall."""
+
+    hartmann: dict
+    side: dict
+
+
+def _neighbours(cells):
+    """(T, d+1) the cell across the face opposite each vertex, -1 outside."""
+    count = cells.shape[1]
+    faces = np.concatenate([np.sort(np.delete(cells, k, axis=1), axis=1) for k in range(count)])
+    order = np.lexsort(faces.T)
+    pair = np.flatnonzero(np.all(faces[order[1:]] == faces[order[:-1]], axis=1))
+    out = np.full(len(faces), -1)
+    a, b = order[pair], order[pair+1]
+    out[a], out[b] = b % len(cells), a % len(cells)
+    return out.reshape(count, len(cells)).T
+
+
+def _wall_cell(points, cells, corners, normal, owner, thickness):
+    """(W,) the wall cell of the coarsest growing mesh that the cells on each inward line fit; ``corners`` (W, d)."""
+    d = points.shape[1]
+    # off the middle, so that a line does not run through the vertices of a regular mesh
+    start = np.einsum("a,wad->wd", np.array({2: (0.47, 0.53), 3: (0.31, 0.32, 0.37)}[d]), points[corners])
+    across = _neighbours(cells)
+    cell, depth, found = owner.copy(), np.zeros(len(owner)), np.zeros(len(owner))
+    active = np.arange(len(owner))
+    while len(active):
+        vertex = points[cells[cell[active]]]                                          # (A, d+1, d)
+        n = normal[active]
+        extent = np.ptp(np.einsum("avd,ad->av", vertex, n), axis=1)
+        found[active] = np.maximum(found[active], extent-(GROWTH-1)*depth[active])
+        edges = vertex[:, 1:]-vertex[:, :1]
+        solve = np.linalg.solve(np.swapaxes(edges, 1, 2),
+                                np.stack([start[active]-vertex[:, 0], -n], axis=-1))     # local coordinates, slope
+        value = np.concatenate([1-solve[:, :, 0].sum(axis=1, keepdims=True), solve[:, :, 0]], axis=1)
+        slope = np.concatenate([-solve[:, :, 1].sum(axis=1, keepdims=True), solve[:, :, 1]], axis=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            leave = np.where(slope < -1e-12*np.max(abs(slope), axis=1, keepdims=True), -value/slope, np.inf)
+        face = np.argmin(leave, axis=1)
+        reached = np.maximum(leave[np.arange(len(active)), face], depth[active])
+        following = across[cell[active], face]
+        go = (following >= 0) & (reached < DEPTH*thickness[active])
+        depth[active] = reached
+        cell[active] = np.where(go, following, cell[active])
+        active = active[go]
+    return found
+
+
+def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity):
+    """``LayerCells`` of W wall faces of the simplex mesh ``points`` (N, d), ``cells`` (T, d+1).
+
+    ``labels`` (W,) names, ``corners`` (W, d) nodes, ``normal`` (W, d) outward, ``owner`` (W,) the cell on the wall,
+    ``field`` (W, d) T, ``viscosity`` and ``conductivity`` (W,).
+
+    A wall crossed by the field has a Hartmann layer sqrt(mu/sigma)/|B . n|, one along it a side layer
+    sqrt(H sqrt(mu/sigma)/|B|) with H half the extent of the body along B. Where the first would be thicker
+    than the second (a wall nearly along the field) the side layer is counted.
+    """
+    hartmann, side = {}, {}
+    size = np.linalg.norm(field, axis=1)
+    rows = np.flatnonzero((size > 0) & (conductivity > 0))
+    if not len(rows):
+        return LayerCells(hartmann, side)
+    direction, size, labels = field[rows]/size[rows, None], size[rows], np.asarray(labels, dtype=object)[rows]
+    unique, back = np.unique(direction, axis=0, return_inverse=True)
+    half = np.empty(len(unique))
+    for start in range(0, len(unique), 256):
+        half[start:start+256] = np.ptp(unique[start:start+256]@points.T, axis=1)/2
+    half = half[back.ravel()]
+    delta = np.sqrt(viscosity[rows]/conductivity[rows])/size
+    across = np.abs(np.sum(direction*normal[rows], axis=1))
+    side_thickness = np.sqrt(half*delta)
+    hartmann_thickness = np.where(across > PARALLEL, delta/np.maximum(across, PARALLEL), np.inf)
+    crossed = hartmann_thickness <= side_thickness
+    thickness = np.where(crossed, hartmann_thickness, side_thickness)
+    count = thickness/_wall_cell(points, cells, corners[rows], normal[rows], owner[rows], thickness)
+    for tag in dict.fromkeys(labels.tolist()):
+        for table, kind in ((hartmann, crossed), (side, ~crossed)):
+            pick = (labels == tag) & kind
+            if np.any(pick):
+                table[tag] = float(count[pick].min())
+    return LayerCells(hartmann, side)
+
+
+def warn_layers(layers, *, stacklevel):
+    for kind, table, least in (("hartmann", layers.hartmann, MIN_HARTMANN_CELLS),
+                               ("side", layers.side, MIN_SIDE_CELLS)):
+        for tag, cells in table.items():
+            if cells < least*(1-1e-9):
+                name = "Hartmann" if kind == "hartmann" else "side"
+                warnings.warn(MhdLayerWarning(
+                    f"the wall {tag!r} has {cells:.3g} cells across its {name} layer, fewer than {least:g}: the flow "
+                    f"rate and the wall currents are not reliable; make the cells there {least/cells:.3g} times "
+                    "thinner, through the whole layer (galerkin.mhd_duct.rectangular_duct_mesh grades a rectangle)",
+                    kind, tag),
+                    stacklevel=stacklevel+1)
