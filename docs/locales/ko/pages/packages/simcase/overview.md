@@ -632,6 +632,7 @@ script / CLI  ->  runs the document      simcase.run
 | 패키지 개요 | [Overview](../../../../../packages/simcase/overview.md) | [한국어](overview.md) |
 | 물리 공급자 | [Contract](../../../../../packages/simcase/providers.md) | [한국어](providers.md) |
 | AI 에이전트용 MCP 서버 | [Guide](../../../../../packages/simcase/mcp_server.md) | [한국어](mcp_server.md) |
+| 두 메시 비교 | [Guide](../../../../../packages/simcase/comparing_two_meshes.md) | [한국어](comparing_two_meshes.md) |
 | 설계 최적화 | [Guide](../../../../../packages/simcase/optimization.md) | [한국어](optimization.md) |
 | 불확도와 민감도 분석 | [Guide](../../../../../packages/simcase/uncertainty.md) | [한국어](uncertainty.md) |
 | 다중물리 문서 | [Contract](../../../../../packages/simcase/multiphysics_document.md) | [한국어](multiphysics_document.md) |
