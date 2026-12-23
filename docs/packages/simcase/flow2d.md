@@ -97,7 +97,7 @@ The summary's `prescribed_flow` gives, for each name whose velocity has a net fl
 flow rate and the number of `corrected_points`. An edge is left as written (`uncorrected_points`) when it is the whole
 inlet, or when the change would exceed half the prescribed velocity. If the actual flow is then more than 1 % off, the run
 adds the warning `W-PRESCRIBED-FLOW`; use a smaller `mesh.element_size`. The [3D flow documents](flow3d.md) have the same corner
-rule without this correction.
+rule without this correction: they only warn.
 
 ## Input
 

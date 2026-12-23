@@ -139,6 +139,41 @@ def test_post_hoc_small_navier_stokes_duct_equals_a_direct_galerkin_call():
         assert sha(getattr(direct, field)) == sha(getattr(r.solved, field)), field
 
 
+# ----------------------------------------------------------------------------- the prescribed flow rate
+
+def _flow_warnings(r):
+    return [d for d in r.doc.diagnostics if d.code == "W-PRESCRIBED-FLOW"]
+
+
+@pytest.mark.parametrize("walls_first", [False, True])
+def test_the_flow_rate_an_inlet_beside_walls_loses_is_reported(walls_first):
+    """The order decides whose velocity the shared edges keep. A face with one edge on a wall loses a third of its
+    flow (the P2 face integral weighs only the three midpoints), one with two edges two thirds."""
+    inlet, walls = {"z0": ["0 m/s", "0 m/s", "1 mm/s"]}, {k: ZERO for k in ("left", "right", "bottom", "top")}
+    r = solve(box(flow3d.STOKES, "0.5 mm", {**walls, **inlet} if walls_first else {**inlet, **walls}, lengths=(1, 1, 2)))
+    summary = r.summary()
+    assert set(summary["prescribed_flow"]) == {"z0"}
+    flow = {k: v["value"] for k, v in summary["prescribed_flow"]["z0"].items()}
+    assert flow["requested"] == pytest.approx(-1e-9, rel=1e-12)
+    assert flow["actual"] == summary["volumetric_flow_rate"]["z0"]["value"]
+    if not walls_first:
+        assert flow["actual"] == pytest.approx(-1e-9, rel=1e-12) and not _flow_warnings(r)
+        return
+    x = np.asarray(r.mesh.nodes)
+    lost = 0.0
+    for face in np.asarray(r.mesh.tagged_faces["z0"]):
+        a, b, c = x[face]
+        area = 0.5 * np.linalg.norm(np.cross(b - a, c - a))
+        middles = [(a + b) / 2, (b + c) / 2, (c + a) / 2]
+        lost += area / 3 * sum(any(abs(m[k] - e) < 1e-12 for k in (0, 1) for e in (0.0, 1e-3)) for m in middles)
+    assert lost > 0.1e-6
+    assert flow["actual"] == pytest.approx(-1e-3 * (1e-6 - lost), rel=1e-12)
+    found, = _flow_warnings(r)
+    assert found.path == "physics.f.prescribed_velocity.z0"
+    assert "% below" in found.message and "before the walls" in found.message and "finer mesh" in found.message
+    assert "W-PRESCRIBED-FLOW" in "\n".join(r.log)
+
+
 # ----------------------------------------------------------------------------- F2
 
 @pytest.mark.parametrize("kind", BOTH)
@@ -172,6 +207,7 @@ def test_f2_rigid_translation_is_exact(kind):
     moving = ["1 mm/s", "2 mm/s", "3 mm/s"]
     doc = box(kind, "0.25 mm", {k: moving for k in ("z0", "z1", "left", "right", "bottom", "top")})
     r = solve(doc)
+    assert not _flow_warnings(r) and len(r.prescribed_flow) == 6
     assert r.pressure_gauge == "zero mean"
     # post hoc (not registered): the corner split runs here (44 tetrahedra at 0.25 mm) and keeps the volume
     assert r.split_corner_tetrahedra > 0

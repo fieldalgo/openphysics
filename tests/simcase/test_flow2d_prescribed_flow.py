@@ -218,3 +218,27 @@ def test_two_ends_with_unequal_corner_elements_balance():
         galerkin.stokes.solve_stokes(result.mesh, **{
             **result.solver_arguments, "prescribed_velocity": corner_rule_only(
                 result.mesh, {"bottom": (0.0, 0.0), "top": (0.0, 0.0), "left": (0.001, 0.0), "right": (0.001, 0.0)})})
+
+
+@pytest.mark.parametrize("shape, size", [("pipe", 1.6), ("channel", 0.8)])
+def test_the_order_of_inlet_and_walls_does_not_change_the_flow(shape, size):
+    """The corner point is the wall's or the inlet's by the document's order; the flow is v A either way."""
+    speed, area = 0.002, math.pi * R**2 if shape == "pipe" else H
+    walls_first = document(shape, size, speed, length=12)
+    inlet_first = document(shape, size, speed, length=12)
+    entry = inlet_first["physics"]["flow"]
+    entry["prescribed_velocity"] = dict(reversed(entry["prescribed_velocity"].items()))
+    for document_ in (walls_first, inlet_first):
+        (flow,) = solved(document_).prescribed_flow().values()
+        assert flow["requested"] == pytest.approx(-speed * area, rel=1e-12)
+        assert flow["actual"] == pytest.approx(-speed * area, rel=1e-12)
+
+
+def test_an_obstacle_that_moves_as_a_body_has_no_net_flow():
+    """The flows through the sides of a translating post cancel to rounding: nothing is requested, nothing warned."""
+    moving = document("channel", 0.8, 0.001, length=12)
+    moving["geometry"]["components"]["channel"]["features"] = [
+        {"name": "post", "type": "circle", "cx": 6, "cy": 2, "r": 0.6, "material": None}]
+    moving["physics"]["flow"]["prescribed_velocity"]["outer"] = ["0.0007 m/s", "0.0003 m/s"]
+    result = solved(moving)
+    assert set(result.prescribed_flow()) == {"left"} and not flagged(result)
