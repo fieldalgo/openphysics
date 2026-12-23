@@ -52,7 +52,6 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
-from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
@@ -61,6 +60,7 @@ from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
+from .core.dissection import dissected_factor, pivots_accepted
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
@@ -457,6 +457,27 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
+def _direct_factor(matrix, points=None):
+    """SuperLU's factor of the free block, refused as singular (a resonance) by a zero or rounding-sized pivot.
+
+    points: the free nodes' positions, given with a perfectly matched layer: the complex-symmetric matrix is then
+    factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``), and as without them,
+    in SciPy's default ordering with partial pivoting, when that factor fails its checks."""
+    singular = "singular acoustic system: the frequency is a resonance of the cavity"
+    if points is not None:
+        lu = dissected_factor(splu, matrix, points)
+        if lu is not None:
+            return lu
+    try:
+        lu = splu(matrix)
+    except RuntimeError as exc:
+        raise ValueError(singular) from exc
+    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
+    if not pivots_accepted(lu):
+        raise ValueError(singular)
+    return lu
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None):
@@ -557,14 +578,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p[free] = sol
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
-    try:
-        matrix = system[free][:, free].tocsc()
-        lu = splu(matrix)
-    except RuntimeError as exc:
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity") from exc
-    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not _pivots_accepted(matrix, lu):
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    nodes = linear.nodes if quad is None else quad.nodes
+    lu = _direct_factor(system[free][:, free].tocsc(), None if pml is None else nodes[free])
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")

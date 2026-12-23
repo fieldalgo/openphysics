@@ -25,9 +25,8 @@ from scipy.sparse.linalg import splu as _splu
 from ._cavity_common import C0 as _C0
 from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME_POINTS as _P2_POINTS
 from ._nedelec2_3d import VOLUME_WEIGHTS as _P2_WEIGHTS, local_functions as _p2_functions
-from ._pivot_check import pivots_accepted as _pivots_accepted
 from .acoustics3d import PMLBox
-from .core.dissection import OrderedFactor, nested_dissection
+from .core.dissection import backward_error as _backward_error, dissected_factor
 from .core.spaces import TET_LOCAL_EDGES as _LOCAL_EDGES
 from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d
@@ -228,17 +227,6 @@ def nedelec2_system(space, k0, eps, layer):
     return (system + nedelec2_layer_matrix(space, k0, layer)).tocsr()
 
 
-def _backward_error(matrix, lu):
-    """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
-    v = np.exp(1j * np.arange(matrix.shape[0]))
-    b = matrix @ v
-    x = lu.solve(b)
-    if not np.all(np.isfinite(x)):
-        return np.inf
-    scale = abs(matrix).sum(axis=1).max() * np.abs(x).max() + np.abs(b).max()
-    return float(np.abs(matrix @ x - b).max() / scale)
-
-
 def symmetric_factor(matrix, points, groups=None):
     """SuperLU's factor of a complex-symmetric CSC ``matrix`` in symmetric mode (diagonal pivots preferred,
     threshold 0.01), or, when that factor meets an exact zero pivot (RuntimeError), fails the pivot test or
@@ -252,13 +240,8 @@ def symmetric_factor(matrix, points, groups=None):
     snapshots become dependent sooner with it, then stopped short of its tolerance. The check solve is made
     without the step, so that it does not hide a wrong factor. A RuntimeError of the partial-pivoting factor
     propagates."""
-    order = nested_dissection(matrix, points, groups)
-    try:
-        lu = OrderedFactor(_splu(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
-                                 options={"SymmetricMode": True}), order)
-    except RuntimeError:
-        lu = None
-    if lu is not None and _pivots_accepted(matrix, lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
-lu.refined = None if groups is None else matrix
+    lu = dissected_factor(_splu, matrix, points, groups, SYMMETRIC_BACKWARD_ERROR)
+    if lu is not None:
+        lu.refined = None if groups is None else matrix
         return lu
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
