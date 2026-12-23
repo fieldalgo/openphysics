@@ -33,6 +33,7 @@ import {CONTACT_ADAPTER} from './workspace-physics2d-contact.mjs';
 import {ACOUSTICS_ADAPTER} from './workspace-physics2d-acoustics.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
 import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
+import {SPECIES_ADAPTER} from './workspace-physics2d-species.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 import {newestThatFit} from './workspace-page-recovery.mjs';
 
@@ -46,6 +47,7 @@ registerAdapter(ACOUSTICS_ADAPTER);
 registerAdapter(TOPOLOGY_ADAPTER);
 registerAdapter(HOMOGENIZATION_ADAPTER);
 registerAdapter(ACTUATION_ADAPTER);
+registerAdapter(SPECIES_ADAPTER);
 // the Korean page lists every problem type
 const kindNames=words=>Object.fromEntries(Object.entries(words).filter(([k])=>k==='kind'||k.startsWith('kind_')));
 for(const a of adapters())addWords(kindNames(a.words.en),kindNames(a.words.ko));
