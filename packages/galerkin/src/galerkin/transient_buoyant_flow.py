@@ -19,9 +19,9 @@ Newton's method on the coupled (u, p, T) system with the steady Jacobian plus ``
 block and ``(alpha_0/dt) M_T`` on the temperature block (alpha_0 = 1, then 3/2), started from ``2 x^n - x^{n-1}``
 (``x^0`` in the first step) with the new level's prescribed values; it takes at least one Newton solve and at most
 10, and stops at a normalized residual of ``newton_tolerance`` (default 1e-10), else
-TransientBuoyantFlowConvergenceError names the step and time. With SUPG the strong residual holds the step's
-discrete time derivative; tau is the steady formula, without a 1/dt term. There is no gravity continuation inside
-a step. The initial state is used as given (it is not projected). NumPy and SciPy only. See
+TransientBuoyantFlowConvergenceError names the step and time and carries the levels computed before it. With SUPG
+the strong residual holds the step's discrete time derivative; tau is the steady formula, without a 1/dt term.
+There is no gravity continuation inside a step. The initial state is used as given (it is not projected). NumPy and SciPy only. See
 docs/packages/galerkin/transient_buoyant_flow.md.
 """
 from collections.abc import Mapping
@@ -59,15 +59,17 @@ CANDIDATES = 16                   # nearest triangle centroids tried before ever
 
 
 class TransientBuoyantFlowConvergenceError(RuntimeError):
-    """Newton's method did not converge in a time step; no result is returned. ``time_index`` is the index into
-    ``time`` of the instant the step reaches (1 for the first step), ``time`` that instant (s) and ``history`` the
-    normalized residuals of the step (at its start, then after each Newton solve)."""
+    """Newton's method did not converge in a time step. ``time_index`` is the index into ``time`` of the instant the
+    step reaches (1 for the first step), ``time`` that instant (s) and ``history`` the normalized residuals of the
+    step (at its start, then after each Newton solve). ``partial`` is the TransientBuoyantFlowResult of the levels
+    computed before it (time[:time_index]; its fields as field_interval asked and its last two levels), or None."""
 
-    def __init__(self, message, time_index, *, time, history):
+    def __init__(self, message, time_index, *, time, history, partial=None):
         refuse_text("time", time)
         super().__init__(message)
         self.time_index, self.time = int(time_index), float(time)
         self.history = tuple(float(r) for r in history)
+        self.partial = partial
 
 
 @dataclass(frozen=True)
@@ -758,12 +760,15 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
     levels_u, levels_t, pressure, pressure0 = start
     S = len(t) - 1
     n_p_fluid = len(system.fluid.nodes)
-    stored = {}
+    stored, recent = {}, {}                           # the stored levels; the last two (for a partial result)
 
     def keep(n, u, p_fluid, temperature):
+        velocity, _p, _e = system.to_fluid(u, np.zeros(system.n_p))
+        level = (velocity, p_fluid, temperature.copy())
+        recent[n] = level
+        recent.pop(n - 2, None)
         if n % field_interval == 0 or n >= S - 1:
-            velocity, _p, _e = system.to_fluid(u, np.zeros(system.n_p))
-            stored[n] = (velocity, p_fluid, temperature.copy())
+            stored[n] = level
 
     series = {name: [] for name in ("storage", "generated", "prescribed", "outward", "convective", "advective",
                                     "residual", "imbalance", "relative", "enthalpy", "defect", "heat_defect",
@@ -807,8 +812,15 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
                                     _free_fall(system, spread))
         if len(fixed_t):
             temperature[fixed_t] = [system.fixed_t[d] for d in fixed_t.tolist()]
-        u, pressure, temperature, history = _newton(system, u, pressure, temperature, tolerance, n, tn,
-                                                    solves[-1] if solves else 1)
+        try:
+            u, pressure, temperature, history = _newton(system, u, pressure, temperature, tolerance, n, tn,
+                                                        solves[-1] if solves else 1)
+        except TransientBuoyantFlowConvergenceError as error:
+            # the levels computed so far, as a result: the fields stored as asked and the last two levels
+            error.partial = _result(system, t[:n], dt, {**stored, **recent}, series, tags, heat, energy, probe,
+                                    probe_u, probe_t, probe_p, histories, solves, levels_u[-1], levels_t[-1],
+                                    () if watch is None else watch.found, extremes)
+            raise
         if system.gauge:                                  # zero mean over each enclosed part, as the steady engine
             pressure = system.zero_mean(pressure)
         histories.append(tuple(history))
@@ -971,16 +983,16 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
             "order in time from there on (the error halves, not quarters, with dt). Restart at the jump: end the run "
             "at its instant and start a new run there from the last level (initial_temperature=result.temperature[-1], "
             "initial_velocity=result.velocity[-1]: one level, so backward Euler, then BDF2)")
-    worst = int(np.argmax(series["heat_defect"]))
-    if series["heat_defect"][worst] > HEAT_DEFECT:
+    worst = int(np.argmax(series["heat_defect"])) if series["heat_defect"] else 0
+    if series["heat_defect"] and series["heat_defect"][worst] > HEAT_DEFECT:
         warnings.append(
             f"heat balance: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the heat crossing the boundary "
             f"and stored misses {series['heat_defect'][worst]:.3g} of the largest heat term (above {HEAT_DEFECT:g}): "
             f"the divergence defect -int rho_c T div u is {series['defect'][worst]:.3e} W/m and the free temperature "
             f"rows' residual {series['residual'][worst]:.3e} W/m. relative_energy_balance holds both and closes "
             "anyway; refine the mesh for the first, lower newton_tolerance for the second")
-    worst = int(np.argmax(series["free_gross"]))
-    if series["free_gross"][worst] > HEAT_DEFECT:
+    worst = int(np.argmax(series["free_gross"])) if series["free_gross"] else 0
+    if series["free_gross"] and series["free_gross"][worst] > HEAT_DEFECT:
         warnings.append(
             f"Newton's residual: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the free temperature rows "
             f"leave {series['free_gross'][worst]:.3g} of the largest heat term (half the sum of |residual|, above "

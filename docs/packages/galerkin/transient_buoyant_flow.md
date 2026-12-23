@@ -102,7 +102,10 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   term.
 - **No continuation inside a step.** A step that does not converge raises `TransientBuoyantFlowConvergenceError`
   with the step index (`time_index`), its time (`time`) and its residuals (`history`), and suggests a smaller step.
-  No result is returned.
+  Its `partial` is the result of the levels computed before the step (`time[:time_index]`, the fields as
+  `field_interval` asked and the last two levels, bit for bit those of the same run stopped there), so a run can
+  be resumed from it: with the same step through `initial=`, or with a smaller one from its last level through
+  `initial_temperature` and `initial_velocity`.
 - **Initial state.** `initial_temperature` (a scalar, an (N + E,) array at the mesh's P2 dofs, or a callback
   (x, y)) and `initial_velocity` (default rest; an (n_f + e_f, 2) array at the fluid sub-mesh's P2 dofs, or a
   callback (x, y)), used as given, prescribed dofs included (not projected: an initial pressure layer is possible).
