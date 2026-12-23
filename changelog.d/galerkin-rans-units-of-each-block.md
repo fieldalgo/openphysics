@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **RANS–SA: the result no longer depends on the units.** `solve_rans_spalart_allmaras_2d` combined residual rows of different units in its step control and pivoted on them in its linear solves. So the iteration path depended on the length, time and mass units. With the coordinates of the flat plate in millimetres the solver stopped at 400 steps without converging, and a change of the mass unit moved the velocity by about 1.6e-8. Both now take each block (momentum, continuity, ν̃) in its own units. A change of units by powers of two gives bit-identical results; the plate converges with lengths in millimetres or kilometres, and other changes of units agree to the stopping tolerance (velocity within 1e-8, ν̃ within 2e-8). The registered criterion of an equal step count and 1e-8 at decimal unit changes is met for L × 1e3 and M × 1e±3 but not for L × 1e-3 (39 steps against 37), T × 1e-3 (38) and T × 1e3 (ν̃ 1.9e-8). Results at the validated settings move by at most 8.8e-6 relative and no verdict changes. The flat plate's first mesh now takes 37 steps instead of 26. [2D RANS](docs/packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22).
+
+## 한국어
+
+- `galerkin`: **RANS–SA: 결과가 더는 단위에 의존하지 않음.** `solve_rans_spalart_allmaras_2d`는 단계 제어에서 단위가 다른 잔차 행을 함께 묶었고, 선형 풀이에서 그 행들로 피벗했습니다. 그래서 반복 경로가 길이·시간·질량 단위에 따라 달라졌습니다. 평판 좌표를 mm로 쓰면 400단계에서 수렴하지 못하고 멈췄고, 질량 단위를 바꾸면 속도가 약 1.6e-8 바뀌었습니다. 이제 둘 다 각 블록(운동량, 연속, ν̃)을 제 단위로 다룹니다. 2의 거듭제곱 배의 단위 변경은 비트까지 같은 결과를 주고, 평판은 길이를 mm나 km로 써도 수렴하며, 다른 단위 변경은 정지 허용오차 안에서 같습니다(속도 1e-8, ν̃ 2e-8 안). 십진 단위 변경에서 단계 수가 같고 1e-8 안이라는 등록 기준은 L × 1e3, M × 1e±3에서는 충족하고 L × 1e-3(37 대신 39단계), T × 1e-3(38), T × 1e3(ν̃ 1.9e-8)에서는 충족하지 못했습니다. 검증 설정의 결과는 최대 8.8e-6(상대) 바뀌고 판정은 바뀌지 않습니다. 평판의 첫 격자는 이제 26단계 대신 37단계가 걸립니다. [2D RANS](packages/galerkin/rans.md#블록마다-제-단위로-하는-단계-제어와-선형-풀이2026-12-22).

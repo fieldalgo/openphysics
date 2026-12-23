@@ -69,6 +69,10 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
   - The CFL number follows switched evolution relaxation on the residual norm: the 2-norm of each block (momentum,
     continuity, ν̃) over that block's largest term at the first step, combined, so that it does not depend on the
     units. A step that raises the norm more than tenfold is undone with a smaller CFL number.
+  - Each linear solve scales the blocks of equations and of unknowns by powers of two taken from the largest entries
+    of the blocks that always carry the coupling (velocity, pressure gradient, divergence, ν̃), then each row by the
+    power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
+    of the pivoting, so a change of units by powers of two gives bit-identical results.
   - Without `initial_velocity`, the start is the Stokes flow with the boundary velocities.
 - **Stopping:** when the normalized residual of the flow and of the ν̃ equations is at most 1e-8. Otherwise
   `RansConvergenceError` is raised; its `history` holds the residual of every step.
@@ -148,6 +152,35 @@ residual of 6.8e-9, the others below 1e-10. With the tolerance tightened to 1e-1
 option), they fall to at most 1.3e-11 in velocity and 3.2e-10 in ν̃. The tests assert 1e-7 as a regression limit. The
 next action is a stopping test and a step control that measure each block of the residual in its own units,
 registered separately.
+
+#### Step control and linear solves in the units of each block (2026-12-22)
+
+The step control and the linear solves above now take each block (momentum, continuity, ν̃) in its own units. Before,
+the step-control norm summed rows of different units and the linear solves pivoted on them. So the iteration path,
+and with it the point where the stopping test is first met, depended on the units. Scaling the length unit alone
+made the flat plate stop at 400 steps without converging, for example with the coordinates in millimetres. Checks
+registered 2026-12-22, before these changes ran as product code. The bitwise criterion of U1 was registered in an
+amendment after a probe of three cases. The tests are in `tests/galerkin/test_rans_unit_invariance.py`, all slow.
+The case is the flat plate M1 from the default start, with one base unit scaled at a time and the fields mapped back
+to the base units. The base run takes 37 steps.
+
+| Check | Case | Registered | Measured | Verdict |
+|---|---|---|---|---|
+| U1 | L, T, M each × 2^-10 and × 2^10 | velocity, ν̃, p and c_f bit-identical; the same step count | bit-identical, 37 steps in all six | met |
+| U2 | L × 1e3, M × 1e-3, M × 1e3 | the same step count; velocity, ν̃, p and c_f within 1e-8 | 37 steps; at most 4.9e-10 (L), 8.0e-15 (M) | met |
+| U2 | L × 1e-3 | as above | 39 steps; velocity 7.8e-10, ν̃ 3.3e-9 | registered, not met (steps) |
+| U2 | T × 1e-3 | as above | 38 steps; velocity 7.4e-12, ν̃ 3.1e-11 | registered, not met (steps) |
+| U2 | T × 1e3 | as above | 37 steps; velocity 4.4e-9, ν̃ 1.9e-8, p 1.1e-9, c_f 4.2e-9 | registered, not met (ν̃) |
+
+The checks U1 and U4 above, judged again with these changes: the mass unit × 1e-4, 1e4, 1e-3, 1e3, water and air
+now agree within 8.2e-15 in velocity, ν̃ and p, and bit for bit at 2^±10. On M2, water has no reversed flow, and
+c_f(0.97) = 2.7203975662e-3 (1.9e-9 from the earlier value). The earlier verdicts stay recorded above.
+
+The U2 misses come from the stopping test: the iteration is the same up to rounding, and at a decimal unit change
+it crosses 1e-8 a step earlier or later. The asserted regression limits are steps within 2, velocity, p and c_f
+within 1e-8, and ν̃ within 1e-7. Every recorded value of the RANS checks above moves by at most 8.8e-6 relative (V1b)
+and no verdict changes. The flat plate M1 takes 37 steps instead of 26 (+42 %), while the sequenced M2 and M3 take
+9 and 11 instead of 10 and 15.
 
 ### Second stage (2026-12-21)
 
@@ -373,9 +406,6 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
   `initial_spalart_allmaras_working_variable`), for example the previous mesh's solution, is more reliable.
 - Planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
-- Every validation case runs at ρ = 1. The solution is independent of ρ and of the mass unit only to the stopping
-  tolerance (U1, U4 above).
-- **Give lengths in metres.** With another length unit the solver may not converge: the flat plate with its
-  coordinates in millimetres (or in units of 1e3 m) stops at 400 steps without converging, because the step control
-  and the stopping test combine residual rows of different units.
+- Every validation case runs at ρ = 1. A change of units by powers of two gives bit-identical results; other changes
+  of units agree to the stopping tolerance (velocity within 1e-8, ν̃ within 2e-8 on the flat plate; U2 above).
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.
