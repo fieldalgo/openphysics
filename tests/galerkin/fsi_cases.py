@@ -215,3 +215,130 @@ def last_period_by_maxima(t, y, others=()):
         hi, lo = window_extrema(t, z, t0, t1)
         out.append((0.5 * (hi + lo), 0.5 * (hi - lo)))
     return out, 1.0 / (t1 - t0), (t0, t1)
+
+
+# ----------------------------------------------------------------------------- interface edge nodes (gate A in 2D)
+
+def plug_channel(n=2):
+    """Gate A (2D): a channel (0, 3) x (0, 1) over a solid plug (1, 2) x (-1, 0) in its floor, the plug's top (the
+    interface) flush with the floor; n cells per metre, right triangles. Tags: inflow, outflow, lid, floor (fluid),
+    plug_sides, base (solid). The interface's end nodes lie on the floor."""
+    xs = np.linspace(0.0, 3.0, 3 * n + 1)
+    ys = np.linspace(-1.0, 1.0, 2 * n + 1)
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    nodes = np.column_stack([X.ravel(), Y.ravel()])
+    nyp = len(ys)
+    nid = lambda i, j: i * nyp + j                                                 # noqa: E731
+    tri, reg = [], []
+    for i in range(len(xs) - 1):
+        for j in range(nyp - 1):
+            xc, yc = 0.5 * (xs[i] + xs[i + 1]), 0.5 * (ys[j] + ys[j + 1])
+            if yc < 0 and not 1.0 < xc < 2.0:
+                continue
+            a, b, c, d = nid(i, j), nid(i + 1, j), nid(i + 1, j + 1), nid(i, j + 1)
+            tri += [[a, b, c], [a, c, d]]
+            reg += [0 if yc > 0 else 1] * 2
+    tri = np.array(tri)
+    used = np.unique(tri)
+    new = -np.ones(len(nodes), dtype=int)
+    new[used] = np.arange(len(used))
+    nodes, tri = nodes[used], new[tri]
+    edges = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    uniq, count = np.unique(edges, axis=0, return_counts=True)
+    tagged = {}
+    for e in uniq[count == 1]:
+        xm, ym = nodes[e].mean(axis=0)
+        if ym > 0:
+            tag = "inflow" if xm < 1e-12 else "outflow" if xm > 3 - 1e-12 else "lid"
+        elif abs(ym) < 1e-12:
+            tag = "floor"
+        else:
+            tag = "base" if abs(ym + 1) < 1e-12 else "plug_sides"
+        tagged.setdefault(tag, []).append(e.tolist())
+    return _galerkin_mesh(nodes, tri, np.array(reg), ["fluid", "solid"],
+                          {k: np.array(v, dtype=int) for k, v in tagged.items()})
+
+
+def plug_flow():
+    """Poiseuille flow of mean 1 m/s in the plug channel (mu = 1 Pa s): u = 6 y (1 - y), p = c - 12 x; the inflow and
+    the outflow hold it, the lid and the floor are walls."""
+    profile = lambda x, y: np.stack([6.0 * y * (1.0 - y), 0.0 * y], axis=-1)       # noqa: E731
+    return {"inflow": profile, "outflow": profile, "lid": (0.0, 0.0), "floor": (0.0, 0.0)}
+
+
+def plug_exact_load(solid, c):
+    """The consistent load (N + E, 2) of the exact Poiseuille traction (6 mu, -(c - 12 x)) on the plug's top."""
+    from galerkin import _p2_geometry as p2
+    space = p2.space(solid)
+    exact = np.zeros((space.size, 2))
+    g = np.array([0.5 - np.sqrt(15) / 10, 0.5, 0.5 + np.sqrt(15) / 10])
+    gw = np.array([5.0, 8.0, 5.0]) / 18.0
+    xs = np.asarray(solid.nodes)
+    wet = np.sort(np.asarray(solid.boundary_edges["interface"]), axis=1)
+    for a, b in wet.tolist():
+        m = space.edge_dof[(a, b)]
+        length = float(np.hypot(*(xs[b] - xs[a])))
+        for s, w in zip(g, gw):
+            x = (1 - s) * xs[a, 0] + s * xs[b, 0]
+            t = np.array([6.0, -(c - 12.0 * x)])
+            for dof, phi in ((a, (1 - s) * (1 - 2 * s)), (b, s * (2 * s - 1)), (m, 4 * s * (1 - s))):
+                exact[dof] += w * length * phi * t
+    dofs = np.concatenate([np.unique(wet), [space.edge_dof[tuple(e)] for e in wet.tolist()]])
+    return exact, dofs
+
+
+def _load_numbers(load, exact, dofs):
+    return {"load_ratio": float(np.abs(load[dofs, 1]).sum() / np.abs(exact[dofs, 1]).sum()),
+            "load_x_ratio": float(load[:, 0].sum() / exact[:, 0].sum()),
+            "worst_nodal_error": float(np.max(np.abs(load[dofs] - exact[dofs])) / np.max(np.abs(exact)))}
+
+
+def plug_transient_step_load(n=2, rate=None):
+    """Gate A (2D, transient): the force of one coupled step (the step residual with inertia, ``_interface_force``)
+    for the exact Poiseuille state of the plug channel at rest mesh (w = 0, the scheme's rate ``rate`` or zero)
+    against the consistent load of the exact traction (plus, with a rate, the inertia's share)."""
+    from galerkin import fsi
+    from galerkin import _p2_geometry as p2
+    mesh = plug_channel(n)
+    fluid, fmap = fsi.region_submesh(mesh, "fluid")
+    solid, smap = fsi.region_submesh(mesh, "solid")
+    iface_f, iface_s, pairs = fsi._interface_maps(fluid, fmap, solid, smap)
+    space = p2.space(fluid)
+    edges = np.asarray(space.edges)
+    x = np.asarray(fluid.nodes, dtype=float)
+    pts = np.concatenate([x, 0.5 * (x[edges[:, 0]] + x[edges[:, 1]])])
+    u = np.column_stack([6.0 * pts[:, 1] * (1.0 - pts[:, 1]), 0 * pts[:, 1]])
+    n2 = len(pts)
+    c = 7.0
+    state = {"u": np.concatenate([u[:, 0], u[:, 1]]), "w": np.zeros(2 * n2), "pressure": c - 12.0 * x[:, 0], "x": x}
+
+    class _Rate:
+        def rate_of(self, _state):
+            return np.zeros(2 * n2) if rate is None else np.concatenate([rate(pts)[:, 0], rate(pts)[:, 1]])
+    on = fsi._tag_dofs(fluid, edges, ("interface",))
+    n2s = p2.space(solid).size
+    load = fsi._interface_force(_Rate(), state, fluid, edges, 1.0, 1.0, on, iface_f, iface_s, pairs, n2s,
+                                share_tags=tuple(plug_flow()))
+    exact, dofs = plug_exact_load(solid, c)
+    return _load_numbers(load, exact, dofs), load
+
+
+def plug_steady_force(n=2):
+    """Gate A (2D, steady): the coupling's interface force for the exact Poiseuille flow of the plug channel
+    (``solve_navier_stokes`` on the fluid region, no coupling) against the consistent load of its exact traction."""
+    from galerkin import fsi
+    from galerkin.navier_stokes import solve_navier_stokes
+    mesh = plug_channel(n)
+    fluid, fmap = fsi.region_submesh(mesh, "fluid")
+    solid, smap = fsi.region_submesh(mesh, "solid")
+    iface_f, iface_s, pairs = fsi._interface_maps(fluid, fmap, solid, smap)
+    bc = dict(plug_flow(), interface=(0.0, 0.0))
+    flow = solve_navier_stokes(fluid, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=bc)
+    force_f = fsi._steady_interface_force(flow, 1.0, 1.0, list(plug_flow()), iface_f)
+    from galerkin import _p2_geometry as p2
+    load = np.zeros((p2.space(solid).size, 2))
+    load[iface_s] = force_f[iface_f]
+    load[pairs[:, 1]] = force_f[pairs[:, 0]]
+    c = float(np.mean(np.asarray(flow.pressure) + 12.0 * np.asarray(flow.mesh.nodes)[:, 0]))
+    exact, dofs = plug_exact_load(solid, c)
+    return _load_numbers(load, exact, dofs)
