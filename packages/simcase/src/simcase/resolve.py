@@ -1146,10 +1146,23 @@ def _build(result: Resolution) -> None:
     if errors_before:
         return
     try:
+        _needs_study(doc)
         result.kind.validate(doc)
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))
     cross_checks(result, doc)
+
+
+def _needs_study(doc) -> None:
+    """Refuse a document without ``study`` whose type has no default study (the transient types): here, before the
+    kind's own checks read the key, so a new kind needs no check of its own."""
+    if "study" in doc.si:
+        return
+    from .diagnostics import DocumentError
+    kinds = sorted({p.get("type") for p in doc.si["physics"].values()})
+    raise DocumentError(f"study: {' and '.join(map(str, kinds))} has no default study; give one, "
+                        '{"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}} for a transient type or '
+                        '{"type": "single"} for a steady one', path="study", code="E-KEY-MISSING")
 
 
 def _reads_3d(kind, tree) -> bool:
