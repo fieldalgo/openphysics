@@ -415,22 +415,21 @@ class _Film:
         return out
 
     def refuse_drained(self, couette, velocity, pc):
-        """A ring of film that is carried round and drains, with no supply, runs empty: its steady film fraction is not determined."""
-        if not self.joined:
-            return
-        seam = self.mesh.boundary_edges[self.joined[0]]
-        along = self.mesh.nodes[seam[:, 1]] - self.mesh.nodes[seam[:, 0]]
-        through = np.abs(along[:, 1] * velocity[0] - along[:, 0] * velocity[1])
-        carried = np.any(through > 1e-12 * np.linalg.norm(along, axis=1) * np.linalg.norm(velocity))
-        if not carried:
+        """A piece of film that the walls carry along and nothing supplies runs empty: it bears no load, and in a ring its film fraction is
+        not even determined."""
+        if not np.any(velocity):
             return
         fed = np.zeros(self.pieces, dtype=bool)
-        fed[self.piece[couette.inflow > 0]] = True
+        rounding = 1e-12 * float(np.max(couette.outflow_scale, initial=0.0))
+        fed[self.piece[couette.inflow > rounding]] = True
         fed[self.piece[self.fixed & (self.values > pc)]] = True
-        if not np.all(fed[self.piece[self.node[seam]]]):
-            raise ValueError("the film joined by periodic_tags has no supply: every prescribed edge is at the cavitation pressure and only "
-                             "drains, so the film runs empty and its steady film fraction is not determined. Prescribe a pressure above "
-                             'cavitation_pressure at a groove or a side, or use cavitation="reynolds", which assumes a flooded film')
+        dry = np.flatnonzero(~fed[self.piece[self.tri[:, 0]]])
+        if len(dry):
+            x, y = self.corners[dry[0]].mean(axis=0)
+            raise ValueError(f"nothing supplies the film at ({x:.4g}, {y:.4g}): every prescribed edge there is at the cavitation pressure, which "
+                             "only drains, and the walls carry no liquid in through one, so the film runs empty. Prescribe a pressure above "
+                             "cavitation_pressure at a groove, an inlet or a side, prescribe the edge through which the walls carry the liquid "
+                             'in, or use cavitation="reynolds", which assumes a flooded film')
 
     def volume(self, corner):
         """int of a corner-linear field over the part of each control volume in each triangle, (T, 3)."""
@@ -459,12 +458,14 @@ class _Couette:
             cols += [i, j, i, j]
             vals += [forward, backward, -forward, -backward]
         self.inflow = np.zeros(film.size)
+        self.outflow_scale = np.zeros(0)
         self.edge_in = np.zeros((len(film.edge_tri), 2))
         self.edge_out = np.zeros((len(film.edge_tri), 2))
         if len(film.edge_tri):
             un = film.edge_normal @ velocity
             h = corner[film.edge_tri[:, None], film.edge_local]
             half = 0.5 * un[:, None] * (0.75 * h + 0.25 * h[:, ::-1])
+            self.outflow_scale = np.linalg.norm(film.edge_normal, axis=1) * float(np.linalg.norm(velocity)) * h.max(axis=1)
             self.edge_in = np.minimum(half, 0.0) * supply[film.edge_tag][:, None]
             self.edge_out = np.maximum(half, 0.0)
             self.inflow = np.bincount(film.edge_nodes.ravel(), weights=-self.edge_in.ravel(), minlength=film.size)
@@ -517,7 +518,11 @@ def _complementarity(film, K, C, source, storage, cavitation, pc, guess):
             row = np.asarray(abs(block).max(axis=1).todense()).ravel()
             if not np.all(row > 0):
                 raise ValueError("a part of the film has no prescribed pressure and no flow: the solution is not determined there")
-            lu = splu((diags(1.0 / row) @ block).tocsc())
+            try:
+                lu = splu((diags(1.0 / row) @ block).tocsc())
+            except RuntimeError as exc:
+                raise ThinFilmConvergenceError("the film's equations became singular while the cavitated zone was sought: a part of the film may "
+                                               "have no supply, or no prescribed pressure in reach") from exc
             z = lu.solve(rhs[index] / row)
             z += lu.solve((rhs[index] - block @ z) / row)
             x = np.zeros(n)
