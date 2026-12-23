@@ -844,6 +844,7 @@ impl Sampler {
                     continue;
                 }
                 let p = self.split_point(a, b).ok_or_else(|| self.unsampled(a, b))?;
+                super::diag_stage("refine split");
                 let m = self.pool.at(p);
                 if m == a || m == b {
                     // The segment is shorter than the welding distance: it cannot be split.
@@ -1045,6 +1046,7 @@ impl Sampler {
                         .max_by(|x, y| len(self.p(x.1) - self.p(x.0)).total_cmp(&len(self.p(y.1) - self.p(y.0))).then(key(y.0, y.1).cmp(&key(x.0, x.1))));
                     if let Some((u, w)) = side {
                         let m = self.split_point(u, w).ok_or_else(|| self.unsampled(u, w))?;
+                        super::diag_stage("unflatten");
                         let m = self.pool.at(m);
                         if m == u || m == w {
                             return Err(self.unsampled(u, w));
@@ -1055,6 +1057,7 @@ impl Sampler {
                     continue;
                 }
             }
+            super::diag_stage("unflatten");
             let e = self.pool.at(at);
             if [p, q, b, d].contains(&e) {
                 return Err(self.unsampled(a, c));
@@ -1353,6 +1356,7 @@ impl Sampler {
     fn relink(&mut self, l: usize, first: u32, last: u32, new_points: Vec<Vec3>) {
         let line = self.lines[l].clone();
         let mut new_line = vec![first];
+        super::diag_stage("share");
         new_line.extend(new_points.into_iter().map(|q| self.pool.at(q)));
         new_line.push(last);
         new_line.dedup();
@@ -1595,8 +1599,10 @@ pub fn build(
             let Some(curve) = cut.edge_curve(e) else { return Ok(Err(diag_u(1595, Unsampled(i, s.pieces[pieces[0]].face.1, None)))) };
             let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
             let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
+            super::diag_stage("edge seed");
             let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
             line.dedup();
+            super::diag_stage("edge seed");
             if line.first() != Some(&s.pool.at(start)) {
                 line.reverse();
             }
@@ -1922,6 +1928,7 @@ pub fn build(
             if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept || s.pieces[piece].lattice.is_some() {
                 continue;
             }
+            super::diag_stage("face seed (kernel mesh)");
             let v = t.map(|k| s.pool.at(mesh.positions[k as usize]));
             if v[0] != v[1] && v[1] != v[2] && v[2] != v[0] {
                 s.add_tri(v, piece);
@@ -2051,6 +2058,7 @@ pub fn build(
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
             let pool = &mut s.pool;
+            super::diag_stage("lattice");
             let Ok(tris) = domain.fill(&loops, h, tolerance, size, &mut |q| pool.at(q)) else {
                 return Ok(Err(diag_u(2055, Unsampled(face.0, face.1, None))));
             };
@@ -2177,6 +2185,7 @@ pub fn build(
                             .collect();
                         serde_json::json!({
                             "vertex": v, "point": [q.x, q.y, q.z],
+                            "born": super::DIAG_BORN.with(|b| b.borrow().get(v as usize).copied().unwrap_or("?")),
                             "lines": on_lines, "line_faces": format!("{line_faces:?}"),
                             "faces_of_its_triangles": pieces_with,
                             "surface_distance": piece.surf.and_then(|sf| sf.project(&s.cuts, q)).map(|(f, _)| len(f - q)),
