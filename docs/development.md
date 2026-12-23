@@ -487,9 +487,8 @@ the installed-package checks on Linux, macOS and Windows and the `main-only` job
 test of a test file that the pull request changes (`--changed-files`); a change to package code alone
 does not bring its slow tests back, so run those that cover it locally and name them in the pull
 request. A failure that only a slow test or an installed package shows appears on `main`: fix or revert
-it before releasing that state. Release only a `main` commit whose own push run passed: the `Release`
-workflow accepts any passed run of `validate.yml` on the commit and does not check that it was the full
-one. To run the fast tier locally, or every test on a branch in CI:
+it before releasing that state. The `Release` workflow uploads only a commit on which a full run (main
+push or manual dispatch) passed. To run the fast tier locally, or every test on a branch in CI:
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
@@ -1557,7 +1556,8 @@ The `Release` workflow (`.github/workflows/release.yml`) uploads eight of the
 nine distributions (all but `meshloom`) to PyPI when a GitHub release is published. Pushing a tag alone
 uploads nothing, and validation never starts it. Its jobs run in order:
 
-1. **gate**: `validate.yml` has already passed on the release commit; the suite
+1. **gate**: `validate.yml` has already passed on the release commit, in a main push or
+   manual run (a pull request run leaves tests out and does not count); the suite
    is not run again. A release published before that fails here and uploads
    nothing; re-run the workflow once validation has passed.
 2. **build**: `tools/check_release_version.py --tag <tag>`, then

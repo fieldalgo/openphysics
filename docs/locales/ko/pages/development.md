@@ -403,8 +403,8 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
 모두 돕니다(`--changed-files`). 패키지 코드만 바꾼 경우에는 그 코드의 느린 시험이 돌지 않으므로, 해당하는
 시험을 로컬에서 돌리고 pull request에 적으십시오. 느린 시험이나 설치한 패키지에서만 드러나는 실패는 `main`에서
-나타납니다. 그 상태를 배포하기 전에 고치거나 되돌리십시오. main push 실행이 통과한 `main` 커밋만 배포하십시오.
-`Release` 워크플로는 그 커밋에서 `validate.yml`이 통과했는지만 보고, 전체 실행이었는지는 확인하지 않습니다. 빠른 시험을 로컬에서 돌리거나, 브랜치에서 모든 시험을 CI로 돌리려면:
+나타납니다. 그 상태를 배포하기 전에 고치거나 되돌리십시오. `Release` 워크플로는 전체 실행(main push나
+수동 실행)이 통과한 커밋만 올립니다. 빠른 시험을 로컬에서 돌리거나, 브랜치에서 모든 시험을 CI로 돌리려면:
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
@@ -1244,7 +1244,8 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 아홉 개 가운데 `meshloom`을 뺀 여덟 개를 PyPI에 올립니다. 태그만 push해서는 아무것도 올라가지 않고, 검증 워크플로가 이
 워크플로를 시작하지도 않습니다. 작업은 순서대로 돕니다.
 
-1. **gate**: 릴리스 커밋에서 `validate.yml`이 이미 성공했는지 봅니다. 시험을 다시 돌리지는
+1. **gate**: 릴리스 커밋에서 main push나 수동 실행의 `validate.yml`이 이미 성공했는지 봅니다. pull request
+   실행은 시험을 빼고 돌므로 세지 않습니다. 시험을 다시 돌리지는
    않습니다. 그 전에 릴리스를 게시하면 여기서 실패하고 아무것도 올리지 않습니다. 검증이
    성공한 뒤 워크플로를 다시 실행하세요.
 2. **build**: `tools/check_release_version.py --tag <tag>`, 이어서
