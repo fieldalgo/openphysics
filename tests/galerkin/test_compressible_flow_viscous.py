@@ -231,8 +231,43 @@ def test_n11_injections(monkeypatch, record_property):
 
     record_property("baseline", {"u": base[1], "t": base[2]})
     record_property("injected", errors)
-    # each defect moves its measure well above the baseline (T error 8e-3 at ny = 8); (d) shows in T, not in u
+    # each defect moves its measure well above the baseline (T error 8e-3 at ny = 8). (d) is no longer detected
+    # by N2-N3 since the review's wall-flux fix (a no-slip wall edge passes only the pressure, so the ghost's
+    # tangential velocity enters no flux): registered, not met, recorded on the page
     assert errors["a_no_normal_correction"] > 2 * base[2] or errors["a_no_normal_correction"] > 1e-2
     assert errors["b_no_viscous_work"] > 0.1
     assert errors["c_prandtl_inverted"] > 0.1
-    assert errors["d_ghost_not_mirrored"] > 2 * base[2]
+
+
+
+
+def test_hlle_and_the_remedy_add_no_friction_at_a_no_slip_wall(record_property):
+    # found in review: HLLE's flux at a no-slip wall carried a tangential momentum flux of its own; near a shock the
+    # carbuncle remedy switched wall cells to HLLE. No-slip wall edges now use HLLC and pass only the wall pressure,
+    # so the wall traction's tangential part is the viscous shear (with HLLE before: 6.9 times the shear). HLLE's
+    # interior dissipation still changes a 5-cell layer (shear 51 % off HLLC's here, 91 % before), hence the warning
+    with pytest.warns(RuntimeWarning, match="riemann_solver='hlle' with a transport_model"):
+        hlle, _mesh, free = cc.plate(1.5, 1e4, 8e-3, wall="adiabatic", law="sutherland", riemann_solver="hlle",
+                                     max_steps=10**6)
+    hllc, _mesh, _free = cc.plate(1.5, 1e4, 8e-3, wall="adiabatic", law="sutherland", max_steps=10**6)
+    x = hllc.wall_edge_midpoints[:, 0]
+    sel = (x >= 0.2) & (x <= 0.8)
+    shear_e, shear_c = hlle.wall_shear_stress[-1][sel], hllc.wall_shear_stress[-1][sel]
+    difference = float(np.abs(shear_e / shear_c - 1).max())
+    record_property("hlle_vs_hllc_shear", difference)
+    for result, shear in ((hlle, shear_e), (hllc, shear_c)):
+        tangential = float(np.abs(result.wall_traction[-1][sel, 0] - shear).max() / np.abs(shear).max())
+        record_property("traction_minus_shear", tangential)
+        assert tangential <= 1e-12
+
+
+def test_a_wall_velocity_through_the_wall_is_refused():
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    leak = cf.NoSlipWall(prescribed_velocity=(0.1, 0.1))
+    wall = cf.NoSlipWall()
+    with pytest.raises(ValueError, match="'top'.*normal to the wall"):
+        cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0, initial_velocity=(0.0, 0.0),
+                                      initial_pressure=1.0, end_time=0.01,
+                                      boundary_conditions={"left": wall, "right": wall, "bottom": wall, "top": leak},
+                                      transport_model=cf.ConstantTransport(dynamic_viscosity=0.01,
+                                                                           thermal_conductivity=0.01))

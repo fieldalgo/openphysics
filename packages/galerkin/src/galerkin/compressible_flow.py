@@ -735,6 +735,14 @@ class _WallEdges:
         self.delta = np.einsum("ij,ij->i", geo.b_mid[self.edges] - c, geo.b_n[self.edges])
         self.midpoints = geo.b_mid[self.edges]
         self.normals = geo.b_n[self.edges]
+        for idx, cond, tag in boundary.groups:
+            if isinstance(cond, NoSlipWall) and cond.prescribed_velocity is not None:
+                uw = np.asarray(cond.prescribed_velocity, dtype=float)
+                through = np.abs(geo.b_n[idx] @ uw)
+                if np.any(through > 1e-12 * max(float(np.hypot(*uw)), 1e-300)):
+                    raise ValueError(f"NoSlipWall {tag!r}: prescribed_velocity {tuple(cond.prescribed_velocity)} has a "
+                                     f"part normal to the wall at {int(np.sum(through > 1e-12 * np.hypot(*uw)))} of "
+                                     f"its {len(idx)} edges; a wall moves only along itself")
 
 
 def _subsonic_inflow_ghost(q, nn, cond, g, R):
@@ -854,7 +862,17 @@ class _Scheme:
         else:
             use_f, use_b = np.zeros(len(wl), dtype=bool), np.zeros(len(wb), dtype=bool)
         ff = _flux(wl, wr, geo.f_n, g, use_f) * geo.f_len[:, None]
+        walls = self.walls.edges if self.transport is not None else np.zeros(0, dtype=int)
+        use_b = use_b.copy()
+        use_b[walls] = False                       # HLLE at a no-slip wall adds a tangential friction of its own
         fb = _flux(wb, ghost, geo.b_n, g, use_b) * geo.b_len[:, None]
+        if len(walls):
+            # a no-slip wall passes only its pressure: the momentum flux keeps its normal part, no mass or energy
+            n = geo.b_n[walls]
+            normal = fb[walls, 1] * n[:, 0] + fb[walls, 2] * n[:, 1]
+            fb[walls, 0] = 0.0
+            fb[walls, 1], fb[walls, 2] = normal * n[:, 0], normal * n[:, 1]
+            fb[walls, 3] = 0.0
         if self.transport is not None:
             fv, fvb = self._viscous(w)
             ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
@@ -1011,6 +1029,10 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     if transport_model is None and any(isinstance(c, NoSlipWall) for c in boundary_conditions.values()):
         raise ValueError("NoSlipWall needs a viscous solve: give transport_model (ConstantTransport or "
                          "SutherlandTransport)")
+    if transport_model is not None and riemann_solver == "hlle":
+        warnings.warn("riemann_solver='hlle' with a transport_model: HLLE's own dissipation acts like a viscosity of "
+                      "order the cell size times the sound speed and can swamp a resolved boundary layer; HLLC is the "
+                      "default (no-slip wall edges use HLLC whatever this setting)", RuntimeWarning, stacklevel=2)
     for name, value, allowed in (("riemann_solver", riemann_solver, ("hllc", "hlle")),
                                  ("reconstruction", reconstruction, ("linear", "constant")),
                                  ("limiter", limiter, ("venkatakrishnan", "barth_jespersen", "none"))):

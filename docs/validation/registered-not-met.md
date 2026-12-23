@@ -332,6 +332,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "C_D within 2 %, recirculation length within 3 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N11; Case: Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored; Gate: each detected by N0–N3; Measured: Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met**
+  - **Cause:** "(d) leaves the T error at 8.36e-3 against 8.23e-3"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "(d) registered, not met"
 - **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N12; Case: Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2); Gate: within 2 %; Measured: **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported)
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
