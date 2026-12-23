@@ -584,6 +584,18 @@ def test_g16_each_warning_on_one_side_of_its_limit(word, quiet, loud):
     assert len([m for m in messages(loud) if word in m]) == 1
 
 
+def test_a_travelling_gap_is_judged_by_its_own_slope():
+    """Its largest value over time is flat; the gap at every instant is not."""
+    def run(amplitude):
+        times = np.linspace(0, 1, 33)
+        return lambda: tf.solve_transient_liquid_film(
+            grid(np.linspace(0, 1, 33), [0.0, 0.1]), gap=lambda p, t: 0.6 + amplitude * np.sin(2 * math.pi * (p[:, 0] - t)), dynamic_viscosity=1.0,
+            time=times, prescribed_pressure={"left": 1e3, "right": 1e3}, cavitation_pressure=0.0)
+    assert run(0.5)().validity["gap_slope"] == pytest.approx(math.pi, rel=0.01)
+    assert [m for m in messages(run(0.05)) if "gap slope" in m]
+    assert not [m for m in messages(run(0.045)) if "gap slope" in m]
+
+
 def test_g16_squeeze_inertia_and_unchecked():
     mu = 1e-3
     limit = mu / (2 * math.pi * 1e-6)
