@@ -10,11 +10,25 @@
 경우입니다. 여기서는 와전류 풀이의 전기전도도가 온도에 의존하지 않으며, 반복하지 않습니다.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
 from galerkin.induction_heating import solve_steady_induction_heat
 
+base = rectangle_mesh(0.04, 0.04, 40, 40)                  # (r, z) 반평면, 단위 m
+r, z = base.nodes[base.triangles].mean(axis=1).T
+regions = np.select([r < 0.01, (r > 0.014) & (r < 0.018) & (np.abs(z - 0.02) < 0.01)], [0, 1], default=2)
+top = base.boundary_edges["top"]
+edges = {**base.boundary_edges, "surface": top[base.nodes[top, 0].max(axis=1) < 0.0101]}   # 빌릿의 끝면
+mesh = Mesh(base.nodes, base.triangles, base.boundary, edges, regions, ["billet", "coil", "air"])
+f, h = 1000.0, 20.0
+sigma = {"billet": 5.8e7, "coil": 0.0, "air": 0.0}
+k = {"billet": 50.0, "coil": 1.0, "air": 0.03}
+wall = {int(n): 293.15 for n in mesh.boundary["right"]}
+
 eddy = solve_axisymmetric_eddy_current(mesh, frequency=f, electrical_conductivity=sigma,
-                                       coils={"coil": ("coil", 20)}, current={"coil": 50.0})
+                                       coils={"coil": ("coil", 20)}, current={"coil": 50.0},
+                                       prescribed_magnetic_vector_potential={"right": 0.0})
 heat = solve_steady_induction_heat(mesh, eddy_current_result=eddy, thermal_conductivity=k,
                                    prescribed_temperature=wall, convection={"surface": (h, 293.15)})
 heat.thermal.temperature        # (N,) K

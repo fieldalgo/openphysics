@@ -28,7 +28,7 @@ Maintain one canonical body per document; several indexes may link to it.
 4. Distinguish teaching, normative contracts, measurements and historical records. An index must not invent new theory or validation results.
 
 5. Make the first Python block of a page in `docs/packages/galerkin/` run as printed: import what it uses and build its own
-   mesh. `tests/galerkin/test_first_examples.py` runs it on every page and compares the Korean code. A block that takes 5 s
+   mesh. `tests/galerkin/test_first_examples.py` and `test_first_examples_f_to_z.py` run it on every page and compare the Korean code. A block that takes 5 s
    or more goes on the test's list, and `OPENPHYSICS_ALL_EXAMPLES=1` runs those too.
 
 Keep established package paths for citations and inbound links. If a separate change

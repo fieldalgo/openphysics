@@ -9,8 +9,13 @@ Lagrange elements: planar, [axisymmetric](electrostatics_axisymmetric.md) and
 is unchanged.
 
 ```python
-solve_electrostatics(mesh, ..., element_order=2)
-capacitance_matrix(mesh, ..., element_order=2)
+from galerkin.electrostatics import capacitance_matrix, solve_electrostatics
+from galerkin.mesh import annulus_mesh
+
+mesh = annulus_mesh(1e-3, 3e-3, 4, 24)                     # a coaxial line
+inner, outer = mesh.boundary["inner"], mesh.boundary["outer"]
+solve_electrostatics(mesh, relative_permittivity=2.1, conductors={"wire": (inner, 1.0)}, ground=outer, element_order=2)
+capacitance_matrix(mesh, relative_permittivity=2.1, conductors={"wire": inner}, ground=outer, element_order=2)
 ```
 
 ## Discretisation
