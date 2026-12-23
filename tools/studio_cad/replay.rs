@@ -618,6 +618,8 @@ fn main() {
             defeature::set_time_limit(started, limit_s);
             // and an import's second read (analytic.rs)
             analytic::set_time_limit(started, limit_s);
+            // and the samplings again that lift a refusal of a face (sample.rs)
+            plc::set_time_limit(started, limit_s);
             // a reply with a survey is not kept: the survey is not part of the key
             let kept = mesh_input::MeshInput::of(geometry, request.as_ref().filter(|_| survey.is_none()));
             Ok((doc, keys, kept))
