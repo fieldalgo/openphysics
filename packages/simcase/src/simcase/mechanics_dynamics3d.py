@@ -575,6 +575,7 @@ def validate_rotating_modes3d(doc) -> None:
         _refuse(f"{where}: {float(shown):.9g} rad/s is not one of the angular_velocity values; give one of them", where,
                 "E-DOMAIN")
     m3.support_notes(doc, plan, doc.component, list(dict.fromkeys(named)), path)
+    prestress_notes.warn_released(doc, doc.sole_physics()[0], "prestress_supports", "supports", released_supports(p))
 
 
 def prestress_group(p) -> str:
@@ -895,6 +896,8 @@ def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
             ROTATING_FIELDS, SHAPE_FIELDS, CRITICAL_FIELDS)) if part is not None for field in {v[0] for v in fields.values()}):
         _refuse(f"{path}: the rotating eigen solve is not finite; check the materials, the speeds and the loads", path,
                 "E-DOMAIN")
+    counts = [sweep.unstable_static_modes] + ([] if critical is None else [critical.unstable_static_modes])
+    prestress_notes.warn_unstable(doc, name, "prestress_supports", int(max(np.max(c) for c in counts)))
     result = RotatingModes3DRunResult(doc, mesh, sweep, route, supports,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, held_by, quadratic,
                                       shapes, critical, outside)
@@ -1363,7 +1366,8 @@ class RotatingModes3DRunResult(_PrestressResult):
                         "direction": "forward" if turning > 0 else "backward" if turning < 0 else None}
                 modes.append(mode)
             rows.append({"angular_velocity": vo(speed, "angular_velocity"), "stable": not bool(unstable[s].any()),
-                         "static_deformation_in_range": float(speed) not in self.outside, "modes": modes})
+                         "static_deformation_in_range": float(speed) not in self.outside,
+                         "unstable_static_modes": int(r.unstable_static_modes[s]), "modes": modes})
         result["speeds"] = rows
         result["unstable_speeds"] = {"angular_velocity": ta(np.asarray(r.angular_velocity)[unstable.any(axis=1)],
                                                             "angular_velocity"), "note": STABILITY_SCOPE}
@@ -1376,8 +1380,9 @@ class RotatingModes3DRunResult(_PrestressResult):
         if self.critical is not None:
             result["critical_speeds"] = [
                 {"index": i + 1, "critical_angular_velocity": vo(w, "critical_angular_velocity"),
-                 "relative_residual": float(e)}
-                for i, (w, e) in enumerate(zip(self.critical.angular_velocity, self.critical.relative_residual))]
+                 "relative_residual": float(e), "unstable_static_modes": int(n)}
+                for i, (w, e, n) in enumerate(zip(self.critical.angular_velocity, self.critical.relative_residual,
+                                                  self.critical.unstable_static_modes))]
             result["critical_speed_meaning"] = CRITICAL_MEANING
         results_common.dumps_summary(result)
         return result

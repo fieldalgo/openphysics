@@ -54,7 +54,13 @@ class RotatingModes3DResult(ResultSurface):
     """Modes in ascending |omega|, all in the rotating frame: frequency Re(omega)/(2 pi), growth rate
     Im(omega) (positive: unstable), complex nodal modes (mode, node, xyz) with phi^H M phi = 1, the sense of
     whirl about the axis (+1 a circle in the sense of the spin, -1 against it), relative residuals, and the static
-    displacement (node, xyz) under the centrifugal force and the other loads."""
+    displacement (node, xyz) under the centrifugal force and the other loads.
+
+    ``unstable_static_modes`` is counted when the static solve has supports of its own (``prestress_displacement``; 0
+    without them): the modes in which the static stress has already buckled the solid on those supports, the negative
+    eigenvalues of K + K_sigma there (of K_T in the large form). Above 0 the solid cannot keep that static state, and the
+    modes belong to no real one. Spin softening is left out: a rotor runs above its critical speeds, where K + K_sigma -
+    K_c has negative eigenvalues and nothing has buckled."""
 
     frequency: np.ndarray
     growth_rate: np.ndarray
@@ -62,6 +68,7 @@ class RotatingModes3DResult(ResultSurface):
     whirl: np.ndarray
     relative_residual: np.ndarray
     displacement: np.ndarray
+    unstable_static_modes: int = 0
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "growth_rate": "1/s", "mass_normalized_displacement": "1/kg^(1/2)",
@@ -70,28 +77,33 @@ class RotatingModes3DResult(ResultSurface):
 
 @dataclass(frozen=True, eq=False)
 class CampbellDiagram3DResult(ResultSurface):
-    """Rotating-frame frequencies, growth rates and whirl senses (speed, mode), each speed sorted on its own."""
+    """Rotating-frame frequencies, growth rates and whirl senses (speed, mode), each speed sorted on its own, and the
+    ``unstable_static_modes`` (speed,) of :class:`RotatingModes3DResult`."""
 
     angular_velocity: np.ndarray
     frequency: np.ndarray
     growth_rate: np.ndarray
     whirl: np.ndarray
+    unstable_static_modes: np.ndarray
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"angular_velocity": "rad/s", "frequency": "Hz", "growth_rate": "1/s", "whirl": "1"})
+    UNITS = MappingProxyType({"angular_velocity": "rad/s", "frequency": "Hz", "growth_rate": "1/s", "whirl": "1",
+                              "unstable_static_modes": "1"})
 
 
 @dataclass(frozen=True, eq=False)
 class CriticalSpeeds3DResult(ResultSurface):
     """Ascending speeds at which a rotating-frame frequency is zero, the real static shapes (mode, node, xyz)
-    with max |u| = 1, and relative residuals."""
+    with max |u| = 1, relative residuals, and the ``unstable_static_modes`` (mode,) of :class:`RotatingModes3DResult`."""
 
     angular_velocity: np.ndarray
     critical_displacement: np.ndarray
     relative_residual: np.ndarray
+    unstable_static_modes: np.ndarray
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"angular_velocity": "rad/s", "critical_displacement": "1", "relative_residual": "1"})
+    UNITS = MappingProxyType({"angular_velocity": "rad/s", "critical_displacement": "1", "relative_residual": "1",
+                              "unstable_static_modes": "1"})
 
 
 def _spin_axis(rotation_axis, position):
@@ -170,6 +182,9 @@ class SpinningSolid:
         def reduce(matrix):
             return matrix.tocsr()[free][:, free]
 
+        # with static supports of its own, the static state is checked on them: K, K_sigma(loads) and K_sigma(unit spin)
+        self.static_loose = None if prestress_displacement is None else static_free
+        self.static_elastic = elastic
         self.elastic = reduce(elastic)
         self.mass = reduce(_pencil3d.vector_mass(self.scalar_mass))
         self.coriolis = reduce(2 * sparse.kron(self.scalar_mass, sparse.csr_matrix(cross), format="csr"))
@@ -190,7 +205,19 @@ class SpinningSolid:
             stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
         self.stiffness = self.elastic if loaded is None else self.elastic + reduce(loaded[0])
         self.loaded_displacement = np.zeros_like(mesh.nodes) if loaded is None else loaded[1]
-        self.stiffening = reduce(buckling3d.geometric_stiffness(mesh, sigma))
+        stiffening = buckling3d.geometric_stiffness(mesh, sigma)
+        self.stiffening = reduce(stiffening)
+        if self.static_loose is not None:
+            self.static_loaded = elastic if loaded is None else (elastic + loaded[0]).tocsr()
+            self.static_stiffening = stiffening.tocsr()
+
+    def unstable_static_modes(self, speed, u):
+        """How many modes of the static state ``u`` at ``speed`` are unstable on the supports of the static solve."""
+        if self.static_loose is None:
+            return 0
+        tangent = (self.large.tangent(u.ravel()) if self.static_deformation == "large"
+                   else self.static_loaded + speed ** 2 * self.static_stiffening)
+        return _pencil3d.negative_modes(self.static_elastic.tocsr(), tangent.tocsr(), self.static_loose)
 
     def static_state(self, speed, advice='Use static_deformation="large"'):
         """(K + K_sigma - K_c or K_T - K_c on the free components, static displacement (N, 3)); warns outside the form's
@@ -366,7 +393,7 @@ def solve_rotating_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density
         linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
     omega, shapes, whirl, residual, static = solid.modes(speed, count)
     return RotatingModes3DResult(omega.real / (2 * np.pi), omega.imag, shapes, whirl if speed >= 0 else -whirl, residual,
-                                 static)
+                                 static, solid.unstable_static_modes(speed, static))
 
 
 def campbell_diagram_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
@@ -390,10 +417,11 @@ def campbell_diagram_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pr
         linear_expansion_coefficient=linear_expansion_coefficient, static_deformation=static_deformation)
     rows = []
     for speed in speeds:
-        omega, _, whirl, _, _ = solid.modes(float(speed), count)
-        rows.append((omega.real / (2 * np.pi), omega.imag, whirl if speed >= 0 else -whirl))
-    frequency, growth, whirl = (np.array(column) for column in zip(*rows))
-    return CampbellDiagram3DResult(speeds.astype(float), frequency, growth, whirl)
+        omega, _, whirl, _, static = solid.modes(float(speed), count)
+        rows.append((omega.real / (2 * np.pi), omega.imag, whirl if speed >= 0 else -whirl,
+                     solid.unstable_static_modes(float(speed), static)))
+    frequency, growth, whirl, unstable = (np.array(column) for column in zip(*rows))
+    return CampbellDiagram3DResult(speeds.astype(float), frequency, growth, whirl, unstable)
 
 
 def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, rotation_axis,
@@ -453,4 +481,6 @@ def critical_speeds_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, pre
     shapes = solid.expand(vectors)
     for shape in shapes:
         shape /= shape.ravel()[np.argmax(np.abs(shape))]
-    return CriticalSpeeds3DResult(np.sqrt(squared), shapes, residual)
+    speeds = np.sqrt(squared)
+    return CriticalSpeeds3DResult(speeds, shapes, residual,
+                                  np.array([solid.unstable_static_modes(float(speed), None) for speed in speeds]))
