@@ -2943,12 +2943,51 @@ fn build_with(
             }
         }
     }
-    // Planes in other directions are not made exactly coplanar: a planar facet whose points are not
-    // exactly in one plane (exact orient3d) is a face the worker cannot sample, refused by name.
+    // Planes in other directions are not made exactly coplanar: a planar facet whose points are not exactly in one
+    // plane (exact orient3d) is given as the locked triangles of its own vertices instead, joined in its plane (a
+    // constrained Delaunay triangulation, no point added), each turned about the face's outward normal, as a plane on
+    // its lattice is: the mesher takes a facet of three points whatever their bits. A tilted plane beside planes
+    // normal to an axis can lose exactness only here, when they take their plane's coordinate (NIST CTC-01 rd face
+    // 398 at h 7 and 5.5 mm, refused by name before). A facet that cannot be so joined is refused by name; every
+    // exactly coplanar facet is given as before.
+    let mut triangulated = false;
     for &(f, face) in &planar {
-        if !coplanar(&facets[f], &s.pool.points) {
-            return Ok(Err(Unsampled(face.0, face.1, None, None)));
+        if coplanar(&facets[f], &s.pool.points) {
+            continue;
         }
+        triangulated = true;
+        let points = &s.pool.points;
+        let outer: Vec<Vec3> = facets[f][0].iter().map(|&v| points[v as usize]).collect();
+        let Some(n) = unit(super::newell(&outer)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let seed = if n.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+        let Some(e1) = unit(seed - n * dot(seed, n)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let e2 = cross(n, e1);
+        let o = outer[0];
+        let loops: Vec<Vec<(u32, (f64, f64))>> =
+            facets[f].iter().map(|l| l.iter().map(|&v| (v, (dot(points[v as usize] - o, e1), dot(points[v as usize] - o, e2)))).collect()).collect();
+        let Some(tris) = lattice::polygon_triangles(&loops) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let turned: Vec<[u32; 3]> = tris
+            .into_iter()
+            .map(|[a, b, c]| {
+                let (pa, pb, pc) = (points[a as usize], points[b as usize], points[c as usize]);
+                if dot(cross(pb - pa, pc - pa), n) >= 0. { [a, b, c] } else { [a, c, b] }
+            })
+            .collect();
+        let (piece, tag) = (facet_piece[f], tags[f].clone());
+        for (k, t) in turned.into_iter().enumerate() {
+            if k == 0 {
+                facets[f] = vec![t.to_vec()];
+                locked.push(f);
+            } else {
+                locked.push(facets.len());
+                facets.push(vec![t.to_vec()]);
+                facet_piece.push(piece);
+                tags.push(tag.clone());
+            }
+        }
+    }
+    if triangulated {
+        locked.sort_unstable();
     }
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
