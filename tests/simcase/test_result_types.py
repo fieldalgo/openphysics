@@ -137,6 +137,9 @@ DOCUMENTS = {
     "frame3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "frame_cantilever_tip_load.json").read_text(encoding="utf-8")),
+    "prestressed_harmonic3d": lambda: __import__("json").loads(
+        (Path(__file__).resolve().parents[2] / "examples/simcase/prestressed_harmonic_tension_bar.json").read_text(
+            encoding="utf-8")),
     "structural_dynamics3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "response_spectrum_cantilever.json").read_text(encoding="utf-8")),
