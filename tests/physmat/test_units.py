@@ -912,10 +912,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
-    # locking): 77 until then.
-    assert len(codes) == 79
+    # locking): 77 until then. W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside
+    # its model's range: 79 until then.
+    assert len(codes) == 80
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 20
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1346,6 +1347,7 @@ LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"),
 # The registry additions of galerkin.particle_tracing (api inputs).
 PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
                   "particle_density": ("kg/m^3", "g/cm^3")}
+PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
 RAY_OUTPUT_ONLY = {"optical_path_length": "m"}
@@ -1597,8 +1599,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, PARTICLE_OUTPUT_ONLY, RAY_MENUS,
+              RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2162,7 +2164,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.particle_tracing adds particle_charge, particle_mass, particle_diameter and particle_density (api):
     # 581 and 762 until then.
     for name in PARTICLE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert "api" in units.quantity(name).places, name
     # galerkin.ray_tracing adds ray_direction, path_length (api, result; maximum_ statistic), step_length (api) and
     # optical_path_length (result): 585 and 766 until then.
     assert units.quantity("maximum_path_length").places == ("api", "result")
@@ -2180,7 +2182,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    assert len(units._ENTRIES) == 605 and len(names) == 791
+    # simcase's tracing documents add particle_speed, end_time and step_rotation (results) and document places for the particles' properties: 605
+    # and 791 until then.
+    for name in ("particle_charge", "particle_mass"):
+        assert units.quantity(name).places == ("document", "api"), name
+    for name in PARTICLE_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 608 and len(names) == 794
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
