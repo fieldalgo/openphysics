@@ -233,7 +233,8 @@ The last four come with a warning of the engine, which also warns when the slip 
 the density ratio is below 10 and when a smooth normal had to be replaced. Every engine warning becomes one `W-TRACE-LIMITED` diagnostic at the
 physics entry, in the summary and in `log.txt`, naming the release and the point of the first path it means.
 
-The types run headless; Studio does not open them.
+Studio opens these documents, runs them and draws their paths in time on its own page, without editing them:
+[Particles and rays](workspace.md#particles-and-rays).
 
 ## Validation
 
