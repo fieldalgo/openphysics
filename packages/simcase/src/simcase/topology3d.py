@@ -33,7 +33,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3
+from . import mesh3d_locking, mechanics3d as m3
 from . import thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -70,6 +70,10 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 # ----------------------------------------------------------------------------- slots
 
+#: the end of ``W-P1-LOCKING`` here: thin members appear during the optimization and are not looked at
+STARTING_SHAPE = "Only the starting shape is checked; the optimized design can have thinner members"
+
+
 def _slots():
     p = "physics.*{" + TYPE + "}"
 
@@ -84,6 +88,7 @@ def _slots():
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
            {"pattern": f"{p}.supports", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": ["fixed"],
             "refused_values": {"roller": f"{TYPE} takes fixed supports only (the engine holds every component of a "
                                          "support at zero)"}},
@@ -312,6 +317,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     load_mesh, kwargs, supports, axes = solver_inputs(doc, mesh, built, route)
     flag_filter_radius(doc, path, mean_neighbours(mesh.nodes, mesh.tets, kwargs["filter_radius"]), LEAST_NEIGHBOURS,
                        "tetrahedra")
+    mesh3d_locking.warn(doc, mesh, kwargs["prescribed_displacement"], note=STARTING_SHAPE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:

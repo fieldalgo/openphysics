@@ -928,9 +928,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
-    assert len(codes) == 96
+    # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 96 until then.
+    assert len(codes) == 97
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

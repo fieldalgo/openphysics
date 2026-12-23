@@ -48,12 +48,15 @@ result.maximum_displacement_amplitude    # (3,) m, the largest |u| over the node
 result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "reaction_force_by_support": ...}
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+
 ## Keys
 
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the load amplitudes, as in `mechanics.elasticity3d`, all in phase; at least one is required |
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
@@ -139,7 +142,8 @@ damped peak sits slightly below the undamped frequency.
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: resonances of slender parts come
   out high (the example's first natural frequency is 559 Hz on this mesh against about 411 Hz for an
-  Euler–Bernoulli cantilever of the same plate). Refine through the thickness before trusting a resonance.
+  Euler–Bernoulli cantilever of the same plate). The run warns
+  ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)). Refine through the thickness before trusting a resonance.
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every

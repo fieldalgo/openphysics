@@ -53,6 +53,8 @@ result.displacement                       # (N, 3) m, combined peaks, relative t
 result.base_shear                         # (3,) N
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the beam; at 7 mm it still has fewer than 6 and takes over 30 s.
+
 The spectrum values are for illustration only.
 
 ## Keys
@@ -68,7 +70,7 @@ The spectrum values are for illustration only.
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below; `W-P1-LOCKING`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `mesh.element_size` | required |
 
 A spectrum given in multiples of standard gravity is multiplied by 9.80665 to give m/s²: `g` is the gram here, so
@@ -149,7 +151,7 @@ The engine's own validation, with the one registered criterion it misses, is in
 
 - One direction per document. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
-- Linear tetrahedra are stiff in bending; see the [measurements of
+- Linear tetrahedra are stiff in bending, and the run warns of it ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)); see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). Stresses near supports converge slowly.
 - The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.

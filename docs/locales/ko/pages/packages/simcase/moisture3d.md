@@ -59,6 +59,7 @@ result.save("out/")                            # summary.json, fields.npz, model
 | `physics.<name>.initial_relative_humidity` | 필수, 균일: `"0 %"`, `"40 %"` 또는 0에서 1 사이의 수 |
 | `physics.<name>.prescribed_relative_humidity` | 필수: `{boundary: 습도}`, 첫 연구 시각부터 유지 |
 | `physics.<name>.supports` | `mechanics.hygrothermal3d`에 필수: `mechanics.thermoelastic3d`의 [지지](mechanics_thermoelastic3d.md#지지)와 강체 운동 규칙 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`, `mechanics.hygrothermal3d`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`과 `W-P2-THIN-PLATE`)를 인정함 |
 | `physics.<name>.temperature`, `stress_free_temperature` | 선택, 둘 다 주거나 둘 다 생략: 노출 동안의 균일한 온도 |
 | `physics.<name>.stress_free_relative_humidity` | 선택: 팽윤 변형률이 없는 습도. 기본은 마른 상태 |
 | `physics.<name>.element_order` | 응력의 `1`(기본) 또는 `2`(10절점 사면체). 확산은 1차 |
@@ -119,4 +120,5 @@ result.save("out/")                            # summary.json, fields.npz, model
   `hygroscopic_expansion_coefficient`는 재료마다 수 하나입니다.
 - **크기.** 시간 간격은 100,000개까지, 습도 값(시간 간격 × 절점)은 2e7개까지, 응력의 저장 값은 5e7개까지이며
   `E-MESH-COUNT`로 거부합니다. 저장 시각마다 탄성계를 새로 분해하거나 반복 풀이합니다.
-- [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)는 이 형식을 열고, 풀고, 보입니다. 입력은 파일에서 고칩니다.
+- [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)에서 이 형식을 만들고, 고치고, 풀고, 봅니다.
+  직교이방성 기록과 재료 축은 파일에서 고칩니다.

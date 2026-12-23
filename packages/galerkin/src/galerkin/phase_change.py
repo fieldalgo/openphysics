@@ -390,8 +390,11 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
 
     d0 = boundary_values(times[0], 0)
     if len(fixed):
-        tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
-        if np.any(np.abs(T0[fixed] - d0) > tol):
+        gap, rounding = np.abs(T0[fixed] - d0), 32 * np.finfo(float).eps
+        given = np.maximum(np.abs(T0[fixed]), np.abs(d0))
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller
+        if np.any(gap > rounding * given) and np.any(gap > rounding * np.maximum(given, min(1.0, max(
+                abs(Ts), abs(Tl), np.max(np.abs(T0)), *(np.max(np.abs(_sample(dirichlet, t))) for t in times))))):
             raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
     H = law.enthalpy(T0)
 

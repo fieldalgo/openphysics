@@ -85,7 +85,7 @@ M (H_n - H_{n-1})/dt_n + K1 u(H_n) + Hc T(H_n) - B + G - F = 0
 | volumetric_latent_heat | 유한 ≥ 0, J/m³ |
 | solidus_temperature, liquidus_temperature | 유한 K, solidus ≤ liquidus; 같으면 등온 상변화 |
 | time | 1D, 둘 이상, 음이 아니고 순증가하는 초 |
-| initial_temperature | 유한 (N,) K; time[0]의 지정 온도와 32 eps 안에서 일치 |
+| initial_temperature | 유한 (N,) K; time[0]의 지정 온도와 큰 쪽의 32 eps 안에서 일치. 0 근처에서는 1 K의 32 eps. 문제의 가장 큰 온도(초기, 고상선, 액상선, 모든 시각의 지정 온도)가 1 K보다 작으면 그 온도의 32 eps |
 | prescribed_temperature | 노드 → K 또는 callback(time) → K |
 | heat_source_density | `None` 또는 상수 W/m³ |
 | inward_heat_flux | `None` 또는 `{boundary_edges 꼬리표: q_in}`, 상수 W/m², 들어가는 쪽이 양 |
