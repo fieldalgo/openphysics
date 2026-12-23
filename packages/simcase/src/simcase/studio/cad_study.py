@@ -1505,6 +1505,11 @@ def mesh_run(checked, jobs, fresh=False):
         built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh)
         if not built["ok"]:
             return built
+        # cad_document_v16.md section 11: a condition on a face the mesh gives no triangle, named before the solve
+        parts = [part for part, _, _ in cad_parts.parts_of(model, checked["study"])]
+        refusal = cad_mesh.no_triangle_refusal(model, built["volume_mesh"], parts)
+        if refusal:
+            return refusal
         split = cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))
         nodes = len(split["nodes_m"])
         refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes, split)
@@ -1518,6 +1523,9 @@ def mesh_run(checked, jobs, fresh=False):
         built = cad_mesh.mesh(dict(m["prepared"], doc=model), jobs=jobs, solve=(mine, steps), fresh=fresh)
         if not built["ok"]:
             return built
+        refusal = cad_mesh.no_triangle_refusal(model, built["volume_mesh"], m["parts"])
+        if refusal:
+            return refusal
         nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
         refusal = (limit_refusal(timed(checked), nodes) if "heat" in m["parts"] else None) or \
             cad_limits.after_meshing_refusal(mine, built["stats"]["tetrahedra"], nodes, steps)
