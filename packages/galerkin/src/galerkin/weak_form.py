@@ -53,6 +53,7 @@ from .core import forms, kernels
 from .core.checks import contains_live
 from .core.solve import scipy_solve_dirichlet
 from . import _amg, _lagrange, _spd_solve
+from .mesh import refuse_untagged
 
 __all__ = ["FunctionSpace", "Mass", "Diffusion", "Advection", "BoundaryMass", "Source", "BoundarySource",
            "WeakFormSolution", "assemble_matrix", "assemble_vector", "solve"]
@@ -208,6 +209,7 @@ class _Coefficient:
                 if v.shape != shape:
                     raise ValueError(f"{self.name}: every region value must have the shape {shape}")
             self.shape = shape
+            refuse_untagged(regions, "cells")
             return np.stack(values)[np.asarray(regions)]
         shape, per_item = _shapes(self.shapes, self.array, count, self.name)
         self.shape = shape

@@ -15,6 +15,7 @@ import numpy as np
 from ._heat_newton import MaterialStateError
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array, real_value
+from .mesh import refuse_untagged
 
 __all__ = ["ConductivityLaw", "ThermalConductivityModel", "has_model"]
 
@@ -75,6 +76,7 @@ class ConductivityLaw:
                 raise ValueError(f"thermal_conductivity regions must match mesh.region_names exactly; missing "
                                  f"{missing}, unknown {unknown}")
             regions = np.asarray(regions)
+            refuse_untagged(regions, "cells")
             self.groups = [(name, regions == i, conductivity[name]) for i, name in enumerate(names)]
         else:
             self.groups = [("all", slice(None), conductivity)]
