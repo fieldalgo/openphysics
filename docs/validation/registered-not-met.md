@@ -2424,6 +2424,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
 
+### [em_driven3d.md](../packages/simcase/em_driven3d.md)
+
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by more than 0.05 without the warning"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by 0.01 or less with it; Threshold: ≤ 5 %; Measured: **not met**: 5 of 50
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by 0.01 or less with it"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): the 53 warned guides solved again at the size to try; Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "the 53 warned guides solved again at the size to try"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**
