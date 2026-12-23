@@ -241,6 +241,8 @@ Studio opens these documents, runs them and draws their paths in time on its own
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Registered before the implementation; `tests/simcase/test_tracing3d.py`.
 
 | Check | Limit | Measured |

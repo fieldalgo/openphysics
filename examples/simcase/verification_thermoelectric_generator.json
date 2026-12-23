@@ -1,0 +1,343 @@
+{
+  "openphysics": "0.3",
+  "name": "Ansys table 2.9: thermoelectric generator with temperature-dependent legs",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "couple": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 24.9,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 12.5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "n_leg",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 10,
+            "ymin": 0,
+            "ymax": 10,
+            "zmin": 0,
+            "zmax": 10,
+            "material": "n_type"
+          },
+          {
+            "name": "p_leg",
+            "type": "box",
+            "xmin": 12.5,
+            "xmax": 24.9,
+            "ymin": 0,
+            "ymax": 10,
+            "zmin": 0,
+            "zmax": 10,
+            "material": "p_type"
+          },
+          {
+            "name": "strap",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 24.9,
+            "ymin": 0,
+            "ymax": 10,
+            "zmin": 10,
+            "zmax": 12.5,
+            "material": "conductor"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "n_type": {
+      "electrical_conductivity": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "S/m",
+          "values": [
+            97087.3786,
+            94339.6226,
+            90909.0909,
+            86956.5217,
+            83333.3333,
+            78125.0,
+            72992.7007,
+            67114.094,
+            62893.0818,
+            59880.2395,
+            57471.2644,
+            56179.7753,
+            55555.5556,
+            56179.7753
+          ]
+        }
+      },
+      "thermal_conductivity": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "W/(m K)",
+          "values": [
+            1.183,
+            1.22,
+            1.245,
+            1.265,
+            1.265,
+            1.25,
+            1.22,
+            1.19,
+            1.16,
+            1.14,
+            1.115,
+            1.09,
+            1.06,
+            1.03
+          ]
+        }
+      },
+      "seebeck_coefficient": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "uV/K",
+          "values": [
+            -160,
+            -168,
+            -174,
+            -180,
+            -184,
+            -187,
+            -189,
+            -190,
+            -189,
+            -186.5,
+            -183,
+            -177,
+            -169,
+            -160
+          ]
+        }
+      }
+    },
+    "p_type": {
+      "electrical_conductivity": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "S/m",
+          "values": [
+            100000.0,
+            92592.5926,
+            84745.7627,
+            74074.0741,
+            66225.1656,
+            58823.5294,
+            54054.0541,
+            50505.0505,
+            48309.1787,
+            46663.5558,
+            46511.6279,
+            47619.0476,
+            48780.4878,
+            50000.0
+          ]
+        }
+      },
+      "thermal_conductivity": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "W/(m K)",
+          "values": [
+            1.08,
+            1.135,
+            1.2,
+            1.25,
+            1.257,
+            1.22,
+            1.116,
+            1.135,
+            1.13,
+            1.09,
+            1.12,
+            1.25,
+            1.5,
+            2.025
+          ]
+        }
+      },
+      "seebeck_coefficient": {
+        "model": "temperature_table",
+        "temperature": {
+          "unit": "K",
+          "values": [
+            298.0,
+            323.0,
+            348.0,
+            373.0,
+            398.0,
+            423.0,
+            448.0,
+            473.0,
+            498.0,
+            523.0,
+            548.0,
+            573.0,
+            598.0,
+            623.0
+          ]
+        },
+        "values": {
+          "unit": "uV/K",
+          "values": [
+            200,
+            202,
+            208,
+            214,
+            220,
+            223,
+            218,
+            200,
+            180,
+            156,
+            140,
+            120,
+            101,
+            90
+          ]
+        }
+      }
+    },
+    "conductor": {
+      "electrical_conductivity": "1e12 S/m",
+      "thermal_conductivity": "1e6 W/(m K)",
+      "seebeck_coefficient": "0 V/K"
+    }
+  },
+  "physics": {
+    "generator": {
+      "type": "thermoelectric.steady3d",
+      "prescribed_electric_potential": {
+        "p_leg.z0": "0 V"
+      },
+      "external_resistor": {
+        "boundaries": [
+          "n_leg.z0",
+          "p_leg.z0"
+        ],
+        "resistance": "3.92 mOhm"
+      },
+      "prescribed_temperature": {
+        "n_leg.z0": "300 K",
+        "p_leg.z0": "300 K",
+        "strap.z1": "600 K"
+      },
+      "initial_temperature": "450 K",
+      "iteration": {
+        "temperature_tolerance": "1e-6 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2.5 mm"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "openphysics": "0.3",
+  "name": "Konrad 1982: copper bar in the slot of a machine, 45 Hz",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "slot": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 18.85,
+          "ymin": 0,
+          "ymax": 23.45
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "wide",
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 18.85,
+            "h": 8.45,
+            "material": "copper",
+            "region": "bar"
+          },
+          {
+            "name": "narrow",
+            "type": "rect",
+            "x": 4.95,
+            "y": 8.45,
+            "w": 8.95,
+            "h": 8.55,
+            "material": "copper",
+            "region": "bar"
+          },
+          {
+            "name": "iron_left",
+            "type": "rect",
+            "x": 0,
+            "y": 8.45,
+            "w": 4.95,
+            "h": 15.0,
+            "material": null
+          },
+          {
+            "name": "iron_right",
+            "type": "rect",
+            "x": 13.9,
+            "y": 8.45,
+            "w": 4.95,
+            "h": 15.0,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {},
+    "copper": {
+      "electrical_conductivity": "58004640.4 S/m"
+    }
+  },
+  "physics": {
+    "field": {
+      "type": "em.eddy_current2d",
+      "frequency": "45 Hz",
+      "conductors": {
+        "bar": {
+          "region": "bar",
+          "current": "1 A"
+        }
+      },
+      "prescribed_magnetic_vector_potential": {
+        "top": "0 Wb/m"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.754 mm"
+  }
+}

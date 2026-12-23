@@ -202,6 +202,8 @@ result.save("out/")
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_thermoelectric3d_documents.py`와 `tests/simcase/test_split_regions.py`. 문턱은 종류를 쓰기 전에 등록했습니다. K3의 닫힌 해는 엔진이 이미 맞춘 것이므로, K3는
 물리를 새로 확인하는 것이 아니라 문서 경로(단위, 이름, 키)와 메시 생성기가 만든 불규칙 메시에서의 오차를 봅니다. 물리는
 [엔진에서](../galerkin/thermoelectric3d.md#검증) 확인했고, 넘지 못한 문턱의 목록도 그 문서에 있습니다.

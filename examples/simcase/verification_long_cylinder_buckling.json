@@ -1,0 +1,80 @@
+{
+  "openphysics": "0.3",
+  "name": "Timoshenko and Gere 1961: quarter of a long cylinder under axial compression",
+  "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 10160,
+      "ymin": 0,
+      "ymax": 3989.822670059
+    }
+  },
+  "materials": {},
+  "physics": {
+    "tube": {
+      "type": "mechanics.shell_buckling3d",
+      "surface": {
+        "type": "cylinder",
+        "radius": "2540 mm"
+      },
+      "youngs_modulus": "207 GPa",
+      "poisson_ratio": 0.3,
+      "thickness": "6.35 mm",
+      "held": {
+        "left": [
+          "uy",
+          "uz",
+          "rx"
+        ],
+        "right": [
+          "ux",
+          "ry",
+          "rz"
+        ],
+        "bottom": [
+          "uy",
+          "rx",
+          "rz"
+        ],
+        "top": [
+          "uz",
+          "rx",
+          "ry"
+        ]
+      },
+      "prestress_held": {
+        "right": [
+          "ux",
+          "ry",
+          "rz"
+        ],
+        "bottom": [
+          "uy",
+          "rx",
+          "rz"
+        ],
+        "top": [
+          "uz",
+          "rx",
+          "ry"
+        ]
+      },
+      "line_force_density": {
+        "left": [
+          "1000 kN/m",
+          "0 kN/m",
+          "0 kN/m"
+        ]
+      },
+      "mode_count": 1
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      41,
+      16
+    ]
+  }
+}

@@ -234,6 +234,8 @@ Studio는 이 문서를 열어 실행하고 시각에 따른 경로를 전용 �
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 구현 전에 등록했습니다. `tests/simcase/test_tracing3d.py`.
 
 | 확인 | 한계 | 측정 |

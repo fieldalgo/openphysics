@@ -1057,6 +1057,7 @@ script / CLI  ->  runs the document      simcase.run
 | Laminate and failure documents | [Contract](mechanics_laminate.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_laminate.md) |
 | Plate and shell frequencies and buckling | [Contract](mechanics_shell_modes.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell_modes.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
+| Published problems as documents | [Comparison](verification_documents.md) | [한국어](../../locales/ko/pages/packages/simcase/verification_documents.md) |
 | Tracing documents | [Contract](tracing3d.md) | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md) |
 | Large-displacement frame documents | [Contract](frame_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame_large_displacement3d.md) |
 | Published problems: heat, flow, species, contact, devices, frames | [Comparison](published_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md) |

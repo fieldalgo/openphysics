@@ -1,0 +1,127 @@
+{
+  "openphysics": "0.3",
+  "name": "Mordant and Pinton 2000: spheres settling in water",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "tank": {
+        "dimension": "3d",
+        "length_unit": "m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1,
+          "zmin": 0,
+          "zmax": 2
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "water",
+                "thickness": 2,
+                "material": "water"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3"
+    }
+  },
+  "physics": {
+    "beads": {
+      "type": "flow.particles3d",
+      "advection_velocity": [
+        "0 m/s",
+        "0 m/s",
+        "0 m/s"
+      ],
+      "releases": {
+        "glass_small": {
+          "position": [
+            [
+              "0.5 m",
+              "0.5 m",
+              "1.9 m"
+            ]
+          ],
+          "initial_velocity": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "particle_diameter": "0.540371 mm",
+          "particle_density": "2560 kg/m^3"
+        },
+        "glass_large": {
+          "position": [
+            [
+              "0.5 m",
+              "0.5 m",
+              "1.9 m"
+            ]
+          ],
+          "initial_velocity": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "particle_diameter": "1.62116 mm",
+          "particle_density": "2560 kg/m^3"
+        },
+        "steel": {
+          "position": [
+            [
+              "0.5 m",
+              "0.5 m",
+              "1.9 m"
+            ]
+          ],
+          "initial_velocity": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "particle_diameter": "0.864623 mm",
+          "particle_density": "7710 kg/m^3"
+        }
+      },
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "0 m/s^2",
+        "-9.81 m/s^2"
+      ],
+      "steps_per_interval": 100
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 m"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0,
+        0.25,
+        0.5,
+        1,
+        1.5,
+        2
+      ]
+    }
+  }
+}

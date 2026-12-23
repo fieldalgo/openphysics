@@ -686,6 +686,7 @@ script / CLI  ->  runs the document      simcase.run
 | 적층·파손 문서 | [Contract](../../../../../packages/simcase/mechanics_laminate.md) | [한국어](mechanics_laminate.md) |
 | 판·쉘 진동수·좌굴 문서 | [Contract](../../../../../packages/simcase/mechanics_shell_modes.md) | [한국어](mechanics_shell_modes.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
+| 공개된 문제를 문서로 풀기 | [Comparison](../../../../../packages/simcase/verification_documents.md) | [한국어](verification_documents.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
 | 공개된 문제: 열, 유동, 화학종, 접촉, 소자, 골조 | [Comparison](../../../../../packages/simcase/published_problems.md) | [한국어](published_problems.md) |

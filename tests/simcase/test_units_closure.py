@@ -210,6 +210,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the liquid-metal ducts: the wall edges that carry a sheet current
               "wall_edges",
               "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+              "humidity_node_ids",                    # moisture.transient3d: the nodes with a prescribed humidity
               "front_node_ids", "front_end_condition",               # mechanics.crack3d: its crack front, by code
               # the tracing documents: the release, the end and the arrival of every particle, as indices
               "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
@@ -223,8 +224,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "interface_axes"}                              # and the unit vectors of its local frames
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
-#: minutes of solving, with the types and layouts of transient_channel_startup.json and transient_duct_startup3d.json
-TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding"}
+#: minutes of solving, with the types and layouts of transient_channel_startup.json, transient_duct_startup3d.json,
+#: cohesive3d_double_cantilever_beam.json and surface_crack_plate.json
+TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding", "verification_peeled_beam",
+            "verification_surface_crack_semi_ellipse"}
 EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if p.stem not in TOO_LONG)
 
 

@@ -69,6 +69,8 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 2026-12-23에 구현하기 전에 등록했습니다. 시험은 `tests/simcase/test_mechanics_crack3d.py`, ν = 0.3, h는 `element_size`, Linux, Python 3.12입니다.
 
 | 검사 | 경우 | 문턱 | 측정 |

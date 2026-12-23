@@ -183,6 +183,8 @@ result.critical_angular_velocity    # rad/s: 5137.7, 5137.7 (49062 rpm), 굽힘�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 구현 전(2026-12-23)에 정했고 `tests/simcase/test_mechanics_rotating_modes3d.py`와
 `tests/simcase/test_crosscheck_skfem_rotating_modes3d_documents.py`에 있습니다. Linux, Python 3.12, OpenBLAS 스레드 하나로
 쟀습니다. 모두 충족합니다. 기준 보는 시험용으로 따로 쓴 기하학적으로 정확한 보이며 galerkin과 코드를 나누지 않습니다.

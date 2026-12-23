@@ -3145,17 +3145,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [homogenization.md](../packages/simcase/homogenization.md)
 
-- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
-  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
-  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
-  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
-
-### [homogenization.md](../packages/simcase/homogenization.md)
-
 - **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
   - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
   - **Next action:** not documented
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
@@ -3614,6 +3611,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The miss is the estimate's random error at N = 256, R = 4, not a bias"
   - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
+
+### [verification_documents.md](../packages/simcase/verification_documents.md)
+
+- **Item** ([The electron lens](../packages/simcase/verification_documents.md#the-electron-lens)): Criterion, fixed before the run: K12-b: focus within 3 % of 1.24 D from the middle; Measured, plates to ±1.5 D: 1.393 D, +12.4 %; Verdict: **registered, not met**; Plates to ±3 D, *post hoc*: 1.207 D, −2.7 %
+  - **Cause:** "The plates were too short: the lens field between flat plates still reaches their ends at 1.5 D."
+  - **Next action:** "No change of the software follows."
+  - **Impact:** Published problems as documents: not established: "K12-b: focus within 3 % of 1.24 D from the middle"
 
 ### [workspace.md](../packages/simcase/workspace.md)
 

@@ -88,6 +88,8 @@ amplitude · **sin**(2πft + phase)입니다. 두 종류에서 위상차는 같�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_em_eddy2d.py`에 코드보다 먼저 2026-12-23에 등록한 검사가 있습니다. P1과 P2의 기준은 기존 엔진이 이 메시에서
 내는 값을 알고 정했습니다. Linux에서 잰 값:
 

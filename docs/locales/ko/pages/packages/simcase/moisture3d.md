@@ -95,6 +95,8 @@ result.save("out/")                            # summary.json, fields.npz, model
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_moisture3d_documents.py`와 `test_crosscheck_skfem_moisture3d_documents.py`입니다. 기준과 메시는 구현
 전에 정했습니다(2026-12-23). 식의 수렴은 [galerkin 문서](../galerkin/moisture3d.md#검증)에 있습니다.
 
