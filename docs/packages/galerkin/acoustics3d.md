@@ -595,16 +595,16 @@ The R3 runs used OpenBLAS one thread on Linux.
   assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
-- **The time step of a transient must resolve the shortest wave the signal contains: about 20 steps per period.** For a pulse about as
-  short as the mesh can carry this means `dt <= h/(8c)`. A rigid 1 m duct with 25 mm quadratic elements and a sin² pulse 0.1 m long
-  returns, after one round trip, 0.62, 0.93 and 0.99 of the exact peak at `h/(2c)`, `h/(4c)` and `h/(8c)`. The scheme is stable at any
-  step, so a long step gives a smooth, late and too low pulse, not an obvious failure. Over the pulses tried, the largest error after one
-  round trip was 0.6 of the peak at 5 steps per period, 0.3 to 0.5 at 11, 0.06 to 0.12 at 20 to 23 and 0.02 to 0.04 at 45. It grows
-  with the distance travelled, and a mesh too coarse for the pulse adds its own.
-- `AcousticTimeStepWarning` names the period and the step to use below 20 steps per period, once per solve; the result is not
-  changed. The period is that of the frequency below which 99 % of the energy of the computed pressure lies, so it covers drives and
-  initial pressures alike. The 20 was chosen from the errors above; about 10 % still remains there. A tone that starts abruptly spreads: 30 steps per period of the tone read as 21. A record of less than four periods of its
-  shortest wave is not judged, and no warning is given then; nor is a short wave that holds less than 1 % of the energy beside a much larger slow pressure.
+- **The time step delays the waves, and the delay grows with the time they stay in the domain.** A wave of angular frequency ω is late by the phase
+  ω T (ω dt)²/12 after a time T; the pressure is wrong by about that part of its size. The scheme is stable at any step, so nothing fails
+  visibly. The first mode of a rigid 1 m duct is wrong by 0.32 of its amplitude after 10 periods at 25 steps per period, 0.37 after 3 periods at 12, and
+  0.06 after 10 periods at 60. For N steps per period and M periods the part is about 21 M/N²: a short record can do with 20 steps per
+  period, a long one in a closed room cannot. A sin² pulse eight elements long is off by 0.39, 0.12 and 0.03 of its largest value after one round
+  trip at `h/(2c)`, `h/(4c)` and `h/(8c)`; for one half as long `h/(8c)` still leaves 0.11.
+- `AcousticTimeStepWarning` states that part from 0.1 on and names a step that leaves about 0.05, once per solve; the result is not changed. The
+  delay is averaged over the spectrum of the computed pressure, for the length of the record or, with absorbing faces, the mean time
+  until they have taken the energy. Compared with exact solutions it was within 25 % for standing waves and above the error for most
+  pulses, whose delay the mesh partly offsets. The error of the mesh itself is not in it.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.

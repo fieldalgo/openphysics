@@ -77,7 +77,7 @@ class AcousticPressure3DResult(ResultSurface):
 
 
 class AcousticTimeStepWarning(UserWarning):
-    """The time step is too long for the shortest waves of a transient acoustic result, which is unchanged."""
+    """The time step delays the waves of a transient acoustic result noticeably; the result is unchanged."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -648,32 +648,31 @@ def _velocity_history(value, times, name):
     return np.full(len(times), float(value))
 
 
-STEPS_PER_PERIOD = 20       # below this the phase error of the trapezoidal rule shows after one passage of a room or duct
-_ENERGY = 0.99              # the part of the spectral energy whose highest frequency is judged
-_JUDGED_TURNS = 8           # half periods in the record; with fewer a wave is not told from a rise that starts abruptly
+PHASE_ERROR = 0.1           # the estimated part of the pressure in error from which the time step is reported
+_AIM = 0.05                 # and the one that the step named by the warning leaves
 _JUDGED_NODES = 50
-_ROUNDING = 1e-20           # spectral energy of a pressure that is constant to 1e-10
 
 
-def _shortest_period(pressure, dt):
-    """The period (s) at the frequency below which 99 % of the energy of the pressure (T, N) lies, or None.
+def _phase_error(pressure, dt, travelled):
+    """The part of the pressure (T, N) that the delay of its waves puts in error after ``travelled`` s, as a function of a
+    factor on the time step.
 
-    The spectrum is a cosine transform in time, summed over up to 50 nodes, without its constant: from rest the even
-    extension has no jump. The trapezoidal rule gives a wave of frequency f the frequency atan(pi f dt)/(pi dt); that
-    is undone here. None for a record of less than four such periods and for a pressure that does not change beyond rounding.
+    The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so it lags by
+    (w - that) travelled, about w^3 dt^2 travelled/12. The errors 2 sin(lag/2) are averaged in the mean square over the
+    spectrum, a cosine transform in time summed over up to 50 nodes: from rest the even extension has no jump.
     """
     steps = len(pressure) - 1
     nodes = np.unique(np.linspace(0, pressure.shape[1] - 1, _JUDGED_NODES).astype(int))
     energy = np.sum(dct(pressure[:, nodes], type=1, axis=0)**2, axis=1)
-    constant, energy[0] = energy[0], 0.0
+    energy[[0, -1]] /= 2
     total = energy.sum()
-    if not total > _ROUNDING*constant:
-        return None
-    halves = np.searchsorted(np.cumsum(energy), _ENERGY*total)                     # half periods in the record
-    if halves < _JUDGED_TURNS:
-        return None
-    turns = min(halves/(2*steps), 0.49)                                            # of a wave, per step
-    return np.pi*dt/np.tan(np.pi*turns)
+    computed = np.pi*np.minimum(np.arange(steps + 1)/steps, 0.98)/dt
+    true = 2*np.tan(computed*dt/2)/dt
+
+    def error(factor):
+        lag = (true - 2*np.arctan(true*factor*dt/2)/(factor*dt))*travelled
+        return float(np.sqrt(np.sum(energy*(2*np.sin(np.minimum(lag, np.pi)/2))**2)/total)) if total > 0 else 0.0
+    return error
 
 
 def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, initial_acoustic_pressure=None,
@@ -694,7 +693,7 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     M p' + C p + K Phi = -F(t) + C p(0) + F(0) with Phi' = p, and stepped with the trapezoidal rule (Crank-Nicolson,
     Newmark's average acceleration): second order, unconditionally stable, one sparse LU factorization of
     M/dt + C/2 + dt K/4 reused at every step. Returns an AcousticTransient3DResult. Issues one AcousticTimeStepWarning
-    when the shortest waves have fewer than 20 steps per period.
+    when the delay of the waves puts 10 % of the pressure in error.
     """
     linear, quad, order = _space(mesh)
     times, dt = _uniform_time(time)
@@ -735,6 +734,7 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     pressure = np.empty((len(times), n))
     energy = np.empty(len(times))
     pressure[0] = p
+    absorbed = 0.0
     energy[0] = 0.5 * p @ (m_mat @ p)
     for i in range(1, len(times)):
         rhs = keep @ p - k_mat @ phi + 0.5 * (load[i] + load[i - 1]) + constant
@@ -743,14 +743,18 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
         p = p_new
         pressure[i] = p
         energy[i] = 0.5 * p @ (m_mat @ p) + 0.5 * phi @ (k_mat @ phi)
+        absorbed += p @ (c_mat @ p)
     if not np.all(np.isfinite(pressure)):
         raise ValueError("the transient acoustic solve produced non-finite values")
-    period = _shortest_period(pressure, dt)
-    if period is not None and period < STEPS_PER_PERIOD*dt:
-        warnings.warn(f"the time step is too long for the shortest waves here: 1 % of the energy has periods below "
-                      f"{period:.3g} s, {period/dt:.3g} steps, and the scheme delays such waves. Use steps of "
-                      f"{period/STEPS_PER_PERIOD:.2g} s or less ({STEPS_PER_PERIOD} per period; about 10 % error after "
-                      "one passage remains, and less with shorter steps), or a smoother drive or initial pressure", AcousticTimeStepWarning, stacklevel=2)
+    # a wave is delayed as long as it stays: the record, or the mean time until the absorbing faces have taken it
+    error = _phase_error(pressure, dt, min(times[-1] - times[0], energy.sum()/absorbed if absorbed > 0 else np.inf))
+    if error(1.0) >= PHASE_ERROR:
+        factor = 1.0
+        while error(factor) > _AIM and factor > 1e-3:
+            factor *= 0.9
+        warnings.warn(f"the time step delays the waves: about {100*min(error(1.0), 1):.0f} % of the pressure is in error at "
+                      f"the end, more the longer the record. Steps of {factor*dt:.2g} s or less leave about "
+                      f"{100*_AIM:.0f} %", AcousticTimeStepWarning, stacklevel=2)
     for array in (times, pressure, energy):
         array.flags.writeable = False
     return AcousticTransient3DResult(time=times, acoustic_pressure=pressure, acoustic_energy=energy)
