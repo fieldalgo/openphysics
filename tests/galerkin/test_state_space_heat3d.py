@@ -23,7 +23,7 @@ LENGTH, K, RHO_C, H = 0.1, 2.0, 1e6, 40.0
 RANGE = (20.0, 1e5)
 
 
-def slab(cells, unit=1.0, order=1, **extra):
+def slab(cells, unit=1.0, order=1, time_range=(20.0, 1e5), initial_temperature=0.0, **extra):
     """The slab 0 <= x <= L with convection at x = 0 and a flux at x = L, in units of 1/unit m."""
     mesh = box_mesh(LENGTH * unit, 0.02 * unit, 0.02 * unit, cells, 2, 2)
     inputs = {"flux": HeatFluxInput("x1"), "air": AmbientTemperatureInput("x0", heat_transfer_coefficient=H / unit ** 2)}
@@ -31,8 +31,8 @@ def slab(cells, unit=1.0, order=1, **extra):
     outputs = {"hot": PointTemperatureOutput(position=corner), "cold": MeanTemperatureOutput(faces="x0"),
                "mean": MeanTemperatureOutput(region=None, faces="x1")}
     return reduce_heat_3d(mesh, thermal_conductivity=K / unit, volumetric_heat_capacity=RHO_C / unit ** 3,
-                          inputs=dict(list(inputs.items())[::order]), outputs=dict(list(outputs.items())[::order]), time_range=RANGE,
-                          initial_temperature=0.0, **extra)
+                          inputs=dict(list(inputs.items())[::order]), outputs=dict(list(outputs.items())[::order]), time_range=time_range,
+                          initial_temperature=initial_temperature, **extra)
 
 
 def slab_step(x, time, terms=400):
@@ -138,6 +138,35 @@ def test_d6_a_step_of_flux_and_of_the_ambient_temperature():
     assert against_full <= 0.01
 
 
+STARTS = {"hot spot": ((0.1, 1e4), lambda x: 300 * np.exp(-((x - 0.095) / 0.004) ** 2)),
+          "three half waves": ((0.05, 1e5), lambda x: np.sin(3 * np.pi * x / LENGTH)),
+          "hot slice": ((20.0, 1e5), lambda x: 400.0 * (np.abs(x - 0.05) < 0.006)),
+          "uniform": ((20.0, 1e5), lambda x: 0 * x + 400.0),
+          "noise": ((20.0, 1e5), lambda x: 300 + 50 * np.random.default_rng(1).standard_normal(len(x)))}
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_d6_d10_the_decay_of_a_start_that_is_not_steady(start):
+    """Asked for by the review of the first version, whose error estimate left out the start: up to 4.3 % off at an estimate of 0.7 %."""
+    span, field = STARTS[start]
+    x = box_mesh(LENGTH, 0.02, 0.02, 40, 2, 2).nodes[:, 0]
+    model = slab(40, time_range=span, initial_temperature=field(x))
+    _, a, e, _, sense = full_response(40, [0.0])
+    rate, modes = eigh(a.toarray(), e.toarray())
+    gain, read = modes.T @ (e @ field(x)), sense @ modes
+    time = np.concatenate([[0.0], np.geomspace(*span, 60)])
+    exact = (read @ (gain[:, None] * np.exp(-np.outer(rate, time[1:])))).T
+    got = model.simulate(time=time, inputs={"flux": 0.0, "air": 0.0}).output[1:]
+    error = np.max(np.abs(got - exact)) / np.max(np.abs(exact))
+    omega = np.geomspace(1 / span[1], 1 / span[0], 50)
+    full = read @ (gain[:, None] * omega / (rate[:, None] - 1j * omega))
+    small = model.output_matrix @ (model.initial_state[:, None] * omega / (model.decay_rate[:, None] - 1j * omega))
+    off = np.abs(small - full).max(axis=1) / np.abs(full).max(axis=1)
+    print(start, "states", model.order, "in time", error, "in frequency", off, "estimate", model.estimated_relative_error_of_start)
+    assert error <= 0.01
+    assert np.all(off <= 3 * model.estimated_relative_error_of_start + 1e-9)
+
+
 def test_d7_two_blocks_and_a_weak_link_are_an_rc_chain():
     side, gap, conductivity = 0.02, 0.001, 200.0
     biot = 1e-3
@@ -196,7 +225,8 @@ def test_one_long_step_of_a_ramp_equals_many_short_ones():
     model = slab(20)
     one = model.simulate(time=[0.0, 3000.0], inputs={"flux": [0.0, 90.0], "air": [5.0, 1.0]}).output[-1]
     time = np.linspace(0.0, 3000.0, 1001)
-    many = model.simulate(time=time, inputs={"flux": 0.03 * time, "air": 5.0 - time / 750.0}).output[-1]
+    with pytest.warns(StateSpaceRangeWarning, match="6 output time"):
+        many = model.simulate(time=time, inputs={"flux": 0.03 * time, "air": 5.0 - time / 750.0}).output[-1]
     np.testing.assert_allclose(one, many, rtol=1e-11)
 
 
@@ -234,6 +264,12 @@ def test_a_fast_request_warns_by_name():
         model.frequency_response(frequency=1.0)
     with pytest.warns(StateSpaceRangeWarning, match="'flux' jump"):
         model.simulate(time=[0.0, 100.0, 101.0], inputs={"flux": [0.0, 0.0, 1.0], "air": 0.0})
+    with pytest.warns(StateSpaceRangeWarning, match="2 output time.*do not hold the initial temperature steady"):
+        model.simulate(time=[0.0, 1.0, 2.0, 100.0], inputs={"flux": 1.0, "air": 0.0})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # A start that the first inputs hold steady may be sampled finely.
+        model.simulate(time=np.linspace(0.0, 100.0, 101), inputs={"flux": np.linspace(0.0, 1.0, 101), "air": 0.0})
 
 
 def test_d16_refusals():
