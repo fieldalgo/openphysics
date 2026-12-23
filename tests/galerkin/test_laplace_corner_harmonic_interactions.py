@@ -138,3 +138,50 @@ def test_geometric_domain_is_not_repaired(kind,monkeypatch):
         with pytest.raises(ValueError,match='separation'):module.power_panel_harmonic_separated_log([1.,0.],[1.,0.],[0.,.499],.7,.8)
     else:
         with pytest.raises(ValueError,match='overlap'):module.power_panel_harmonic_shared_vertex_log([1.,0.],[.5,0.],.7,.8)
+
+
+def test_kept_blocks_equal_the_direct_integration_for_every_mirror_image():
+    # The assembly integrates a panel pair once for all its mirror images in the axes: each image, integrated
+    # directly, has to agree to the last bit, or the matrix would depend on which image came first.
+    rng = np.random.default_rng(3)
+    for case in range(40):
+        a, b = rng.normal(size=(2, 2))
+        offset = 4 * rng.normal(size=2)
+        if case % 4 == 0:
+            a[case // 4 % 2] = 0.0
+        p, q = rng.choice([1.0, 2 / 3, 0.55], 2)
+        for blocks, rest in ((module._centered_blocks, (p, q, 16)), (module._mixed_blocks, (p, 0.7))):
+            blocks_kept = {}
+            with module.kept_blocks(blocks_kept):
+                for signs in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+                    image = [np.array(signs) * vector for vector in (a, b, offset)]
+                    kept, direct = module._once(blocks, *image, *rest), blocks(*image, *rest)
+                    assert [v.tobytes() for v in kept[:2]] == [v.tobytes() for v in direct[:2]]
+                    assert kept[2:] == direct[2:]
+            assert len(blocks_kept) == 1
+
+
+def test_blocks_are_kept_only_inside_the_with_statement(monkeypatch):
+    calls, original = [], module._centered_block
+    monkeypatch.setattr(module, '_centered_block', lambda *v: calls.append(v) or original(*v))
+    function, args = CASES['far']
+    kept = {}
+    with module.kept_blocks(kept):
+        first = function(*args)
+        function(*args)
+        assert len(calls) == 2 and len(kept) == 1
+        monkeypatch.setattr(module, 'KEPT_BLOCKS', 1)
+        function([1., 0.], [.3, .4], [9., 2.], .6, .875)
+        assert len(calls) == 4 and len(kept) == 1        # full: emptied, then filled again
+    again = function(*args)
+    assert len(calls) == 6 and module._KEPT.get() is None
+    assert again.mean_log_distance.tobytes() == first.mean_log_distance.tobytes()
+
+
+def test_a_replaced_block_function_is_not_answered_from_the_kept_blocks(monkeypatch):
+    function, args = CASES['mixed']
+    with module.kept_blocks({}):
+        function(*args)
+        monkeypatch.setattr(module, '_mixed_block', lambda *v: pytest.fail('integrated again'))
+        with pytest.raises(pytest.fail.Exception, match='integrated again'):
+            function(*args)
