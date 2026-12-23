@@ -1,0 +1,31 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""S0 of the 3D species registration: the dimension-free core of species transport is one private module that the 2D
+engine re-exports unchanged. The 2D results stay bitwise equal (the species suites, and a digest of steady,
+Stokes-carried, transient and residual cases compared before and after the move)."""
+import ast
+import inspect
+
+from galerkin import _species_core as core
+from galerkin import species_transport as st
+
+PUBLIC = ("InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitialConcentrationWarning",
+          "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
+          "MassTransfer", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT")
+
+
+def test_the_2d_engine_re_exports_the_core_objects_themselves():
+    for name in PUBLIC:
+        assert getattr(st, name) is getattr(core, name), name
+        if inspect.isclass(getattr(st, name)) or inspect.isfunction(getattr(st, name)):
+            assert getattr(st, name).__module__ == "galerkin.species_transport", name
+    for name in ("_newton", "_Stage", "_rates", "_Reaction", "_error_norm", "GAMMA"):
+        assert getattr(st, name) is getattr(core, name), name
+
+
+def test_the_core_knows_no_mesh():
+    imported = set()
+    for node in ast.walk(ast.parse(inspect.getsource(core))):
+        if isinstance(node, ast.ImportFrom):
+            imported.add(node.module)
+    assert imported <= {"collections.abc", "dataclasses", "_public", "electrochemistry"}, imported
