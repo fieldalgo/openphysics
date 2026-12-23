@@ -189,7 +189,8 @@ def test_n1_the_route_solves_what_simcase_run_solves(client, name):
 def test_n1_n3_the_fields_are_the_kinds_pressure_in_float32(client, name):
     _doc, _status, rec, _s = routed(client, name)
     p = np.asarray(direct(name).arrays()["acoustic_pressure"])
-    kept = [list(direct(name).arrays()["frequency"]).index(f) for f in rec["frequency"]["values"]]
+    assert rec["frequency"]["values"] == [float(f) for f in direct(name).arrays()["frequency"]]   # every frequency
+    kept = rec["steps"].get("fields_at", list(range(len(rec["frequency"]["values"]))))           # those with fields
     for j, k in enumerate(kept):
         magnitude = np.abs(p[k])
         level = 20 * np.log10(magnitude / (math.sqrt(2) * 20e-6))
@@ -224,8 +225,13 @@ def test_n3_the_p2_values_at_the_six_nodes_of_every_triangle_are_the_kinds(clien
 @pytest.mark.parametrize("name", MAIN)
 def test_n2_every_row_value_balance_and_graph_point_is_the_summarys_at_every_frequency(client, name):
     _doc, _status, rec, _s = routed(client, name)
-    s = direct(name).summary()
+    _n2(rec, direct(name).summary())
+
+
+def _n2(rec, s):
     axis = rec["frequency"]["values"]
+    assert axis == [r["frequency"]["value"] for r in s["frequencies"]]          # the rows at every solved frequency
+    every = page({"action": "tables_every", "record": rec})                       # one page call, every frequency
     rows = {r["frequency"]["value"]: r for r in s["frequencies"]}
     axisymmetric = False             # every case here is planar: powers per metre of depth
     for j, f in enumerate(axis):
@@ -249,7 +255,7 @@ def test_n2_every_row_value_balance_and_graph_point_is_the_summarys_at_every_fre
             assert (b["z_re"], b["z_im"]) == (m["specific_acoustic_impedance"]["re"], m["specific_acoustic_impedance"]["im"])
         bal = rec["steps"]["balance"][j]
         assert bal["input"] == row["acoustic_input_power" + end]["value"] and bal["what"] == "power"
-        shown = page({"action": "tables", "record": rec, "instant": j})
+        shown = every[j]
         for label, text in shown["values"]:
             v, u = values[label]
             if isinstance(v, float):
@@ -504,6 +510,9 @@ def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving()
     refusal = A.bound(d, A.mesh(d))
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
     assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 8.93 MB" in refusal["detail"]
+    assert refusal["detail"].endswith("MB (a larger element_size); the document still runs in full from Python and the "
+                                      "command line"), refusal["detail"]
+    assert refusal["detail"].count(". ") == 0          # one sentence, as the other bounds' refusals
 
 
 # ----------------------------------------------------------------------------- K2, U: words, units, S9
@@ -590,3 +599,32 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
             assert got == rows_by_frequency[f]["perforated_plates"][plate]["interior_impedance_dissipation_per_depth"]["value"]
     assert "balances" in page({"action": "tables", "record": rec})["balance"]
     assert not any(w["code"] == "W-POWER-BALANCE" for w in rec["warnings"])
+
+
+def test_n2_fields_kept_at_fewer_frequencies_than_solved_leave_the_rows_at_every_frequency(client, monkeypatch):
+    """Fixed after review (first status: registered, not met): when the fields are kept at fewer frequencies than
+    solved, the record still carries the values, boundary rows and balance at every frequency, equal to the summary's
+    (N2 at every frequency); a frequency without fields says so and draws nothing. The cavity sweep's run (100
+    frequencies) is recorded under a bound lowered to hold its fields at 10 of them, the record the route would build
+    from that run; its size stays within the estimate that counts the fields at the kept frequencies and the rows at
+    every one."""
+    result = direct("cavity_sweep")
+    a = result.arrays()
+    n, t, e = len(a["node_coordinates"]), len(a["triangles"]), len(a["edges"])
+    boundaries = len(A.tagged(entry(CASES["cavity_sweep"]())))
+    monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", A.record_bytes(n, t, e, 10, 100, boundaries))
+    doc = CASES["cavity_sweep"]()
+    rec = {"result": physics2d_runs.RECORD, "run": "p2d-test", "adapter": A.ID, "kind": physics2d_runs.kind_of(doc),
+           "document": doc, "document_sha256": hashlib.sha256(physics2d_runs.text_of(doc).encode("utf-8")).hexdigest(),
+           "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}    # as the route wraps it
+    kept = rec["steps"]["fields_at"]
+    assert kept == A.kept_frequencies(100, 10) and len(rec["steps"]["fields"]["sound_pressure_level"]) == 10
+    assert len(physics2d_runs.text_of(rec)) <= A.record_bytes(n, t, e, 10, 100, boundaries)
+    checked = page({"action": "check_record", "record": rec})
+    assert checked["ok"] is True, checked
+    _n2(rec, result.summary())
+    dropped = next(k for k in range(100) if k not in kept)
+    shown = page({"action": "dropped", "record": rec, "instant": dropped})
+    assert shown["painted"] == 0 and shown["note"] == "the fields of this frequency were not kept", shown
+    assert shown["probe"].startswith("the fields of this frequency were not kept"), shown
+    assert shown["kept"] == "fields kept at 10 of 100 frequencies; the rows, the balance and the graph have every frequency"
