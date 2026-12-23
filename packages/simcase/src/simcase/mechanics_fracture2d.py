@@ -484,16 +484,53 @@ def _resolution_before(doc, mesh, ell):
         doc.diagnostics.append(found)
 
 
-def _resolution_after(doc, solid):
+def _resolution_after(doc, solid, caught=()):
+    """One W-RESOLUTION at the load factors for the steps that leave coarse damaged triangles and for those whose
+    largest damage driving forces lie in coarse triangles (the engine's PhaseFieldResolutionWarning)."""
+    from galerkin.phase_field_fracture2d import PhaseFieldResolutionWarning
     from physmat.units import Diagnostic
     _name, _p, path = _entry(doc)
     steps = [k for k, r in enumerate(np.asarray(solid.resolution, dtype=float)) if r > RESOLUTION_LIMIT]
+    tip = sorted({int(w.message.step_index) for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)
+                  and "driving force" in str(w.message) and hasattr(w.message, "step_index")})
+    parts = []
     if steps:
         worst = float(np.max(solid.resolution))
-        doc.diagnostics.append(Diagnostic(
-            "W-RESOLUTION", f"{path}.load_factors",
-            f"load steps {steps} leave damaged triangles (damage >= 0.5 at a node) longer than {RESOLUTION_LIMIT:g} "
-            f"length_scale (largest {worst:.3g}); refine the mesh where the crack runs"))
+        parts.append(f"load steps {steps} leave damaged triangles (damage >= 0.5 at a node) longer than "
+                     f"{RESOLUTION_LIMIT:g} length_scale (largest {worst:.3g}); refine the mesh where the crack runs")
+    if tip:
+        parts.append(f"at load steps {tip} the triangles with the largest damage driving force are longer than "
+                     f"{RESOLUTION_LIMIT:g} length_scale, so a crack starting there carries a larger load than on a "
+                     "fine mesh; refine the mesh where the crack starts")
+    if parts:
+        doc.diagnostics.append(Diagnostic("W-RESOLUTION", f"{path}.load_factors", "; ".join(parts)))
+
+
+def _engine_warnings(doc, caught):
+    """The engine's other warnings as document diagnostics: the length scale (W-LENGTH-SCALE) and the load steps in
+    which the crack jumped (W-LOAD-STEP, one for all steps); any other warning is passed on unchanged."""
+    from galerkin.phase_field_fracture2d import PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning
+    from physmat.units import Diagnostic
+    _name, _p, path = _entry(doc)
+    seen = set()
+    jumps = sorted({int(w.message.step_index) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)})
+    if jumps:
+        first = next(str(w.message) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning))
+        doc.diagnostics.append(Diagnostic("W-LOAD-STEP", f"{path}.load_factors", (
+            f"at load steps {jumps} the crack grew by more than {2:g} length_scale in one step while the load rose "
+            f"by more than 10 %; the crack path and length then depend on the load step: add load factors there "
+            f"(first: {first})")))
+    for w in caught:
+        if isinstance(w.message, (PhaseFieldResolutionWarning, PhaseFieldLoadStepWarning)):
+            continue
+        text = str(w.message)
+        if not (isinstance(w.message, UserWarning) and text.startswith("length_scale")):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)        # not ours: pass it on
+            continue
+        if text in seen:
+            continue
+        seen.add(text)
+        doc.diagnostics.append(Diagnostic("W-LENGTH-SCALE", f"{path}.length_scale", text))
 
 
 def engine():
@@ -504,17 +541,21 @@ def engine():
 def solve(doc, mesh, region_materials):
     """``(engine result, keyword arguments, stopped)`` for a validated document on its mesh; ``stopped`` is None or
     ``(reached factor, target factor, reason)`` with the result of the converged steps."""
-    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError, PhaseFieldResolutionWarning
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
     name, p, path = _entry(doc)
     _check_size(doc, mesh)
     kwargs = solver_arguments(doc, mesh, region_materials)
     _resolution_before(doc, mesh, kwargs["length_scale"])
     stopped = None
 
+    caught = []
+
     def call(arguments):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", PhaseFieldResolutionWarning)
-            return engine()(mesh, **arguments)
+        with warnings.catch_warnings(record=True) as found:
+            warnings.simplefilter("always")
+            out = engine()(mesh, **arguments)
+        caught[:] = found
+        return out
     try:
         solid = call(kwargs)
     except PhaseFieldConvergenceError as exc:
@@ -536,7 +577,8 @@ def solve(doc, mesh, region_materials):
         if not np.isfinite(np.asarray(getattr(solid, key), dtype=float)).all():
             _refuse(f"{path}: the phase-field solve is not finite; check the material constants and the loads", path,
                     "E-DOMAIN")
-    _resolution_after(doc, solid)
+    _resolution_after(doc, solid, caught)
+    _engine_warnings(doc, caught)
     return solid, kwargs, stopped
 
 
