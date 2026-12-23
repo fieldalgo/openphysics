@@ -926,9 +926,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
     # then.
-    assert len(codes) == 93
+    # W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 93 until then.
+    assert len(codes) == 94
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 34
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
