@@ -707,6 +707,7 @@
    "places": ["api"],
    "description": {"en": "Rate of change of the surface tension with temperature, d sigma/dT (negative for most liquids).", "ko": "온도에 따른 표면장력의 변화율 d sigma/dT(대부분의 액체에서 음수)."}
   },
+  "contact_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0", "max_exclusive": "180 deg"}, "band": null, "places": ["api"], "description": {"en": "Static contact angle of an interface on a wall, measured through the inside phase.", "ko": "벽에 닿은 경계면의 정적 접촉각. 안쪽 상을 지나 잰다."}},
   "navier_slip": {
    "dimension": {"L": 1},
    "unit": "m",
