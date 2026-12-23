@@ -584,3 +584,97 @@ if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "all":
     with open(sys.argv[2], "w") as fh:
         json.dump(data, fh, indent=1, default=float)
     print(json.dumps(data, default=float)[:4000])
+
+
+# -- bulk viscosity (registered 2026-12-23, amendment 2: the BV2 case with all inputs) -----------------------------
+
+SHOCK = dict(L=0.1, w=1e-3, E=70e9, nu=0.33, rho=2700.0, sy=300e6, H=0.7e9, end=9e-6)
+
+
+def shock_theory(V):
+    """The exact two-shock solution of SHOCK at V (P4's finite-strain reference) and the plastic strain behind the
+    plastic shock, ep = 2 mu (e_f - e_Y)/(3 mu + H)."""
+    saved = dict(WAVE)
+    WAVE.update({k: SHOCK[k] for k in ("L", "w", "E", "nu", "rho", "sy", "H")}, V=V)
+    try:
+        th = two_wave_theory(finite=True)
+    finally:
+        WAVE.clear()
+        WAVE.update(saved)
+    mu = SHOCK["E"]/(2*(1 + SHOCK["nu"]))
+    e_f, e_y = -np.log(1 - th["strain"]), SHOCK["sy"]/(2*mu)
+    return dict(th, ep=2*mu*(e_f - e_y)/(3*mu + SHOCK["H"]))
+
+
+def shock_bar(cells, V, viscosity=None, ramp_transits=0.0):
+    """BV2, BV3, BV5: the SHOCK bar in uniaxial strain (lateral displacements of every node held, one cell across) at
+    rest, its face x = 0 driven at +V (a velocity step, or a ramp over ramp_transits element transits), to 9 us.
+    Measured: the mean equivalent plastic strain of the elements with centroids in 0.1-0.3 L, and the 10-90 % width
+    (in cells) of the plastic front in the particle velocity along the bar at the end."""
+    p = SHOCK
+    mesh = box_mesh(p["L"], p["w"], p["w"], cells, 1, 1)
+    x = mesh.nodes
+    h = p["L"]/cells
+    face = np.flatnonzero(np.isclose(x[:, 0], 0.0))
+    pd = {(int(k), c): 0.0 for k in range(mesh.num_nodes) for c in (1, 2)}
+    law = ed.J2Plasticity(yield_stress=p["sy"], hardening=xp.LinearHardening(isotropic_hardening_modulus=p["H"]))
+    th = shock_theory(V)
+    t_r = ramp_transits*h/th["c_e"]
+    history = (lambda t: V) if t_r == 0 else (lambda t: V*min(t/t_r, 1.0))
+    pv = {(int(k), 0): history for k in face}
+    start = _time.perf_counter()
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
+                                      time=np.linspace(0.0, p["end"], 10), model=law, prescribed_displacement=pd,
+                                      prescribed_velocity=pv, artificial_viscosity=viscosity)
+    seconds = _time.perf_counter() - start
+    centroid = x[mesh.tets].mean(axis=1)[:, 0]
+    band = (centroid >= 0.1*p["L"]) & (centroid <= 0.3*p["L"])
+    ep = float(np.mean(r.equivalent_plastic_strain[-1][band]))
+    # the particle velocity along the bar at the end (mean over the four nodes of each cross-section)
+    xs = np.unique(np.round(x[:, 0]/h).astype(int))
+    vx = np.array([r.velocity[-1][np.round(x[:, 0]/h).astype(int) == i, 0].mean() for i in xs])
+    behind, ahead = V, th["v_hel"]                           # the driven side and the elastic precursor's state
+    level = lambda f: ahead + f*(behind - ahead)
+    front = np.flatnonzero(vx < level(0.5))[0]
+    lo = np.flatnonzero(vx[:front] >= level(0.9))
+    hi = np.flatnonzero(vx[front:] <= level(0.1))
+    width = float((front + (hi[0] if hi.size else 0)) - (lo[-1] if lo.size else 0))
+    K = 0.5*p["rho"]*p["w"]**2*V**2*th["c_e"]*p["end"]
+    return dict(cells=cells, V=V, viscosity=viscosity is not None, ramp_transits=ramp_transits, steps=r.step_count,
+                seconds=seconds, ep=ep, ep_ref=th["ep"], ep_rel=ep/th["ep"] - 1, front_width_cells=width,
+                energy=float(np.max(np.abs(r.energy_balance_error))/max(float(np.max(np.abs(r.external_work))), 1e-300)),
+                viscous=float(r.viscous_dissipated_energy[-1]), plastic=float(r.plastic_dissipated_energy[-1]))
+
+
+def elastic_pulse(viscosity=None, cells_per_wavelength=20, wavelengths=10, amplitude=1.0):
+    """BV4: an elastic compression pulse in the SHOCK bar (uniaxial strain, elastic: the yield stress far above the
+    pulse), its face driven at v = A sin^2(pi t / T), T = lambda/c; measured: the peak particle velocity at one and at
+    one plus `wavelengths` wavelengths from the face (mean of each section's nodes, sampled every step), and the time
+    between the two peaks against wavelengths lambda / c, c the dilatational speed."""
+    p = SHOCK
+    mu = p["E"]/(2*(1 + p["nu"]))
+    lam = p["E"]*p["nu"]/((1 + p["nu"])*(1 - 2*p["nu"]))
+    c = np.sqrt((lam + 2*mu)/p["rho"])
+    h = 1e-3
+    wl = cells_per_wavelength*h
+    cells = int(round((wavelengths + 2.5)*cells_per_wavelength))
+    mesh = box_mesh(cells*h, p["w"], p["w"], cells, 1, 1)
+    x = mesh.nodes
+    face = np.flatnonzero(np.isclose(x[:, 0], 0.0))
+    pd = {(int(k), c_): 0.0 for k in range(mesh.num_nodes) for c_ in (1, 2)}
+    T = wl/c
+    pv = {(int(k), 0): (lambda t: amplitude*np.sin(np.pi*min(t/T, 1.0))**2) for k in face}
+    stations = [np.flatnonzero(np.isclose(x[:, 0], s*wl)) for s in (1.0, 1.0 + wavelengths)]
+    samples = []
+    law = ed.J2Plasticity(yield_stress=1e12)
+    end = (1.0 + wavelengths)*wl/c + 2*T
+    ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
+              time=np.linspace(0.0, end, 5), model=law, prescribed_displacement=pd, prescribed_velocity=pv,
+              artificial_viscosity=viscosity,
+              _hook=lambda t, u, v: samples.append((t, [float(v.reshape(-1, 3)[s, 0].mean()) for s in stations])))
+    t = np.array([s[0] for s in samples])
+    vv = np.array([s[1] for s in samples])
+    peaks = vv.max(axis=0)
+    times = t[vv.argmax(axis=0)]
+    return dict(viscosity=viscosity is not None, amplitude_ratio=float(peaks[1]/peaks[0]),
+                arrival_rel=float((times[1] - times[0])/(wavelengths*wl/c)) - 1, first_peak=float(peaks[0]))
