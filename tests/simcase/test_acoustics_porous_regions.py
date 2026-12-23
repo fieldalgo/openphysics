@@ -523,6 +523,24 @@ def test_a_pressure_driven_boundary_before_half_a_lining_gives_no_number():
         assert len(found) == count and all("normal velocity on 'bottom' differs from its mean" in m for m in found)
 
 
+def test_a_coarse_mesh_is_named_as_a_reason_for_an_uneven_velocity():
+    """A plane wave in a plain duct: at 8 kHz elements of 4 mm leave the velocity 1.7 % uneven, which was called "not a plane
+    wave". What the message advises works: a finer mesh, or a velocity drive on the same mesh."""
+    def duct(size, drive):
+        component = "geometry.components.layer"
+        return solve(layer("2d", **{f"{component}.domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 84}, f"{component}.features.0.y": 60,
+                                    f"{component}.features.0.w": 20, "mesh.element_size": size, f"{SOUND}.frequency": "8 kHz", **drive}))
+    coarse = duct("4 mm", PRESSED)
+    (message,) = [str(d.message) for d in coarse.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+    assert coefficients(coarse) == [None]
+    assert "or the mesh is too coarse" in message and "refine the mesh, or drive it with outward_normal_velocity" in message
+    air = AIR.at(frequency=8000.0)
+    exact = share(stack_impedance([(*plain(air), 60 * MM), (*FOAM.fluid(air), 24 * MM)], air))
+    for result in (duct("2 mm", PRESSED), duct("4 mm", {})):
+        assert not [d for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+        assert coefficients(result)[0]["value"] == pytest.approx(exact, rel=1e-3)
+
+
 def test_the_normal_velocity_along_a_pressure_boundary_is_the_engines_mean():
     """The velocity the check reads, grad p / (i omega rho) of the P2 pressure, has the engine's mean volume velocity
     (measured: 4e-4 relative at 2 kHz on the 3 mm layer), and is within 1e-3 of the plane wave's at every point."""
