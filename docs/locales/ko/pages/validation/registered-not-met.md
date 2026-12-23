@@ -808,6 +808,13 @@
   - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
+### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
+
+- **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 보 4~9 %, 층 11~20 %; 판정: 층은 **등록, 미충족**
+  - **원인:** "잔물결 층은 메시의 모든 운동으로 구한 한계도 함께 찾느라 더 걸립니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "늘어난 실행 시간"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **항목** ([검증](../packages/galerkin/electrostatics_3d_open.md#검증)): Id: K7; 경우: 원판 a = 0.5(두께 0), R = 1, h = 0.1, 0.07, 0.05, 8 eps0 a 대비; 기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2, 4.96e-2, 3.50e-2; 차수 1.04 (0.07에서 0.05); 판정: h = 0.1: registered, not met; 감소·차수: 충족
