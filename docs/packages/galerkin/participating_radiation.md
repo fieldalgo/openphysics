@@ -85,11 +85,13 @@ range instead of pi, so an isothermal enclosure is an exact solution and every e
 emitted flux is `eps D E_w/pi`, off by D/pi − 1 (2.5e-3 with 4 × 32, 5.2e-4 with 8 × 64).
 
 Scattering and reflection are solved by GMRES (relative residual 1e-12) preconditioned with the P1 operator.
-Conduction adds Newton's method on the exact tangent. In a connected part of the medium where nothing emits
+Conduction adds Newton's method on the exact tangent. There the unknown is the deviation from local equilibrium,
+G − 4E, solved again at every temperature: the medium loses `−kappa (G − 4E)`, and no large numbers are subtracted. In a connected part of the medium where nothing emits
 or absorbs (kappa = 0 and every wall's emissivity 0) any constant intensity is a solution; it is taken as zero.
 
 Memory grows with cells times directions: 32 × 32 × 2 triangles with 8 × 64 directions needed 0.43 GB at its
-peak and 3 to 4 s a solve on one core (Linux).
+peak and 3 to 4 s a solve on one core (Linux). With conduction, strong scattering in thick media costs most: 387 sweeps
+at optical thickness 1e3 and albedo 0.99.
 
 ## Limits
 
@@ -126,17 +128,22 @@ exact chord integral, an exact symmetry identity and a Monte Carlo solution. S_N
 | B4 | The same, optical side 1, S_N 8 × 64: hot-wall flux against Monte Carlo (0.796332, standard error 3.7e-5) | 3.9e-4 | 5e-3 |
 | B5 | Isothermal enclosure, slanted irregular mesh, emissivity 0.2–1, albedo 0–0.9, both methods | 8.3e-14 | 1e-10 |
 | C1 | Thin square, κL 1e-3 → 1e-4: 1 − emission/(4 κ E A) falls ten times | 10.00 (P1), 9.99 (S_N) | 10 ± 1 |
-| C2 | Conduction and radiation at βL 1e2, 1e3, 1e4 on 16 cells, radiation carrying half the flux, albedo 0 and 0.99, against k + 16 sigma T³/(3 beta) | S_N ≤ 6.0e-3, 5.3e-4, 4.0e-5; P1 ≤ 5.7e-3, 4.5e-4, 1.4e-5 | 5e-2, 1e-2, 5e-3 |
+| C2 | Conduction and radiation at βL 1e2, 1e3, 1e4 on 16 cells, radiation carrying half the flux, albedo 0 and 0.99, against k + 16 sigma T³/(3 beta) | S_N ≤ 6.0e-3, 5.3e-4, 3.9e-5; P1 ≤ 5.7e-3, 4.5e-4, 1.4e-5 | 5e-2, 1e-2, 5e-3 |
 | C3 | Transparent square, four grey walls, S_N 8 × 64, against the [view factors](enclosure_radiation.md) | 3.8e-4 | 1e-2 |
 | C5 | Radiative equilibrium at optical thickness 1e2 and 1e3 on 16 cells, albedo 0 and 0.99 | S_N 4.2e-5, 5.3e-6 (34 and 78 GMRES iterations); P1 8.6e-4, 8.7e-5 | 2e-3, 1e-3 |
 | D1, D2 | Conduction and radiation, N = 1, 0.1, 0.01, black, and emissivity 0.5 with albedo 0.5: flux and mid temperature | ≤ 2.2e-4; ≤ 8.8e-4 | 5e-3 |
 | D3 | No absorption, scattering or emission: temperature of `solve_steady_heat` | 1.1e-15 | 1e-12 |
-| D4 | Newton on D1 and D2, five of the six cases | ≤ 6 steps; orders 1.84–2.00 | ≤ 15; ≥ 1.8 |
-| D4 | The sixth case, black walls at N = 1 | 3 steps (4 on the Haswell kernels), but **no order to observe, NOT MET**: conduction dominates and the start is already within 1e-5 | ≥ 1.8 |
-| E1 | Medium loss + wall gains, and reactions + sources, over the sum of magnitudes, every case up to βL 1e3 | ≤ 2.5e-11 | 1e-10 |
-| E1 | The same at βL = 1e4 | **up to 7.8e-9 (S_N) and 1.3e-9 (P1), NOT MET**: κ (4E − G) is a small difference of large numbers, and the direct P1 solve shows it too | 1e-10 |
+| D4 | Newton on D1 and D2: black walls at N = 0.1, 0.01 and grey walls at N = 0.01 | ≤ 5 steps; orders 2.03, 2.03, 2.02 | ≤ 15; ≥ 1.8 |
+| D4 | The other three: both at N = 1, and grey walls at N = 0.1 | ≤ 3 steps, but **no order to observe at N = 1 and order 1.76 at N = 0.1, NOT MET**: the start is within 1e-4 and the solve reaches rounding in two or three steps | ≥ 1.8 |
+| E1 | Medium loss + wall gains, and reactions + sources, over the sum of magnitudes, every case; at βL = 1e4 met post hoc, see below | ≤ 2.5e-11 | 1e-10 |
 | E2 | Moments 0, 1, 2 of the directions, seven sets (seen before the registration was approved) | < 1e-14 | 1e-14 |
 | X1–X8 | Injected faults: scattering over 2 pi, no reflection, reflection over pi, downwind traces, 1/beta diffusion, wall gain left out, a quarter of the emission, a wrong tangent | each caught | ten times its gate |
+
+**E1 at βL = 1e4 is a post hoc result.** The first version of the engine solved for G and missed the gate there, with 7.8e-9
+(S_N) and 1.3e-9 (P1), because κ (4E − G) is a small difference of large numbers. A change registered after that takes
+G − 4E as the unknown and gives at most 7.2e-14. The other gate values stayed the same to the digits printed, except D4: the first
+version showed an order in five of the six cases. A coupled slab takes 1.1 to 2 times as long as before, and up to 3.3
+times with albedo 0.99 in a thick medium.
 
 The exact slab solution converges to the ten-figure table of Rutily, Chevallier and Pelkowski ("K.
 Schwarzschild's problem in radiation transfer theory", arXiv astro-ph/0601340) with 2.5e-9 to 6.7e-7 at 400

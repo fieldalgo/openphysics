@@ -1176,14 +1176,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the corner's boundary layer is thinner than the cells"
   - **Next action:** not documented
   - **Impact:** Thermal radiation in participating media (2D): not established: "**7.5e-2, NOT MET**"
-- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: D4; Case and reference: The sixth case, black walls at N = 1; Measured: 3 steps (4 on the Haswell kernels), but **no order to observe, NOT MET**: conduction dominates and the start is already within 1e-5; Gate value: ≥ 1.8
-  - **Cause:** "conduction dominates and the start is already within 1e-5"
+- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: D4; Case and reference: The other three: both at N = 1, and grey walls at N = 0.1; Measured: ≤ 3 steps, but **no order to observe at N = 1 and order 1.76 at N = 0.1, NOT MET**: the start is within 1e-4 and the solve reaches rounding in two or three steps; Gate value: ≥ 1.8
+  - **Cause:** "the start is within 1e-4 and the solve reaches rounding in two or three steps"
   - **Next action:** not documented
-  - **Impact:** Thermal radiation in participating media (2D): not established: "**no order to observe, NOT MET**"
-- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: E1; Case and reference: The same at βL = 1e4; Measured: **up to 7.8e-9 (S_N) and 1.3e-9 (P1), NOT MET**: κ (4E − G) is a small difference of large numbers, and the direct P1 solve shows it too; Gate value: 1e-10
-  - **Cause:** "κ (4E − G) is a small difference of large numbers, and the direct P1 solve shows it too"
-  - **Next action:** not documented
-  - **Impact:** Thermal radiation in participating media (2D): not established: "**up to 7.8e-9 (S_N) and 1.3e-9 (P1), NOT MET**"
+  - **Impact:** Thermal radiation in participating media (2D): not established: "**no order to observe at N = 1 and order 1.76 at N = 0.1, NOT MET**"
 
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 
