@@ -28,6 +28,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 [`transient_eddy3d_rod_step.json`](../../../../../../examples/simcase/transient_eddy3d_rod_step.json)은
 [`induction_rod_in_solenoid.json`](../../../../../../examples/simcase/induction_rod_in_solenoid.json)의 긴 솔레노이드 속
 구리 막대에 10 A 전류 계단을 주고, 확산 시간 τ = μ0σa² = 72.9 µs 하나를 100 걸음으로 풉니다.
+두 문서 모두 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 ## 키
 

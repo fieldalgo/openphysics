@@ -49,6 +49,8 @@ SUMMARY_PAGES = {
     ROOT / "docs" / "overview.md": "en",
     ROOT / "docs" / "locales" / "ko" / "pages" / "overview.md": "ko",
 }
+MESHLOOM = {"en": ROOT / "docs" / "packages" / "meshloom" / "overview.md",
+            "ko": ROOT / "docs" / "locales" / "ko" / "pages" / "packages" / "meshloom" / "overview.md"}
 SUMMARY_BEGIN, SUMMARY_END = "<!-- capability-summary:begin -->", "<!-- capability-summary:end -->"
 
 # (module, attribute, how to read it): the document types each Studio route runs.
@@ -556,6 +558,10 @@ def render_summary(page: Path, language: str, rows=ROWS) -> str:
             f"- **Studio** runs {n['document types Studio runs']} of the {n['document types']} document types "
             f"({n['rows Studio runs fully']} capabilities fully), besides the studies of its CAD workspace.",
             "- Every row names its dimension, time behaviour and linearity and links the page with its validation.",
+            "- **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single "
+            "`layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without "
+            f"`layers`, needs [meshloom]({relative(MESHLOOM[language], page.parent)}), built from source: PyPI holds "
+            f"only an empty name reservation for it. [Examples that need it]({target}#3d-shapes-that-need-meshloom).",
         ))
     listed = ", ".join(areas)
     return "\n".join((
@@ -565,6 +571,10 @@ def render_summary(page: Path, language: str, rows=ROWS) -> str:
         f"- **Studio**는 문서 유형 {n['document types']}개 중 {n['document types Studio runs']}개를 실행합니다"
         f"(기능 {n['rows Studio runs fully']}개는 전부). CAD 작업 공간의 study는 따로 실행합니다.",
         "- 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.",
+        "- **3D 형상과 meshloom.** 구성 요소가 평평한 층 한 벌(`layers` 피처 하나)인 3D 문서에는 추가 메셔가 필요 "
+        "없습니다. `layers` 없이 쓴 단순한 상자를 포함해 그 밖의 3D 형상에는 "
+        f"[meshloom]({relative(MESHLOOM[language], page.parent)})이 필요하고 소스에서 빌드해야 합니다. PyPI에는 빈 "
+        f"이름 예약만 있습니다. [meshloom이 필요한 예제]({target}#meshloom이-필요한-3d-형상).",
     ))
 
 

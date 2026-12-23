@@ -30,7 +30,8 @@ coaxial line of [`eddy_current_coaxial_line.json`](../../../examples/simcase/edd
 radius, two periods at 100 steps.
 [`transient_eddy3d_rod_step.json`](../../../examples/simcase/transient_eddy3d_rod_step.json) is the copper rod in the
 long solenoid of [`induction_rod_in_solenoid.json`](../../../examples/simcase/induction_rod_in_solenoid.json) with a
-10 A current step, one diffusion time τ = μ0σa² = 72.9 µs at 100 steps.
+10 A current step, one diffusion time τ = μ0σa² = 72.9 µs at 100 steps. Both need `meshloom`, the 3D mesher that is
+built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
 ## Keys
 

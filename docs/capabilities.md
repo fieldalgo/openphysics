@@ -120,6 +120,34 @@ Studio runs those documents. The last column links the page that holds its valid
   [simcase's supported documents](packages/simcase/overview.md#supported-documents).
 - Export formats are listed in [Viewing in ParaView](packages/simcase/overview.md#viewing-in-paraview).
 
+## 3D shapes that need meshloom
+
+The Python engines solve on the 3D mesh you give them. A JSON document or a Studio model is
+meshed first, by a route its shape decides ([mesh routes](packages/simcase/thermal_steady3d.md#mesh-routes)):
+
+- **One stack of flat slab layers** (the component's only feature is `layers`): no extra mesher.
+- **Everything else in 3D**: boxes, extrudes, cylinders, spheres, and a plain box given only by its
+  domain and background. These need `meshloom`, which is not part of the 0.0.2 release: PyPI holds
+  only an empty `0.0.1` reservation of the name, so [build it from source](packages/meshloom/overview.md#platforms-and-build).
+  Without it `run` refuses the document, and `python -m simcase validate` refuses it (cylinders and
+  spheres) or warns (`W-MESHER-MISSING`, the other shapes).
+
+A plain box can be written as one layer instead:
+
+```json
+"background": {"material": null},
+"features": [{"name": "stack", "type": "layers", "z0": 0,
+              "layers": [{"name": "body", "thickness": 10, "material": "steel"}]}]
+```
+
+Its sides are then named `left`, `right`, `bottom` and `top` instead of `x0`, `x1`, `y0` and `y1`;
+`z0` and `z1` keep their names.
+
+Eight documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
+and `transient_eddy3d_rod_step`. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
+*Copper via through a slab*). Frames, plates, shells and the box cavity (`cavity_box`,
+`cavity_lossy_slab`) do not.
+
 ## How the table is kept current
 
 `tools/capability_table.py` holds the rows. The dimension, time and linearity columns
