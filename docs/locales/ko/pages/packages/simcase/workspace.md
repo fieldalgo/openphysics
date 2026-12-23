@@ -1893,7 +1893,7 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
 ## 2D 자기
 
-**Library → 2D magnetics**를 고릅니다(이전 버전의 이름은 *Transient magnetics*, 과도 자기). 화면은 영어 낱말을 보여 줍니다. 이 페이지는
+**Library → 2D magnetics**를 고릅니다(이전 버전의 이름은 *Transient magnetics*, 과도 자기). 이 페이지는
 `/api/magnetics2d/run`으로 다섯 문서 형식을 실행합니다.
 
 - [`em.transient_eddy2d`](em_transient_eddy2d.md): 시간 영역의 평면 또는 축대칭 와전류;
@@ -1940,6 +1940,8 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
   **Values**는 끝 값이나 보이는 주파수의 값을 줍니다. 토크는 엔진의 메시 방향 오프셋이 있는 Arkkio 띠 공식이며, 페이지가 그렇게 말합니다.
 - **경고.** [실행의 경고](#실행의-경고)를 장 위에 보여 줍니다.
+- **실행과 고침.** 실행 뒤에 문서가 바뀌었으면 결과 위에 알립니다. 다른 문서를 연 뒤에 끝난 실행의 결과는 남기지 않습니다.
+- **언어.** `?lang=ko`이면 화면이 한국어로 나옵니다. 읽는 단계의 거부, 문서 속 이름, 그래프 제목, 장 그림 안의 글자는 영어로 남습니다.
 - **세션.** **Save session**은 실행을 최대 넷까지 담아 `{format: "openphysics-studio-session", version: 2,
   application: "magnetics2d", document, runs}`를 쓰고, **Open session**은 그것을 다시 읽습니다. 기록의 종류를
   실행하지 않는 Studio는 그 세션을 자기 말로 거부합니다. 이 릴리스에서 이 세션은 프로젝트 파일에 들어가지 않습니다.

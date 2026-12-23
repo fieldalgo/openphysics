@@ -369,6 +369,7 @@ export function seriesOf(record){
   const v=f64(s.values),lines={};
   if(s.shape.length===1)lines[W[name]??name]=x.map((t,i)=>[angle?t*180/Math.PI:t,v[i]]);
   else{const w=s.shape[1];(s.labels||[]).forEach((label,j)=>{lines[label]=x.map((t,i)=>[angle?t*180/Math.PI:t,v[i*w+j]]);});}
+  if(record.axis==='frequency')for(const points of Object.values(lines))points.sort((a,b)=>a[0]-b[0]);       // a document lists its frequencies in any order
   return {name,title:W[name]??name,unit:s.unit.replace('^2','²'),lines};
  });
 }
@@ -401,7 +402,7 @@ function coreValueRows(core,k){
  const total=o=>['core_loss','core_loss_per_depth'].filter(n=>o[n]).map(n=>at(o[n],k)).join(', '),rows=[[W.core_loss,`${total(core)} · ${W.core_note}`]];
  for(const [r,v] of Object.entries(core.regions||{}))rows.push([`${W.core_loss}: ${r}`,`${total(v)} (${v.law})`]);
  const w=core.window;
- if(w)rows.push([W.core_window,[`${vo(w.start)} to ${vo(w.end)}`,words('core_gap',{gap:sig(w.largest_periodicity_gap,3)}),
+ if(w)rows.push([W.core_window,[`${vo(w.start)} – ${vo(w.end)}`,words('core_gap',{gap:sig(w.largest_periodicity_gap,3)}),
   w.largest_difference_from_previous_period===null?W.core_unchecked:words('core_moved',{moved:sig(w.largest_difference_from_previous_period,3)}),
   ...(w.change_from_previous_period===null?[]:[words('core_change',{change:sig(w.change_from_previous_period,3)})])].join('; ')]);
  return rows;
@@ -412,7 +413,7 @@ function harmonicValueRows(record,k){
  if(f===0)rows.push(['0 Hz',v.averages.split('; ').find(t=>t.startsWith('0 Hz'))??'']);
  for(const [n,r] of Object.entries(v.regions||{}))rows.push([`${n}: ${W.joule_power}`,vo(r.joule_power)]);
  if(v.outward_heat_rate)rows.push([W.heat_out,vo(v.outward_heat_rate)]);
- if(v.minimum_temperature)rows.push([W.temperature_range,`${vo(v.minimum_temperature)} to ${vo(v.maximum_temperature)}`]);
+ if(v.minimum_temperature)rows.push([W.temperature_range,`${vo(v.minimum_temperature)} – ${vo(v.maximum_temperature)}`]);
  for(const group of ['conductors','coils'])for(const [n,s] of Object.entries(v[group]||{}))for(const q of ['current','electric_field'])if(s[q])rows.push([`${n}: ${W[q]}`,`${phasorAt(s[q],k)} · ${W.peak_note}`]);
  const z=v.impedance_matrix;
  if(z)z.conductors.forEach((n,i)=>{for(const q of ['resistance_per_length','inductance_per_length'])rows.push([`${n}: ${W[q]}`,`${sig(z[q].values[k][i][i])} ${z[q].unit}`]);});
