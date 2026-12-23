@@ -733,3 +733,72 @@ c.slip_increment             # m, 이 단계의 상대 접선 운동
 
 `tests/galerkin/test_contact2d_large_sliding_friction.py`는 F1(패치와 곡면), F3, F4, F6, C, post hoc 사례, 거부를 확인합니다. F5와
 F2 연구는 스레드 하나에서 수준마다 10–70분이 걸려 시험 모음에 넣지 않았습니다.
+
+## 유한 변형
+
+`solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean2D)`와
+`solve_finite_strain_frictional_contact_2d(steps, *, plane="strain", friction_coefficient, material=NeoHookean2D)`는
+대미끄러짐 풀이의 미소 변형 체적을 유한 변형 체적으로 바꿉니다. 각 `ElasticBody2D`는 평면 변형률 압축성 Neo-Hookean 고체이며,
+W = μ/2 (tr C − 3) − μ ln J + λ/2 (ln J)²로 [hyperelasticity3d](hyperelasticity3d.md)의 법칙에 F₃₃ = 1을 둔 것입니다. μ와 λ는
+물체의 E와 ν에서 얻은 평면 변형률 Lamé 상수이므로 미소 변형 극한은 그 물체의 선형 재료입니다. 체적은 P1 삼각형 위의 전체
+라그랑주 정식화입니다. 체적력과 표면력은 사하중입니다. 지정 변위는 강체 회전을 포함해 커도 됩니다.
+
+```python
+from galerkin.contact2d import solve_finite_strain_frictional_contact_2d
+
+result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=0.3)
+st = result.steps[-1]
+st.cauchy_stress[0]          # Pa, (T, 3, 3) per element, with sigma_zz
+st.contact[0].state          # 0 open, 1 stick, 2 slip
+st.residual_history          # scaled residual at every Newton iterate
+```
+
+### 방법과 결과
+
+- **형상.** 대미끄러짐 풀이의 모르타르 짝짓기, 가중 틈, D, M을 현재 형상에서 씁니다. 2D에서 조각은 slave 선분 하나와 master
+  선분 하나의 겹침이므로, 국소 자유도 8개(강체 master는 4개)에 대한 값, 기울기, 헤세 행렬을 닫힌 꼴로 씁니다. slave 변 위로
+  투영이 접히는 master는 거부합니다.
+- **미끄럼과 마찰력.** 가중 미끄럼 증분은 앞 단계의 수렴 상태부터의 t_j · (Σ D_jk Δx_k − Σ M_jl Δy_l)입니다. t_j는 노드에서
+  현재 slave 변 법선을 길이로 가중 평균한 것의 단위 접선입니다. 마찰력은 재료점에 작용하는 견인력의 일
+  λ_T t_j · (D δx − M δy)입니다. 그래서 연립계는 비대칭입니다.
+- **풀이.** 각 하중 단계는 변위와 승수에 대한 반평활 뉴턴 반복 하나이며, 체적 접선에서 접촉의 기하 강성을 뺀 전체 접선을
+  씁니다. 집합, 상보 함수, 동점 규칙은 `solve_large_sliding_frictional_contact_2d`의 것입니다. 반복마다 SuperLU로 직접 풀고,
+  척도화한 잔차에 대한 후퇴 선 탐색을 합니다. 집합이 반복되고 척도화한 잔차가 1e-12 또는 반올림 바닥(최대 1e-9)에 이르면 단계가
+  끝납니다. 실패한 단계는 최대 4번 반으로 나누고, 그 뒤에는 `ContactConvergenceError`를 냅니다. 실패는 50회 안에 집합이 정해지지
+  않음, 특이 연립계, 모든 요소에서 J > 0을 지키는 걸음이 없음입니다.
+- **결과.** `FiniteStrainContact2DResult`와 `FiniteStrainFrictionalContact2DResult`는 `FiniteStrainContactStep2DResult` 단계를
+  담습니다. 단계는 형상 반복을 뺀 대미끄러짐 단계의 필드를 가집니다. `strain`은 Green–Lagrange 변형률, `stress`는 Cauchy
+  응력입니다. 물체마다 `first_piola_kirchhoff_stress`, `cauchy_stress`(σ_zz 포함), `deformation_gradient`, `jacobian`도 있습니다.
+  단계마다 `residual_history`, `step_lengths`, `halvings`, `residual_floor`, `stopped_at_floor`도 있습니다.
+
+### 유한 변형의 한계
+
+- 평면 변형률만: 유한 변형의 평면 응력은 다른 법칙입니다(두께 방향 비압축).
+- 강체 master는 병진만 합니다. 사하중만: 추종 압력은 없습니다.
+- 자기 접촉, 동역학, 소성, P2 요소, 쌍대 승수, AMG, JAX/PyTorch 값은 없습니다.
+- 유한 변형 미끄럼에 대한 출판된 비교는 없습니다.
+
+### 유한 변형의 검증
+
+판정 기준은 엔진 값이 하나도 없을 때 등록했고, 코드 전에 수정안 하나를 더했습니다.
+`tests/galerkin/test_contact2d_finite_strain.py`(시험 26개, 스레드 하나에서 약 11초)가 확인합니다.
+
+- **체적.** 균일 신장 1.5 × 0.8과 단순 전단 γ = 1에서 P가 1e-10까지 정확합니다. J가 [0.3, 3]인 시드 F 50개에서 P와 ∂P/∂F가
+  중심 차분과 일치합니다(가장 작은 오차 ≤ 1e-8, ≤ 1e-6, 기울기 ≥ 1.8).
+- **B2, 설계상 미충족.** 한 셀 두께 Kuhn 압출에서 hyperelasticity3d와 비교하는 등록 기준(1e-9)은 맞지 않습니다. 윗면으로 전단한
+  고정 블록에서 1.7e-2입니다. Kuhn 분할은 두께 방향으로 거울 대칭이 아니므로, 불균일 상태의 3D 이산 해가 두 층에서 다릅니다.
+  post hoc로 정확한 항등식을 확인합니다. 올린 3D 내력과 접선을 두께 방향으로 더하면 2D 값의 두께 배이고(1e-12), 균일 상태는
+  1e-9까지 일치합니다.
+- **형상(Q0).** 시드 선분 쌍 200개, 그 절반은 끝 교차에서 1e-6 안: 가장 작은 기울기 오차 ≤ 6.0e-9, 헤세 오차 ≤ 1.1e-8,
+  기울기 ≥ 1.89.
+- **정확한 상태.** P_f, 비정합 블록 두 개(E 1, 3 MPa, ν 0.3, 0.45)를 일축 변형률로 전체 신장 0.6까지 누름: 변위, Cauchy 응력,
+  승수가 10단계 뒤 1.8e-14, 한 단계로 2.8e-15. P_s, F = [[1, γ], [0, 0.8]]에서 강체 평면 위를 완전 미끄럼하는 블록을 폭의 3배
+  옮김: 모든 단계에서 승수, 응력, 미끄럼이 6.7e-14, 모든 노드가 미끄럼.
+- **객관성.** R1, 누른 쌍을 30, 60, 90° 회전: 응력, 승수, 집합이 9.3e-14까지 그대로입니다. 미소 변형 대미끄러짐 풀이는 같은 경로의
+  10°에서 승수 오차가 0.83이고 60°에서 정해지지 않습니다. R2, 폭의 100배 공통 병진: 미끄럼 없음(max|u| max w의 2e-33), 견인력
+  3.6e-13, 뉴턴 반복 1회.
+- **뉴턴 행렬(Q1).** 네 상태(마찰 없음, 점착, 미끄럼, 혼합)에서 집합을 고정한 잔차의 중심 차분과 비교: 가장 좋은 걸음에서
+  ≤ 3.0e-10, 기울기 2.0.
+- **미소 변형 극한(L1).** 하중 배율 1, 0.1, 0.01에서 대미끄러짐 풀이와의 차이가 31배, 10배(Cattaneo–Mindlin 사례), 8.5배,
+  9.8배(Hertz) 줄고, 세 배율에서 집합이 같습니다.
+- 아직 실행하지 않음: 2차 수렴률 Q2, 주입 오류 E, 강제 OpenBLAS 커널 K, 유한 압입(H1)과 미끄럼(S1) 연구.

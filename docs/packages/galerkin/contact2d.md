@@ -924,3 +924,99 @@ tests of `tests/galerkin/test_contact2d_large_sliding_friction.py`:
 `tests/galerkin/test_contact2d_large_sliding_friction.py` checks F1 (patch and curved),
 F3, F4, F6, C, the post hoc cases and the refusals. The F5 and F2 studies take 10 to 70
 minutes per level on one thread and are not part of the test suite.
+
+## Finite strain
+
+`solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean2D)` and
+`solve_finite_strain_frictional_contact_2d(steps, *, plane="strain",
+friction_coefficient, material=NeoHookean2D)` replace the small-strain bulk of the
+large-sliding solvers by a finite-strain one. Each `ElasticBody2D` is a plane-strain
+compressible Neo-Hookean solid, W = μ/2 (tr C − 3) − μ ln J + λ/2 (ln J)², the law of
+[hyperelasticity3d](hyperelasticity3d.md) with F₃₃ = 1. μ and λ are the plane-strain
+Lamé constants of the body's E and ν, so the small-strain limit is the body's linear
+material. The bulk is total Lagrangian on P1 triangles. Body forces and tractions are
+dead loads. Prescribed displacements may be large, rigid rotations included.
+
+```python
+from galerkin.contact2d import solve_finite_strain_frictional_contact_2d
+
+result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=0.3)
+st = result.steps[-1]
+st.cauchy_stress[0]          # Pa, (T, 3, 3) per element, with sigma_zz
+st.contact[0].state          # 0 open, 1 stick, 2 slip
+st.residual_history          # scaled residual at every Newton iterate
+```
+
+### Method and results
+
+- **Geometry.** The mortar pairing, weighted gaps, D and M of the large-sliding
+  solvers, in the current configuration. In 2D a piece is the overlap of one slave
+  segment and one master segment, so their values, gradients and Hessians over the 8
+  local DOFs (4 with a rigid master) are written in closed form. A master that folds
+  in projection onto a slave edge is refused.
+- **Slip and friction force.** The weighted slip increment is t_j · (Σ D_jk Δx_k −
+  Σ M_jl Δy_l) since the previous converged state. t_j is the unit tangent of the
+  length-weighted average of the current slave edge normals at the node. The friction
+  force is the work of the traction on the material points, λ_T t_j · (D δx − M δy).
+  The system is therefore unsymmetric.
+- **Solve.** Each load step is one semismooth Newton iteration on the displacements
+  and multipliers with the full tangent: the bulk tangent minus the geometric contact
+  stiffness. The sets, the complementarity functions and the tie rule are those of
+  `solve_large_sliding_frictional_contact_2d`. Each iteration is solved directly with
+  SuperLU and followed by a backtracking line search on the scaled residual. A step
+  stops when its sets repeat and the scaled residual is at 1e-12 or at its round-off
+  floor (at most 1e-9). A step that fails is halved, at most 4 times; then
+  `ContactConvergenceError` is raised. A failure is no settled sets within 50
+  iterations, a singular system, or no step that keeps J > 0 in every element.
+- **Results.** `FiniteStrainContact2DResult` and `FiniteStrainFrictionalContact2DResult`
+  hold `FiniteStrainContactStep2DResult` steps. A step has the fields of the
+  large-sliding steps without the geometry iteration. `strain` is the Green–Lagrange
+  strain and `stress` the Cauchy stress. Also per body: `first_piola_kirchhoff_stress`,
+  `cauchy_stress` (with σ_zz), `deformation_gradient` and `jacobian`. Also per step:
+  `residual_history`, `step_lengths`, `halvings`, `residual_floor` and
+  `stopped_at_floor`.
+
+### Limits of finite strain
+
+- Plane strain only: plane stress at finite strain is a different law (incompressible
+  through the thickness).
+- Rigid masters only translate. Dead loads only: no follower pressure.
+- No self contact, dynamics, plasticity, P2 elements, dual multipliers, AMG or
+  JAX/PyTorch values.
+- There is no published comparison for finite-strain sliding.
+
+### Validation of finite strain
+
+The criteria were registered before any engine value existed, with one amendment
+before the code. They are checked in `tests/galerkin/test_contact2d_finite_strain.py`
+(26 tests, about 11 s on one thread).
+
+- **Bulk.** A uniform stretch 1.5 × 0.8 and a simple shear γ = 1 give P exact to 1e-10.
+  P and ∂P/∂F agree with central differences at 50 seeded F with J in [0.3, 3]
+  (smallest error ≤ 1e-8 and ≤ 1e-6, slope ≥ 1.8).
+- **B2, not met by design.** The registered comparison with hyperelasticity3d on a
+  one-cell-thick Kuhn extrusion (1e-9) fails: 1.7e-2 for a clamped block sheared by its
+  top. A Kuhn split is not mirror symmetric through the thickness, so the 3D discrete
+  solution of a non-uniform state differs between the two layers. Post hoc, the exact
+  identities are checked: the lifted 3D internal force and tangent summed through the
+  thickness are the depth times the 2D ones (1e-12), and a uniform state agrees to 1e-9.
+- **Geometry (Q0).** 200 seeded segment pairs, half within 1e-6 of an end crossing:
+  smallest gradient error ≤ 6.0e-9 and Hessian error ≤ 1.1e-8, slope ≥ 1.89.
+- **Exact states.** P_f, two nonmatching blocks (E 1 and 3 MPa, ν 0.3 and 0.45) pressed
+  to an overall stretch of 0.6 in uniaxial strain: displacement, Cauchy stress and
+  multipliers to 1.8e-14 after 10 steps and 2.8e-15 in one step. P_s, a block in full
+  slip on a rigid plane at F = [[1, γ], [0, 0.8]], then translated by 3 widths:
+  multipliers, stress and slip to 6.7e-14 at every step, every node slipping.
+- **Objectivity.** R1, the pressed pair rotated by 30, 60 and 90°: stress, multipliers
+  and sets unchanged to 9.3e-14. The small-strain large-sliding solver has a multiplier
+  error of 0.83 at 10° on the same path and does not settle at 60°. R2, a common
+  translation of 100 widths: no slip (2e-33 of max|u| max w), tractions to 3.6e-13, one
+  Newton iteration.
+- **Newton matrix (Q1).** Against central differences of the frozen-set residual at
+  four states (frictionless, stuck, slipping, mixed): ≤ 3.0e-10 at the best step,
+  slope 2.0.
+- **Small-strain limit (L1).** At load scales 1, 0.1, 0.01 the difference to the
+  large-sliding solvers falls by 31× and 10× (Cattaneo–Mindlin case) and by 8.5× and
+  9.8× (Hertz), with the same sets at the three scales.
+- Not yet run: the quadratic-rate check Q2, the injected errors E, the forced OpenBLAS
+  kernels K, and the finite-indentation (H1) and sliding (S1) studies.
