@@ -660,14 +660,16 @@ def species_transport2d_mesh(doc):
     return mesh, region_materials
 
 
-def solve_species_transport2d(doc, meshed, verbose=False):
+def solve_species_transport2d(doc, meshed, verbose=False, progress=None):
     """Solve a ``species.transport2d`` document on ``meshed`` = ``species_transport2d_mesh(doc)``: the ``flow``
     block's corner split and flow solve when there is one, galerkin's species solve and the result, as ``run`` does on
-    the same mesh (equal arrays)."""
+    the same mesh (equal arrays). ``progress`` (a study in time, optional) is galerkin's: ``progress(t, accepted,
+    rejected)`` after each accepted step, reading only (the arrays are the same with or without it); a steady study
+    never calls it."""
     doc = _document_of(doc, "solve_species_transport2d")
     region_mesh, region_materials = meshed
     _refuse_missing_edges(doc, region_mesh)
-    return _finish(doc, region_mesh, region_materials, 0.0, verbose)
+    return _finish(doc, region_mesh, region_materials, 0.0, verbose, progress)
 
 
 def _document_of(doc, function):
@@ -769,7 +771,7 @@ def run(doc, verbose=True):
     return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
 
 
-def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose, progress=None):
     """The species solve of a validated document on its region mesh: ``run``'s and ``solve_species_transport2d``'s
     one path (the ``flow`` block, when given, is solved here on its own corner split of that mesh)."""
     from galerkin import species_transport as st
@@ -780,6 +782,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
         flow = solve_flow(doc, mesh, region_materials)
         mesh = flow.mesh
     kwargs = solver_arguments(doc, mesh)
+    transient = doc.si["study"].get("type") == "transient"
     if flow is not None:
         kwargs["advection_velocity"] = flow.solved
     start = time.perf_counter()
@@ -787,7 +790,8 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
         warnings.simplefilter("always", st.NegativeConcentrationWarning)
         try:
-            solved = st.solve_species_transport(mesh, **kwargs)
+            solved = st.solve_species_transport(mesh, **kwargs, **({} if progress is None or not transient
+                                                                   else {"progress": progress}))
         except st.SpeciesTransportConvergenceError as exc:
             _refuse(f"{path}: the species solve did not converge ({exc}); refine the mesh, use stabilization "
                     '"supg" where the cell Peclet number is above 1, or take smaller steps', path, "E-DOMAIN")
