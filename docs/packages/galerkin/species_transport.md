@@ -129,7 +129,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - Records: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -144,6 +144,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `maximum_cell_peclet_number`, `iteration_count` and `relative_residual`.
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
   time), `step_sizes`, `accepted_steps`, `rejected_steps` and `balance` over the run.
+- `progress` (a run in time, optional): `progress(t, accepted, rejected)` is called after each accepted step with the
+  time reached (s) and the run's accepted and rejected step counts so far. It only reads them: the result's arrays are
+  the same with or without it (tested by SHA-256). A value that is not callable is a `ValueError`.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - **A steady level that nothing fixes is refused.** Before a steady solve, `undetermined_levels` looks for a species
   with no sink and for a conserved combination that no boundary holds. A species has no sink when it has no
