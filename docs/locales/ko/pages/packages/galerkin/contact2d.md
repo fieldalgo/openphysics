@@ -85,6 +85,12 @@ result.contact[0].contact_force_per_depth   # N/m, slave 물체가 받는 힘
 - **접촉만으로 지지되는 물체는 받지 않습니다.** 물체마다 자기 `prescribed_displacement`만으로
   모든 강체 운동이 막혀 있어야 하고, 아니면 그 물체 번호를 적은 ValueError가 납니다. 그런
   물체는 지정 변위(예: 펀치 윗면)로 하중을 주십시오.
+- **slave 뒤에 있는 master는 받지 않습니다.** 짝지어진 master 조각이 기준 형상에서(강체면의 지정 변위 전)
+  slave 뒤로, 안쪽 법선을 따른 slave 몸체 두께의 절반보다 깊이 있으면, 예를 들어 윗면이 slave인 블록의 바닥 아래에 바닥판이
+  있으면, slave의 바깥 법선을 따른 투영이 몸체를 지나 짝을 짓고 풀이는 큰 인장력을 냈습니다. 작은 미끄러짐
+  함수(`solve_frictionless_contact_2d`, `solve_frictional_contact_2d`)는 그 쌍과 slave 변을 적은 ValueError를
+  냅니다. 대미끄러짐 함수는 현재 형상에서 짝을 지으며 이것을 검사하지 않습니다. 억지 끼움(기준 형상에서 겹친
+  물체)은 메시와 상관없이 한도보다 훨씬 얕습니다.
 - 이 함수가 지원하지 않는 것: 마찰([Coulomb 마찰](#coulomb-마찰) 참고), 대변형, 대미끄러짐(짝을 다시 찾지
   않음, [대미끄러짐](#대미끄러짐) 참고). 어디서도 지원하지 않는 것: 자기 접촉, 동역학, 3D,
   축대칭, P2 요소, JAX·PyTorch 값.

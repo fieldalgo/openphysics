@@ -96,6 +96,16 @@ It also has `contact`, one `ContactSurface2DResult` per pair, and:
   all rigid motions by its own `prescribed_displacement`. Otherwise a ValueError
   names the body. Load such a body by a prescribed displacement, for example the
   top of a punch.
+- **A master behind the slave is refused.** When a paired master piece lies behind
+  the slave in the reference configuration (before a rigid surface's prescribed
+  displacement) deeper than half the slave body's thickness along its inward normal,
+  for example a floor under the bottom of a block whose top is the slave, the projection along the slave's outward
+  normal pairs it through the body and the solve gave a large tensile force. The
+  small-sliding functions (`solve_frictionless_contact_2d`,
+  `solve_frictional_contact_2d`) raise a ValueError naming the pair and the slave
+  edge. The large-sliding functions pair in the current configuration and do not
+  check this. A press fit (bodies that overlap in the reference configuration) stays
+  far below the limit, whatever the mesh.
 - Not supported in this function: friction (see [Coulomb friction](#coulomb-friction)),
   large deformation, and large sliding (the pairing is not updated; see
   [Large sliding](#large-sliding)). Not supported at all: self contact, dynamics, 3D, axisymmetry, P2 elements, and JAX or

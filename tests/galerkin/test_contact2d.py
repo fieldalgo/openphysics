@@ -178,3 +178,51 @@ def test_convergence_error_carries_the_history(monkeypatch):
     with pytest.raises(ContactConvergenceError) as info:
         rigid_cylinder()
     assert len(info.value.active_set_history) >= 2
+
+
+@pytest.mark.parametrize("elastic", [False, True])
+@pytest.mark.parametrize("frictional", [False, True])
+def test_a_master_behind_the_slave_is_refused(elastic, frictional):
+    """A master below the slave's body (slave: the top of a block; master: a floor under its bottom) was paired
+    through the body along the slave's outward normal: deeply negative gaps and a large tensile force, no warning."""
+    from galerkin.contact2d import ContactLoadStep2D, solve_frictional_contact_2d
+    from galerkin.mesh import Mesh, rectangle_mesh
+    block = rectangle_mesh(1.0, 0.5, 6, 3)
+    fixed = {(int(i), c): 0.0 for i in block.boundary["left"] for c in (0, 1)}
+    fixed.update({(int(i), 1): -1e-4 for i in block.boundary["top"]})
+    body = ElasticBody2D(block, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=fixed)
+    if elastic:
+        f = rectangle_mesh(2.0, 0.5, 8, 2)
+        floor_mesh = Mesh(f.nodes + np.array([-0.5, -0.6]), f.triangles, f.boundary, f.boundary_edges)
+        floor_fixed = {(int(i), c): 0.0 for i in floor_mesh.boundary["left"] for c in (0, 1)}
+        bodies = [body, ElasticBody2D(floor_mesh, youngs_modulus=1e9, poisson_ratio=0.3,
+                                      prescribed_displacement=floor_fixed)]
+        master = (1, "bottom")                     # its normal faces the slave: paired through the block
+    else:
+        bodies, master = [body], RigidSurface2D(np.array([[-1.0, -0.1], [2.0, -0.1]]))
+    pairs = [ContactPair2D((0, "top"), master)]
+    with pytest.raises(ValueError, match="behind the slave"):
+        if frictional:
+            solve_frictional_contact_2d([ContactLoadStep2D(bodies, pairs)], plane="strain", friction_coefficient=0.3)
+        else:
+            solve_frictionless_contact_2d(bodies, pairs, plane="strain")
+
+
+@pytest.mark.parametrize("overlap", [1e-5, 5e-5, 2e-4])
+@pytest.mark.parametrize("cells", [10, 40, 200])
+def test_a_press_fit_is_not_a_master_behind_the_slave(overlap, cells):
+    """Two 10 mm x 4 mm blocks overlapping by `overlap` in the reference configuration (a press fit), slave edges of
+    1, 0.25 and 0.05 mm: the overlap is far below half the slave's thickness, so it is solved, exactly (E = 200 GPa,
+    nu = 0: the force per depth is E * overlap / 8 mm * 10 mm). A limit on the edge length refused the fine meshes."""
+    def block(n, y0):
+        m = rectangle_mesh(10e-3, 4e-3, n, 10)
+        return Mesh(m.nodes + np.array([0.0, y0]), m.triangles, m.boundary, m.boundary_edges)
+
+    def held(m, tag):
+        return {(int(k), c): 0.0 for k in np.unique(m.boundary_edges[tag]) for c in (0, 1)}
+    a, b = block(cells, 0.0), block(cells + 3 if cells < 200 else cells, 4e-3 - overlap)
+    bodies = [ElasticBody2D(a, youngs_modulus=200e9, poisson_ratio=0.0, prescribed_displacement=held(a, "bottom")),
+              ElasticBody2D(b, youngs_modulus=200e9, poisson_ratio=0.0, prescribed_displacement=held(b, "top"))]
+    r = solve_frictionless_contact_2d(bodies, [ContactPair2D((0, "top"), (1, "bottom"))], plane="strain")
+    exact = -200e9 * overlap / 8e-3 * 10e-3
+    assert abs(r.contact[0].contact_force_per_depth[1] / exact - 1) <= 1e-6
