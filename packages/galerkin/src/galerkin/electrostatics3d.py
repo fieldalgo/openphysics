@@ -27,6 +27,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
+from ._electrostatics_common import edge_differences as _edge_differences, flux as _flux
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
 from .core.checks import readonly_copy
@@ -212,21 +213,6 @@ def _refuse_text(*values):
              "reference_electric_potential")
     for name, value in zip(names, values):
         refuse_text(name, value)
-
-
-def _edge_differences(K, potential):
-    """``potential[j] - potential[i]`` for every stored entry (i, j) of the CSR matrix ``K``."""
-    return potential[K.indices] - np.repeat(potential, np.diff(K.indptr))
-
-
-def _flux(K, differences):
-    """``K V`` from ``_edge_differences(K, V)``: ``sum_j K_ij (V_j - V_i)``, as every row of ``K`` sums to zero.
-
-    ``K @ V`` subtracts two numbers of the size ``eps |V|`` where the permittivity is large, and keeps their
-    rounding, ``eps`` times larger than that of the flux itself.
-    """
-    products = type(K)((K.data * differences, K.indices, K.indptr), shape=K.shape)
-    return products @ np.ones(K.shape[1])
 
 
 def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None):

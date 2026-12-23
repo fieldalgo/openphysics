@@ -37,7 +37,6 @@ from scipy.constants import epsilon_0
 from .materials import element_values, region_index, region_property
 from .mesh import Mesh
 from .coupling import Field
-from .postprocess import element_gradient
 from .core import forms, kernels
 from .core import solve as core_solve
 from .core.backend import (Backend, backend_of, is_live, lift, live_namespace, namespace,
@@ -48,7 +47,7 @@ from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from . import _electrostatics_p2 as p2
 from ._electrostatics_common import (ROUTE_TOLERANCE as _ROUTE_TOLERANCE, conductors as _conductors,
-                                     gauges as _gauges, is_index as _is_index,
+                                     edge_differences, flux, gauges as _gauges, is_index as _is_index,
                                      permittivity_scalar as _permittivity_scalar)
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
@@ -179,6 +178,7 @@ class _Raw(NamedTuple):
     charge: dict
     total: Any
     full_potential: Any = None          # every P2 dof (element_order=2); None for P1
+    parts: Any = None                   # two arrays whose sum is the potential less its component's offset
 
 
 def _snapshot(mesh):
@@ -231,8 +231,47 @@ def _relative_permittivity(mesh, value):
     return np.broadcast_to(np.asarray(scalar), (count,))
 
 
+class _Stiffness:
+    """``K = inner + outer``: the triangles' matrix, whose rows sum to zero, and the open boundary's block or None.
+
+    ``numbers`` is K as a NumPy CSR array. The products take a potential as a sum of arrays (``parts``) and form the
+    triangles' share from potential differences (``_electrostatics_common.flux``)."""
+
+    def __init__(self, inner, outer):
+        self.inner, self.outer = inner, outer
+        self.total = inner if outer is None else inner + outer
+        self.inner_numbers, self.outer_numbers = self._numbers(inner), None if outer is None else self._numbers(outer)
+        self.numbers = self.inner_numbers if outer is None else self._numbers(self.total)
+
+    @staticmethod
+    def _numbers(matrix):
+        numbers = CooMatrix(matrix.rows, matrix.cols, to_numpy(matrix.values), matrix.shape).to_scipy_array()
+        if not np.all(np.isfinite(numbers.data)):
+            raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
+        return numbers
+
+    def product(self, parts):
+        """``K sum(parts)`` of NumPy parts."""
+        out = flux(self.inner_numbers, sum(edge_differences(self.inner_numbers, part) for part in parts))
+        return out if self.outer is None else out + self.outer_numbers @ sum(parts)
+
+    def magnitude(self, parts):
+        """The sums of the magnitudes ``product`` adds, row by row."""
+        differences = sum(edge_differences(self.inner_numbers, part) for part in parts)
+        out = flux(abs(self.inner_numbers), abs(differences))
+        return out if self.outer is None else out + abs(self.outer_numbers) @ abs(sum(parts))
+
+    def live_product(self, xp, parts):
+        """``product`` in the library ``xp``, with its derivative."""
+        rows, cols = self.inner.rows, self.inner.cols
+        parts = [lift(xp, part) for part in parts]
+        differences = sum(part[cols] - part[rows] for part in parts)
+        out = scatter_add(xp, self.inner.shape[0], rows, lift(xp, self.inner.values)*differences)
+        return out if self.outer is None else out + self.outer.matvec(sum(parts))
+
+
 def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None, space=None):
-    """``int eps0 eps_r grad phi_j . grad phi_i`` as a CooMatrix in ``xp``, and its NumPy CSR.
+    """``int eps0 eps_r grad phi_j . grad phi_i``, with the open boundary's term, as a _Stiffness in ``xp``.
 
     With an axisymmetric ``measure`` the integrand carries 2 pi r; the P1 gradients are
     constant, so the centroid value of the linear r makes it exact. The Cartesian
@@ -242,19 +281,51 @@ def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None, space=None):
     if space is not None:                   # P2: the measure is inside the exact element integrals
         axisymmetric = measure is not None and measure.axisymmetric
         element = xp.reshape(coefficient, (-1, 1, 1))*xp.asarray(p2.stiffness_of(mesh, space, axisymmetric))
-        stiffness = forms.matrix(space.cells, space.cells, element, (space.size, space.size))
+        inner = forms.matrix(space.cells, space.cells, element, (space.size, space.size))
     else:
         if measure is not None and measure.axisymmetric:
             coefficient = coefficient * xp.asarray(measure.cell_factor())
-        stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, coefficient),
-                                 (len(mesh.nodes), len(mesh.nodes)))
-    if open_boundary is not None:
-        stiffness = stiffness + _open_stiffness(open_boundary, eps_r, xp)
-    numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
-                        stiffness.shape).to_scipy_array()
-    if not np.all(np.isfinite(numbers.data)):
-        raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
-    return stiffness, numbers
+        inner = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, coefficient),
+                             (len(mesh.nodes), len(mesh.nodes)))
+    return _Stiffness(inner, None if open_boundary is None else _open_stiffness(open_boundary, eps_r, xp))
+
+
+def _local_gradient(basis, cells, parts):
+    """The gradient of ``sum(parts)`` from its differences in each triangle; ``basis``: (T, ..., m, 2), per point."""
+    local = sum(part[cells] - part[cells[:, :1]] for part in parts)
+    if is_live(local):
+        xp = namespace(local)
+        return xp.einsum("t...id,ti->t...d", xp.asarray(basis), local)
+    return np.einsum("t...id,ti->t...d", basis, local)
+
+
+def _linear_basis_gradients(mesh):
+    """(T, 3, 2) gradients of the P1 basis."""
+    x, y = np.moveaxis(mesh.nodes[np.asarray(mesh.triangles)], 2, 0)
+    twice = 2.0*mesh.areas()[:, None]
+    return np.stack([np.stack([y[:, 1] - y[:, 2], y[:, 2] - y[:, 0], y[:, 0] - y[:, 1]], axis=1)/twice,
+                     np.stack([x[:, 2] - x[:, 1], x[:, 0] - x[:, 2], x[:, 1] - x[:, 0]], axis=1)/twice], axis=2)
+
+
+def _gradient(mesh, space, parts):
+    """(T, 2) gradient of the potential ``sum(parts)``, constant for P1 and at the centroid for P2."""
+    if space is None:
+        return _local_gradient(_linear_basis_gradients(mesh), np.asarray(mesh.triangles), parts)
+    return _local_gradient(p2.centroid_basis_gradients(mesh, space), space.cells, parts)
+
+
+def _field_energies(mesh, eps_r, xp, measure, space, solutions):
+    """(k, k) ``int eps0 eps_r grad V_i . grad V_j`` over the triangles, of k solutions given as parts: integrated from
+    the element fields, so neither the stiffness nor a reaction enters."""
+    if space is None:
+        weights, basis = (mesh.areas()*measure.cell_factor())[:, None], _linear_basis_gradients(mesh)[:, None]
+        cells = np.asarray(mesh.triangles)
+    else:
+        weights, basis = p2.integration_basis_gradients(mesh, space, measure.axisymmetric)
+        cells = space.cells
+    fields = [_local_gradient(basis, cells, [lift(xp, part) for part in parts]) for parts in solutions]
+    density = lift(xp, eps_r)[:, None]*xp.asarray(weights)*epsilon_0                          # (T, points)
+    return xp.stack([xp.stack([xp.sum(density*xp.sum(a*b, axis=2)) for b in fields]) for a in fields])
 
 
 # -- conductors, gauges and charge ----------------------------------------------
@@ -642,33 +713,39 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
         offsets = xp.stack([lift(xp, o, xp.float64) for o in offsets])
     else:
         offsets = lift(xp, np.array(offsets, dtype=float))
-    numpy_shared = shared is not None and backend_of(xp) is Backend.NUMPY
-    if numpy_shared:
-        if "stiffness" not in shared:
-            shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure, exterior, space)
-        # On NumPy K_numbers is stiffness.to_scipy_array(), the matrix that
-        # core_solve.solve_dirichlet and stiffness.matvec would build anew.
-        stiffness, K_numbers = shared["stiffness"]
-    else:
-        stiffness, K_numbers = _stiffness(mesh, eps_r, xp, measure, exterior, space)
+    live = backend_of(xp) is not Backend.NUMPY
+    shared = {} if shared is None or live else shared
+    if "stiffness" not in shared:
+        shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure, exterior, space)
+    stiffness = shared["stiffness"]
     bc = {(node,): value-offsets[labels[node]]
           for node, value in (prescribed | gauges).items()}
+    held = {key: to_numpy(value) for key, value in bc.items()}
     try:
-        if numpy_shared:
-            increment = core_solve.scipy_solve_dirichlet(K_numbers, lift(xp, load), bc, factor=True,
-                                                         cache=shared.setdefault("factors", {}))
-        else:
-            increment = core_solve.solve_dirichlet(stiffness, lift(xp, load), bc)
+        # NumPy numbers in every library, with one factor: the solve, then one correction from the residual of the
+        # potential differences. The potential stays the sum of the two arrays (see _electrostatics_common.flux).
+        cache = shared.setdefault("factors", {})
+        solution = core_solve.scipy_solve_dirichlet(stiffness.numbers, load_numbers, held, factor=True, cache=cache)
+        correction = core_solve.scipy_solve_dirichlet(
+            stiffness.numbers, load_numbers-stiffness.product([solution]), dict.fromkeys(held, 0.0),
+            factor=True, cache=cache)
+        # A live solve takes the numbers and adds the derivative. The correction is rounding: it has none.
+        parts = (core_solve.solve_dirichlet(stiffness.total, lift(xp, load), bc, known=solution) if live
+                 else solution, lift(xp, correction))
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electrostatic system") from exc
+    increment = parts[0]+parts[1]
     potential = increment+offsets[labels]
-    residual = (K_numbers@increment if numpy_shared else stiffness.matvec(increment))-lift(xp, load)
+    residual = (stiffness.live_product(xp, parts) if live else stiffness.product(parts))-lift(xp, load)
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)  # Includes gauges: no hidden charge.
     increment_numbers, residual_numbers = to_numpy(increment), to_numpy(residual)
-    scale = max(np.max(abs(K_numbers)@abs(increment_numbers)+abs(load_numbers)), np.finfo(float).tiny)
+    # The size of the flux itself: smaller than |K| |V|, which grows with the permittivity whatever the flux.
+    scale = max(np.max(stiffness.magnitude([solution, correction])+abs(load_numbers)), np.finfo(float).tiny)
     if not np.all(np.isfinite(to_numpy(potential))) or not np.all(np.isfinite(residual_numbers)):
         raise ValueError("nonfinite electrostatic solution or residual")
+    if any(increment_numbers[node] != value for (node,), value in held.items()):
+        raise ValueError("electrostatic solve moved a prescribed potential")
     if len(free) and np.max(abs(residual_numbers[free])) > 1e-10*scale:
         raise ValueError("electrostatic solve failed the normalized free residual tolerance")
     reaction = np.zeros(n, dtype=residual_numbers.dtype)
@@ -687,8 +764,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
             raise ValueError("electrostatic solve failed component charge balance")
     if is_live(residual):
         reaction = scatter_add(xp, n, fixed, residual[fixed])
-    electric = -(element_gradient(mesh, increment) if space is None else
-                 p2.gradient_of(mesh, space, increment))
+    electric = -_gradient(mesh, space, parts)
     eps_abs = lift(xp, eps_r)*epsilon_0
     displacement = eps_abs[:, None]*electric
     energy = 0.5*(increment@(residual+lift(xp, load)))
@@ -703,7 +779,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     if space is None:
         conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
         return _Raw(_snapshot(mesh), potential, electric, displacement, eps_r, _number(energy), load, reaction,
-                    residual, conductor_nodes, charge, _number(total))
+                    residual, conductor_nodes, charge, _number(total), parts=parts)
     # P2: the node potentials (the field's values there) and the nodal charges with each edge dof's
     # charge split between its endpoints; a conductor's charge is the sum over its nodes, which
     # holds every edge between them (and half of an edge held at the mean of two mapped nodes).
@@ -713,7 +789,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
               **({"infinity": charge["infinity"]} if "infinity" in charge else {})}
     return _Raw(_snapshot(mesh), potential[:space.nodes], electric, displacement, eps_r, _number(energy),
                 p2.lump(space, load), nodal_reaction, p2.lump(space, residual), conductor_nodes, charge,
-                _number(total), potential)
+                _number(total), potential, parts)
 
 
 # -- capacitance ----------------------------------------------------------------
@@ -728,7 +804,7 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, 
     ids}`` in matrix order; ground: node ids at 0 V (required, nonempty). Column j
     is the solve with conductor j at 1 V and every other conductor and the ground
     at 0 V; entry (i, j) is the charge on conductor i (the reaction sum). The
-    energy form ``V_i^T K V_j`` is computed as well and must agree with it to
+    energy ``int E_i . D_j`` of the element fields is computed as well and must agree to
     ``1e-10`` of the largest charge entry (ValueError otherwise); the charge matrix
     is then symmetrised, ``(C + C^T)/2``, and returned. A complex permittivity
     ``eps' (1 + i tan d)`` (exp(-i omega t), NumPy only) gives a complex matrix whose
@@ -774,13 +850,13 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, 
         if space is not None:
             held = {int(i): 0.0 for i in p2.extend(space, np.array(sorted(held), dtype=int))}
         exterior = _open_boundary(mesh, open_boundary, held, mesh.triangles, space)
-    stiffness, K_numbers = _stiffness(mesh, eps_r, xp, ScalarMeasure(mesh, coordinate_system), exterior, space)
-    potentials = xp.stack([lift(xp, r.potential if space is None else r.full_potential) for r in results], axis=1)
-    if backend_of(xp) is Backend.NUMPY:
-        products = K_numbers@potentials
-    else:
-        products = xp.stack([stiffness.matvec(potentials[:, j]) for j in range(len(names))], axis=1)
-    energy = xp.einsum("ni,nj->ij", potentials, products)
+    measure = ScalarMeasure(mesh, coordinate_system)
+    energy = _field_energies(mesh, eps_r, xp, measure, space, [r.parts for r in results])
+    if exterior is not None:                                                    # the energy beyond the boundary
+        outer = _open_stiffness(exterior, eps_r, xp)
+        whole = [sum(lift(xp, part) for part in r.parts) for r in results]
+        outward = [outer.matvec(v) for v in whole]
+        energy = energy + xp.stack([xp.stack([v @ w for w in outward]) for v in whole])
     charge = xp.stack([xp.stack([lift(xp, xp.asarray(r.charge[name])) for name in names])
                        for r in results], axis=1)
     energy_numbers, charge_numbers = to_numpy(energy), to_numpy(charge)
