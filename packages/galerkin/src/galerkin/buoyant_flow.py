@@ -57,6 +57,8 @@ STALL_AFTER, STALL_DROP = 10, 1e-3  # a step stops early when, after 10 iteratio
 CONTINUATION_STEPS = 8            # default largest number of gravity steps
 NON_BOUSSINESQ = 0.1              # beta * max|T - T_ref| over the fluid above this: warned
 TURBULENT_RAYLEIGH = 1e8          # a Rayleigh estimate above this: warned
+ONSET_RAYLEIGH = 1708.0           # Rayleigh-Benard onset between rigid plates: a fluid heated from below at rest above it
+REST_PECLET = 1.0                 # ... with max|u| L / alpha below this is warned (the rest state is usually unstable)
 INTERFACE = "interface"
 
 
@@ -779,7 +781,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     terms = [gen, reaction, flux, conv, outflow,
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
-    warnings, rayleigh = _warnings(system, np.asarray(heat.temperature))
+    warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
@@ -802,7 +804,7 @@ def _heat_result(system, velocity_whole):
                        stabilization=system.stabilization)
 
 
-def _warnings(system, temperature):
+def _warnings(system, temperature, velocity=None):
     out = []
     fluid_dofs = np.unique(np.concatenate([part.cells_t.ravel() for part in system.parts]))
     T_f = temperature[fluid_dofs]
@@ -835,4 +837,16 @@ def _warnings(system, temperature):
         if ra > TURBULENT_RAYLEIGH:
             out.append(f"turbulence likely: the Rayleigh estimate of fluid region {name!r} is {ra:.3g} (above "
                        f"{TURBULENT_RAYLEIGH:g}); this steady laminar model may not hold there")
+        if velocity is not None and ra > ONSET_RAYLEIGH and g > 0:
+            peclet = float(np.max(np.linalg.norm(velocity[dofs], axis=1))) * extent / (k / rc)
+            # the area mean of grad T . g over the region (exact for P2: the gradient is linear on each triangle)
+            gradient = np.einsum("tqid,ti->tqd", system.dphi[parent], temperature[system.cells[parent]])
+            along = float(np.einsum("tq,tqd,d->", system.w[parent], gradient, direction))
+            if peclet < REST_PECLET and along > 0:
+                out.append(f"at rest above onset: fluid region {name!r} is heated from below (its temperature rises "
+                           f"along g) with a Rayleigh estimate of {ra:.3g}, above {ONSET_RAYLEIGH:g}, yet its flow is at "
+                           f"rest (max|u| L / alpha = {peclet:.2g}). The rest state solves the equations but is "
+                           "usually unstable here, and Newton found it; to reach the convective state, solve once "
+                           "with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped as one roll, "
+                           "and pass that result as initial=")
     return out, rayleigh

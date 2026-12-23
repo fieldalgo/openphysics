@@ -66,3 +66,31 @@ def test_3_an_offset_of_the_temperatures_changes_nothing():
     assert max(du, dT) <= 1e-9
 
 
+
+# ---------------------------------------------------------------------------------- 2. at rest above onset
+
+BELOW = dict(hot="top", prescribed_temperature={"bottom": 1.0, "top": 0.0})       # heated from below
+
+
+def _roll(amplitude):
+    return lambda x, y: np.stack([0 * x, amplitude * np.cos(np.pi * x) * np.sin(np.pi * y)], axis=-1)
+
+
+def test_2_a_fluid_heated_from_below_at_rest_above_onset_is_warned_and_the_recipe_reaches_convection():
+    _m, rest = cases.cavity(16, 1e4, **BELOW)
+    nu_rest = cases.nusselt(rest)[0]
+    assert abs(nu_rest - 1) < 1e-6
+    assert any(w.startswith("at rest above onset") for w in rest.warnings), rest.warnings
+    # the documented recipe: one roll of the buoyancy's size (rho beta dT |g| = Ra Pr = 7.1e3 here), then initial=
+    _m, kick = cases.cavity(16, 1e4, body_force_density=_roll(1e4), **BELOW)
+    _m, convective = cases.cavity(16, 1e4, initial=kick, **BELOW)
+    nu = cases.nusselt(convective)[0]
+    print(f"2: Nu at rest {nu_rest:.6f}, after the recipe {nu:.6f}")
+    assert nu > 2.0 and not any(w.startswith("at rest above onset") for w in convective.warnings)
+
+
+def test_2_no_warning_below_onset_or_when_heated_from_above():
+    _m, below_onset = cases.cavity(16, 1e3, **BELOW)
+    _m, from_above = cases.cavity(16, 1e4, hot="top")
+    for result in (below_onset, from_above):
+        assert not any(w.startswith("at rest above onset") for w in result.warnings), result.warnings
