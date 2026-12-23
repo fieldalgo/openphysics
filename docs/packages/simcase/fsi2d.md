@@ -84,6 +84,8 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
 - **Two names on the same edges:** a side and a selection on it may both be written, under either key, if they give
   the shared edges the same value (compared in SI units). Different values are refused at the later name, naming
   both (`E-CONTRACT`); the order of the names does not decide. A single shared point keeps the rule above.
+- **The name `interface`:** the kind tags the fluid–solid edges `interface` itself, so a selection or a
+  `boundary_tags` tag of that name is refused at its geometry path (`E-CONTRACT`); rename it.
 - **Solid body force:** `body_force_density` (N/m³ per reference volume), a constant vector, in `fsi.transient2d`
   only; the steady engine takes none, so `fsi.steady2d` refuses it by name.
 - **Start:** a transient document starts at rest. `initial_velocity`, `initial_displacement` and
