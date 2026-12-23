@@ -5,7 +5,9 @@
 The view (workspace-frame-view.mjs) runs in node with a fake context whose server answers arrive in an order the test
 chooses (studio_frame_view_runner.mjs):
 
-- a check answered late, for an older version of the document, does not replace the check of the newer one.
+- a check answered late, for an older version of the document, does not replace the check of the newer one;
+- a run that ends after another document was opened leaves that document alone: its record is not added to the new
+  document's runs and its refusal does not block the new document's Run.
 """
 from __future__ import annotations
 
@@ -37,3 +39,11 @@ def test_a_late_check_of_an_older_document_is_dropped(answers):
     assert a["shown_parts"] == 4
     assert a["checked_members"] == 12                  # the newer document's check: 3 members in 4 parts
     assert a["refusal"] is None                        # the older document's size refusal does not block Run
+
+
+@pytest.mark.parametrize("ending", ["done", "refused"])
+def test_a_run_that_ends_after_another_document_opened_leaves_it_alone(answers, ending):
+    a = answers[f"run_{ending}"]
+    assert a["document"] == "document_b"
+    assert a["records"] == 0                           # A's record is not shown under B
+    assert a["refusal"] is None                        # A's refusal does not block B's Run

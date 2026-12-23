@@ -111,8 +111,9 @@ export function createFrameView(ctx){
   catch(e){if(mine!==checks)return;refusal={detail:e.message};}
   render();
  }
+ let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||words('app');records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||words('app');records=runs.slice();viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probeText='';ctx.ui.page='Model';check();render();
  }
  function change(fn,announce=''){
@@ -128,6 +129,7 @@ export function createFrameView(ctx){
   if(running)return say(words('running'));
   if(refusal)return say(refusal.detail,'error');
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
+  const mine=opened,runTitle=title,elsewhere=()=>mine!==opened;
   try{
    const start=await ctx.request('/api/frame/run',{doc});running.id=start.run;let status;
    for(;;){
@@ -136,11 +138,13 @@ export function createFrameView(ctx){
     if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 30 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
+   if(elsewhere())return say(words('run_elsewhere',{title:runTitle}));
    if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
+   if(elsewhere())return say(words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=record.kind===STATIC?'deformed':'mode';mode=0;scale=null;
    say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${record.model.galerkin_members} galerkin members in ${shown(status.seconds)} s.`);
-  }catch(e){say(e.message,'error');}
+  }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message,'error');}
   finally{running=null;render();}
  }
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message,'error');}}}

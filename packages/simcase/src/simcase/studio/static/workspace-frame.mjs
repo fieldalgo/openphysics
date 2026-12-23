@@ -56,7 +56,8 @@ export const STRINGS=Object.freeze({
   estimate:'{members} galerkin members; solving takes about {time} (estimated from runs on one machine).',
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
   start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
-  rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows'}),
+  rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
+  run_elsewhere:'The run of {title} ended after another document was opened; its result was not kept.'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -78,7 +79,8 @@ export const STRINGS=Object.freeze({
   estimate:'galerkin 부재 {members}개. 푸는 데 약 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
-  rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기'}),
+  rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
+  run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
