@@ -50,8 +50,9 @@ test('the warnings among a summary\'s diagnostics',()=>{
 const BAD=['W',[],{},[{code:'W'}],[{code:'W',path:'',message:1,acknowledged:null}],[{code:'W',path:'',message:'m'}]];
 const find=(prefix)=>fs.readdirSync(path.join(__dirname,'studio_session_fixtures')).find(f=>f.startsWith(prefix)&&f.endsWith('run-record.json'));
 test('sessions keep the warnings and refuse a malformed list',async()=>{
- const S=await load('workspace-shell-session.mjs'),M=await load('workspace-magnetics2d-session.mjs'),P=await load('workspace-physics2d.mjs');
- for(const [prefix,write,read] of [['shell',S.writeShellSession,S.readShellSession],['magnetics2d-busbar',M.writeMagnetics2dSession,M.readMagnetics2dSession]]){
+ const S=await load('workspace-shell-session.mjs'),M=await load('workspace-magnetics2d-session.mjs'),F=await load('workspace-frame-session.mjs'),P=await load('workspace-physics2d.mjs');
+ for(const [prefix,write,read] of [['shell',S.writeShellSession,S.readShellSession],['magnetics2d-busbar',M.writeMagnetics2dSession,M.readMagnetics2dSession],
+  ['frame-portal',F.writeFrameSession,F.readFrameSession]]){
   const r=fixture(find(prefix)),with_={...r,warnings:LIST};
   assert.deepEqual(read(JSON.parse(write(r.document,[with_]))).runs[0].warnings,LIST);
   assert.equal('warnings' in read(JSON.parse(write(r.document,[r]))).runs[0],false);
@@ -78,7 +79,7 @@ test('a 3D run record keeps its warnings or is refused',async()=>{
 test('every page that shows a run draws the warnings with the one part',()=>{
  const text=name=>fs.readFileSync(path.join(DIR,name),'utf8');
  for(const [name,call] of [['workspace-shell-view.mjs','warningsHtml(record.warnings)'],['workspace-physics2d-view.mjs','warningSentence(w)'],   // its own list: each warning links its tree row
-  
+  ['workspace-frame-view.mjs','warningsHtml(record?.warnings)'],
   ['workspace-magnetics2d-view.mjs','warningsHtml(record.warnings)'],['workspace-model3d-view.mjs','warningsHtml(r.warnings)'],
   ['workspace-app.mjs','warningsHtml(warningsAmong(s.diagnostics))'],['workspace-joule-view.mjs','warningsHtml(warningsAmong(summary.diagnostics))']])
   assert.equal(text(name).split(call).length,2,name);

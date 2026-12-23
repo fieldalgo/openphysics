@@ -1103,8 +1103,7 @@ class Heat3DRuns:
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
         if run.status == "stopped":                 # a load path's converged part; a done record has no status key
             out["status"], out["error"] = "stopped", run.error
-        run_warnings.add(out, run_warnings.of_diagnostics(run.result.summary["diagnostics"]) if transient
-                         else run_warnings.of(run.result))
+        run_warnings.add(out, run_warnings.of(run.result))
         if transient:
             chosen = self._frames(run, frames) if maps == "kept" else []
             out["frames"] = chosen
