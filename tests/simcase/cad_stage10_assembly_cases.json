@@ -1411,15 +1411,20 @@
    "id": "IA12",
    "title": "The document size at section 4.2.4's limits",
    "contract": "section 12 IA12 (A's case)",
-   "fixture": "generated at test time: an assembly document of 256 imports and 64 instances with names of 80 characters, placements and sources (section 4.2.4's own count, about 75 KiB with ASCII names)",
+   "fixture": "generated at test time (A's construction, 2026-12-23): 32 part definitions, 31 of them with 7 imports and 1 instance and one with 1 import and 33 instances (218 imports, 64 instances, 250 bodies); every part definition and instance name 80 Hangul characters; every import coloured {\"color\": [0.1234567, 0.2345678, 0.3456789]}; every instance placed {\"translation\": [123.45678901234567, -987.6543210987654, 0.0001234567890123], \"rotation\": {\"axis\": [0.5773502691896258, 0.5773502691896258, 0.5773502691896258], \"angle\": 120.00000000000001}} with a source. Document A ('every import's name differs'): every import has an 80-Hangul `name` (its solid's name differs from its part definition's). Document B ('none differs'): no import has a `name` key",
    "expect": {
-    "hangul_names_all_different": {
+    "document_A": {
      "code": "CAD_SIZE",
-     "limit_kib": 128
+     "limit": "128 KiB of the document without file texts"
     },
-    "no_name_differs": "built"
-   },
-   "open_question": "to A: which byte count section 4.2.4's 128 KiB measures (UTF-8 bytes of the document without file texts, or its JSON with non-ASCII escaped), and what 'when none differs' means for the second document (names all the same Hangul string, or ASCII names). The numbers are registered when A answers; until then the case is not runnable."
+    "document_B": "built",
+    "counted_as": "UTF-8 bytes of the compact JSON without file texts, non-ASCII kept as UTF-8 (Studio documentBytes, worker check_document_size, server _encoded with ensure_ascii=False); the server's count is final (version 7 section 10)",
+    "sizes_by_A": {
+     "document_A_KiB": 128.8,
+     "document_B_KiB": 76.9,
+     "note": "A's measurement, not E's; E measures with the server's count once the test-time builder exists. The margin over the limit is under 1 KiB, so the construction is kept exactly as given (A: 32 x 8 imports with 32 instances comes to 127.4 KiB, under the limit)"
+    }
+   }
   },
   {
    "id": "IA13",
