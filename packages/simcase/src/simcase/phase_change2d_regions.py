@@ -433,14 +433,35 @@ def build_mesh(doc):
     return mesh, dict(region_materials), h
 
 
-def run_regions(doc, verbose=True):
+def mesh_diagnostics(doc):
+    """The mesher's diagnostics of a validated region document, as ``build_mesh`` leaves them on ``doc``, without
+    triangulating: the notes of the hand-off and of its micrometre frame's domain (``geometry.build_domain``).
+    Returns the hand-off, as ``build_mesh`` does."""
+    from . import views
+    from .geometry import build_domain
+    from .thermal_regions import component_03, handoff_03, mesh_diagnostics_03
+    h = handoff_03(doc)
+    frame = views.region_mesh(h).canonical
+    build_domain(frame)
+    notes = list(h.notes) + [note for note in frame.notes if note not in h.notes]
+    mesh_diagnostics_03(doc, component_03(doc)[0], notes)
+    return h
+
+
+def run_regions(doc, verbose=True, meshed=None):
+    """Run a region document; ``meshed``, when given, is ``(mesh, {region: material})`` of ``build_mesh(doc)``
+    (``simcase.phase_change2d_mesh``), and the mesh is not made again."""
     from galerkin.phase_change import PhaseChangeConvergenceError, solve_phase_change_heat_regions
     doc.validate()
     given, doc = doc, doc.copy()
     doc.validate()
     name, p, path = _entry(doc)
     t0 = time.perf_counter()
-    mesh, region_materials, h = build_mesh(doc)
+    if meshed is None:
+        mesh, region_materials, h = build_mesh(doc)
+    else:
+        mesh, region_materials = meshed
+        h = mesh_diagnostics(doc)
     for d in doc.diagnostics:
         if d not in given.diagnostics:
             given.diagnostics.append(d)
