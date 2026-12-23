@@ -258,6 +258,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             coefficient = 1.5/dt
             history = problem.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
             u = 2.0*velocities[-1] - velocities[-2]
+        system.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
         residuals = []
         if krylov is not None:
             pressure = pressures[-1] if pressures else np.zeros(system.nv)

@@ -71,6 +71,8 @@ class Stokes:
     keep_factors = False
     #: the flow's name in a refusal of its linear solve
     solver = "Stokes"
+    #: the largest speed of the states a time step starts from, set by the transient solves
+    earlier_speed = 0.0
 
     def __init__(self, mesh, viscosity, prescribed, traction, force, axisymmetric=False):
         if not isinstance(mesh, Mesh):
@@ -340,7 +342,8 @@ class Stokes:
         u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
                                                             rhs_u, rhs_p, self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
-                                                            keep=self.factors if self.keep_factors else None, solver=self.solver)
+                                                            keep=self.factors if self.keep_factors else None, solver=self.solver,
+                                                            speed=self.earlier_speed)
         self.last_matrix = A if self.keep_factors else None
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction

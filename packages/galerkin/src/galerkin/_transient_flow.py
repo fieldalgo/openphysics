@@ -168,6 +168,7 @@ class AleStepper:
             w_nodes = (3.0 * x_new - 4.0 * self.xs[-1] + self.xs[-2]) / (2.0 * dt)
             rate = (1.5 / dt, -2.0 / dt, 0.5 / dt)
         w = p2_vector(problem, w_nodes)
+        problem.earlier_speed = max(float(np.max(np.abs(v))) for v in self.us)
         residuals = []
         pressure, multiplier = None, 0.0
         for _ in range(self.newton_steps):
