@@ -189,7 +189,7 @@ The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_tri
 minimum and maximum pressure, the outward volumetric flow rate through every boundary tag
 (`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
 revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
-prescribed-velocity name (`wall_shear_stress_range`, Pa), the viscous dissipation, and on an
+prescribed-velocity name (`wall_shear_stress_range`, Pa; the same sign whether a side or a selection names the wall; before the 2026-12-23 correction a selection gave the opposite sign), the viscous dissipation, and on an
 axisymmetric component the axial `reaction_force` per prescribed name. Studio runs these documents on
 its [2D physics](workspace.md#2d-physics) page (edit, run, Cancel, field maps, arrows, streamlines, boundary flow
 rates and forces), and `export_fields` refuses the layout by name.
