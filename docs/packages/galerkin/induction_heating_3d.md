@@ -9,8 +9,34 @@ counterpart of [axisymmetric induction heating](induction_heating.md) and adds a
 iteration.
 
 ```python
+import numpy as np
 from galerkin.eddy_current3d import StrandedCoil, region_conductivity, solve_eddy_current_3d
 from galerkin.induction_heating3d import solve_steady_induction_heat_3d
+from galerkin.magnetostatics3d import curl_current_density
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+# a square billet along z inside a square coil, in air, metres
+base = box_mesh(0.04, 0.04, 0.02, 10, 10, 5)
+
+
+def from_axis(points):
+    return np.max(np.abs(points[:, :2] - 0.02), axis=1)
+
+
+# curl of this is the winding's A/m^2 per ampere: 1000 turns/m
+def winding_potential(points):
+    tau = 1000.0 * np.clip((0.016 - from_axis(points)) / 0.004, 0.0, 1.0)
+    return np.stack([0 * tau, 0 * tau, tau], axis=1)
+
+
+billet = from_axis(base.nodes[base.tets].mean(axis=1)) < 0.008
+ends = np.vstack([base.tagged_faces["z0"], base.tagged_faces["z1"]])
+surface = ends[from_axis(base.nodes[ends].mean(axis=1)) < 0.008]                # the billet's two end faces
+mesh = Mesh3D(base.nodes, base.tets, regions=np.where(billet, 0, 1), region_names=["billet", "air"],
+              tagged_faces={**base.tagged_faces, "surface": surface})
+winding = curl_current_density(mesh, winding_potential)
+omega = 2 * np.pi * 1000.0
+wall = {int(n): 293.15 for tag in ("x0", "x1", "y0", "y1") for n in mesh.boundary[tag]}
 
 sigma = region_conductivity(mesh, {"billet": 5.8e7})
 eddy = solve_eddy_current_3d(mesh, angular_frequency=omega, electrical_conductivity=sigma,

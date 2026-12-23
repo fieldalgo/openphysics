@@ -7,8 +7,32 @@
 [축대칭 유도 가열](induction_heating.md)의 3D판이며, 선택적인 `sigma(T)` 반복을 더한다.
 
 ```python
+import numpy as np
 from galerkin.eddy_current3d import StrandedCoil, region_conductivity, solve_eddy_current_3d
 from galerkin.induction_heating3d import solve_steady_induction_heat_3d
+from galerkin.magnetostatics3d import curl_current_density
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+base = box_mesh(0.04, 0.04, 0.02, 10, 10, 5)               # 공기 속 사각 코일 안에 z 방향으로 놓인 사각 빌릿, 단위 m
+
+
+def from_axis(points):
+    return np.max(np.abs(points[:, :2] - 0.02), axis=1)
+
+
+def winding_potential(points):                             # 이 벡터의 회전이 1 A당 권선 전류 밀도(A/m^2). 1000 회/m
+    tau = 1000.0 * np.clip((0.016 - from_axis(points)) / 0.004, 0.0, 1.0)
+    return np.stack([0 * tau, 0 * tau, tau], axis=1)
+
+
+billet = from_axis(base.nodes[base.tets].mean(axis=1)) < 0.008
+ends = np.vstack([base.tagged_faces["z0"], base.tagged_faces["z1"]])
+surface = ends[from_axis(base.nodes[ends].mean(axis=1)) < 0.008]                # 빌릿의 두 끝면
+mesh = Mesh3D(base.nodes, base.tets, regions=np.where(billet, 0, 1), region_names=["billet", "air"],
+              tagged_faces={**base.tagged_faces, "surface": surface})
+winding = curl_current_density(mesh, winding_potential)
+omega = 2 * np.pi * 1000.0
+wall = {int(n): 293.15 for tag in ("x0", "x1", "y0", "y1") for n in mesh.boundary[tag]}
 
 sigma = region_conductivity(mesh, {"billet": 5.8e7})
 eddy = solve_eddy_current_3d(mesh, angular_frequency=omega, electrical_conductivity=sigma,

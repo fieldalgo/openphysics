@@ -8,7 +8,20 @@ a via through a plate pair, a coaxial step, an open-ended coax on a flange. The 
 are `E = (E_r, 0, E_z)` and `H = H_phi e_phi`, and they follow `exp(-i omega t)`.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0
+
+base = rectangle_mesh(3e-3, 1.2e-3, 60, 24)                # the (r, z) half plane in metres
+r, z = base.nodes[base.triangles].mean(axis=1).T
+# a coaxial via, then two plates
+filled = ((z < 1e-3) & (r > 0.15e-3) & (r < 0.35e-3)) | ((z > 1e-3) & (r > 0.15e-3))
+kept, triangles = np.unique(base.triangles[filled], return_inverse=True)      # the metal is left out of the mesh
+nodes, edges = base.nodes[kept], base.boundary_edges
+new = np.full(base.num_nodes, -1)
+new[kept] = np.arange(len(kept))
+ports = {"coax": new[edges["bottom"]], "rim": new[edges["right"]]}
+mesh = Mesh(nodes, triangles.reshape(-1, 3), {}, {tag: e[(e >= 0).all(axis=1)] for tag, e in ports.items()})
 
 result = solve_axisymmetric_tm0(mesh, frequency=[1e9, 5e9, 10e9], ports=("coax", "rim"),
                                 relative_permittivity=4.0)
