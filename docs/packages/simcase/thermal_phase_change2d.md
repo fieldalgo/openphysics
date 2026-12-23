@@ -210,7 +210,9 @@ start.
 
 Refused by name, before the solve: an axisymmetric or 3D component, or more than one component; a boundary name that
 lies on an interface between two regions (*lies on an interface between two regions*: interface data is not taken);
-an unknown boundary name; a flux or convection on a boundary that holds a temperature; two names in one group on
+an unknown boundary name; boundary data on a name without mesh edges, such as `outer` without a void border or an
+optional selection that selects nothing (*no mesh edge lies on*); a flux or convection on a boundary that holds a
+temperature; two names in one group on
 the same mesh edges, such as a side and a selection of all or part of it (*share mesh edges*: the flux or convection
 would act twice); a flux or convection on edges that another name holds at a temperature (*shares mesh edges with the
 prescribed-temperature boundary*); an initial temperature per
