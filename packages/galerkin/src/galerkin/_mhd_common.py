@@ -363,6 +363,8 @@ def _bordered(system, continuity, gauge, field):
     corner, column[-1], row[-1] = column[-1], 0.0, 0.0
     response = inner(column)
     pivot = corner-row@response
+    if not abs(pivot) > 1e-13*(abs(corner)+abs(row)@abs(response)):                     # rounding is all that is left
+        raise ValueError("the coupled flow and current system is singular: nothing sets the spanwise electric field")
 
     def solve(right):
         x = inner(np.append(right[:-1], 0.0))
