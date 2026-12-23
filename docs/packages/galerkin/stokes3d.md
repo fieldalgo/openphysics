@@ -116,7 +116,7 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     inside the 1e-6 bound but above the predicted 1e-8.
   - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
     varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
-- **Cells across a passage.** A passage between facing no-slip walls needs at least two cells across, better three. The
+- **Cells across a passage.** A passage between facing no-slip walls needs at least three cells across. The
   solvers here and in `navier_stokes3d` and `transient_navier_stokes3d` warn with `CellsAcrossWarning` below 1.5 cells,
   and change no number.
   - **Measured flow rate errors:** a square duct on box meshes −36 % at one cell, −5.5 % at two, −1.6 % at three; a
@@ -136,9 +136,10 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     is conserved only weakly, so the ends can still report some flow). A dead-end pocket gives no warning.
   - **Few free velocity nodes.** The warning also comes when the whole flow crosses a section with fewer than 4 free
     velocity nodes: a right-angled triangular duct was −14 % with one, triangular necks −10 to −27 % with two or three. Some
-    ducts with three were only 5 to 6 % off. Beside another, open passage only a section with one free node is found.
+    ducts with three were only 5 to 6 % off. A rhombic duct one cell across, −50 % at 45°, is caught here: its slanted
+    neighbours hide the facing wall from the count above. Beside another, open passage only a section with one free node is found.
   - **No warning does not mean an accurate result.** A right-angled triangular duct with 4 or 5 free nodes was 10 to 11 %
-    off in silence, and two walls that meet at an edge below 30° are not counted across. The coarse outline of a round pipe
+    off in silence, rhombic ducts two cells across 7 to 13 % (2 to 5 % at three), and two walls that meet at an edge below 30° are not counted across. The coarse outline of a round pipe
     is not judged: with 8 points around, the octagon alone carries 19 % less than the circle. Near two cells a square neck
     meshed by Gmsh was still 8 to 13 % off without a warning. Compare with a finer mesh.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
