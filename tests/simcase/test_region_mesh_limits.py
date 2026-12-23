@@ -677,3 +677,38 @@ def test_port_limits_reach_a_runner_only_through_its_kind(monkeypatch, accepts):
     else:
         with pytest.raises(ValueError, match='mesh limits apply only to region documents'):
             run(doc, verbose=False, max_nodes=7)
+
+
+def _example(name):
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_a_run_says_that_a_piece_was_left_out_of_its_mesh():
+    """A region in the corner whose top runs into the wall from 3 pm below it: the piece between them is not meshed.
+    Until 2026-12-23 ``flow.stokes2d`` and every other kind that meshes with ``build_region_mesh_03`` said nothing."""
+    from simcase import run
+    d = _example("flow_channel_post")
+    comp = d["geometry"]["components"]["channel"]
+    d["materials"]["twin"] = dict(d["materials"]["glycerol"])
+    comp["features"].append({"name": "corner", "type": "polygon", "material": "twin",
+                             "points": [[0, 4 - 3e-9], [0, 3.95], [0.05, 3.95], [0.05, 4]]})
+    found = [x for x in run(Document.from_dict(d), verbose=False).doc.diagnostics if x.code == "W-PIECE-DROPPED"]
+    assert [x.path for x in found] == ["geometry.components.channel.features"] and "'background'" in found[0].message
+
+
+@pytest.mark.parametrize("name", ["flow_channel_post", "conjugate_chip_channel", "porous_sheet_pile_seepage"])
+def test_the_mesher_s_findings_are_the_document_s(name, monkeypatch):
+    from simcase import thermal_regions as tr
+    build = tr.build_region_mesh
+
+    def left_out(handoff, limits=None):
+        out = build(handoff, limits)
+        handoff.notes.append("geometry.features: a piece of 'x' is left out of the mesh")
+        return out
+    monkeypatch.setattr(tr, "build_region_mesh", left_out)
+    doc = Document.from_dict(_example(name))
+    tr.build_region_mesh_03(doc)
+    tr.build_region_mesh_03(doc)                                            # said once
+    assert [x.code for x in doc.diagnostics if x.severity == "warning"] == ["W-PIECE-DROPPED"]
