@@ -134,4 +134,4 @@ The criteria were fixed before the code was written.
 ## Sources
 
 J. S. Bolton, N. Kim, *Acoustics Australia* **38**, 134 (2010), [PDF](https://www.acoustics.asn.au/journal/2010/2010_38_3_Bolton_Kim.pdf); C. Li, B. Cazzolato, A. Zander, *J. Acoust. Soc. Am.* **139**, 93 (2016), [HAL](https://hal.archives-ouvertes.fr/hal-02345729/file/Li2016.pdf); H. Ruiz Villamil, thesis, Universidad
-Politécnica de Madrid (2012), [PDF](https://oa.upm.es/14758/1/HEIDI_RUIZ_VILLAMIL_2.pdf); Fok's series after A. Javareshkian, thesis, TU Munich (2022). The papers of Maa and of Guo were not available and are quoted through these.
+Politécnica de Madrid (2012), [PDF](https://oa.upm.es/14758/1/HEIDI_RUIZ_VILLAMIL_2.pdf); Fok's series: the coefficients follow from potential flow through an opening in a wall across a round tube and were computed here to nine digits; A. Javareshkian, thesis, TU Munich (2022) prints them with −0.01614 in place of −0.01641 at ξ⁸. The papers of Maa and of Guo were not available and are quoted through these.
