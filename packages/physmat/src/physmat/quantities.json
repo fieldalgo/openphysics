@@ -273,7 +273,7 @@
   "W-RADIATION-NEGATIVE": {"severity": "warning", "en": "A solved incident radiation or emissive power is negative.", "ko": "풀이한 입사 복사나 방사도가 음수임.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-RADIATION-ENGINE": {"severity": "warning", "en": "Another warning of the radiation solver.", "ko": "복사 해석기의 그 밖의 경고.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
-  "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The fluid's and the solid's interface powers differ: the coupled energy may not be conserved.", "ko": "유체와 고체의 경계면 일률이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
+  "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The work the fluid and the solid exchange across the interface parts: the coupled energy may not be conserved.", "ko": "유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
