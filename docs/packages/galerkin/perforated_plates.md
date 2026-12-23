@@ -90,6 +90,9 @@ correlation lies below their own computed curve for this plate, and their reacta
 ## Limits
 
 Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, and a plate made with another viscosity than the solve's.
+**A porous absorber that touches the plate is not modelled well yet.** The gas that moves outside the holes then moves inside the foam, which adds resistance: by an estimate from the foam's density and
+half of the end mass, the resistance of a plate with 0.5 mm holes and 4 % open area on a foam of 18.7 kPa s/m² about doubles, and that of wider holes grows more. The solver leaves this out; it holds for a
+plate with a gap of gas of about a hole diameter or more before the absorber. Draw that gap.
 The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D and JSON documents do not take interior impedances yet.
 
 ## Validation
