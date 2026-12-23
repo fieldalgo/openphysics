@@ -134,6 +134,57 @@ the moment about the origin for each held side. The array `reaction_force` holds
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
 reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
+## Is the mesh fine enough?
+
+One mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
+`"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
+**changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
+
+```json
+"results": {"mesh_check": true}
+```
+
+> the displacement changed by 2.11 % of its largest value between 8 x 8 and 16 x 16 cells; that speaks for the 16 x 16 grid
+
+- **The second grid** has half the cells. That needs even counts, every point force on a vertex of the half grid, and at least 2
+  cells left along a side (4 around a closed surface). Otherwise it has twice the cells, up to the limit of 200,000 triangles,
+  and the summary gives the reason. When neither is possible the document is refused at `results.mesh_check`.
+- **The results do not change.** They are those of the document's own grid, to the bit. With `failure` or a ply-discount study
+  only the linear solve is repeated.
+- **The change** is the largest difference at the vertices both grids share, over the largest displacement, after the rigid motion
+  closest to the finer solution has been taken from both. `von_mises_stress_change` is the change of the largest von Mises stress at
+  the facet centroids, for isotropic sections only; stresses settle more slowly than displacements, and nothing is judged by it.
+- **A change of at most 5 %** speaks for the document's grid.
+- **A larger change** gives `W-MESH-CHANGE`: the grid is *not shown to be right*. With the half grid the change is mostly the error of the
+  coarser grid, so the document's grid may still be good enough: in 10 of the 29 pairs below whose finer grid was within 5 %, the
+  change was above 5 %. The message names the next grid to try, with its estimated time and memory.
+- **The change is not the error.** It can be much smaller. On a sphere part with every cell diagonal in one direction the change
+  from 8 to 16 cells was 9.9 % while the error at 8 cells was 101 %. Shell documents never build such a mesh; one given to
+  `galerkin.shell` directly may be one.
+- **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side).
+- Studio does not show the check yet and refuses a document that asks for it.
+
+### Validation of the check
+
+The gates were registered before the code (2026-12-23). e₁ and e₂ are the largest displacement errors of the coarser and the finer grid
+of a pair, against a closed form or the same case at 64 cells, where 48 and 64 cells must agree within 0.5 %. The cases are clamped
+and half-loaded cylinders, a line load on a free edge, the pinched hemisphere, a hyperbolic paraboloid, a roof, clamped and simply
+supported plates and two laminates, at 8 → 16 and 16 → 32 cells and R/h = 25, 100, 400.
+
+| | Gate | Result |
+|---|---|---|
+| G1 | of the pairs with e₁ > 10 %, at least 95 % change by more than 5 %; all with e₁ > 20 % | 10 of 10; 4 of 4. **Not judged**: fewer than the 20 pairs registered |
+| G2 | of the pairs with e₁ < 5 %, at most 10 % change by more than 5 % | 0 of 18. **Not judged**, as G1 |
+| G3 | of the pairs that change by at most 5 %, none has e₂ > 10 % and at least 95 % have e₂ < 5 % | none; 19 of 19, the largest e₂ 2.5 %. **Not judged**, as G1 |
+| report | the eight combinations dropped because 48 and 64 cells differ by 0.5 to 4.4 % (16 pairs) counted as well | G1 25 of 25 and 16 of 16; G2 and G3 unchanged |
+| G4, G5 | a rigid motion 1000 times the deformation; rotation, shift and mm: the change agrees to 1e-6 | met |
+| G6 | arrays of the seven shipped plate and shell examples against the version before, SHA-256; the same with the check on and off | equal; the summaries differ by the note on curved shells only |
+| G7 | the reported change against that of two documents run separately | within 1e-12 |
+| G8 | choice of the second grid and its refusals | met |
+
+The limit of 5 % comes from 60 earlier pairs, in which every error above 10 % changed the result by at least 8.1 % and no error below
+5 % changed it by more than 3.1 %. Tests: `tests/simcase/test_mechanics_mesh_check.py`, about 6 s; the pairs of G1 to G3 were run by hand.
+
 ## Validation
 
 Criteria were registered before the implementation (2026-12-22, amended the same day before any result). Tests:

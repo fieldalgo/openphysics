@@ -110,7 +110,6 @@ def _type_slots():
              "default_reason": "full Newton on psi, n and p (the engine's default)"},
             q(f"{p}.bias_step", "bias_step", default="0.05 V",
               default_reason="the engine's continuation step: at most 0.05 V per step (a numerical setting)"),
-            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.electron_current_density", "kind": "refused", "code": "E-CONTRACT",
              "message": "current densities are not an output of the engine (its result holds contact currents)"},
             {"pattern": f"{p}.hole_current_density", "kind": "refused", "code": "E-CONTRACT",

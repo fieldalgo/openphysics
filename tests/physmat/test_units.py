@@ -956,10 +956,6 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
     # 22 until then.
-    # W-CONTACT-RESOLUTION and W-CONTACT-STEP of mechanics.explicit_dynamics3d (the engine's contact warnings at the
-    # document's paths): 124 and 49 until then.
-    # W-ROUNDING-RESOLUTION of thermal.buoyant2d (temperature differences below the rounding of their absolute
-    # level): 126 and 51 until then.
     # W-DEBYE-MESH of semiconductor.steady2d (a region's cell spacing above its extrinsic Debye length): 127 and 52
     # until then.
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
@@ -1033,9 +1029,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 197 and 109 until then.
     # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e6 or more):
     # 126 and 51 until then.
-    assert len(codes) == 200
+    # W-MESH-CHANGE of results.mesh_check (a large change between two grids): 198 and 110 until then.
+    assert len(codes) == 201
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 112
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

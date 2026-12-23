@@ -158,8 +158,7 @@ def _slots():
             q("contact_step_limit", "contact_step_limit", ("BD", "AV", "NULL"), default=0.5,
               default_reason="the engine's default cap omega_c dt <= 0.5 while contact is declared; null for none"),
             q("maximum_element_steps", "maximum_element_steps", ("BC",), default=DEFAULT_MAXIMUM_ELEMENT_STEPS,
-              default_reason="the default limit of an explicit run's work"),
-            {"pattern": f"{p}.accept", "kind": "accept"}]
+              default_reason="the default limit of an explicit run's work")]
     out += [refused(key, f"{PHYSICS} takes it from materials.<m>") for key in MATERIAL_KEYS]
     out += [refused("element_order", f"{PHYSICS} solves on linear tetrahedra; element_order is not taken"),
             refused("gauge_pressure", "a pressure follows the deforming face, which the explicit engine does not "

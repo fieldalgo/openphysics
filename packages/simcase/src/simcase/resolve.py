@@ -348,6 +348,10 @@ class _Walker:
                     return None
                 return [self.node(v, path + [i]) for i, v in enumerate(value)]
             return self.obj(slot, value, path)
+        if kind in ("bool", "enum") and slot.get("read_types") is not None \
+                and not self._physics_types() & set(slot["read_types"]):
+            self.error("E-CONTRACT", path, slot["unread_message"])   # a flag or choice no physics of this run reads
+            return _MISSING
         handler = getattr(self, f"leaf_{kind}")
         return handler(slot, value, path)
 
