@@ -1274,15 +1274,22 @@ class Fsi3DRunResult:
 
     @property
     def forces(self) -> dict:
-        """{name: (3,)} N: the fluid's force on the union of face tags."""
+        """{name: (3,)} N: the fluid's force on the union of face tags, by the engine's definition of its interface
+        force: at the nodes the tags share with other faces, those faces' share (a traction's load, the discrete
+        traction of a face with a prescribed velocity, the interface's included) is taken out."""
         from galerkin.fsi3d import fluid_boundary_force_3d
         _name, p, _path = _entry(self.doc)
         flow = self.solved.flow
+        kw = self.solver_arguments
+        velocity = dict(kw["prescribed_velocity"])
+        velocity[INTERFACE] = (0.0, 0.0, 0.0)
         out = {}
         for fname, names in (p.get("force_boundaries") or {}).items():
             tags = [INTERFACE if n == INTERFACE else self.meshed.tag_of[n] for n in names]
             present = [t for t in tags if t in flow.mesh.tagged_faces and len(flow.mesh.tagged_faces[t])]
-            out[fname] = (np.asarray(fluid_boundary_force_3d(flow, present, **self.fluid_properties))
+            out[fname] = (np.asarray(fluid_boundary_force_3d(flow, present, **self.fluid_properties,
+                                                             prescribed_velocity=velocity,
+                                                             traction=kw.get("traction") or {}))
                           if present else None)
         return out
 

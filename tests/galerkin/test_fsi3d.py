@@ -469,3 +469,24 @@ def test_the_public_balance_helpers(coupled):
     assert fsi3d.edge_ratio_3d(c3.small_channel()) <= fsi3d.EDGE_RATIO_LIMIT
     with pytest.raises(ValueError):
         fsi3d.momentum_residual_3d(coupled, mass_density=RHO, dynamic_viscosity=MU)
+
+
+def test_the_boundary_force_with_the_neighbours_share_taken_out_is_the_interface_force(coupled):
+    """fluid_boundary_force_3d with the flow's prescribed_velocity (the interface as a no-slip tag): the interface's
+    force equals the sum of the coupling's fluid_interface_force (the same definition, F = -sum (R - N - B)) within
+    1e-12 of its norm; without them it is the residual's sum, as before, and the two differ (the channel's walls
+    and sides meet the interface)."""
+    flow = coupled.flow
+    velocity = dict(c3.small_channel_conditions(0.05), interface=(0.0, 0.0, 0.0))
+    shared = fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RHO, dynamic_viscosity=MU,
+                                           prescribed_velocity=velocity)
+    total = np.asarray(coupled.fluid_interface_force).sum(axis=0)
+    assert np.max(np.abs(shared - total)) <= 1e-12 * np.linalg.norm(total)
+    plain = fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RHO, dynamic_viscosity=MU)
+    residual, _c = fsi3d.momentum_residual_3d(flow, mass_density=RHO, dynamic_viscosity=MU)
+    nodes = np.unique(np.asarray(flow.mesh.tagged_faces["interface"]))
+    assert np.asarray(plain).tobytes() == (-residual[nodes].sum(axis=0)).tobytes()
+    assert np.max(np.abs(plain - shared)) > 1e-6 * np.linalg.norm(total)
+    with pytest.raises(ValueError, match="not a face tag"):
+        fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RHO, dynamic_viscosity=MU,
+                                      prescribed_velocity={"nowhere": (0.0, 0.0, 0.0)})

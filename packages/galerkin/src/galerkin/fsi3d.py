@@ -217,19 +217,55 @@ def _tag_nodes(qmesh, tags):
     return np.unique(np.concatenate(found))
 
 
-def fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity):
+def fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None,
+                            traction=None):
     """The force (F_x, F_y, F_z) in N that the fluid of a ``NavierStokes3DResult`` exerts on the boundary ``tags``
     (a tag or a sequence): minus the sum of the discrete momentum residual tested with w = e_i on the P2 nodes of
     those faces (vertices and edge midpoints), consistent with the discrete solution. mass_density and
     dynamic_viscosity are the flow's constants (scalars). The residual has no body-force term: for a flow driven by
     a body force the result leaves out the body force's share on those nodes. On a face whose velocity is prescribed
-    only in some components the free components' residual is the solver's own (about zero)."""
+    only in some components the free components' residual is the solver's own (about zero).
+
+    prescribed_velocity and traction (the flow's own, {tag: value}; the interface of a coupled flow is a tag with
+    the value (0, 0, 0)): when either is given, the other faces' share is taken out at the nodes the tags share with
+    them, as the coupling does for its interface force: F = -sum_a (R_a - N_a - B_a), with N the consistent load of
+    the tractions on faces not in ``tags`` and B, on the faces with a prescribed velocity not in ``tags``, the
+    integral of their discrete traction against the node's P2 basis in the components they hold. Without them (the
+    default) the residual at a shared node holds the neighbouring faces' reaction as well."""
     if not isinstance(result, NavierStokes3DResult):
         raise ValueError("result must be a galerkin.navier_stokes3d.NavierStokes3DResult")
     rho = _positive(mass_density, "mass_density")
     mu = _positive(dynamic_viscosity, "dynamic_viscosity")
     nodes = _tag_nodes(result.mesh, tags)
     residual, _c = _momentum_residual(result.mesh, result.velocity, result.pressure, rho, mu)
+    if prescribed_velocity is None and traction is None:
+        return -residual[nodes].sum(axis=0)
+    own = {tags} if isinstance(tags, str) else set(tags)
+    lifted = result.mesh.tagged_faces
+    for name, given in (("prescribed_velocity", prescribed_velocity), ("traction", traction)):
+        if given is not None and not isinstance(given, Mapping):
+            raise ValueError(f"{name} must map face tags to values")
+        for tag in given or {}:
+            if tag not in lifted:
+                raise ValueError(f"{name} names {tag!r}, which is not a face tag of the result's mesh")
+    others = {t: v for t, v in (traction or {}).items() if t not in own}
+    if others:
+        residual = residual - _traction_load(result.mesh, others)
+    on_tags = np.zeros(result.mesh.num_nodes, dtype=bool)
+    on_tags[nodes] = True
+    faces, held = [np.zeros((0, 6), dtype=np.int64)], [np.zeros((0, 3), dtype=bool)]
+    for tag, value in (prescribed_velocity or {}).items():
+        if tag in own:
+            continue
+        f = np.asarray(lifted[tag], dtype=np.int64)
+        f = f[on_tags[f].any(axis=1)]
+        if len(f):
+            mask = np.zeros(3, dtype=bool)
+            mask[list(_held_components(value))] = True
+            faces.append(f)
+            held.append(np.broadcast_to(mask, (len(f), 3)))
+    residual = residual - _wall_share(result.mesh, result.velocity, result.pressure, mu, np.concatenate(faces),
+                                      np.concatenate(held))
     return -residual[nodes].sum(axis=0)
 
 
