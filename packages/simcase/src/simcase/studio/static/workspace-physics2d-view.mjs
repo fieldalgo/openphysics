@@ -468,7 +468,9 @@ export function createPhysics2dView(ctx){
   if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
-  if(!rec)return;
+  // no record shown (another document opened): the last map's resize observer stops, or it would redraw that map
+  // with the new document's (unset) field
+  if(!rec){resize?.disconnect();resize=null;return;}
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
