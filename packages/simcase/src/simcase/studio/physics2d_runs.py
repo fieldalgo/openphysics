@@ -59,7 +59,8 @@ RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
 ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
            "porous2d": "simcase.studio.physics2d_porous",
-           "semiconductor2d": "simcase.studio.physics2d_semiconductor"}
+           "semiconductor2d": "simcase.studio.physics2d_semiconductor",
+           "electrochem2d": "simcase.studio.physics2d_electrochem"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 BUSY = "A 2D physics run is running; wait for it to finish or cancel it."
