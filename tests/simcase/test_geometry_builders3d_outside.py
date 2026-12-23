@@ -20,6 +20,7 @@ before and after the change; recorded in its commit).
 """
 
 import copy
+import functools
 import json
 from pathlib import Path
 
@@ -73,7 +74,7 @@ def test_studio_s_check_takes_the_slab_alone(place):
     alone, boxed = _post("check", _features(None)), _post("check", _features(_box(*PLACES[place])))
     assert answer["ok"] is True, answer
     route = answer["route"]
-    assert route == "meshloom" == simcase.estimate_mesh3d(d).route == run(Document.from_dict(d), verbose=False).route
+    assert route == "meshloom" == simcase.estimate_mesh3d(d).route == _run(place).route
     assert [(k["key"], k["faces"], k.get("on")) for k in answer["boundary_keys"]] == [("z0", [0], "display"),
                                                                                        ("z1", [1], "display")]
     (feature,) = answer["features"]
@@ -103,6 +104,18 @@ def _box(cx, cy):
             "zmin": 0, "zmax": 1, "material": "copper"}
 
 
+@functools.lru_cache(maxsize=None)
+def _run(place):
+    """The run of card 2 with its cylinder at ``place``."""
+    return run(Document.from_dict(card2(*PLACES[place])), verbose=False)
+
+
+@functools.lru_cache(maxsize=None)
+def _slab_alone(entry):
+    """What an entry point gives for card 2 without the feature: the same document for every place."""
+    return _answer(_features(None), entry)
+
+
 def _answer(d, entry):
     """What an entry point gives, for an exact comparison: the estimate's route, count and diagnostics;
     the mesh's arrays, names, face tags and diagnostics; the run's temperature and heat flux."""
@@ -114,7 +127,10 @@ def _answer(d, entry):
         m = r.mesh
         return ([np.asarray(a) for a in (m.nodes, m.tets, m.regions)], list(m.region_names),
                 {k: np.asarray(v) for k, v in m.tagged_faces.items()}, [(x.code, x.message) for x in r.diagnostics])
-    out = run(Document.from_dict(d), verbose=False)
+    return _run_answer(run(Document.from_dict(d), verbose=False))
+
+
+def _run_answer(out):
     return [np.asarray(out.temperature), np.asarray(out.heat_flux)], out.route
 
 
@@ -136,8 +152,8 @@ def test_the_general_route_meshes_the_slab_alone(place, entry):
     the same place. Exact: the mesh is bit for bit the same, so the run assembles and solves the same
     system in this process, and its temperature and heat flux are equal as arrays."""
     cylinder = card2(*PLACES[place])
-    alone = _answer(_features(None), entry)
-    assert _same(_answer(cylinder, entry), alone)
+    alone = _slab_alone(entry)
+    assert _same(_run_answer(_run(place)) if entry == "run" else _answer(cylinder, entry), alone)
     assert _same(_answer(_features(_box(*PLACES[place])), entry), alone)
     if entry == "estimate":
         route, _count, diagnostics = alone

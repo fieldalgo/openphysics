@@ -15,6 +15,7 @@ and C11; it answers for documents whose estimate is refused; a document the pars
 parser's GeometryError unchanged.
 """
 
+import copy
 import json
 import sys
 from pathlib import Path
@@ -48,12 +49,13 @@ def corpus() -> dict:
     return out
 
 
-NAMES = list(corpus())
+DOCUMENTS = corpus()           # built once, in under a second; every test takes its own copy of one document
+NAMES = list(DOCUMENTS)
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_the_route_is_the_estimate_s(name):
-    doc = corpus()[name]
+    doc = copy.deepcopy(DOCUMENTS[name])
     try:
         expected = estimate_mesh3d(doc).route
     except GeometryError:                       # a refused estimate has no route; the route still answers
