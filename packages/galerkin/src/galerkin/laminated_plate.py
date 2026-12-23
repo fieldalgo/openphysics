@@ -121,7 +121,7 @@ class OrthotropicPly:
             _finite(self.rotation, "rotation")
 
 
-def _section(layers, shear_correction_factor):
+def laminate_section(layers, shear_correction_factor):
     if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0:
         raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
     for ply in layers:
@@ -147,7 +147,7 @@ class LaminateStiffness(ResultSurface):
 def laminate_stiffness(layers, *, shear_correction_factor=5.0 / 6.0) -> LaminateStiffness:
     """The section's A, B, D and A_s (plies listed from the bottom; the reference surface is the middle)."""
     _plain("shear_correction_factor", shear_correction_factor)
-    a, b, d, s, _, _ = _section(layers, shear_correction_factor)
+    a, b, d, s, _, _ = laminate_section(layers, shear_correction_factor)
     return LaminateStiffness(a, b, d, s)
 
 
@@ -215,7 +215,7 @@ def _directions(mesh, geo, tag, nodes_of_edge):
     return out
 
 
-def _membrane_constraints(mesh, geo, membrane_supports, prescribed_u, held, ux0, uy0):
+def membrane_constraints(mesh, geo, membrane_supports, prescribed_u, held, ux0, uy0):
     """Fixed in-plane dofs with values and rotated (one direction held) in-plane constraints."""
     n = len(geo.nodes)
     edge_index = {(int(a), int(b)): i for i, (a, b) in enumerate(geo.edges)}
@@ -268,7 +268,7 @@ def _membrane_constraints(mesh, geo, membrane_supports, prescribed_u, held, ux0,
     return fixed, rotated
 
 
-def _check_rigid(geo, plate_fixed, plate_rot, mem_fixed, mem_rot, membrane, ux0, uy0):
+def check_rigid(geo, plate_fixed, plate_rot, mem_fixed, mem_rot, membrane, ux0, uy0):
     """ValueError when the constraints leave a rigid motion free (3 bending modes, plus 3 in-plane ones)."""
     n = len(geo.nodes)
     adj = sp.coo_matrix((np.ones(geo.tri.size), (np.repeat(np.arange(len(geo.tri)), 3), geo.tri.ravel())),
@@ -309,7 +309,7 @@ def _check_rigid(geo, plate_fixed, plate_rot, mem_fixed, mem_rot, membrane, ux0,
                              + ("; hold the in-plane displacement with membrane_supports or held" if membrane else ""))
 
 
-def _assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane):
+def assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane):
     """Global stiffness, the element shear operator and the element unknowns (w, beta[, u])."""
     n, np2, ntri = len(geo.nodes), geo.n_p2, len(geo.tri)
     ndof = n + 2 * np2 + (2 * np2 if membrane else 0)
@@ -339,9 +339,9 @@ def _assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane):
 def stiffness_matrix(mesh, *, layers, shear_correction_factor=5.0 / 6.0):
     """The unconstrained global stiffness with the in-plane unknowns, and the geometry. Unknowns: w (N), beta_x,
     beta_y, u_x, u_y (N + E each, vertices then edge midpoints). Internal helper for checks; not in ``__all__``."""
-    a, b, d, s, _, _ = _section(layers, shear_correction_factor)
+    a, b, d, s, _, _ = laminate_section(layers, shear_correction_factor)
     geo = PlateGeometry(mesh)
-    return _assemble(geo, a, b, d, s, True)[0], geo
+    return assemble(geo, a, b, d, s, True)[0], geo
 
 
 _QUANTITIES = ("shear_correction_factor", "gauge_pressure", "force", "temperature_change", "temperature_gradient",
@@ -358,7 +358,7 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
         inner = list(value.values()) if isinstance(value, Mapping) else [value]
         if any(contains_live(v) for v in inner):
             raise TypeError(f"{name}: solve_laminated_plate takes NumPy or Python numbers (no JAX or PyTorch values)")
-    a_mat, b_mat, d_mat, s_mat, h, (n0, m0, ng, mg) = _section(layers, shear_correction_factor)
+    a_mat, b_mat, d_mat, s_mat, h, (n0, m0, ng, mg) = laminate_section(layers, shear_correction_factor)
     geo = PlateGeometry(mesh)
     n, np2, ntri = len(geo.nodes), geo.n_p2, len(geo.tri)
 
@@ -392,7 +392,7 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
     ndof = n + 2 * np2 + (2 * np2 if membrane else 0)
     ux0, uy0 = n + 2 * np2, n + 3 * np2
 
-    stiffness, bs, ldofs = _assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane)
+    stiffness, bs, ldofs = assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane)
     area = geo.area
 
     # loads
@@ -437,10 +437,10 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
             raise ValueError(f"prescribed[{tag!r}] displacement returned non-finite values")
         prescribed_u.update({int(k): tuple(v) for k, v in zip(nodes, vals)})
     if membrane:
-        mem_fixed, mem_rot = _membrane_constraints(mesh, geo, membrane_supports, prescribed_u, held, ux0, uy0)
+        mem_fixed, mem_rot = membrane_constraints(mesh, geo, membrane_supports, prescribed_u, held, ux0, uy0)
     else:
         mem_fixed, mem_rot = {}, {}
-    _check_rigid(geo, plate_fixed, plate_rot, mem_fixed, mem_rot, membrane, ux0, uy0)
+    check_rigid(geo, plate_fixed, plate_rot, mem_fixed, mem_rot, membrane, ux0, uy0)
 
     fixed = {**plate_fixed, **mem_fixed}
     tr = sp.lil_matrix((ndof, ndof))
