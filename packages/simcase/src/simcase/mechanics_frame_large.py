@@ -598,6 +598,35 @@ def _coarse_compressed(result):
     return out, needed
 
 
+def end_state(result):
+    """The stability of the path's last state, from the engine's negative-eigenvalue count of the symmetric tangent:
+    ``{"stability": "stable" | "unstable" | "not determined", "count": n or None, "state": S-1}``. "not determined"
+    when the count was not computed (critical_points false) or could not be verified (the engine's flag)."""
+    s = result.solved
+    count = int(s.negative_eigenvalue_count[-1])
+    flag = s.negative_eigenvalue_count_determined
+    known = count >= 0 and (flag is None or bool(flag[-1]))
+    stability = "not determined" if not known else "stable" if count == 0 else "unstable"
+    return {"stability": stability, "count": count if known else None, "state": int(len(s.load_factor) - 1)}
+
+
+def _end_unstable(result):
+    """R1: the end state of an arc-length path that reached its stop condition or the full load, when it is unstable
+    while the path started stable, or when its stability was not determined although the critical points were
+    searched; None otherwise (load control: W-CRITICAL-POINT-PASSED says it there)."""
+    s = result.solved
+    if result.inputs["control"] != "arc_length" or not result.complete:
+        return None
+    if s.stop_reason not in ("stop_load_factor", "stop_displacement") and float(s.load_factor[-1]) < 1.0:
+        return None
+    end = end_state(result)
+    if end["stability"] == "unstable" and int(s.negative_eigenvalue_count[0]) == 0:
+        return end
+    if end["stability"] == "not determined" and result.inputs["critical_points"]:
+        return end
+    return None
+
+
 def _diagnostics(doc, result, path):
     from physmat.units import Diagnostic
     coarse, needed = _coarse_compressed(result)
@@ -658,6 +687,19 @@ def _diagnostics(doc, result, path):
                 "of the path: run the path again with a smaller path.arc_length.maximum and compare the two")))
         elif what == "other":
             doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
+    end = _end_unstable(result)
+    if end is not None:
+        lam = float(result.solved.load_factor[-1])
+        doc.diagnostics.append(Diagnostic("W-PATH-END-UNSTABLE", f"{path}.path", (
+            f"the final state's stability was not determined (state {end['state']}, load factor {lam:.12g}): the "
+            "engine could not verify the negative-eigenvalue count of its symmetric tangent; it is not known to be "
+            "stable. Compare with control load below the first limit point and with a smaller "
+            "path.arc_length.maximum" if end["count"] is None else
+            f"the final state is unstable: a real structure held by this load would not stay there; the path may "
+            f"also have changed branch (state {end['state']}, load factor {lam:.12g}: {end['count']} negative "
+            f"eigenvalue{'s' if end['count'] != 1 else ''} of the symmetric tangent, 0 at the start). An unstable "
+            "end can be right, for example a path stopped on a descending branch. To check the branch, rerun with a "
+            "smaller path.arc_length.maximum, and compare with control load below the first limit point")))
     above = _load_above_limit(result)
     if above is not None:
         again = (f"λ = 1 is reached again at state {above['again'][0]} (load factor {above['again'][1]:.12g}), after "
@@ -711,9 +753,21 @@ FIELDS = {
     "critical_point_load_factor": ("critical_point_load_factor", "critical_points"),
     "critical_point_kind": (None, "critical_points"),
     "critical_point_displacement": ("critical_point_displacement", "critical_points"),
+    "negative_eigenvalue_count": ("negative_eigenvalue_count", "states"),
 }
 
 NOTES = {
+    "end_stable": (
+        "The end state (state {state}) is stable: the symmetric tangent there has no negative eigenvalue.",
+        "끝 상태(상태 {state})는 안정합니다: 그곳의 대칭 접선에는 음의 고유값이 없습니다."),
+    "end_unstable": (
+        "The end state (state {state}) is unstable: the symmetric tangent there has {count} negative eigenvalue(s).",
+        "끝 상태(상태 {state})는 불안정합니다: 그곳의 대칭 접선에는 음의 고유값이 {count}개 있습니다."),
+    "end_not_determined": (
+        "The stability of the end state (state {state}) was not determined: its negative-eigenvalue count was not "
+        "computed (critical_points false) or could not be verified.",
+        "끝 상태(상태 {state})의 안정성은 정해지지 않았습니다: 음의 고유값 수를 계산하지 않았거나(critical_points "
+        "false) 확인할 수 없었습니다."),
     "elastic": (
         "The material stays linear elastic in this kind: no yield is modelled. largest_fibre_stress is the largest "
         "|σ| = |N/A + My z/Iy − Mz y/Iz| at the member ends and section points; W-YIELD-EXCEEDED marks the first state "
@@ -895,7 +949,8 @@ class FrameLargeRunResult:
                "reaction_moment": np.asarray(s.reaction_moment, dtype=float),
                "frame_transform": np.asarray(s.frame, dtype=float),
                "end_force": np.ascontiguousarray(ends[:, :, :, 0, :]),
-               "end_moment": np.ascontiguousarray(ends[:, :, :, 1, :])}
+               "end_moment": np.ascontiguousarray(ends[:, :, :, 1, :]),
+               "negative_eigenvalue_count": np.asarray(s.negative_eigenvalue_count, dtype=np.int64)}
         sigma = self.fibre_stress()[0]
         if sigma is not None:
             out["maximum_normal_stress"] = np.asarray(sigma, dtype=float)
@@ -919,8 +974,13 @@ class FrameLargeRunResult:
         search = self.critical_point_search()
         points = (", ".join(f"{c.kind} {c.load_factor:.6g}" for c in self.critical_points()) or "none"
                   if search == "placed" else search)
+        end = end_state(self)
+        stability = end["stability"] + ("" if end["count"] is None else
+                                        f" ({end['count']} negative eigenvalue{'s' if end['count'] != 1 else ''})")
+        if _end_unstable(self) is not None:
+            stability += ", W-PATH-END-UNSTABLE"
         return (f"{ENGINE}: {size}; {len(s.load_factor)} converged states, last load factor "
-                f"{float(s.load_factor[-1]):.6g}; critical points: {points}")
+                f"{float(s.load_factor[-1]):.6g}; critical points: {points}; end state: {stability}")
 
     def summary(self) -> dict:
         """The result's summary, computed once (treat it as read-only)."""
@@ -977,6 +1037,9 @@ class FrameLargeRunResult:
                            "largest_displacement": {**vo(float(u[b]), "displacement"), "node": m.node_names[b]}})
         result["critical_points"] = points
         result["critical_point_search"] = self.critical_point_search()
+        end = end_state(self)
+        result["end_state"] = {"stability": end["stability"], "state": end["state"],
+                               "negative_eigenvalue_count": end["count"]}
         sigma, _where, missing = self.fibre_stress()
         if sigma is None:
             result["largest_fibre_stress"] = "not available"
@@ -991,6 +1054,9 @@ class FrameLargeRunResult:
         if missing:
             result["largest_fibre_stress_not_available"] = missing
         notes = [{"topic": "elastic", "en": NOTES["elastic"][0], "ko": NOTES["elastic"][1]}]
+        words = dict(state=end["state"], count=end["count"])
+        topic = "end_" + end["stability"].replace(" ", "_")
+        notes.append({"topic": topic, "en": NOTES[topic][0].format(**words), "ko": NOTES[topic][1].format(**words)})
         above = _load_above_limit(self)
         if above is not None:
             if above["again"] is not None:
