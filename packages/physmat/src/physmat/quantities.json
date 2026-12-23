@@ -311,6 +311,7 @@
   "I-LIBRARY-TEMPERATURE": {"severity": "info", "en": "A constant library property holds at a temperature more than 1 K from the reference temperature.", "ko": "라이브러리의 상수 물성이 기준 온도와 1 K 넘게 다른 온도의 값임.", "raised_by": ["simcase.buoyant2d"]},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
+  "I-DEFAULT-AXES": {"severity": "info", "en": "Orthotropic regions without material axes get the global axes.", "ko": "재료 축을 주지 않은 직교이방성 영역에 전체 좌표축을 씀."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
   "I-DATUM-ASSUMED": {"severity": "info", "en": "A library datum is assumed.", "ko": "라이브러리 기준 조건을 가정함."},
@@ -2952,6 +2953,18 @@
    "refused_aliases": ["poissons_ratio", "poisson"],
    "description": {"en": "Poisson's ratio nu.", "ko": "푸아송 비 nu."}
   },
+  "orthotropic_poisson_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar", "vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "Poisson's ratio of an orthotropic material on its axes (nu12, or nu12, nu13, nu23): the moduli set its limit, not 0.5.", "ko": "직교이방성 재료의 재료 축 푸아송 비(nu12, 또는 nu12, nu13, nu23): 한계는 0.5가 아니라 탄성계수가 정함."}
+  },
   "friction_coefficient": {
    "dimension": {},
    "unit": "1",
@@ -3527,7 +3540,7 @@
    "band": null,
    "places": ["document"],
    "hint": false,
-   "description": {"en": "The direction of a laminated shell's material axis in global components: projected on each facet it is the fibre angle zero.", "ko": "적층 쉘 재료 축의 방향(전역 성분): 각 면에 투영하면 섬유 각 0."}
+   "description": {"en": "The direction of a material axis in global components. On a laminated shell its projection on each facet is the fibre angle zero; an orthotropic 3D solid gives two.", "ko": "재료 축의 방향(전역 성분). 적층 쉘에서는 각 면에 투영하면 섬유 각 0이고, 직교이방성 3D 고체는 둘을 줌."}
   },
   "orientation_vector": {
    "dimension": {},
@@ -6871,6 +6884,5 @@
   "first_ply_load_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Load factor on the section resultants at the first ply failure of a laminate (output).", "ko": "적층판의 첫 층 파손에서 단면 합력에 곱한 하중 배수(출력)."}},
   "ultimate_load_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest load factor on the section resultants along a laminate's ply-discount path (output).", "ko": "층 강성 저감 경로에서 단면 합력에 곱한 가장 큰 하중 배수(출력)."}},
   "load_factor_window": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max_exclusive": "1"}, "band": null, "places": ["document", "api"], "description": {"en": "Fraction above the present load factor within which failures are taken in the same step of a failure path.", "ko": "파손 경로의 한 단계에서 함께 처리하는 파손의 범위. 지금 하중 배수보다 위쪽으로의 비율."}}
-
  }
 }
