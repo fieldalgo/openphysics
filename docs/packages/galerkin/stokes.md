@@ -88,6 +88,15 @@ accepted velocities are right to the estimate, and the others are refused:
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
   velocity is right in every one.
 
+**The pressure is not judged.** Its level can be wrong in an accepted answer whose velocity is right. In the lid-driven bulk above, only the
+thin channel ties the pressure to the outlet, and the rounding of the flux times the channel's resistance shifts the
+whole bulk by a constant. With a channel of length 1 the shift was `2e-9` of the largest bulk pressure at `h = 1e-3`, `6e-6` at
+`1e-4`, `7e-3` at `1e-5` and `0.7` at `1e-6`; with length 100 it was `0.3` at `1e-5`. Pressure differences inside the bulk stayed
+right to `5e-12`. The solve before the scaling had shifts of the same kind (`0.2` at `1e-5`). In two layers the pressure is right relative to its
+largest value (`2e-6` at a contrast of `1e12`, `1e-4` at `1e14`), but in the thin fluid below a thick one it was off by up to `2e-4` and
+`1e-2` of that fluid's own largest pressure. In developed channels, 2D to `r = 1e12` and 3D to `1e10`, accepted
+pressures were right to `5e-9`.
+
 | Check (registered 2026-12-23) | Criterion | Measured |
 |---|---|---|
 | The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
