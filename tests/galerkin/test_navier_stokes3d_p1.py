@@ -11,6 +11,7 @@ slow tests. The cases are those of test_navier_stokes3d.py (M, B), test_stokes3d
 navier_stokes3d_p1_cases.py.
 """
 import sys
+import warnings
 from types import SimpleNamespace
 
 import numpy as np
@@ -28,7 +29,8 @@ from galerkin import navier_stokes3d as ns3d
 from galerkin._amg import AMGUnavailableError
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.navier_stokes import NavierStokesConvergenceError
-from galerkin.navier_stokes3d import NavierStokes3DResult, section_flow_rate, solve_navier_stokes_3d
+from galerkin.navier_stokes3d import (NavierStokes3DResult, flow_rate_spread, section_flow_rate,
+                                      solve_navier_stokes_3d)
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.stokes3d import _duffy, solve_stokes_3d
 from galerkin.transient_navier_stokes3d import solve_transient_navier_stokes_3d
@@ -331,6 +333,54 @@ def test_section_flow_rate_refusals():
         section_flow_rate(SimpleNamespace(mesh=None, velocity=None), 0, offset=0.5)
     with pytest.raises(ValueError, match="velocity"):
         section_flow_rate(SimpleNamespace(mesh=result.mesh, velocity=np.zeros((7, 3))), 0, offset=0.5)
+
+
+# -- flow_rate_spread ----------------------------------------------------------------------------------------
+
+def _uniform_p1():
+    mesh = box_mesh(2.0, 1.0, 0.5, 4, 2, 2)
+    slip = {"x0": (1.0, 0.0, 0.0), "y0": (None, 0.0, None), "y1": (None, 0.0, None),
+            "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    return solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=0.1, prescribed_velocity=slip,
+                                  element_order=1)
+
+
+def test_flow_rate_spread_of_exact_flows_is_zero(record_property):
+    uniform = flow_rate_spread(_uniform_p1(), 0)
+    mesh, kwargs = ns_cases._stokes_pairs(1.0)["P"]
+    poiseuille = flow_rate_spread(solve_navier_stokes_3d(mesh, mass_density=1.0, **kwargs), 0, sections=7)
+    record_property("spread_exact", {"uniform_p1": uniform, "poiseuille_th": poiseuille})
+    assert uniform <= 1e-12 and poiseuille <= 1e-12, (uniform, poiseuille)
+
+
+def test_flow_rate_spread_of_the_p1_duct_shows_the_mass_loss(record_property, monkeypatch):
+    mesh, kwargs, _ = pc.duct(4)
+    result = solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                         # FLOW_RATE_SPREAD_WARNING is None: no warning
+        spread = flow_rate_spread(result, 0)
+    record_property("spread_duct_p1_n4", spread)
+    assert spread > 0.1, spread
+    monkeypatch.setattr(ns3d, "FLOW_RATE_SPREAD_WARNING", 0.05)
+    with pytest.warns(UserWarning, match=r"varies by \d+\.\d% between sections along axis 0.*element_order=2"):
+        assert flow_rate_spread(result, 0) == spread
+    monkeypatch.setattr(ns3d, "FLOW_RATE_SPREAD_WARNING", 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        flow_rate_spread(result, 0)
+
+
+def test_flow_rate_spread_refusals():
+    result = _uniform_p1()
+    for sections in (1, 0, 2.0, True, "21"):
+        with pytest.raises(ValueError, match="sections"):
+            flow_rate_spread(result, 0, sections=sections)
+    with pytest.raises(ValueError, match="axis"):
+        flow_rate_spread(result, 3)
+    with pytest.raises(ValueError, match="zero flow rate"):
+        flow_rate_spread(SimpleNamespace(mesh=result.mesh, velocity=np.zeros((result.mesh.num_nodes, 3))), 0)
+    with pytest.raises(TypeError, match="Mesh3D"):
+        flow_rate_spread(SimpleNamespace(mesh=None, velocity=None), 0)
 
 
 # -- S12: element_order=2 unchanged -------------------------------------------------------------------------

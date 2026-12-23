@@ -21,8 +21,10 @@ Every linear system (non-symmetric) is solved by sparse LU, refused above 300,00
 (LSIC) with element parameters from the centroid velocity (galerkin._navier_stokes3d_p1): Picard then Newton with
 the parameters frozen, at most 40 Newton steps, the same stopping rule; solver="gmres" uses a block preconditioner
 with the PSPG pressure block (galerkin._navier_stokes3d_p1_krylov). ``section_flow_rate`` gives the flow rate
-through an interior plane of either element. See docs/packages/galerkin/navier_stokes3d.md.
+through an interior plane of either element, ``flow_rate_spread`` how much it varies along an axis. See
+docs/packages/galerkin/navier_stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -38,7 +40,7 @@ from .mesh3d import Mesh3D
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 
-__all__ = ["NavierStokes3DResult", "section_flow_rate", "solve_navier_stokes_3d"]
+__all__ = ["NavierStokes3DResult", "flow_rate_spread", "section_flow_rate", "solve_navier_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
@@ -50,6 +52,10 @@ _TOLERANCE = 1e-10              # normalized residual
 _STAGNATION = (5, 0.9)          # this many consecutive Newton steps each reducing the residual by less than this
 _START_FORCING = 1e-8        # relative residual of the iterative Stokes start
 _SCHUR = ("lsc", "pressure_mass")
+#: the flow-rate spread (a fraction) above which flow_rate_spread warns; None: no warning. The value is fixed by the
+#: calibration rule registered for it: the coarsest square-duct mesh whose element_order=1 flow rate is within 1 % of
+#: the series sets it, its spread rounded up to two significant digits (no value if that spread is above 5 %)
+FLOW_RATE_SPREAD_WARNING = None
 
 
 #: test hook for the registered discrimination check: False drops the Newton part from the Jacobian
@@ -362,3 +368,36 @@ def section_flow_rate(result, axis, *, offset):
     values = flat if isinstance(mesh, Mesh3D) else _tet10_values(flat)
     normal_velocity = np.einsum("kqn,kn->kq", values.reshape(len(owner), 3, -1), local)
     return float(np.sum(area*normal_velocity.mean(axis=1)))
+
+
+def flow_rate_spread(result, axis, *, sections=21):
+    """The spread (max Q - min Q) / max |Q| of the flow rates Q_k = section_flow_rate(result, axis, offset=x_k) through
+    ``sections`` planes equally spaced along axis, x_k = a + (k + 1/2)(b - a)/sections (k = 0 .. sections - 1), a and
+    b the smallest and largest coordinate of the mesh's vertices along axis.
+
+    In a flow that enters and leaves through the ends of a channel along axis every section carries the same flow
+    rate, so the spread measures the mass the discrete field loses inside the domain (element_order=1 does not
+    conserve mass element by element). result and axis are as in section_flow_rate; sections is an int >= 2.
+    Refuses a flow whose sections all carry zero flow rate (an enclosed flow, for example). Warns (UserWarning) when
+    the spread is above FLOW_RATE_SPREAD_WARNING, when that is set.
+    """
+    if isinstance(sections, (bool, np.bool_)) or not isinstance(sections, (int, np.integer)) or sections < 2:
+        raise ValueError(f"sections must be an int >= 2, not {sections!r}")
+    mesh = getattr(result, "mesh", None)
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise TypeError("flow_rate_spread takes a 3D flow result whose mesh is a galerkin.Mesh3D or "
+                        "QuadraticMesh3D (NavierStokes3DResult, Stokes3DResult)")
+    if isinstance(axis, (bool, np.bool_)) or not isinstance(axis, (int, np.integer)) or axis not in (0, 1, 2):
+        raise ValueError(f"axis must be 0, 1 or 2 (x, y or z), not {axis!r}")
+    linear = mesh.linear_mesh if isinstance(mesh, QuadraticMesh3D) else mesh
+    low, high = float(linear.nodes[:, axis].min()), float(linear.nodes[:, axis].max())
+    flows = np.array([section_flow_rate(result, axis, offset=low + (k + 0.5)*(high - low)/sections)
+                      for k in range(int(sections))])
+    largest = float(np.max(np.abs(flows)))
+    if largest == 0.0:
+        raise ValueError(f"every section along axis {axis} carries zero flow rate: the spread is undefined")
+    spread = float((flows.max() - flows.min())/largest)
+    if FLOW_RATE_SPREAD_WARNING is not None and spread > FLOW_RATE_SPREAD_WARNING:
+        warnings.warn(f"the flow rate varies by {spread:.1%} between sections along axis {axis}: the field loses mass "
+                      "through the domain; refine the mesh or use element_order=2", UserWarning, stacklevel=2)
+    return spread
