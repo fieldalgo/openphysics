@@ -29,7 +29,7 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "4 mm"}
+  "mesh": {"element_size": "1.6 mm"}
 }
 ```
 
