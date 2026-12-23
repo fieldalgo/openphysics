@@ -4,12 +4,18 @@
 geometry and the finite-strain contact solvers, against the pre-registered criteria (registration and amendment 1
 of the finite-strain 2D contact piece).
 
-Bulk: B1 (uniform stretch and simple shear, P exact to 1e-10), Q0 for P and dP/dF (central differences at 50
-seeded F with J in [0.3, 3]). B2 as registered (one-cell-thick Kuhn extrusion against hyperelasticity3d, 1e-9) is
-not met by design: a Kuhn split is not mirror symmetric through the thickness, so the 3D discrete solution of a
-non-uniform state differs between the two layers (1.7e-2 relative on the block below). The post hoc checks here are
-the exact identities that do hold: the 3D internal force and tangent of the lifted 2D field, summed through the
-thickness, are the depth times the 2D ones; and a uniform state agrees to 1e-9.
+- Bulk: B1 (uniform stretch and simple shear, P exact to 1e-10; alone and through the solver), Q0 for P and dP/dF
+  (central differences at 50 seeded F with J in [0.3, 3]). B2 as registered (one-cell-thick Kuhn extrusion against
+  hyperelasticity3d, 1e-9) is not met by design: a Kuhn split is not mirror symmetric through the thickness, so
+  the 3D discrete solution of a non-uniform state differs between the two layers (1.7e-2 relative for a clamped
+  block sheared by its top). The post hoc checks here are the exact identities that do hold: the 3D internal force
+  and tangent of the lifted 2D field, summed through the thickness, are the depth times the 2D ones; and a uniform
+  state agrees to 1e-9.
+- Q0 for the segment-pair gap, D, M, weights and slip (200 seeded pairs, half within 1e-6 of an end crossing).
+- P_f and P_s as amended (exact homogeneous states to 1e-9; the references by bisection), P_s also in the full-slip
+  branch at every step after pressing; R1 (elastic pair rotated to 30, 60, 90 degrees), R2 (a common translation
+  of 100 block widths); Q1 (the assembled Newton matrix against central differences of the frozen-set residual);
+  L1 (the small-strain limit, CM and Hertz); C at every step of these runs; the refusals and the step halving.
 """
 import numpy as np
 import pytest
@@ -367,3 +373,560 @@ def test_segment_pair_values_match_the_large_sliding_mortar():
         assert grad.shape == (2, 8)
         count += 1
     assert count >= 20
+
+
+# ----------------------------------------------------------------------------- the solvers
+
+from galerkin import contact2d as C  # noqa: E402
+from galerkin.contact2d import (ContactConvergenceError, ContactLoadStep2D, ContactPair2D, ElasticBody2D,  # noqa: E402
+                                FiniteStrainContact2DResult, FiniteStrainFrictionalContact2DResult, NeoHookean2D,
+                                RigidSurface2D, solve_finite_strain_contact_2d,
+                                solve_finite_strain_frictional_contact_2d)
+from galerkin.mesh import Mesh  # noqa: E402
+
+MU = 0.3
+
+
+def _lame(e, nu):
+    return e * nu / ((1 + nu) * (1 - 2 * nu)), e / (2 * (1 + nu))
+
+
+def _bisect(fun, a, b):
+    """A root of the increasing or decreasing fun on [a, b], bisected until the bracket is below 1e-14 relative."""
+    fa = fun(a)
+    while b - a > 1e-14 * max(abs(a), abs(b)):
+        c = 0.5 * (a + b)
+        if c in (a, b):
+            break
+        fc = fun(c)
+        if (fc > 0) == (fa > 0):
+            a, fa = c, fc
+        else:
+            b = c
+    return 0.5 * (a + b)
+
+
+def _cauchy(F, e, nu):
+    """The closed-form plane-strain Cauchy stress (2 x 2) of F, written out (independent of the module)."""
+    lam, mu = _lame(e, nu)
+    J = np.linalg.det(F)
+    return (mu * F @ F.T + (lam * np.log(J) - mu) * np.eye(2)) / J
+
+
+def _block(y0, h, nx, ny, width=1.0):
+    m = rectangle_mesh(width, h, nx, ny)
+    return Mesh(m.nodes + np.array([0.0, y0]), m.triangles, m.boundary, m.boundary_edges)
+
+
+def check_step(st, mu=None, tol_balance=1e-9):
+    """C: lambda_N >= 0 with exact zeros off the set, Coulomb conditions (1e-12), gaps >= -1e-12 max|u|,
+    complementarity, each body's balance (1e-9) and J > 0, at one step."""
+    umax = max(np.abs(u).max() for u in st.displacement)
+    for c in st.contact:
+        lam_max = max(c.contact_pressure.max(initial=0.0), np.finfo(float).tiny)
+        open_ = (c.state == 0) if mu is not None else ~np.isin(c.nodes, c.active)
+        assert np.all(c.contact_pressure >= 0) and np.all(c.contact_pressure[open_] == 0)
+        assert c.gap.min() >= -1e-12 * umax
+        assert np.abs(c.contact_pressure * c.gap).max(initial=0) <= 1e-12 * lam_max * umax
+        if mu is not None:
+            assert np.all(c.tangential_traction[open_] == 0)
+            assert np.all(np.abs(c.tangential_traction) <= mu * c.contact_pressure + 1e-12 * lam_max)
+            slip = c.state == 2
+            assert np.all(np.abs(np.abs(c.tangential_traction[slip]) - mu * c.contact_pressure[slip])
+                          <= 1e-12 * lam_max)
+    for forces in zip(st.applied_force_per_depth, st.reaction_force_per_depth, st.contact_force_per_depth):
+        total = sum(f.sum(axis=0) for f in forces)
+        assert np.abs(total).max() <= tol_balance * max(np.abs(f).sum() for f in forces)
+    assert all(np.all(j > 0) for j in st.jacobian)
+
+
+# -- P_f: two Neo-Hookean blocks, uniaxial strain (amendment A1.1)
+
+PF_MATERIALS = ((1e6, 0.3), (3e6, 0.45))
+PF_H = (0.5, 0.5)
+
+
+def pf_exact(stretch):
+    """The two stretches of P_f: equal Cauchy sigma_yy across the interface and the prescribed total height."""
+    (e1, n1), (e2, n2) = PF_MATERIALS
+    h1, h2 = PF_H
+    total = stretch * (h1 + h2)
+    l2 = lambda l1: (total - h1 * l1) / h2                       # noqa: E731
+    syy = lambda l, e, nu: _cauchy(np.diag([1.0, l]), e, nu)[1, 1]  # noqa: E731
+    l1 = _bisect(lambda l1: syy(l1, e1, n1) - syy(l2(l1), e2, n2), 1e-3, total / h1 - 1e-9)
+    return l1, l2(l1)
+
+
+def pf_fields(stretch, lower, upper):
+    l1, l2 = pf_exact(stretch)
+    h1 = PF_H[0]
+    ul = np.column_stack([0 * lower.nodes[:, 0], (l1 - 1) * lower.nodes[:, 1]])
+    uu = np.column_stack([0 * upper.nodes[:, 0], (l1 - 1) * h1 + (l2 - 1) * (upper.nodes[:, 1] - h1)])
+    return ul, uu, (l1, l2)
+
+
+def pf_meshes():
+    return _block(0.0, PF_H[0], 5, 3), _block(PF_H[0], PF_H[1], 4, 3)
+
+
+def pf_step(stretch, rotation=None, full_sides=False):
+    """One P_f step: lower block (bottom on rollers, sides u_x = 0), upper block (top prescribed, sides u_x = 0);
+    the upper bottom is the slave. rotation: the whole configuration rotated by R (meshes and data; every held face
+    prescribed in both components to the rotated exact state, u = (R - I) X + R u_pressed; the reference meshes are
+    those of the unrotated configuration)."""
+    lower, upper = pf_meshes()
+    ul, uu, _ = pf_fields(stretch, lower, upper)
+    bodies = []
+    for mesh, u, sides, held in ((lower, ul, ("left", "right"), "bottom"), (upper, uu, ("left", "right"), "top")):
+        fixed = {}
+        R = np.eye(2) if rotation is None else rotation
+        if rotation is None and not full_sides:
+            for tag in sides:
+                for i in mesh.boundary[tag]:
+                    fixed[(int(i), 0)] = 0.0
+            for i in mesh.boundary[held]:
+                fixed[(int(i), 1)] = float(u[i, 1])
+        else:
+            for tag in sides + (held,):
+                for i in mesh.boundary[tag]:
+                    value = (R - np.eye(2)) @ mesh.nodes[i] + R @ u[i]
+                    fixed[(int(i), 0)], fixed[(int(i), 1)] = (float(v) for v in value)
+        (e, nu) = PF_MATERIALS[0] if mesh is lower else PF_MATERIALS[1]
+        bodies.append(ElasticBody2D(mesh, youngs_modulus=e, poisson_ratio=nu, prescribed_displacement=fixed))
+    return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))])
+
+
+def check_pf(st, stretch, rotation=None, tol=1e-9):
+    lower, upper = pf_meshes()
+    ul, uu, (l1, l2) = pf_fields(stretch, lower, upper)
+    R = np.eye(2) if rotation is None else rotation
+    exact = [u @ R.T + (lower.nodes if k == 0 else upper.nodes) @ (R - np.eye(2)).T for k, u in enumerate((ul, uu))]
+    scale = max(np.abs(x).max() for x in exact)
+    for u, x in zip(st.displacement, exact):
+        assert np.abs(u - x).max() <= tol * scale
+    s1 = R @ _cauchy(np.diag([1.0, l1]), *PF_MATERIALS[0]) @ R.T
+    s2 = R @ _cauchy(np.diag([1.0, l2]), *PF_MATERIALS[1]) @ R.T
+    p = -s1[1, 1] if rotation is None else -_cauchy(np.diag([1.0, l1]), *PF_MATERIALS[0])[1, 1]
+    for sig, s in zip(st.cauchy_stress, (s1, s2)):
+        assert np.abs(sig[:, :2, :2] - s).max() <= tol * p
+    c = st.contact[0]
+    assert np.abs(c.contact_pressure - p).max() <= tol * p
+    active = c.nodes[c.state > 0] if "state" in type(c).__dataclass_fields__ else c.active
+    assert sorted(active.tolist()) == sorted(c.nodes.tolist())
+
+
+@pytest.mark.parametrize("path", ["ten steps", "single step"])
+def test_pf_two_blocks_exact_uniaxial_strain(path):
+    """P_f (amendment A1.1): nonmatching blocks of E 1 and 3 MPa, nu 0.3 and 0.45, pressed to an overall stretch of
+    0.6: displacement, Cauchy stress and multipliers exact to 1e-9 relative at the final step of a 10-step path and
+    as a single step (halvings allowed); C at every step."""
+    stretches = np.linspace(1.0, 0.6, 11)[1:] if path == "ten steps" else [0.6]
+    result = solve_finite_strain_contact_2d([pf_step(s) for s in stretches])
+    assert isinstance(result, FiniteStrainContact2DResult) and result.plane == "strain"
+    assert isinstance(result.material, NeoHookean2D)
+    for st in result.steps:
+        check_step(st)
+    check_pf(result.steps[-1], 0.6)
+    assert result.steps[-1].residual_history[-1] <= 1e-12 or result.steps[-1].stopped_at_floor
+
+
+# -- P_s: a block in full slip on a rigid plane (amendment A1.1)
+
+PS_MATERIAL = (1e6, 0.3)
+PS_SIZE = (1.0, 0.5)
+
+
+def ps_gamma(stretch=0.8, mu=MU):
+    """gamma of F = [[1, gamma], [0, stretch]] in full slip: sigma_xy = mu |sigma_yy| (bisection)."""
+    F = lambda g: np.array([[1.0, g], [0.0, stretch]])           # noqa: E731
+    return _bisect(lambda g: _cauchy(F(g), *PS_MATERIAL)[0, 1] + mu * _cauchy(F(g), *PS_MATERIAL)[1, 1], 0.0, 2.0)
+
+
+def ps_steps(slides=6, widths=3.0, extra_shift=None):
+    """Press to F (top prescribed, sides the exact dead tractions +-P e_x), then translate the top by `widths`
+    block widths in `slides` steps at that F."""
+    W, H = PS_SIZE
+    g = ps_gamma()
+    F = np.array([[1.0, g], [0.0, 0.8]])
+    lam, mu = _lame(*PS_MATERIAL)
+    J = np.linalg.det(F)
+    P = mu * F + (lam * np.log(J) - mu) * np.linalg.inv(F).T
+    mesh = _block(0.0, H, 4, 2, W)
+    plane = RigidSurface2D([[-20.0, 0.0], [20.0, 0.0]])
+    out = []
+    for shift in [0.0] + list(np.linspace(0, widths * W, slides + 1)[1:]):
+        fixed = {}
+        for i in mesh.boundary["top"]:
+            value = (F - np.eye(2)) @ mesh.nodes[i] + np.array([shift, 0.0])
+            fixed[(int(i), 0)], fixed[(int(i), 1)] = (float(v) for v in value)
+        body = ElasticBody2D(mesh, youngs_modulus=PS_MATERIAL[0], poisson_ratio=PS_MATERIAL[1],
+                             prescribed_displacement=fixed, traction={"right": tuple(P[:, 0]),
+                                                                      "left": tuple(-P[:, 0])})
+        out.append(ContactLoadStep2D([body], [ContactPair2D((0, "bottom"), plane)]))
+    return out, F, mesh
+
+
+def test_ps_full_slip_at_finite_strain_is_exact():
+    """P_s (amendment A1.1): F = [[1, gamma], [0, 0.8]] with gamma from sigma_xy = mu |sigma_yy| (mu = 0.3), then the
+    top translated by 3 block widths in 6 steps: multipliers (normal, tangential), Cauchy stress and slip exact to
+    1e-9 relative at every step; after the pressing step every bottom node slips (no node sticks); C at every step."""
+    steps, F, mesh = ps_steps()
+    g = F[0, 1]
+    lam, mu = _lame(*PS_MATERIAL)
+    assert abs(g - MU * -_cauchy(F, *PS_MATERIAL)[1, 1] / mu) <= 1e-13 * g    # sigma_yy does not depend on gamma
+    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    assert isinstance(result, FiniteStrainFrictionalContact2DResult) and result.friction_coefficient == (MU,)
+    sigma = _cauchy(F, *PS_MATERIAL)
+    p, q = -sigma[1, 1], sigma[0, 1]
+    bottom = np.sort(mesh.boundary["bottom"])
+    shifts = [0.0] + list(np.linspace(0, 3.0, 7)[1:])
+    for k, st in enumerate(result.steps):
+        check_step(st, MU)
+        exact = mesh.nodes @ (F - np.eye(2)).T + np.array([shifts[k], 0.0])
+        assert np.abs(st.displacement[0] - exact).max() <= 1e-9 * np.abs(exact).max()
+        assert np.abs(st.cauchy_stress[0][:, :2, :2] - sigma).max() <= 1e-9 * p
+        c = st.contact[0]
+        assert np.array_equal(np.sort(c.nodes), bottom)
+        assert np.abs(c.contact_pressure - p).max() <= 1e-9 * p
+        # tangent t = (n_y, -n_x) = (-1, 0) on the bottom: the traction on the block along -x is mu p
+        assert np.abs(c.tangent - [-1.0, 0.0]).max() <= 1e-12
+        assert np.abs(c.tangential_traction - q).max() <= 1e-9 * p
+        assert abs(q - MU * p) <= 1e-12 * p
+        if k:
+            # every bottom node slips (the full-slip branch), and its slip increment is the translation increment
+            assert np.all(c.state == 2) and int((c.state == 1).sum()) == 0
+            assert np.abs(c.slip_increment - (-(shifts[k] - shifts[k - 1]))).max() <= 1e-9 * (shifts[k] - shifts[k - 1])
+            assert np.abs(c.slip - (-shifts[k])).max() <= 1e-9 * shifts[k]
+
+
+# -- R1: rotation of the pressed elastic pair (amendment A1.2)
+
+def _rotation(deg):
+    t = np.deg2rad(deg)
+    return np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+
+
+def r1_steps():
+    """P_f pressed to 0.6 in 4 steps (held faces prescribed in both components to the exact state), then the whole
+    configuration rotated by 10 .. 90 degrees in 9 steps."""
+    press = [pf_step(s, full_sides=True) for s in np.linspace(1.0, 0.6, 5)[1:]]
+    return press + [pf_step(0.6, rotation=_rotation(a)) for a in range(10, 91, 10)], len(press)
+
+
+@pytest.mark.parametrize("frictional", [False, True])
+def test_r1_rotating_the_pressed_pair_is_objective(frictional):
+    """R1 (amendment A1.2): after pressing, rotated by 30, 60 and 90 degrees (of a 9-step path to 90): the Cauchy
+    stress is the rotated one (so its invariants are unchanged), the multipliers and the active (and stick) sets
+    are unchanged, to 1e-9."""
+    steps, n_press = r1_steps()
+    if frictional:
+        result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    else:
+        result = solve_finite_strain_contact_2d(steps)
+    pressed = result.steps[n_press - 1]
+    check_pf(pressed, 0.6)
+    p = pressed.contact[0].contact_pressure
+    for k, st in enumerate(result.steps):
+        check_step(st, MU if frictional else None)
+    for angle in (30, 60, 90):
+        st = result.steps[n_press - 1 + angle // 10]
+        check_pf(st, 0.6, rotation=_rotation(angle))
+        c, c0 = st.contact[0], pressed.contact[0]
+        assert np.array_equal(c.nodes, c0.nodes)
+        assert np.abs(c.contact_pressure - p).max() <= 1e-9 * p.max()
+        for s, s0 in zip(st.cauchy_stress, pressed.cauchy_stress):
+            scale = np.abs(s0).max()
+            assert np.abs(np.trace(s, axis1=1, axis2=2) - np.trace(s0, axis1=1, axis2=2)).max() <= 1e-9 * scale
+            assert np.abs(np.linalg.det(s) - np.linalg.det(s0)).max() <= 1e-9 * scale ** 3
+        if frictional:
+            assert c.state.tolist() == c0.state.tolist()
+            assert np.abs(c.tangential_traction - c0.tangential_traction).max() <= 1e-9 * p.max()
+        else:
+            assert sorted(c.active.tolist()) == sorted(c0.active.tolist())
+
+
+# -- R2: a common translation of 100 block widths
+
+def _translated(step, shift):
+    shift = np.asarray(shift, float)
+    bodies = [ElasticBody2D(b.mesh, youngs_modulus=b.youngs_modulus, poisson_ratio=b.poisson_ratio,
+                            prescribed_displacement={k: v + shift[k[1]] for k, v in b.prescribed_displacement.items()},
+                            body_force_density=b.body_force_density, traction=b.traction) for b in step.bodies]
+    pairs = [ContactPair2D(pr.slave, RigidSurface2D(pr.master.nodes,
+                                                    prescribed_displacement=pr.master.prescribed_displacement + shift)
+                           if isinstance(pr.master, RigidSurface2D) else pr.master) for pr in step.contact_pairs]
+    return ContactLoadStep2D(bodies, pairs)
+
+
+@pytest.mark.parametrize("which", ["two blocks", "sliding block"])
+def test_r2_common_translation_is_no_slip(which):
+    """R2: an extra step translating every body (and the rigid plane) by 100 block widths: no slip (|weighted slip|
+    <= 1e-12 max|u| max w), the sets unchanged, the tractions unchanged to 1e-10, in at most 2 Newton iterations."""
+    if which == "two blocks":
+        steps = [pf_step(s) for s in (0.8, 0.6)]
+    else:
+        steps = ps_steps(slides=1, widths=0.5)[0]
+    steps = list(steps) + [_translated(steps[-1], (100.0, 0.0))]
+    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    a, b = result.steps[-2], result.steps[-1]
+    ca, cb = a.contact[0], b.contact[0]
+    check_step(b, MU)
+    assert b.iterations <= 2
+    assert np.array_equal(ca.nodes, cb.nodes) and ca.state.tolist() == cb.state.tolist()
+    umax = max(np.abs(u).max() for u in b.displacement)
+    wmax = cb.contact_width / (len(cb.nodes) - 1)              # the nodal weight of the uniform slave edges
+    assert np.abs(cb.weighted_slip_increment).max() <= 1e-12 * umax * wmax
+    scale = ca.contact_pressure.max()
+    assert np.abs(cb.contact_pressure - ca.contact_pressure).max() <= 1e-10 * scale
+    assert np.abs(cb.tangential_traction - ca.tangential_traction).max() <= 1e-10 * scale
+
+
+# -- Q1: the assembled Newton matrix against the frozen-set residual
+
+def _q1(steps, mu, k, result, rng, noise=1e-3):
+    """Relative errors ||(F(z + e v) - F(z - e v)) / 2e - A v|| / ||A v|| over e = 1e-2 .. 1e-6 for 5 seeded
+    directions, A the assembled Newton matrix and F the residual of the set equations with the sets frozen, at
+    step k's state with seeded noise on the free u (the active multipliers kept, the slipping ones -mu xi lam_n)."""
+    _, data = C._finite_strain_inputs(steps, "strain", NeoHookean2D)
+    eng = C._FiniteStrain2D(data, None if mu is None else np.full(len(data[0]["pairs"]), mu))
+    d = data[k]
+    f = np.concatenate([s["load"] for s in d["systems"]])
+    st = result.steps[k]
+    u = np.concatenate([x.ravel() for x in st.displacement])
+    dev = np.abs(eng.deviation(u)).max()
+    u[eng.free] += noise * dev * rng.standard_normal(len(eng.free))
+    ubar = np.zeros_like(u) if k == 0 else np.concatenate([x.ravel() for x in result.steps[k - 1].displacement])
+    shift = C._rigid_shifts(d)
+    shift_bar = [0 * s for s in shift] if k == 0 else C._rigid_shifts(data[k - 1])
+    lam_n, lam_t = np.zeros(eng.m), np.zeros(eng.m)
+    for pk, (pr, c) in enumerate(zip(eng.pairs, st.contact)):
+        rows = eng.starts[pk] + pr["row"][c.nodes]
+        lam_n[rows] = c.contact_pressure
+        if mu is not None:
+            lam_t[rows] = c.tangential_traction
+    geo = eng.geometry(u, shift, ubar, shift_bar, 2, lam_n, lam_t)
+    state = eng.sets(lam_n, lam_t, geo, None)[0]
+    active, stick, xi = state
+    lam_n = np.where(active, lam_n, 0.0)
+    lam_t = np.where(active & stick, lam_t, np.where(active, -eng.mu * xi * lam_n, 0.0))
+    geo = eng.geometry(u, shift, ubar, shift_bar, 2, lam_n, lam_t)
+    f_int, K, _ = eng.internal(u, True)
+    A, _ = eng.system(f, geo, K, f_int, state)
+    free = eng.free
+    nf = len(free)
+    a_idx, s_idx = np.flatnonzero(active), np.flatnonzero(active & stick)
+    na = len(a_idx)
+
+    def F(z):
+        uu = u.copy()
+        uu[free] = z[:nf]
+        ln = np.zeros(eng.m)
+        ln[a_idx] = z[nf:nf + na]
+        lt = np.where(active & ~stick, -eng.mu * xi * ln, 0.0)
+        lt[s_idx] = z[nf + na:]
+        g = eng.geometry(uu, shift, ubar, shift_bar, 1)
+        parts = [(eng.internal(uu, False) - f - eng.contact_force(g, ln, lt))[free], g["gap"][a_idx]]
+        if mu is not None:
+            parts.append(g["slip"][s_idx])
+        return np.concatenate(parts)
+
+    z0 = np.concatenate([u[free], lam_n[a_idx], lam_t[s_idx] if mu is not None else np.zeros(0)])
+    su, sl = 0.1 * dev, 0.1 * max(float(np.abs(z0[nf:]).max(initial=1.0)), 1.0)
+    eps_list = np.array([1e-2, 1e-3, 1e-4, 1e-5, 1e-6])
+    out = []
+    for _ in range(5):
+        v = rng.standard_normal(len(z0))
+        v[:nf] *= su
+        v[nf:] *= sl
+        Av = A @ v
+        out.append(np.array([np.linalg.norm((F(z0 + e * v) - F(z0 - e * v)) / (2 * e) - Av) / np.linalg.norm(Av)
+                             for e in eps_list]))
+    counts = (int(active.sum()), int((active & stick).sum()), int((active & ~stick).sum()))
+    return out, counts
+
+
+def _assert_q1(errors):
+    eps = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6)
+    for e in errors:
+        assert e.min() <= 1e-7, e
+        assert _slope(e, eps) >= 1.8, e
+
+
+def test_q1_tangent_pf_mid_path():
+    """Q1 at P_f mid-path (frictionless, step 5 of the 10-step path)."""
+    steps = [pf_step(s) for s in np.linspace(1.0, 0.6, 11)[1:6]]
+    result = solve_finite_strain_contact_2d(steps)
+    errors, counts = _q1(steps, None, 4, result, np.random.default_rng(1))
+    assert counts[0] > 0
+    _assert_q1(errors)
+
+
+def test_q1_tangent_rotated_pair_at_60_degrees():
+    """Q1 at R1's 60-degree state, with friction (every node stuck)."""
+    steps, n_press = r1_steps()
+    steps = steps[:n_press + 6]
+    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    errors, counts = _q1(steps, MU, n_press + 5, result, np.random.default_rng(2))
+    assert counts[1] > 0
+    _assert_q1(errors)
+
+
+def test_q1_tangent_sliding_block():
+    """Q1 at P_s mid-slide (every node slipping, rigid master)."""
+    steps = ps_steps()[0][:4]
+    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    errors, counts = _q1(steps, MU, 3, result, np.random.default_rng(3))
+    assert counts[2] > 0
+    _assert_q1(errors)
+
+
+def test_q1_tangent_mixed_stick_slip_on_a_curved_rigid_master():
+    """Q1 at the CM case of L1 (sigma = 1, last step): stick and slip nodes against a curved rigid master."""
+    steps = cm_steps(1.0)
+    result = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU)
+    errors, counts = _q1(steps, MU, 2, result, np.random.default_rng(4))
+    assert counts[1] > 0 and counts[2] > 0
+    _assert_q1(errors)
+
+
+# -- L1: the small-strain limit
+
+def _top_block(nx):
+    m = rectangle_mesh(1.0, 0.5, nx, nx // 2)
+    mesh = Mesh(m.nodes + np.array([-0.5, -0.5]), m.triangles, m.boundary, m.boundary_edges)
+    fixed = {(int(i), c): 0.0 for i in mesh.boundary["bottom"] for c in (0, 1)}
+    return mesh, fixed
+
+
+def cm_steps(sigma, nx=40, depth=3e-3, shifts=(0.0, 3e-4, 6e-4), radius=2.0):
+    """The Cattaneo-Mindlin case: a rigid cylinder (profile, depth and tangential shifts all times sigma) pressed
+    into a block and moved sideways in partial slip."""
+    mesh, fixed = _top_block(nx)
+    body = ElasticBody2D(mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fixed)
+    x = np.linspace(-0.45, 0.45, 181)
+    nodes = np.column_stack([x, sigma * (radius - np.sqrt(radius ** 2 - x ** 2))])
+    return [ContactLoadStep2D([body], [ContactPair2D((0, "top"), RigidSurface2D(
+        nodes, prescribed_displacement=(sigma * s, -sigma * depth)))]) for s in shifts]
+
+
+def hertz_steps(sigma, nx=48, depth=5e-3, radius=0.5):
+    """The Hertz cylinder of test_contact2d (rigid_cylinder), its profile and depth times sigma."""
+    mesh, fixed = _top_block(nx)
+    t = np.linspace(-np.pi / 3, np.pi / 3, 401)
+    circle = np.column_stack([radius * np.sin(t), sigma * (radius * (1 - np.cos(t)) - depth)])
+    body = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=fixed)
+    return [ContactLoadStep2D([body], [ContactPair2D((0, "top"), RigidSurface2D(circle))])]
+
+
+def _difference(a, b, frictional):
+    du = max(np.abs(x - y).max() for x, y in zip(a.displacement, b.displacement))
+    umax = max(np.abs(y).max() for y in b.displacement)
+    ca, cb = a.contact[0], b.contact[0]
+    _, ia, ib = np.intersect1d(ca.nodes, cb.nodes, return_indices=True)
+    p = cb.contact_pressure.max()
+    out = max(du / umax, np.abs(ca.contact_pressure[ia] - cb.contact_pressure[ib]).max() / p)
+    if frictional:
+        out = max(out, np.abs(ca.tangential_traction[ia] - cb.tangential_traction[ib]).max() / p)
+    return out
+
+
+def _sets(c, frictional):
+    if frictional:
+        return c.nodes[c.state > 0].tolist(), c.nodes[c.state == 1].tolist()
+    return sorted(int(v) for v in c.active), []
+
+
+@pytest.mark.parametrize("case", ["CM", "Hertz"])
+def test_l1_small_strain_limit(case):
+    """L1: at sigma = 1, 0.1, 0.01 the difference to the large-sliding small-strain solver (displacement over
+    max|u|, multipliers over the largest pressure) falls by >= 5x per decade of sigma or is at 1e-9, and the sets
+    are the same at the three scales."""
+    frictional = case == "CM"
+    diffs, sets = [], []
+    for sigma in (1.0, 0.1, 0.01):
+        if frictional:
+            steps = cm_steps(sigma)
+            a = solve_finite_strain_frictional_contact_2d(steps, friction_coefficient=MU).steps
+            b = C.solve_large_sliding_frictional_contact_2d(steps, plane="strain", friction_coefficient=MU).steps
+        else:
+            steps = hertz_steps(sigma)
+            a = solve_finite_strain_contact_2d(steps).steps
+            b = C.solve_large_sliding_contact_2d(steps, plane="strain").steps
+        for st in a:
+            check_step(st, MU if frictional else None)
+        diffs.append(max(_difference(x, y, frictional) for x, y in zip(a, b)))
+        sets.append([_sets(x.contact[0], frictional) for x in a])
+    assert sets[0] == sets[1] == sets[2]
+    if frictional:
+        assert any(len(s[1]) for s in sets[0]) and any(len(s[0]) > len(s[1]) for s in sets[0])  # partial slip
+    for x, y in zip(diffs[:-1], diffs[1:]):
+        assert y <= x / 5 or y <= 1e-9, diffs
+
+
+# -- B1 through the solver, and the refusals
+
+@pytest.mark.parametrize("case", ["stretch", "shear"])
+def test_b1_bulk_alone_through_the_solver(case):
+    """B1 through solve_finite_strain_contact_2d with a pair that never touches (a far rigid line): P exact to
+    1e-10 relative, as for the bulk alone."""
+    e, nu = 2e6, 0.35
+    lam, mu = _lame(e, nu)
+    F = np.diag([1.5, 0.8]) if case == "stretch" else np.array([[1.0, 1.0], [0.0, 1.0]])
+    mesh = rectangle_mesh(1.0, 0.6, 5, 4)
+    J = np.linalg.det(F)
+    exact_p = mu * F + (lam * np.log(J) - mu) * np.linalg.inv(F).T
+    edge = np.unique(np.concatenate([mesh.boundary[k] for k in ("left", "right", "bottom", "top")]))
+    fixed = {}
+    for i in edge:
+        v = (F - np.eye(2)) @ mesh.nodes[i]
+        fixed[(int(i), 0)], fixed[(int(i), 1)] = float(v[0]), float(v[1])
+    far = RigidSurface2D([[-1.0, 50.0], [2.0, 50.0]])
+    body = ElasticBody2D(mesh, youngs_modulus=e, poisson_ratio=nu, prescribed_displacement=fixed)
+    st = solve_finite_strain_contact_2d([ContactLoadStep2D([body], [ContactPair2D((0, "top"), far)])]).steps[0]
+    assert np.abs(st.first_piola_kirchhoff_stress[0] - exact_p).max() <= 1e-10 * np.abs(exact_p).max()
+    c = st.contact[0]
+    assert len(c.active) == 0 and np.all(c.contact_pressure == 0) and np.all(st.contact_force_per_depth[0] == 0)
+    check_step(st)
+
+
+def test_refusals():
+    step = pf_step(0.9)
+    with pytest.raises(ValueError, match="plane stress|not offered at finite strain"):
+        solve_finite_strain_contact_2d([step], plane="stress")
+    with pytest.raises(ValueError, match="plane"):
+        solve_finite_strain_contact_2d([step], plane="axisymmetric")
+    with pytest.raises(ValueError, match="NeoHookean2D"):
+        solve_finite_strain_contact_2d([step], material="rubber")
+    with pytest.raises(ValueError, match="friction_coefficient"):
+        solve_finite_strain_frictional_contact_2d([step], friction_coefficient=-0.1)
+    with pytest.raises(ValueError, match="at least one"):
+        solve_finite_strain_contact_2d([])
+    with pytest.raises(ValueError, match="step 1"):
+        other = pf_step(0.8, full_sides=True)
+        solve_finite_strain_contact_2d([step, other])
+    lower, upper = pf_meshes()
+    loose = ElasticBody2D(upper, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement={(0, 0): 0.0})
+    with pytest.raises(ValueError, match="rigid motion"):
+        solve_finite_strain_contact_2d([ContactLoadStep2D([step.bodies[0], loose], step.contact_pairs)])
+    with pytest.raises(ValueError, match="self contact"):
+        solve_finite_strain_contact_2d([ContactLoadStep2D(step.bodies, [ContactPair2D((1, "bottom"), (1, "top"))])])
+    # a doubled master: two rigid segments over each other
+    doubled = RigidSurface2D([[-1.0, 0.5], [2.0, 0.5], [-1.0, 0.5 + 1e-3]])
+    with pytest.raises(ValueError, match="overlap in projection"):
+        solve_finite_strain_contact_2d([ContactLoadStep2D([step.bodies[0]], [ContactPair2D((0, "top"), doubled)])])
+
+
+def test_an_inverting_step_is_halved_then_refused():
+    """C: a non-positive J refuses the step and halves it; a block crushed beyond its height raises
+    ContactConvergenceError after 4 halvings, with the history."""
+    mesh = _block(0.0, 0.5, 2, 1)
+    fixed = {}
+    for i in mesh.boundary["bottom"]:
+        fixed[(int(i), 0)], fixed[(int(i), 1)] = 0.0, 0.0
+    for i in mesh.boundary["top"]:
+        fixed[(int(i), 0)], fixed[(int(i), 1)] = 0.0, -0.6           # below the bottom: J < 0 everywhere
+    body = ElasticBody2D(mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fixed)
+    far = RigidSurface2D([[-1.0, 50.0], [2.0, 50.0]])
+    with pytest.raises(ContactConvergenceError, match="after 4 halvings") as info:
+        solve_finite_strain_contact_2d([ContactLoadStep2D([body], [ContactPair2D((0, "top"), far)])])
+    assert "non-positive J" in str(info.value)
