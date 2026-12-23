@@ -2175,6 +2175,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Laminates: named stacks, strengths and failure: not established: "Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989"
 
+### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: force at the first damage, five meshes; Criterion: 2 %; Measured: **registered, not met: −7 to +6 %**
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "force at the first damage, five meshes"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: largest force; Criterion: 5 %; Measured: **registered, not met: 8.7 %** (2 × 2346 N against 5100 N)
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "against the whole one: largest force"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
@@ -2455,6 +2466,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Records K3 as met with 0 undecidable points; no criterion here is unmet or undecidable.
 - **Line** ([Block checks](../packages/galerkin-refsol/permanent_magnet_3d.md#block-checks)): check: K6(a): torque about either block's centre against the quadrature of (r − o) × sigma2 mu0 H1 over block 2's faces (K5(d)'s rule; 24 panels vs 48: 2.1e-13); measured: 1.3e-13; 40 pass, 0 undecidable; gate: 1e-10
   - **Why not an item:** Records K6(a) as met with 0 undecidable points; no criterion here is unmet or undecidable.
+- **Line** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): The criteria were registered before the first run; "registered, not met" marks one that was measured and is reported, not asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
+  - **Why not an item:** Defines what "registered, not met" marks on the page; the unmet criteria are listed above.
 - **Line** ([Keys](../packages/simcase/joule_steady3d.md#keys)): - a balance was not met (`the joule.steady3d solve does not balance within its tolerance with these values (electric solve failed discrete power balance); check the material and boundary values for numbers far apart in size.`).
   - **Why not an item:** Quotes the refusal message for a solve whose power balance fails; it records no registered criterion's outcome.
 - **Line** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Registered before the implementation (2026-12-15); `tests/simcase/test_mechanics_thermoelastic3d_p2.py` and `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py` hold them, and `studies/thermoelastic3d_p2.py` the three too large for a test file. A registered gate that was not met is printed by the test with its value, not asserted, and listed below with its number.

@@ -388,6 +388,7 @@ def _check_mesh(doc, mesh):
                 _refuse(f"{at}: no mesh edge lies on {side!r}", at, "E-SELECTION-UNKNOWN")
             if key == "symmetry" and _normal(nodes, mesh.boundary_edges[side]) is None:
                 _refuse(f"{at}: {side!r} is not straight along x or y; a symmetry side is", at)
+    _check_resistance(p, path, mesh, nodes)
     if p.get("oversized_facets", "refuse") == "lower_strength":
         return
     material = engine_material(doc)
@@ -409,6 +410,24 @@ def _check_mesh(doc, mesh):
             f"{np.rad2deg(float(record.get('rotation', 0.0))):.4g} deg, {MODES[mode]}, {extent * 1e3:.3g} mm across the "
             f"crack where {allowed[ply, mode] * 1e3:.3g} mm are allowed. {advice}. Smallest limit of each ply material: "
             + ", ".join(f"{name} {v * 1e3:.3g} mm" for name, v in limits.items()), "mesh.element_size", "E-DOMAIN")
+
+
+def _check_resistance(p, path, mesh, nodes):
+    """Some side must hold a component in which the grip moves, and none that touches the grip may."""
+    side, vector = moving_side(p)
+    moved = {c for c, v in zip(("ux", "uy"), vector) if v}
+    holding = [(f"{path}.held.{k}", k, {"u" + c for c in v}) for k, v in (p.get("held") or {}).items()]
+    holding += [(f"{path}.symmetry[{i}]", k, {_normal(nodes, mesh.boundary_edges[k])})
+                for i, k in enumerate(p.get("symmetry") or [])]
+    if not any(moved & held for _at, _k, held in holding):
+        _refuse(f"no side holds the part against the displacement of {side!r}: it would move along without a force. Hold "
+                f"{' or '.join(c[1] for c in sorted(moved))} on another side", f"{path}.held", "E-KEY-MISSING")
+    grip = np.unique(mesh.boundary_edges[side])
+    for at, name, held in holding:
+        both = sorted(moved & held)
+        if both and np.isin(grip, mesh.boundary_edges[name]).any():
+            _refuse(f"{at}: {name!r} holds {both[0][1]} at zero and touches {side!r}, which moves in {both[0][1]}; their "
+                    "common corner cannot do both", at)
 
 
 def _normal(nodes, edges):

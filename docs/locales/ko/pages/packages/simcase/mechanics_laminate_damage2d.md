@@ -1,0 +1,143 @@
+# 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`)
+
+[English](../../../../../packages/simcase/mechanics_laminate_damage2d.md) | **한국어**
+
+[문서 홈](../../README.md)
+
+`mechanics.laminate_damage2d`는 평평한 적층판의 한 변을 움직여 면내에서 당기거나 밀거나 전단합니다. 윤곽은 자유롭고 구멍이 있어도 됩니다.
+결과로 최대 힘, 첫 손상, 그 뒤의 경로를 얻습니다. 계산은 [`galerkin.laminate_crack_band`](../galerkin/laminate_crack_band.md)가 하며, 균열이
+주어진 파괴 에너지를 쓰도록 층이 서서히 무릅니다.
+
+> **실험 단계입니다. 최대 힘으로 설계 허용값을 정하지 마십시오.** [90/0/±45]3s IM7/8552 시편의 시험과 비교하면 엔진은 2 mm 구멍에서 5~10 %, 6 mm
+> 구멍에서 19~22 %, 10 mm 구멍에서 28 % 높았습니다. 다른 적층의 시험과는 비교하지 않았습니다. 손상이 있는 결과는 언제나 힘 옆에 이 기록을
+> 적습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Half of a cross-ply coupon with a hole, cooled and pulled: the first 60 steps",
+  "geometry": {"version": 1, "components": {"coupon": {
+    "dimension": "2d", "length_unit": "mm", "depth": null,
+    "domain": {"xmin": 0, "xmax": 6, "ymin": -6, "ymax": 6},
+    "background": {"material": "laminate"},
+    "features": [{"name": "hole", "type": "circle", "cx": 0, "cy": 0, "r": 1, "material": null}]}}},
+  "materials": {
+    "carbon": {
+      "orthotropic": {"youngs_modulus": ["171.42 GPa", "9.08 GPa"], "poisson_ratio": 0.32,
+                      "shear_modulus": ["5.29 GPa", "5.29 GPa", "3 GPa"],
+                      "linear_expansion_coefficient": ["-5.5 ppm/K", "25.8 ppm/K"]},
+      "strength": {"longitudinal_tensile_strength": "2326.2 MPa", "longitudinal_compressive_strength": "1200.1 MPa",
+                   "transverse_tensile_strength": "62.3 MPa", "transverse_compressive_strength": "199.8 MPa",
+                   "in_plane_shear_strength": "92.3 MPa"},
+      "fracture_energy": {"fiber_tension_fracture_energy": "81.5 kJ/m^2",
+                          "fiber_compression_fracture_energy": "106.3 kJ/m^2",
+                          "matrix_tension_fracture_energy": "277.4 N/m",
+                          "matrix_compression_fracture_energy": "1309.2 N/m", "shear_fracture_energy": "787.9 N/m"},
+      "source": "IM7/8552, NASA 20070035071; the matrix compression energy is an assumption"},
+    "laminate": {"laminate": {"symmetry": "symmetric", "plies": [
+      {"material": "carbon", "thickness": "0.131 mm", "rotation": "0 deg"},
+      {"material": "carbon", "thickness": "0.131 mm", "rotation": "90 deg"}]}}},
+  "physics": {"pull": {"type": "mechanics.laminate_damage2d", "material_axis": [0, 1],
+    "failure": {"criterion": "hashin_rotem"}, "tooth_count": 10, "step_limit": 60,
+    "symmetry": ["left"], "held": {"bottom": ["x", "y"]},
+    "prescribed_displacement": {"top": ["0 mm", "0.01 mm"]}, "temperature_change": "-155 K"}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+`examples/simcase/laminate_damage_open_hole.json`이며, 빨리 끝나도록 60단계에서 멈춥니다. `step_limit`을 빼고 `"load_factor_window": 0.02`를 주면
+3분 안에 최대 힘까지 갑니다. 다른 예제 `laminate_damage_strip.json`은 작은 띠를 3초에 가릅니다. OpenPhysics는 강도와 파괴 에너지를 제공하지
+않으므로 쓰는 재료의 값을 주십시오.
+
+```python
+from simcase import Document, run
+r = run(Document.load("laminate_damage_open_hole.json"))
+r.force, r.grip_displacement          # N과 m, 단계마다 한 값
+r.summary()["first_damage"]           # 힘, 위치, 층, 모드, 닿은 물림
+r.solved                              # galerkin의 CrackBandFailure
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `geometry...background.material` | `materials`에 있는 [적층](mechanics_laminate.md#키)의 이름. 구멍은 material이 `null`인 피처이고, 두께는 층이 정하므로 `depth`는 `null` |
+| `materials.<m>.fracture_energy` | 층 재료의 파괴 에너지 다섯. 모두 필요 |
+| `material_axis` | `[x, y]`: 섬유각 0의 방향 |
+| `failure.criterion` | `"hashin_rotem"` 또는 `"maximum_stress"`. 다른 기준에는 응력 하나가 이끄는 모드가 없음 |
+| `tooth_count` | 필수, 2 이상: 층이 몇 단계로 무르는지. 두 배로 늘려 결과를 확인할 것 |
+| `prescribed_displacement` | `{side: [x, y]}`: 움직이는 **한** 변과 하중 배수 1에서의 변위 |
+| `held` | `{side: ["x"], ["y"] 또는 ["x", "y"]}`: 움직이지 않는 변 |
+| `symmetry` | x나 y와 나란하고 부품이 대칭인 변 |
+| `temperature_change` | 균일하며, 변이 움직이는 동안 고정. 경화 뒤 식었으면 음수 |
+| `oversized_facets` | `"refuse"`(기본값) 또는 `"lower_strength"`: [크기 한계](#요소-크기)를 넘는 삼각형의 강도를 낮춤 |
+| `load_factor_window`, `end_load_ratio`, `step_limit` | [엔진](../galerkin/laminate_crack_band.md#결과-읽기)과 같음. 기본값 0, 0.5, 10,000 |
+
+**x와 y를 모두 고정하거나 움직인 변은 물림입니다.** 부품이 좁아지지 못하므로 첫 손상이 물림의 모서리에서 날 수 있습니다. 그런 경우
+`first_damage.at_grip`에 나옵니다.
+
+**힘**은 움직이는 변의 변위 방향 성분입니다. 고정한 온도가 만드는 힘이 들어 있으며, 그 힘만은 `force_of_the_temperature`에 따로 있습니다.
+`symmetry`를 쓰면 모델에 있는 부분의 힘입니다.
+
+굽힘은 막습니다. 그러면 재료와 각도가 같은 층은 변형률도 같으므로 하나로 풉니다. 요약에는 적은 대로의 층과 푼 층이 모두 있습니다.
+
+풀기 전에 코드와 경로로 거절하는 것: 가운데에 대해 대칭이 아니어서 휘는 적층, −45° 없이 +45° 층만 있는 것처럼 스스로의 거울상이 아닌 적층에
+준 `symmetry`, 둘 이상의 움직이는 변, 움직이는 변에 맞서 잡아 주는 변이 없는 부품,
+움직이는 변에 닿아 있으면서 그 방향을 고정한 변, 빠진 강도나 에너지, 둘째 재료 영역, 견인력·압력·점 하중.
+
+## 요소 크기
+
+삼각형에 저장된 에너지가 균열이 소산할 수 있는 양보다 많으면 안 됩니다
+([이유](../galerkin/laminate_crack_band.md#삼각형은-얼마나-작아야-하나)). 메시를 만든 뒤 더 큰 삼각형이 있으면 문서를 거절합니다. 메시지에는 가장 나쁜
+삼각형과 그 층, 모드, 그리고 **모든 곳에 맞는 가장 큰 `mesh.element_size`**가 나옵니다. 실제로 메시를 만들어 확인한 크기이므로 문서에 그대로 넣으면
+됩니다.
+
+먼 곳의 삼각형만 크다면, 부서질 곳을 `mesh.controls`로 촘촘히 하고 `"oversized_facets"`에 `"lower_strength"`를 주십시오. 그러면 큰 삼각형에서는
+손상이 너무 일찍 시작됩니다.
+
+## 결과
+
+`fields.npz`에는 단계마다 하중 배수, 움직이는 변의 `displacement`와 `force`, 외부 일, 변형·소산·방출 에너지가 있고, 삼각형과 푼 층마다 끝에서의
+`fiber_damage`와 `matrix_damage`(0~1), 그리고 손상 사건의 목록(단계, 삼각형, 층, 모드 번호)이 있습니다. 요약에는 첫 손상, `largest_force`, 경로가 끝난
+까닭, `size_ratio`가 있습니다. 힘이 최대값을 지나기 전에 경로가 끝났으면 이름이 `largest_force_so_far`입니다.
+
+| 코드 | 언제 |
+|---|---|
+| `W-LAMINATE-DAMAGE-EXPERIMENTAL` | 손상이 있는 모든 실행: 시험과 비교한 기록 |
+| `W-ULTIMATE-LOAD-MESH` | 손상이 있는 모든 실행: 더 작은 요소와 두 배의 톱니로 다시 확인 |
+| `W-CRACK-MESH-LINES` | 층이 섬유를 따라 갈라짐. 메시가 섬유 방향을 따르지 않아 전단 균열이 에너지를 너무 많이 쓸 수 있음 |
+| `W-STRENGTH-LOWERED` | `lower_strength`가 강도를 바꿈: 삼각형의 비율과 가장 낮은 강도 |
+| `W-ULTIMATE-NOT-REACHED` | 최대 힘을 지나기 전에 경로가 끝남, 그 까닭 |
+| `W-WINDOW-ENERGY` | 구간이 0보다 큼: `dissipated_energy`에 많은 균열이 들어갈 수 있음 |
+| `W-LAMINATE-ENGINE` | 엔진의 모든 경고, 엔진의 말 그대로 |
+
+## 검증
+
+기준은 첫 실행 전에 등록했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은
+`tests/simcase/test_mechanics_laminate_damage2d.py`입니다.
+
+| | 확인 | 기준 | 측정 |
+|---|---|---|---|
+| D1 | 두 예제를 시험 안에 직접 쓴 엔진 호출과 비교 | 비트까지 같음 | 같음 |
+| D2 | 엔진이 알려 주는 크기 한계와 엔진이 거절하기 시작하는 크기 | 양쪽 1e-11 | 충족 |
+| D3 | 균일하게 늘인 판의 힘, ν₁₂ = 0인 [0]과 [30/−30]s, 냉각 있음과 없음, Σ t Q̄ (ε − α ΔT)와 비교 | 1e-9 | 충족 |
+| D4 | m와 Pa로 쓴 띠와 mm, MPa, kJ/m²로 쓴 띠 | 1e-9, 같은 사건 | 충족 |
+| D5 | 하나로 푼 층과 따로 푼 층 | 1e-9, 같은 사건 | 충족 |
+| D6 | 거절 | 29가지, 코드와 경로 | 충족 |
+| D7 | 거절이 알려 준 `element_size`를 문서에 넣음 | 윤곽 셋에서 받아들임 | 충족 |
+| D8 | 모든 경고와 문서가 모르는 종류의 경고 하나가 요약, 기록, 출력에 있음 | 있음 | 충족 |
+| D9 | `symmetry`를 쓴 절반과 전체 시편: 첫 손상 때의 힘, 메시 다섯 | 2 % | **registered, not met: −7~+6 %** |
+| D9 | `symmetry`를 쓴 절반과 전체 시편: 최대 힘 | 5 % | **registered, not met: 8.7 %**(2 × 2346 N과 5100 N) |
+| D10 | 저장, 반복, 새 프로세스에서 반복 | 시간 말고는 같음 | 같음 |
+
+D9가 어긋난 까닭은 대칭이 아니라 메시입니다. 같은 메시에서 강성과 온도의 힘은 2e-4 이내로 맞습니다. 첫 손상은 구멍 가장자리에 놓인 삼각형이
+정합니다.
+
+## 한계
+
+- **큰 구멍에서는 최대 힘이 너무 높고, 메시를 바꾸면 몇 %씩 달라집니다**(D9). 메시를 둘 이상 써 보십시오.
+- 굽힘과 층간 분리는 없고 작은 변위만 다룹니다. 닫힌 균열은 강성을 되찾지 않습니다.
+- 메시는 섬유를 따르지 않으며, 따르게 하는 키도 없습니다.
+- 적층 하나와 움직이는 변 하나만 씁니다. 변에 견인력을 줄 수 없고 물림으로만 하중을 줍니다.
+- 삼각형은 60,000개까지입니다. 손상 하나가 한 단계여서 삼각형 1,000개인 시편은 3분, 2,100개인 시편은 6분 걸렸습니다.
+- Studio 화면과 그림은 없습니다. 엔진의 [한계](../galerkin/laminate_crack_band.md#한계)도 그대로 적용됩니다.
