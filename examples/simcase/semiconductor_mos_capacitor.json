@@ -68,7 +68,7 @@
         "gate": {
           "type": "gate",
           "boundary": "top",
-          "work_function_difference": "0 V",
+          "gate_work_function_from_midgap": "0 V",
           "voltage": {
             "unit": "V",
             "values": [

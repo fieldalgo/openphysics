@@ -100,7 +100,9 @@ def _type_slots():
             {"pattern": f"{c}.type", "kind": "enum", "values": ["ohmic", "gate"], "required": True},
             {"pattern": f"{c}.boundary", "kind": "string", "required": True},
             q(f"{c}.voltage", "electrode_potential", ("QS", "AV", "TA"), required=True),
-            q(f"{c}.work_function_difference", "work_function_difference"),
+            q(f"{c}.gate_work_function_from_midgap", "gate_work_function_from_midgap"),
+            {"pattern": f"{c}.work_function_difference", "kind": "refused", "code": "E-KEY-UNKNOWN",
+             "message": "work_function_difference is not read: its meaning was ambiguous; the key is gate_work_function_from_midgap, the gate work function minus the semiconductor's intrinsic level (over q), so that the flat band is at V_g = gate_work_function_from_midgap + psi_bulk. From a textbook phi_ms (flat band at V_g = phi_ms): gate_work_function_from_midgap = phi_ms - psi_bulk, with psi_bulk = (kT/q) asinh((N_D - N_A) / (2 ni)) of the body (negative for a p body)"},
             {"pattern": f"{p}.method", "kind": "enum", "values": list(METHODS), "default": "newton",
              "default_reason": "full Newton on psi, n and p (the engine's default)"},
             q(f"{p}.bias_step", "bias_step", default="0.05 V",
@@ -504,13 +506,14 @@ def _contacts(doc, g: Grid, regions, insulators):
                     f"{at}.boundary", "E-CONTACT-SPAN")
         owner[tag] = cname
         kind = c["type"]
-        phi = c.get("work_function_difference")
+        phi = c.get("gate_work_function_from_midgap")
         if kind == "gate" and phi is None:
-            _refuse(f"{at}.work_function_difference: a gate needs its work-function difference (no default; write "
-                    '"0 V")', f"{at}.work_function_difference", "E-KEY-MISSING")
+            _refuse(f"{at}.gate_work_function_from_midgap: a gate needs its work function from the semiconductor's "
+                    'intrinsic level (no default; "0 V" is a midgap gate)', f"{at}.gate_work_function_from_midgap",
+                    "E-KEY-MISSING")
         if kind == "ohmic" and phi is not None:
-            _refuse(f"{at}.work_function_difference: an ohmic contact holds charge neutrality; the value would not be "
-                    "read", f"{at}.work_function_difference", "E-UNREAD")
+            _refuse(f"{at}.gate_work_function_from_midgap: an ohmic contact holds charge neutrality; the value would "
+                    "not be read", f"{at}.gate_work_function_from_midgap", "E-UNREAD")
         volts = c["voltage"]
         volts = [float(v) for v in volts] if isinstance(volts, (list, tuple)) else [float(volts)]
         if not volts:

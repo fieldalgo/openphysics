@@ -1477,7 +1477,7 @@ SEMICONDUCTOR_MENUS = {
     "hole_lifetime": ("ns", "us", "ms", "s"), "electron_auger_coefficient": ("m^6/s", "cm^6/s"),
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
-    "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
+    "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
     "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
 
 
@@ -2232,7 +2232,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 619 and 807 until then.
-    assert len(units._ENTRIES) == 621 and len(names) == 809
+    # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
+    # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
+    # 621 and 809 until then.
+    assert units.quantity("gate_work_function_from_midgap").places == ("document",)
+    assert len(units._ENTRIES) == 622 and len(names) == 810
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
