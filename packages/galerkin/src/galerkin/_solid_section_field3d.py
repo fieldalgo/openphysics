@@ -71,6 +71,8 @@ class SectionField:
             local = self.expansion[element_ids, None] * self.temperature_delta[nodes]
             theta = local[:, 0] + np.einsum("na,na->n", shape[:, 1:], local[:, 1:] - local[:, :1])
             elastic -= theta[:, None, None] * np.eye(3)
+        elif self.expansion is not None:                    # the thermal strain itself, given per tetrahedron
+            elastic -= self.expansion[element_ids, None, None] * np.eye(3)
         return (2 * space.shear[element_ids, None, None] * elastic
                 + (space.lame[element_ids] * np.trace(elastic, axis1=1, axis2=2))[:, None, None] * np.eye(3))
 
