@@ -18,6 +18,7 @@ import numpy as np
 from ._finite_strain_j2 import jacobian_excess
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
+from ._wording import told_apart
 
 __all__ = ["J2Plasticity", "LinearHardening", "TabularHardening", "VoceHardening"]
 
@@ -134,8 +135,9 @@ class J2Plasticity:
         if not isinstance(h, (LinearHardening, VoceHardening, TabularHardening)):
             raise TypeError("hardening must be LinearHardening, VoceHardening or TabularHardening")
         if isinstance(h, TabularHardening) and h.flow_stress[0] != y:
-            raise ValueError(f"TabularHardening flow_stress[0] ({h.flow_stress[0]:.6g} Pa) must equal yield_stress "
-                             f"({y:.6g} Pa)")
+            told = told_apart(h.flow_stress[0], y)
+            raise ValueError(f"TabularHardening flow_stress[0] ({told[0]} Pa) must equal yield_stress "
+                             f"({told[1]} Pa)")
         object.__setattr__(self, "hardening", h)
         if not isinstance(self.nodal_volume, (bool, np.bool_)):
             raise TypeError("nodal_volume must be True or False")

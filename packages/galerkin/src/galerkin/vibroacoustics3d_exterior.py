@@ -39,6 +39,7 @@ from .acoustics3d_boundary import AcousticExterior3DResult, ClosedSurface3D, Pla
 from .acoustics3d_boundary import warn_resolution
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d
 from .core.checks import optional_nonnegative_scalar, positive_real, readonly_copy, real_array
+from ._wording import told_apart
 
 __all__ = ["VibroacousticExterior3DResult", "solve_vibroacoustic_exterior_3d"]
 
@@ -286,8 +287,9 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
     top = 2.0 * np.pi * float(frequencies.max()) / c
     needed = workspace_bytes(solid.surface.geometry, top)
     if needed > limit:
-        raise MemoryError(f"{solid.surface.num_nodes} wet nodes need about {needed / 2 ** 30:.2f} GiB for the fluid, over "
-                          f"memory_limit = {limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
+        told = told_apart(needed / 2 ** 30, limit / 2 ** 30, spec=".2f")
+        raise MemoryError(f"{solid.surface.num_nodes} wet nodes need about {told[0]} GiB for the fluid, over "
+                          f"memory_limit = {told[1]} GiB; coarsen the surface or raise memory_limit")
     warn_resolution(solid.surface, top, stacklevel=3)
     rows = [_solve_one(solid, force, float(hz), rho, c, alpha, beta, incident, bool(fluid_loading), elements.DEFAULT)
             for hz in frequencies]
