@@ -9,7 +9,8 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 `defeature`, `enclosure` and `cavity` commands. Not built yet: a STEP assembly imported as an assembly document
 (sections 4.2 and 4.3, planned), the enclosure around an assembly (section 6.1,
 planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
-curved second-order elements (section 17) are built, with the key opt-in; a study's bodies (section 18) is accepted and not built yet. This page is the contract for stage 8 of Studio CAD, its
+curved second-order elements (section 17) are built, with the key opt-in, and of a
+study's bodies (section 18) the readers and Studio's edit rule are built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -1607,7 +1608,9 @@ present with the key (`straight_faces` empty when every middle node is at its ex
 
 ## 18. A study's bodies
 
-**Status: accepted; nothing is built yet.** The coordinator accepted this section on 2026-12-23, after the
+**Status: accepted; the readers and Studio's edit rule are built (section 18.1), nothing else yet.** Studio's
+reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1); the
+worker's `--contact-pairs`, the server's solve, refusals, record and estimate, and Studio's study panel are not built. The coordinator accepted this section on 2026-12-23, after the
 readings of the server, the worker and Studio. It comes from a customer walk: a model with
 an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
 loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
