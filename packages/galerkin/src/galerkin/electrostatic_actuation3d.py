@@ -43,14 +43,16 @@ __all__ = ["ElectrostaticActuation3DResult", "ElectrostaticActuationModes3DResul
 PRESSURE_LIMIT = 1e-3
 RIPPLES_NOTE = ("surface ripples shorter than the solid is thick are not judged; at sharp edges, where the field is singular, "
                 "nothing rules them out")
-SYMMETRY_NOTE = ("stable within the symmetry of sliding_boundary only: motions that are not symmetric about those planes, such as tilting, are "
-                 "not judged and may lose their stability at a lower voltage; the whole structure shows them")
+SYMMETRY_NOTE = ("stable within the symmetry of the model only: a sliding_boundary, or a side of the solid held in some directions only, may be "
+                 "a plane of symmetry. Motions that are not symmetric about it, such as tilting, are not judged and may lose their stability "
+                 "at a lower voltage; the whole structure shows them")
 _NEWTON_STEP = 1e-6                 # the last Newton step, relative: its error is of the order of its square
 _NEWTON_MAX = 15
 _STEP_MAX = 0.05
 _STEP_MIN = 1e-5
 _FOLD = 1e-6                        # how closely the maximum of V is located along the curve; V is flat there
 _LIMIT_WIDTH = 1e-6
+_LEFT = 1e-3                        # a limit whose lowest stiffness ratio is above this is reported as approached, not met
 _AT_ZERO = 1e-4                     # an eigenvalue at the located maximum is zero up to this
 _STATES_MAX = 400
 
@@ -75,7 +77,7 @@ class ElectrostaticActuation3DResult(ResultSurface):
     travel (S,): the largest displacement of the solid's surface over ``gap`` (m), the smallest distance between it and the ground
     in the given mesh; stable (S,) bool: no motion of the body as it is modelled has lost its stiffness at a fixed voltage
     (false also at the pull-in and stability-limit states); for a model cut at planes of symmetry this means **stable within that symmetry**, and
-    symmetry_note says so (None without a sliding_boundary); lowest_stiffness_ratio (S,): the lowest eigenvalue of the stiffness relative to that of
+    symmetry_note says so (None without a sliding_boundary or a side held in some directions only); lowest_stiffness_ratio (S,): the lowest eigenvalue of the stiffness relative to that of
     the solid without a voltage, zero where stability is lost; unstable_modes (S,) int: how many are negative;
     pressure_over_modulus (S,): the electric pressure in the narrowest gap of the state over Young's modulus; pull_in_index: the
     index of the voltage maximum or None; stability_limit_index: the index of the last state before stability is first lost, or None,
@@ -112,6 +114,16 @@ class ElectrostaticActuation3DResult(ResultSurface):
         """The voltage (V) up to which the solid is stable, or None when stability was not lost up to the end of the curve."""
         k = self.stability_limit_index
         return None if k is None else float(self.electric_potential[k])
+
+    @property
+    def limit_note(self):
+        """Says that the limit was approached and not met: its lowest_stiffness_ratio is not zero. None when it is, or without a limit."""
+        k = self.stability_limit_index
+        if k is None or not self.lowest_stiffness_ratio[k] > _LEFT:
+            return None
+        return (f"{self.electric_potential[k]:.6g} V is the last stable state that was found, with {self.lowest_stiffness_ratio[k]:.2g} of the lowest "
+                "stiffness left: another branch, on which the solid tilts, lies close by. The limit is somewhat low, on the safe side, and depends "
+                "on arc_step; frequencies do not reach zero there")
 
 
 @dataclass(frozen=True, eq=False)
@@ -462,7 +474,7 @@ class _Trace:
             unstable_modes=readonly_copy(np.array([s.negative for s in states], dtype=int)),
             pressure_over_modulus=readonly_copy(np.array([m.pressure(s.u, b) for b, s in zip(beta, states)])),
             pull_in_index=self.pull_in if whole else None, stability_limit_index=self.limit if whole else None,
-            symmetry_note=SYMMETRY_NOTE if m.slides else None)
+            symmetry_note=SYMMETRY_NOTE if m.slides or m.partly_held else None)
 
 
 def _curve(mesh, keywords):
@@ -572,6 +584,8 @@ def electrostatic_actuation_path_3d(mesh, *, youngs_modulus, poisson_ratio, grou
         warnings.warn(f"the solid loses its stability at {limit:.6g} V, {where}: "
                       "use stability_limit_electric_potential as the limit, not the pull-in voltage",
                       RuntimeWarning, stacklevel=2)
+    if result.limit_note:
+        warnings.warn(result.limit_note, RuntimeWarning, stacklevel=2)
     if reason == "failed":
         raise ActuationConvergenceError(f"the curve stopped at travel {result.travel[-1]:.4g} ({_why(trace)})", result)
     return result
