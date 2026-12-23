@@ -701,16 +701,19 @@ def plastic_shock(doc, mesh, built, law):
             k = COMPONENTS.index(c)
             points = _drive_points(spec, times[0], times[-1])
             if points is None:
+                # too many extrema to walk: a half period faster than the window is a step of 2 x amplitude
                 half = 0.5 / float(spec["frequency"])
                 change = 2 * abs(float(spec["amplitude"])) if half < window else 0.0
                 at = times[0]
             else:
                 change, at = fastest_change(*points, window)
-                start = waveform(spec)(times[0]) if callable(waveform(spec)) else float(waveform(spec))
-                for r in touched:
-                    jump = abs(start - float(initial.get(r, (0.0, 0.0, 0.0))[k]))
-                    if jump > change:
-                        change, at = jump, times[0]
+            # the jump at time[0] from the initial velocity of the touched regions, for every drive
+            drive = waveform(spec)
+            start = drive(times[0]) if callable(drive) else float(drive)
+            for r in touched:
+                jump = abs(start - float(initial.get(r, (0.0, 0.0, 0.0))[k]))
+                if jump > change:
+                    change, at = jump, times[0]
             if change > worst[0]:
                 worst = (change, c, at)
         if worst[0] > SHOCK_FRACTION * v_hel:
