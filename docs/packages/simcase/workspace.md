@@ -329,14 +329,17 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 ## Warnings of a run
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
-limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 2D physics and Particles and rays show **every** warning of the document and
+limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
 of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
+
+A frame can get three of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
+that moved onto the picometre grid (`W-PM-ROUNDING`); and, from a buckling solve, that lateral-torsional buckling is left out (`W-BENDING-BUCKLING`).
 
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.
 
-The runs of 3D models, magnetics, plates and shells and 2D physics keep their warnings in `warnings` of the record, so a session file has them
+The runs of 3D models, magnetics, plates and shells, 3D frames and 2D physics keep their warnings in `warnings` of the record, so a session file has them
 too; a particle or ray run has them there but is not saved. A run without a warning has no such key. The classic page at `/`, the optical results and the multiphysics results do not have this list yet.
 
 Checks: `tests/simcase/test_studio_run_warnings.py` and `studio_run_warnings.cjs`.
