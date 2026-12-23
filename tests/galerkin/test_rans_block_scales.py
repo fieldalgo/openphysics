@@ -162,3 +162,54 @@ def test_a_slightly_turned_symmetry_line_keeps_the_gauge(theta, record_property)
 def test_a_symmetry_line_turned_beyond_the_tangential_bound_is_refused():
     with pytest.raises(ValueError, match="neither tangential"):
         _turned_half_channel(1e-2)
+
+
+def _mixed_mesh(n_left=8, n_right=12, length=4.0, columns=9):
+    """A channel mesh with 8 edges on the inlet and 12 on the outlet (Delaunay of graded columns)."""
+    from scipy.spatial import Delaunay
+    pts = []
+    for i, x in enumerate(np.linspace(0, length, columns)):
+        n = int(round(n_left + (n_right - n_left) * i / (columns - 1)))
+        pts += [(x, y) for y in np.linspace(0, 1, n + 1)]
+    pts = np.array(pts)
+
+    def ccw(t):
+        d1, d2 = pts[t[1]] - pts[t[0]], pts[t[2]] - pts[t[0]]
+        return d1[0] * d2[1] - d1[1] * d2[0] > 0
+    tri = np.array([t if ccw(t) else t[[0, 2, 1]] for t in Delaunay(pts).simplices])
+
+    def side(mask, key):
+        ids = np.flatnonzero(mask)
+        ids = ids[np.argsort(pts[ids, key])]
+        return np.stack([ids[:-1], ids[1:]], axis=1)
+    edges = {"left": side(np.isclose(pts[:, 0], 0), 1), "right": side(np.isclose(pts[:, 0], length), 1),
+             "bottom": side(np.isclose(pts[:, 1], 0), 0), "top": side(np.isclose(pts[:, 1], 1), 0)}
+    return Mesh(pts, tri, {k: np.unique(v) for k, v in edges.items()}, edges)
+
+
+def _power(factor):
+    return lambda x, y: np.stack([factor * (2 * np.minimum(np.clip(y, 0, 1), np.clip(1 - y, 0, 1))) ** (1 / 7),
+                                  0 * y], axis=-1)
+
+
+_YS = np.linspace(0.0, 1.0, 401)
+_TABLE = (2 * np.minimum(_YS, 1 - _YS)) ** (1 / 7)
+
+
+@pytest.mark.parametrize("profile", [pytest.param(_power(1.0), id="power-1/7"),
+                                     pytest.param(lambda x, y: np.stack([np.interp(y, _YS, _TABLE), 0 * y], axis=-1),
+                                                  id="table")])
+def test_a_non_polynomial_profile_on_unequal_edges_is_not_refused(profile):
+    # review of 2026-12-23: the same analytic profile at both ends with 8 and 12 edges carries the 5-point
+    # quadrature's error (1e-4 of 1.75) and was refused; the tolerance is now the 5- and 3-point difference
+    p = gr._Problem(_mixed_mesh(), 1.0, 0.05, {"left": profile, "right": profile}, {"left": 0.0}, ("bottom", "top"),
+                    None, None, None)
+    net, absolute, rounding, quadrature = p.held_flux()
+    assert p.gauge and 0 < abs(net) <= quadrature
+
+
+def test_a_profile_one_percent_short_on_unequal_edges_is_still_refused():
+    p = gr._Problem(_mixed_mesh(), 1.0, 0.05, {"left": _power(1.0), "right": _power(0.99)}, {"left": 0.0},
+                    ("bottom", "top"), None, None, None)
+    net, absolute, rounding, quadrature = p.held_flux()
+    assert abs(net) > 10 * max(quadrature, 1e-12 * absolute, rounding)

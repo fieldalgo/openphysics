@@ -1469,6 +1469,6 @@
     "tests/galerkin/test_contact_search.py": 3.4,
     "tests/simcase/test_fsi2d.py": 45.0,
     "tests/galerkin/test_rans_block_scales.py": 50.0,
-    "tests/galerkin/test_rans_warnings.py": 115.0
+    "tests/galerkin/test_rans_warnings.py": 125.0
   }
 }

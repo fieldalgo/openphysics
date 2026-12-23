@@ -43,11 +43,33 @@ def _solve(**changes):
     return r, {w.category for w in caught}
 
 
+def _channel(nt):
+    mesh = rectangle_mesh(4.0, 1.0, 16, 8)
+    kw = dict(mass_density=1.0, dynamic_viscosity=1e-4, wall_tags=("bottom", "top"),
+              prescribed_velocity={"left": lambda x, y: np.stack([6 * y * (1 - y), 0 * y], axis=-1)},
+              initial_velocity=(1.0, 0.0))
+    if nt is not None:
+        kw["prescribed_spalart_allmaras_working_variable"] = {"left": nt}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_rans_spalart_allmaras_2d(mesh, **kw)
+    return {w.category for w in caught}
+
+
+def test_a_channel_with_nt_at_its_inflow_is_quiet():
+    assert RansInflowWarning not in _channel(lambda x, y: 3e-4 * 4 * y * (1 - y))
+
+
+def test_a_channel_without_nt_at_its_inflow_warns():
+    assert RansInflowWarning in _channel(None)
+
+
 @pytest.fixture(scope="module")
 def registered():
     return _solve()
 
 
+@pytest.mark.slow
 def test_the_registered_plate_warns_of_neither(registered):
     r, categories = registered
     assert RansInflowWarning not in categories and RansResolutionWarning not in categories
@@ -56,6 +78,7 @@ def test_the_registered_plate_warns_of_neither(registered):
     assert 1.5 < float(np.interp(0.97, r.wall_points["plate"][:, 0], y_plus)) < 2.5     # dy1 1.07e-5, u_tau 0.037
 
 
+@pytest.mark.slow
 def test_a_plate_without_nt_at_the_inflow_warns_and_is_laminar(registered):
     r, categories = _solve(prescribed_spalart_allmaras_working_variable=None)
     assert RansInflowWarning in categories
