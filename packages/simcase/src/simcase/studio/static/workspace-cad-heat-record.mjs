@@ -792,7 +792,11 @@ export function isCadStructuralRecord(r){
  if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
     ||(Object.hasOwn(s,'curve_tolerance_mm')&&!(positive(s.curve_tolerance_mm)&&s.curve_tolerance_mm<=s.h_mm)))return false;
  const ver=r.versions;
- if(!exactly(ver,CAD_STUDY_VERSIONS)||ver.analysis_adapter!==2||!Number.isSafeInteger(ver.plc)||ver.plc<1
+ // version 11 section 10: analysis_adapter 3 is a record whose surface splits a node at a bonded contact's rim into
+ // one vertex per body (each with its own body's stress), so it keeps its maps and holds at least two bodies; every
+ // other record, one without its surface included, is 2
+ const split=ver?.analysis_adapter===3;
+ if(!exactly(ver,CAD_STUDY_VERSIONS)||![2,3].includes(ver.analysis_adapter)||!Number.isSafeInteger(ver.plc)||ver.plc<1
     ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
  const m=r.mesh;
  if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
@@ -821,6 +825,8 @@ export function isCadStructuralRecord(r){
  }
  if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null,v3))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
+ // a split surface is a surface's: a record without its maps is analysis_adapter 2
+ if(split&&(r.maps!=='kept'||bodies.length<2))return false;
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24,tets=m.tetrahedra;
@@ -860,7 +866,7 @@ export function isCadStructuralRecord(r){
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
- if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
+ if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*bodies.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
