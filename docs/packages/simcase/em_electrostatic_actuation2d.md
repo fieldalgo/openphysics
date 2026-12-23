@@ -1,0 +1,116 @@
+# Electrostatic actuation documents (`em.electrostatic_actuation2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/em_electrostatic_actuation2d.md)
+
+`em.electrostatic_actuation2d` answers one question first: **up to which voltage does this elastic electrode hold?** It
+then gives the displacement, the electric force and the charge at the voltages the document asks for. The solve is
+galerkin's [electrostatic actuation](../galerkin/electrostatic_actuation.md), per metre of depth, on one `2d` component.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Clamped beam over an electrode",
+  "geometry": {"version": 1, "components": {"switch": {
+    "dimension": "2d", "length_unit": "um", "depth": "20 um",
+    "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 3},
+    "background": {"material": "physmat:vacuum"},
+    "features": [{"name": "beam", "type": "rect", "x": 0, "y": 1, "w": 100, "h": 2, "material": "silicon"}]}}},
+  "materials": {"silicon": {"youngs_modulus": "169 GPa", "poisson_ratio": 0.22}},
+  "physics": {"actuator": {
+    "type": "em.electrostatic_actuation2d", "solid_regions": ["beam"], "ground": ["bottom"],
+    "prescribed_displacement": {"left": {"x": "0 um", "y": "0 um"}, "right": {"x": "0 um", "y": "0 um"}},
+    "prescribed_electric_potential": {"unit": "V", "values": [50, 100, 150]}, "maximum_travel": 0.45}},
+  "mesh": {"element_size": "1 um"}
+}
+```
+
+This is `examples/simcase/em_actuated_beam.json`. `em_rippling_layer.json` is a soft layer that fails before pull-in.
+
+## Read the limit first
+
+The summary starts with `stability`:
+
+| Key | Meaning |
+|---|---|
+| `usable_limit` | the voltage up to which the solid is stable, with its `travel` and `reason` |
+| `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, usually surface ripples of a soft, thick layer |
+| `voltage_maximum` | the largest voltage on the curve. **It is not a safe limit unless `reason` is `pull_in`**; only then is it also given as `pull_in_electric_potential` |
+| `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | how far the two are apart |
+| `curve_end` | where the search ended. When no limit was found up to there, `usable_limit` is null, never a large number |
+| `located_within_travel`, `mesh_error`, `gap_element_layers`, `mesh_note` | how far the limit is known, see below |
+
+Each entry of `voltages` has a `status`:
+
+| `status` | Values |
+|---|---|
+| `stable` | `maximum_displacement` (of the solid's surface), `travel` (that over the gap), `electric_force_per_depth`, `charge_per_depth`, totals for the depth, `voltage_over_usable_limit`, `travel_sensitivity` |
+| `no_stable_equilibrium` | at or above the usable limit: every value is null, with the warning `W-ACTUATION-ABOVE-LIMIT` |
+| `beyond_the_end_of_the_curve` | no limit was found, but the curve ended below this voltage: null, the same warning; raise `maximum_travel` |
+
+A run with such voltages still succeeds, because the limit is the answer. `--strict` turns the warnings into an exit code.
+
+## How exact the limit is
+
+- **Finding it on the curve: 1e-6 of the gap** (`located_within_travel`). This says nothing about the mesh.
+- **The mesh: not known to the run.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
+  above that of a much finer mesh. Compare two meshes.
+- **Ripples depend on the mesh more.** For a layer as thick as the gap, the limit is 0.872 of the voltage maximum on fine
+  meshes. Other meshes gave 0.848 to 0.904, so it can be too high, **on the unsafe side**, or too low. With fewer than 8
+  element layers across the gap the summary says so (`mesh_note`), also when no ripples were found: a coarse mesh can be
+  the reason. Eight layers are no guarantee, see D4.
+- **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
+  change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
+  mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
+
+## Input
+
+- **Geometry**: one version 1 `2d` component. Every region with a material belongs to the solid or to the gap; a void
+  feature is a hole. `mesh.element_size`, `minimum_angle` and `controls` as in the other region documents.
+- **`solid_regions`**: the regions of the conducting solid, one uniform material with `youngs_modulus` and
+  `poisson_ratio`. The voltage is on all of its surface that borders the gap.
+- **The gap**: every other region, one real `relative_permittivity` (1 for `"physmat:vacuum"`).
+- **`ground`**: boundary names of the grounded electrode; they border the gap only.
+- **`prescribed_displacement`**: supports, `{boundary: {"x": "0 um", "y": "0 um"}}`, zero only. On a side that borders both,
+  only the solid's part is held. Together they must stop every rigid motion.
+- **`sliding_boundary`**: straight gap walls along which the gap's mesh slides, as on the side of a periodic cell. Other gap
+  walls are insulated and stay in place (`I-DEFAULT-BOUNDARY`).
+- **`prescribed_electric_potential`** (optional): one voltage or `{"unit": "V", "values": [..]}`, >= 0, increasing.
+- **`maximum_travel`** (0.6): the curve ends when the surface has moved this fraction of the gap.
+
+Refused by name: mechanical loads, free charge, `plane` (always plane strain), an axisymmetric component, a moved support,
+a study other than single, plots. Studio does not open these documents.
+
+## Results
+
+`fields.npz` (`field_layout` `em-electrostatic-actuation2d-p2-v1`): the mesh; `electric_potential` (K,) and `displacement`
+(K, N, 2) of the stable voltages at the mesh nodes (in the gap, the motion of the mesh); and the curve, `curve_electric_potential`,
+`curve_travel`, `curve_charge_per_depth`, `curve_electric_force_per_depth`, `curve_unstable_modes`, `curve_stable`.
+
+The electric force is minus the reaction of the supports, so a sharp edge of the electrode does not spoil it.
+
+## Validation
+
+Registered before the code, except that D3's error had been seen in a probe; `tests/simcase/test_em_electrostatic_actuation2d.py`.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| D1, a run against a direct engine call with the test's own arguments | bit for bit | equal | met |
+| D2, elastic column: displacement, force, charge and limit against its scalar equation | 1e-9 | within 1e-9 | met |
+| D3, beam h/L = 1/20, two elements through the thickness, limit against the engine's finest graded mesh | 0.2 % | +0.11 % | met |
+| D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum | 0.872 ± 0.01 | 0.851 with 8 layers (1099 nodes) | **registered, not met** |
+| D5, voltages below the limit, between it and the maximum, above both | stable; null; null | as registered | met |
+| D6, `travel_sensitivity` against the column's derivative at 0.5 and 0.999 of pull-in | 1 %; the second warns | 2.1781 (2.1781); 26.270 (26.276) | met |
+| D7, no limit up to the end of the curve | null, with the reason | as registered | met |
+| D8, refusals by code and path, the engine not called | as registered | as registered | met |
+| D9, the same shape in nm, um, mm and m | 1e-9 | within 1e-9 | met |
+| D10, save, read back, refuse a second save | as registered | as registered | met |
+| D11, seven injected faults | each caught | each caught | met |
+| D12, the note on coarse meshes, also without ripples | below 8 layers, not above | as registered | met |
+
+**D4.** The run reports the right reason, but the number is 2.4 % too low. On layers 2 g wide, 4, 8, 8 and 15 element layers gave
+0.873, 0.873, 0.848 and 0.872. The likely cause is a mode bound to a few surface nodes of an irregular mesh. The discrete field
+energy is never below the exact one and equals it in the uniform state, so the field's error lowers the limit; the
+displacement's error raises it. The two compete, and the outcome depends on the mesh. The error was on the safe side here, but
+0.90 has been measured with 2 layers of a regular mesh. Next: a mesh requirement for ripples, or an error estimate.
+
+Not verified: Studio, VTU export, installed wheels, macOS and Windows.
