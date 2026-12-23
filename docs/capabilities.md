@@ -101,7 +101,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | Python only | no | [page](packages/galerkin/cohesive_zone3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
-| Fatigue crack growth life | post-processing | — | — | `crack_growth` | Python only | no | [page](packages/galerkin/crack_growth.md#validation) |
+| Fatigue crack growth life | post-processing | — | — | `crack_growth` | `results.crack_growth` | no | [page](packages/simcase/crack_life.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |

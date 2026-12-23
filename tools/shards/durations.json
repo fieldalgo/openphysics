@@ -824,6 +824,7 @@
     "tests/refsol/test_view_factors_2d.py": 22.9,
     "tests/refsol/test_wall_loss_reference.py": 0.0,
     "tests/simcase/test_mechanics_crack3d.py": 460.0,
+    "tests/simcase/test_crack_life.py": 251.0,
     "tests/simcase/test_moisture3d_anisotropic_documents.py": 2.5,
     "tests/simcase/test_acoustics3d_documents.py": 3.7,
     "tests/simcase/test_acoustics3d_narrow_ducts.py": 4.2,
