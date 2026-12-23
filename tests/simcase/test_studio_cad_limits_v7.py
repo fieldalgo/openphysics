@@ -4,7 +4,7 @@
 
 A CAD request body is at most 131 072 + 2 x 10 MiB bytes and is refused with HTTP 413 before it is
 parsed; the document without its files' text is at most 131 072 bytes of JSON; Studio waits for the
-worker 20 s plus 3 s per MiB of file text, and past that refuses with CAD_WORKER reason timeout.
+worker 60 s plus 3 s per MiB of file text, and past that refuses with CAD_WORKER reason timeout.
 """
 import json
 import subprocess
@@ -58,7 +58,7 @@ def test_a_body_at_the_request_limit_is_read(monkeypatch):
 
 def test_the_file_text_does_not_count_toward_the_document_limit(monkeypatch):
     """Files' text of 3 MiB with the rest of the document small: the worker is asked, with the time
-    limit of section 10 (20 s + 3 s per MiB)."""
+    limit of section 10 (60 s + 3 s per MiB)."""
     seen = {}
 
     def worker(args, input, capture_output, timeout, check, env=None):
@@ -72,7 +72,7 @@ def test_the_file_text_does_not_count_toward_the_document_limit(monkeypatch):
     reply = TestClient(app).post(ROUTES[0], json={"doc": doc}).json()
     assert reply["code"] == "CAD_SCHEMA"                     # the stub's own reply: the server passed it on
     assert seen["bytes"] > 3 * MIB
-    assert seen["timeout"] == pytest.approx(20 + 3 * len(text.encode()) / MIB)
+    assert seen["timeout"] == pytest.approx(60 + 3 * len(text.encode()) / MIB)
 
 
 def test_a_document_over_128_kib_without_its_text_is_refused_before_the_worker(monkeypatch):
@@ -100,7 +100,7 @@ def test_the_document_limit_is_inclusive(monkeypatch):
     small = document(padding=1000)
     base = len(json.dumps(cad_replay._without_text(small), separators=(",", ":")).encode())
     at = document(padding=1000 + cad_replay.MAX_BYTES - base)
-    assert cad_replay.replay(at)["code"] == "CAD_SCHEMA" and calls == [20]
+    assert cad_replay.replay(at)["code"] == "CAD_SCHEMA" and calls == [60]
 
 
 @pytest.mark.parametrize("call", [lambda doc: cad_replay.replay(doc),
@@ -116,18 +116,18 @@ def test_a_worker_past_its_time_limit_is_cad_worker_timeout(monkeypatch, call):
                      "refused": "The CAD worker exceeded its time limit."}
 
 
-def test_a_document_without_files_keeps_the_20_s_limit():
-    assert cad_replay.time_limit({"version": 6}) == 20
-    assert cad_replay.time_limit({"files": []}) == 20
-    assert cad_replay.time_limit(document("é" * MIB)) == pytest.approx(20 + 3 * 2)   # UTF-8 bytes, not characters
+def test_a_document_without_files_keeps_the_60_s_limit():
+    assert cad_replay.time_limit({"version": 6}) == 60
+    assert cad_replay.time_limit({"files": []}) == 60
+    assert cad_replay.time_limit(document("é" * MIB)) == pytest.approx(60 + 3 * 2)   # UTF-8 bytes, not characters
 
 
 
-def test_the_replay_for_meshing_waits_30_s_and_every_other_request_20_s(monkeypatch):
-    """Stage 7c (user's approval): the --plc replay's base is 30 s, plus 3 s per MiB of file text; the plain
-    replay and the upgrade keep 20 s."""
-    assert cad_replay.plc_time_limit({"version": 6}) == 30
-    assert cad_replay.plc_time_limit(document("é" * MIB)) == pytest.approx(30 + 3 * 2)
+def test_the_replay_for_meshing_waits_60_s_as_every_other_request(monkeypatch):
+    """Stage 8 (user's approval): the --plc replay, the plain replay and the upgrade all wait 60 s, plus 3 s
+    per MiB of file text (before: 30 s for --plc, 20 s for the others)."""
+    assert cad_replay.plc_time_limit({"version": 6}) == 60
+    assert cad_replay.plc_time_limit(document("é" * MIB)) == pytest.approx(60 + 3 * 2)
     seen = []
 
     def slow(args, input, capture_output, timeout, check, env=None):
@@ -140,8 +140,8 @@ def test_the_replay_for_meshing_waits_30_s_and_every_other_request_20_s(monkeypa
                  lambda: cad_replay.upgrade(doc)):
         assert call()["params"] == {"reason": "timeout"}
     small = 3 * 100 / (1024 * 1024)
-    assert seen == [(True, pytest.approx(30 + small)), (False, pytest.approx(20 + small)),
-                    (False, pytest.approx(20 + small))]
+    assert seen == [(True, pytest.approx(60 + small)), (False, pytest.approx(60 + small)),
+                    (False, pytest.approx(60 + small))]
 
 @pytest.mark.parametrize("call", [lambda doc: cad_replay.replay(doc),
                                   lambda doc: cad_replay.replay(doc, for_mesh=True, h_mm=1.0),
