@@ -9,7 +9,7 @@
  },
  "buckling_column.json": {
   "rows": 16,
-  "sha256": "8827351c24718a92d5665920c8ddd4f8e0c249339f1e771cfea71ff3b8742b7a"
+  "sha256": "f99ae13fd09dde99e69c2e0ab2a88d2ffebe8bc13008b15c08ba6f668086a693"
  },
  "cavity_box.json": {
   "rows": 10,

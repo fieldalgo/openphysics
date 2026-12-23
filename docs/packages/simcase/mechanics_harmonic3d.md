@@ -16,12 +16,13 @@ Studio does not open this type.
 
 The example [`examples/simcase/harmonic_plate.json`](../../../examples/simcase/harmonic_plate.json) is a
 100 × 20 × 5 mm aluminium plate clamped at one end with a 1 kPa pressure amplitude on its top face, at
-100, 500 and 1000 Hz (its first natural frequency on this mesh is 559 Hz):
+100, 500 and 1000 Hz (its first natural frequency on this mesh is 559 Hz, 34 % above the 415.7 Hz of
+ten-node tetrahedra: the example shows the document, not the plate's true resonance):
 
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, harmonic response",
+  "name": "Aluminium cantilever plate, harmonic response (coarse mesh: first resonance 34 % too high)",
   "geometry": {"version": 1, "components": {"plate": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5},
@@ -138,8 +139,12 @@ damped peak sits slightly below the undamped frequency.
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: resonances of slender parts come
-  out high (the example's first natural frequency is 559 Hz on this mesh against about 411 Hz for an
-  Euler–Bernoulli cantilever of the same plate). Refine through the thickness before trusting a resonance.
+  out high (the example's first natural frequency is 559 Hz on this mesh against 415.7 Hz on ten-node tetrahedra
+  and about 411 Hz for an Euler–Bernoulli cantilever of the same plate, so the plate is 45 % too stiff). At
+  1.25 mm it is 458.6 Hz (18 % too stiff, about 17 s) and at 1 mm 445 Hz (13 %, about 1 min); a finer mesh passes the
+  size bound. Before trusting a resonance, compare the first frequency with
+  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
+  on a `QuadraticMesh3D` without a prestress.
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every

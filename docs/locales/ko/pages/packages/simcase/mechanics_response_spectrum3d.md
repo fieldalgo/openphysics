@@ -31,7 +31,7 @@
     "mode_count": 8,
     "combination": "cqc",
     "zero_period_acceleration": "3 m/s^2"}},
-  "mesh": {"element_size": "25 mm"}
+  "mesh": {"element_size": "7.3 mm"}
 }
 ```
 
@@ -52,7 +52,7 @@ result.displacement                       # (N, 3) m, 합친 최댓값, 밑면 �
 result.base_shear                         # (3,) N
 ```
 
-스펙트럼 값은 설명용입니다.
+스펙트럼 값은 설명용입니다. 실행은 약 25초 걸립니다. 더 거친 메시는 굽힘에 너무 뻣뻣합니다([한계](#한계)).
 
 ## 키
 
@@ -118,6 +118,8 @@ von Mises 응력을 만들지 않습니다.
 
 ## 검증
 
+이 검사에서 "예제"는 등록할 때의 25 mm 메시입니다.
+
 `tests/simcase/test_mechanics_response_spectrum3d.py`에 구현 전에 정한 검사가 있습니다(2026-12-23). Linux,
 Python 3.12, OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같습니다. 모두 충족합니다.
 
@@ -141,8 +143,16 @@ RS3의 오차는 가장 고운 메시에서 부호가 바뀝니다. 입체는 �
 
 - 문서 하나에 방향 하나입니다. 여러 방향은 직접 합치십시오(SRSS 또는 100-30-30).
 - 감쇠비는 스펙트럼의 것 하나입니다. 건축 기준의 스펙트럼 모양은 없으니 꺾은점을 주십시오.
-- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 지지 근처의
-  응력은 느리게 수렴합니다.
+- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를 10절점
+  사면체의 41.03 Hz(예응력 없는 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md))와 비교하면 다음과 같습니다. "너무 뻣뻣함"은
+  1 − (41.03 Hz / f₁)²입니다:
+
+  | `element_size` | f₁ | 너무 뻣뻣함 | 가장 큰 최대 변위 | 가장 큰 최대 응력 성분 |
+  |---|---|---|---|---|
+  | 25 mm | 50.44 Hz | 34 % | 46.8 µm | 1.09 MPa |
+  | 7.3 mm(예제) | 42.04 Hz | 4.8 % | 67.3 µm | 1.69 MPa |
+
+  지지 근처의 응력은 느리게 수렴합니다.
 - 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
 - 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
 - 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.

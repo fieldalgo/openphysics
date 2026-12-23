@@ -26,10 +26,10 @@
       "traction": {"right": ["0 MPa", "-1 MPa", "0 MPa"]},
       "volume_fraction": 0.3,
       "filter_radius": "0.15 m",
-      "iteration_limit": 100
+      "iteration_limit": 60
     }
   },
-  "mesh": {"element_size": "0.125 m"},
+  "mesh": {"element_size": "0.1 m"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }
