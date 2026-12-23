@@ -693,7 +693,10 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   when you want the stress at a hole or a fillet. Give a curve tolerance that cuts the circle in 12 pieces: with the default,
   often 8, the stress at the hole stays 8 % low, curved or not.
 - **Do not expect a gain** on flat stacks with small round joints, such as a chip package. There the mesh size is the larger
-  error: going from 2 to 0.2 mm took the warpage from +3.5 to +0.9 %.
+  error: going from 2 to 0.2 mm took the warpage from +3.5 to +0.9 %, while curving the edges at 2 mm changed it from +3.5
+  to +3.3 %. On chip packages with 10, 12 and 14 bumps some faces still go back to straight edges, because thin elements
+  between the bumps would fold; until a tidying of such elements lands those faces gain nothing, and the figures above
+  will be measured again after it.
 - **Largest stress at the nodes.** A curved record gives it for each body beside the mean of each tetrahedron, with its place. At a sharp
   inner corner, at the rim of a fixed face and where two materials meet at an edge it grows without limit as the mesh is
   refined, because the exact value is infinite. Do not read it there.
