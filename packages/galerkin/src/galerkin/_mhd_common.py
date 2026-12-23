@@ -328,6 +328,51 @@ class FlowSystem:
     newton: object
 
 
+def _bordered(system, continuity, gauge, field):
+    """A solver of ``system`` that keeps its dense rows and columns out of the factorization, where they fill it.
+
+    ``gauge`` is the row of the pressure's zero mean, or None. The constant pressure and the sum of the ``continuity``
+    rows are the null vectors of the rest: the gauge unknown follows from that sum, one pressure is held at zero and the
+    mean is subtracted. With ``field`` the last unknown, the spanwise electric field, is eliminated by its column.
+    """
+    size = system.shape[0]
+    dense = [k for k in (gauge, size-1 if field else None) if k is not None]
+    keep = np.setdiff1d(np.arange(size), dense+([] if gauge is None else [continuity.start]))
+    try:
+        factor = splu(system[keep][:, keep]) if dense else splu(system)
+    except RuntimeError as exc:
+        raise ValueError(f"the coupled flow and current system is singular: {exc}") from exc
+    if not dense:
+        return factor.solve
+    mean = None if gauge is None else system[[gauge]].toarray()[0, continuity]
+
+    def inner(right):
+        """The solution without the spanwise field."""
+        right, x = right.copy(), np.zeros(size)
+        if gauge is not None:
+            x[gauge] = right[continuity].sum()/mean.sum()
+            right[continuity] -= x[gauge]*mean
+        x[keep] = factor.solve(right[keep])
+        if gauge is not None:
+            x[continuity] += (right[gauge]-mean@x[continuity])/mean.sum()
+        return x
+
+    if not field:
+        return inner
+    column, row = system[:, [size-1]].toarray()[:, 0], system[[size-1]].toarray()[0]
+    corner, column[-1], row[-1] = column[-1], 0.0, 0.0
+    response = inner(column)
+    pivot = corner-row@response
+
+    def solve(right):
+        x = inner(np.append(right[:-1], 0.0))
+        value = (right[-1]-row@x)/pivot
+        x -= value*response
+        x[-1] = value
+        return x
+    return solve
+
+
 class _Coupled:
     def __init__(self, flow, electric):
         self.flow, self.electric = flow, electric
@@ -368,13 +413,13 @@ class _Coupled:
         keep = [i for i in range(4) if len(right[i])]
         system = block_array([[blocks[i][j] for j in keep] for i in keep], format="csc")
         right = np.concatenate([right[i] for i in keep])
-        try:
-            factor = splu(system)
-        except RuntimeError as exc:
-            raise ValueError(f"the coupled flow and current system is singular: {exc}") from exc
-        x = factor.solve(right)
+        rows = len(free)
+        gauge_row = rows+B.shape[0] if f.enclosed else None
+        solve = _bordered(system, slice(rows, rows+B.shape[0]), gauge_row,
+                          isinstance(e, SpanwiseField) and self.traces == 1)
+        x = solve(right)
         for _ in range(REFINEMENT_STEPS):
-            x += factor.solve(right-system@x)
+            x += solve(right-system@x)
         if not np.all(np.isfinite(x)):
             raise ValueError("the coupled flow and current system is singular or ill-conditioned")
         a, b = len(free), len(free)+B.shape[0]

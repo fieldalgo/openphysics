@@ -565,3 +565,26 @@ def test_refusals_in_3d(change, message):
         quiet(solve_mhd_flow_3d, cases.cube(2), **arguments)
     with pytest.raises(ValueError, match="direct-solve limit"):
         solve_mhd_flow_3d(box_mesh(1.0, 1.0, 1.0, 14, 14, 14), **BASE, magnetic_flux_density=(0.0, 0.0, 1.0))
+
+
+# -- the factorization --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("closed, field", [
+    (True, (0.0, 0.0, 20.0)), (True, (0.0, 20.0, 0.0)), (False, (0.0, 20.0, 0.0))])
+def test_dense_rows_stay_out_of_the_factorization_and_change_nothing(monkeypatch, closed, field):
+    """The pressure's mean and the free spanwise field couple to everything: factored, they fill the whole matrix."""
+    systems, factored = [], []
+    bordered, factorize = common._bordered, common.splu
+    monkeypatch.setattr(common, "_bordered", lambda system, *a: systems.append((system, bordered(system, *a)))
+                        or systems[-1][1])
+    monkeypatch.setattr(common, "splu", lambda matrix: factored.append(matrix) or factorize(matrix))
+    ends = {} if closed else dict(traction={"left": (3.0, 0.0), "right": (0.0, 0.0)})
+    walls = CAVITY if closed else {"bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    quiet(solve_mhd_flow, cases.square(12), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+          magnetic_flux_density=field, prescribed_velocity=walls, **ends)
+    system, solve = systems[-1]
+    assert max(np.diff(m.indptr).max() for m in factored) < 80 < np.diff(system.tocsc().indptr).max()
+    right = np.random.default_rng(1).normal(size=system.shape[0])
+    x = solve(right)
+    exact = factorize(system.tocsc()).solve(right)
+    assert np.abs(x-exact).max() <= 1e-9*np.abs(exact).max()
