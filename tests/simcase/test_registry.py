@@ -67,11 +67,11 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "mhd_duct2d": {"flow.mhd_duct2d"},
+    "mhd2d": {"flow.mhd2d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
     "em.moving_conductor3d": {"em.moving_conductor3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
-    "mhd_duct2d": {"flow.mhd_duct2d"},
-    "mhd2d": {"flow.mhd2d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
 }
