@@ -624,6 +624,17 @@ def _same_mesh(result, mesh):
             and np.array_equal(m.nodes, mesh.nodes) and np.array_equal(m.triangles, mesh.triangles))
 
 
+def _same_fluid(result, system):
+    """Whether a result's fluid is this system's: the same fluid_nodes and, part by part, the same regions and nodes."""
+    nodes = np.asarray(result.fluid_nodes)
+    if nodes.shape != system.fluid_nodes.shape or not np.array_equal(nodes, system.fluid_nodes) \
+            or len(result.fluid_parts) != len(system.parts):
+        return False
+    return all(tuple(theirs["regions"]) == tuple(mine.region_names)
+               and np.array_equal(np.asarray(theirs["nodes"]), np.asarray(mine.nodes))
+               for theirs, mine in zip(result.fluid_parts, system.parts))
+
+
 def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_velocity):
     """(velocity levels, temperature levels (one or two, the last first in time order), the pressure unknowns to
     start from, the level-0 pressure on the fluid sub-mesh or None)."""
@@ -638,6 +649,11 @@ def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_ve
         last = (velocity.shape[-2:], temperature.shape[-1:], pressure.shape[-1:])
         if not _same_mesh(initial, mesh) or last != ((n_f, 2), (n_t,), (len(system.fluid.nodes),)):
             raise ValueError("initial must be a result of the same mesh and fluid regions")
+        if not _same_fluid(initial, system):
+            mine = sorted(r for part in system.parts for r in part.region_names)
+            theirs = sorted(r for part in initial.fluid_parts for r in part["regions"])
+            raise ValueError(f"initial is a result of the fluid regions {theirs} (its fluid_nodes and parts), not of "
+                             f"{mine}: its velocity and pressure belong to other nodes")
         if isinstance(initial, BuoyantFlowResult):
             u, p = system.from_fluid(velocity, pressure)
             return [u], [temperature.copy()], p, pressure.copy()
