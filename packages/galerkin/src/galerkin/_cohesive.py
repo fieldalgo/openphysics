@@ -25,9 +25,11 @@ FIXED_DAMAGE_ITERATIONS = 200
 MAX_ARC_LENGTH_SUBSTEPS = 2000
 #: a residual of this many rounding units of the summed force magnitudes counts as zero
 ROUNDING_UNITS = 4.0
-#: a load step that moves external work minus strain and dissipated energy by more than this fraction of the final
-#: dissipated energy gets a RuntimeWarning
+#: a load step gets a RuntimeWarning when it moves external work minus strain and dissipated energy by more than
+#: WORK_BALANCE_WARNING of the final dissipated energy and by more than WORK_BALANCE_WORK_SHARE of the largest external
+#: work up to that step
 WORK_BALANCE_WARNING = 0.1
+WORK_BALANCE_WORK_SHARE = 0.05
 #: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
 RELEASED_FRACTION = 0.1
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
@@ -156,14 +158,23 @@ def evaluate_law(law, interface_separation, damage, size):
 
 
 def warn_of_work_defect(steps, work, strain_energy, dissipated, stacklevel):
-    """Warn when a load step moves external work minus strain and dissipated energy by much."""
-    moved = np.abs(np.diff(np.asarray(work) - strain_energy - dissipated, prepend=0.0))
-    worst, final = int(np.argmax(moved)), dissipated[-1]
-    if moved[worst] > WORK_BALANCE_WARNING * final > 0:
-        warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) moves external work minus "
-                      f"strain and dissipated energy by {100 * moved[worst] / final:.0f} % of the dissipated energy: the "
-                      "step is too large for the work integral, or the solution left the loading path; compare the "
-                      "force and the damage with a run in smaller steps", RuntimeWarning, stacklevel=stacklevel + 1)
+    """Warn of the load step that breaks the work balance most, if any does by enough (WORK_BALANCE_WARNING).
+
+    The share of the work keeps a small step quiet. A first step that already damages the interface moves the balance by
+    all it dissipates, however small it is: its trapezoidal work from the origin equals the strain energy."""
+    work, final = np.asarray(work, dtype=float), dissipated[-1]
+    moved = np.abs(np.diff(work - strain_energy - dissipated, prepend=0.0))
+    flagged = (moved > WORK_BALANCE_WARNING * final) & (moved > WORK_BALANCE_WORK_SHARE
+                                                        * np.maximum.accumulate(np.abs(work)))
+    if not (final > 0 and flagged.any()):
+        return
+    worst = int(np.argmax(np.where(flagged, moved, 0.0)))
+    first = ("; this first step already damages the interface, so begin with a step that stays elastic"
+             if worst == 0 else "")
+    warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) moves external work minus strain "
+                  f"and dissipated energy by {100 * moved[worst] / final:.0f} % of the dissipated energy: the step is "
+                  "too large for the work integral, or the solution left the loading path; compare the force and the "
+                  f"damage with a run in smaller steps{first}", RuntimeWarning, stacklevel=stacklevel)
 
 
 class LoadPath:
