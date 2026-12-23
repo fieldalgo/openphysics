@@ -2648,12 +2648,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("lorentz_force", "lorentz_torque", "magnetic_peclet_number"):
         assert units.quantity(name).places == ("result",), name
     # galerkin.laminate_crack_band adds the five fracture energies of a ply, tooth_count and end_load_ratio (api) and
-    # load_carried, released_energy, fiber_damage, matrix_damage, size_ratio, strength_factor and intact_load (results): 745 and 997
-    # until then.
+    # load_carried, released_energy, fiber_damage, matrix_damage, size_ratio, strength_factor and intact_load (results): 776
+    # and 1031 until then.
     # simcase's mechanics.laminate_damage2d documents add the document place of the seven inputs and the result
-    # parallel_cracks: 759 and 1011 until then.
+    # parallel_cracks: 790 and 1045 until then.
     for name in CRACK_BAND_MENUS:
-        assert units.quantity(name).places == ("api",), name
         assert units.quantity(name).places == ("document", "api"), name
     assert len(units._ENTRIES) == 791 and len(names) == 1046
 
