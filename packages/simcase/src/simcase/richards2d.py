@@ -20,9 +20,9 @@ parameters. ``gravity_direction`` is required (a unit vector, or [0, 0]). Bounda
 R max(0, -g.n). A time table of a flux or of rain is a ``TableFlux`` with the exact integral the engine takes as each
 step's flux (its mean over the step); a head table is read at the end of each step. The engine has no ponding: an
 infiltration that raises the head above 10 x head_tolerance on upward-facing edges is warned
-(``W-RICHARDS-PONDING``; the flux is still forced in, so the head there is not physical), and so is a front resolved by
-too few elements (``W-RICHARDS-FRONT``), the engine's two warnings at the document's paths. Steps the engine halves are
-reported
+(``W-RICHARDS-PONDING``; the flux is still forced in, so the head there is not physical), the engine's warning at the
+document's path. Front resolution is not judged: a run that takes water into unsaturated soil says so in its summary
+text (FRONT_NOTE). Steps the engine halves are reported
 (``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
 refusal ``E-CONTRACT``. See docs/packages/simcase/richards2d.md.
 """
@@ -60,8 +60,11 @@ FACING = 1e-12
 ENGINE_HEAD_TOLERANCE = 1e-8
 #: W-RICHARDS-PONDING fires above this multiple of head_tolerance (galerkin.richards' rule, 14.4 and 14.9)
 PONDING_FACTOR = 10.0
-#: W-RICHARDS-FRONT fires above this front_conductivity_ratio (galerkin.richards' rule, 15.2; calibrated, not derived)
-FRONT_CONDUCTIVITY_RATIO_LIMIT = 10.0 ** 2.5
+#: the summary's sentence on a run that takes water into unsaturated soil (the engine's amendment 3, 15.10: no
+#: single-run measure judged the front's resolution reliably, so none is applied)
+FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
+              "mesh too coarse across the wetting front can be tens of percent too high with no warning; compare with "
+              "the same document on a mesh refined across the front, with the time steps halved")
 #: soil_model.type -> (engine class name, required parameters, optional parameters)
 SOIL_LAWS = {
     "van_genuchten_mualem": ("VanGenuchtenMualem",
@@ -843,9 +846,8 @@ class Richards2DRunResult:
         return out
 
     def check_ponding(self):
-        """``W-RICHARDS-PONDING`` at each rain or flux name of ``ponding()`` and ``W-RICHARDS-FRONT`` at the physics
-        entry when front_conductivity_ratio exceeds the engine's 10^2.5: the engine's two warnings at the document's
-        paths."""
+        """``W-RICHARDS-PONDING`` at each rain or flux name of ``ponding()``: the engine's warning at the document's
+        paths. There is no front warning (the engine's amendment 3, 15.10)."""
         _name, _p, path = _entry(self.doc)
         threshold = self.ponding_threshold()
         for bname, r in self.ponding().items():
@@ -857,13 +859,6 @@ class Richards2DRunResult:
                   "water there and would pond. Ponding is not modelled: the flux is still forced in whatever the head "
                   "becomes, so the head there is not physical (it is not a ponding depth). The water that could not "
                   "have entered is not estimated: that needs a second solve with a head condition on that surface.")
-        ratio = float(self.solved.front_conductivity_ratio)
-        if ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT:
-            _note(self.doc, "W-RICHARDS-FRONT", path,
-                  f"the hydraulic conductivity changes by a factor {ratio:.3g} across one element (above "
-                  f"{FRONT_CONDUCTIVITY_RATIO_LIMIT:.3g}), so the wetting front is resolved by too few elements and the "
-                  "infiltration can be off by tens of percent; refine the mesh across the front (mesh.subdivision_count "
-                  "or mesh.element_size)")
 
     def check_substeps(self):
         """``I-RICHARDS-SUBSTEPS`` when some interval was solved in more than one substep (transient)."""
@@ -963,6 +958,20 @@ class Richards2DRunResult:
             out[bname] = item
         return out
 
+    def infiltrates_unsaturated(self) -> bool:
+        """Whether water enters the body through some tag while some node is unsaturated (h < 0) in the run."""
+        s = self.solved
+        heads = np.asarray(s.pressure_head)
+        if self.steady:
+            entering = any(float(q) < 0 for q in s.outward_flow_rate_per_depth.values())
+        else:
+            entering = any(float(np.max(c)) > 0 for c in s.cumulative_inflow_per_depth.values())
+        return bool(entering and np.min(heads) < 0)
+
+    def front_note(self):
+        """FRONT_NOTE when the run takes water into unsaturated soil, else None."""
+        return FRONT_NOTE if self.infiltrates_unsaturated() else None
+
     def result_lines(self) -> list:
         s = self.solved
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles"]
@@ -972,6 +981,8 @@ class Richards2DRunResult:
             for tag, q in s.outward_flow_rate_per_depth.items():
                 lines.append(f"{tag}: outward flow {float(q):.8g} m^2/s per m")
             lines.append(f"balance residual {float(s.balance_residual):.3g}")
+            if self.front_note():
+                lines.append(self.front_note())
             return lines
         sub = np.asarray(s.substeps, dtype=int)
         lines[0] += (f"; {len(s.time) - 1} steps to {float(s.time[-1]):.8g} s "
@@ -981,6 +992,8 @@ class Richards2DRunResult:
             lines.append(f"{tag}: outward flow {float(q[-1]):.8g} m^2/s per m at the last time; cumulative inflow "
                          f"{float(s.cumulative_inflow_per_depth[tag][-1]):.8g} m^2 per m")
         lines.append(f"largest |fluid balance residual| {float(np.max(np.abs(s.mass_balance_residual))):.3g}")
+        if self.front_note():
+            lines.append(self.front_note())
         return lines
 
     def summary(self) -> dict:
@@ -1029,6 +1042,9 @@ class Richards2DRunResult:
         out["ponding"] = self.ponding_summary()
         out["front_resolution"] = float(s.front_resolution)
         out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
+        out["front_resolution_judged"] = False
+        if self.front_note():
+            out["front_resolution_note"] = self.front_note()
         out["engine_warnings"] = list(s.warnings)
         out["engine_options"] = self.engine_options()
         out["save_fields"] = doc.si["results"]["save_fields"]

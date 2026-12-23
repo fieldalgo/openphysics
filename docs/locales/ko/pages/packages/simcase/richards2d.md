@@ -108,7 +108,7 @@
 | `seepage_passes` | 둘 다 | 20 |
 | `continuation_steps` | 정상 | 4 |
 
-물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`, `W-RICHARDS-FRONT`, `W-RICHARDS-HEAD-NOT-LEVEL`을
+물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`과 `W-RICHARDS-HEAD-NOT-LEVEL`을
 인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
 결과는 그래도 씁니다.
 
@@ -128,7 +128,8 @@
 | `fluid_balance_residual`, `fluid_balance_step_residual` | 각 단계의 `(ΔW − dt × 순유입)`을 해석에서 가장 큰 단계 척도로, 그리고 그 단계 자신의 척도로 나눈 값 |
 | `maximum_pressure_head` | `{이름: 계열}` 유속·비 이름마다 가장 큰 절점 수두 |
 | `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
-| `ponding`, `front_resolution`, `front_conductivity_ratio`, `engine_warnings` | 아래의 경고와 그 수치 |
+| `ponding`, `engine_warnings` | 아래의 경고와 그 수치 |
+| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 `false`; 불포화 흙으로 물이 들면 알림이 있음 |
 | `engine_options` | 쓴 선택 사항 |
 
 정상 요약은 시간 축 없이 같은 키를 갖고 `balance_residual`이 있습니다. 물 수지의 네 행은 엔진의 배열 그대로입니다.
@@ -143,9 +144,14 @@
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
 | `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
-| `W-RICHARDS-FRONT` | `front_conductivity_ratio`가 10^2.5 초과: 한 요소에 걸쳐 K가 그 배수보다 더 바뀜(엔진의 규칙; 보정한 것이며 유도한 것이 아니고, 일부 토양에서는 빗나감) | `physics.<n>` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
+
+**전선 해상도는 판단하지 않습니다.** 젖음 전선에 걸쳐 너무 성긴 메시나 시간 간격은 침투량을 수십 퍼센트 넘게 잡을 수
+있으며, 시험한 어떤 단일 해석 척도도 이를 믿을 만하게 판단하지 못했습니다(엔진의
+[수정 3](../galerkin/richards.md#수정-3두-번째-독립-검토-뒤)). 그래서 불포화 흙으로 물이 드는 해석은 요약 본문에 그렇게
+적습니다: "front resolution not judged: …; compare with the same document on a mesh refined across the front, with the
+time steps halved". 그 비교가 권하는 점검입니다.
 
 고임 경고는 유속이 그대로 강제로 들어가므로 그곳의 수두가 물리적이지 않다는 것(고인 깊이가 아님), 그리고 들어가지
 못했을 물은 추정하지 않는다는 것을 분명히 말합니다. 그 물을 알려면 그 면에 수두 조건을 두고 한 번 더 풀어야 합니다.
@@ -182,14 +188,14 @@
 | K8e | 예제의 누적 비: 120분에 0.04 m², 125분부터 49/1200 m² | 상대 1e-12 | 3.3e-16; 3.3e-16 |
 | K9a | 예제의 `I-DEFAULT-BOUNDARY` | 정확히 left와 bottom | 정확히 left와 bottom |
 | K9b | 닫힌 기둥에 2 Ks의 비로 `W-RICHARDS-PONDING`; 예제와 바닥으로 위로 넣는 유속에서는 없음 | 그 경로에서 나옴; 없음 | 8단계에서 나오고(가장 큰 수두 0.455 m) 유속이 여전히 강제되므로 그곳의 수두는 물리적이지 않으며 아무것도 추정하지 않는다고 밝힘; 두 경우 모두 없음 |
-| K9c | `W-RICHARDS-FRONT`와 `I-RICHARDS-SUBSTEPS`는 그 규칙이 성립할 때만, 모든 과도 문서와 VG2D-D에서 | 있음 ⇔ 규칙 | 성립: 성긴 건조 기둥에서 전선 알림이 나옴(`front_resolution` 0.572); VG2D-D(삼각형 3651개)는 첫 단계를 하위 단계 4개로 나누고 하위 단계 알림을 담음 |
+| K9c | `I-RICHARDS-SUBSTEPS`는 그 규칙이 성립할 때만, 요약 본문의 전선 알림은 불포화 흙으로 물이 들 때만, 모든 과도 문서와 VG2D-D에서 | 있음 ⇔ 규칙 | 성립: 성긴 건조 기둥과 예제에 전선 알림이 있음; `W-RICHARDS-FRONT` 없음; VG2D-D(삼각형 3651개)는 첫 단계를 하위 단계 4개로 나누고 하위 단계 알림을 담음 |
 | G | 예제와 K1b를 같은 프로세스에서 두 번, 새 프로세스에서 한 번 | 동일 | 동일 |
 
 예제는 300 s 단계 72개를 나눈 단계 없이 풉니다. `right`의 침출 절점 5개가 처음에 활성이고, 다음에 2개, 25분부터
 1개입니다. 가장 큰 `|fluid_balance_residual|`은 6.8e-12입니다. **K9c, 사후:** 전선 사례는 처음에 1시간 단계 24개였는데,
 이는 엔진의 WF 기준이 자기 첫 실행 뒤 버린 설정입니다(기둥이 첫 한 시간 안에 차서 전선이 남지 않음: `front_resolution`
-0.0을 측정했고 알림이 나오지 않음). 이제 엔진의 WF 사례(60 s 단계 15개)이며 0.572를 측정합니다. 한계값 0.5는 그대로입니다. 엔진의 수정 3부터
-알림은 `front_conductivity_ratio`(이 사례에서 3.9e6)를 따릅니다. 그 수정의 기준 가운데 문서를 거치는 것은 다음과 같습니다.
+0.0을 측정했고 알림이 나오지 않음). 이제 엔진의 WF 사례(60 s 단계 15개)이며 0.572를 측정합니다. 엔진의 수정 3부터 전선 경고는 내지 않고(`W-RICHARDS-FRONT`는
+거둠) 요약에 전선 알림을 담습니다. 그 수정의 기준 가운데 문서를 거치는 것은 다음과 같습니다.
 - ST: 고임 기둥에서 `--strict`는 3으로 끝나고, `accept`가 있으면 0으로 끝나며 그 이유가 함께 실립니다.
 - `W-RICHARDS-HEAD-NOT-LEVEL`: 높이에 걸친 변(1 m, 그리고 중력이 −x 방향일 때 0.5 m)에서 나오고, 수평인 변과 중력이
   없을 때는 조용합니다.
