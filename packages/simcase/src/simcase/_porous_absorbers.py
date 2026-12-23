@@ -216,8 +216,15 @@ def summary(doc, p, regions, frequencies):
 
 # ----------------------------------------------------------------------------- the absorption coefficient
 
+#: the conditions that drive sound into the gas when nonzero
+DRIVES = ("prescribed_acoustic_pressure", "outward_normal_velocity")
+
+
 def validate_absorption(p, path, keys):
-    """The boundary of ``absorption`` carries a nonzero drive of ``keys``."""
+    """The boundary of ``absorption`` carries a nonzero drive of ``keys``, and no other boundary drives: the
+    coefficient 1 - |R|^2 reads the wave reflected back to the one source, so a second source changes it without a
+    trace (in the shipped tube, 1 mm/s more at the far end gives 0.660 for 0.207 at 500 Hz; -1 mm/s gives -1.08 at
+    2000 Hz)."""
     if p.get("absorption") is None:
         return
     at = p["absorption"]["at"]
@@ -226,6 +233,12 @@ def validate_absorption(p, path, keys):
         _refuse(f"{at!r} has to carry a nonzero {' or '.join(keys)}"
                 + ("; the 3D engine does not report the flow through a pressure boundary" if len(keys) == 1 else ""),
                 f"{path}.absorption.at")
+    others = sorted(f"{key}.{name}" for key in DRIVES for name, v in (p.get(key) or {}).items()
+                    if name != at and complex(v) != 0)
+    if others:
+        _refuse(f"{at!r} has to be the only source for the sound_absorption_coefficient, but {', '.join(others)} also "
+                "drives: the wave coming back to it would carry their sound too. Make the other drives zero, or "
+                "drop absorption", f"{path}.absorption.at")
 
 
 def absorption(doc, path, at, frequencies, pressures, mean, velocity, impedance, cut_on):

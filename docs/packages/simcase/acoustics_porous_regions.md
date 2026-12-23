@@ -74,7 +74,10 @@ excites: the full duct, lined on both sides, gives the same loss.
   refused (`E-DOMAIN`). Every frequency of the document is checked, before meshing.
 - `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
 - Refused before meshing: an unknown region; a region also in `narrow_ducts`; a porous material in a region without an entry; a missing or impossible parameter; a `gas` that is no gas; `"wall_model": "resolved"`;
-  `acoustics.modes3d`; an absorption boundary without a drive.
+  `acoustics.modes3d`; an absorption boundary without a drive; an absorption boundary that is not the only source (another
+  boundary with a nonzero `outward_normal_velocity` or `prescribed_acoustic_pressure`: the reflected wave would carry that sound
+  too, and the number would be wrong without a trace). A `prescribed_acoustic_pressure` of 0 Pa elsewhere is a boundary, not a
+  source.
 
 ## Validation
 
