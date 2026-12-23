@@ -67,6 +67,9 @@ def prescribed_nodes(mesh, exterior_faces, dirichlet):
     boundary = set(np.unique(exterior_faces).tolist())
     prescribed = {}
     for node, value in dirichlet.items():
+        if isinstance(node, str) and node in mesh.tagged_faces:
+            raise ValueError(f"prescribed_temperature maps node numbers to K, not the face tag {node!r}: give "
+                             f"{{int(n): value for n in np.unique(mesh.tagged_faces[{node!r}])}}")
         if isinstance(node, (bool, np.bool_)) or not isinstance(node, (int, np.integer)):
             raise ValueError("Dirichlet node indices must be integers")
         if not 0 <= node < mesh.num_nodes or int(node) not in boundary:
