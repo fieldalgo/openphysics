@@ -122,8 +122,11 @@ step.
 | `E-PROPERTY-MISSING` | a solid gives no heat capacity and `quasi_static_solids` does not name it | `materials.<m>.volumetric_heat_capacity` (or `.mass_density`) |
 | `E-STEP-STOPPED` | a step does not converge; the instants before it are kept, marked incomplete | `study.time` |
 
-Each chunk is one engine call, so a warning given in several chunks appears once per chunk, each naming its instant;
-its step numbers are counted from the start of the run.
+Each chunk is one engine call. A warning given in one chunk is the engine's text, its step numbers counted from the
+start of the run. One given in several chunks (the same text once its step references are taken out, other figures
+aside) is one warning of its code and path: the text without its step references, from the last chunk that gave it,
+naming the steps of the chunks that gave it, as in `(in time steps 1–3 and 7–12)`, and, when the figures differ
+between them, whose figures they are (`; the figures are those of time steps 7–12`).
 
 ## Results
 
@@ -165,7 +168,7 @@ case is the example cavity on 5 mm elements, 12 steps of 0.1 s, fields at 0, 0.6
 | U4 | the example cavity from rest, 120 steps of 10 s, against `thermal.buoyant2d` on the same mesh (slow) | last step's change ≤ 1e-9 of the range; u, p, T ≤ 1e-8 of the range; heat rates ≤ 1e-8 relative | change u 4.6e-16, p 6.3e-16, T 5.7e-15; u 9.1e-12, p 1.1e-11, T 1.6e-12; heat rates 2.8e-12 |
 | U5 | the physmat tables | at `reference_temperature` to 1e-15 relative | as required |
 | U6 | 17 refusals: the keys not in scope, non-uniform time, an output time that is no study time, a table of the wrong length, a first table value against the initial temperature, `load_step_count` and `iteration_limit`, a region that is not in the mesh | each code at its path | as required |
-| U7 | the six engine prefixes and a made-up one, added to the engine's result | each code at its path; the made-up one `W-BUOYANT-ENGINE`, the run succeeds | as required |
+| U7 | the six engine prefixes and a made-up one, added to the engine's result; a heat-balance warning added in the first and the last of three chunks (steps 1–3, 4–6, 7–12) and a Newton warning with different figures in the first two | each code at its path; the made-up one `W-BUOYANT-ENGINE`, the run succeeds; one warning each, naming "time steps 1–3 and 7–12" and "time steps 1–6" (the figures of 4–6) | as required |
 | U8 | the left wall ramped by a table, 293.15 to 298.15 K, against the direct call with the same piecewise-linear callback | bit for bit | equal |
 | U9 | the stored heat change over the run, 3/2 H_S − 1/2 H_{S−1} − 1/2 H_1 − 1/2 H_0 (backward Euler, then BDF2), against dt times the summed net heat rate, from the saved series | 1e-10 of the largest term | 4.6e-13 of 0.676 J/m (the heat through each wall over the run; post hoc: the first version took the net prescribed rate, which this centro-symmetric cavity makes rounding) |
 | U10 | the cavity at 10 K levels (walls 15 and 5 K, constant air properties) against the same shifted by 300 K | u and T − 300 K ≤ 1e-12 of the range, no `W-ROUNDING-RESOLUTION` | u 9.1e-15, T 3.2e-14; no warning |
