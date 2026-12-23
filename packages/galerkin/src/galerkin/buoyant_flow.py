@@ -59,11 +59,14 @@ class BuoyantFlowConvergenceError(RuntimeError):
 
     ``fraction`` is the largest fraction of g at which the coupled system converged (0.0 if none), ``residual``
     the normalized residual of the last attempt and ``path`` the steps tried (fraction, iterations, residual,
-    converged)."""
+    converged). ``last`` is the last attempt's last iterate on the fluid sub-mesh, a read-only mapping with
+    ``velocity`` (n_f + e_f, 2) m/s, ``velocity_edges``, ``pressure`` (n_f,) Pa and ``temperature`` (N + E,) K, for
+    a diagnosis of why it failed (it is not a solution), or None."""
 
     def __init__(self, message, fraction, residual, path):
         super().__init__(message)
         self.fraction, self.residual, self.path = fraction, residual, tuple(path)
+        self.last = None                                 # set by the solver (not a constructor keyword)
 
 
 @dataclass(frozen=True)
@@ -248,11 +251,13 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     part_norms = list(system.part_norms)
     path.append((1.0, len(history) - 1, history[-1], ok))
     reached = 1.0 if ok else 0.0
+    last = state                                         # the last attempt's last iterate, for the error
     if not ok and steps_limit > 1:
         fractions = [2.0 ** -(steps_limit - 1 - i) for i in range(steps_limit)]
         state, reached = start, 0.0
         for fraction in fractions:
             trial, history, ok = _newton(system, state, fraction, newton_iterations)
+            last = trial
             path.append((fraction, len(history) - 1, history[-1], ok))
             part_norms = list(system.part_norms)
             if not ok:
@@ -265,7 +270,7 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
             worst = int(np.argmax(part_norms))
             where = (f"; of the flow rows, {system.parts[worst].label(worst)} has the largest residual "
                      f"{part_norms[worst]:.3e}")
-        raise BuoyantFlowConvergenceError(
+        error = BuoyantFlowConvergenceError(
             f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
             f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
@@ -273,10 +278,20 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
             "flow may have no steady solution here"
             + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
                if getattr(system, "at_rounding", False) else ""), reached, path[-1][2], path)
+        error.last = _last_iterate(system, last)
+        raise error
     u, pressure, _multiplier, temperature = state
     if system.gauge:                                     # zero mean over each enclosed part, as galerkin.navier_stokes
         pressure = system.zero_mean(pressure)
     return _result(system, u, pressure, temperature, history, path, steps_limit)
+
+
+def _last_iterate(system, state):
+    """A failed attempt's last iterate on the fluid sub-mesh (BuoyantFlowConvergenceError.last)."""
+    u, pressure, _multiplier, temperature = state
+    velocity, p_fluid, edges = system.to_fluid(u, pressure)
+    return MappingProxyType({"velocity": readonly_copy(velocity), "velocity_edges": readonly_copy(edges),
+                             "pressure": readonly_copy(p_fluid), "temperature": readonly_copy(temperature)})
 
 
 def _result(system, u, pressure, temperature, history, path, steps_limit):

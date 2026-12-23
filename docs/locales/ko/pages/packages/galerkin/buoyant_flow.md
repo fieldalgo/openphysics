@@ -92,7 +92,9 @@ result.relative_energy_balance, result.continuation, result.warnings
   일찍 멈춤). `initial=`은 앞선 결과(예: 더 낮은 Rayleigh 수)에서 시작합니다. `result.continuation`은 시도한 걸음마다
   (중력의 비율, 반복 수, 잔차, 수렴 여부)를, `result.continuation_requested`는 요청한 한도를 남깁니다.
 - **실패.** 어떤 경로도 전체 중력에서 수렴하지 않으면 `BuoyantFlowConvergenceError`를 냅니다: 메시지와 `fraction`,
-  `residual`, `path`가 중력을 어디까지 올렸는지 말합니다. 결과는 돌려주지 않습니다.
+  `residual`, `path`가 중력을 어디까지 올렸는지 말합니다. 결과는 돌려주지 않습니다. `last`에는 마지막 시도의 마지막
+  반복값이 유체 부분 메시 위에 있습니다(`velocity`, `velocity_edges`, `pressure`, `temperature`). 실패를 진단하는 데
+  쓰며 해가 아니고, 이것 때문에 바뀌는 결과는 없습니다.
 - **서로 떨어진 유체 부분.** 유체 부분 메시가 변을 공유하지 않는 여러 부분으로 나뉠 수 있습니다(유리판을 사이에 둔 두
   공기층). 부분마다 하나의 Newton 계 안에 자기 유동 블록을 두고, 온도는 메시 전체에서 하나의 장입니다.
   `result.fluid_parts`는 부분을 첫 유체 삼각형의 순서로 나열하며, 각 부분에 `regions`, `nodes`(`fluid_mesh`의 절점
