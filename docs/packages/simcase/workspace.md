@@ -212,7 +212,9 @@ with Rename. The file format (`name`) is unchanged.
 
 **Switching models.** Choosing another card keeps every model in the tab: the card of a model in the
 project but not shown reads *In this project · N runs*, and choosing it shows that model as it was
-left, with its runs and its own Undo. Nothing is asked. The leave question guards only a file that
+left, with its runs and its own Undo. The cards of the pages of their own (Transient magnetics, Plates and shells,
+2D physics, 3D frames) do the same: chosen again, a page that holds a document shows it as it was left ("2D physics
+shown as it was left. Nothing was computed."); only a page without one opens its first example. Nothing is asked. The leave question guards only a file that
 replaces the project: *Replace Heater study? Optical waveguide (2 runs) and Heated silicon waveguide
 (1 run) have runs in no file. Save project first to keep them.*, with **Cancel**, **Save project,
 then open** and **Open without saving**.
