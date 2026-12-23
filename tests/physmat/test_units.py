@@ -1502,7 +1502,8 @@ FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)
 # The registry addition of simcase's mechanics.frame_large_displacement3d documents: the end forces and moments of
 # each member per state, and the load factor of each critical point (results).
 FRAME_LARGE_DISPLACEMENT_MENUS = {"end_force": ("mN", "N", "kN"), "end_moment": ("N mm", "N m"),
-                                  "critical_point_load_factor": ("1",)}
+                                  "critical_point_load_factor": ("1",),
+                                  "critical_point_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil")}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
 THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
@@ -2542,7 +2543,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # critical_point_load_factor (results): 745 and 997 until then.
     for name in ("end_force", "end_moment", "critical_point_load_factor"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 748 and len(names) == 1000
+    # and critical_point_displacement, the nodal displacement at each critical point (a result): 748 and 1000 until
+    # then.
+    assert units.quantity("critical_point_displacement").places == ("result",)
+    assert len(units._ENTRIES) == 749 and len(names) == 1001
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

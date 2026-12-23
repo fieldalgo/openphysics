@@ -710,6 +710,7 @@ FIELDS = {
     "maximum_normal_stress": ("maximum_normal_stress", "states"),
     "critical_point_load_factor": ("critical_point_load_factor", "critical_points"),
     "critical_point_kind": (None, "critical_points"),
+    "critical_point_displacement": ("critical_point_displacement", "critical_points"),
 }
 
 NOTES = {
@@ -900,6 +901,8 @@ class FrameLargeRunResult:
             out["maximum_normal_stress"] = np.asarray(sigma, dtype=float)
         out["critical_point_load_factor"] = np.array([c.load_factor for c in points], dtype=float)
         out["critical_point_kind"] = np.array([c.kind for c in points], dtype="<U11")
+        out["critical_point_displacement"] = np.asarray([np.asarray(c.displacement, dtype=float) for c in points],
+                                                        dtype=float).reshape(len(points), len(m.nodes), 3)
         return out
 
     def critical_point_search(self) -> str:
