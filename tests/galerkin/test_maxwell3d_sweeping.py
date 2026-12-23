@@ -206,6 +206,37 @@ def test_h2_a_resonance_is_refused_with_a_next_step():
     assert np.max(np.abs(off[1] - off[0])) <= 1e-8
 
 
+def _blocked_guide():
+    """The guide, m = 3, shorted at z1, with a conducting block over cells 5 and 6 of 12 along z that leaves an opening
+    of 2 x 1 cells: a cavity behind an iris."""
+    guide = tm.guide(3)
+    i, j, k = (guide.nodes[guide.tets].mean(axis=1)/(tm.A/6)).astype(int).T
+    block = (k >= 5) & (k < 7) & ~((i >= 2) & (i < 4) & (j == 1))
+    used, tets = np.unique(guide.tets[~block], return_inverse=True)
+    mesh = Mesh3D(guide.nodes[used], tets.reshape(-1, 4))
+    faces = mesh.boundary_faces()
+    port = np.all(mesh.nodes[faces][:, :, 2] < 1e-12, axis=1)
+    return Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"z0": faces[port], "wall": faces[~port]})
+
+
+@pytest.mark.parametrize("distance", (1e-2, 1e-4))
+def test_h2_never_a_wrong_field_near_a_resonance(distance, record_property):
+    """1.54660782541316 fc is this mesh's discrete resonance at order 2 (secant iteration on the Rayleigh quotient);
+    the residual understates the error there by up to 1e3."""
+    mesh = _blocked_guide()
+    kwargs = dict(frequency=(1.0 + distance)*1.54660782541316*FC, relative_permittivity=1.0, port_faces=["z0"],
+                  driven_port="z0", element_order=2)
+    direct = solve_time_harmonic_electric_field_3d(mesh, **kwargs).electric_field_line_integral
+    try:
+        iterate = solve_time_harmonic_electric_field_3d(mesh, solver="gmres", **kwargs).electric_field_line_integral
+    except ValueError as refusal:
+        assert distance < 1e-2 and "resonance" in str(refusal)
+        return
+    error = float(np.linalg.norm(iterate - direct)/np.linalg.norm(direct))
+    record_property("error", error)
+    assert error <= 1e-6
+
+
 def test_the_order_one_path_without_a_layer_is_not_the_sweep(monkeypatch):
     pytest.importorskip("pyamg")
 
