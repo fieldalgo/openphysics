@@ -279,7 +279,7 @@ draft's `faces` or a shell's `open` may name their faces as any face.
   elsewhere); together they are one **face group** (version 7 section 5) named by the profile curve, in
   path order. Along a helix a wall is split per turn into free-form and cylindrical faces, one group per
   profile curve. The kernel reports every wall face as generated from its profile curve and the caps as
-  the start and end caps, exactly (track B, section 11).
+  the start and end caps, exactly (section 11).
 - **Loft walls** are named by the curves of the first section; a wall the kernel splits at a knot or at
   a section is one group. Naming by pairing number (`side/<k>`) was not taken: `k` shifts when a
   first-section curve is added or removed, while curve IDs keep the extrusion outline rules. The kernel
@@ -343,7 +343,7 @@ other `params`; a `kernel` refusal carries the kernel's English text in `params.
 
 ## 7. Meshing
 
-Version 8 section 7 applies, with these changes, settled by track C's measurements and track E's
+Version 8 section 7 applies, with these changes, settled by measurements and an independent
 derivation.
 
 - **Cones: points per row.** **(decided, C: `claude/cad5c-mesh @ 37252826d`)** Version 8 lays rows of equal
@@ -372,7 +372,7 @@ derivation.
   neck at h 2 and 0.01 mm it rejected 3,564 candidates: 3,254 because the walk to the circumcentre
   crosses a flat end cap (not a locked facet) and 310 because they encroach a subfacet of a cap; the
   rule that exempts small subfacets dropped both, and the sliver stage did not run, since no point was
-  inserted before it (track C's diagnosis of 2026-12-18; an earlier text said every candidate
+  inserted before it (diagnosis of 2026-12-18; an earlier text said every candidate
   encroaches a locked surface facet). A larger seam jitter (0.45 to 0.7 of the gap) lifted T4 to
   1.3e-4 to 1.7e-4 but dropped other cones to 3.9e-6 to 3.4e-5, so it was not adopted. **(decided; the user's
   decision of 2026-12-18; meshloom since 2026-12-19, as its
@@ -399,7 +399,7 @@ derivation.
   size floor: a circumcentre, subfacet or subsegment split of an element with an edge shorter than
   1e-9 × the input's bounding-box diagonal is skipped and counted in `stats.floor_skips`, and the mesh
   is returned with the small tetrahedra it holds there, which the CAD route refuses below its sliver
-  ratio; no split reaches the floor on these 211 settings. MQ5b, track C's imported loft of squares, stays an open item: at h 2
+  ratio; no split reaches the floor on these 211 settings. MQ5b, the imported loft of squares, stays an open item: at h 2
   and h 1 mm with tolerance 0.01 the mesh is the same, so its smallest V / h_loc³ differs by exactly 8,
   and its four worst tetrahedra are flat slivers whose vertices all lie on the boundary (dihedral angle
   1.6 degrees, longest edge 0.156 mm). The tolerance sets their sample spacing, which interior point
@@ -524,7 +524,7 @@ derivation.
   tilted planar face may itself have a corner sharper than 15 degrees (a narrow trapezoid, a
   chamfer's tip), which no mesh of it can exceed, while the rims and seams of cone and sphere
   lattices meet at right angles.
-- **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** Track E's derivation
+- **The chord and deviation rule.** **(decided; the user approved on 2026-12-11)** The independent derivation
   (`claude/cad5c-acceptance @ 4727295`) bounds a cone face's `deviation_mm` by h²/(8ρ_min), or by the
   curve tolerance where it is smaller, and its area deficit by an interior term A·d/ρ_min plus a term
   for each rim, (π/6)·sin α·min(h², 8ρ_c·tol), valid while d ≤ ρ_min/8 and every triangle's smallest
@@ -555,7 +555,7 @@ derivation.
   projection on planes, cylinders, cones and spheres, and moves points with the kernel only on the faces
   it seeds, with a byte-identical boundary description. Replay for meshing at h 2 then takes 1.6, 3.6,
   7.8, 10.6 and 14.6 s for 64, 144, 256, 324 and 400 holes (stage 5b: a timeout at 400); about
-  1.6 + 0.02·F + 6e-5·F² s on track C's machine. The pattern step then builds each hole tool once and
+  1.6 + 0.02·F + 6e-5·F² s on one test machine. The pattern step then builds each hole tool once and
   moves its copies by a rigid transform (a through hole's tool reaches the farthest copy's exit; a blind
   hole keeps its depth), with the same references, sources and refusals and areas and volumes within
   1.5e-14 relative; replay for meshing at h 2 takes 12.2, 21.5 and 38.8 s for 400, 576 and 784 holes.
@@ -655,22 +655,22 @@ own version's rules. A run of a version 1–5 document embeds its upgrade to ver
 
 ## 10. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | the version 8 files of track A | Version 9 read, validate and save; the upgrade from version 8; the two commands with their fields and ranges; path and section checks readers can make without the kernel (a path sketch's chain and branches, a section's closed loops, by topology); `CAD_FEATURE_IN_USE` through used sketches; the change records of section 5; face labels; the oracle's `upgrade_v8` |
-| B — worker | `tools/studio_cad/` | Protocol 8; the sweep, helix sweep and loft steps with exact face history and the sources of section 5; the tangency, start and helix checks before the kernel; the refusals of section 6; areas and centroids of torus bands and frustums in closed form where the kernel's integration is the slow path. Also, as an investigation only: what a newer SolidCraft release changes for the kernel's known loft and shell failures (T-156, T-202) and for the stage 5a cases U7 and W3 (no pin change in this version) |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py`, the cone path of `sample.rs` and `lattice.rs` | Protocol 8 in Python; the in-memory upgrade carried to version 9; points per row on cones; the time estimate before meshing; the K3 and frustum measurements of section 7 |
-| D — Studio | the version 8 files of track D | Sweep (profile, path sketch or helix) and loft (sections in order) editing in the feature tree, previewed by replaying the candidate document; choosing a path sketch (a new selection kind); the drags of section 5; the new refusals and `CAD_MESH_LIMIT` `time` in English and Korean |
+| Schema and editing | the version 8 files of this part | Version 9 read, validate and save; the upgrade from version 8; the two commands with their fields and ranges; path and section checks readers can make without the kernel (a path sketch's chain and branches, a section's closed loops, by topology); `CAD_FEATURE_IN_USE` through used sketches; the change records of section 5; face labels; the oracle's `upgrade_v8` |
+| Worker | `tools/studio_cad/` | Protocol 8; the sweep, helix sweep and loft steps with exact face history and the sources of section 5; the tangency, start and helix checks before the kernel; the refusals of section 6; areas and centroids of torus bands and frustums in closed form where the kernel's integration is the slow path. Also, as an investigation only: what a newer SolidCraft release changes for the kernel's known loft and shell failures (T-156, T-202) and for the stage 5a cases U7 and W3 (no pin change in this version) |
+| Mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`, `model3d_api.py`, the cone path of `sample.rs` and `lattice.rs` | Protocol 8 in Python; the in-memory upgrade carried to version 9; points per row on cones; the time estimate before meshing; the K3 and frustum measurements of section 7 |
+| Studio | the version 8 files of this part | Sweep (profile, path sketch or helix) and loft (sections in order) editing in the feature tree, previewed by replaying the candidate document; choosing a path sketch (a new selection kind); the drags of section 5; the new refusals and `CAD_MESH_LIMIT` `time` in English and Korean |
 
-Tracks A and C land together, as in version 8. The acceptance cases, their independent expected values
-and track E's derivation of section 7 are registered apart from all four tracks, before the
+The schema and server parts land together, as in version 8. The acceptance cases, their independent expected values
+and the independent derivation of section 7 are registered apart from all four parts, before the
 implementation. Tests and pages whose version 8 expectations this page changes (mesh keys of models with
-faces on cones) are updated by the track that lands the change, in a commit of its own that names the
+faces on cones) are updated by the part that lands the change, in a commit of its own that names the
 reason.
 
 ## 11. Review answers
 
-The tracks answered the review questions of the draft before this page landed; their answers are
+The parts answered the review questions of the draft before this page landed; their answers are
 recorded here, and the rules they settled moved into the sections named.
 
 1. **Kernel sweeps (B, 12-11, pinned revision).** `sweep` takes path segments of lines and arcs; the
@@ -682,7 +682,7 @@ recorded here, and the rules they settled moved into the sections named.
    (section 3). Path segments not end to end are refused by the kernel; the readers check the chain
    first. `sweep_helix` turns right-handed about its axis, `turns` in (0, 1500], any finite non-zero
    pitch (a negative one descends), no start angle, outer loops only.
-2. **Kernel lofts (B).** Two to fifty closed planar sections in order; two are ruled (squares 2 → 1 over
+2. **Kernel lofts.** Two to fifty closed planar sections in order; two are ruled (squares 2 → 1 over
    3 mm: 7 mm³; circles 2 → 1: 7π mm³, the wall a spline), three or more smooth (sections 2, 1, 2:
    20 % below the ruled frusta); no switch. Shifted start vertices, reversed loops and circles started
    90 degrees apart give untwisted solids, and different curve counts are accepted (a circle's one
@@ -690,16 +690,16 @@ recorded here, and the rules they settled moved into the sections named.
    volume; coplanar sections are refused in words. The kernel's known failure T-156 (two 20 × 10
    rectangles on planes 45 degrees apart sharing a long side on their common line) is refused as
    "SMLib loft: SMLib failed (status 1001)"; 5 mm off that line the loft builds.
-3. **Face history (B).** All faces are generated from operand 0: sweep walls from their profile curve
+3. **Face history.** All faces are generated from operand 0: sweep walls from their profile curve
    (outer loop, then holes), caps start and end; a circle along line, arc, line is a cylinder, a torus
    band and a cylinder from the same curve (one group). Loft walls carry the curves they join, numbered
    across the sections.
-4. **Measures (B).** The kernel's area of a torus band takes 60–250 ms and of a helical face 360 ms, so
+4. **Measures.** The kernel's area of a torus band takes 60–250 ms and of a helical face 360 ms, so
    the worker computes them in closed form: a band of a circle `r` swept along an arc `R`, angle `θ`,
    has area 2π r R θ and its centroid on the arc's bisector at (R² + r²/2) / R · sin(θ/2) / (θ/2) from the
    arc's centre; a helical face's area is a one-dimensional quadrature, which differs from the kernel's
    approximated face by about 10⁻⁷ relative (the volumes agree to 10⁻¹⁶). Loft walls take 5 ms or less.
-5. **Hand, skins and turns (B).** A negative pitch turns the kernel's screw left-handed: from (3, 0, 0)
+5. **Hand, skins and turns.** A negative pitch turns the kernel's screw left-handed: from (3, 0, 0)
    a quarter turn about +z with pitch 2 ends at (0, 3, 0.5); about −z with pitch −2 at (0, −3, 0.5),
    rising along +z and turning left, as section 3 writes. Skins through three or more sections
    interpolate them (points 10⁻⁴ mm inside and outside a middle section classify inside and outside,
@@ -723,9 +723,9 @@ recorded here, and the rules they settled moved into the sections named.
 
 ## 12. Implementation notes
 
-Added by the tracks as they land, in the order A, B, C, D.
+Added by the parts as they land, in the order schema, worker, server, Studio.
 
-- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`,
   `tests/simcase/test_studio_cad_upgrade.py`). A version 8 file is checked against the version 8
@@ -742,7 +742,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   turns range. A loft's body comes first, then each section in order, each one completely (before the
   loft, used by no other feature, then its loops) before the next. A sketch named twice across features
   is `CAD_SKETCH_REUSED` at `/commands/<i>` of the second.
-- **Editing (track A).** `addFeature` and `editFeature` take `sweep` and `loft` with IDs from `next_id`
+- **Editing.** `addFeature` and `editFeature` take `sweep` and `loft` with IDs from `next_id`
   (prefixes `sweep`, `loft`) and write their keys, a path's, a helix axis's and each section's, in the
   order of section 4; `operation` defaults to `new`, as an extrusion's does. `CAD_FEATURE_PARAMETERS`
   lists every field, `body` and `operation` included. `featureSketches` returns every sketch a feature
@@ -751,16 +751,16 @@ Added by the tracks as they land, in the order A, B, C, D.
   axis names is a dependent of the workplane. A unit change scales `pitch` and keeps `turns`.
   `rebuildFromBlank` adds a workplane that a feature names first (a helix's axis, a draft's neutral
   plane, a pattern's direction) just before that feature.
-- **Change records (track A).** A sweep's profile and a loft's first section follow the extrusion
+- **Change records.** A sweep's profile and a loft's first section follow the extrusion
   outline rules; editing a sweep's path, or another section's dimensions or order, keeps every
   reference. A loft whose other sections change their sketch set or curve counts ends every wall and
   keeps its caps; another profile or first section ends every face of the feature. A sweep's or loft's
   source `<feature>/<sketch>/<kind>/<curve>` belongs, for the source rules, to the feature its first
   part names.
-- **Face labels (track A).** `cadFaceLabel` words a sweep's wall as "Sweep wall · <curve>" ("스윕 벽 ·
+- **Face labels.** `cadFaceLabel` words a sweep's wall as "Sweep wall · <curve>" ("스윕 벽 ·
   <curve>") and its caps as "Sweep start", "Sweep end" ("스윕 시작면", "스윕 끝면"), and a loft's
   as "Loft wall · <curve>", "Loft start", "Loft end" ("로프트 벽 · <curve>", "로프트 시작면",
   "로프트 끝면"), by the op of the command the reference names.
-- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 9, and `upgrade_v6` in `cad_heat.py`
+- **Worker (the schema part's share).** `cad_replay.DOCUMENT_VERSION` is 9, and `upgrade_v6` in `cad_heat.py`
   takes a version 6 document step by step to it; a heat record embeds a document of version 6 to 9.
-  Until track B's steps land, the worker refuses a sweep or loft at its command (`CAD_REPLAY`).
+  Until the worker's steps land, the worker refuses a sweep or loft at its command (`CAD_REPLAY`).

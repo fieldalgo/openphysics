@@ -275,7 +275,7 @@ allows the step because a user models exactly that case (D1).
 `tests/simcase/test_studio.py::test_studio_uses_only_the_public_api` and
 `tests/simcase/test_studio_thermal_acceptance.py::test_studio_thermal_uses_exported_physics_api_only`). The document-level functions `solve_transient_thermal3d` and
 `solve_joule3d` take format 0.3 documents and refuse meshes of other routes, so the CAD routes do not
-use them. Track C adds thin, documented wrappers to simcase's public API beside `solve_steady_heat3d`,
+use them. The solve part adds thin, documented wrappers to simcase's public API beside `solve_steady_heat3d`,
 `mesh3d_from_mesher` and `heat_rates_by_name`, which stay as they are:
 
 - `solve_transient_heat3d(mesh, time, initial_temperature, prescribed_temperature,
@@ -294,7 +294,7 @@ or `solve_transient_heat3d` on the whole mesh with `q + q_J` per tetrahedron (bo
 one source value per tetrahedron). With σ constant the electric field does not change with temperature
 or time, so one electric solve serves every interval; galerkin's coupled
 `transient_joule_heat3d.solve_transient_joule_heat_3d` is for temperature-dependent σ and is not used in
-this version. The names above are the contract's; C may change them in the API reference before
+this version. The names above are the contract's; the solve part may change them in the API reference before
 landing if a review asks, and records the final names in section 15.
 
 **Heat and current rates.** (Amended in stage 7a; version 13 sections 10 and 14.) Heat rates per face,
@@ -311,7 +311,7 @@ heat, and `balance_a` is zero, all to the solver's precision. The Joule heat den
 `joule_w`, `generated_w`, potentials and temperatures come from the fields and do not change. Before the
 amendment an electrode that met a bonded contact at an edge gave the contact part of its current: on
 two bonded plates whose closed form is 500 A, the condition currents were off by 3.95 % at h = 2 mm and
-2.0 % at h = 1 mm, converging at order h (track C).
+2.0 % at h = 1 mm, converging at order h.
 
 ## 10. Results
 
@@ -452,21 +452,22 @@ A change that adds a code adds it to this table in both languages.
 - **Older Studio builds** read at most version 9 and refuse version 10 with `CAD_VERSION_NEWER`.
 - **Saved results.** `cad-steady-heat-v3` records keep their meaning; their reader accepts an embedded
   document of version 6 to 10. Recomputing a record of an older version upgrades its document in memory.
-- **Worker.** The worker reads version 10 through track A's document reader; worker protocol 8 and the
+- **Worker.** The worker reads version 10 through the schema part's document reader; worker protocol 8 and the
   PLC are unchanged.
 
 ## 13. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-physics.mjs`, `workspace-cad-features.mjs`, `workspace-cad-document.mjs`, `workspace-cad-heat-record.mjs` and a reader for the new records, `tools/studio_cad/document.rs`, `cad_replay.DOCUMENT_VERSION` | Version 10 read, validate and save in Studio and the worker alike; the upgrade from version 9; sections 3–7: material properties, studies, the electric category and its overlap and count rules, the editing operations; the record readers of section 10 and the history comparison |
-| B — worker | `tools/studio_cad/` outside `document.rs` | No change expected: protocol 8 and the PLC carry electric conditions' faces as they carry thermal ones. B reviews that and the worker's upgrade path |
-| C — solve | `cad_heat.py`, a new `cad_study.py` (or a name C chooses) for the three kinds, `cad_mesh.py` where needed, and the public wrappers of section 9 in simcase with their API reference pages | The refusal order of section 9; conducting sub-meshes; the transient, electric and Joule solves and rates; the records, size limits, jobs, progress, cancel and time limit of section 10; the `cad_heat.upgrade_v6` chain to version 10 (carried by whoever raises `DOCUMENT_VERSION`, A) |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-materials.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-cad-mesh.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new panel for studies | Material properties; electric conditions on faces; the study list and editor; starting, following and cancelling a study run; results: time series per face, condition and body, a time slider over saved fields, potential and current density maps, resistance (`V / I` of a two-electrode study) shown as derived text; current and earlier results; the new refusals and notices in English and Korean |
-| E — acceptance | the stage 6a corpus and its runner, apart from A–D | Cases with independent values: a slab after a step in surface temperature (series solution), a semi-infinite wall at early times (erfc), lumped capacitance, a bar's resistance `L / (σ A)` and its Joule heat `I² R`, two bodies in series, the steady Joule temperature of a bar with fixed ends (parabola), refusals of section 11, version 9 files upgraded, mesh and time step convergence |
+| Schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-physics.mjs`, `workspace-cad-features.mjs`, `workspace-cad-document.mjs`, `workspace-cad-heat-record.mjs` and a reader for the new records, `tools/studio_cad/document.rs`, `cad_replay.DOCUMENT_VERSION` | Version 10 read, validate and save in Studio and the worker alike; the upgrade from version 9; sections 3–7: material properties, studies, the electric category and its overlap and count rules, the editing operations; the record readers of section 10 and the history comparison |
+| Worker | `tools/studio_cad/` outside `document.rs` | No change expected: protocol 8 and the PLC carry electric conditions' faces as they carry thermal ones. The worker part reviews that and the worker's upgrade path |
+| Solve | `cad_heat.py`, a new `cad_study.py` (or a name this part chooses) for the three kinds, `cad_mesh.py` where needed, and the public wrappers of section 9 in simcase with their API reference pages | The refusal order of section 9; conducting sub-meshes; the transient, electric and Joule solves and rates; the records, size limits, jobs, progress, cancel and time limit of section 10; the `cad_heat.upgrade_v6` chain to version 10 (carried by whoever raises `DOCUMENT_VERSION`, the schema part) |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-materials.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-cad-mesh.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new panel for studies | Material properties; electric conditions on faces; the study list and editor; starting, following and cancelling a study run; results: time series per face, condition and body, a time slider over saved fields, potential and current density maps, resistance (`V / I` of a two-electrode study) shown as derived text; current and earlier results; the new refusals and notices in English and Korean |
+| Acceptance | the stage 6a corpus and its runner, apart from the other parts | Cases with independent values: a slab after a step in surface temperature (series solution), a semi-infinite wall at early times (erfc), lumped capacitance, a bar's resistance `L / (σ A)` and its Joule heat `I² R`, two bodies in series, the steady Joule temperature of a bar with fixed ends (parabola), refusals of section 11, version 9 files upgraded, mesh and time step convergence |
 
-The order of work: A's reader and operations (a types-first commit, as in stage 5c), then C and D in
-parallel against A's branch, E registering cases before C's solves land.
+The order of work: the schema part's reader and operations (a types-first commit, as in stage 5c), then
+the solve part and Studio in parallel against the schema branch, the acceptance cases registered before
+the solves land.
 
 ## 14. Decisions and open items
 
@@ -481,7 +482,7 @@ The review of the draft settled these questions (the decision first, then why):
   heat solve with a source per tetrahedron (section 9). galerkin's `ConductivityModel` and its coupled
   transient solver are an open item.
 - **D4 Insulating bodies: as section 4.** A body without `electrical_conductivity` is an insulator in
-  electric and Joule studies; the conducting sub-mesh is built inside track C's wrapper.
+  electric and Joule studies; the conducting sub-mesh is built inside the solve part's wrapper.
 - **D5 Uniform time steps only.** Every registered case uses a uniform step.
 - **D6 Limits: as section 10** (`2 × 10⁷` values held, `5 × 10⁶` saved, 900 s). How the server keeps
   results in memory is an implementation detail, not part of this contract.
@@ -506,9 +507,9 @@ Open items, not in this version:
 
 ## 15. Implementation notes
 
-Added by the tracks as they land, in the order A, B, C, D.
+Added by the parts as they land, in the order schema, worker, solve, Studio.
 
-- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
   (worker) apply the same checks and the same upgrade and give the same code, pointer and `params` for
   each document error (`tests/simcase/studio_cad_schema.cjs`, also against the worker, and
   `tests/simcase/test_studio_cad_upgrade.py`). A version 9 file is checked against the version 9
@@ -522,7 +523,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   conditions: the material properties with the other material values, `volts` with the condition
   values, then each study's `initial_kelvin`, `end_s`, `steps` and `save_every` in document order. A
   count of steps written with a zero fraction (`10.0`) is the number 10 in both readers.
-- **Editing (track A).** `workspace-cad-physics.mjs` adds `setMaterialProperty` (a value, or null to
+- **Editing.** `workspace-cad-physics.mjs` adds `setMaterialProperty` (a value, or null to
   clear; the material's keys in the writers' order), the `electric` category for `applyCondition`,
   `replaceCondition` and `removeConditionFaces`, and `addStudy` (prefix `study`), `editStudy`,
   `renameStudy` and `deleteStudy`. `editStudy` drops the fields a new kind does not take; a `save_every`
@@ -530,7 +531,7 @@ Added by the tracks as they land, in the order A, B, C, D.
   potentials and material properties unchanged. `cadRecordView(doc, study)` in
   `workspace-cad-heat-record.mjs` gives the part of a document a run reads (section 10); a record is
   current when the views of its document and of the current one are equal.
-- **Record readers (track A).** `isCadStudyRecord` in `workspace-cad-heat-record.mjs` reads the three
+- **Record readers.** `isCadStudyRecord` in `workspace-cad-heat-record.mjs` reads the three
   records of section 10 (`isCadStudyType` names their kinds). Besides the fields, it checks that the
   study is in the record's document and of the record's kind; that every interval list has `steps`
   entries and every grid list `steps + 1`, `times_s` on the uniform grid; that conditions sum their
@@ -539,8 +540,8 @@ Added by the tracks as they land, in the order A, B, C, D.
   zero (a contact's `a` runs from the tag's first body to its second), `power_w` equals both `Σ a·v` and the Joule heat, and a body's
   `generated_w` is its source times its volume plus its Joule heat, all to 10⁻⁹ of their terms; and,
   with maps kept, that `saved_s` is the grid's saved times and the field and surface hold one
-  temperature array per saved time. The tests read three records made by track C's solve
+  temperature array per saved time. The tests read three records made by the solve
   (`tests/simcase/cad_study_records.json`).
-- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 10; `cad_heat.upgrade_v6` takes a
+- **Worker (the schema part's share).** `cad_replay.DOCUMENT_VERSION` is 10; `cad_heat.upgrade_v6` takes a
   version 6 document to it (`"studies": []` from version 10 on), and a `-v3` record embeds a document of
   version 6 to 10.
