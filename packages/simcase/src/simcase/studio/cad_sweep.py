@@ -186,6 +186,10 @@ def record_summary(record):
             parts = _structure(doc, v)
     else:
         raise ValueError(f"no summary for a {result!r} record")
+    # cad_document_v16.md section 15.5: the study's element_order first, when the document gives it
+    study = next((s for s in doc.get("studies", []) if isinstance(s, dict) and s.get("id") == record.get("study")), None)
+    if study is not None and "element_order" in study:
+        parts = [("element_order", study["element_order"]), *parts]
     return [[name, _number(value)] for name, value in parts]
 
 
