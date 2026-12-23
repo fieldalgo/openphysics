@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import itertools
 import json
+import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,8 +30,12 @@ from .homogenization import ELASTIC_3D, HEAT_3D, ORDER
 DEVIATION_LIMIT = 0.01
 #: a tensor less symmetric than this comes from an inaccurate solve
 ASYMMETRY_LIMIT = 1e-4
-#: eigenvalues closer than this share of the largest leave the axes undetermined
-AXES_GAP = 1e-2
+#: rotation vectors the search for turned axes starts from: x, y, z as they are, and turned by 22.5 and 45 degrees about
+#: the 13 directions between a cube's centre and its faces, edges and corners. How many of the best it descends from
+_LINES = [v for v in itertools.product((-1, 0, 1), repeat=3) if any(v)]
+_TURNS = [(0.0, 0.0, 0.0)] + [tuple(np.radians(turn) * np.array(v) / np.linalg.norm(v)) for turn in (22.5, 45.0)
+                              for v in _LINES]
+_DESCENTS = 8
 #: the shears of a record in its order, as places in the tensor's order (xx, yy, zz, yz, xz, xy)
 SHEARS = (5, 4, 3)
 _FIRST, _SECOND = (0, 1, 2, 1, 0, 0), (0, 1, 2, 2, 2, 1)
@@ -73,15 +79,25 @@ def orthotropic_constants(stiffness) -> dict:
             "shear_modulus": [float(stiffness[i, i]) for i in SHEARS]}
 
 
-def turned_axes(stiffness):
-    """``(axes, deviation, determined)``: the perpendicular directions (columns) that the two contractions C_ijkk and
-    C_ikjk have in common, nearest to x, y, z; the deviation along them; and whether they are the only ones. An
-    orthotropic stiffness whose axes are determined has them here."""
-    from galerkin.anisotropic_material import rotate_elasticity_tensor
+def _full(stiffness) -> np.ndarray:
+    """The (3, 3, 3, 3) tensor of a (6, 6) stiffness."""
     full = np.zeros((3, 3, 3, 3))
     for m, (i, j) in enumerate(zip(_FIRST, _SECOND)):
         for n, (k, l) in enumerate(zip(_FIRST, _SECOND)):
             full[i, j, k, l] = full[j, i, k, l] = full[i, j, l, k] = full[j, i, l, k] = stiffness[m, n]
+    return full
+
+
+def _along(full, axes) -> np.ndarray:
+    """The (6, 6) stiffness along the perpendicular directions ``axes`` (columns)."""
+    for _ in range(4):                      # each pass turns the first index and moves it to the end
+        full = np.tensordot(full, axes, axes=(0, 0))
+    return full[np.array(_FIRST)[:, None], np.array(_SECOND)[:, None], _FIRST, _SECOND]
+
+
+def _common_axes(full) -> np.ndarray:
+    """The principal directions of the contractions C_ijkk and C_ikjk, of the one that tells them apart best: exactly
+    the axes of an orthotropic stiffness, but turned by a small coupling where two principal values are close."""
     first, second = np.einsum("ijkk->ij", full), np.einsum("ikjk->ij", full)
     best = None
     for tensor in (first, second, first / np.trace(first) + second / np.trace(second)):
@@ -89,14 +105,55 @@ def turned_axes(stiffness):
         gap = float(np.diff(values).min() / np.abs(values).max())
         if best is None or gap > best[0]:
             best = gap, vectors
-    gap, vectors = best
-    order = max(itertools.permutations(range(3)), key=lambda p: sum(abs(vectors[i, p[i]]) for i in range(3)))
-    axes = vectors[:, order]
+    return best[1]
+
+
+def _named(axes) -> np.ndarray:
+    """The same three lines as a rotation whose columns are the nearest to x, y, z."""
+    order = max(itertools.permutations(range(3)), key=lambda p: sum(abs(axes[i, p[i]]) for i in range(3)))
+    axes = axes[:, order]
     axes = axes * np.where(np.diag(axes) < 0, -1.0, 1.0)
     if np.linalg.det(axes) < 0:
         axes[:, 2] *= -1
-    along = rotate_elasticity_tensor(elasticity_tensor=stiffness, orientation=axes.T)
-    return axes, deviation(along, record_part(along)), gap >= AXES_GAP
+    return axes
+
+
+def turned_axes(stiffness):
+    """``(axes, deviation)``: the perpendicular directions (columns, the nearest to x, y, z) with the smallest deviation
+    a search finds. It starts from the common axes of the two contractions, from x, y, z and from ``_TURNS``, and
+    descends from the ``_DESCENTS`` best of them; a local search, so no proof that no better axes exist."""
+    from scipy.optimize import least_squares, minimize
+    from scipy.spatial.transform import Rotation
+    full = _full(stiffness)
+    couplings = np.nonzero(np.triu(record_part(np.ones((6, 6))) == 0))
+
+    def mixed(axes):                                              # the couplings, each relative to its two diagonal entries
+        along = _along(full, axes)
+        scale = np.sqrt(np.diag(along))
+        return (along / np.outer(scale, scale))[couplings]
+
+    def share(axes):
+        along = _along(full, axes)
+        return deviation(along, record_part(along))
+
+    def turned(axes, vector):
+        return axes @ Rotation.from_rotvec(vector).as_matrix()
+
+    starts = [_named(_common_axes(full)), *(Rotation.from_rotvec(v).as_matrix() for v in _TURNS)]
+    starts.sort(key=lambda axes: float(np.linalg.norm(mixed(axes))))                             # stable: the same every time
+    found = []
+    for start in starts[:_DESCENTS]:
+        end = least_squares(lambda v: mixed(turned(start, v)), np.zeros(3), xtol=1e-15, ftol=1e-15, gtol=1e-15)
+        found.append(_named(turned(start, end.x)))
+    best = min(found, key=share)
+    if share(best) > DEVIATION_LIMIT:                             # the least couplings are not quite the least deviation
+        end = minimize(lambda v: share(turned(best, v)), np.zeros(3), method="Nelder-Mead",
+                       options={"initial_simplex": np.vstack([np.zeros(3), 0.05 * np.eye(3)]), "xatol": 1e-7,
+                                "fatol": 1e-9})
+        best = min((best, _named(turned(best, end.x))), key=share)
+    least = share(best)
+    best = max((axes for axes in (*found, best) if share(axes) <= least + 1e-9), key=np.trace)   # of equals, the least turn
+    return best, share(best)
 
 
 def _percent(value) -> str:
@@ -112,19 +169,16 @@ def _refuse_coupled(stiffness, share):
     text = (f"the cell is not orthotropic along its x, y, z: a record's strain energy would be wrong by up to "
             f"{_percent(share)} (the limit is {_percent(DEVIATION_LIMIT)}). The largest coupling is C({order[row]}, "
             f"{order[column]}) = {stiffness[row, column]:.6g} Pa. ")
-    axes, turned, determined = turned_axes(stiffness)
+    axes, turned = turned_axes(stiffness)
     if turned <= DEVIATION_LIMIT:
         angle = np.degrees(np.arccos(np.clip((np.trace(axes) - 1) / 2, -1, 1)))
-        one, two = ([float(f"{v:.6g}") + 0.0 for v in axes[:, i]] for i in range(2))
+        one, two = ([float(v) + 0.0 for v in axes[:, i]] for i in range(2))      # every digit: material_axes checks 1e-9
         text += (f"It is orthotropic along turned axes ({angle:.4g} degrees from x, y, z; deviation {_percent(turned)}): "
                  f"axis_1 {one}, axis_2 {two}. If the microstructure can be drawn as a cell along them, homogenize that "
                  "cell and give these directions as material_axes")
-    elif determined:
-        text += (f"Turning does not help: along the only axes it could have, the deviation is still {_percent(turned)}. "
-                 "Use the full tensor from Python (galerkin's elasticity_tensor)")
     else:
-        text += ("Whether turned axes would do is undecided: two of its principal values agree too closely to fix the "
-                 "axes. If the microstructure has perpendicular mirror planes, draw the cell along them")
+        text += (f"No turned axes were found that would do: the smallest deviation of a search over directions is "
+                 f"{_percent(turned)}. Use the full tensor from Python (galerkin's elasticity_tensor)")
     raise HomogenizedMaterialError(text)
 
 
@@ -170,7 +224,7 @@ def _folder(path):
     try:
         with np.load(folder / "fields.npz", allow_pickle=False) as fields:
             tensor = fields[_tensor_key(kind)]
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         raise HomogenizedMaterialError(f"{folder}: no {_tensor_key(kind)} in fields.npz (run the document with "
                                        "results.save_fields true)") from exc
     return kind, tensor, summary
@@ -198,6 +252,10 @@ def homogenized_material(result) -> HomogenizedMaterial:
         kind = _kind(getattr(result, "kind", type(result).__name__), "the result")
         tensor, summary, where = result.tensor, result.summary(), "the result"
     tensor = _checked(kind, tensor, summary, where)
+    try:
+        name, cell = summary["name"], " x ".join(f"{float(v):.6g}" for v in summary["cell_size"]["values"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HomogenizedMaterialError(f"{where}: the summary does not give the cell's name and cell_size") from exc
     if kind == ELASTIC_3D:
         held = record_part(tensor)
         share = deviation(tensor, held)
@@ -218,8 +276,7 @@ def homogenized_material(result) -> HomogenizedMaterial:
                 "documents take one thermal_conductivity per material")
         entry = {"thermal_conductivity": f"{mean!r} W/(m K)"}
         measure = "from an isotropic conductivity"
-    cell = " x ".join(f"{v:.6g}" for v in summary["cell_size"]["values"])
-    entry["source"] = f"{kind} of \"{summary['name']}\", cell {cell} m; {_percent(share)} {measure}"
+    entry["source"] = f"{kind} of \"{name}\", cell {cell} m; {_percent(share)} {measure}"
     return HomogenizedMaterial(entry, kind, share)
 
 

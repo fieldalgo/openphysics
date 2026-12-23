@@ -124,8 +124,8 @@ results folders. An existing file is never overwritten.
   laminates are refused here.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
-  message names the largest coupling, and says whether the cell is orthotropic along turned axes, with the axes, is not
-  along any, or cannot be decided because two principal values agree.
+  message names the largest coupling, and gives the turned axes along which the cell is orthotropic, in the digits `material_axes` takes. If
+  a search over directions finds none, it says so, with the smallest deviation found; that is not a proof that none exist.
 
 This is meaningful only where the part is much larger than the cell and its fields change little across one cell. Nothing
 checks that. The record gives average stress and strain, not the stress at a fibre or a via.
@@ -169,7 +169,14 @@ All met.
 | HM8 | the reactions of an octant with an inclusion in galerkin's elastic solve, without a periodic tie | ≤ 1e-8 of the largest entry | 9.0e-15 |
 | HM9 | a record turned by `material_axes` against galerkin given the turned tensor | bit-identical | identical |
 | HM10 | folder and run result, command line and Python, `--into` and by hand | identical | identical |
-| HM11 | 100 random turns of a ply; a stiffness without axes; a tetragonal one turned by 30° | turned axes named (1e-6 rad); never otherwise | 1.7e-15 rad; "does not help"; "undecided" |
+| HM11 | 100 random turns of a ply; a stiffness without axes; a tetragonal one turned by 30° | turned axes named (1e-6 rad); never otherwise | 1.7e-15 rad; none found; found (see below) |
+
+An independent review after the results changed the refusal's words (2026-12-23, post hoc). The axes were printed with six
+digits, which `material_axes` refuses. They came from two contractions of the tensor alone, whose axes a small coupling
+turns where two principal values are close: cells within the limit along some axes were told that turning does not help.
+The axes now come from a search, printed in full. Of 1,200 randomly turned cells made with a deviation of 0 to 0.9 %
+along known axes (a ply, a nearly tetragonal, a cubic and a nearly cubic one), none was missed. The tetragonal cell of
+HM11, "undecided" before, is now given its axes.
 
 ## Limitations
 
