@@ -29,7 +29,7 @@ Maintain one canonical body per document; several indexes may link to it.
 
 5. Make the first Python block of a page in `docs/packages/galerkin/` run as printed: import what it uses and build its own
    mesh. `tests/galerkin/test_first_examples.py` and `test_first_examples_f_to_z.py` run it on every page and compare the Korean code. A block that takes 5 s
-   or more goes on the test's list, and `OPENPHYSICS_ALL_EXAMPLES=1` runs those too.
+   or more goes on the test's list, and `OPENPHYSICS_ALL_EXAMPLES=1` runs those too. Two of them run without it, on main but not on pull requests.
 
 Keep established package paths for citations and inbound links. If a separate change
 moves a canonical body, update relative links, images, manifests and code references
