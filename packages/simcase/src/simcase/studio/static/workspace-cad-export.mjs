@@ -1,10 +1,10 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // Exports of a CAD run (cad_document_v12.md section 10), downloaded as files: the summary and, for a
-// transient heat part, the time series as CSV, written in the browser from the record (track A's
+// transient heat part, the time series as CSV, written in the browser from the record (the summary module's
 // cadSummaryCsv, cadTimeSeriesCsv; the server's CSV gives the same bytes), and the mesh (Gmsh MSH 4.1),
 // the results (VTU, a ZIP for a time series) and the reproduction bundle (ZIP), which the server writes
-// (track C's routes). A refusal (CAD_EXPORT meshio, maps or name) is worded from its code.
+// (the server's routes). A refusal (CAD_EXPORT meshio, maps or name) is worded from its code.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {cadSummaryCsv,cadTimeSeriesCsv} from './workspace-cad-summary.mjs';
 import {exportName,downloadText} from './workspace-cad-sweep-results.mjs';

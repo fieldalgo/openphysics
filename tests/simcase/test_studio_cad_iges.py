@@ -75,7 +75,7 @@ def test_a_box_lists_as_one_solid_named_by_its_186(worker):
 
 def test_an_inch_box_is_read_in_millimetres(worker):
     """Listed in mm, its unit "in"; the kernel's line naming the unit ("IGES units: …") is not repeated as a
-    warning, since the unit is the solid's own key (track D's Studio showed it as a reader warning)."""
+    warning, since the unit is the solid's own key (Studio showed it as a reader warning)."""
     text, _ = box(size=(2.0, 1.0, 0.5), units="in")
     reply = iges_list(worker, text)
     [solid] = reply["solids"]

@@ -128,7 +128,7 @@ export function sweepDragText(doc,ref){
 }
 
 /**
- * Mount the editor of new sweeps and lofts in `host` (section 10, track D). state keeps the kind and
+ * Mount the editor of new sweeps and lofts in `host` (section 10). state keeps the kind and
  * the fields across renders. options as the shell, pattern and draft editor's: word, ops, selection
  * ({face, faces}; a selected face may give a helix axis), label(op), preview(candidate, label),
  * apply(candidate, label).

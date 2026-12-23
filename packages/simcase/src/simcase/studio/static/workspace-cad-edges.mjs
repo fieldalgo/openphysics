@@ -83,7 +83,7 @@ export function edgesOfPair(edges,[ra,rb]){
 // ---- the section that adds fillets, chamfers and face edits ---------------------------------------
 // Fillet and chamfer take edges picked in the 3D view (Pick edges, then click near an edge; a click
 // on a picked edge drops it); offset and delete take the faces selected in the face list or the view.
-// Each Add is one feature through track A's addFeature, which writes the edge entries in order and
+// Each Add is one feature through addFeature, which writes the edge entries in order and
 // gives them their IDs (cad_document_v7.md sections 6 and 7).
 
 const EDGE_KINDS=Object.freeze({fillet:['Fillet (round edges)','필렛(모서리 둥글리기)'],chamfer:['Chamfer (bevel edges)','모따기(모서리 깎기)'],

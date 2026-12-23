@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD document version 10 editing (docs/packages/simcase/cad_document_v10.md sections 4-7): material
-// properties, electric conditions as a category of their own, and studies, as operations of track A's
+// properties, electric conditions as a category of their own, and studies, as operations of Studio's
 // workspace-cad-physics.mjs. Each operation leaves its input unchanged, returns its input when it
 // changes nothing, writes keys in the writers' order and is checked by the reader.
 const test=require('node:test'),assert=require('node:assert/strict');

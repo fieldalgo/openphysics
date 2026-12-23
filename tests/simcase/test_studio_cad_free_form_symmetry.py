@@ -3,7 +3,7 @@
 """A free-form face's samples move along it to break a model's mirror symmetry (cad_document_v9.md
 section 7, stage 5d).
 
-The part corpus's MQ5b (track B's STEP probe: a loft of 2 mm squares at z = 0 and 2 through one
+The part corpus's MQ5b (the worker's STEP probe: a loft of 2 mm squares at z = 0 and 2 through one
 control point at (0, 0, 1), four B-spline sides) is symmetric about the planes x = y and z = 1. Its
 sides are sampled as mirror images of each other, and two samples with their mirror images are four
 points on one circle in one plane. At h = 0.5 the mesher filled such a set with a flat tetrahedron,

@@ -237,7 +237,7 @@ function run(start,steps,ctx){
 const workerRequest=async(url,{doc})=>{assert.equal(url,D.CAD_REPLAY);return replay(doc);};
 
 /**
- * History cases (track B): every step goes through applyCadEdit, so it is recorded only after the
+ * History cases: every step goes through applyCadEdit, so it is recorded only after the
  * worker replayed it. A step marked refused must be refused, before the worker (throw or null) or
  * by it, and leave the history's text and length unchanged.
  */

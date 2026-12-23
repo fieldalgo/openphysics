@@ -3,7 +3,7 @@
 """The CAD stage 5a acceptance corpus (cad_part_cases.json), run from the corpus.
 
 Each wired case is read by its ID from the corpus, the one source of its steps and expected values,
-and runs as ``test_case[<ID>]``. Written by the acceptance track, apart from the tracks that implement
+and runs as ``test_case[<ID>]``. Written apart from the code that implements
 stage 5a, and through the product's public paths only:
 
 - STEP files: Studio's routes /api/model3d/cad/step-list and /api/model3d/cad/step-export, with the

@@ -1,9 +1,9 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // The summary of a CAD run record, the comparison of two records, the tables and the sweep record
-// (docs/packages/simcase/cad_document_v12.md sections 9 and 10), as track A's
+// (docs/packages/simcase/cad_document_v12.md sections 9 and 10), as Studio's
 // workspace-cad-summary.mjs gives them: the reference the server's Python twins are tested against. The
-// records are track C's (cad_study_records.json, cad_structure_records.json).
+// records are the server's (cad_study_records.json, cad_structure_records.json).
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -104,7 +104,7 @@ test('the tables are written byte for byte as the contract says',()=>{
  assert.throws(()=>M.cadTimeSeriesCsv(study.electric),e=>e.code==='CAD_EXPORT');
 });
 
-/** A sweep record over the busbar of cad_document_v12.md section 1, its points summarized from track C's
+/** A sweep record over the busbar of cad_document_v12.md section 1, its points summarized from the server's
  * electric record (the reader checks the shape, not the physics). */
 function sweepRecord(){
  const page=fs.readFileSync(path.join(__dirname,'../../docs/packages/simcase/cad_document_v12.md'),'utf8');

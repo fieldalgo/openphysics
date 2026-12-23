@@ -5,7 +5,7 @@
 // definition's origin, then the translation; exact 0, 1 and -1 for whole quarter turns about x, y or z),
 // a placement written in its one form (angle in (0, 180], the first nonzero axis component positive at
 // 180°, no rotation for a turn of 0, no translation for [0, 0, 0]), turns composed for a drag, and the
-// rows of the instance tree. The document edits and the constraint solve are track A's.
+// rows of the instance tree. The document edits and the constraint solve are the document module's.
 
 const EPS = 1e-12;
 const norm = v => Math.hypot(v[0], v[1], v[2]);
@@ -88,7 +88,7 @@ const multiply = (a, b) => Array.from({length: 9}, (_, k) => { const r = Math.fl
 /**
  * The placement after a drag (section 4): a turn of `angle` degrees about the axis through `pivot` (model
  * coordinates, mm) and then a move by `move`, applied to the instance as it stands. Returns the written
- * form; the solve of track A then puts back what the constraints hold.
+ * form; the constraint solve then puts back what the constraints hold.
  */
 export function dragPlacement(placement, {axis = null, angle = 0, pivot = [0, 0, 0], move = [0, 0, 0]} = {}) {
   const R0 = rotationMatrix(placement?.rotation), t0 = placement?.translation ?? [0, 0, 0];

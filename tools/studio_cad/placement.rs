@@ -423,7 +423,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
         let p = &placed[b];
         replayed[p.part].geometry[p.body][face].map(|g| g.moved(p.motion.as_ref()))
     };
-    // Section 5: a run needs a determined assembly (document::constraints, track A: the diagnostics
+    // Section 5: a run needs a determined assembly (document::constraints: the diagnostics
     // Studio gives, from the stored placements and the part definitions' face geometry), then each
     // constraint's faces suit its kind and the stored placements satisfy it.
     if request.is_some() {
