@@ -231,6 +231,12 @@ class ElasticCells:
             return strain, stress - free[..., None, None] * np.eye(3)
         return self._strain_stress(displacement, None)
 
+    def nodal_forces(self, stress):
+        """Forces (E, n, 3) on the nodes that balance ``stress`` (E, Q, 3, 3) of ``strain_stress``: with the internal
+        modes and the projection in that stress, they are the eliminated stiffness times the displacements."""
+        nodes = self.external // 3
+        return np.einsum("eq,eqij,eqaj->eai", self.weights, stress, self.gradients[:, :, :nodes], optimize=True)
+
     def _strain_stress(self, displacement, internal):
         # A rigid translation is removed first: it has no strain and can be far larger than what has.
         relative = displacement - displacement[:, :1]
@@ -257,6 +263,13 @@ class ElasticCells:
             return strain, stress + (self.lame[:, None] * projected)[..., None, None] * identity
         stress = 2 * self.shear[:, None, None, None] * strain
         return strain, stress + (self.lame[:, None] * dilatation)[..., None, None] * identity
+
+
+def corner_slopes(corners, values):
+    """Displacement gradients (E, 8, 3, 3) at the corners of cells from their corner displacements (E, 8, 3)."""
+    slope = lagrange(CORNERS, CORNERS, 1)[1]
+    inverse = np.linalg.inv(jacobians(corners, CORNERS))
+    return np.einsum("eai,qak,eqck->eqic", values, slope, inverse, optimize=True)
 
 
 def neighbours(cells, order):
