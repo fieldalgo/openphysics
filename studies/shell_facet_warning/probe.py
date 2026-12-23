@@ -22,7 +22,8 @@ def eta(mesh, u):
     return out.max() / np.linalg.norm(u, axis=1).max()
 F = {"C1": lambda r, n: cases.c1(r, n, "alt"), "C1one": lambda r, n: cases.c1(r, n, "one"), "C2": lambda r, n: cases.c2(r, n, "alt"),
      "C2one": lambda r, n: cases.c2(r, n, "one"), "H2": held.h2, "H3": held.h3, "H3one": lambda r, n: held.h3(r, n, "one"), "H7a": held.h7a, "H7b": held.h7b, "H8": held.h8}
-for c in sys.argv[1:]:
-    for n in (8, 16):
-        for r in (25, 100, 400) if c in ("H7a", "H7b") else held.RH:
-            m, o = F[c](r, n); print(f"{c:6s} n{n:3d} R/h{r:4d} e {100*o['e']:8.2f}%  eta {100*eta(m, keep['u']):7.2f}%", flush=True)
+if __name__ == "__main__":
+    for c in sys.argv[1:]:
+        for n in (8, 16):
+            for r in (25, 100, 400) if c in ("H7a", "H7b") else held.RH:
+                m, o = F[c](r, n); print(f"{c:6s} n{n:3d} R/h{r:4d} e {100*o['e']:8.2f}%  eta {100*eta(m, keep['u']):7.2f}%", flush=True)
