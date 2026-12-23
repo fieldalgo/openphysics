@@ -127,8 +127,8 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
         found = estimate_plate_large_deflection(mesh, solved.deflection, membrane_stiffness=membrane_stiffness,
                                                 strain_energy=solved.strain_energy, held=held)
         note_ratio(doc, found.ratio, FOLLOW, "" if given is not None else
-                   " This takes the supported edges to be unable to move in, which a plate document does not say; where they can, "
-                   "the linear deflection is closer.")
+                   " This takes the supported edges to be unable to move in, which a plate document cannot say: if the "
+                   "supports let the edges move in, accept this warning.")
 
 
 def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:

@@ -48,6 +48,9 @@
           "rx",
           "rz"
         ]
+      },
+      "accept": {
+        "W-SMALL-STRAIN": "a linear benchmark: its deflection is 1.2 thicknesses, and a finite-deformation model gives 0.843 of it"
       }
     }
   }
