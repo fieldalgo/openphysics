@@ -494,6 +494,14 @@ def surface_grading(plc, body, size):
     return float(np.sum(area * (1 / s ** 2 - 1 / size ** 2)) / 2)
 
 
+def volume_tetrahedra(plc, sizes):
+    """The volume term of ``estimate_tetrahedra``: TETRAHEDRA_PER_VOLUME sum(V_b / s_b³) with each body's exact
+    volume and size s_b = min(h, mesh_size(b)), the tetrahedra the target sizes alone would make. Beside the full
+    estimate it tells whether thin walls, graded surfaces and local sizes, rather than the target size, set the
+    count (cad_document_v16.md section 15.6)."""
+    return sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
+
+
 def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
     size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
@@ -508,7 +516,7 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     The surface grading also counts the fine triangles of such a face, so for each body the larger of
     its two excesses is added, not their sum: base + sum over b of max(6.3 E_b, K G_b). The excesses
     are never negative, so the integration stops as soon as the total passes ``limit``."""
-    base = sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
+    base = volume_tetrahedra(plc, sizes)
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
     if base <= limit:
         base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
@@ -1116,7 +1124,8 @@ def limits_before_meshing(prepared, solve=None):
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8)."""
     try:
         plc = Plc(prepared["solid"])
-        estimate = estimate_tetrahedra(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]))
+        sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
+        estimate = estimate_tetrahedra(plc, sizes)
     except ValueError as exc:
         return None, _refused("CAD_MESH", str(exc))
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
@@ -1126,7 +1135,7 @@ def limits_before_meshing(prepared, solve=None):
                               reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
     if solve is not None:
         from . import cad_limits
-        refusal = cad_limits.before_meshing_refusal(estimate, *solve)
+        refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=volume_tetrahedra(plc, sizes))
         if refusal:
             return None, refusal
     return estimate, None
