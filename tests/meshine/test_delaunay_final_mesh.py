@@ -17,6 +17,11 @@
   M1 fails on a segment edge;
 * M9 ``generate`` time within +20 % of the smoothing without the condition (median of 3, slow).
 
+Post hoc: M1 is registered, not met on two inputs of ``test_refine_cost.py`` whose unsmoothed mesh (Qhull's own
+triangulation) already violates the condition by rounding; there the measured behaviour is checked: the smoothing
+neither creates nor deepens a violation. The acceptance once let a triangle that was already bad get worse; the
+last two tests below fail on that rule.
+
 "Today's" mesh is the smoothing with the new condition switched off (``meshine.refine._KEEP_DELAUNAY``), the
 behaviour before the change.
 """
@@ -28,7 +33,7 @@ import pytest
 
 import meshine.refine as refine
 from meshine import Circle, Domain, box_sides, rectangle, shapes
-from delaunay_check import violations
+from delaunay_check import violations, worst
 
 GENERATE = refine.generate.__wrapped__ if hasattr(refine.generate, "__wrapped__") else refine.generate
 SCALES = (1e-6, 1.0, 1e3)
@@ -200,6 +205,33 @@ def test_m8_ii_checking_interior_edges_only_misses_a_segment_edge(monkeypatch):
                 found.append(violations(build(scale)))
     print("M8 (ii) violations (all elements, per region):", found)
     assert any(v != (0, 0) for v in found)
+
+
+def strip():
+    """``test_refine_cost``'s strip 0.2 / 0.06: 639 interior edges at -1.3e-10 relative before any smoothing."""
+    import test_refine_cost
+    return test_refine_cost.CORPUS["strip 0.2 / 0.06"]()
+
+
+def _no_worse_than_unsmoothed():
+    domain, kwargs = strip()
+    smoothed, unsmoothed = GENERATE(domain, **kwargs), GENERATE(domain, **{**kwargs, "smooth": 0})
+    counts, counts0 = violations(smoothed), violations(unsmoothed)
+    print("strip: violations", counts, "worst", worst(smoothed), "| smooth=0:", counts0, worst(unsmoothed))
+    return counts[0] <= counts0[0] and counts[1] <= counts0[1] and worst(smoothed) >= worst(unsmoothed)
+
+
+def test_m1_post_hoc_the_smoothing_does_not_deepen_a_rounding_violation():
+    assert _no_worse_than_unsmoothed()
+
+
+def test_m1_post_hoc_injection_the_old_acceptance_deepens_it(monkeypatch):
+    """The rule before the fix: reject only violations a move creates, so an edge already bad by rounding can be
+    driven far below the bound (measured -0.094 against -1.3e-10)."""
+    def created_only(self, old, new):
+        return self.bad_triangles(new) & ~self.bad_triangles(old)
+    monkeypatch.setattr(refine._DelaunayEdges, "worsened_triangles", created_only)
+    assert not _no_worse_than_unsmoothed()
 
 
 @pytest.mark.slow

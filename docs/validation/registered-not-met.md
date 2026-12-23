@@ -1650,6 +1650,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The added check confirms the first-order term `a 2 atan(w/h)/w`"
   - **Impact:** refsol.view_factors_2d — closed-form 2D view factors: not established: "the registered check "the difference from the free strips at most halves when a halves" is not met"
 
+## meshine
+
+### [overview.md](../packages/meshine/overview.md)
+
+- **Item** ([Self-checks](../packages/meshine/overview.md#self-checks)): On two inputs of `tests/meshine/test_refine_cost.py` the condition is registered, not met, because Qhull's triangulation already breaks it before smoothing (recorded post hoc). The strip 0.2 / 0.06 has 639 interior edges at worst -1.3e-10 of the largest cotangent with `smooth=0` (nearly cocircular points) and 6 at -6.5e-12 after smoothing. The short side edge of 1.4e-7 has 2 interior edges at -0.11 with `smooth=0`, below `QHULL_SAFE_FRACTION`, and 2 at -0.037 after smoothing. For those two the test configuration checks the measured behaviour instead: the smoothing neither creates nor deepens a violation. An earlier form of the acceptance let an edge that was already bad by rounding get worse (-1.3e-10 to -0.094 on the strip); a test fails on it.
+  - **Cause:** "because Qhull's triangulation already breaks it before smoothing"
+  - **Next action:** not documented
+  - **Impact:** meshine — a small quality triangle mesher for multi-material planar domains: not established: "On two inputs of `tests/meshine/test_refine_cost.py` the condition is registered, not met"
+
 ## meshloom
 
 ### [acceptance.md](../packages/meshloom/acceptance.md)
