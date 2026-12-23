@@ -88,3 +88,22 @@ test("the streamline controls use the adapter's label when it gives one; other k
  assert.deepEqual(own,{seed:'places a streamline seed',clear:'Clear streamlines'});
  for(const k of ['click_seed_label','clear_label'])assert.ok(/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
 });
+
+test('a history that gives its own x of each instant (x.at) is marked there, titled by its x; others as before', ()=>{
+ const curve={title:'Reaction of top, y',unit:'N/m',x:{values:[0,1e-3,2e-3,3e-3],unit:'m',title:'top u_y',at:[1e-3,3e-3]},
+  series:[{name:'top y',values:[0,10,20,15]}]};
+ const r={time:{values:[0.4,0.8],unit:'1'},history:[curve]};
+ const h=P.historiesOf(r)[0];
+ assert.deepEqual(h.x,{unit:'m',title:'top u_y',at:[1e-3,3e-3]});
+ assert.equal(P.historyMarkAt(h,r,0),1e-3);assert.equal(P.historyMarkAt(h,r,1),3e-3);
+ assert.equal(P.historyMarkAt(h,r,2),null);assert.equal(P.historyMarkAt(h,r,null),null);
+ const plain=P.historiesOf({history:rates})[0];
+ assert.deepEqual(plain.x,{unit:'s'});
+ assert.equal(P.historyMarkAt(plain,{time:{values:t,unit:'s'}},3),1.5);
+ assert.equal(P.historyMarkAt(plain,{},3),null);
+ const svg=V.seriesSvg(h,{at:P.historyMarkAt(h,r,1)});
+ assert.match(svg,/top u_y \(m\), 0 to 0\.003; N\/m/);
+ const at=Number(svg.match(/data-p2d-history-at x1="([^"]+)"/)[1]),x0=Number(V.seriesSvg(h,{at:0}).match(/data-p2d-history-at x1="([^"]+)"/)[1]);
+ assert.ok(at>x0);                                                         // the marker at u = 3 mm, right of u = 0
+ assert.match(V.seriesSvg(plain,{at:1}),/t \(s\), 0 to 2; m²\/s/);         // a time history keeps its axis words
+});
