@@ -492,7 +492,8 @@
   "tests/simcase/test_mechanics_crack3d.py::test_a_quarter_is_the_whole": 108.7,
   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.4-0.6]": 60.0,
   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.6-0.4]": 45.0,
-  "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[1.0-0.2]": 33.0
+  "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[1.0-0.2]": 33.0,
+  "tests/simcase/test_mechanics_crack3d.py::test_the_mesh_of_a_whole_crack": 108.7
  },
  "listed_below_the_limit": {},
  "slow_only_in_the_fast_tier": [
