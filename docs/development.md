@@ -552,10 +552,20 @@ the file together, so a pull request that changes such a file does not wait for 
 test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
 tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
 stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
-somebody has looked at: whether to split them, which tests to keep together, and why. The plugin looks for such
+somebody has looked at: whether to split them, which tests, or single cases of a test, to keep together, and why. An entry may also divide the tests
+that are not listed, `"rest": 3`: each goes to one of three pieces by its name, as for `test_cad_part_runner.py`, whose
+150 short cases add up to eight minutes. The plugin looks for such
 sharing itself: a new fixture or cache that no entry names under `shares` keeps the file whole, and the end of
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
+
+**Two processes per part on pull requests.** A runner has four virtual CPUs and most tests use one, so on a
+pull request each source part runs two pytest processes at once (`.github/actions/source-tests/run.sh`): part k
+of 30 runs parts 2k−1 and 2k of 60, and the CAD parts likewise. The assignment is still fixed before any test
+starts, and every test runs once. On 2026-12-23 two such runs took 8.2 and 10.7 minutes against 12.8 to 13.8 with
+one process; a test took as long as before in the median, and at least 6.8 GB of memory stayed free
+(`source-tests-memory-<k>.txt` in each part's artifact). `main` keeps one process per part: its heaviest tests
+use up to 9.5 GB each.
 
 Rebuild the list from complete main runs, each run's source JUnit files in its own folder, and from
 runs of the fast tier:
@@ -586,6 +596,9 @@ does that work itself there: a new one that was alone in this solved its file's 
 `tools/tests/test_slow_list_sharing.py`, among the repository's rules, fails when one is missing. Run the same
 command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
 alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
+
+A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
+give its time in `tests` and the reason in `listed_below_the_limit`. Rebuilding the list keeps these entries.
 
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
@@ -1595,7 +1608,7 @@ Each job uploads its artifacts, even after a failure:
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
 - Source tests: `source-tests-<k>-of-25` and `source-tests-cad-<k>-of-3` (`-of-30` and `-of-6` on pull requests) for each part, the `.validation/`
-  directory with `source-tests-<k>.xml`, the cross-check records and
+  directory with `source-tests-<k>.xml` (two on pull requests, numbered up to 60 and 12), the least free memory, the cross-check records and
   `numeric-runtime.json`.
 - Installed tests: `installed-test-results-<k>-of-28` for each part, the
   `.validation/` directory with the built distributions, `installed-tests.xml`,

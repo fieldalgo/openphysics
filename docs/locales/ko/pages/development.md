@@ -460,10 +460,18 @@ gh workflow run validate.yml --ref <branch>
 `slow_tests.json`에 적힌 것은 하나씩 따로, 나머지는 함께 배정합니다. 그래서 그런 파일을 바꾼 pull request가 한 부분이 그
 파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 시험들이 일을 함께 쓰는 파일(여러
 시험이 쓰는 module·session fixture, 캐시, 함수가 채우는 모듈 수준 컨테이너. 불러오는 시험 모듈의 것도 포함)은 부분마다 그 일을
-되풀이하게 되므로 통째로 둡니다. `tools/shards/split_files.json`에는 사람이 살펴본 파일을 적습니다. 나눌지, 어느 시험을 함께
-둘지, 그 이유입니다. 플러그인이 이런 공유를 스스로 찾으므로, 어느 항목의 `shares`에도 없는 새 fixture나 캐시가 생기면 그
+되풀이하게 되므로 통째로 둡니다. `tools/shards/split_files.json`에는 사람이 살펴본 파일을 적습니다. 나눌지, 어느 시험이나 시험의 어느 사례를 함께
+둘지, 그 이유입니다. 목록에 없는 시험도 `"rest": 3`처럼 나눌 수 있습니다. 시험마다 이름에 따라 세 덩어리 중 하나로
+가며, 짧은 사례 150개가 합쳐 8분인 `test_cad_part_runner.py`가 그렇습니다. 플러그인이 이런 공유를 스스로 찾으므로, 어느 항목의 `shares`에도 없는 새 fixture나 캐시가 생기면 그
 파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
 있으면 시험이 실패합니다.
+
+**pull request에서는 부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 pull
+request에서는 소스 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 30부분의 k번째가
+60부분의 2k−1번째와 2k번째를 돌리며, CAD 부분도 같습니다. 배정은 전처럼 시험이 시작되기 전에 정해지고 모든 시험은 한 번씩
+돕니다. 2026-12-23에 두 번 재니 8.2분과 10.7분이었고, 프로세스 하나일 때는 12.8~13.8분이었습니다. 시험 하나의 시간은
+중앙값으로 그대로였고, 메모리는 가장 적을 때 6.8 GB가 남았습니다(부분마다 artifact의 `source-tests-memory-<k>.txt`).
+`main`은 부분마다 프로세스 하나를 유지합니다. 가장 무거운 시험들이 하나에 9.5 GB까지 쓰기 때문입니다.
 
 목록은 완전한 main 실행들과 빠른 시험 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
 
@@ -491,6 +499,9 @@ python tools/shards/refresh_from_runs.py <run id>
 시간을 적고(`left_sharing_work`), 저장소 규칙에 든 `tools/tests/test_slow_list_sharing.py`가 빠진 것이 있으면 실패합니다.
 그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
 시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
+
+기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. `tests`에 시간을,
+`listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
 
 45초 이상인 시험을 더합니다(한 실행이 느린 러너에서 돌았을 수 있어 기준의 1.5배로 봅니다). 풀이를 함께 쓰는 시험은 그
 풀이가 300초 이상일 때만 한꺼번에 뺍니다. 그 전까지 새 시험은 아무리 느려도 모든 pull request에서 돕니다.
@@ -1276,7 +1287,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 - Linux: 부분 `checks`, `distributions`, `studio`마다 `distributions-and-test-results-<part>`. 사전 검사 묶음별 JUnit XML, 배포물 체크섬과 보고서,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 소스 시험: 부분마다 `source-tests-<k>-of-25`와 `source-tests-cad-<k>-of-3`(pull request에서는 `-of-30`과 `-of-6`). `source-tests-<k>.xml`, 교차 검사 기록,
+- 소스 시험: 부분마다 `source-tests-<k>-of-25`와 `source-tests-cad-<k>-of-3`(pull request에서는 `-of-30`과 `-of-6`). `source-tests-<k>.xml`(pull request에서는 둘씩, 60과 12까지 번호를 매김), 가장 적게 남은 메모리, 교차 검사 기록,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-28`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사

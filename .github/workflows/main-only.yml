@@ -1729,15 +1729,27 @@ jobs:
             "tests/galerkin/test_transient_navier_stokes3d.py::test_w1_w7_orders_on_the_pair_4_to_8"
           )
           mkdir -p "$RUNNER_TEMP/orders-out"
-          python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy "${NODES[@]}" --junitxml="$RUNNER_TEMP/orders-out/galerkin-order-gates.xml"
-          python - "$RUNNER_TEMP/orders-out/galerkin-order-gates.xml" "${NODES[@]}" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
-          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          # Each test in a process of its own, all at once: the job takes as long as the longest.
+          pids=()
+          for i in "${!NODES[@]}"; do
+            python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy "${NODES[$i]}" --junitxml="$RUNNER_TEMP/orders-out/galerkin-order-gates-$i.xml" > "$RUNNER_TEMP/orders-out/$i.log" 2>&1 &
+            pids+=("$!")
+          done
+          status=0
+          for i in "${!NODES[@]}"; do
+            wait "${pids[$i]}" || status=1
+            echo "==== ${NODES[$i]}"
+            cat "$RUNNER_TEMP/orders-out/$i.log"
+          done
+          [ "$status" = 0 ]
+          python - "$RUNNER_TEMP/orders-out" "${NODES[@]}" <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot().find("testsuite") for p in sorted(pathlib.Path(sys.argv[1]).glob("*.xml"))]
+          counts = {k: sum(int(suite.get(k)) for suite in suites) for k in ("skipped", "failures", "errors")}
           assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
-          names = sorted(c.get("name", "") for c in suite.iter("testcase"))
+          names = sorted(c.get("name", "") for suite in suites for c in suite.iter("testcase"))
           assert names == sorted(node.split("::")[-1] for node in sys.argv[2:]), names
-          print(suite.get("tests"), "tests; the listed order tests ran")
+          print(len(names), "tests; the listed order tests ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()

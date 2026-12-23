@@ -1,5 +1,5 @@
 {
- "about": "Test files whose tests share work, reviewed: whether openphysics_shard.py may give their slow tests to different parts. \"shares\" names the work that was reviewed; other shared work keeps the file whole. Files that share nothing are split without an entry.",
+ "about": "Test files whose tests share work, reviewed: whether openphysics_shard.py may give their slow tests to different parts. \"shares\" names the work that was reviewed; other shared work keeps the file whole. Files that share nothing are split without an entry. \"together\" names test functions, or single cases as test_x[False]. \"rest\" divides the tests that slow_tests.json does not list into that many pieces, by their names.",
  "files": {
   "tests/galerkin/test_buckling3d_columns.py": {
    "split": false,
@@ -53,8 +53,17 @@
    "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
   },
   "tests/galerkin/test_stokes3d.py": {
-   "split": false,
-   "why": "its n = 16 solve serves two tests, and the times recorded for the others include work they share"
+   "split": true,
+   "why": "only the n = 16 solve with one viscosity is shared (largest_manufactured); the duct, the two-viscosity case and the smaller levels solve their own",
+   "together": [
+    [
+     "test_d2_manufactured_converges_to_n16[False]",
+     "test_size_and_memory_reported"
+    ]
+   ],
+   "shares": [
+    "cache test_stokes3d.py:largest_manufactured"
+   ]
   },
   "tests/galerkin/test_stokes3d_minres.py": {
    "split": true,
@@ -69,6 +78,11 @@
     "cache test_stokes3d_minres.py:_LARGE_ITERATIONS",
     "cache test_stokes3d.py:largest_manufactured"
    ]
+  },
+  "tests/simcase/test_cad_part_runner.py": {
+   "split": true,
+   "why": "every case starts from its own document and clears Studio's mesh cache; about 150 cases under 30 s add up to eight minutes, the longest piece of a pull request",
+   "rest": 3
   },
   "tests/simcase/test_cad_transfer_runner.py": {
    "split": true,

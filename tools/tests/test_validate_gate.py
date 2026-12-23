@@ -206,14 +206,15 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
             assert yaml.safe_load(listed) == list(range(1, parts + 1)), (name, event)
         call = job["steps"][-1]
         assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
-        assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad}
+        assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad,
+                                "processes": "${{ github.event_name == 'pull_request' && 2 || 1 }}"}
         assert name in jobs[GATE]["needs"] and "continue-on-error" not in job
     # Only the parts whose tests run the worker wait for it, and only they get it.
     assert jobs["linux-py312-cad-tests"]["needs"] == "cad-worker" and "needs" not in jobs["linux-py312-tests"]
     steps = action("source-tests")
-    run = next(step for step in steps if "openphysics_shard" in step.get("run", ""))
-    assert run["env"]["SHARD"] == "${{ inputs.shard }}/${{ inputs.parts }}" and '--shard "$SHARD"' in run["run"]
-    assert run["env"]["CAD_WORKER"] == "${{ inputs.cad-worker }}" and '"--cad-worker=$CAD_WORKER"' in run["run"]
+    run = next(step for step in steps if step.get("run") == "bash .github/actions/source-tests/run.sh")
+    assert run["env"]["SHARD"] == "${{ inputs.shard }}/${{ inputs.parts }}" and "if" not in run
+    assert run["env"]["CAD_WORKER"] == "${{ inputs.cad-worker }}" and run["env"]["PROCESSES"] == "${{ inputs.processes }}"
     for step in steps:
         if "download-artifact" in step.get("uses", "") or "OPENPHYSICS_CAD_WORKER=" in step.get("run", ""):
             assert step["if"] == "inputs.cad-worker == 'only'"

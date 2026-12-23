@@ -8,6 +8,8 @@ which take whole files, can spread them; each file imports what it needs from he
 its own check that meshloom's kernel is built.
 """
 
+import functools
+
 import meshloom
 import numpy as np
 from meshloom import builder
@@ -70,6 +72,16 @@ def case_kwargs(case, h):
 
 def generate(case, h):
     return meshloom.generate3d(**case_kwargs(case, h))
+
+
+@functools.lru_cache(maxsize=None)
+def shared(case, h):
+    """``generate(case, h)``, meshed once for all tests of a file that measure it. Its arrays are read-only."""
+    m = generate(case, h)
+    for value in m.values():
+        if isinstance(value, np.ndarray):
+            value.setflags(write=False)
+    return m
 
 
 def dihedral_and_q(m):

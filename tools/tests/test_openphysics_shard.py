@@ -242,32 +242,47 @@ def test_fast_without_the_suite_configuration_stops_the_run(small_suite):
     assert result.returncode == 4 and "configuration file" in result.stderr
 
 
-def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
-    # The run step of the source parts as written, with collection only and two files.
-    yaml = pytest.importorskip("yaml")
+def run_part(tmp_path, shard_text, processes, python_lines):
+    """.github/actions/source-tests/run.sh as the workflow calls it, with a stand-in for git and for python."""
     if os.name == "nt":
         pytest.skip("the step runs in bash on Linux")
-    action = yaml.safe_load((ROOT / ".github" / "actions" / "source-tests" / "action.yml").read_text(encoding="utf-8"))
-    script = next(step["run"] for step in action["runs"]["steps"] if "openphysics_shard" in step.get("run", ""))
-    (tmp_path / "bin").mkdir()
-    git = tmp_path / "bin" / "git"
-    git.write_text("#!/bin/sh\necho tests/galerkin/test_stokes3d.py\n", encoding="utf-8")
-    git.chmod(0o755)
-    python = tmp_path / "bin" / "python"
-    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
-                      f'--junitxml="{tmp_path}/junit.xml" tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py\n', encoding="utf-8")
-    python.chmod(0o755)
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    for name, lines in {"git": "echo tests/galerkin/test_stokes3d.py", "python": python_lines}.items():
+        path = tmp_path / "bin" / name
+        path.write_text(f"#!/bin/bash\n{lines}\n", encoding="utf-8")
+        path.chmod(0o755)
     env = dict(os.environ, EVENT="pull_request", RUNNER_TEMP=str(tmp_path), PYTHONPATH=str(PLUGIN_DIR),
-               SHARD="1/1", CAD_WORKER="without", JUNIT=str(tmp_path / "junit.xml"),
+               SHARD=shard_text, PROCESSES=str(processes), CAD_WORKER="without", RESULTS=f"{tmp_path}/source-tests-",
                PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
-    result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT, env=env, capture_output=True,
-                            text=True, encoding="utf-8", timeout=300)
+    return subprocess.run(["bash", str(ROOT / ".github" / "actions" / "source-tests" / "run.sh")], cwd=ROOT, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+
+
+def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
+    # The part as the workflow runs it, with collection only and two files, in two processes.
+    result = run_part(tmp_path, "1/1", 2, f'exec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
+                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py")
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     slow = set(shard.load_slow_tests()[0])
-    ids = set(node_ids(result.stdout))
+    # each process prints its own list, so node_ids, which reads one, sees the first only
+    ids = [line for line in result.stdout.splitlines() if line.startswith("tests/") and "::" in line]
     changed = {name for name in slow if name.startswith("tests/galerkin/test_stokes3d.py::")}
     left_out = {name for name in slow if name.startswith("tests/galerkin/test_maxwell3d_p2.py::")}
-    assert changed and changed <= ids and left_out and not left_out & ids
+    assert changed and changed <= set(ids) and left_out and not left_out & set(ids)
+    assert len(ids) == len(set(ids)) and "part 2 of 2" in result.stdout
+
+
+def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(tmp_path):
+    echo = 'while [ $# -gt 0 ]; do [ "$1" = --shard ] && echo "ran $2" && [ "$2" = "$BAD" ] && exit 1; shift; done; exit 0'
+    ran = []
+    for part in (1, 2, 3):
+        result = run_part(tmp_path, f"{part}/3", 2, echo)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "least memory available" in result.stdout
+        ran += [line.removeprefix("ran ") for line in result.stdout.splitlines() if line.startswith("ran ")]
+    assert ran == [f"{k}/6" for k in range(1, 7)]
+    for bad in ("3/6", "4/6"):
+        assert run_part(tmp_path, "2/3", 2, f"BAD={bad}\n{echo}").returncode == 1
 
 
 def test_the_stored_slow_list_is_long_tests_of_existing_files():
@@ -275,7 +290,8 @@ def test_the_stored_slow_list_is_long_tests_of_existing_files():
     tests, rest = shard.load_slow_tests()
     grouped = set(data["sharing_a_fixture_with_those"])
     assert data["source"] and grouped <= set(tests)
-    assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped)
+    below = shard.listed_below_the_limit()
+    assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped and name not in below)
     missing = [name for name in rest if not (ROOT / name).is_file()]
     # A test of a removed or renamed file is listed for nothing; keep the list current when it grows stale.
     assert len(missing) <= len(rest) // 10, missing
@@ -327,6 +343,30 @@ def test_tests_that_share_a_moved_solve_are_listed_together(tmp_path):
     full = run("full2", {"test_a": 90.0, "test_b": 20.0, "test_c[1]": 0.1, "test_d": 5.0})
     table = shard.update_slow_tests([full], 30.0, "x", output, root=tmp_path, fast_run_dirs=[slower])
     assert set(table["tests"]) == {"test_plate.py::test_a", "test_plate.py::test_b"}
+
+
+def test_a_test_listed_below_the_limit_stays_when_the_list_is_rebuilt(tmp_path):
+    (tmp_path / "test_x.py").write_text("def test_a(): pass\ndef test_b(): pass\ndef test_c(): pass\n", encoding="utf-8")
+    (tmp_path / "full").mkdir()
+    body = "".join(f'<testcase classname="test_x" name="{t}" time="{s}"/>' for t, s in
+                   (("test_a", 90.0), ("test_b", 28.0), ("test_c", 28.0)))
+    (tmp_path / "full" / "part.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    output = tmp_path / "slow_tests.json"
+
+    def rebuild(below, tests):
+        output.write_text(json.dumps({"tests": tests, "listed_below_the_limit": below}), encoding="utf-8")
+        return shard.update_slow_tests([tmp_path / "full"], 30.0, "x", output, root=tmp_path)
+
+    below = {"test_x.py::test_b": "the file's short tests add up"}
+    table = rebuild(below, {"test_x.py::test_b": 27.0})
+    assert table["tests"] == {"test_x.py::test_a": 90.0, "test_x.py::test_b": 28.0}
+    assert table["listed_below_the_limit"] == below and table["other_tests_seconds"] == {"test_x.py": 28.0}
+    assert json.loads(output.read_text(encoding="utf-8"))["listed_below_the_limit"] == below
+    for bad, tests, message in (({"test_x.py::test_b": " "}, {"test_x.py::test_b": 27.0}, "needs a reason"),
+                                (below, {}, "needs a reason"),
+                                ({"test_x.py::test_gone": "why"}, {"test_x.py::test_gone": 5.0}, "did not run")):
+        with pytest.raises(SystemExit, match=message):
+            rebuild(bad, tests)
 
 
 def junit(path, cases):
@@ -558,6 +598,25 @@ def test_new_shared_work_in_a_file_to_split_keeps_it_whole(tmp_path):
     assert "cache test_cached.py:_SOLVED" in results[0].stdout
 
 
+def test_the_unlisted_tests_of_a_file_go_in_pieces(tmp_path):
+    plugin = split_suite(tmp_path, {"t/test_free.py": {"split": True, "why": "x", "rest": 3}})
+    body = "".join(f"def test_more_{k}(): pass\n" for k in range(40))
+    path = tmp_path / "t" / "test_free.py"
+    path.write_text(path.read_text(encoding="utf-8") + body, encoding="utf-8")
+    for name, table, seconds in (("durations.json", "seconds", 1201.0), ("slow_tests.json", "other_tests_seconds", 450.0)):
+        data = json.loads((plugin / name).read_text(encoding="utf-8"))
+        data[table]["t/test_free.py"] = seconds
+        (plugin / name).write_text(json.dumps(data), encoding="utf-8")
+    for options in ((), ("--fast",)):  # the fast tier splits the rest too, with no listed test in the run
+        results, parts = split_parts(tmp_path, plugin, 5, *options)
+        tests = sum(parts, [])
+        assert len(tests) == len(set(tests)) and sum("test_more_" in test for test in tests) == 40
+        with_more = [part for part in parts if any("test_more_" in test for test in part)]
+        assert len(with_more) in (2, 3), options
+        # which piece a test is in depends on its name only
+        assert split_parts(tmp_path, plugin, 5, *options)[1] == parts
+
+
 def test_a_pull_request_splits_only_the_large_files_it_changes(tmp_path):
     plugin = split_suite(tmp_path, {})
     changed = tmp_path / "changed.txt"
@@ -580,6 +639,13 @@ def test_every_file_that_can_hold_up_a_pull_request_is_reviewed():
     _, split, unreviewed = shard.split_large_files(set(rest), seconds, slow, review, ROOT)
     long = {file: reasons for file, reasons in unreviewed.items() if seconds[file] >= 720}
     assert not long, f"say in tools/shards/split_files.json whether to split them, and what to keep together: {long}"
-    for file, (units, groups) in split.items():
-        functions = {shard._function(test) for test in units}
-        assert all(group <= functions for group in groups), file
+    for file, (units, groups, _) in split.items():
+        named = {shard._function(test) for test in units} | {test.split("::", 1)[-1] for test in units}
+        assert all(group <= named for group in groups), file
+
+
+def test_a_group_may_name_single_cases():
+    tests = [f"t/test_a.py::{name}" for name in ("test_x[False]", "test_x[True]", "test_y", "test_z[1]", "test_z[2]")]
+    units = shard.split_units("t/test_a.py", tests, [{"test_x[False]", "test_y"}, {"test_z"}])
+    assert units == {tests[0]: "t/test_a.py::group 0", tests[1]: tests[1], tests[2]: "t/test_a.py::group 0",
+                     tests[3]: "t/test_a.py::group 1", tests[4]: "t/test_a.py::group 1"}

@@ -14,6 +14,9 @@ inputs:
   cad-worker:
     description: only, for the test files that run the CAD worker; without, for all others
     required: true
+  processes:
+    description: how many pytest processes share the part
+    default: "1"
 
 runs:
   using: composite
@@ -83,16 +86,10 @@ runs:
         EVENT: ${{ github.event_name }}
         SHARD: ${{ inputs.shard }}/${{ inputs.parts }}
         CAD_WORKER: ${{ inputs.cad-worker }}
-        JUNIT: .validation/source-tests-${{ inputs.cad-worker == 'only' && 'cad-' || '' }}${{ inputs.shard }}.xml
+        PROCESSES: ${{ inputs.processes }}
+        RESULTS: .validation/source-tests-${{ inputs.cad-worker == 'only' && 'cad-' || '' }}
       shell: bash
-      run: |
-        tier=()
-        if [ "$EVENT" = pull_request ]; then
-          git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
-          # with "=": pytest reads a separate value as a test path and moves rootdir out of the checkout
-          tier=(--fast "--changed-files=$RUNNER_TEMP/changed-files.txt")
-        fi
-        python -m pytest -q -ra -p openphysics_shard --shard "$SHARD" "--cad-worker=$CAD_WORKER" "${tier[@]}" --junitxml="$JUNIT"
+      run: bash .github/actions/source-tests/run.sh
     - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: always()
       with:
