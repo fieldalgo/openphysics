@@ -76,7 +76,7 @@ Quadratic elements for u and p. Under a sheet of mass m per area the gas, the fr
 ## What the model leaves out
 
 - **The numbers of the frame are uncertain.** For the stiff foam at its resonance, E 20 to 25 % off moves the absorption by 0.06; half or twice the loss factor by −0.07 and +0.10. E measured at 5 Hz is not E at 1000 Hz: foams stiffen with frequency. Give the values for the frequency you solve.
-- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no axisymmetric or 3D form, no JSON documents.
+- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no axisymmetric or 3D form. JSON documents take it by [`"frame": "moving"`](../simcase/acoustics_porous_regions.md#a-frame-that-moves).
 - **No measurement of such a layer was compared.** The reference is Biot's older form in two displacements, written separately with none of the solver's coefficients. An error in Biot's theory or in the pore formulas, which both use, would not show. Doutres and others report that 20 mm of the two
   materials on a vibrating wall ring around 200 and 1000 Hz; the reference gives 222 and 1033 Hz.
 
