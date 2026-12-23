@@ -487,6 +487,11 @@ const patterns = [
 
 /** 3D flow: " · estimate for N tetrahedra: about A–B s|min and up to M MB (note[; more Newton steps take longer])". */
 function estimateKorean(text) {
+  const e = /^ · estimate for ([\d,]+) edges: about (.+?) and up to ([\d.]+) GiB \(estimate from runs measured on one machine\)$/.exec(text);
+  if (e) {                                  // moving conductors: the bound and the estimate are in edges
+    const span = e[2].replace(/ min\b/g, '분').replace(/ s\b/g, '초');
+    return ` · 변 ${e[1]}개의 추정: 약 ${span}, 최대 ${e[3]} GiB (한 컴퓨터에서 잰 실행으로 낸 추정)`;
+  }
   const m = /^ · estimate for ([\d,]+) tetrahedra: about (.+?) and up to ([\d,]+) MB \(estimate from runs measured on one machine(; more Newton steps take longer)?\)$/.exec(text);
   if (!m) return text;
   const span = m[2].replace(/ min\b/g, '분').replace(/ s\b/g, '초').replace(/(\d+)–(\d+)(분|초)/, '$1–$2$3');

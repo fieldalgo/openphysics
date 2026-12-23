@@ -18,7 +18,7 @@ test('each shipped document opens on the page that runs its type, any other in t
   'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d',
   'em.transient_eddy2d':'transient-magnetics','em.rotating_machine2d':'transient-magnetics','em.rotating_machine_static2d':'transient-magnetics',
   'mechanics.plate2d':'plates-shells','mechanics.shell3d':'plates-shells','flow.stokes2d':'physics2d','flow.navier_stokes2d':'physics2d',
-  'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d',
+  'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d','em.moving_conductor3d':'model3d',
   'flow.darcy2d':'physics2d','thermal.conjugate2d':'physics2d','flow.darcy_transient2d':'physics2d',
   'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d',
   'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames'};
