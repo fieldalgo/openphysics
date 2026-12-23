@@ -409,7 +409,8 @@ def _check_memory(inputs, solver, path):
              f'set {path}.solver to "hx-pcg" (needs galerkin[amg]) or enlarge mesh.element_size')
     if verdict == "refuse":
         _refuse(f"{sizes}; {other}", path if inputs.curves or inputs.magnets else f"{path}.solver", "E-DOMAIN")
-    return True, f"note: memory may run out: {sizes}; if the run stops without a result, {other}"
+    return True, (f"note: memory may run out (the estimate can be a third too low): {sizes}; if the run stops without a "
+                  f"result, {other}")
 
 
 def solve_magnetostatics(inputs, solver="direct", direct_fallback=True):
@@ -799,14 +800,16 @@ class Magnetostatics3DRunResult(_Magnetic3DResult):
 
     @property
     def solver_report(self) -> dict | None:
-        """What a ``solver: "hx-pcg"`` document's solve did: ``path`` ("hx-pcg" or "direct-fallback"), ``iterations``
-        and ``last_correction`` (relative); None for a direct document."""
+        """What a ``solver: "hx-pcg"`` document's solve did: ``path`` ("hx-pcg" or "direct-fallback"),
+        ``iterations``, ``last_correction`` (relative) and ``largest_accepted_correction``, the limit it is held to, which
+        grows with the ratio of the permeabilities; None for a direct document."""
         if self.doc.si["physics"][next(iter(self.doc.si["physics"]))].get("solver", "direct") == "direct":
             return None
         info = self.inputs.solver_info
         accepted = info["path"] == "hx-pcg"
         return {"path": info["path"], "iterations": int(info["iterations"]) if "iterations" in info else None,
-                "last_correction": float(info["last_correction"]) if accepted else None}
+                "last_correction": float(info["last_correction"]) if accepted else None,
+                "largest_accepted_correction": float(info["acceptance"]) if accepted else None}
 
     def magnetic_field(self):
         """(T, 3) A/m: H from B and each material's law."""
