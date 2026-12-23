@@ -70,6 +70,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_contact", "TYPES", "items"),
     ("simcase.studio.physics2d_acoustics", "TYPES", "items"),
     ("simcase.studio.physics2d_species", "TYPES", "items"),
+    ("simcase.studio.physics2d_fracture", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
@@ -85,7 +86,6 @@ STUDIO_NAMED_NOT_RUN = {
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
