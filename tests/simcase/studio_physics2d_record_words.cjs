@@ -63,3 +63,9 @@ test("a stopped sweep's next step follows the sweep's direction (towards negativ
  assert.equal(P.stoppedLines(st(0.6,0.8))[2],'Next step: end the sweep of drain at or below 0.6 V, its last converged voltage.');
  assert.equal(P.stoppedLines(st(-0.6,-0.8))[2],'Next step: end the sweep of drain at or above -0.6 V, its last converged voltage.');
 });
+
+test("a force balance (the contact page's, per metre of depth) reads the record's three vectors as they are",async()=>{
+ const P=await import(root+'workspace-physics2d.mjs');
+ const line=P.balanceText({balance:{what:'force',unit:'N/m',applied:[0,0],reaction:[1.5,-2.25],imbalance:[-1.23456789e-9,3e-12]}});
+ assert.equal(line,'applied (0, 0) N/m, reaction (1.5, -2.25) N/m, imbalance (-1.23457e-9, 3e-12) N/m');
+});

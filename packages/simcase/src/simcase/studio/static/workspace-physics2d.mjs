@@ -36,6 +36,7 @@ export const STRINGS=Object.freeze({
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
   scalar_field:'{field} is a scalar field; arrows and streamlines draw the record\'s vector field.',
   saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
+  balance_force:'applied {applied} {unit}, reaction {reaction} {unit}, imbalance {imbalance} {unit}',
   contact_profile:'Along {pair}',profile_note:'Against the arc length along the slave surface from its first node (m), at the shown step; one curve per chain of the surface, never joined across a gap.',
   profile_pressure:'contact pressure',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
   mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
@@ -67,6 +68,7 @@ export const STRINGS=Object.freeze({
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
   scalar_field:'{field}는 스칼라장입니다. 화살표와 유선은 기록의 벡터장을 그립니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
+  balance_force:'가한 힘 {applied} {unit}, 반력 {reaction} {unit}, 불균형 {imbalance} {unit}',
   contact_profile:'{pair}을 따라',profile_note:'종속면의 첫 절점부터 잰 호 길이(m)에 대해, 보인 걸음에서. 면의 이어진 부분마다 곡선 하나이고, 틈을 건너 잇지 않습니다.',
   profile_pressure:'접촉 압력',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
   mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
@@ -140,7 +142,7 @@ export function checkRecord(r,what='The record'){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
- if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
+ if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge','force'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
   if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);
@@ -600,6 +602,8 @@ export function boundaryTable(record){
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
+ if(b.what==='force'){const v=x=>Array.isArray(x)?`(${x.map(c=>shown(c)).join(', ')})`:shown(x);
+  return words('balance_force',{applied:v(b.applied),reaction:v(b.reaction),imbalance:v(b.imbalance),unit});}
  if(b.what==='charge')return words('balance_charge',{sum:shown(b.sum,3),unit,ratio:shown(b.ratio,3)});
  if(b.what==='current')return words('balance_current',{imbalance:shown(b.imbalance,3),bound:shown(b.bound,3),unit});
  if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
