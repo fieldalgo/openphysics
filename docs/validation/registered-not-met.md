@@ -2714,6 +2714,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D vibro-acoustics: not established: "nonzero modes; Threshold: relative ≤ 1e-9"
 
+### [vibroacoustics3d_exterior.md](../packages/galerkin/vibroacoustics3d_exterior.md)
+
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d_exterior.md#validation)): Criterion: the same at ka = 2; Threshold: same; Measured: **not met**: 7.1e-2 and 7.2e-2, orders 2.96, 2.97. A resonance of degree 3 lies at ka = 1.906 with damping 0.022: see [limitations](../packages/galerkin/vibroacoustics3d_exterior.md#limitations)
+  - **Cause:** "A resonance of degree 3 lies at ka = 1.906 with damping 0.022"
+  - **Next action:** not documented
+  - **Impact:** A solid vibrating in an unbounded fluid: not established: "the same at ka = 2"
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d_exterior.md#validation)): Criterion: fed less dissipated power equals the radiated one; Threshold: ≤ 1e-8 of their sum; Measured: in water at most 1.3e-9. **Not met** for the free steel shell in air at ka ≤ 0.43 (6 of 61 frequencies, at most 4.0e-6), nor without damping in a fluid of 1e-9 kg/m³ (0.33): see [limitations](../packages/galerkin/vibroacoustics3d_exterior.md#limitations)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** A solid vibrating in an unbounded fluid: not established: "fed less dissipated power equals the radiated one"
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d_exterior.md#validation)): Criterion: P2 steel shell in water, plane wave, at an inner resonance of its surface, ka = 3.1778 (162 nodes): the uncoupled boundary equation against the solver; Threshold: at least 5 times the error, or the case does not decide; solver ≤ 1.1 times the mean error at 0.97 and 1.03 times the frequency; Measured: **not decidable**: 3.3 times; 0.94. The mesh error of the shell hides the difference between the equations. On a solid steel sphere, chosen after this result: 6.3 times; 1.00
+  - **Cause:** "The mesh error of the shell hides the difference between the equations."
+  - **Next action:** not documented
+  - **Impact:** A solid vibrating in an unbounded fluid: not established: "P2 steel shell in water, plane wave, at an inner resonance of its surface, ka = 3.1778 (162 nodes)"
+
 ### [viscoelastic.md](../packages/galerkin/viscoelastic.md)
 
 - **Item** ([Validation](../packages/galerkin/viscoelastic.md#validation)): - **V10 is registered, not met.** The creep strain reaches the long-term value, but in its last steps it moves by about 1e-18 either way. That is rounding: 4.6e-16 relative. The criterion asked for monotone. The test asserts the long-term parts and only measures monotonicity.
