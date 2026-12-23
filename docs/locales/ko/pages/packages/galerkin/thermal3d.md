@@ -154,7 +154,7 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 
 `orientation`은 열이 전체 좌표로 쓴 재료 축인 회전 행렬이며 [이방성 고체](anisotropic_elasticity3d.md#규약)와 같습니다.
 열유속은 −K grad T이므로 일반적으로 온도 기울기와 나란하지 않습니다. 결과의 `thermal_conductivity`는 `(T, 3, 3)`입니다.
-텐서는 가장 큰 성분의 1e-12 안에서 대칭이어야 하며, 조용히 대칭으로 고치지 않습니다.
+텐서는 가장 큰 성분의 1e-12 안에서 대칭이고 가장 작은 고윳값이 그 성분의 1e-12보다 커야 하며, 조용히 대칭으로 고치지 않습니다.
 
 선형 사면체의 `solve_steady_heat_3d`와 [`solve_transient_heat_3d`](transient_heat3d.md)가 열원, 지정 열유속, 대류와 함께
 텐서를 받습니다. `element_order=2`, 전도율 모델, 복사, 자연 대류, 열접촉, `motion`, `interval_iteration`, JAX·PyTorch
