@@ -362,9 +362,18 @@ their own (`load_cases`). The script also integrates the rate equations without 
 | P1-b: kinematic hardening within 0.5 % | 1.86 % at most | **registered, not met** |
 | P1-c: the difference from the rate equations falls with the steps | it halves with every doubling | met |
 
-**P1-b.** More steps lead away from the published shear strains and towards the rate equations, which differ from the published values by 1.2 % at B and 2.2 % at C. Our results at 25 steps
-lie closer to the published numbers than those at 100, so the published values may themselves contain the error of finite steps; the manual does not
-let us check that. After a bend in the path, refine the load steps: the update is of first order. The test runs 25 and 50 steps.
+**P1-b: what the published numbers rest on.** We read the manual again after the result. *Post hoc*; the verdict does not change.
+
+- **The definitions are the same.** At A our strains (tensor components, xy without the factor 2) and the back stress (18.264 and 16.869 MPa, X = 2/3 C ε_p with C = E E_T/(E − E_T)) are the
+  manual's to every digit it prints. The path to A is straight, so the number of steps does not matter there.
+- **Point B is a result of finite steps.** The manual uses about 30 steps from A to B and from B to C, and lists the strains as non-regression values of the program. Its text says that they are the
+  mean of the results of several codes. Backward Euler with 30 steps gives its values at B exactly (4.066 and 1.978) when the tensile stress there is 257.2 MPa, the
+  value of the isotropic manual. The path table of the kinematic manual says 257.3 MPa. `solve_chaboche_plasticity_3d` gives the same two numbers for 30 steps and 257.2 MPa.
+- **Point C** is not explained in full. 30 steps from B give 4.4151 and 1.9085, against 4.4103 and 1.8913 in the manual; one step gives 4.4084 and 1.8847, two steps 4.4106 and 1.8924.
+- **The manual's own models differ by more than our bound.** Its other element types list 4.0444 and 1.9917 at B and 4.4177 and 1.9205 at C.
+
+So the published strains carry the error of their steps, and more steps lead away from them to the rate equations, which differ from them by 1.2 % at B and 2.2 % at C in shear. After a bend in the path,
+refine the load steps: the update is of first order. The test runs 25 and 50 steps.
 
 ### Bearing capacity of a strip footing
 

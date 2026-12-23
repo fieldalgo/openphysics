@@ -5,7 +5,8 @@
 A point is loaded along straight lines in the plane of tensile and shear stress, through A (151.2, 93.1), B (257.2 or 257.3, 33.1) and
 C (259.3, 0) MPa. The metal (E = 195 GPa, nu = 0.3, yield stress 181 MPa, tangent modulus 1930 MPa) hardens either
 isotropically or kinematically. Published strains: Code_Aster validation manual V6.03.015 (isotropic, analytical) and V6.03.014
-(kinematic, given by that manual from its own program). The first bends the path once, so that the plastic flow turns.
+(kinematic, results of that program with about 30 steps on a line; the documentation page shows what they rest on).
+The path bends at A, so that the plastic flow turns.
 
 Both solvers get the stress as tractions with a load path of its own for tension and for shear. ``exact`` integrates the rate
 equations without any finite element.
