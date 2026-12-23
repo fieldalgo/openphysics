@@ -77,12 +77,27 @@ The thresholds were chosen from these tables. On plates not used for them (2:1, 
 [Links, springs and bolts](structural_connections3d.md) can hold a solid that has no support of its own. The two solvers count as
 supports, along each axis:
 
-- supported nodes, and the faces of a link whose point is held along the axis or has a spring to ground that acts along it;
-- for a solid that none of these holds along the axis: the faces where a link, a spring, a bond or a pretension section joins it
-  to a solid that is held.
+- supported nodes, and the faces of a link whose point is held along the axis;
+- for a solid that none of these holds along the axis: the faces of a link with a spring to ground that acts along it;
+- for a solid that has none of these either: the faces where a rigid link, a spring, a bond or a pretension section joins it to a
+  solid that is held.
 
 A link that only carries a load or a mass does not count, so a cantilever with a force on a link at its tip is read over its full
 length. `slender_solids` called on its own sees only the `prescribed_displacement` it is given.
+
+Each solid is read alone, and solids joined by bonds, pretension sections or rigid links are read once more as one: a row of short
+blocks bends like a bar. The warning then says "the joined solids". Measured with a sideways force at the end, four-node against
+ten-node tetrahedra, blocks of 1 × 1 × 1 (criteria registered first):
+
+| Case | Error at 2 / 4 / 6 elements across | Reported |
+|---|---|---|
+| 3, 5 and 10 blocks joined by bonds, sections or rigid links | −46 to −49 % / −20 to −22 % / −11 to −12 % | yes / yes / no |
+| Two blocks 8 apart on one rigid link | −49 % / −22 % / not run | yes / yes |
+| Two blocks joined by a spring of 0.01, 1 and 100 times E × length | −1 %, −32 %, −43 % at 2 | no: **registered, not met** for the last two |
+| A block and half a block, bonded | −39 % at 2 | no: **registered, not met**; shorter than 2 thicknesses |
+
+A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen. No case with an
+error below 5 % was reported.
 
 ## How far each model goes
 
@@ -129,5 +144,6 @@ For a plate or a curved panel use the [shell](shell.md) or the [plate](mindlin_p
   along another direction than x, y or z are not reported.
 - A solid shorter than 2 thicknesses is not reported, although a coarse mesh of it is inaccurate too: a cube pushed
   sideways deflects 33 % too little on 2 four-node elements.
-- Bonded interfaces that join solids of separate nodes are not seen: each side is read alone, with its own supports. The two
-  solvers with connections see them where a side has no support of its own.
+- Bonded interfaces that join solids of separate nodes are not seen by `slender_solids` and the solvers without connections: each
+  side is read alone, with its own supports. The two solvers with connections do see bonds, sections and rigid links.
+- Solids joined by springs are never read as one, however stiff the spring.
