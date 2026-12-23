@@ -347,3 +347,65 @@ def test_sb4_a_list_of_every_body_gives_the_record_without_the_key(native, built
     plain = _rec(_two_parts(order, None, kind="structural"), reuse=False)
     del listed["document"], plain["document"]
     assert _meaning(listed) == _meaning(plain)
+
+
+# ---- the estimate (section 18.5), as on several meshes ---------------------------------------------------------
+
+import math
+
+from simcase.studio import cad_limits
+
+
+def _air_part(order):
+    """The listed part beside a layer of air (no elastic values), rollers and a pull on the part."""
+    doc = _air(O.bimetal_cantilever(2.0, element_order=order))
+    return dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"],
+                                                unresolved=[])])
+
+
+def test_the_bodies_shares_add_up_to_the_estimate(native):
+    checked = cad_study.check(O.bimetal_cantilever(2.0, element_order=1), "study99", 2.0, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    plc = cad_mesh._plc_of(prepared)
+    sizes = cad_mesh.SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
+    shares = cad_mesh.body_shares(plc, sizes)
+    assert set(shares) == {"body3", "body7"} and min(shares.values()) > 0
+    assert abs(sum(shares.values()) - cad_mesh.estimate_tetrahedra(plc, sizes)) <= 1e-9 * sum(shares.values())
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_share(native, built, order):
+    doc = _air_part(order)
+    listed = cad_study.estimate(dict(doc, studies=[_part_study(order)]), "study99", 2.0)
+    checked = cad_study.check(dict(doc, studies=[_part_study(order)]), "study99", 2.0, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    whole, _ = cad_mesh.limits_before_meshing(prepared)
+    share, _ = cad_mesh.listed_share(prepared, ["body3"])
+    assert 0 < share < whole
+    tetrahedra, nodes = cad_limits.before_meshing(whole)
+    assert listed["ok"] and listed["tetrahedra"] == math.ceil(tetrahedra) and listed["nodes"] == math.ceil(nodes)
+    kinds, steps = cad_study.solve_profile(checked)
+    assert listed["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, *cad_limits.before_meshing(share), steps))
+    if order == 2:
+        assert listed["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(share))
+
+
+def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted_study(native, built, monkeypatch):
+    """The air layer has no elastic values, so its unlisted twin is a two-steel bimetal of the same mesh."""
+    doc = _air_part(1)
+    steel = dict(O.bimetal_cantilever(2.0, element_order=1), conditions=doc["conditions"])
+    checked = cad_study.check(dict(doc, studies=[_part_study(1)]), "study99", 2.0, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    whole, _ = cad_mesh.limits_before_meshing(prepared)
+    share, _ = cad_mesh.listed_share(prepared, ["body3"])
+    part_mb = cad_limits.memory_mb(["structural"], *cad_limits.before_meshing(share))
+    whole_mb = cad_limits.memory_mb(["structural"], *cad_limits.before_meshing(whole))
+    assert part_mb < whole_mb
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: (part_mb + whole_mb) / 2)
+    plain = dict(_part_study(1))
+    plain.pop("bodies")
+    refused = cad_study.estimate(dict(steel, studies=[plain]), "study99", 2.0)
+    assert refused["code"] == "CAD_MESH_LIMIT" and refused["params"]["reason"] == "memory"
+    assert cad_study.estimate(dict(doc, studies=[_part_study(1)]), "study99", 2.0)["ok"]
+    record = cad_study.run(dict(doc, studies=[_part_study(1)]), "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record                           # and after meshing: the part's tetrahedra and nodes

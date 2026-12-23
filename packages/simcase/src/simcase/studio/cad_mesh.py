@@ -599,6 +599,27 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
     if not sizes.faces:
         return base + sum(grading.values())
+    excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
+                                                           for b in plc.bodies), limit)
+    return base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+
+
+def body_shares(plc, sizes):
+    """Each body's part of ``estimate_tetrahedra``'s count, integrated in full (no stop at a limit): its volume
+    term, its thin-wall excess and the larger of its mesh_size face excess and its surface grading. They add up to
+    the estimate whenever the estimate stays under its limit. A study listing its bodies counts the listed bodies'
+    share for its elastic solve (cad_document_v16.md section 18.5)."""
+    share = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
+    for b in plc.bodies:
+        share[b] += TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0]
+    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    excess = _face_excess(plc, sizes, lambda e: 0.0, math.inf) if sizes.faces else dict.fromkeys(plc.bodies, 0.0)
+    return {b: share[b] + max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies}
+
+
+def _face_excess(plc, sizes, total, limit):
+    """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``),
+    on an octree; stops once ``total(excess)`` passes ``limit``."""
     largest = max(sizes.body_size(b) for b in plc.bodies)
     lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
@@ -606,7 +627,6 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     centres = (lo + edge / 2)[None, :]
     surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
     excess = dict.fromkeys(plc.bodies, 0.0)
-    total = lambda: base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
     while len(centres):
         half_diag = edge * math.sqrt(3) / 2
         field = sizes.faces_at(centres)
@@ -630,14 +650,14 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
                 inside = winding_inside(leaves[active], surfaces[b])
                 term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
                 excess[b] += float(edge ** 3 * term.sum())
-            if total() > limit:
+            if total(excess) > limit:
                 break
         if len(centres) * 8 > 50_000_000:
             raise ValueError("The mesh size field is too fine to estimate.")
         edge /= 2
         offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
         centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
-    return total()
+    return excess
 
 
 def _exact_volume6(points):
@@ -1306,7 +1326,32 @@ def edge_count(tetrahedra):
     return int(len(np.unique(pairs[:, 0] * (int(tets.max(initial=0)) + 1) + pairs[:, 1])))
 
 
-def limits_before_meshing(prepared, solve=None):
+def listed_share(prepared, listed):
+    """The expected tetrahedra of the ``listed`` bodies (``body_shares``; a curved study's times
+    ``cad_limits.CURVED_TETRAHEDRA``, as the whole estimate) and their volume term: ``(share, volume)``."""
+    key = _counts_key(prepared)
+    counted = _counted(key)
+    if "shares" not in counted:
+        plc = _plc_of(prepared)
+        sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
+        shares = body_shares(plc, sizes)
+        volumes = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
+        counted = dict(counted, shares=shares, volumes=volumes)
+        _keep_counts(key, **counted)
+    keep = set(listed)
+    share = sum(v for b, v in counted["shares"].items() if b in keep)
+    if "edge_points" in prepared["solid"]["plc"]:
+        from . import cad_limits
+        share *= cad_limits.CURVED_TETRAHEDRA
+    return share, sum(v for b, v in counted["volumes"].items() if b in keep)
+
+
+def split_kinds(kinds):
+    """``(heat and electric kinds, structure kinds)`` of a run's ``cad_limits.solve_kinds``."""
+    return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
+
+
+def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
@@ -1335,19 +1380,28 @@ def limits_before_meshing(prepared, solve=None):
                               reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
     if solve is not None:
         from . import cad_limits
-        refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+        if listed is None:
+            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+        else:
+            # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
+            # on the listed bodies' share
+            kinds, steps = solve
+            heat, structure = split_kinds(kinds)
+            share, volume = listed_share(prepared, listed)
+            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"]) if heat
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume)
         if refusal:
             return None, refusal
     return estimate, None
 
 
-def mesh(prepared, *, jobs, solve=None, fresh=False):
+def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
     ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
     element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
     section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
-    estimate, refusal = limits_before_meshing(prepared, solve)
+    estimate, refusal = limits_before_meshing(prepared, solve, listed)
     if refusal:
         return refusal
     key, versions = mesh_key(prepared)
