@@ -110,7 +110,8 @@ The summary gains `vibration` (`unbiased_natural_frequencies` at zero voltage an
 - **`sliding_boundary`**: straight gap walls along which the gap's mesh slides, as on the side of a periodic cell. Other gap
   walls are insulated and stay in place (`I-DEFAULT-BOUNDARY`).
 - **`prescribed_electric_potential`** (optional): one voltage or `{"unit": "V", "values": [..]}`, >= 0, increasing.
-- **`maximum_travel`** (0.6): the curve ends when the surface has moved this fraction of the gap.
+- **`maximum_travel`** (0.6): the curve ends when the surface has moved this fraction of the gap; a voltage maximum found
+  just past it is kept as the last state.
 - **`mode_count`** (optional): 1 to 20 natural frequencies; the solid then needs `mass_density`.
 
 Refused by name: mechanical loads, free charge, `plane` (always plane strain), an axisymmetric component, a moved support,
