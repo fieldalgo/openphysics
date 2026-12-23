@@ -74,8 +74,11 @@ def test_gmres_refusals(monkeypatch):
     with pytest.raises(ValueError, match="strictly between 0 and 1"):
         scattering_matrix_3d(mesh, solver="gmres", relative_tolerance=0.0, **kwargs)
     monkeypatch.setattr(iterative, "MAX_ITERATIONS", 5)
-    with pytest.raises(ValueError, match="GMRES stopped after 5 iterations"):
+    with pytest.raises(ValueError, match="GMRES stopped after 5 iterations") as refusal:
         scattering_matrix_3d(mesh, solver="gmres", **kwargs)
+    message = str(refusal.value)                               # names what was measured, and no cause it did not find
+    assert f"relative residual of {iterative.LAST['residual']:.3e}" in message and "11,022 free edges" in message
+    assert 'solver="direct"' in message and "GiB" in message and "resonance" not in message
     monkeypatch.undo()
 
     def missing(option='preconditioner="amg"'):
