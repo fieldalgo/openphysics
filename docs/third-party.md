@@ -137,6 +137,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 |---|---|---|
 | `fastapi` | `simcase[studio]` (`>=0.109.1`) | MIT |
 | `uvicorn` | `simcase[studio]` (`>=0.20`) | BSD-3-Clause |
+| `galerkin[amg]` (so `pyamg`) | `simcase[studio]`, except on Linux aarch64 and Windows ARM64 (no PyAMG wheel) | MIT (`pyamg`) |
 | `starlette`, `idna` | fastapi | BSD-3-Clause |
 | `click` | uvicorn | BSD-3-Clause |
 | `pydantic`, `pydantic-core`, `annotated-types`, `annotated-doc`, `typing-inspection`, `anyio`, `h11` | fastapi, uvicorn | MIT |

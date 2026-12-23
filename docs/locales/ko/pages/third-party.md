@@ -116,6 +116,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 |---|---|---|
 | `fastapi` | `simcase[studio]`(`>=0.109.1`) | MIT |
 | `uvicorn` | `simcase[studio]`(`>=0.20`) | BSD-3-Clause |
+| `galerkin[amg]`(따라서 `pyamg`) | `simcase[studio]`, Linux aarch64와 Windows ARM64는 제외(PyAMG 휠 없음) | MIT(`pyamg`) |
 | `starlette`, `idna` | fastapi | BSD-3-Clause |
 | `click` | uvicorn | BSD-3-Clause |
 | `pydantic`, `pydantic-core`, `annotated-types`, `annotated-doc`, `typing-inspection`, `anyio`, `h11` | fastapi, uvicorn | MIT |
