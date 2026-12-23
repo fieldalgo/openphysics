@@ -62,7 +62,7 @@ Ippisch, Vogel, Bastian(2006)의 공기 유입형 꼴을 씁니다.
 | `free_drainage` | `grad h . n = 0`인 태그. 밖으로 나가는 유속은 `K(h) g_hat . n`이며 절점 `K`로 적분합니다. 중력을 거스르는 변이 있는 태그는 거부합니다. |
 | `seepage_face` | 침출하는 동안 절점이 `h = 0`에 고정되고, 아니면 흐름이 없는 태그(아래 규칙). 지정 수두 태그에도 속한 절점은 지정 수두를 따릅니다. |
 | `atmospheric_boundary` | `{태그: AtmosphericBoundary(...)}`: 토양이 받아들이거나 내줄 수 있는 동안 적용하는 잠재 유속(비 또는 증발). 담수 수두와 한계 수두가 있습니다([아래](#대기-경계와-수위)). |
-| `water_level_height` | `{태그: m 단위의 z_w, 또는 콜백 (t)}`: 좌표 원점에서 `−g_hat` 방향으로 잰 높이 `z_w`의 자유 수면. 그 아래의 태그 절점은 `h = z_w − z`에 고정되고, 나머지는 침출 규칙을 따릅니다([아래](#대기-경계와-수위)). |
+| `water_level_elevation` | `{태그: m 단위의 z_w, 또는 콜백 (t)}`: 좌표 원점에서 `−g_hat` 방향으로 잰 표고 `z_w`(부호 있음: 원점 아래는 음수)의 자유 수면. 그 아래의 태그 절점은 `h = z_w − z`에 고정되고, 나머지는 침출 규칙을 따릅니다([아래](#대기-경계와-수위)). |
 | `specific_storage` | 1/m 단위의 `S_s`(`>= 0`), 스칼라 또는 영역 표. `None`은 0입니다. |
 | `mass` | `"lumped"`(행 합, 기본값) 또는 `"consistent"`(단조가 아님; `porous_flow`와의 포화 일치용). |
 | `nonlinear_solver` | `"newton"`(같은 잔차의 정확한 야코비안, 역추적 포함; 수정 3부터 기본값) 또는 `"picard"`(수정 Picard). `dK/dh`가 유한하지 않은 곳에서는 0으로 둡니다. 정상 해석기는 늘 Newton을 씁니다. |
@@ -84,7 +84,7 @@ top = AtmosphericBoundary(potential_inward_volumetric_flux=q,      # m/s, 비 > 
                           critical_pressure_head=None,             # m; None은 -150
                           ponding_pressure_head=None)              # m; None은 0
 r = solve_richards(mesh, ..., atmospheric_boundary={"top": top},
-                   water_level_height={"left": 1.0, "right": 0.2})
+                   water_level_elevation={"left": 1.0, "right": 0.2})
 ```
 
 **대기 조건.** `AtmosphericBoundary`는 키워드 전용이고 바꿀 수 없습니다. 잠재 유속은 `inward_volumetric_flux`의
@@ -116,7 +116,7 @@ r = solve_richards(mesh, ..., atmospheric_boundary={"top": top},
 - **지표 저류와 유하(run-on) 없음:** 지표 위의 물은 저장하지 않고(`h_pond`는 수두 한계이지 깊이가 아님) 유출은
   곧바로 떠나며, 아래쪽 절점으로 보내지 않습니다.
 
-**수위.** `water_level_height={태그: z_w}`는 높이 `z = −g_hat · x`가
+**수위.** `water_level_elevation={태그: z_w}`는 높이 `z = −g_hat · x`가
 `z_w + WATER_LEVEL_TOLERANCE × max(메시의 높이 범위, 가장 큰 |좌표|)` 이하인 태그 절점(`WATER_LEVEL_TOLERANCE` = 1e-12:
 회전한 좌표의 반올림이 수위의 절점을 두 집합 사이에서 옮기지 않게 함; 수정 1)을 `h = z_w − z`로 고정하며, 다공성 유동의
 나눔 규칙을 따르는 지정 수두 행으로 셉니다. 나머지 절점은 같은 태그 아래에서 침출 규칙을 따릅니다. 수위는 상수,
@@ -455,10 +455,11 @@ AW5 1.7 s, AW2s 5.7 s, AW3 90 × 60에서 3.3 s, 180 × 120에서 22.5 s; 그리
 | AS1 | 침출 태그를 `q = 0`의 대기 태그로 바꾼 SP1과 SP2(alpha 5, 10, 20) | `h` ≤ 1e-12 m; 담수 ⇔ 활성; 유량 ≤ 1e-12 | 0 m; 같음; 0 | 충족 |
 | AS2 | D, alpha 10, 정상, 윗면에 비 0.05 Ks | (a) AM3과 SP2 (d); (b) 유출 − 유입 = R L ≤ 1e-9; (c) Kirchhoff 항등식 ≤ 5e-4, 윗면 절점 모두 유속; (d) 유출점이 비 없을 때보다 낮지 않음 | 성립; −1.1e-13; 1.77e-4; 0.325 대 0.300 m | 충족 |
 | AS3 | 비 없는 정상 상태에서 2시간 동안 0.5 Ks의 펄스를 받은 D, 48 × 300 s(느림) | M1, M2, AM2 ≤ 1e-9; 정확한 적분에 대한 잠재 유속 ≤ 1e-12; AM3; 담수 절점이 없으면 유출 0 | 2.3e-14, 1.0e-14, 7.4e-14; 1.7e-16; 성립; 담수 단계 24 | 충족 |
-| AW1 | 왼쪽 1.0, 오른쪽 0.2의 `water_level_height`를 준 SP2의 댐과 저수지 콜백·침출 태그 | `h` ≤ 1e-12 m; 유량 ≤ 1e-12; 저수지 위의 왼쪽 절점은 비활성 | ≤ 8.9e-16 m; ≤ 1.8e-15; 활성 없음 | 충족 |
+| AW1 | 왼쪽 1.0, 오른쪽 0.2의 `water_level_elevation`를 준 SP2의 댐과 저수지 콜백·침출 태그 | `h` ≤ 1e-12 m; 유량 ≤ 1e-12; 저수지 위의 왼쪽 절점은 비활성 | ≤ 8.9e-16 m; ≤ 1.8e-15; 활성 없음 | 충족 |
 | AW2 | D의 Charnyi 구간, alpha 5, 10, 20(80 × 40)과 40(160 × 80, 느림) | `Q ≥ Q_D (1 − 5e-4)`; `Q ≤ Q_D + Ks (H1 − H2)/(alpha L) + 5e-4 Q`; alpha에 따라 `Q − Q_D`가 줄어듦 | (Q − Q_D)/Q_D 0.165, 0.110, 0.065, 0.035 | 충족 |
 | AW3 | L 9, 높이 6, h1 6, h2 1.2 m, Ks 1e-6 m/s, alpha 4와 10, 90 × 60과 180 × 120(느림), `Q_D` = 1.920e-6 m²/s(인쇄된 값) | AW2의 구간 | (Q − Q_D)/Q_D 0.0503, 0.0222(90 × 60), 0.0503, 0.0223(180 × 120); 유출 높이 2.0과 1.9 m, 그림에서 읽은 1.8 m와 비교(보고) | 충족 |
 | AW5 | 오른쪽 수위를 10 × 600 s 동안 0.2 → 0.6 m로 올린 뒤 10단계 유지한 D(느림) | AM3; M1, M2; 수위 아래 모든 절점이 정확히 `z_w − z` | 성립; 2.1e-14; 정확 | 충족 |
+| AW6(사후, 검토) | AW1의 댐을 1.5 m 내리고 수위를 −0.5와 −1.3 m로(원점 아래의 수위, y = 0을 지표로 둔 경우) | `h`와 유량이 AW1과 1e-12까지 같음 | 2.1e-15 m; 7.7e-15 | 충족 |
 | AR | 메시와 `g_hat`을 30° 돌린 AE4(nz = 25, 100단계)와 AS2 | `h` ≤ 수두 폭의 1e-9; 상태 같음; 유량 ≤ 1e-9 | 4.1e-14, 1.0e-14; 같음; 성립 | 충족 |
 | AG1 | AR의 AE4 사례와 AS2, 한 프로세스에서 두 번과 새 프로세스에서 한 번 | 비트 단위로 같음 | 같음 | 충족 |
 | AG2 | 위의 거부와, `iteration_limit` 100에서의 정상 AE3 사례(L = 1 m, dz = 2.5 cm) | 이름 붙은 오류; 메시지가 한계, 닿은 수두, 증발을 밝힘 | 모두; 이어 풀기 3단계에서 −34.01 m로 거부 | 충족 |
@@ -490,11 +491,13 @@ AE1 (c)는 등록된 단에서 **등록, 미충족**입니다: nz = 40과 80 사
 | F-A8 | 태그의 모든 절점에서 수위를 고정 | AW1, AW2 | 잡힘: AW1 0.32 m; AW2에는 활성 침출 절점이 없음 |
 | F-A9 | 수위의 높이를 `−g_hat · x` 대신 y에서 | AR | 잡힘: 수두 폭의 0.155 |
 
-**등록 문안과 다른 점.** 수위는 키워드 `water_level_height`입니다(레지스트리 이름: `height`의 역할 `water_level_`;
-등록 문안은 `prescribed_water_level`). 범위 확인은 고정 집합과 같은 `delta`를 써서, 회전한 메시의 마루에 있는 수위를
+**등록 문안과 다른 점.** 수위는 키워드 `water_level_elevation`입니다(레지스트리 이름: 부호 있는 기본 이름 `elevation`의
+역할 `water_level_`. m 또는 cm, 좌표 원점에서 −중력 방향으로 재며 원점 아래는 음수; 등록 문안은 `prescribed_water_level`;
+사후, 검토: 첫 구현은 `height`를 따라 이름 지었는데, 그 정의역이 원점이나 그 아래의 수위를 거부했습니다. y = 0을 지표로
+두면 모든 지하수위가 그렇습니다). 범위 확인은 고정 집합과 같은 `delta`를 써서, 회전한 메시의 마루에 있는 수위를
 받습니다. 결과에 `water_level_nodes`와 `water_level_held`를 더합니다. physmat 레지스트리는 기존 기본 이름에 역할·방향
-단어를 더하며(`critical_`과 `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_height`), 새 기본
-이름은 없습니다.
+단어를 더하고(`critical_`과 `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_elevation`), 새 기본
+이름 `elevation` 하나를 더합니다.
 
 ### 등록 문안과 다른 점
 

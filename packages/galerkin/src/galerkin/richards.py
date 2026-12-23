@@ -577,31 +577,31 @@ def _atmospheric(value):
 
 
 def _water_levels(value, transient):
-    """{tag: level(t) -> float m} of the water_level_height argument: a constant, or (transient) a callback (t)."""
+    """{tag: level(t) -> float m} of the water_level_elevation argument: a constant, or (transient) a callback (t)."""
     out = {}
-    for tag, item in _mapping(value, "water_level_height").items():
-        pc.numpy_only(item, "water_level_height", _MODULE)
+    for tag, item in _mapping(value, "water_level_elevation").items():
+        pc.numpy_only(item, "water_level_elevation", _MODULE)
         if callable(item):
             if not transient:
-                raise ValueError(f"water_level_height tag {tag!r}: a steady solve takes a constant level (m), not "
+                raise ValueError(f"water_level_elevation tag {tag!r}: a steady solve takes a constant level (m), not "
                                  "a callback of time")
             if _required_positionals(item) != 1:
-                raise ValueError("a water_level_height callback must take 1 positional parameter (t)")
+                raise ValueError("a water_level_elevation callback must take 1 positional parameter (t)")
 
             def level(t, fn=item, tag=tag):
                 raw = fn(float(t))
-                pc.numpy_only(raw, "water_level_height", _MODULE)
+                pc.numpy_only(raw, "water_level_elevation", _MODULE)
                 a = np.asarray(raw)
                 if isinstance(raw, (bool, np.bool_)) or a.shape != () or a.dtype.kind not in "iuf" \
                         or not np.isfinite(a):
-                    raise ValueError(f"water_level_height tag {tag!r}: the callback must return a finite scalar "
+                    raise ValueError(f"water_level_elevation tag {tag!r}: the callback must return a finite scalar "
                                      f"(m), got {raw!r} at t = {float(t)!r} s")
                 return float(a)
             out[tag] = level
             continue
         if isinstance(item, (bool, np.bool_)) or not isinstance(item, (int, float, np.integer, np.floating)) \
                 or not math.isfinite(float(item)):
-            raise ValueError(f"water_level_height tag {tag!r}: a level is a finite elevation (m) or, transient, a "
+            raise ValueError(f"water_level_elevation tag {tag!r}: a level is a finite elevation (m) or, transient, a "
                              "callback (t)")
         out[tag] = (lambda t, v=float(item): v)
     return out
@@ -726,7 +726,7 @@ class _Problem:
         kinds = {}
         for kind, tags in (("prescribed_pressure_head", list(prescribed)), ("inward_volumetric_flux", list(flux)),
                            ("free_drainage", drainage), ("seepage_face", seepage),
-                           ("atmospheric_boundary", list(atmospheric)), ("water_level_height", list(levels))):
+                           ("atmospheric_boundary", list(atmospheric)), ("water_level_elevation", list(levels))):
             for tag in tags:
                 if tag in kinds:
                     raise ValueError(f"tag {tag!r} is under both {kinds[tag]} and {kind}; a tag takes one kind")
@@ -746,9 +746,9 @@ class _Problem:
         if atms:            # the registration's 2.5: an atmospheric tag shares no edge with any other condition
             refuse_shared_edges(edges_of, "atmospheric_boundary", atms, [
                 ("prescribed_pressure_head", heads), ("inward_volumetric_flux", fluxes), ("free_drainage", drains),
-                ("seepage_face", seeps), ("water_level_height", lvls)])
+                ("seepage_face", seeps), ("water_level_elevation", lvls)])
         if lvls:            # a water level follows the rules of 14.5 for a head
-            refuse_shared_edges(edges_of, "water_level_height", lvls, [
+            refuse_shared_edges(edges_of, "water_level_elevation", lvls, [
                 ("inward_volumetric_flux", fluxes), ("free_drainage", drains), ("seepage_face", seeps)])
         self.head_rows = pc.Rows()
         for tag, value in prescribed.items():
@@ -820,12 +820,12 @@ class _Problem:
         self.levels = {}
         self.level_nodes = {}
         if levels and not np.any(gravity):
-            raise ValueError("water_level_height needs gravity: with gravity_direction (0, 0) a level has no "
+            raise ValueError("water_level_elevation needs gravity: with gravity_direction (0, 0) a level has no "
                              "elevation")
         self.z = -(self.nodes @ gravity)
         self.level_tolerance = WATER_LEVEL_TOLERANCE * max(float(np.ptp(self.z)), float(np.max(np.abs(self.nodes))))
         for tag, fn in levels.items():
-            all_nodes = np.unique(boundary.edges(tag, "water_level_height"))
+            all_nodes = np.unique(boundary.edges(tag, "water_level_elevation"))
             self.levels[tag] = fn
             self.level_nodes[tag] = all_nodes
             nodes = [n for n in all_nodes.tolist() if n not in self.head_rows.entries and n not in atm_tags_of]
@@ -834,10 +834,10 @@ class _Problem:
                 seep_tags_of.setdefault(n, []).append(tag)
         for tag in list(seepage) + list(levels):
             nodes = (boundary.edges(tag, "seepage_face") if tag in seepage else
-                     boundary.edges(tag, "water_level_height")).ravel().tolist()
+                     boundary.edges(tag, "water_level_elevation")).ravel().tolist()
             shared = sorted(n for n in set(nodes) if n in atm_tags_of and limits[n][0][1] != 0.0)
             if shared:
-                kind = "seepage_face" if tag in seepage else "water_level_height"
+                kind = "seepage_face" if tag in seepage else "water_level_elevation"
                 raise ValueError(f"atmospheric_boundary tag {limits[shared[0]][1]!r} meets {kind} tag {tag!r} at node "
                                  f"{shared[0]} with ponding_pressure_head {limits[shared[0]][0][1]!r} m: at a node "
                                  "shared with a seepage face the atmospheric rule governs and both limits must be 0 there")
@@ -950,14 +950,14 @@ class _Problem:
             zw = fn(t)
             if not low - self.level_tolerance <= zw <= high + self.level_tolerance:
                 when = "" if t is None else f" at t = {float(t)!r} s"
-                raise ValueError(f"water_level_height tag {tag!r}: the level {zw!r} m{when} is outside the body's "
+                raise ValueError(f"water_level_elevation tag {tag!r}: the level {zw!r} m{when} is outside the body's "
                                  f"height range [{low:.6g}, {high:.6g}] m (the node elevations -g_hat . x, measured "
                                  "from the coordinate origin); a level is an elevation within the body")
             for n in self.level_nodes[tag].tolist():
                 if self.z[n] <= zw + self.level_tolerance:
                     value = zw - self.z[n]
                     if n in held and held[n] != value:
-                        raise ValueError(f"water_level_height tags {tags_of[n][0]!r} and {tag!r} hold node {n} at "
+                        raise ValueError(f"water_level_elevation tags {tags_of[n][0]!r} and {tag!r} hold node {n} at "
                                          f"different heads ({held[n]!r} and {value!r} m)")
                     held[n] = value
                     tags_of.setdefault(n, []).append(tag)
@@ -996,7 +996,7 @@ class _Problem:
                 a, b = given[n], held[n]
                 if not abs(a - b) <= 1e-12 * max(abs(a), abs(b)):
                     raise ValueError(f"node {n} is given two different heads: {a!r} m by prescribed_pressure_head and "
-                                     f"{b!r} m by water_level_height")
+                                     f"{b!r} m by water_level_elevation")
         heads = {n: v for n, v in held.items() if n not in self.head_rows.entries}
         return {"held": heads, "held_tags": held_tags, "seep_free": seep_free, "atm_free": atm_free,
                 "active": active, "state": state}
@@ -1379,7 +1379,7 @@ def _evaporation_hint(problem, why, limit):
 
 
 def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux, free_drainage,
-            seepage_face, specific_storage, mass, transient, atmospheric_boundary=None, water_level_height=None):
+            seepage_face, specific_storage, mass, transient, atmospheric_boundary=None, water_level_elevation=None):
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     g = _gravity(gravity_direction)
@@ -1388,7 +1388,7 @@ def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volu
     drainage = _tags(free_drainage, "free_drainage")
     seepage = _tags(seepage_face, "seepage_face")
     atmospheric = _atmospheric(atmospheric_boundary)
-    levels = _water_levels(water_level_height, transient)
+    levels = _water_levels(water_level_elevation, transient)
     storage = None
     if specific_storage is not None:
         pc.numpy_only(specific_storage, "specific_storage", _MODULE)
@@ -1405,7 +1405,7 @@ def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volu
 def _refuse_text_all(**values):
     for name, value in values.items():
         if name in ("prescribed_pressure_head", "inward_volumetric_flux", "atmospheric_boundary",
-                    "water_level_height"):
+                    "water_level_elevation"):
             refuse_tagged_text(name, value)
         elif name not in ("soil", "free_drainage", "seepage_face", "mass", "nonlinear_solver"):
             refuse_text(name, value)
@@ -1458,7 +1458,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                    inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
                    mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
                    iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
-                   time_integration=None, atmospheric_boundary=None, water_level_height=None):
+                   time_integration=None, atmospheric_boundary=None, water_level_elevation=None):
     """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 by backward Euler on ``time``; returns a RichardsResult.
 
     soil: a VanGenuchtenMualem or ExponentialGardner, or {region name: one of them}.
@@ -1481,7 +1481,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         fall below it (the demand not met is reported). An atmospheric tag shares no edge with another condition;
         at a node shared with a seepage face its rule governs and its ponding_pressure_head must be 0. Lumped mass
         only. Neither the infiltration warning nor the evaporation refusal applies to it.
-    water_level_height: {tag: z_w in m, or a callback (t)}: the elevation of a free water surface along -g_hat
+    water_level_elevation: {tag: z_w in m, or a callback (t)}: the elevation of a free water surface along -g_hat
         from the coordinate origin, held at the end of each step; nodes at or below it (z = -g_hat . x <= z_w, to
         WATER_LEVEL_TOLERANCE) are held at h = z_w - z, the others follow the seepage rule under the tag. A level
         outside the body's height range is refused.
@@ -1503,16 +1503,16 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                      initial_pressure_head=initial_pressure_head, prescribed_pressure_head=prescribed_pressure_head,
                      inward_volumetric_flux=inward_volumetric_flux, specific_storage=specific_storage,
                      head_tolerance=head_tolerance, residual_tolerance=residual_tolerance,
-                     atmospheric_boundary=atmospheric_boundary, water_level_height=water_level_height)
+                     atmospheric_boundary=atmospheric_boundary, water_level_elevation=water_level_elevation)
     for name, value in (("time", time), ("initial_pressure_head", initial_pressure_head),
                         ("prescribed_pressure_head", prescribed_pressure_head),
                         ("inward_volumetric_flux", inward_volumetric_flux),
-                        ("water_level_height", water_level_height)):
+                        ("water_level_elevation", water_level_elevation)):
         pc.numpy_only(value, name, _MODULE)
     _not_offered(element_order, time_integration)
     problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
                       free_drainage, seepage_face, specific_storage, mass, True, atmospheric_boundary,
-                      water_level_height)
+                      water_level_elevation)
     solver = _choice(nonlinear_solver, "nonlinear_solver", ("picard", "newton"))
     head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
     res_tol = _positive(residual_tolerance, "residual_tolerance", None)
@@ -1676,7 +1676,7 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
                           inward_volumetric_flux=None, free_drainage=(), seepage_face=(), initial_pressure_head=None,
                           head_tolerance=None, residual_tolerance=1e-10, iteration_limit=100, continuation_steps=4,
                           seepage_passes=20, element_order=None, atmospheric_boundary=None,
-                          water_level_height=None):
+                          water_level_elevation=None):
     """Solve -div(K(h)(grad h - g_hat)) = 0 by Newton with backtracking; returns a SteadyRichardsResult.
 
     The boundary arguments of solve_richards, with callbacks of the forms without t and constant water levels. The
@@ -1688,23 +1688,23 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     everywhere leaves Newton no derivative of K, so give one below 0 when only free drainage sets the level). The
     stopping rule is that of solve_richards with the tag rates alone as its scale and A without dt and the storage
     (sum_e |K_e k_ij| |h_j| + |g_i|). A steady solve needs a prescribed_pressure_head, seepage_face,
-    free_drainage, atmospheric_boundary or water_level_height tag (free drainage fixes the level through K(h)).
+    free_drainage, atmospheric_boundary or water_level_elevation tag (free drainage fixes the level through K(h)).
     A continuation step that fails while an atmospheric node whose potential takes water out is still under its
     flux condition says that the evaporation may exceed what the soil supplies above critical_pressure_head.
     """
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, prescribed_pressure_head=prescribed_pressure_head,
                      inward_volumetric_flux=inward_volumetric_flux, initial_pressure_head=initial_pressure_head,
                      head_tolerance=head_tolerance, residual_tolerance=residual_tolerance,
-                     atmospheric_boundary=atmospheric_boundary, water_level_height=water_level_height)
+                     atmospheric_boundary=atmospheric_boundary, water_level_elevation=water_level_elevation)
     for name, value in (("initial_pressure_head", initial_pressure_head),
                         ("prescribed_pressure_head", prescribed_pressure_head),
                         ("inward_volumetric_flux", inward_volumetric_flux),
-                        ("water_level_height", water_level_height)):
+                        ("water_level_elevation", water_level_elevation)):
         pc.numpy_only(value, name, _MODULE)
     _not_offered(element_order, None)
     problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
                       free_drainage, seepage_face, None, "lumped", False, atmospheric_boundary,
-                      water_level_height)
+                      water_level_elevation)
     if (not len(problem.fixed_heads) and not problem.seepage_tags and not problem.drainage
             and not problem.atmospheric and not problem.levels):
         raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "

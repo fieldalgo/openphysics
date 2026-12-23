@@ -128,7 +128,7 @@ def level_dam(alpha, nx=80, ny=40, rain=None, length=2.0, height=1.0, upstream=1
         mesh, g = rc.rotated(mesh, angle)
     extra = {} if rain is None else {"atmospheric_boundary": {"top": atm(rain)}}
     r = solve_steady_richards(mesh, soil=gardner_d(alpha, ks), gravity_direction=g,
-                              water_level_height={"left": upstream, "right": downstream}, **extra)
+                              water_level_elevation={"left": upstream, "right": downstream}, **extra)
     return mesh, r
 
 

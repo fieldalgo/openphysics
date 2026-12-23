@@ -120,7 +120,7 @@ def example_engine():
     y = mesh.nodes[:, 1]
     return mesh, solve_richards(
         mesh, soil={r: loam for r in mesh.region_names}, gravity_direction=DOWN, time=1800.0 * np.arange(49),
-        initial_pressure_head=-(y - 1.8), water_level_height={"left": 1.8, "right": 0.3},
+        initial_pressure_head=-(y - 1.8), water_level_elevation={"left": 1.8, "right": 0.3},
         atmospheric_boundary={"crest": AtmosphericBoundary(potential_inward_volumetric_flux=crest),
                               "slope": AtmosphericBoundary(potential_inward_volumetric_flux=slope)})
 
