@@ -21,6 +21,7 @@ driven between two terminal boundaries that are flux walls, each at a real curre
 
 from __future__ import annotations
 
+import sys
 import time
 
 import numpy as np
@@ -36,7 +37,9 @@ TYPES = (MAGNETOSTATICS, EDDY)
 KIND_NAME = "em_magnetic3d"
 RESULT_FORMATS = {MAGNETOSTATICS: "em.magnetostatics3d-result-v1", EDDY: "em.eddy_current3d-result-v1"}
 FIELD_LAYOUT = "magnetic3d-p1-tet-regions-v1"
-ENTRY_KEYS = {MAGNETOSTATICS: frozenset({"type", "coils", "conductors", "flux_walls"}),
+#: ``solver`` of a magnetostatic document; absent: the direct solve
+SOLVERS = ("direct", "hx-pcg")
+ENTRY_KEYS = {MAGNETOSTATICS: frozenset({"type", "coils", "conductors", "flux_walls", "solver"}),
               EDDY: frozenset({"type", "frequency", "coils", "conductors", "flux_walls"})}
 MATERIAL_KEYS = {MAGNETOSTATICS: ["relative_permeability", "remanent_flux_density"],
                  EDDY: ["electrical_conductivity", "relative_permeability"]}
@@ -44,6 +47,12 @@ BH_KEYS = {"frohlich": ("initial_relative_permeability", "saturation_flux_densit
            "table": ("magnetic_flux_density", "magnetic_field")}
 PHASE = ("current_density and magnetic_flux_density: complex phasors at the port currents in the public "
          "exp(-i omega t) convention, X(t) = Re(X exp(-i omega t))")
+#: ``direct_solve_bytes``: base in MiB, then coefficient, power of the unknowns and power of the flatness, fitted to
+#: the peak resident memory of 15 runs of 21,000 to 185,000 unknowns (a cube, a slab, a bar and a conductor) on Linux
+DIRECT_MEMORY = (110.0, 3.07e-5, 1.526, 0.554)
+#: a direct solve expected to need more than this many times the memory available is noted, or refused: the estimate
+#: was 0.64 to 1.25 times the measured peak of eight documents it was not fitted to
+NOTED_RATIO, REFUSED_RATIO = 0.6, 1.5
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
@@ -89,7 +98,9 @@ def _slots(kind):
            lst("flux_walls"), {"pattern": f"{p}.flux_walls[]", "kind": "string"}]
     if kind == EDDY:
         out.append(q("frequency", "frequency", required=True))
+        out.append(refused("solver", f"{EDDY} has one solver; solver belongs to {MAGNETOSTATICS}"))
     else:
+        out.append({"pattern": f"{p}.solver", "kind": "enum", "values": list(SOLVERS)})
         out.append(refused("frequency", f"{MAGNETOSTATICS} solves at DC; a frequency belongs to {EDDY}"))
     for key in ("electrical_conductivity", "relative_permeability", "bh_model", "remanent_flux_density"):
         out.append(refused(key, f"{kind} takes {key} from materials.<m>"))
@@ -241,6 +252,10 @@ def validate_magnetic3d(doc) -> None:
             "E-KEY-MISSING")
     if ports > MAXIMUM_PORTS:
         _refuse(f"at most {MAXIMUM_PORTS} ports (coils and conductors together)", f"{path}.coils", "E-DOMAIN")
+    if p.get("solver") == "hx-pcg" and (nonlinear or magnets):
+        key, region = ("bh_model", nonlinear[0]) if nonlinear else ("remanent_flux_density", magnets[0])
+        _refuse(f"solver hx-pcg takes linear documents without magnets; materials.{plan.regions[region]}.{key} needs "
+                "the direct solver (remove solver)", f"{path}.solver")
     if nonlinear and ports != 1:
         _refuse(f"a nonlinear bh_model is solved for one excitation: give exactly one coil or conductor, not "
                 f"{ports}", f"{path}.coils" if coils else f"{path}.conductors")
@@ -373,7 +388,45 @@ def solver_inputs(doc, mesh, built) -> Inputs:
 
 # ----------------------------------------------------------------------------- the solves
 
-def solve_magnetostatics(inputs):
+def direct_solve_bytes(edges, nodes, sides):
+    """The expected peak memory of the process in a direct magnetostatic solve of ``edges - nodes`` unknowns, about the
+    cotree edges, in a body whose bounding box has ``sides``: a flat one fills less, by its flatness, the shortest side
+    over the cube root of the box's volume."""
+    base, coefficient, power, flat_power = DIRECT_MEMORY
+    flatness = min(sides) / float(np.prod(sides)) ** (1 / 3)
+    return (base + coefficient * max(0, edges - nodes) ** power * flatness ** flat_power) * 2 ** 20
+
+
+def memory_verdict(needed, available):
+    """``"refuse"``, ``"warn"`` or None for an expected peak against the memory available (None: unknown)."""
+    if available is None or needed <= NOTED_RATIO * available:
+        return None
+    return "refuse" if needed > REFUSED_RATIO * available else "warn"
+
+
+def _check_memory(inputs, solver, path):
+    """``(direct_fallback, note)``: refuse a direct solve far larger than the memory available, before it starts: the
+    system would end the process without an error."""
+    from galerkin.edge3d import EdgeSpace3D
+    from .available_memory import available_bytes
+    edges = (inputs.space or EdgeSpace3D(inputs.mesh)).num_edges
+    needed = direct_solve_bytes(edges, inputs.mesh.num_nodes, np.ptp(inputs.mesh.nodes, axis=0))
+    available = available_bytes()
+    verdict = memory_verdict(needed, available)
+    if solver == "hx-pcg":
+        return verdict != "refuse", None
+    if verdict is None:
+        return True, None
+    sizes = f"the direct solve of {edges:,} edges needs about {needed / 2 ** 30:.1f} GiB and " \
+            f"{available / 2 ** 30:.1f} GiB are available"
+    other = ("enlarge mesh.element_size" if inputs.curves or inputs.magnets else
+             f'set {path}.solver to "hx-pcg" (needs galerkin[amg]) or enlarge mesh.element_size')
+    if verdict == "refuse":
+        _refuse(f"{sizes}; {other}", path if inputs.curves or inputs.magnets else f"{path}.solver", "E-DOMAIN")
+    return True, f"note: memory may run out: {sizes}; if the run stops without a result, {other}"
+
+
+def solve_magnetostatics(inputs, solver="direct", direct_fallback=True):
     """``(fields, inductance)`` of the galerkin calls for a magnetostatic document's inputs: fields = (B (T, 3),
     vector potential (E,), magnetic energy, coenergy or None, flux linkage per port (k,), source current density
     (T, 3), newton history or ()); inductance = (linkage form, energy form) or None for a nonlinear document."""
@@ -383,12 +436,15 @@ def solve_magnetostatics(inputs):
     source = np.sum(scaled, axis=0) if scaled else np.zeros((mesh.num_tets, 3))
     mur = inputs.relative_permeability
     kw = {"flux_walls": inputs.flux_walls}
+    if solver != "direct":
+        kw.update(solver=solver, direct_fallback=direct_fallback)
     if inputs.space is not None:
         kw["space"] = inputs.space
     linked = None
     if not inputs.curves and scaled:
         linked = inductance_matrix_3d(mesh, current_densities=scaled, currents=I, relative_permeability=mur,
-                                      flux_walls=inputs.flux_walls)
+                                      flux_walls=inputs.flux_walls, solver=solver, direct_fallback=direct_fallback)
+        inputs.solver_info = linked[2].solver_info
     if inputs.curves:
         base = mur.copy()
         res = solve_magnetostatics_3d(mesh, current_density=source, relative_permeability=base,
@@ -496,6 +552,15 @@ def eddy_fields(eddy, inputs):
 
 # ----------------------------------------------------------------------------- running
 
+def _check_solver(doc):
+    """Refuse, before any mesh, a ``solver`` whose optional dependency is not installed."""
+    from importlib.util import find_spec
+    name, p = next(iter(doc.si["physics"].items()))
+    if p.get("solver") == "hx-pcg" and find_spec("pyamg") is None:
+        _refuse('solver hx-pcg needs PyAMG, an optional dependency: pip install "galerkin[amg]"',
+                f"physics.{name}.solver")
+
+
 def _build(doc):
     from .geometry_document import GeometryError
     try:
@@ -508,6 +573,7 @@ def run_magnetic3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    _check_solver(doc)
     t0 = time.perf_counter()
     mesh, route, built = _build(doc)
     return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
@@ -532,6 +598,7 @@ def solve_magnetic3d(doc, mesh, verbose=True):
                             code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
+    _check_solver(doc)
     mesh, route, built = t3._accept(doc, mesh, builder="build_thermal3d_mesh")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
@@ -547,6 +614,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     inputs = solver_inputs(doc, mesh, built)
+    solver, note = p.get("solver", "direct"), None
+    if kind == MAGNETOSTATICS:
+        direct_fallback, note = _check_memory(inputs, solver, path)
+    if note is not None:                       # now: a process the system ends has no summary to read it in
+        print(note, file=sys.stderr, flush=True)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
@@ -554,7 +626,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             eddy = solve_eddy(inputs, p["frequency"])
             solved = (eddy, *eddy_fields(eddy, inputs))
         else:
-            solved = solve_magnetostatics(inputs)
+            solved = solve_magnetostatics(inputs, solver, direct_fallback)
     except ValueError as exc:
         if kind == MAGNETOSTATICS and str(exc).startswith(_NOT_CONVERGED):
             raise DocumentError(
@@ -575,6 +647,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         if result.newton_history:
             last = result.newton_history[-1]
             printed.append(f"Newton: {int(last[0])} iterate(s), relative residual {last[1]:.3g}")
+        if result.solver_report is not None:
+            report = result.solver_report
+            printed.append("solver hx-pcg: not accepted; solved by the direct factorization instead"
+                           if report["path"] == "direct-fallback" else
+                           f"solver hx-pcg: {report['iterations']} iteration(s), last correction "
+                           f"{report['last_correction']:.3g}")
+    if note is not None:
+        printed.insert(1, note)
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -731,6 +811,17 @@ class Magnetostatics3DRunResult(_Magnetic3DResult):
         """(ports, ports) H from the energies of the port fields and their sums; None for a nonlinear document."""
         return None if self.solved[1] is None else self.solved[1][1]
 
+    @property
+    def solver_report(self) -> dict | None:
+        """What a ``solver: "hx-pcg"`` document's solve did: ``path`` ("hx-pcg" or "direct-fallback"), ``iterations``
+        and ``last_correction`` (relative); None for a direct document."""
+        if self.doc.si["physics"][next(iter(self.doc.si["physics"]))].get("solver", "direct") == "direct":
+            return None
+        info = self.inputs.solver_info
+        accepted = info["path"] == "hx-pcg"
+        return {"path": info["path"], "iterations": int(info["iterations"]) if "iterations" in info else None,
+                "last_correction": float(info["last_correction"]) if accepted else None}
+
     def magnetic_field(self):
         """(T, 3) A/m: H from B and each material's law."""
         return magnetic_field(self.inputs, self.magnetic_flux_density)
@@ -780,6 +871,8 @@ class Magnetostatics3DRunResult(_Magnetic3DResult):
                 last = self.newton_history[-1]
                 out["newton"] = {"iterations": int(last[0]), "relative_residual": float(last[1]),
                                  "relative_correction": float(last[2])}
+            if self.solver_report is not None:
+                out["solver"] = {"requested": "hx-pcg", **self.solver_report}
             out["nonlinear_regions"] = sorted(self.inputs.curves)
             out["magnet_regions"] = sorted(self.inputs.magnets)
             return out
