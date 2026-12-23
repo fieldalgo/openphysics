@@ -261,8 +261,8 @@ millimetres-as-metres pattern show a mis-declared rectangle.
 
 The diagnostics of a document form one append-only list (`doc.diagnostics`): no stage
 removes or replaces an entry of another, and validating a document again appends only what is new.
-A run of `thermal.steady3d` works on a copy (`result.doc`); running that again takes back the `W-ENCLOSURE-BALANCE` of its
-last run before the solve.
+Running a document again, also a `result.doc`, works on a copy with a new list from its current data: a note of the run before, such as a
+mesh too coarse, does not stay in the new result when it no longer holds, and the earlier result keeps its own.
 Codes are physmat's closed list. A **fix** keeps every SI value and may be applied
 without asking (`"25K"` → `"25 K"`, `"12 ppm/degC"` → `"12 ppm/K"`, `2.0` → `2` for a count,
 and a character alias `"1 µm"` → `"1 um"`); a **suggestion** may change the meaning (`"10 mPa"`
