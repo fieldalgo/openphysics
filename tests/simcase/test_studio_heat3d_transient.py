@@ -386,6 +386,19 @@ def test_held_runs_over_the_byte_cap_ask_for_a_recompute(client, monkeypatch):
         "detail": "Recompute this run; the server no longer holds its results."}
 
 
+def test_a_flow_run_has_no_study_times_and_is_not_freed(client, monkeypatch):
+    """A flow answer is held without study times: over the cap, freeing it as a transient run raised and the next
+    run never finished."""
+    from types import SimpleNamespace
+    first = run_through_route(client, t3.card())
+    runs = model3d_api.runs
+    flow = SimpleNamespace(id="h3d-flow", status="done", doc={}, result=SimpleNamespace(nbytes=10**15))
+    monkeypatch.setattr(runs, "runs", {flow.id: flow, **runs.runs})
+    monkeypatch.setattr(heat3d_transient, "HELD_BYTES", 1)
+    runs._hold()
+    assert flow.id in runs.runs and first in runs.runs and not runs.dropped
+
+
 def test_the_mesh_job_is_refused_while_a_solve_child_holds_the_slot(client):
     jobs = model3d_api.jobs
     assert jobs.claim_slot("h3d-aaaaaaaaaaaa")

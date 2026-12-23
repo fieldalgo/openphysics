@@ -550,9 +550,11 @@ class Heat3DRuns:
 
     def _hold(self) -> None:
         """Keep the finished transient runs within ``heat3d_transient.HELD_BYTES``: the oldest go first
-        (their answers then ask for a recompute); the newest is always kept."""
+        (their answers then ask for a recompute); the newest is always kept. A flow run has no study times
+        and is not counted."""
         with self.lock:
-            held = [r for r in self.runs.values() if r.status == "done" and run_kinds.for_document(r.doc).child_solve]
+            held = [r for r in self.runs.values() if r.status == "done"
+                    and getattr(r.result, "time", None) is not None and hasattr(r.result, "nbytes")]
             total = sum(r.result.nbytes for r in held)
             for r in held[:-1]:
                 if total <= heat3d_transient.HELD_BYTES:
