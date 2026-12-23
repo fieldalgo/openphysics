@@ -167,13 +167,17 @@ def _v2_state(**kwargs):
 
 
 def test_v2a_the_jacobian_against_central_differences():
-    # Post hoc: the misfit is taken per group of rows. As first written, over all rows at once, the heat rows (W/m,
-    # about 1e6 times the momentum rows in these SI units) set the scale and injection (d) gave 9.3e-9 there.
+    """V2a, the registered threshold 1e-6, in the per-row-group form: each group of rows (momentum, continuity, heat)
+    is measured against its own scale, max |J d - difference| / max |J d| within the group.
+
+    This form was chosen post hoc, after the form over all rows at once missed injection (d) (dmu/dT left out) at
+    9.3e-9: in SI units the heat rows are about 1e6 times the momentum rows and set that scale. Per group (d) gives
+    5.1e-2. The all-rows value is still printed; its miss stays recorded as registered, not met."""
     system, state = _v2_state()
     worst, whole = _jacobian_misfit(system, state), _jacobian_misfit(system, state, grouped=False)
     print(f"V2a: largest |J d - central difference| / |J d| over 20 directions, per row group {worst:.1e} "
-          f"(all rows at once {whole:.1e})")
-    assert worst <= 1e-6 and whole <= 1e-6
+          f"(all rows at once, reported: {whole:.1e})")
+    assert worst <= 1e-6
 
 
 @pytest.mark.parametrize("n", [8, 16])
@@ -580,6 +584,20 @@ def test_v13_the_rayleigh_estimate_takes_the_laws_at_the_region_s_mean_temperatu
     assert abs(result.rayleigh_number["fluid"] / ra - 1) <= 1e-6
     assert result.dynamic_viscosity["fluid"][0] < mu < result.dynamic_viscosity["fluid"][1]
     assert any("non-Boussinesq" in w for w in result.warnings)
+
+
+def test_v13_the_non_boussinesq_warning_says_the_density_stays_constant_with_laws():
+    # with a law for mu or k the warning adds that the density is still constant (Boussinesq); with constants it is
+    # unchanged. A new sentence: on the base the law path does not exist.
+    _m, result, scales = vcases.cavity(8, 1e4, 0.6)
+    warned = [w for w in result.warnings if w.startswith("non-Boussinesq")]
+    assert len(warned) == 1 and "the density is still constant (Boussinesq)" in warned[0] \
+        and "density effect is not modelled" in warned[0]
+    mu0 = float(vcases.benchmark_law().values(temperature=np.array([vcases.T0]))[0])
+    _m, constant, _s = vcases.cavity(8, 1e4, 0.6, viscosity=mu0, conductivity=mu0 * vcases.CP / vcases.PR,
+                                     length_law=vcases.benchmark_law())
+    plain = [w for w in constant.warnings if w.startswith("non-Boussinesq")]
+    assert len(plain) == 1 and "still constant" not in plain[0] and plain[0].endswith("then lose accuracy")
 
 
 # ------------------------------------------------------------------------------------------------- V14 reported
