@@ -130,7 +130,7 @@ Twelve errors put into the 3D code each fail a check. The meshloom route was not
 
 ## Limits
 
-Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen that edits the plates (the 2D boundary-layer page shows them read-only, [workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)). A cloth or a film is a [screen](acoustic_screens.md). No measurement was compared. macOS and Windows are not verified.
+Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. In Studio, plates are added and edited on the 2D boundary-layer page ([workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)); there is no page for plates in 3D. A cloth or a film is a [screen](acoustic_screens.md). No measurement was compared. macOS and Windows are not verified.
 
 ## Sources
 

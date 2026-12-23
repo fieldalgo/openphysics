@@ -741,12 +741,15 @@ async def validate(request: Request):
 
 @app.get("/api/quantities")
 def quantity_menus():
-    """The registry quantities a document writes: canonical unit and the units of its menu (from
-    ``simcase.quantities``), so the page never carries a second copy of the table."""
+    """The registry quantities a document writes: canonical unit, the units of its menu, the values it can have
+    (``domain``) and its usual ones (``band``), in the canonical unit, or null (from ``simcase.quantities``), so the page
+    never carries a second copy of the table."""
     out = {}
     for name in sorted(quantities.names()):
         entry = quantities.quantity(name)
-        out[name] = {"unit": entry.unit, "menu": list(quantities.menu(name))}
+        out[name] = {"unit": entry.unit, "menu": list(quantities.menu(name)),
+                     "domain": None if entry.domain is None else dict(entry.domain),
+                     "band": None if entry.band is None else dict(entry.band)}
     return {"quantities": out, "length_units": list(quantities.LENGTH_UNITS)}
 
 
