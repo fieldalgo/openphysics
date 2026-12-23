@@ -24,7 +24,7 @@ test('each shipped document opens on the page that runs its type, any other in t
   'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames','mechanics.frame_large_displacement3d':'frames',
   'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing',
   'mechanics.contact2d':'physics2d',
-  'electrochemistry.secondary2d':'physics2d','electrochemistry.tertiary2d':'physics2d'};
+  'electrochemistry.secondary2d':'physics2d','electrochemistry.tertiary2d':'physics2d','acoustics.thermoviscous2d':'physics2d'};
  const seen=new Set();
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
   const doc=load(name),types=Object.values(doc.physics).map(p=>p.type);
