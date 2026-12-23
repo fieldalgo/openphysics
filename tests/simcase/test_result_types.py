@@ -83,6 +83,7 @@ DOCUMENTS = {
     "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
     "cohesive2d": lambda: examples.EXAMPLES["cohesive_double_cantilever_beam"],
+    "crack3d": lambda: examples.EXAMPLES["surface_crack_plate"],
     "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "em.transient_electroquasistatic2d": lambda: examples.EXAMPLES["em_charging_two_layer_insulation"],
     "em.electroquasistatic2d": lambda: examples.EXAMPLES["em_lossy_bead_axisymmetric"],

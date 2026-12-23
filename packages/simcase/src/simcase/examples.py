@@ -375,6 +375,8 @@ EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_wall
                 mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)
 from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
 EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .mechanics_crack3d_examples import SURFACE_CRACK_PLATE
+EXAMPLES.update(surface_crack_plate=SURFACE_CRACK_PLATE)
 from .tracing3d_examples import (TRACING_ELECTRON_GAP, TRACING_GLASS_BALL_RAYS,
                                   TRACING_PROTON_CYCLOTRON, TRACING_SETTLING_DUCT)
 EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclotron=TRACING_PROTON_CYCLOTRON,

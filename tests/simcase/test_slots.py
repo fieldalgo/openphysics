@@ -70,6 +70,7 @@ def test_the_frozen_table_equals_its_generator():
                               "topology3d": ["mechanics.topology3d"],
                               "topology2d": ["mechanics.topology2d"],
                               "cohesive2d": ["mechanics.cohesive2d"],
+                              "crack3d": ["mechanics.crack3d"],
                               "em.electrostatic_actuation2d": ["em.electrostatic_actuation2d"],
                               "em.transient_electroquasistatic2d": ["em.transient_electroquasistatic2d"],
                               "em.electroquasistatic2d": ["em.electroquasistatic2d"],

@@ -1942,7 +1942,8 @@ CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
                       "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
                       "threshold_stress_intensity_range": ("N/m^(3/2)",), "fracture_toughness": ("N/m^(3/2)",),
                       "walker_exponent": ("1",), "load_repeats": ("1",)}
-FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)"}
+FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)",
+                          "front_position": "m", "front_arc_length": "m"}    # simcase's mechanics.crack3d documents
 
 
 # The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
@@ -3128,7 +3129,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 876 and len(names) == 1166
+    # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
+    assert len(units._ENTRIES) == 878 and len(names) == 1168
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
