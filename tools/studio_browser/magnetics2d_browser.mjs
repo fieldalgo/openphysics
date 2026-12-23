@@ -1,4 +1,4 @@
-// Real-browser checks of Studio's transient magnetics (2D) in the workspace.
+// Real-browser checks of Studio's 2D magnetics in the workspace.
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -7,9 +7,9 @@
 //   python -m simcase.studio --no-browser --port 8765 &
 //   node tools/studio_browser/magnetics2d_browser.mjs http://127.0.0.1:8765 out-dir
 // Pre-registered checks (thresholds fixed before measuring):
-//  B  at 1440 × 900 and 390 × 844: each of the four examples opened, edited, run, every field at three instants,
+//  B  at 1440 × 900 and 390 × 844: each of the shipped examples opened, edited, run, every field at three instants,
 //     the series panel, the probe; no console error or CSP violation, a drawn canvas, no horizontal scroll at 390,
-//     units on the colour bar (T, Wb/m, A/m²) and the axes (s, N m, Wb, V, A, W, J); the tab heap <= 300 MB; Save and
+//     units on the colour bar (T, Wb/m, A/m², W/m³, K) and the axes (s, N m, Wb, V, A, W, J); the tab heap <= 300 MB; Save and
 //     Open give version 2 and equal digests.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -37,6 +37,12 @@ const CASES = [
    bar: /\((T|Wb\/m|A\/m\^2)\)/, axes: [/\(N m\)/, /\(Wb\)/, /\(V\)/, /\(A\)/, /\(W\)/, /\(J\)/]},
   {index: 3, name: 'cogging', select: 'magnets.pole', form: '[data-mag-magnet]', fill: {remanence: '1.2 T'},
    bar: /\((T|Wb\/m|A\/m\^2)\)/, axes: [/\(N m\)/, /\(J\)/]},     // no winding: no flux linkage graph
+  {index: 4, name: 'harmonic', select: 'frequency', form: '[data-mag-frequency]', fill: {frequency: '50 Hz, 1 kHz, 2 kHz'},
+   bar: /\((T|Wb\/m|A\/m\^2)\)/, axes: [/\(W\/m\)/, /\(Ohm\/m\)/, /\(H\/m\)/]},
+  {index: 5, name: 'core-loss', select: 'conductors.a', form: '[data-mag-phasor]', fill: {amplitude: '100 A', phase: '30 deg'},
+   bar: /\((T|Wb\/m|A\/m\^2|W\/m\^3)\)/, axes: []},                  // one frequency: no graph
+  {index: 6, name: 'induction', select: 'materials.copper', form: '[data-mag-material]', fill: {thermal_conductivity: '60 W/(m K)'},
+   bar: /\((T|Wb\/m|A\/m\^2|W\/m\^3|K)\)/, axes: []},
 ];
 
 async function openPage(browser, viewport) {
@@ -51,7 +57,7 @@ async function openPage(browser, viewport) {
   await page.waitForSelector('[data-template="transient-magnetics"]');
   await page.click('[data-template="transient-magnetics"]');
   await page.waitForSelector('[data-mag-run]', {timeout: 30000});
-  await page.waitForSelector('[data-mag-example] option[value="3"]', {state: 'attached', timeout: 30000});
+  await page.waitForSelector('[data-mag-example] option[value="6"]', {state: 'attached', timeout: 30000});
   return {page, seen};
 }
 const heap = async page => { const c = await page.context().newCDPSession(page); await c.send('HeapProfiler.collectGarbage');
@@ -73,12 +79,12 @@ async function runCase(browser, viewport, c, tag) {
   await page.waitForTimeout(500);
   const fields = await page.$$eval('[data-mag-field] option', os => os.map(o => o.value));
   const instants = await page.$$eval('[data-mag-instant] option', os => os.map(o => o.value));
-  const chosen = [instants[0], instants[Math.floor(instants.length / 2)], instants.at(-1)];
+  const chosen = instants.length ? [instants[0], instants[Math.floor(instants.length / 2)], instants.at(-1)] : [null];   // no menu: one state
   detail.bars = []; detail.drawn = [];
   for (const f of fields) {
     await page.selectOption('[data-mag-field]', f);
     for (const k of chosen) {
-      await page.selectOption('[data-mag-instant]', k);
+      if (k !== null) await page.selectOption('[data-mag-instant]', k);
       await page.waitForTimeout(150);
       const label = await page.getAttribute('[data-mag-canvas]', 'aria-label');
       detail.bars.push(`${f}@${k}: ${label}`);
@@ -88,7 +94,7 @@ async function runCase(browser, viewport, c, tag) {
     }
   }
   await page.selectOption('[data-mag-field]', fields[0]);
-  await page.selectOption('[data-mag-instant]', instants.at(-1));
+  if (instants.length) await page.selectOption('[data-mag-instant]', instants.at(-1));
   await page.waitForTimeout(200);
   const box = await page.$('[data-mag-canvas]').then(e => e.boundingBox());
   await page.click('[data-mag-canvas]', {position: {x: box.width / 2, y: box.height / 2 + 5}});

@@ -123,6 +123,17 @@ def skin_depth(frequency, conductivity, permeability) -> float:
     return 1.0 / math.sqrt(product) if product > 0 else math.inf
 
 
+def document(doc, type_name, function):
+    """A validated copy of ``doc`` (a document or its tree) of ``type_name``: the findings of a solve belong to its result."""
+    from .schema import Document
+    doc = Document.from_dict(doc) if not isinstance(doc, Document) else doc.copy()
+    doc.validate()
+    _name, p, path = common.entry(doc)
+    if p["type"] != type_name:
+        common.refuse(f"{function} takes {type_name} documents, not {p['type']}", f"{path}.type")
+    return doc
+
+
 def skin_depth_table(mesh, tables, frequency) -> dict:
     """``{conducting region: (skin depth (m), surface element size (m), elements per skin depth)}`` at ``frequency``.
 

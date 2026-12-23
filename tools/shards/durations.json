@@ -1312,6 +1312,7 @@
     "tests/simcase/test_studio_magnetic_piezo3d_fixtures.py": 0.8,
     "tests/simcase/test_studio_magnetics2d.py": 23.8,
     "tests/simcase/test_studio_magnetics2d_fixtures.py": 7.7,
+    "tests/simcase/test_studio_magnetics2d_harmonic.py": 26.7,
     "tests/simcase/test_studio_material_preview_numbers.py": 0.3,
     "tests/simcase/test_studio_material_preview_points.py": 0.2,
     "tests/simcase/test_studio_mesh3d_job.py": 3.6,

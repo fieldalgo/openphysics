@@ -107,7 +107,7 @@ test('K5: sessions write, read and write again to equal digests; an older sessio
   assert.equal(S.canonicalDigest(back.document),S.canonicalDigest(record.document),`${name}: the document read back is the one saved`);
   assert.equal(S.writeShellSession(back.document,back.runs),text,name);
   assert.equal(S.canonicalDigest(back.runs[0]),S.canonicalDigest(record),name);
-  assert.throws(()=>MAG.readMagnetics2dSession(JSON.parse(text)),/not a transient magnetics session/);
+  assert.throws(()=>MAG.readMagnetics2dSession(JSON.parse(text)),/not a 2D magnetics session/);
  }
  const text=S.writeShellSession(example('plate_mindlin_square'),[]);
  assert.throws(()=>S.readShellSession({...JSON.parse(text),version:2}),/version 2, newer than this Studio reads/);

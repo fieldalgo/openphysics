@@ -330,7 +330,7 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 ## Warnings of a run
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
-limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
+limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
 of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
 
@@ -2396,19 +2396,22 @@ real browser on Linux, macOS and Windows against installed wheels
 ([development guide](../../development.md)): Picard and Newton runs of the default model, a
 refused Newton run shown with its text, and constant materials.
 
-## Transient magnetics (2D)
+## 2D magnetics
 
-Choose **Library → Transient magnetics** to run 2D magnetics in time. The page runs three document types through
+Choose **Library → 2D magnetics** (*Transient magnetics* in earlier versions). The page runs five document types through
 `/api/magnetics2d/run`:
 
-- [`em.transient_eddy2d`](em_transient_eddy2d.md): eddy currents, planar or axisymmetric;
+- [`em.transient_eddy2d`](em_transient_eddy2d.md): eddy currents in time, planar or axisymmetric;
+- [`em.eddy_current2d`](em_eddy_current2d.md): planar eddy currents at one or more frequencies, with their impedance;
+- [`em.induction_heating_axisymmetric`](em_induction_heating_axisymmetric.md): one frequency and the steady temperature;
 - [`em.rotating_machine2d`](em_rotating_machine2d.md): a machine turning in time;
 - `em.rotating_machine_static2d`: an angle sweep of that machine.
 
 It opens with the two-bar eddy-current example.
 
-- **Open.** **Open example** lists four shipped documents: two copper bars, a coil over a plate, a slotless 4-pole
-  machine and a 12-slot 8-pole cogging sweep. **Open document** reads a document file; **Open session** reads a
+- **Open.** **Open example** lists seven shipped documents: two copper bars, a coil over a plate, a slotless 4-pole
+  machine, a 12-slot 8-pole cogging sweep, the two bars at 50 Hz and 2 kHz, busbars under a laminated core with its loss, and a
+  copper rod in an induction coil. **Open document** reads a document file; **Open session** reads a
   session file of this page.
 - **Values.** The tree lists the kind, the materials, the drives or windings, the magnets, the flux walls, the times
   (or the rotor angles) and the rotor speed. A row opens its settings:
@@ -2418,7 +2421,12 @@ It opens with the two-bar eddy-current example.
   - the stop time and number of steps;
   - the rotor speed, which must turn the rotor a whole number of pitches per step (otherwise refused with the
     nearest speed that does);
-  - the rotor angles, each a whole pitch.
+  - the rotor angles, each a whole pitch;
+  - at frequencies: the frequency (several, separated by commas, for `em.eddy_current2d`), each source's **peak** current and phase, and
+    with induction heating the thermal conductivity k.
+
+  The loss laws of a core, the period, and for the two time-harmonic types the flux walls, the applied field and the thermal conditions are shown,
+  read only.
 
   A value outside its form is refused in named words before the document changes. Shapes (rectangles of an
   eddy-current document, layers and sectors of a machine) are edited in the document, not on this page.
@@ -2430,13 +2438,19 @@ It opens with the two-bar eddy-current example.
   B_y (T, per triangle), A (Wb/m, per node) and J (A/m², per triangle). A machine's J is its windings' turns · I / area;
   a solid conductor's eddy-current density is not drawn. A machine's rotor is drawn turned by its angle at the
   instant shown. Clicking the field reads the value there.
+- **Fields at a frequency.** The menu lists the frequencies. The maps are peak values, not rms: |A|, |J|, and for |B| the largest value in a
+  period, which is the value a loss law reads. Induction heating adds the Joule loss density (W/m³) and the temperature (K).
+- **Core loss.** A document with a [`core_loss` block](em_eddy_current2d.md#core-loss) also has the core loss density: one map per frequency, or
+  one map for a run in time, over its last period. **Values** gives the loss in total and per region and, in time, the window, how far its ends
+  and the period before differ. It is not part of the Joule loss.
 - **Series and values.** **Time series** draws:
   - for eddy currents: each source's current and drive, the loss and the energy;
   - for a machine: the torque, each winding's flux linkage, current, voltage and induced voltage, the loss and the
     energy;
-  - for a sweep: the co-energy, against the angle.
+  - for a sweep: the co-energy, against the angle;
+  - from two frequencies on: the loss per depth and each conductor's resistance and inductance per length, against frequency.
 
-  **Values** gives the values at the end. The torque is Arkkio's band formula with the engine's mesh-orientation
+  **Values** gives the values at the end, or at the frequency shown. The torque is Arkkio's band formula with the engine's mesh-orientation
   offset; the page says so.
 - **Warnings.** The [warnings of the run](#warnings-of-a-run) stand above the field.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
@@ -2449,6 +2463,8 @@ Checks:
   kept instants; the fields against numpy; the budgets and refusals.
 - `test_studio_magnetics2d_fixtures.py`: four record fixtures on stored meshes.
 - `studio_magnetics2d.cjs`: setters, refusals, tree, menu, rotor drawing, series, sessions and words.
+- `test_studio_magnetics2d_harmonic.py`, `studio_magnetics2d_harmonic.cjs`: the two time-harmonic types and the core loss. The records equal
+  `simcase.run`; the |B| map is within 3.8e-7 of the largest of 3600 phases (limit 1e-6).
 - `tools/studio_browser/magnetics2d_browser.mjs`: a local browser check.
 
 ## Plates and shells

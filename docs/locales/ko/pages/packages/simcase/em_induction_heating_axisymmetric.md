@@ -10,7 +10,7 @@
 
 두 단계 모두 버전 1 `axisymmetric` 구성 요소의 메시 하나를 씁니다. 먼저 한 주파수에서
 [`solve_axisymmetric_eddy_current`](../galerkin/eddy_current_axisymmetric.md)를 풀고, 삼각형마다의 유도 손실을 열원으로
-[`solve_steady_induction_heat`](../galerkin/induction_heating.md)를 풉니다. 명령줄과 Python에서 쓰며, Studio는 실행하지 않습니다. `3d` 구성 요소는
+[`solve_steady_induction_heat`](../galerkin/induction_heating.md)를 풉니다. Studio의 [2D 자기](workspace.md#2d-자기) 페이지도 이 종류를 실행합니다. `3d` 구성 요소는
 [`em.induction_heating3d`](em_induction_heating3d.md)를 보십시오.
 
 **전류와 장은 최댓값(peak)이며 실효값(rms)이 아닙니다.** 실효값 10 A라면 14.14 A로 적으십시오. 최댓값을 실효값으로 잘못 읽으면 발열이

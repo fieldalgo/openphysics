@@ -55,7 +55,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | `em.rays3d` | yes | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
 | Magnetostatics and eddy currents | 3D | steady, frequency | linear; nonlinear B-H (static) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d` | yes | [page](packages/simcase/em_magnetic3d.md#validation) |
-| Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | `em.eddy_current2d` | no | [page](packages/galerkin/eddy_current.md#validation) |
+| Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | `em.eddy_current2d` | yes | [page](packages/galerkin/eddy_current.md#validation) |
 | Coil impedance over bodies of revolution | axisymmetric | frequency | linear | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | no | [page](packages/galerkin/eddy_current_axisymmetric.md#validation) |
 | Inductance of a loop current | axisymmetric | steady | linear | `axisymmetric_inductance` | Python only | no | [page](packages/galerkin/axisymmetric_inductance.md#validation) |
 | Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | Python only | no | [page](packages/galerkin/core_loss.md#validation) |
@@ -65,7 +65,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | Python only | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
 | Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
 | Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | Python only | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
-| Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | `em.induction_heating_axisymmetric` | no | [page](packages/galerkin/induction_heating.md#validation) |
+| Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | `em.induction_heating_axisymmetric` | yes | [page](packages/galerkin/induction_heating.md#validation) |
 | Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
 | Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
 | Cavity eigenmodes, vacuum or lossy | 3D | modal | linear | `cavity`, `material_cavity` | `em.cavity3d` | no | [page](packages/galerkin/cavity3d_validation.md) |

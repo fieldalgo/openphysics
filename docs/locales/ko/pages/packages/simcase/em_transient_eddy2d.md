@@ -9,7 +9,7 @@
 시각에서 P1 삼각형으로 [`galerkin.transient_eddy_current`](../galerkin/transient_eddy_current.md)
 (`solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current`)를 BDF2(기본)나 후진 Euler로
 부릅니다. 메시는 열 문서의 영역 메시입니다. Studio의
-[과도 자기](workspace.md#과도-자기2d) 페이지가 이 종류를 열고 값을 고쳐 실행합니다.
+[2D 자기](workspace.md#2d-자기) 페이지가 이 종류를 열고 값을 고쳐 실행합니다.
 
 ```python
 from simcase import Document, run
@@ -238,5 +238,5 @@ Haswell과 SkylakeX로 측정했습니다. C2와 C3은 이미 결과를 아는 �
 - 스위치는 정해진 시각에만 뒤집히고 전압이나 전류에 따라 바뀌지 않습니다. 넷리스트는 읽지 않습니다. Studio는 회로가 있는 문서를
   실행하지 않습니다.
 - 선형 재료만(B-H 곡선 없음), P1 삼각형, 정지 상태에서 시작, 균일한 시간 간격.
-- Studio는 `core_loss` 블록이 있는 문서도 실행하지만 철손은 보여 주지 않습니다.
+- Studio는 `core_loss` 블록과 그 결과를 보여 줍니다. 손실 법칙과 주기는 문서에서 고칩니다.
 - Studio는 모양이 아니라 값을 고칩니다. 장은 보존 시각에서만 남깁니다(시계열은 모든 시각).
