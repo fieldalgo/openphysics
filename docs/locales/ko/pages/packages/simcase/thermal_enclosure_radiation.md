@@ -23,7 +23,8 @@
 - 방사율은 맨 JSON 수입니다. [0, 1] 밖 방사율과 0 K 이하 주변 온도는 그 경로에서 거부합니다(`E-DOMAIN`). 빈
   객체는 키가 없는 것과 같습니다.
 - 나열 여부와 상관없이 모든 바깥 면은 불투명합니다. 나열한 면에 `convection`, `natural_convection`,
-  `inward_heat_flux`를 함께 줄 수 있지만 `radiation`은 안 됩니다. 한 경계는 복사 모형 하나를 받습니다.
+  `inward_heat_flux`를 함께 줄 수 있지만 `radiation`은 안 됩니다. 한 경계는 복사 모형 하나를 받습니다. 두 이름이
+  메시 변이나 면을 함께 갖는 곳도 같습니다.
 - 교환은 고정점이 되지 않습니다. 문서에는 여전히 지정 온도나 온도를 붙잡는 `convection`,
   `natural_convection`, `radiation`이 있어야 합니다.
 

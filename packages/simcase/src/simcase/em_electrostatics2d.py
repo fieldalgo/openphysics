@@ -35,6 +35,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -203,6 +204,10 @@ def _refuse_after_meshing(doc, mesh, conductors=None):
         if tag not in mesh.boundary_edges:
             common.refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection "
                           "without mesh edges)", at, "E-SELECTION-UNKNOWN")
+    # the first name keeps a corner node; whole edges under two names take one potential
+    refuse_contradictions(mesh.boundary_edges.__getitem__, p[KEY], f"{path}.{KEY}")
+    for tag in p[KEY]:
+        at = f"{path}.{KEY}.{tag}"
         if conductors is not None and not len(conductors[tag][0]):
             common.refuse(f"{at}: every node of {tag!r} is held by a name written before it; it holds no node of "
                           "its own", at)

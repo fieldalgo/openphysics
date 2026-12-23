@@ -90,7 +90,8 @@ the current leaves the electrode into the electrolyte.
   by a bulk, an electrode or a current density would have no effect and is refused, as is a species flux on a bulk edge;
 - a bulk boundary (`bulk`: an `ElectrolyteBulk` with every species' concentration and, optionally, the potential;
   values are numbers or callbacks of the points). With Nernst–Planck the values must be electroneutral to 1e-12;
-- a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only);
+- a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only). Two different concentrations of a species on one
+  edge (one may be a bulk's) are refused, and so is a flux of a species where its concentration is prescribed: it would have no effect;
 - a prescribed potential (`prescribed_electric_potential`), which is a primary-distribution electrode or a reference;
 - a prescribed species flux (`inward_species_flux`, positive into the electrolyte);
 - a prescribed current density into the electrolyte (`inward_current_density`, in the Ohmic modes);

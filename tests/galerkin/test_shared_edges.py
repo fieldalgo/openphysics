@@ -156,3 +156,29 @@ def test_two_tags_for_one_current_collector():
     with pytest.raises(ValueError, match="prescribed_electrode_potential: tags 'right' and 'part' share 2 mesh edges.*split"):
         solve_secondary_current_distribution(mesh, electrical_conductivity=1.0, temperature=300.0, porous_regions={"porous": electrode},
                                              prescribed_electric_potential={"left": 0.0}, prescribed_electrode_potential={"right": 0.1, "part": 0.1})
+
+
+def held_species(concentration, bulk=None, **flux):
+    a = Species(name="A", charge_number=1, diffusion_coefficient=1e-9)
+    return solve_tertiary_current_distribution(
+        MESH, species=[a], temperature=300.0, transport="supporting-electrolyte", electrical_conductivity=1.0,
+        bulk={"left": ElectrolyteBulk(concentration={"A": 10.0}, electric_potential=0.0), **(bulk or {})},
+        prescribed_concentration={tag: {"A": value} for tag, value in concentration.items()},
+        inward_species_flux={tag: {"A": value} for tag, value in flux.items()})
+
+
+def test_a_species_flux_on_an_edge_of_prescribed_concentration():
+    for held, loaded in (("right", "part"), ("part", "all"), ("right", "right")):
+        with pytest.raises(ValueError, match="inward_species_flux of 'A'.*prescribed_concentration.*would have no effect there"):
+            held_species({held: 5.0}, **{loaded: 1e-6})
+    held_species({"low": 5.0}, high=1e-6)                                    # they meet in one node only
+
+
+def test_two_concentrations_of_a_species_on_one_edge():
+    for given in ({"right": 5.0, "part": 6.0}, {"part": 6.0, "right": 5.0}):
+        with pytest.raises(ValueError, match="give them different concentrations of 'A'"):
+            held_species(given)
+    with pytest.raises(ValueError, match="give them different concentrations of 'A'"):
+        held_species({"part": 6.0}, bulk={"right": ElectrolyteBulk(concentration={"A": 5.0})})
+    twice, once = held_species({"right": 5.0, "part": 5.0}), held_species({"right": 5.0})
+    assert np.array_equal(twice.concentration["A"], once.concentration["A"])

@@ -56,7 +56,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
-from ._shared_edges import refuse_dropped, refuse_shared_edges
+from ._shared_edges import edge_keys, refuse_dropped, refuse_shared_edges
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "Species", "ElectrodeReaction", "ElectrolyteBulk",
@@ -1310,6 +1310,26 @@ def _refuse_on_fixed_values(geo, potential, bulk, electrodes, current_flux, spec
     refuse_dropped(edges, "inward_species_flux", tuple(species_flux), "bulk", tuple(bulk))
 
 
+def _refuse_on_fixed_concentrations(geo, prescribed, bulk_values, species_flux):
+    """A species flux on an edge where ``prescribed_concentration`` holds that species would be dropped; of two different concentrations of a
+    species on one edge, from two tags or from a tag and a bulk, one would be. A single shared node, a corner, is left to the order of the tags."""
+    edges = lambda tag: geo.edges(tag)[0]
+    keys = {tag: edge_keys(edges(tag)) for tag in {*prescribed, *bulk_values}}
+    held = [(f"bulk[{tag!r}]", tag, nm, dict(zip(nodes.tolist(), np.broadcast_to(vals[nm], nodes.shape).tolist())))
+            for tag, (nodes, vals, _pot) in bulk_values.items() for nm in vals]
+    for tag, per in prescribed.items():
+        for nm, value in per.items():
+            refuse_dropped(edges, f"inward_species_flux of {nm!r}", tuple(t for t, fluxes in species_flux.items() if nm in fluxes),
+                           "prescribed_concentration", (tag,))
+            value, where = _real(value, f"prescribed_concentration[{tag!r}][{nm!r}]"), f"prescribed_concentration[{tag!r}]"
+            for other, other_tag, other_name, at in held:
+                shared = sorted(keys[tag] & keys[other_tag]) if other_name == nm else ()
+                if any(at[node] != value for edge in shared for node in edge):
+                    raise ValueError(f"{where} and {other} share {len(shared)} mesh edge{'s' * (len(shared) > 1)}, such as the one of nodes "
+                                     f"{shared[0]}, and give them different concentrations of {nm!r}. Give each edge one concentration")
+            held.append((where, tag, nm, dict.fromkeys(_nodes_of(geo, tag).tolist(), value)))
+
+
 def _solid_dirichlet(asm, geo, prescribed):
     """Dirichlet entries of the solid potential: the prescribed tags, and 0 off the porous electrodes."""
     out = {}
@@ -1550,6 +1570,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
                 raise ValueError(f"bulk[{tag!r}] is not electroneutral (max |sum z c| = {np.abs(q).max()})")
         bulk_values[tag] = (nodes, vals, pot)
     _refuse_on_fixed_values(geo, potential, bulk, electrodes, current_flux, inward_species_flux, solid_potential)
+    _refuse_on_fixed_concentrations(geo, prescribed_concentration, bulk_values, inward_species_flux)
     asm = _Assembler(geo, species, transport, kappa, T, electrodes, species_source_density, inward_species_flux,
                      porous, sources, current_flux, velocity, outflow)
     N = asm.N

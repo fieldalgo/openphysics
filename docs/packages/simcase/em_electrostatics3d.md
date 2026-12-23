@@ -60,7 +60,7 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
 As in [2D](em_electrostatics2d.md), **a node that two names both hold takes the potential of the
 name written first**; the later conductor leaves it out (galerkin refuses conductors that share a
 node). The summary's `corner_nodes_taken_from` counts these nodes per name. A name left with no node
-of its own is refused.
+of its own is refused. Two names that share mesh faces are refused unless they give the same potential.
 
 ## Not taken in documents
 

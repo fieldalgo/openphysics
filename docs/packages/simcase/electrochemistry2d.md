@@ -78,7 +78,8 @@ region the effective conductivity there.
   `reference_concentration`, keyed by species. With Nernst–Planck, Σ z ν must equal `electrons`.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: every species. With Nernst–Planck
   it must be electroneutral to 1e-12.
-- `prescribed_concentration` (supporting mode only) and `inward_species_flux`.
+- `prescribed_concentration` (supporting mode only) and `inward_species_flux`. On shared mesh edges a species takes one concentration, and no
+  flux where its concentration is prescribed.
 - `initial_concentration: {species: c}`: required for a transient run. Without it the engine would start from the
   first bulk boundary's values, which depends on key order.
 - `porous_media: {region: {porosity, effective_transport_factor}}`: an inert porous region (a separator).

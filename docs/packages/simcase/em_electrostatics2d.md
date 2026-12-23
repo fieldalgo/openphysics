@@ -55,7 +55,8 @@ document;** the later conductor leaves it out. Such nodes are the corners where 
 adjacent sides meet. galerkin itself refuses two conductors that share a node. The summary's
 `corner_nodes_taken_from` says, for each name, how many of its nodes another name kept
 (`{"bottom": {"left": 1}}` when `left` is written first). JSON objects keep their key order when
-simcase reads and writes them.
+simcase reads and writes them. Only corners follow this rule: two names that share mesh edges, such as a
+side and a selection on it, are refused unless they give the same potential.
 
 ## Not taken in documents
 

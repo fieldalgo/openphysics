@@ -84,7 +84,8 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
   전해질 전위를 지정한 변에서는 전극과 전류 밀도가 효과가 없으므로 거부하고, bulk 변의 화학종 플럭스도 거부합니다;
 - bulk 경계(`bulk`: 모든 화학종의 농도와 선택적으로 전위를 가진 `ElectrolyteBulk`. 값은 수 또는 점의 콜백).
   Nernst–Planck에서는 값이 1e-12까지 전기중성이어야 합니다;
-- 지정 농도(`prescribed_concentration`, 지지 전해질 모드 전용);
+- 지정 농도(`prescribed_concentration`, 지지 전해질 모드 전용). 한 변에서 한 화학종에 서로 다른 두 농도를 주면(하나는 bulk의 농도일 수 있음)
+  거절하고, 농도가 지정된 곳에 준 그 화학종의 유속도 효과가 없으므로 거절합니다;
 - 지정 전위(`prescribed_electric_potential`). 1차 분포 전극이나 기준이 됩니다;
 - 지정 화학종 플럭스(`inward_species_flux`, 전해질로 들어가면 양수);
 - 전해질로 들어가는 지정 전류 밀도(`inward_current_density`, 옴 모드에서);
