@@ -73,12 +73,12 @@ via.z0 is inside".
 
 | 키 | 뜻 |
 |---|---|
-| `materials.<m>.thermal_conductivity` | 재료 `m`인 모든 영역의 k > 0 |
+| `materials.<m>.thermal_conductivity` | 재료 `m`인 모든 영역의 k > 0: 값 하나 또는 [재료 축을 따른 값 셋](thermal_steady3d.md#재료-축을-따른-열전도율) |
 | `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | 단위 없는 숫자, −1 < ν < 0.5(양끝 제외; 벗어나면 `E-DOMAIN`) |
 | `materials.<m>.linear_expansion_coefficient` | 유한하고 부호 있음, 예: `"17 ppm/K"` |
 | `materials.<m>.orthotropic` | 위의 마지막 세 상수 대신: [직교이방성 재료](#직교이방성-재료) |
-| `physics.<name>.material_axes` | 직교이방성 영역의 `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 없으면 전체 좌표축 |
+| `physics.<name>.material_axes` | 직교이방성 영역과 열전도율이 값 셋인 영역의 `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 없으면 전체 좌표축 |
 | `physics.<name>.stress_free_temperature` | 필수, 0 K보다 높은 절대 온도: 물체에 열변형률이 없는 온도 |
 | `physics.<name>.prescribed_temperature` | `{경계: 온도}`; 양의 대류 계수가 온도를 고정하면 없어도 됨 |
 | `physics.<name>.inward_heat_flux` | `{경계: W/m^2}`, **물체 안쪽이 양수** |
@@ -155,7 +155,8 @@ coefficient". 라이브러리 재료(`physmat:...`)는 이름을 들어 거절�
 - **기록**은 E₁, E₂, E₃, ν₁₂, ν₁₃, ν₂₃, G₁₂, G₁₃, G₂₃, α₁, α₂, α₃을 줍니다. ν₁₂는 축 1로 당길 때 축 2의 수축이므로
   ν₁₂/E₁ = ν₂₁/E₂입니다. 자료표의 ν₂₁은 ν₁₂가 아닙니다. 푸아송 비는 0.5를 넘을 수 있지만 |ν_ij| < √(E_i/E_j)이고 변형
   에너지가 양이어야 하며, 아니면 `E-DOMAIN`입니다. 팽창은 이 종류에 필수이고 `mechanics.elasticity3d`는 쓰지
-  않습니다(`I-UNUSED-PROPERTY`). 열전도율은 그대로 스칼라입니다.
+  않습니다(`I-UNUSED-PROPERTY`). `thermal_conductivity`는 기록 밖에 두며, 값 하나 또는
+  같은 축을 따른 값 셋입니다.
 - **축**은 영역마다 줍니다. `axis_1`과 `axis_2`는 전체 좌표의 방향이고 길이는 상관없으며, 축 3은 둘의 외적입니다. 둘은
   수직이어야 합니다(코사인 1e-9 이하). 비스듬한 쌍은 고치지 않고 거부합니다. 축을 주지 않은 영역은 전체 좌표 x, y, z를
   쓰고 `I-DEFAULT-AXES`로 한 번 알립니다.
@@ -163,7 +164,7 @@ coefficient". 라이브러리 재료(`physmat:...`)는 이름을 들어 거절�
 - **단위 셀에서.** `simcase material`은 [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과에서 미세구조의 기록을 만들어 줍니다. 셀의 재료가 열팽창과 열전도도를 주었으면 그것도 들어 있습니다.
 - **섞어 쓰기.** 등방 재료와 직교이방성 재료를 함께 쓸 수 있습니다. 한 재료는 등방 상수와 기록 가운데 하나만 줍니다.
 - **풀이 전에 이름을 들어 거부**하는 것: 물성마다 세 값이 아닌 기록(두 값 기록은 [판과 쉘](mechanics_shell.md)의 층),
-  없는 영역이나 등방 영역의 축, 다른 3D 종류(고유진동수, 초기 응력이 있는 진동(`prestressed_modes3d`), 회전체
+  없는 영역이나 등방 영역(열전도율도 값 하나)의 축, 다른 3D 종류(고유진동수, 초기 응력이 있는 진동(`prestressed_modes3d`), 회전체
   진동(`rotating_modes3d`), 조화, 과도, 좌굴, 접촉, 소성, 초탄성, 위상 최적화, 과도 열응력)의 `orthotropic` 기록.
 - **von Mises 응력**은 등방 재료의 척도이며 직교이방성 재료의 파손을 판단하지 못합니다. 이런 영역이 있는 실행의 요약은
   이를 알리고(`von_mises_note`) 사용한 축을 적습니다(`material_axes`). `stress`는 전체 좌표 성분이며, 이 배포판은 재료

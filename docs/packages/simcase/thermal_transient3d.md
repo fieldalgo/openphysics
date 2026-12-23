@@ -45,8 +45,9 @@ result.save("out/")                                   # summary.json, fields.npz
 
 | Key | Meaning |
 |---|---|
-| `materials.<m>.thermal_conductivity` | required for every meshed region's material, W/(m K): one value, or a [temperature table](thermal_conductivity_table.md) (k(T), Newton on each interval) |
+| `materials.<m>.thermal_conductivity` | required for every meshed region's material, W/(m K): one value, three [along the material axes](thermal_steady3d.md#conductivity-along-the-material-axes) (then without `radiation` or a table), or a [temperature table](thermal_conductivity_table.md) (k(T), Newton on each interval) |
 | `materials.<m>.volumetric_heat_capacity` | required for every meshed region's material, J/(m³ K) |
+| `physics.<name>.material_axes` | the [axes](thermal_steady3d.md#conductivity-along-the-material-axes) of regions with three conductivities; absent: the global axes |
 | `physics.<name>.initial_temperature` | required; one temperature for every node, such as `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`, constant in time; it must equal `initial_temperature`. Default `{}` |
 | `physics.<name>.heat_source_density` | W/m³; the keys of [thermal.steady3d](thermal_steady3d.md#keys) |

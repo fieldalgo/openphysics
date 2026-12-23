@@ -215,7 +215,8 @@ def validate_mechanics3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
-    anisotropic3d.check_axes(doc, plan, path)
+    anisotropic3d.check_axes(doc, plan, path, directional=anisotropic3d.check_conductivity(doc, plan, path),
+                             turns="orthotropic materials and a thermal_conductivity of three values")
     for key, need in _BOUNDARY_KEYS:
         for boundary in p.get(key) or {}:
             _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
@@ -1312,7 +1313,7 @@ class Mechanics3DRunResult(_SolidResult):
         outward = outward_reaction + float(out_p.sum()) + float(out_c.sum())
         scale = max(float(np.abs(load).sum() + np.abs(reaction).sum() + np.abs(out_p).sum() + np.abs(out_c).sum()),
                     np.finfo(float).tiny)
-        k = np.asarray(self.conductivity)
+        lowest, highest = anisotropic3d.principal_range(self.conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing(self.timings["mesh"],
@@ -1342,15 +1343,16 @@ class Mechanics3DRunResult(_SolidResult):
                                     "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
                                 for t, c in (p.get("convection") or {}).items()}
         result["supports"] = dict(p["supports"])
-        result.update(anisotropic3d.summary_entries(doc, table))
+        result.update(anisotropic3d.summary_entries(
+            doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
         result["thermal_prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
         result["prescribed_dofs"] = len(arrays["prescribed_components"])
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
                                                     for key, v in self.heat_rates_by_boundary().items()}
-        result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
-        result["maximum_thermal_conductivity"] = vo(k.max(), "maximum_thermal_conductivity")
+        result["minimum_thermal_conductivity"] = vo(lowest, "minimum_thermal_conductivity")
+        result["maximum_thermal_conductivity"] = vo(highest, "maximum_thermal_conductivity")
         result["minimum_temperature"] = vo(heat.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(heat.temperature.max(), "maximum_temperature")
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
@@ -1458,7 +1460,7 @@ def summary_mechanics3d(doc) -> str:
     out.append(f"  supports {dict(p.get('supports') or {})}; other exterior faces traction free")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
-    out += anisotropic3d.text_lines(doc)
+    out += anisotropic3d.conductivity_lines(doc) + anisotropic3d.text_lines(doc)
     out.append(f"  result: {RESULT_FORMAT_03}; layout: {field_layout_text(doc, 'thermoelastic3d', FIELD_LAYOUT_03)}")
     return "\n".join(out)
 

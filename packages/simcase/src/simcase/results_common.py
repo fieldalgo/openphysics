@@ -68,8 +68,8 @@ def complex_value(value, quantity_name: str) -> dict:
 def material_summary(materials: dict) -> dict:
     """The ``materials`` of a 3D summary: each real number as a value object, each complex number (a property such
     as ``relative_permittivity`` that the reader holds complex, also when the run does not read it) as a complex
-    value object, the lists of an ``orthotropic`` record as tagged arrays, anything else (a model record) copied
-    as read."""
+    value object, the lists of an ``orthotropic`` record and three values along the material axes as tagged arrays,
+    anything else (a model record) copied as read."""
     out = {}
     for m, spec in materials.items():
         out[m] = {}
@@ -82,6 +82,8 @@ def material_summary(materials: dict) -> dict:
                 # three values each on a 3D solid; a ply has one Poisson ratio and two or three of the others
                 out[m][key] = {k: tagged_array(x, k) if isinstance(x, (list, tuple)) else value_object(x, k)
                                for k, x in v.items()}
+            elif key in ("thermal_conductivity", "diffusion_coefficient") and isinstance(v, (list, tuple)):
+                out[m][key] = tagged_array(v, key)
             else:
                 out[m][key] = copy.deepcopy(v)
     return out

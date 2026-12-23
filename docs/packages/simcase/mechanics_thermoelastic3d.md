@@ -76,12 +76,12 @@ component is refused by name.
 
 | Key | Meaning |
 |---|---|
-| `materials.<m>.thermal_conductivity` | k > 0 of every region of material `m` |
+| `materials.<m>.thermal_conductivity` | k > 0 of every region of material `m`: one value, or three [along the material axes](thermal_steady3d.md#conductivity-along-the-material-axes) |
 | `materials.<m>.youngs_modulus` | E > 0, such as `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | a bare number, −1 < ν < 0.5 (both exclusive; outside is `E-DOMAIN`) |
 | `materials.<m>.linear_expansion_coefficient` | finite and signed, such as `"17 ppm/K"` |
 | `materials.<m>.orthotropic` | in place of the last three: [orthotropic materials](#orthotropic-materials) |
-| `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of orthotropic regions; absent: the global axes |
+| `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of orthotropic regions and regions with three conductivities; absent: the global axes |
 | `physics.<name>.stress_free_temperature` | required, an absolute temperature above 0 K: the temperature at which the body is free of thermal strain |
 | `physics.<name>.prescribed_temperature` | `{boundary: temperature}`; may be absent when a positive convection coefficient anchors the temperature |
 | `physics.<name>.inward_heat_flux` | `{boundary: W/m^2}`, **positive into the body** |
@@ -159,7 +159,8 @@ differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/
 - **The record** gives E₁, E₂, E₃; ν₁₂, ν₁₃, ν₂₃; G₁₂, G₁₃, G₂₃; and α₁, α₂, α₃. ν₁₂ is the contraction along axis 2
   under tension along axis 1, so ν₁₂/E₁ = ν₂₁/E₂. A data sheet's ν₂₁ is not ν₁₂. A ratio may exceed 0.5; it must satisfy
   |ν_ij| < √(E_i/E_j) and leave the strain energy positive, else `E-DOMAIN`. The expansion is required by this kind and
-  is not used by `mechanics.elasticity3d` (`I-UNUSED-PROPERTY`). The thermal conductivity stays a scalar.
+  is not used by `mechanics.elasticity3d` (`I-UNUSED-PROPERTY`). `thermal_conductivity` stays outside
+  the record: one value, or three along the same axes.
 - **The axes** are given per region: `axis_1` and `axis_2` are global directions of any length, and axis 3 is their
   cross product. They must be perpendicular (cosine at most 1e-9); a skew pair is refused, not corrected. Regions
   without an entry use the global x, y, z, noted once as `I-DEFAULT-AXES`.
@@ -171,7 +172,7 @@ differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/
 - **Mixed models.** Isotropic and orthotropic materials may be used together. One material gives isotropic constants or
   the record, not both.
 - **Refused before any solve**, by name: a record without three values per property (two-value records are the plies of
-  [plates and shells](mechanics_shell.md)); axes for a region that does not exist or is isotropic; an `orthotropic`
+  [plates and shells](mechanics_shell.md)); axes for a region that does not exist or is isotropic (one conductivity, too); an `orthotropic`
   record in any other 3D kind (modes, prestressed modes (`prestressed_modes3d`), rotating modes (`rotating_modes3d`),
   harmonic, transient, buckling, contact, plasticity, hyperelasticity, topology, transient thermal stress).
 - **von Mises stress** is a measure for isotropic materials and does not judge the failure of an orthotropic one. The

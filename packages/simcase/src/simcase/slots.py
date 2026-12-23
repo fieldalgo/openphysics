@@ -20,7 +20,8 @@ and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slo
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
 refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
-that slot that only these types read), ``models`` (a key of a model object that belongs to these
+that slot that only these types read), ``list_types`` with ``list_message`` (a list form only
+documents of these types may give), ``models`` (a key of a model object that belongs to these
 values of its ``model`` only), ``read_types`` with ``unread_message`` (a material key only
 documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
 ``array_keys`` ({key: quantity}: quantity strings beside a tagged array's ``unit`` and ``values``, resolved
@@ -97,7 +98,7 @@ _RESERVED = "reserved for a later version"
 NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
-    "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
+    "thermal_conductivity": ("QS", "SL", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
@@ -277,6 +278,14 @@ MATERIAL_ARRAYS = {
     name: {"array_types": ["piezoelectric.static3d", "piezoelectric.modes3d", "piezoelectric.harmonic3d"],
            "array_message": f"{name} as an array (a tensor) is read by the piezoelectric types only; give one number"}
     for name in ("relative_permittivity",)}
+
+#: material properties whose list form (three values along the material axes) only some physics types read
+#: (``list_types``)
+MATERIAL_LISTS = {
+    "thermal_conductivity": {
+        "list_types": ["thermal.steady3d", "thermal.transient3d", "mechanics.thermoelastic3d"],
+        "list_message": "three values of thermal_conductivity, along the material axes, are read by thermal.steady3d, "
+                        "thermal.transient3d and mechanics.thermoelastic3d only; give one value, not a list"}}
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
@@ -462,7 +471,7 @@ def _materials() -> list[dict]:
            _refused(f"{m}.base", "E-KEY-UNKNOWN", "material overrides (base) are not supported in this release; "
                                                   "write the whole record")]
     out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
-               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
+               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_LISTS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
     out.append(_leaf(f"{m}.impermeable", "bool", **MATERIAL_READERS["impermeable"]))
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
