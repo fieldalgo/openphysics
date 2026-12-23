@@ -45,7 +45,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `time`, `temperature` | 출력 시각(s)과 각 시각의 온도, `(Nt, n)` K |
 | `edges`, `element_order`, `stabilization`, `time_integration` | 주어진 대로; `edges`는 P2 중점을 가리킵니다 |
 | `step_size` | 받아들인 단계(s) |
-| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 유동과 함께 나가는 순 엔탈피 |
+| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 그리고 `int rho_c u . grad T`. 마지막 것이 유동과 함께 나가는 순 엔탈피인 것은 `div u = 0`이고 `rho_c u . n`이 내부 변에서 연속일 때뿐입니다. 그렇지 않으면 정상 엔진이 보고하는 발산 항과 도약 항만큼 다르며, 이 두 항은 여기서 아직 보고하지 않습니다 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
 | `temperature_excursion` | 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 온도가 벗어나는 가장 큰 양(K) |
@@ -89,7 +89,7 @@ G5 공간 차수, 셀 Péclet 수 5 초과에서의 P1 G5 시간 차수, 적응 
 
 | Id | 경우 | 기준 | 측정 |
 |---|---|---|---|
-| G0 | 정상 엔진 | 바뀌지 않음. 속도 보조 함수는 그대로 공유 모듈로 옮김 | 모든 속도 경로의 정상 결과 다이제스트가 옮기기 전후로 같음 |
+| G0 | 정상 엔진 | 결과가 바뀌지 않음. 속도 보조 함수는 그대로 공유 모듈로 옮김 | 모든 속도 경로의 정상 결과 다이제스트가 옮기기 전후로 같음. 이후 2D 정상 엔진에 경고만 하는 `AdvectedRegionsWarning`이 생김 |
 | G1 | 유동 0, 두 영역, 시간에 따른 열원과 열유속, 대류, 후진 오일러; 단계 크기 하나와 둘 | 상승폭의 `1e-10` 안에서 `solve_transient_heat`와 같음 | `1.5e-14`(둘 다) |
 | G1b | 유동 0의 두 층 벽, P1 `n = 16`, `h = 10, 5, 2.5, 1.25` s의 TR-BDF2를 같은 메시의 반이산 극한(`h/64`의 TR-BDF2)과 비교(수정 3) | 세 쌍에서 차수 `>= 1.85`; 후진 오일러의 차수 `[0.9, 1.1]` | 2.02, 2.01, 2.02; 후진 오일러 0.9985 |
 | G1b | 같음 | `abs(TR(h/8) − BE(h/64)) <= 3 abs(BE(h/64) − BE(h/128))` + TR-BDF2 시간 오차 추정(최대 노름; 계수 3은 검토자의 측정에서 정함) | `1.633e-2` K에 대해 `1.0959e-2` K: 충족 |
@@ -178,6 +178,8 @@ G1b 벽(강철과 물, 40 s, P1 `n = 8`)에서 `relative_tolerance = temperature
 | `1e-6`(기본값) | `2.0e-3` K | 19 |
 | `1e-7` | `4.7e-4` K | 33 |
 | `1e-8` | `1.1e-4` K | 58 |
+
+두 허용오차는 모두 절대 온도의 켈빈 기준입니다. `relative_tolerance`는 상승폭이 아니라 `abs(T)`(여기서는 약 300 K)에 곱해집니다. 상승폭이 작으면 `temperature_tolerance`를 상승폭의 일부로 주고 `relative_tolerance`를 작게 주십시오. 기본값으로 한 검토의 계산은 0.01 K 상승의 0.7 %, 1e-3 K 상승의 2 %, 1e-3 K 진동의 9 %만큼 틀렸습니다.
 
 느슨한 허용오차에서는 5 s 출력 간격이 단계 크기를 묶으므로 오차가 그대로입니다. 이 오차는 시간 오차뿐입니다. 이
 메시의 공간 오차는 약 `0.19` K입니다. 시간 오차를 전역으로 제한해야 하면 작은 단계로 `time_stepping="fixed"`를

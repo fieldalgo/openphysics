@@ -47,7 +47,7 @@ these differences:
 | `time`, `temperature` | the output times (s) and the temperature at every one, `(Nt, n)` K |
 | `edges`, `element_order`, `stabilization`, `time_integration` | as given; `edges` names the P2 midpoints |
 | `step_size` | the accepted steps (s) |
-| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | the step-averaged heat rates, W/m: storage, the source, the heat injected by the prescribed temperatures, the prescribed flux out, convection out, and the net enthalpy leaving with the flow |
+| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | the step-averaged heat rates, W/m: storage, the source, the heat injected by the prescribed temperatures, the prescribed flux out, convection out, and `int rho_c u . grad T`. The last is the net enthalpy leaving with the flow only when `div u = 0` and `rho_c u . n` is continuous across interior edges. Otherwise it differs from it by the divergence and jump terms that the steady engine reports. Those are not reported here yet |
 | `balance_closure_per_depth` | storage − (generated + reaction − prescribed − convective − advective) per step, W/m: the solve's residual |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | the run totals, J/m: each rate summed with the step sizes |
 | `temperature_excursion` | the largest amount (K) by which the temperature leaves the range spanned by the initial field and by the prescribed temperatures and ambients at every stage time |
@@ -96,7 +96,7 @@ microkelvin room are marked slow).
 
 | Id | Case | Criterion | Measured |
 |---|---|---|---|
-| G0 | the steady engines | unchanged; the velocity helpers moved unchanged into a shared module | a digest of steady results through every velocity path is equal before and after |
+| G0 | the steady engines | results unchanged; the velocity helpers moved unchanged into a shared module | a digest of steady results through every velocity path is equal before and after. The 2D steady engine has since gained `AdvectedRegionsWarning`, a warning only |
 | G1 | zero flow, two regions, time-dependent source and flux, convection, backward Euler; one step size and two | equal to `solve_transient_heat` within `1e-10` of the rise | `1.5e-14` (both) |
 | G1b | the two-layer wall at zero flow, P1 `n = 16`, TR-BDF2 at `h = 10, 5, 2.5, 1.25` s against the same mesh's semi-discrete limit (TR-BDF2 at `h/64`) (amendment 3) | order `>= 1.85` on the three pairs; backward Euler's order in `[0.9, 1.1]` | 2.02, 2.01, 2.02; backward Euler 0.9985 |
 | G1b | the same | `abs(TR(h/8) − BE(h/64)) <= 3 abs(BE(h/64) − BE(h/128))` + the TR-BDF2 time error estimate (max norms; factor 3 set from the reviewer's measurements) | `1.0959e-2` K against `1.633e-2` K: met |
@@ -190,6 +190,8 @@ largest error against 2560 fixed steps on the same mesh was:
 | `1e-6` (the default) | `2.0e-3` K | 19 |
 | `1e-7` | `4.7e-4` K | 33 |
 | `1e-8` | `1.1e-4` K | 58 |
+
+Both tolerances are in kelvin of the absolute temperature: `relative_tolerance` multiplies `abs(T)`, about 300 K here, not the rise. For a small rise, give `temperature_tolerance` as a fraction of the rise and a small `relative_tolerance`. With the defaults, a reviewer's runs had errors of 0.7 % of a 0.01 K rise, 2 % of a 1e-3 K rise and 9 % of a 1e-3 K oscillation.
 
 At loose tolerances, the 5 s output intervals cap the step size, so the error stays flat. The error is the time
 error only. On this mesh the space error is about `0.19` K. Use `time_stepping="fixed"` with small steps when the
