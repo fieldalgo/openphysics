@@ -94,7 +94,7 @@ import {componentsOf} from './workspace-number.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
-const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r)||isExplicitRecord(r);   // X1   // W1: answered by their own modules too
+const isSolidRecord=r=>isPrestressedRecord(r)||r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r)||isExplicitRecord(r);   // X1   // W1: answered by their own modules too
 
 import {isCellKind,isCellRecord,cellPage,cellNote,cellTables,keepHtml,KEPT} from './workspace-model3d-cell.mjs';
 import {keptHtml,bindKept} from './workspace-model3d-material.mjs';
@@ -1852,7 +1852,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    ctx.render();return;
   }
   if(isSolidRecord(heat.records[i])){    // E1, M1: u and the stress, or the mode's shape, at the point
-   const pre=isPrestressedRecord(heat.records[i])?heat.records[i]:null,modes=heat.records[i].result===MODES_RECORD,mode=shownMode(i),nl=isNonlinearRecord(heat.records[i]),wave=isWaveRecord(heat.records[i]);
+   const pre=isPrestressedRecord(heat.records[i])?heat.records[i]:null,modes=!!pre||heat.records[i].result===MODES_RECORD,mode=shownMode(i),nl=isNonlinearRecord(heat.records[i]),wave=isWaveRecord(heat.records[i]);
    const body=modes||(wave&&menuOf(heat.records[i]).length)?{point,mode:shownMode(i)}:nl&&isSteppedRecord(heat.records[i])?{point,step:shownStep(i)}:{point};   // N1: at the shown step
    try{const a=await current(ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/probe`,body),()=>heat.shown===i&&(!pre||shownMode(i)===mode));
     heat.probe={point,text:a.ok===false?a.refused:pre?prestressedProbeText(pre,a,u):wave?waveProbeText(a,u):modes?modesProbeText(a,u):nl?nonlinearProbeText(a,u):structureProbeText(a,u)};}
