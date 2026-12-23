@@ -105,6 +105,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 | `area`, `centroid`, `mean_velocity` | m^2, m, m/s | 안쪽 상의 값. `mean_velocity`는 `int_inside u / area`(상승 속도) |
 | `circularity` | 1 | 같은 면적 원의 둘레 / 영 등고선 길이 |
 | `newton_residuals` | — | 걸음마다 마지막 정규화 잔차 |
+| `pressure_error_estimate` | (S, N) | Pa, `pressure`의 추정 오차. 상마다 판정하며, 경고 하나가 가장 나쁜 시각을 적음([압력의 오차](stokes.md#압력의-오차)) |
 
 배열은 읽기 전용입니다.
 

@@ -31,7 +31,7 @@ from galerkin.navier_stokes import solve_navier_stokes
 ## 결과
 
 `NavierStokesResult`는 `StokesResult`의 필드(`velocity`, `edges`, `pressure`, `volumetric_flow_rate_per_depth`,
-`wall_shear_stress`, `viscous_dissipation_per_depth`)에 두 필드를 더 갖습니다.
+`wall_shear_stress`, `viscous_dissipation_per_depth`, 여기서는 비선형 식에 대한 `pressure_error_estimate`: [압력의 오차](stokes.md#압력의-오차))에 두 필드를 더 갖습니다.
 
 - `newton_residuals`: 비선형 단계마다의 정규화 잔차. Picard 단계가 먼저, 그다음 Newton.
 - `iteration_count`: 그 단계 수.
