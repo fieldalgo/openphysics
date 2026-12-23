@@ -2852,7 +2852,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([Validation](../packages/simcase/mechanics_cohesive2d.md#validation)): Check: D1; Case: the same, both sizes; Threshold: the error at 0.125 mm no larger than at 0.25 mm; Measured: **registered, not met**: 4.74 % > 4.03 %
   - **Cause:** "where the crack has only begun to grow"
-  - **Next action:** not documented
+  - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
