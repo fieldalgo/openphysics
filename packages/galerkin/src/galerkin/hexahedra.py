@@ -27,6 +27,7 @@ from ._thermal3d import (conductivity_regions, cross_region_rates, fully_prescri
                          reference_temperatures, regional_references, weighted_region_means)
 from .core.checks import finite_scalar, readonly_copy, real_array
 from .core.solve import scipy_solve_dirichlet
+from .mesh import region_values
 from .mesh3d import MeshCheckError
 
 __all__ = ["HexMesh3D", "QuadraticHexMesh3D", "HexDistortionWarning", "HexSteadyHeat3DResult",
@@ -152,10 +153,7 @@ class HexMesh3D:
             if missing:
                 raise KeyError(f"no value given for region(s) {sorted(missing)}")
             values = [values[name] for name in self.region_names]
-        table = np.asarray(values)
-        if self.regions.max() >= len(table):
-            raise ValueError(f"region id {self.regions.max()} has no entry among {len(table)} values")
-        return table[self.regions]
+        return region_values(values, self.regions, self.region_names)
 
     def outward_boundary_faces(self):
         """(F, 4) outward-wound faces that belong to exactly one cell."""

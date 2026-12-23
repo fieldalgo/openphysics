@@ -34,6 +34,8 @@ from itertools import permutations
 
 import numpy as np
 
+from .mesh import region_values
+
 __all__ = ["OUTWARD_FACES", "MeshCheckError", "Mesh3D", "tag_faces_by_node_sets", "box_mesh"]
 
 
@@ -324,8 +326,6 @@ class Mesh3D:
         """
         if self.regions is None:
             raise ValueError("this mesh carries no region information")
-        if len(self.regions) and self.regions.min() < 0:
-            raise ValueError("mesh.regions holds negative ids; they index no region")
         if isinstance(values, dict):
             if self.region_names is None:
                 raise ValueError("this mesh has no region names to look up")
@@ -333,10 +333,7 @@ class Mesh3D:
             if missing:
                 raise KeyError(f"no value given for region(s) {sorted(missing)}")
             values = [values[name] for name in self.region_names]
-        table = np.asarray(values)
-        if len(self.regions) and self.regions.max() >= len(table):
-            raise ValueError(f"region id {self.regions.max()} has no entry among {len(table)} values")
-        return table[self.regions]
+        return region_values(values, self.regions, self.region_names)
 
     def dihedral_angles(self) -> np.ndarray:
         """(T, 6) interior dihedral angles in degrees, one per edge.
