@@ -53,7 +53,8 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "mechanics_laminate_damage2d",
                    "mhd2d","moisture3d",
 "mechanics_cohesive2d",
-"em_electrostatic_actuation2d",                    "runner")
+"em_electrostatic_actuation2d",
+"tracing3d",                    "runner")
 
 
 @dataclass(frozen=True)

@@ -719,6 +719,32 @@ def solve(doc, quadratic, kwargs):
     return solve_stokes_3d(quadratic, **kwargs)
 
 
+def solve_reported(doc, quadratic, kwargs, tag_of):
+    """``solve``, with galerkin's refusals as ``DocumentError`` at the physics entry and a passage of too few cells
+    in the diagnostics of ``doc`` (``cells_across_noted``)."""
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    _name, p, path = _entry(doc)
+    authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
+    try:
+        with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
+            return solve(doc, quadratic, kwargs)
+    except NavierStokesConvergenceError as exc:
+        history = getattr(exc, "history", ())
+        if "iterative linear solve did not converge" in str(exc):
+            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
+        last = f"; last normalized residual {history[-1]:.3g}" if history else ""
+        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
+                            f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
+                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+    except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
+        raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
+    except ValueError as exc:
+        if str(exc).startswith("MINRES stopped"):
+            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct", or a mesh without stretched cells',
+                                path=f"{path}.solver", code="E-DOMAIN") from exc
+        raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+
+
 def check_size(mesh, quadratic, doc=None):
     """The size checks of the document's solver; returns the iterative memory record (None for direct)."""
     unknowns = 3 * int(quadratic.num_nodes) + int(mesh.num_nodes)
@@ -753,7 +779,6 @@ def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
-    name, p, path = _entry(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -810,26 +835,7 @@ def _finish(doc, mesh, route, built, t0, verbose):
     if memory is not None and verbose:
         print(memory_line(memory))
     start = time.perf_counter()
-    from galerkin.navier_stokes import NavierStokesConvergenceError
-    try:
-        authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
-        with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
-            solved = solve(doc, quadratic, kwargs)
-    except NavierStokesConvergenceError as exc:
-        history = getattr(exc, "history", ())
-        if "iterative linear solve did not converge" in str(exc):
-            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
-        last = f"; last normalized residual {history[-1]:.3g}" if history else ""
-        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
-                            f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
-                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
-    except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
-        raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
-    except ValueError as exc:
-        if str(exc).startswith("MINRES stopped"):
-            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct", or a mesh without stretched cells',
-                                path=f"{path}.solver", code="E-DOMAIN") from exc
-        raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+    solved = solve_reported(doc, quadratic, kwargs, tag_of)
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
                              {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory,
                              boundary_values(quadratic, document_velocities(doc, tag_of))[2])
