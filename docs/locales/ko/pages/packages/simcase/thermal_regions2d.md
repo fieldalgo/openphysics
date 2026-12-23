@@ -274,6 +274,33 @@ rates; its VTU export is not supported yet: read them from fields.npz`.
 평면 정상 영역 문서는 `enclosure_radiation`도 받습니다. 나열한 경계(빈 공간 피처의 경계 등)가 galerkin의 시야
 인자로 서로, 그리고 주변과 복사를 주고받습니다. [면 사이 복사 교환](thermal_enclosure_radiation.md)을 보세요.
 
+### 고정 온도 옆의 대류
+
+온도 T₀로 고정한 경계가 대류 경계와 만나는 곳에서는, 모서리에서 k/h_c 안쪽에서만 대류가 열유속을 제한합니다(h_c는
+`heat_transfer_coefficient`, k는 열전도율). 요소가 그보다 길면 열이 너무 많이 나갑니다. 40 mm × 20 mm 단열재(0.04 W/(m K))의 한
+변에 200 W/(m² K)를 주고 2 mm 요소로 풀면 약 35 % 더 나갑니다. 요소를 줄이면 답은 수렴합니다.
+
+**`W-CONVECTION-CORNER`** 는 어림한 초과열이 대류 열량의 5 %를 넘으면 `physics.<이름>.convection.<경계>`에서 이를 알립니다. 어림값과,
+그것을 5 % 아래로 내리는 모서리의 요소 길이를 적습니다. 결과는 그대로 돌려줍니다. 어림은 직각 판에서 잰 초과열에 맞춘 식입니다:
+1 m당 `0.16 Bi^1.66 / (1 + 0.56 Bi^0.66) · k |T₀ − T_amb|`, `Bi = h_c e/k`, e는 요소 길이. 3D에서는 함께 갖는 모서리를 따라 같은
+식을 씁니다. 3D는 [`thermal.steady3d`](thermal_steady3d.md), [`thermal.transient3d`](thermal_transient3d.md),
+[`joule.steady3d`](joule_steady3d.md), [`joule.transient3d`](joule_transient3d.md), [`thermoelectric.*`](thermoelectric3d.md)가, 2D는
+마지막 시각을 읽는 [`thermal.transient2d`](thermal_transient2d.md)와 `joule.steady2d`, `joule.temperature2d`도 검사합니다. 복합
+열전달, 부력 유동, 열탄성 문서는 검사하지 않습니다.
+
+기준은 코드보다 먼저 등록했습니다(2026-12-23). 처음 식은 모서리의 요소 길이 대신 요청한 요소 크기로 맞춰 첫 기준을 놓쳤습니다. 위의
+식은 판의 자료만으로 다시 맞춘 것이며, 모서리 둘(60°와 110°)과 냉각되는 막대는 그때까지 보지 않고 두었습니다. 오차는 32배
+고운 메시(3D는 8배)의 대류 열량과 비교한 값입니다:
+
+| 기준 | 사례 | 측정 |
+|---|---|---|
+| 오차가 7 %를 넘으면 모두 경고 | 2D: 45°~135° 모서리, 두 재료, 축대칭, 막대, 정상, 과도, 줄 발열 | 충족 |
+| 오차가 3 % 아래이면 경고 없음 | 위와 같음, 그리고 3D | 충족 |
+| Bi ≥ 1에서 어림이 초과열의 0.6~1.6배 | 위와 같은 2D | 0.84~1.16: 충족 |
+
+막대의 깊이 방향에 요소가 둘쯤인 3D에서는 두 기준이 **등록했으나 미충족**입니다. Bi = 1.07에서 어림이 초과열의 0.55배이고,
+`thermal.transient3d`는 오차 8.6 %(어림 4.4 %)에서 경고하지 않았습니다. 더 고운 3D 메시에서는 0.82~1.02배입니다.
+
 ## 이름 붙은 경계
 
 [버전 1 형상 블록](geometry_document.md)을 가진 문서는 `prescribed_temperature`·`inward_heat_flux`·`convection`

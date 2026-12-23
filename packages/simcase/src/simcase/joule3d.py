@@ -722,6 +722,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
+    from . import convection_corner
+    convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built, nonlinear)
     balance = result.balance()
@@ -1118,6 +1120,8 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
             raise named from exc
         raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
+    from . import convection_corner
+    convection_corner.flag(doc, solve_mesh, kwargs, solution.heat.temperature)
     times = np.asarray(solution.heat.time)
     from .thermal_transient3d import relative_conservation_residual
     check_heat_history(doc, times, solution.heat.temperature,
