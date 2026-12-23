@@ -29,6 +29,7 @@ from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
 from .core import kernels
+from .core.boundary import scalar_boundary_geometry
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "solve_phase_change_heat"]
@@ -378,6 +379,10 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
     free = np.setdiff1d(np.arange(n), fixed)
     K1, M, weights = _element_system(mesh, lumped_mass)
     G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
+    # every selected edge is validated as transient heat validates it: an edge listed twice (in one tag, reversed,
+    # or in two tags) would otherwise be loaded twice, and an interior edge or a flux on a fully prescribed edge
+    # is no exterior natural condition
+    scalar_boundary_geometry(mesh, mesh.nodes, mesh.triangles, dirichlet, inward_heat_flux, convection)
     natural = bool(inward_heat_flux) or bool(convection)
     F = source * weights            # integral of Q N_i for a constant Q (exact)
 
