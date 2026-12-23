@@ -613,7 +613,9 @@ How much smaller, measured on five public NIST STEP parts: aluminium (E 69 GPa, 
 100 N on the farthest other plane face at right angles to the line between them, a mesh size of a twentieth of the
 bounding box's diagonal, and the same straight-sided tetrahedra at both orders. The value is the mean deflection of
 the loaded face in the load's direction. First-order elements gave 6 to 73 % less deflection than second-order
-elements on the same mesh; the largest difference was on a plate 3 mm thick.
+elements on the same mesh; the largest difference was on a plate 3 mm thick. These are values measured on these
+parts under these conditions, not a range for other parts: another part, support, load or mesh size gives another
+difference.
 
 | Part | Box (mm) | h (mm) | Tetrahedra | Load | First order (mm) | Second order (mm) | First order smaller by |
 |---|---|---|---|---|---|---|---|
