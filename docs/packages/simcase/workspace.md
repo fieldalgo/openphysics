@@ -2546,6 +2546,8 @@ contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)). It opens with
 - **Over time.** A run in time draws its histories against time under the map, each with its own title and unit
   (a type may give several: flow rates, forces, a residual on a log axis), and marks the shown instant. **History**
   draws them from all instants (the default) or from the shown instant on; a new run or document returns to all.
+  A history may give its own x at each kept instant and a title for its x (a load–displacement curve: the
+  displacement at each step); its marker and its range then sit at that x, and its axis is named by it.
 - **Isolines.** A type may name a field, a value and a title (a melt front: the liquid fraction at 0.5). The page
   computes the line where the field equals the value from the field at the shown instant, linear on each triangle
   (a vertex at or above the value is above it), draws it white under black over the map and names it under the map

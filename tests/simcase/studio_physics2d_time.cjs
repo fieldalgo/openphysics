@@ -84,3 +84,10 @@ test('S4: the kept instants are said when the run had more',()=>{
  assert.equal(P.keptText(record({time:{values:[0,0.5,1],unit:'s',of:3}})),'');
  assert.equal(P.keptText(record({time:undefined,steps:undefined})),'');
 });
+
+test("the record check refuses a history whose x.at does not mark every kept instant", ()=>{
+ const h=at=>({title:'curve',unit:'N/m',x:{values:[0,1,2],unit:'m',...(at===undefined?{}:{at})},series:[{name:'y',values:[0,1,2]}]});
+ P.checkRecord(record({history:h([0,1,2])}));P.checkRecord(record({history:[h(undefined),h([0,1,2])]}));
+ for(const bad of [[0,1],[0,1,2,3],[0,NaN,2],'0,1,2'])
+  assert.throws(()=>P.checkRecord(record({history:[h(bad)]})),/The record's history "curve" marks (\d+|no) instants, not 3\./);
+});
