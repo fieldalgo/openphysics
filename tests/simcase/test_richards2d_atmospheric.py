@@ -98,13 +98,15 @@ class Table:
 
 
 class Potential:
-    """R - E per unit length (no projection), with the exact integral of the two tables."""
+    """R max(0, n_y) - E per unit length, gravity along -y: rain per horizontal area projected onto the edge, the
+    evaporation per area of the surface (post hoc, review), with the exact integral of the two tables."""
 
     def __init__(self, rain, evaporation):
         self.rain, self.evaporation = rain, evaporation
 
     def integral(self, points, normals, t0, t1):
-        return np.full(len(points), math.fsum([self.rain.integral(t0, t1), -self.evaporation.integral(t0, t1)]))
+        up = np.maximum(np.asarray(normals, dtype=float)[:, 1], 0.0)
+        return self.rain.integral(t0, t1) * up - np.full(len(points), self.evaporation.integral(t0, t1))
 
 
 TIMES = [0.0, 7200.0, 7236.0]                   # 0, 2 and 2.01 h
@@ -116,7 +118,7 @@ def example_engine():
                               van_genuchten_exponent=1.56, saturated_hydraulic_conductivity=float(
                                   Fraction("0.2496") / 86400), pore_connectivity=0.5, air_entry_head=-0.02)
     crest = Potential(Table(TIMES, [si("10"), si("10"), 0.0]), Table(TIMES, [0.0, 0.0, si("0.3")]))
-    slope = Potential(Table(TIMES, [si("7.071"), si("7.071"), 0.0]), Table(TIMES, [0.0, 0.0, si("0.2121")]))
+    slope = Potential(Table(TIMES, [si("10"), si("10"), 0.0]), Table(TIMES, [0.0, 0.0, si("0.3")]))
     y = mesh.nodes[:, 1]
     return mesh, solve_richards(
         mesh, soil={r: loam for r in mesh.region_names}, gravity_direction=DOWN, time=1800.0 * np.arange(49),
@@ -141,13 +143,14 @@ def test_ak4_the_cumulative_potential_is_the_exact_table_integral(example_run, r
     s = example_run.solved
     t = np.asarray(s.time)
     gaps = {}
-    for name, rain, evaporation in (("crest", "10", "0.3"), ("slope", "7.071", "0.2121")):
+    for name in ("crest", "slope"):
         edges = np.asarray(example_run.mesh.boundary_edges[name])
         nodes = np.asarray(example_run.mesh.nodes)
         length = float(np.sum(np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)))
-        r, e = Table(TIMES, [si(rain), si(rain), 0.0]), Table(TIMES, [0.0, 0.0, si(evaporation)])
+        extent = float(np.sum(np.abs(nodes[edges[:, 1], 0] - nodes[edges[:, 0], 0])))     # horizontal extent
+        r, e = Table(TIMES, [si("10"), si("10"), 0.0]), Table(TIMES, [0.0, 0.0, si("0.3")])
         cumulative = np.cumsum(np.diff(t) * np.asarray(s.potential_inflow_rate_per_depth[name])[1:])
-        exact = np.array([length * (r.integral(0.0, tk) - e.integral(0.0, tk)) for tk in t[1:]])
+        exact = np.array([extent * r.integral(0.0, tk) - length * e.integral(0.0, tk) for tk in t[1:]])
         gaps[name] = float(np.max(np.abs(cumulative / exact - 1)))
     report(record_property, "ak4", gaps)
     assert max(gaps.values()) <= 1e-12, gaps
@@ -205,7 +208,7 @@ def test_ak8_diagnostics_of_the_example(example_run):
     assert note in example_run.result_lines()
 
 
-# -- AK2: rates per surface length, on flat, sloped and vertical names ------------------------------------------
+# -- AK2: rain per horizontal area, projected; evaporation per surface length (post hoc, review) -------------------
 
 def slope_document(times=None, **entry):
     """The unit square with its top-right corner cut by a void from (0.5, 1) to (1, 0.5): one atmospheric rate, 0.1 Ks,
@@ -228,16 +231,23 @@ def slope_document(times=None, **entry):
 
 
 @pytest.mark.parametrize("times", [None, [0, 600]], ids=["steady", "one_step"])
-def test_ak2_each_edge_takes_the_rate_per_length(times, record_property):
+def test_ak2_rain_takes_the_horizontal_extent_and_evaporation_the_length(times, record_property):
+    """Post hoc (review): rainfall_rate means rain per horizontal area everywhere, as a rain gauge gives it, projected
+    onto each edge; the evaporation potential is per area of the surface, not projected. Rain 1e-6 m/s: 'top' and
+    'outer' each take 0.5 m of horizontal extent, 'right' (vertical) none, with I-RICHARDS-RAIN-SIDEWAYS."""
     result = solved(slope_document(times))
-    lengths = {"top": 0.5, "outer": 0.5 * math.sqrt(2.0), "right": 0.5}
+    extents = {"top": 0.5, "outer": 0.5}
     gaps = {}
-    for name, length in lengths.items():
+    for name, extent in extents.items():
         potential = float(np.asarray(result.solved.potential_inflow_rate_per_depth[name]).ravel()[-1])
-        gaps[name] = abs(potential / (1e-6 * length) - 1)
+        gaps[name] = abs(potential / (1e-6 * extent) - 1)
         assert np.all(np.asarray(result.solved.atmospheric_state[name]) == 0)
-    report(record_property, f"ak2_{'steady' if times is None else 'step'}", gaps)
+    right = float(np.asarray(result.solved.potential_inflow_rate_per_depth["right"]).ravel()[-1])
+    report(record_property, f"ak2_{'steady' if times is None else 'step'}", {**gaps, "right": right})
     assert max(gaps.values()) <= 1e-12, gaps
+    assert right == 0.0
+    side = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-RAIN-SIDEWAYS"]
+    assert [d.path for d in side] == ["physics.hill.atmospheric_boundary.right.rainfall_rate"]
     assert not [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-ATMOSPHERIC-LIMIT"]   # AK8: absent
     if times is not None:
         m1, m2 = balance(result)
@@ -251,7 +261,7 @@ def test_ak3_rates_in_mm_per_h_and_m_per_s_heads_and_levels_in_m_and_cm():
     a = short(2)
     b = short(2)
     dam = b["physics"]["dam"]
-    for name, rain, evaporation in (("crest", "10", "0.3"), ("slope", "7.071", "0.2121")):
+    for name, rain, evaporation in (("crest", "10", "0.3"), ("slope", "10", "0.3")):
         entry = dam["atmospheric_boundary"][name]
         entry["rainfall_rate"]["values"] = {"unit": "m/s", "values": [si(rain), si(rain), 0]}
         entry["potential_outward_volumetric_flux"]["values"] = {"unit": "m/s", "values": [0, 0, si(evaporation)]}
@@ -462,3 +472,28 @@ def test_ak10_water_level_height_is_refused_with_the_key_to_write():
     with pytest.raises(DocumentError) as info:
         solved(data)
     assert "write water_level_elevation" in str(info.value) and "E-KEY-UNKNOWN" in str(info.value)
+
+
+def test_ak2_evaporation_is_per_surface_length():
+    result = solved(slope_document([0, 600], potential_outward_volumetric_flux="1e-8 m/s"))
+    for name, length in {"top": 0.5, "outer": 0.5 * math.sqrt(2.0), "right": 0.5}.items():
+        potential = float(np.asarray(result.solved.potential_inflow_rate_per_depth[name]).ravel()[-1])
+        assert abs(potential / (-1e-8 * length) - 1) <= 1e-12, name
+
+
+def test_ak11_post_hoc_the_same_rain_by_either_key_infiltrates_the_same(record_property):
+    """Post hoc (review): the sloped top written with the top-level rainfall_rate and with atmospheric_boundary
+    rainfall_rate infiltrates the same while nothing ponds (rain 0.1 Ks, 10 min)."""
+    atm = slope_document([0, 300, 600])
+    hill = atm["physics"]["hill"]
+    hill["atmospheric_boundary"] = {n: {"rainfall_rate": "1e-6 m/s"} for n in ("top", "outer")}
+    flux = slope_document([0, 300, 600])
+    flux["physics"]["hill"].pop("atmospheric_boundary")
+    flux["physics"]["hill"]["rainfall_rate"] = {n: "1e-6 m/s" for n in ("top", "outer")}
+    a, b = solved(atm), solved(flux)
+    assert all(np.all(np.asarray(a.solved.atmospheric_state[n]) == 0) for n in ("top", "outer"))
+    dh = float(np.max(np.abs(np.asarray(a.solved.pressure_head) - np.asarray(b.solved.pressure_head))))
+    dq = max(abs(float(np.asarray(a.solved.outward_flow_rate_per_depth[n])[-1])
+                 / float(np.asarray(b.solved.outward_flow_rate_per_depth[n])[-1]) - 1) for n in ("top", "outer"))
+    report(record_property, "ak11", {"dh": dh, "dq": dq})
+    assert dh <= 1e-12 and dq <= 1e-12

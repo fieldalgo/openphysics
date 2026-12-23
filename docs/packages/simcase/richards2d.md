@@ -116,11 +116,15 @@ rise above `ponding_pressure_head` (default 0 m, at most 0.1 m) is held there an
 the evaporation it cannot supply is the deficit. There is no surface storage and no run-on: runoff is removed and
 reported, not routed downslope.
 
-**Both rates are per unit length of the boundary and normal to it**, on every edge of the name, sloped or vertical; the
-kind does not project them (unlike the top-level `rainfall_rate`, which is per horizontal area). Rain given per
-horizontal area is multiplied by the cosine of the slope: rain of 10 mm/h per horizontal area on a 30° slope is
-10 × cos 30° = 8.66 mm/h per surface length. The example gives its 1:1 slope 10 × cos 45° = 7.071 mm/h, then
-0.3 × cos 45° = 0.2121 mm/h. A table of either rate is passed with the exact integral of `R − E`, so each step takes
+**What the two rates mean** (post hoc, review: one key, one meaning):
+
+| Key | Per | On an edge of outward normal `n` |
+|---|---|---|
+| `rainfall_rate` | horizontal area, as a rain gauge gives it (the same meaning as the top-level `rainfall_rate`) | `R max(0, −g_hat · n)` per surface length: a flat top takes `R`, a 30° slope `R cos 30°`, a vertical side nothing (`I-RICHARDS-RAIN-SIDEWAYS`); an edge facing down is refused |
+| `potential_outward_volumetric_flux` | area of the surface, as its name says | `E` per surface length on every edge, sloped or vertical, not projected |
+
+The example gives its crest and its 1:1 slope the same 10 mm/h of rain and 0.3 mm/h of evaporation; the slope takes
+10 × cos 45° = 7.071 mm/h of rain per surface length without the document writing it. A table of either rate is passed with the exact integral of `R − E`, so each step takes
 the potential's mean over the step; a step inside which `R − E` changes sign sees only that mean, and the summary
 says so in one line (`atmospheric_sign_change_note`, naming the name and the steps).
 
@@ -342,16 +346,19 @@ Each fault was applied in a scratch copy of the kind and its target gates were r
 ### Atmospheric boundary and water level (AK1–AK9)
 
 `tests/simcase/test_richards2d_atmospheric.py` (default, 7.6 s on one thread). The gates are those of the engine's
-atmospheric registration (8.8), with its amendment 1: the rates are per unit length of the boundary, with no
-projection (16.8 (2)), which changed AK2, AK4 and F-A10 before the code. Iteration counts are reported, never
+atmospheric registration (8.8), with its amendment 1. Post hoc (review): amendment 1 made both rates per unit length
+of the boundary with no projection (16.8 (2)); the review withdrew that for the rain, since one key would then mean two
+things (a silent 30 % on a 45° slope), so rain is per horizontal area and projected everywhere, and AK2, AK4, F-A10
+changed again and AK11 was added. Iteration counts are reported, never
 asserted.
 
 | Gate | Check | Bound | Measured |
 |---|---|---|---|
 | AK1 | the example `richards_dam_rain` against a hand-written `solve_richards` on the same region mesh | identical bytes, else 1e-12 of the largest magnitude | identical bytes (every array) |
-| AK2 | a flat (`top`, 0.5 m), a sloped (`outer`, 0.5 √2 m) and a vertical (`right`, 0.5 m) name, rain 1e-6 m/s: each takes the rate times its length, steady and over one step | 1e-12 relative | ≤ 2.2e-16 on all three, steady and over one step |
+| AK2 | a flat (`top`, 0.5 m), a sloped (`outer`, 0.5 √2 m) and a vertical (`right`, 0.5 m) name: rain 1e-6 m/s takes the horizontal extent (0.5, 0.5 and 0 m; `I-RICHARDS-RAIN-SIDEWAYS` on `right`), evaporation 1e-8 m/s the length | 1e-12 relative | ≤ 2.2e-16, steady and over one step; `right` 0 |
 | AK3 | the example's rates in mm/h and in m/s, its limits and levels in m and in cm | identical bytes | identical |
-| AK4 | the example's cumulative potential against the exact integral of `R − E` times the name's length | 1e-12 relative | 1.1e-15 (`crest`), 5.6e-16 (`slope`) |
+| AK4 | the example's cumulative potential against the exact integrals: rain times the name's horizontal extent minus evaporation times its length | 1e-12 relative | 1.1e-15 (`crest`), 1.6e-15 (`slope`) |
+| AK11 (post hoc, review) | AK2's top and slope with rain 1e-6 m/s under the top-level `rainfall_rate` and under `atmospheric_boundary`, nothing ponded, 10 min | heads and rates to 1e-12 | identical (0) |
 | AK5 | the summary's `atmospheric` and `water_level` rows and the `atmospheric_state` field against the engine's arrays; M1 and M2 (with the runoff and the deficit in the scale) | identical doubles; ≤ 1e-9 | identical; M1 2.1e-14, M2 3.3e-15 (the example), 6.0e-15 and 8.2e-15 (AK2 over one step) |
 | AK6 | every refusal R51–R61 with its code and path, the engine not called before the solve | — | all; R60 (a ponding head at the corner of the slope and the tailwater level) is the engine's `E-CONTRACT` |
 | AK7 | the example's stored check (`tests/simcase/richards2d_dam_rain_values.json`, written once by `tests/simcase/richards2d_dam_rain_values.py --write`) | the rules of the type's registration 12.2 | holds |
@@ -359,15 +366,15 @@ asserted.
 | AK9 | the existing documents and their stored check | unchanged | `test_richards2d.py` and `test_richards2d_resolution.py` pass; a document without the new keys has no new summary key or field |
 
 The example (1552 nodes, 48 steps of 30 min, none halved) starts from a water table at 1.8 m. Its slope exfiltrates
-from the start (14 ponded nodes), the crest ponds in the second to fourth steps of the rain (all 38 nodes), and the
-cumulative runoff is 0.0260 m² per m on the crest and 0.0128 m² per m on the slope; 11 seepage nodes on `right` are
-active above the tailwater; the largest `|fluid_balance_residual|` is 2.1e-14. No node is limited within the day.
+from the start (14 of its 19 nodes ponded, then all 19), the crest ponds in the second to fourth steps of the rain (38
+of its 39 nodes), and the cumulative runoff is 0.0260 m² per m on the crest and 0.0128 m² per m on the slope; up to 11
+seepage nodes on `right` are active above the tailwater; the largest `|fluid_balance_residual|` is 1.5e-14. No node is limited within the day.
 
 **Fault injections** (each in a scratch copy of the kind):
 
 | Id | Fault | Must fail | Result |
 |---|---|---|---|
-| F-A10 | the atmospheric rate multiplied by `max(0, −g_hat · n)` | AK2 | caught: `outer` 0.293 low, `right` takes nothing |
+| F-A10 | the atmospheric rain not projected (post hoc, the fault reversed with the review's rule) | AK2 | caught: `outer` takes 0.414 too much (√2 − 1) |
 | F-A11 | the level's elevation with its sign reversed (`z = g_hat · x`) | AK1, AK7 | caught: both refuse the example, whose levels fall outside the reversed height range [−2, 0] m |
 
 **Departures from the registered text.** A negative `potential_outward_volumetric_flux` is refused when the document
@@ -389,8 +396,8 @@ no ponding; node-by-node seepage; backward Euler, first order in time; modified 
 dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
 a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
 switching form); no sources; a prescribed head is one value along its name (`water_level_elevation` is the water-level
-form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; their rates are per unit
-length of the boundary (no projection: give rain per horizontal area times the cosine of the slope); evaporation is a
+form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; rain is per horizontal area
+and projected onto each edge, the evaporation potential per area of the surface; evaporation is a
 potential with a fixed limiting head (no vapour flow, heat or humidity-driven limit); ponding, limiting and exit points
 are node by node and mesh dependent; a potential that changes sign inside a step is seen through its mean only. A
 water level is a signed elevation along −gravity from the coordinate origin.
