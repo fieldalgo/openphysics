@@ -12,6 +12,7 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {componentsOf} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
@@ -199,11 +200,11 @@ export function solidRows(doc,check=null){
  if(!modes){
   const loads=loadLabels(doc);
   for(const [k,v] of Object.entries(e.traction||{}))
-   rows.push({key:`solid:traction:${k}`,label:loads[`traction:${k}`],level:3,note:`${k} · (${v.map(shown).join(', ')})`,problem:marks.has(`solid:traction:${k}`)});
+   rows.push({key:`solid:traction:${k}`,label:loads[`traction:${k}`],level:3,note:`${k} · (${componentsOf(v).map(shown).join(', ')})`,problem:marks.has(`solid:traction:${k}`)});
   for(const [k,v] of Object.entries(e.gauge_pressure||{}))
    rows.push({key:`solid:gauge_pressure:${k}`,label:loads[`gauge_pressure:${k}`],level:3,note:`${k} · ${shown(v)}`,problem:marks.has(`solid:gauge_pressure:${k}`)});
-  if(Array.isArray(e.body_force_density))
-   rows.push({key:'solid:body',label:W.body_force,level:3,note:`(${e.body_force_density.map(shown).join(', ')})`,problem:false});
+  if(e.body_force_density!==undefined)
+   rows.push({key:'solid:body',label:W.body_force,level:3,note:`(${componentsOf(e.body_force_density).map(shown).join(', ')})`,problem:false});
  }
  rows.push({key:'solid:free',label:W.free,level:3,note:W.free_note,problem:false});
  return rows;
