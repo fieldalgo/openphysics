@@ -59,12 +59,13 @@ refuse the reference by name (`E-CONTRACT`); no kind replaces a table by a const
 ## Where a table is read
 
 Read by `thermal.steady2d` and `thermal.transient2d` (region documents), `thermal.steady3d` and
-`thermal.transient3d`. Refused by name, before any solve:
+`thermal.transient3d`, and by the [thermoelectric documents](thermoelectric3d.md#temperature-tables), which refuse a
+temperature outside the table in their own words (`E-OUTSIDE-VALID`). Refused by name, before any solve:
 
 - `joule.*`, `mechanics.thermoelastic*` and any other kind that reads `thermal_conductivity`:
   `E-CONTRACT` at `materials.<m>.thermal_conductivity` ("a temperature table of
-  thermal_conductivity is read by thermal.steady2d, thermal.steady3d, thermal.transient2d and
-  thermal.transient3d (in 2D, region documents); give one constant value such as "2 W/(m K)"").
+  thermal_conductivity is read by thermal.steady2d, thermal.steady3d, thermal.transient2d,
+  thermal.transient3d, thermoelectric.steady3d and thermoelectric.transient3d (in 2D, region documents); give one constant value such as "2 W/(m K)"").
 - A rectangle document's `physics.<n>.thermal_conductivity`: a table is not a value there.
 - A multiphysics document: `E-CONTRACT` at `materials.<m>.thermal_conductivity`.
 - `simcase.shape_derivative.shape_problem`: `DocumentError` (the moving-mesh solve takes a

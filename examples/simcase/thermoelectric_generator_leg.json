@@ -1,0 +1,53 @@
+{
+  "openphysics": "0.3",
+  "name": "thermoelectric_generator_leg",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "device": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1.6},
+        "background": {"material": null},
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [{"name": "leg", "thickness": 1.6, "material": "leg"}]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "leg": {
+      "electrical_conductivity": {
+        "model": "temperature_table",
+        "temperature": {"unit": "K", "values": [250, 300, 350, 400, 450, 500]},
+        "values": {"unit": "S/cm", "values": [1300, 1000, 800, 650, 550, 480]}
+      },
+      "thermal_conductivity": {
+        "model": "temperature_table",
+        "temperature": {"unit": "K", "values": [250, 300, 350, 400, 450, 500]},
+        "values": {"unit": "W/(m K)", "values": [1.7, 1.5, 1.45, 1.5, 1.65, 1.9]}
+      },
+      "seebeck_coefficient": {
+        "model": "temperature_table",
+        "temperature": {"unit": "K", "values": [250, 300, 350, 400, 450, 500]},
+        "values": {"unit": "uV/K", "values": [180, 200, 215, 222, 218, 205]}
+      }
+    }
+  },
+  "physics": {
+    "generator": {
+      "type": "thermoelectric.steady3d",
+      "prescribed_electric_potential": {"z0": "0 V"},
+      "external_resistor": {"boundaries": ["z1", "z0"], "resistance": "20 mOhm"},
+      "prescribed_temperature": {"z0": "300 K", "z1": "200 degC"},
+      "initial_temperature": "380 K",
+      "iteration": {"temperature_tolerance": "1e-6 K"}
+    }
+  },
+  "mesh": {"element_size": "0.2 mm"}
+}

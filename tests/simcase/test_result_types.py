@@ -107,6 +107,9 @@ DOCUMENTS = {
     "structural_dynamics3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "response_spectrum_cantilever.json").read_text(encoding="utf-8")),
+    "thermoelectric3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "thermoelectric_generator_leg.json").read_text(encoding="utf-8")),
 }
 
 
