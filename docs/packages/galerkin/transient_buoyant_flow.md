@@ -115,7 +115,9 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   least about eps T0 / dT (at least about 10 x eps T0 / dT after a stop at x > 1 eps of the terms). Both numbers
   were measured on the steady side-heated air square and are no bounds: the 1e-8 K run here is 1.0e-5 off against
   6.7e-6 stated, and in the steady engine heat entering through a wall flux or a volume source gave 2 to 12 times the
-  stated value. The T1a, T2, T3b(i) and T8 runs are
+  stated value. In time the number is relative to a velocity that has had time to develop: over the first
+  very short steps the velocity is still tiny and its relative error can be far larger (measured in review: water at
+  300 K, 1e-9 K, steps of 1e-4 of the diffusion time L² / α, 4.3e-2 against 5.7e-5 stated); the warning says so. The T1a, T2, T3b(i) and T8 runs are
   bit-identical with and without the floors.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
   `rho_c (D_t T + u . grad T) - k lap T - Q`, so the scheme stays consistent: this adds
