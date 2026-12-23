@@ -22,9 +22,10 @@ import numpy as np
 import pytest
 from scipy import io
 
-from galerkin.mesh3d import box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.state_space3d import AmbientTemperatureInput, HeatFluxInput, MeanTemperatureOutput, StateSpaceRangeWarning, reduce_heat_3d
+from galerkin import state_space_export
+from galerkin.mesh3d import box_mesh
 from galerkin.state_space_export import export_fmu, load_state_space, save_state_space
 from galerkin.structural_state_space3d import (PointDisplacementOutput, RigidInterface, StructuralStateSpaceModel, TractionInput,
                                                join_state_space, reduce_structure_3d)
@@ -41,8 +42,8 @@ def models():
         "heat": reduce_heat_3d(slab, thermal_conductivity=2.0, volumetric_heat_capacity=1e6, time_range=(20.0, 1e5), initial_temperature=310.0,
                                inputs={"flux <1> & \"µ\"": HeatFluxInput("x1"), "air": AmbientTemperatureInput("x0", heat_transfer_coefficient=40.0)},
                                outputs={"hot": MeanTemperatureOutput(faces="x1"), "cold": MeanTemperatureOutput(faces="x0")}),
-        "free": reduce_structure_3d(bar, interfaces={"a": RigidInterface("x0"), "b": RigidInterface("x1")}, modal_damping_ratio=0.02, **metal),
-        "clamped": reduce_structure_3d(bar, interfaces={}, inputs={"push": TractionInput("z1", direction=(0, 0, 1))},
+        "free": reduce_structure_3d(bar, rigid_interfaces={"a": RigidInterface("x0"), "b": RigidInterface("x1")}, modal_damping_ratio=0.02, **metal),
+        "clamped": reduce_structure_3d(bar, rigid_interfaces={}, inputs={"push": TractionInput("z1", direction=(0, 0, 1))},
                                        outputs={"tip": PointDisplacementOutput(position=(0.3, 0, 0), direction=(0, 0, 1))},
                                        prescribed_displacement={(int(n), c): 0.0 for n in bar.boundary["x0"] for c in range(3)},
                                        mass_proportional_damping_coefficient=50.0, **metal)}
@@ -68,6 +69,8 @@ def test_d12_a_file_gives_the_model_back_bit_for_bit(models, tmp_path, kind, suf
     save_state_space(model, path)
     again = load_state_space(path)
     assert type(again) is type(model)
+    (tmp_path / "plain").touch()
+    assert path.stat().st_mode == (tmp_path / "plain").stat().st_mode
     for item in fields(model):
         old, new = getattr(model, item.name), getattr(again, item.name)
         if item.name in ("_shapes", "_offset", "mode_shapes"):
@@ -81,13 +84,13 @@ def test_d12_a_file_gives_the_model_back_bit_for_bit(models, tmp_path, kind, suf
     np.testing.assert_array_equal(history(model)[2], history(again)[2])
     if kind == "free":
         # A part read back can be joined.
-        assert join_state_space({"p": again, "q": model}, interfaces=[("p.b", "q.b")], modal_damping_ratio=0.02).rigid_mode_count == 6
+        assert join_state_space({"p": again, "q": model}, connections=[("p.b", "q.b")], modal_damping_ratio=0.02).rigid_mode_count == 6
     with pytest.raises(ValueError, match="without its mesh shapes"):
         again.rebuild(np.zeros(again.order))
 
 
-def changed(path, target, **change):
-    """A copy of an archive with other entries; None removes one, and ``metadata`` updates the JSON text."""
+def changed(path, target, *, seal=True, **change):
+    """A copy of an archive with other entries; None removes one, and ``metadata`` updates the JSON text. ``seal`` renews the checksum."""
     with np.load(path) as archive:
         entries = {name: archive[name] for name in archive.files}
     for name, value in change.items():
@@ -97,6 +100,11 @@ def changed(path, target, **change):
             del entries[name]
         else:
             entries[name] = value
+    text = str(entries.get("metadata", ""))
+    if seal and text.startswith("{") and len(text) > 1 and all(np.asarray(v).dtype.kind == "f" for k, v in entries.items() if k != "metadata"):
+        metadata = json.loads(text)
+        arrays = {name: np.asarray(value) for name, value in entries.items() if name != "metadata"}
+        entries["metadata"] = json.dumps({**metadata, "sha256": state_space_export._fingerprint(metadata, arrays)})
     np.savez(target, **entries)
     return target
 
@@ -121,8 +129,27 @@ def test_d12_files_that_are_refused(models, tmp_path, capsys):
         with pytest.raises(ValueError, match=text):
             load_state_space(changed(good, tmp_path / "bad.npz", **change))
     save_state_space(models["free"], good)
-    with pytest.raises(ValueError, match="rigid_mode_count is no count"):
-        load_state_space(changed(good, tmp_path / "bad.npz", rigid_mode_count=np.array(2.5)))
+    free = models["free"]
+    twice = [free.input_names[0], *free.input_names[:-1]]
+    for change, text in ((dict(rigid_mode_count=np.array(2.5)), "rigid_mode_count is no count"),
+                         (dict(rigid_mode_count=np.array(9.0)), "does not match the frequencies that are 0"),
+                         (dict(rigid_mode_count=np.array(3.0)), "does not match the frequencies that are 0"),
+                         (dict(frequency_limit=np.array(0.0)), "must be positive"), (dict(metadata={"input_names": twice}), "holds a name twice"),
+                         (dict(metadata={"output_units": ["furlong"] * 12}), r"unknown units \['furlong'\]"),
+                         (dict(metadata={"interface_names": ["a", "c"]}), "'c' has no six inputs"),
+                         (dict(metadata={"input_names": list(free.input_names[::-1])}), "'a' has no six inputs"),
+                         (dict(metadata=np.array("[" * 100000)), "not JSON")):
+        with pytest.raises(ValueError, match=text):
+            load_state_space(changed(good, tmp_path / "bad.npz", **change))
+    # Without a new checksum any change shows.
+    gain = free.input_matrix.copy()
+    gain[0, 0] = np.nextafter(gain[0, 0], 1.0)
+    for change in (dict(input_matrix=gain), dict(metadata={"input_names": list(free.input_names[::-1])})):
+        with pytest.raises(ValueError, match="do not match their checksum"):
+            load_state_space(changed(good, tmp_path / "bad.npz", seal=False, **change))
+    save_state_space(models["heat"], good)
+    with pytest.raises(ValueError, match="a shortest and a longer positive time"):
+        load_state_space(changed(good, tmp_path / "bad.npz", time_range=np.array([1e5, 20.0])))
     cells = io.loadmat(_saved(models["heat"], tmp_path / "good.mat"))
     cells = {name: value for name, value in cells.items() if not name.startswith("__")}
     cells["decay_rate"] = np.array([["a", 1.0]], dtype=object)
@@ -198,7 +225,7 @@ def test_the_description_names_everything_and_belongs_to_the_code(models, tmp_pa
 def test_units_that_are_refused(models, tmp_path):
     heat, good = models["heat"], dict(model_name="part", input_start={"air": 300.0})
     for model, path, change, text in ((heat, "a.fmu", dict(version="2.0"), "'2.0' of FMI is not supported"), (heat, "a.zip", {}, "must end in .fmu"),
-                                      (heat, "a.fmu", dict(model_name=" "), "printable text"), (heat, "a.fmu", dict(input_start=None), r"\['air'\]: they would start at 0 K"),
+                                      (heat, "a.fmu", dict(model_name=" "), "printable text"), (heat, "a.fmu", dict(model_name="x" * 70000), "at most 100 characters, got 70000"), (heat, "a.fmu", dict(input_start=None), r"\['air'\]: they would start at 0 K"),
                                       (heat, "a.fmu", dict(input_start={"wind": 1.0}), r"names \['wind'\]"),
                                       (heat, "a.fmu", dict(input_start={"air": "300"}), "input_start"),
                                       (replace(heat, output_names=("air", "cold")), "a.fmu", {}, r"used twice: \['air'\]"),
@@ -342,3 +369,22 @@ if sys.platform != "win32":
         assert compiled.step(7.0, 1.0) == (3, 7.0) and "not finite" in compiled.logged[-1]
         assert compiled.step(7.0, 1.0)[0] == 3
         compiled.c.fmi3FreeInstance(compiled.me)
+
+
+def test_a_failed_write_leaves_the_old_file(models, tmp_path, monkeypatch):
+    path, unit_path = tmp_path / "model.npz", tmp_path / "part.fmu"
+    save_state_space(models["free"], path)
+    export_fmu(models["free"], unit_path, model_name="part")
+    before = path.read_bytes(), unit_path.read_bytes()
+
+    def broken(file, *args, **kwargs):
+        file.write(b"half")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(np, "savez", broken)
+    with pytest.raises(OSError, match="disk full"):
+        save_state_space(models["heat"], path)
+    monkeypatch.setattr(zipfile.ZipFile, "writestr", lambda self, *args: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        export_fmu(models["clamped"], unit_path, model_name="other")
+    assert (path.read_bytes(), unit_path.read_bytes()) == before and len(list(tmp_path.iterdir())) == 2
