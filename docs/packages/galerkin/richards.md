@@ -85,8 +85,8 @@ equally among the tags that prescribe it.
 | `outward_flow_rate_per_depth` | `{tag: (S+1,)}` m²/s. A prescribed-head or active seepage row gives minus its residual; flux and drainage tags give their integrals, a flux tag its mean over the step. A halved interval gives the dt-weighted mean of its substeps. At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction: the split between the two is mesh dependent and only their total is accurate (below). |
 | `cumulative_inflow_per_depth` | `{tag: (S+1,)}` m², the sum of `dt × (−rate)`: for a flux with an exact `integral`, the water delivered |
 | `stored_water_per_depth` | `(S+1,)` m², `sum_i m_i W_i(h_i)` |
-| `mass_balance_residual` | `(ΔW − dt × net inflow)` of each step over the largest `|ΔW| + dt × sum of |tag rates|` of the run |
-| `mass_balance_step_residual` | the same over the step's own sum; reported only |
+| `mass_balance_residual` | `(ΔW − dt × net inflow)` of each step over the largest `|ΔW| + dt × sum of |tag rates|` of the run, that scale at least `BALANCE_SCALE_FLOOR` = 1e-6 of the run's largest stored water (post hoc: a body at rest otherwise read its round-off over a round-off scale as −1.0) |
+| `mass_balance_step_residual` | the same over the step's own sum, with the same floor; reported only |
 | `iterations`, `substeps`, `seepage_passes` | `(S+1,)` int, per interval; reported, never gated |
 | `seepage_active`, `seepage_nodes` | `{tag: (S+1, n)}` bool at `{tag: (n,)}` nodes |
 | `max_flux_tag_head` | `{tag: (S+1,)}` m |
@@ -131,7 +131,11 @@ halvings (`solve_richards: the step to t = … s failed after … halvings: …`
 steady continuation step with no converged solution (`solve_steady_richards: no converged solution at continuation
 step … of …: …`), and an outward flux that drives its edges below −150 m (`… the soil cannot supply that
 evaporation …`; the error's `evaporation_tag` names the tag, and the step is not halved for it). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
-is not switched automatically. Every other refusal is a plain `ValueError`.
+is not switched automatically. When the body has no outlet (no prescribed-head, seepage or free-drainage tag) and a
+flux tag, the transient message adds how full the body is at the start of the failing step against its water at
+saturation (`h = 0` everywhere): from `CLOSED_FULL_FRACTION` = 99 % on it says `the body is full and has no outlet`
+(post hoc: rain above `K_s` into a closed column failed with only the iteration count). Every other refusal is a
+plain `ValueError`.
 
 ## Numerics
 

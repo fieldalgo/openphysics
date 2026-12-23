@@ -82,8 +82,8 @@ Ippisch, Vogel, Bastian(2006)의 공기 유입형 꼴을 씁니다.
 | `outward_flow_rate_per_depth` | `{태그: (S+1,)}` m²/s. 지정 수두 행과 활성 침출 행은 잔차의 음수, 유속·배수 태그는 그 적분(유속 태그는 단계 평균). 반으로 나눈 구간은 하위 단계의 dt 가중 평균. 침출 태그와 지정 수두 태그가 함께 쓰는 절점의 반력은 모두 수두 태그로 가므로, 둘 사이의 나눔은 메시에 따라 달라지고 합만 정확합니다(아래). |
 | `cumulative_inflow_per_depth` | `{태그: (S+1,)}` m², `dt × (−유량)`의 합. 정확한 `integral`이 있는 유속이면 실제로 넣은 물 |
 | `stored_water_per_depth` | `(S+1,)` m², `sum_i m_i W_i(h_i)` |
-| `mass_balance_residual` | 각 단계의 `(ΔW − dt × 순유입)`을 해석 전체에서 가장 큰 `|ΔW| + dt × 태그 유량 절댓값의 합`으로 나눈 값 |
-| `mass_balance_step_residual` | 같은 값을 그 단계 자신의 합으로 나눈 것; 보고만 함 |
+| `mass_balance_residual` | 각 단계의 `(ΔW − dt × 순유입)`을 해석 전체에서 가장 큰 `|ΔW| + dt × 태그 유량 절댓값의 합`으로 나눈 값. 그 척도는 해석에서 가장 큰 저류수의 `BALANCE_SCALE_FLOOR` = 1e-6 이상입니다(사후: 정지한 몸체는 반올림 오차를 반올림 크기의 척도로 나누어 −1.0으로 읽었습니다). |
+| `mass_balance_step_residual` | 같은 값을 그 단계 자신의 합으로 나눈 것(같은 하한); 보고만 함 |
 | `iterations`, `substeps`, `seepage_passes` | 구간별 `(S+1,)` 정수; 보고만 하고 판정하지 않음 |
 | `seepage_active`, `seepage_nodes` | `{태그: (n,)}` 절점에서의 `{태그: (S+1, n)}` 불리언 |
 | `max_flux_tag_head` | `{태그: (S+1,)}` m |
@@ -126,7 +126,10 @@ to t = … s failed after … halvings: …`, 시각과 마지막 이유), 그�
 −150 m 아래로 끌어내리는 경우(`… the soil cannot supply that evaporation …`; 오류의 `evaporation_tag`가 태그를 밝히며,
 이 경우에는 단계를 나누지 않음)입니다. 그 밖의 거부는 모두 그냥
 `ValueError`입니다. Picard에서는 과도 해석의 메시지에 `nonlinear_solver="newton"`이면 수렴할 수
-있다는 말을 덧붙이며, 해석기를 자동으로 바꾸지는 않습니다.
+있다는 말을 덧붙이며, 해석기를 자동으로 바꾸지는 않습니다. 몸체에 출구가 없고(지정 수두·침출·자유 배수 태그가
+없음) 유속 태그가 있으면, 과도 해석의 메시지에 실패한 단계의 시작에서 몸체가 포화 시의 물(모든 곳에서 `h = 0`)에
+비해 얼마나 찼는지를 덧붙입니다. `CLOSED_FULL_FRACTION` = 99 % 이상이면 `the body is full and has no outlet`라고
+말합니다(사후: `K_s`보다 센 비가 닫힌 기둥에 들어가면 반복 횟수만 말하고 실패했습니다).
 
 ## 수치 기법
 

@@ -1,0 +1,72 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.richards, two review fixes after amendment 4 (post hoc): the scale floor of the balance residuals, and
+the refusal of a body with no outlet that fills.
+
+A closed column in hydrostatic equilibrium moves no water: each step's change of stored water and every tag rate are
+round-off, and the residual over that round-off scale read -1.0. BALANCE_SCALE_FLOOR keeps the scale at least that
+fraction of the largest stored water, so a body at rest reads its round-off. A run that moves water is unchanged.
+"""
+import numpy as np
+import pytest
+
+from galerkin.mesh import rectangle_mesh
+from galerkin.richards import (BALANCE_SCALE_FLOOR, CLOSED_FULL_FRACTION, RichardsConvergenceError,
+                               VanGenuchtenMualem, solve_richards)
+
+DOWN = (0.0, -1.0)
+CELIA = VanGenuchtenMualem(residual_water_content=0.102, saturated_water_content=0.368, van_genuchten_alpha=3.35,
+                           van_genuchten_exponent=2.0, saturated_hydraulic_conductivity=9.22e-5, pore_connectivity=0.5)
+
+
+def report(record_property, name, value):
+    record_property(name, value)
+    print(name, value)
+
+
+def column(times, **conditions):
+    mesh = rectangle_mesh(0.05, 1.0, 2, 20)
+    h0 = 0.5 - np.asarray(mesh.nodes)[:, 1]                     # water table at 0.5 m: hydrostatic, at rest
+    return solve_richards(mesh, soil=CELIA, gravity_direction=DOWN, time=np.asarray(times, dtype=float),
+                          initial_pressure_head=h0, **conditions)
+
+
+def test_bf1_a_closed_column_at_rest_reads_its_round_off(record_property):
+    r = column([0, 60, 120, 600, 3600, 86400])
+    W = np.asarray(r.stored_water_per_depth)
+    m1 = float(np.max(np.abs(r.mass_balance_residual)))
+    m2 = float(np.max(np.abs(r.mass_balance_step_residual)))
+    report(record_property, "bf1", {"m1": m1, "m2": m2, "largest_dW": float(np.max(np.abs(np.diff(W)))),
+                                    "stored": float(W[0])})
+    # the defect is round-off (below 1e-12 of the water held), over a scale of at least 1e-6 of it
+    assert float(np.max(np.abs(np.diff(W)))) <= 1e-12 * float(W[0])
+    assert m1 <= 1e-6 and m2 <= 1e-6
+
+
+def test_bf2_the_floor_does_not_act_on_a_run_that_moves_water():
+    r = column(np.linspace(0, 600, 7), inward_volumetric_flux={"top": 1e-5})
+    W = np.asarray(r.stored_water_per_depth)
+    dW = np.abs(np.diff(W))
+    assert float(dW.min()) > BALANCE_SCALE_FLOOR * float(np.max(W))    # every step's own scale is above the floor
+    assert float(np.max(np.abs(r.mass_balance_residual))) <= 1e-9
+
+
+def test_bf3_a_closed_column_that_fills_is_refused_as_full(record_property):
+    """Review 4 (post hoc): an inflow into a body with no outlet fills it, and the refusal says so."""
+    with pytest.raises(RichardsConvergenceError) as info:
+        column(np.linspace(0, 60, 13), inward_volumetric_flux={"top": 1e-3})   # about 11 K_s, no outlet
+    text = str(info.value)
+    report(record_property, "bf3", text)
+    assert "the body is full and has no outlet" in text
+    share = float(text.split(" % of its water at saturation")[0].rsplit(" ", 1)[1])
+    assert share >= 100.0 * CLOSED_FULL_FRACTION
+
+
+def test_bf4_an_outlet_removes_the_closed_body_sentence():
+    with pytest.raises(RichardsConvergenceError) as info:
+        column(np.linspace(0, 60, 13), inward_volumetric_flux={"top": 1e-3}, step_halvings=0, iteration_limit=1)
+    assert "no outlet" in str(info.value)
+    with pytest.raises(RichardsConvergenceError) as info:
+        column(np.linspace(0, 60, 13), inward_volumetric_flux={"top": 1e-3}, free_drainage=("bottom",),
+               step_halvings=0, iteration_limit=1)
+    assert "outlet" not in str(info.value)
