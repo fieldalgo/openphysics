@@ -14,6 +14,8 @@ module. It lives with the tests so that the installed-package run, which copies 
 import math
 import time
 
+import numpy as np
+
 
 def chip_package():
     """C3 as a PLC: box corners and the facets of three regions with their interfaces."""
@@ -90,7 +92,6 @@ CASES = {"C3": chip_package, "C1-geodesic-h0.1": lambda: geodesic_sphere(11)}
 
 def counters(case: str) -> dict:
     """Boundary recovery of one case: the V15 counters, the counts and the times."""
-    import numpy as np
     from meshloom._core import check_plc, recover_segments
 
     pts, facets = CASES[case]()
@@ -110,3 +111,24 @@ def counters(case: str) -> dict:
                 steiner_per_segment=steiner / segments, exact_calls_per_vertex=exact / inserted,
                 walk_steps_per_vertex=s["walk_steps"] / inserted, insertions_per_output_vertex=inserted / vertices,
                 tetrahedra=len(r["tetrahedra"]), check_seconds=t1 - t0, recovery_seconds=t2 - t1, stats=s)
+
+
+def fanned_plate(length, width, height, fine, coarse):
+    """A plate whose two long edges are divided differently: each piece of the coarse side carries a fan of triangles."""
+    near, far = fine + 1, coarse + 1
+    outline = [(length * i / fine, 0.0) for i in range(near)] + [(length * i / coarse, width) for i in range(far)]
+    points = np.array([(x, y, z) for z in (0.0, height) for x, y in outline])
+    triangles, i, j = [], 0, 0
+    while i < fine or j < coarse:
+        if j == coarse or (i < fine and (i + 1) * coarse <= (j + 1) * fine):
+            triangles.append((i, i + 1, near + j))
+            i += 1
+        else:
+            triangles.append((i, near + j + 1, near + j))
+            j += 1
+    top = len(outline)
+    facets = [[(p, r, q)] for p, q, r in triangles] + [[(p + top, q + top, r + top)] for p, q, r in triangles]
+    ring = [*range(near), *range(near + coarse, near - 1, -1)]
+    for p, q in zip(ring, ring[1:] + ring[:1], strict=True):
+        facets += [[(p, q, q + top)], [(p, q + top, p + top)]]
+    return points, facets
