@@ -36,6 +36,11 @@
   작은 옆 하중(불완전성)을 주면 좌굴한 경로가 보입니다. 요약은 분기점을 나열할 때 둘 다 말합니다.
 - **하중 제어는 극한점을 지나지 못합니다.** 극한점을 넘는 단계는 실패하여 경로가 `E-PATH-STOPPED`로 멈추거나, 다른
   가지에 내려앉고 엔진이 이를 경고합니다(`W-PATH-JUMP`). 극한점을 지나려면 호장법을 쓰십시오.
+- **호장법도 긴 단계에서는 다른 가지로 옮겨 갈 수 있습니다.** 긴 호장법 단계는 시작한 가지에서 다른 가지로 건너갈 수
+  있으며, 엔진의 어떤 검사도 그러지 않았음을 증명하지 않습니다. 시험의 얕은 아치(경간 2 m, 높이 0.15 m, 현 20개)에서
+  30 mm의 고정 단계는 상태 2 다음에 가지를 떠납니다: 그곳의 임계점은 위치를 정할 수 없고(`W-CRITICAL-POINT-UNPLACED`)
+  경로는 λ ≥ 1에 이릅니다. 20 mm 단계의 아치는 결코 그러지 않습니다(극한점 하나, λ = 0.8931). `maximum`을 제한하고, 두
+  단계 크기를 비교하십시오: `maximum`을 절반으로 하여 경로를 다시 풀고, 둘이 맞는 부분(임계점과 경로)을 믿으십시오.
 
 ## 문서
 
@@ -150,8 +155,9 @@ q의 크기와 상관없습니다. `minimum`은 Δs₀/1000, `maximum`은 10 Δs
 - `control`, `complete`(경로가 멈추면 `stopped`도), `state_count`, `last_load_factor`, `full_load_reached`(λ ≥ 1인
   상태가 있음);
 - `maximum_displacement`, 마지막 상태에서 가장 큰 |u|와 그 절점;
-- 경로 순서의 `critical_points`: `kind`, `load_factor`, `after_step`(단계가 시작한 상태), 그곳에서 가장 많이 움직이는
-  절점의 변위;
+- 경로 순서의 `critical_points`: `kind`, `load_factor`, `after_step`(단계가 시작한 상태), `refined`(엔진의 허용 오차까지
+  위치를 정함), `bracket`(마지막 구간 두 끝의 하중 계수와, 엔진의 스케일된 변위로 잰 그 `length`, m), 그곳에서 가장 많이
+  움직이는 절점의 변위;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: 모든 부재, 두 끝, 단면점, 경로 전체에서 가장 큰 |σ| = |N/A + My z/Iy − Mz y/Iz|, 그 상태·하중
   계수·부재·절점·단면점과 함께. 엔진의 끝단력에서, `mechanics.frame3d`가 가장 큰 수직 응력에 쓰는 단면점에서 계산합니다.
@@ -168,6 +174,19 @@ reaches a limit point at load factor λ_c (< 1) ..."). 경로가 나중에 λ = 
 이르지 않음을 말합니다. 하중 제어에서는 극한점의 위치를 정하지 않습니다: 극한점을 넘는 단계는 경로를 멈추거나 건너뛰며,
 엔진의 건너뜀 경고(단위 하중 계수당 증분이 앞 단계의 다섯 배, 또는 할선 검사의 "the path jumped")는 하중 계수마다 `physics.<e>.path.load_factors[k]`의 `W-PATH-JUMP`가 됩니다. 이때 요약은 λ_k에서 수렴한 상태가 다른
 가지에 있다고 말하고 호장법을 권합니다.
+
+**엔진의 경고는 모두 진단이 됩니다.** 코드와 문서 경로가 붙으며, `engine_warnings`에도 엔진의 글이 남습니다:
+
+| 엔진 경고 | 진단 | 경로 |
+|---|---|---|
+| 단위 하중 계수당 증분이 뛰었음, 또는 "the path jumped"(하중 제어) | `W-PATH-JUMP`, 하중 계수마다 하나 | `physics.<e>.path.load_factors[k]` |
+| 임계점 지표가 바뀜(하중 제어: 극한점이나 분기점을 지났으나 위치도 종류도 정하지 않으므로 `critical_points`에 없음) | `W-CRITICAL-POINT-PASSED` | `physics.<e>.path.load_factors[k]` |
+| 임계점의 위치를 정할 수 없음(호장법: 이분법이 엔진의 허용 오차 전에 멈춤) | `W-CRITICAL-POINT-UNPLACED`, 구간과 함께; 요약의 `critical_points[k].bracket` | `physics.<e>.path` |
+| 멈춤 조건 전에 `max_steps`로 경로가 끝남(호장법) | `E-PATH-STOPPED`(아래) | `physics.<e>.path.arc_length` |
+| 그 밖의 글 | `W-FRAME-ENGINE`, 엔진의 글 그대로 | `physics.<e>` |
+
+이분법이 들어가지 못하는 임계점은 단계가 다른 가지로 건너갔다는 뜻일 수 있습니다: 더 작은 `maximum`으로 경로를 다시
+풀고 비교하십시오.
 
 **멈춘 경로: `E-PATH-STOPPED`**, `mechanics.finite_strain_plasticity3d`와 같습니다. 엔진이 한 단계를 끝내지 못하거나,
 호장법이 멈춤 조건 전에 `max_steps`를 다 쓰면, 실행은 `E-PATH-STOPPED`로
