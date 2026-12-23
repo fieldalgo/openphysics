@@ -75,6 +75,10 @@ class Held:
         return "time" in self.arrays
 
     @property
+    def time(self) -> np.ndarray:                       # a steady run has none (``Heat3DRuns._hold``)
+        return self.arrays.get("time", np.zeros(0))
+
+    @property
     def nbytes(self) -> int:
         return int(sum(a.nbytes for a in self.arrays.values()) + np.asarray(self.mesh.nodes).nbytes
                    + np.asarray(self.mesh.tets).nbytes)
