@@ -50,7 +50,8 @@ def _einsum(*operands):
     """``numpy.einsum``, with contraction-order optimisation for three or more operands."""
     return np.einsum(*operands, optimize=len(operands) > 3)
 
-__all__ = ["InflowWithoutInletValueWarning", "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
+__all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitialConcentrationWarning",
+           "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
            "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT"]
 
@@ -86,6 +87,21 @@ def _refuse(**values):
 class InflowWithoutInletValueWarning(UserWarning):
     """A tagged boundary where the velocity enters has, for some species, no prescribed concentration and no mass
     transfer (see ``solve_species_transport``)."""
+
+
+class CellPecletWarning(UserWarning):
+    """The largest cell Peclet number of a solve without stabilization is above 1: the Galerkin solution can
+    oscillate (independent review, 2026-12-23)."""
+
+
+class MissingInitialConcentrationWarning(UserWarning):
+    """A transient solve's ``initial_concentration`` leaves out species, which then start at 0."""
+
+
+def _warn_peclet(problem, pe):
+    if not problem.supg and pe > 1.0:
+        warnings.warn(f"the largest cell Peclet number is {pe:.3g} > 1 without stabilization: the Galerkin solution "
+                      'can oscillate; use stabilization="supg" or refine the mesh', CellPecletWarning, stacklevel=3)
 
 
 class SpeciesTransportConvergenceError(RuntimeError):
@@ -1311,6 +1327,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                     f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it): its level is not determined by the "
                     "problem", [rel])
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
+        _warn_peclet(problem, pe)
         return _state(problem, c, balance, iterations, rel, pe)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
@@ -1321,6 +1338,11 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     atol = 1e-12 if concentration_tolerance is None else _real(concentration_tolerance, "concentration_tolerance",
                                                                positive=True)
     c = _initial(problem, initial_concentration, "initial_concentration")
+    missing = [n for n in problem.names if not (isinstance(initial_concentration, Mapping) and n in initial_concentration)]
+    if missing:
+        warnings.warn(f"initial_concentration does not give {', '.join(missing)}: "
+                      f"{'it starts' if len(missing) == 1 else 'they start'} at 0 mol/m^3", MissingInitialConcentrationWarning,
+                      stacklevel=2)
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     states = [_state(problem, c, {}, 0, 0.0, 0.0)]
     totals = None
@@ -1368,6 +1390,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             last = info
         pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
         states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
+    _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                                            accepted_steps=accepted, rejected_steps=rejected,
                                            balance=MappingProxyType(totals or {}))
