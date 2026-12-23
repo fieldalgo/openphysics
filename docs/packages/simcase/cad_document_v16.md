@@ -578,7 +578,10 @@ gave face ?<body>/<n> of the repaired body no single face of the body it repaire
 Other repairs keep their history as before.
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
-`"nothing": true`, so a model built before a file was fixed replays.
+`"nothing": true`, so a model built before a file was fixed replays. The one exception is a closed solid its
+import handed over (section 4.4): when the kernel finds nothing to repair on it, the reply is the import's own
+`invalid` at the import's path, as for a repair whose result still fails the check. A body accepted under
+`accept` (section 4.9) is not handed over, and keeps `"nothing": true` with its `accepted`.
 
 The validity check of `invalid` is the kernel's whole check, with one excuse (the user's decision of
 2026-12-22, Q14). A sewn edge carries a tolerance a few times the gap it closed, so a result sewn at a gap
@@ -1018,10 +1021,12 @@ with its implementation; the worker does not implement it yet.
   (version 11 section 10, `analysis_adapter` 3; the user's decision). A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
 - **A face with no triangle.** A face of the model with an exposed area can get no triangle of the mesh: the
-  mesher can leave a very small face without one (NIST FTC-11, AP242 edition 2, face 1227). A heat
-  record's `values.outward_w` still names such a face, with 0 W, while `field.boundary_faces` and `surface`, which
-  hold the mesh's faces, leave it out. Version 6 section 13's rule that `field.boundary_faces` has exactly the keys
-  of `outward_w` is relaxed for these faces only: a reader accepts a key of `outward_w` that `field.boundary_faces`
+  mesher can leave a very small face without one (NIST FTC-11, AP242 edition 2, face 1227). A record's
+  per-face totals still name such a face with 0: `values.outward_w` of a heat result (steady, transient, and the
+  heat of a thermo-structural or Joule run) in W, and `values.outward_a` of an electric result (an electric run and
+  the electric part of a Joule run) in A. `field.boundary_faces` and `surface`, which hold the mesh's faces, leave
+  it out. Version 6 section 13's rule that `field.boundary_faces` has exactly the keys of `outward_w`, and the same
+  rule for `outward_a`, is relaxed for these faces only: a reader accepts such a key that `field.boundary_faces`
   lacks when its value is exactly 0 (in a record of several times, at every time), and refuses the record
   otherwise. The server's records are unchanged. A condition on such a face would act on nothing, so a run is
   refused after meshing and before the solve with `CAD_MESH_UNSUPPORTED` `no_triangle`,
