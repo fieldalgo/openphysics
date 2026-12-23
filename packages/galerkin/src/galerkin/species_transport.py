@@ -41,6 +41,8 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _p1_transport as p1
+from . import _time_data
+from ._time_data import LoadResolutionWarning
 from ._public import ResultSurface, refuse_text
 from .electrochemistry import MOLAR_GAS_CONSTANT
 from .mesh import Mesh, refuse_untagged
@@ -55,7 +57,7 @@ __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitia
            "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
            "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT",
-           "MAX_STEP_SHARE"]
+           "MAX_STEP_SHARE", "LoadResolutionWarning"]
 
 NEWTON_TOLERANCE = 1e-10
 #: a steady solve whose balance closure of a species exceeds this share of the largest balance term of any species is
@@ -85,6 +87,10 @@ _WG = 1.0 / (6.0 * GAMMA * (1.0 - GAMMA))
 _W1 = (1.0 / 3.0 - GAMMA / 2.0) / (1.0 - GAMMA)
 _A1 = 1.0 / (GAMMA * (2.0 - GAMMA))
 _A0 = (1.0 - GAMMA) ** 2 / (GAMMA * (2.0 - GAMMA))
+# the weights a step's balance gives the data at its stage times 0, gamma, 1 (shares of the step; they sum to 1): the
+# scheme's own quadrature of a time-dependent datum, which the time-data probe compares with its samples
+_STAGE_SHARES = np.array([0.0, GAMMA, 1.0])
+_STAGE_WEIGHTS = np.array([_A1 * GAMMA / 2, _A1 * GAMMA / 2, GAMMA / 2])
 
 
 def _refuse(**values):
@@ -223,16 +229,20 @@ class SpeciesTransportResult(ResultSurface):
 @dataclass(frozen=True, kw_only=True)
 class TransientSpeciesTransportResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
-    rejected step counts, and ``balance`` summed over the run's steps."""
+    rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data
+    probe cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
+    ``time_step_limit``: the interval), and ``balance`` summed over the run's steps."""
     time: np.ndarray
     states: tuple
     step_sizes: np.ndarray
     accepted_steps: int
     rejected_steps: int
+    probe_cut_steps: int
+    time_step_limit: np.ndarray
     balance: Mapping
 
     BASIS = "planar"
-    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "balance": "mol/m over the run"})
+    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s", "balance": "mol/m over the run"})
 
 
 # ---- input checks ---------------------------------------------------------------------------------------
@@ -679,6 +689,25 @@ class _Problem:
         for name, v in self.species_map(given, "species_source_density").items():
             out[self.names.index(name)] = v if callable(v) else _real(v, f"species_source_density[{name!r}]")
         return out
+
+    def time_probe(self):
+        """The time-data probe of a transient run: the callables of time among the data, each reduced to its values
+        at its own points (sources at the edge midpoints, fluxes at the edge quadrature points, a velocity callback at
+        the edge midpoints), all rate data. Numbers, arrays, a flow result and the prescribed concentrations
+        (callbacks of the nodes only) do not depend on time and are not probed."""
+        data = {}
+        mid = self.geo.midpoints
+        for i, v in sorted(self.source.items()):
+            if callable(v):
+                data[f"species_source_density[{self.names[i]!r}]"] = (_time_data.RATE, lambda t, v=v: v(mid, t))
+        for (i, tag), v in self.flux.items():
+            if callable(v):
+                pts = self._edge_geo(tag)[1]
+                data[f"inward_species_flux[{tag!r}][{self.names[i]!r}]"] = (_time_data.RATE,
+                                                                            lambda t, v=v, pts=pts: v(pts, t))
+        if self.velocity.kind == "callback":
+            data["advection_velocity"] = (_time_data.RATE, lambda t: self.velocity.call(mid, t))
+        return _time_data.DataProbe(data)
 
     def _edge_geo(self, tag):
         if tag not in self.edge_geometry:
@@ -1456,7 +1485,10 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     every output time. ``time_step_limit`` (s) bounds every adaptive step (default ``MAX_STEP_SHARE`` of the output
     interval the step lies in); with ``"fixed"`` it splits each interval into equal steps of at most ``time_step_limit``
     (default: one step per interval). No step crosses a time of ``breakpoint_times`` (s): a step ends exactly at
-    each one inside the run, for sources or fluxes that switch on or off at known times.
+    each one inside the run, for sources or fluxes that switch on or off at known times. The callables of time
+    among the data (source and flux callbacks, a velocity callback) are sampled within every candidate step
+    (``_time_data``): an adaptive step whose stage times do not resolve one is halved, down to the step floor, where
+    it is accepted with ``LoadResolutionWarning``; a fixed run warns once with the count of such steps.
     """
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
             time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
@@ -1548,7 +1580,11 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     states = [_state(problem, c, {}, 0, 0.0, 0.0)]
     totals = None
-    sizes, accepted, rejected = [], 0, 0
+    sizes, accepted, rejected, cut = [], 0, 0, 0
+    bounds = []
+    # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
+    # not resolve them is halved, down to the step floor, where it is accepted and flagged; a fixed step is flagged
+    probe = problem.time_probe()
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
     span = float(times[-1] - times[0])
@@ -1558,6 +1594,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         # without time_step_limit)
         limit = (MAX_STEP_SHARE * float(output - start) if time_stepping == "adaptive" else None) if bound is None \
             else bound
+        bounds.append(float(output - start) if limit is None else float(limit))
         inside = breaks[(breaks > start) & (breaks < output)]
         for target in [*inside, output]:
             first, pieces = t, 1
@@ -1575,6 +1612,18 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 # at a breakpoint the step's data are evaluated 1e-9 of the step inside it
                 ends = (t + 1e-9 * h_step if t in breaks else None,
                         t + h_step - 1e-9 * h_step if at_break and h_step >= target - t else None)
+                if probe.active:
+                    stages = t + _STAGE_SHARES * h_step
+                    stages[0] = stages[0] if ends[0] is None else ends[0]
+                    stages[2] = stages[2] if ends[1] is None else ends[1]
+                    worst = probe.judge(t, h_step, stages, _STAGE_WEIGHTS)
+                    if worst is not None:
+                        if time_stepping == "adaptive" and h_step / 2 >= 1e-14 * max(abs(target), 1.0):
+                            rejected += 1
+                            cut += 1
+                            h = h_step / 2
+                            continue
+                        probe.flag(worst, t)
                 try:
                     c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
                 except SpeciesTransportConvergenceError:
@@ -1609,9 +1658,10 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
+    probe.warn(time_stepping == "fixed", stacklevel=2)
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
-                                           accepted_steps=accepted, rejected_steps=rejected,
-                                           balance=MappingProxyType(totals or {}))
+                                           accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
+                                           time_step_limit=np.array(bounds), balance=MappingProxyType(totals or {}))
 
 
 def _add_balance(a, b):

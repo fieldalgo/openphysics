@@ -102,14 +102,39 @@ of nodes below zero.
     output time is hit exactly. No step is longer than `time_step_limit` (s), by default `MAX_STEP_SHARE` (1/8, read at
     call time) of the output interval it lies in. Before this bound the controller grew its steps from the initial
     state's small error to 5.1 s over outputs [0, 10], and a uniform source of 1 for 5 ≤ t ≤ 6 s added nothing
-    (independent review, 2026-12-23); it now adds 1.0000024.
+    (independent review, 2026-12-23); with the bound alone it adds 1.0000024, and with the time-data probe below
+    1.000000015.
   - With `"fixed"`, `time_step_limit` splits each interval into equal steps of at most `time_step_limit`.
   - `breakpoint_times` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
     of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load
     switched there). The pulse above with breakpoints [5, 6] adds 1 to 1e-12, adaptive or fixed.
-  - **What can still be missed:** a load that changes within a step and not at a breakpoint is seen only at the
-    step's three stage times, so a pulse shorter than the step it falls in can be missed or counted in full (with
-    `time_step_limit=2` the pulse above adds 0). Give its switching times as `breakpoint_times`.
+  - **Time-data probe.** The data given as callables of time (sources and fluxes as callbacks, a velocity
+    callback) are sampled at 8 fixed irregular points of every candidate step, t + s h with
+    s = (0.0965, 0.1404, 0.2842, 0.4281, 0.5719, 0.7158, 0.8596, 0.9035). The samples' own integral (each held over
+    its Voronoi cell of the step) is compared with the step's quadrature of the datum at its three stage times, in
+    the max-norm over the datum's points. If they differ by more than `DATA_TOLERANCE` (1e-2) times the datum's scale
+    (the largest |value| seen in the run so far) times h, an adaptive step is rejected and halved, down to the step
+    floor (1e-14 of the time), where it is accepted with a `LoadResolutionWarning` naming the datum. A fixed run
+    takes its steps and warns once, with the count of flagged steps and the first time. Numbers, arrays, a flow
+    result and prescribed concentrations do not depend on time and are not probed: a run without callables of time
+    is the same to the bit. The result reports `probe_cut_steps` (also counted in `rejected_steps`) and `time_step_limit`
+    (the bound of each output interval).
+  - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone:
+    1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With
+    `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs
+    [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the
+    mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and
+    with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). 200 seeded pulses of
+    0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of
+    exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples
+    has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs):
+    constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88
+    and warns once.
+  - **What can still be missed:** an excursion shorter than the gap between two samples that falls between them.
+    The stated limit is 0.193 h (across a step edge; 0.144 h inside a step), about 1/41 of the output interval
+    with the default `time_step_limit`, and breakpoints remove it for timed data: give the switching times as
+    `breakpoint_times`. A jump at a time that is not a breakpoint is located by halving and can end at the floor
+    with a warning, as a switch exactly at the end of the run does.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
   - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;
@@ -143,8 +168,11 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `reaction_heat_source_density`, `balance`, `minimum_concentration`, `negative_node_count`,
   `maximum_cell_peclet_number`, `iteration_count` and `relative_residual`.
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
-  time), `step_sizes`, `accepted_steps`, `rejected_steps` and `balance` over the run.
+  time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval)
+  and `balance` over the run.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
+- `LoadResolutionWarning` (a `UserWarning`) names time-dependent data that the steps do not resolve; see the
+  time-data probe above.
 - **A steady level that nothing fixes is refused.** Before a steady solve, `undetermined_levels` looks for a species
   with no sink and for a conserved combination that no boundary holds. A species has no sink when it has no
   prescribed concentration, no mass transfer with k_m > 0 and no reaction that consumes it (A → B with only A
