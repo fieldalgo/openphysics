@@ -10,10 +10,11 @@ The documents, checks, words and results are those of the tetrahedral kinds (``m
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 
 import numpy as np
 
-from . import mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural
+from . import mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural as natural_faces
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
@@ -160,6 +161,45 @@ def _size(nodes, order, factored):
                 + (" or element_order 1" if order == 2 else "") + "; the solve's memory and time grow quickly with size "
                 "and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
     return n <= MAXIMUM_FACTORED_UNKNOWNS[order]
+
+
+@dataclass(frozen=True)
+class Hexahedra3DEstimate:
+    """``estimate_hexahedra3d``'s result, exact: the component, the ``hexahedra``, the ``nodes`` of the mesh of the document's
+    ``element_order`` and the ``nodes_per_cell`` (8 or 27), the limit on the cells in effect (``mesh.element_count_limit``),
+    the largest ratio of a cell's sides, and ``diagnostics``: ``I-MESH-ESTIMATE``, and ``W-MESH-ASPECT`` where it applies."""
+
+    component: str
+    hexahedra: int
+    nodes: int
+    nodes_per_cell: int
+    limit: int
+    longest_over_shortest: float
+    diagnostics: tuple
+    route: str = grid3.ROUTE
+
+
+def estimate_hexahedra3d(document) -> Hexahedra3DEstimate:
+    """The size of the grid a document with ``mesh.element_type`` "hexahedron" is solved on, without building it.
+
+    Raises the ``DocumentError`` that ``run`` raises before it builds the grid: a shape the grid cannot follow, more cells
+    than the limit (``E-MESH-ESTIMATE``), more unknowns than the solve takes (``E-MESH-COUNT``)."""
+    from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT
+    from .schema import Document
+    doc = (document if isinstance(document, Document) else Document.from_dict(document)).copy()
+    if not grid3.wanted(doc.data):
+        _refuse('estimate_hexahedra3d takes a document with mesh.element_type "hexahedron"', "mesh.element_type")
+    doc.validate()
+    physics = next(iter(doc.si["physics"].values()))
+    order = int(physics["element_order"])
+    blocks = grid3.Blocks(doc)
+    blocks.check()
+    nodes = blocks.node_count(order)
+    _size(nodes, order, physics["type"] == "mechanics.modes3d")
+    return Hexahedra3DEstimate(
+        doc.component.name, blocks.count(), nodes, grid3.NODES[order],
+        int((doc.data.get("mesh") or {}).get("element_count_limit", DEFAULT_ELEMENT_COUNT_LIMIT)), blocks.aspect()[0],
+        tuple(d for d in doc.diagnostics if d.code in ("I-MESH-ESTIMATE", "W-MESH-ASPECT")))
 
 
 def _lift(mesh, quads):
@@ -389,11 +429,10 @@ def _heat(doc, grid, mesh, order):
                 _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
             held = next((k for k in p.get("prescribed_temperature") or {} if k in set(held_by[mask])), None)
             if held is not None:
-                _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} cannot act "
-                        "on a fully prescribed-temperature face", where)
+                natural_faces.refuse_held(key, held, label, where)
             other = next((k for k, (_tag, taken) in claims.items() if np.any(taken & mask)), None)
             if other is not None:
-                _refuse(thermal3d_natural.share_words(other, key), where)
+                natural_faces.refuse_shared(other, key, where)
             claims[key] = f"heat:{key}", mask
             natural[group][f"heat:{key}"] = float(value) if group == "inward_heat_flux" else (
                 float(value["heat_transfer_coefficient"]), float(value["ambient_temperature"]))

@@ -279,7 +279,9 @@ meshing. They are never meshed with tetrahedra instead.
 
 **The grid.** Grid lines run through every face, across the whole component, and each interval is cut into the fewest equal parts at
 most `mesh.element_size` long; a thin layer gets one cell. Boundary names, selections, boundary tags and region names are
-those of the tetrahedral mesh of the same document. `simcase.build_hexahedra3d(document)` gives the grid without solving. Small
+those of the tetrahedral mesh of the same document. `simcase.build_hexahedra3d(document)` gives the grid without solving,
+`simcase.quadratic_hexahedra3d` of it the 27-node mesh, and `simcase.estimate_hexahedra3d(document)` the exact numbers of
+cells and nodes, or the refusal of a size over a limit, without building it. Small
 boxes multiply the cells, because their lines cross the component. A 100 × 100 × 4 µm stack with 2 µm vias at 5 µm:
 
 | Vias | 1 | 4 | 16 | 64 |
