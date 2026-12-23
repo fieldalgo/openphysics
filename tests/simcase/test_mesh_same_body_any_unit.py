@@ -13,7 +13,9 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-pytest.importorskip("meshloom")
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built here", allow_module_level=True)
 
 from simcase import geometry_engine3d as engine  # noqa: E402
 from simcase.runner import run  # noqa: E402
