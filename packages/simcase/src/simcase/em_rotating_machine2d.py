@@ -510,6 +510,9 @@ def validate(doc) -> None:
         _refuse('a machine type reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
     name, p, path = common.entry(doc)
     transient = p["type"] == TYPE
+    for key in doc.data.get("mesh") or {}:
+        _refuse(f"mesh.{key}: {p['type']} does not take {key}; angular_divisions and the radial_divisions of the layers in "
+                "geometry.machine set the mesh", f"mesh.{key}", "E-KEY-UNKNOWN")
     _check_geometry(doc)
     regions = region_materials(doc)
     materials = doc.si.get("materials") or {}
