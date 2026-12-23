@@ -10,6 +10,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.interpolate import RectBivariateSpline
+from scipy.optimize import brentq
 
 import ehl_point_residuals as residuals
 from galerkin import elastohydrodynamic as ehl
@@ -269,7 +270,7 @@ def messages(**changes):
 def test_p11_each_warning_on_one_side_of_its_limit():
     r, text = messages()
     assert "starved" not in text and "z of the Roelands" not in text and "half width" not in text and r.validity["inlet_length_ratio"] is None
-    assert ("not resolved" in text) == (r.validity["spike_step"] > 0.1)
+    assert ("not resolved" in text) == (r.validity["spike_step"] > 0.5)
     a = r.hertz_half_widths[0]
     assert "starved" in messages(inlet_length=1.6 * a)[1] and "starved" not in messages(inlet_length=6 * a)[1]
     assert "z of the Roelands" in messages(dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.001, pressure_viscosity_coefficient=2e-8))[1]
@@ -284,6 +285,8 @@ def test_p11_each_warning_on_one_side_of_its_limit():
 def test_p11_a_thin_film_and_a_barus_oil_under_a_high_pressure():
     thin = messages(**{**inputs(1000, 5)[0], "node_count": 97})
     assert "raise node_count" in thin[1] and thin[0].validity["grid_error"] > 0.03
+    steep = messages(**{**inputs(30, 10)[0], "node_count": 65})
+    assert "pressure is not resolved" in steep[1] and steep[0].validity["spike_step"] > 0.5
     barus = {**inputs(100, 10, law="barus")[0], "compressibility": "dowson-higginson"}
     assert "Barus law overstates" in messages(**barus)[1]
 
@@ -303,6 +306,46 @@ def test_p11_no_unfinished_answer(monkeypatch):
     monkeypatch.setattr(ehl, "TIME_STEPS", 2)
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="did not converge"):
         ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+
+
+#: contacts of the amended warning (amendment 6): Rx in m, Rx/Ry, Hertz pressure in Pa, speed in m/s, mu0 in Pa s, alpha in 1/Pa
+THIN = (0.003, 1.0, 1.2e9, 0.05, 0.01, 1.5e-8)
+USUAL = (0.01, 1.0, 1.2e9, 1.0, 0.04, 2.2e-8)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case, warned", [(THIN, True), (USUAL, False)])
+def test_a_film_off_by_more_than_5_percent_warns(case, warned):
+    """Amendment 6, two of its 134 contacts: against twice the nodes, the error of the film and whether it is told."""
+    radius, d, pressure, speed, mu, alpha = case
+    unit = ehl._hertz_ellipse(1 / d, 1e-6, 2.3e11)[2]
+    data = dict(reduced_radius=(radius, radius / d), force=1e-6 * radius**2 * (pressure / unit) ** 3, wall_velocity=(speed, speed),
+                youngs_modulus=(2.1e11,) * 2, poisson_ratio=(0.3, 0.3),
+                dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=mu, pressure_viscosity_coefficient=alpha))
+    coarse, fine = (ehl.solve_point_contact(**data, node_count=n) for n in (129, 257))
+    off = abs(coarse.smallest_gap / fine.smallest_gap - 1)
+    assert (coarse.validity["grid_error"] > ehl.GRID_LIMIT) == warned == (off > 0.05), (off, coarse.validity["grid_error"])
+
+
+#: Hamrock and Dowson, NASA TN "Part III", Tables V and VI: k, 1e6 W, 1e11 U, 1e6 smallest and central film over Rx, G = 4522
+HAMROCK_DOWSON = {1: (1, 0.1106, 0.1683, 3.367, 6.860), 9: (6, 0.1106, 0.1683, 6.969, 8.657), 17: (6, 1.290, 0.1683, 5.657, 6.762),
+                  18: (6, 0.7371, 0.08416, 3.926, 4.917), 31: (6, 0.7371, 5.050, 61.32, 71.25)}
+
+
+@pytest.mark.slow
+def test_five_of_the_tabulated_contacts_of_hamrock_and_dowson():
+    """Reported, not judged: their grid was coarse and their own fit misses their values by up to 9.6 %."""
+    modulus, radius, off = 2.28e11, 0.01111, {}
+    for case, (k, w, u, smallest, central) in HAMROCK_DOWSON.items():
+        across = 1.0 if k == 1 else brentq(lambda a: np.divide(*ehl._hertz_ellipse(a, 1e-6, 1.0)[1::-1]) - k, 1.001, 60)
+        speed = u * 1e-11 * modulus * radius / MU
+        r = ehl.solve_point_contact(
+            reduced_radius=(radius, radius * across), force=w * 1e-6 * modulus * radius**2, wall_velocity=(speed, speed),
+            dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=MU, pressure_viscosity_coefficient=4522 / modulus),
+            youngs_modulus=(0.91 * modulus,) * 2, poisson_ratio=(0.3, 0.3))
+        off[case] = r.smallest_gap / radius * 1e6 / smallest - 1, r.central_gap / radius * 1e6 / central - 1
+    assert max(abs(s) for s, _ in off.values()) < 0.12 and max(abs(c) for _, c in off.values()) < 0.20, off
+    assert off[9] == pytest.approx((0.01, -0.02), abs=0.02)
 
 
 def test_the_result_turned_round_and_its_friction():
