@@ -5308,6 +5308,7 @@
   "support_moment": "support_moment",
   "surface_charge_density": "surface_charge_density",
   "surface_first_order_rate_constant": "surface_first_order_rate_constant",
+  "surface_growth_ratio": "surface_growth_ratio",
   "surface_mass_density": "surface_mass_density",
   "surface_second_order_rate_constant": "surface_second_order_rate_constant",
   "surface_tension": "surface_tension",
