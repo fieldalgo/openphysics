@@ -155,6 +155,8 @@ PRESTRESSED_FIELDS = {
     "mass_normalized_displacement": ("mass_normalized_displacement", "mass_normalized_displacement", "modes_nodes",
                                      _XYZ),
     "relative_residual": ("relative_residual", "relative_residual", "modes", None),
+    "static_displacement": ("static_displacement", "static_displacement", "nodes", _XYZ),
+    "static_stress": ("static_stress", "static_stress", "tetrahedra", _T),
 }
 #: the engine's arrays of a spinning body: the sweep over the speeds,
 ROTATING_FIELDS = {
@@ -1389,6 +1391,7 @@ class PrestressedModes3DRunResult(_PrestressResult):
                            for i, (f, e) in enumerate(zip(r.frequency, r.relative_residual))]
         result["maximum_relative_residual"] = float(np.max(r.relative_residual))
         result["close_pairs"] = self.close_pairs()
+        result["static_state"] = self.static_state()
         result["unstable_static_modes"] = int(r.unstable_static_modes)
         result["unloaded_frequencies"] = self.unloaded_note()
         results_common.dumps_summary(result)

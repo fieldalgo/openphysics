@@ -1334,7 +1334,7 @@ counts; Recompute brings a map back.*(여럿이면 *… save Runs 1 and 2 withou
 먼저, 그다음 나머지를 최신순으로 남기며, 들어가지 않는 첫 맵부터는 그 순서의 이후 실행을 모두 맵 없이 씁니다. 더 작은 맵이라
 들어갈 수 있었던 실행도 마찬가지입니다. Keep은 질문이 밝힌 실행만 맵 없이 씁니다: 그 사이에 바뀌면(다른 실행을 보이거나
 실행을 더하면) Save는 새 실행으로 다시 묻습니다. 이 실행들은 `thermal-steady3d-run-v1`의 값만 형식(`"maps":"not kept"`와 맵의 개수,
-값·문서·메시는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
+값·문서·메시와 실행의 경고는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
 values only for Run 1, without maps.*, 세션 파일은 *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*),
 탭은 맵을 그대로 가집니다. 한도 안에서는 묻지 않고 파일도 전과 바이트까지 같습니다. 다시 열면 그런 실행은 *Recompute this run to
 show its surface map.*이라고 알리고, 그 실행과의 Compare는 *Recompute to compare the surface.*라고 합니다. 세션 내보내기는 파일이 어디로 갔는지, 또는 아무것도 쓰지 않았음을

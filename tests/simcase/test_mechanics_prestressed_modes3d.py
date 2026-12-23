@@ -143,7 +143,8 @@ def held(nodes, at, comps):
 
 def assert_same(result, direct):
     arrays = result.arrays()
-    for name in ("frequency", "mass_normalized_displacement", "relative_residual"):
+    for name in ("frequency", "mass_normalized_displacement", "relative_residual", "static_displacement",
+                 "static_stress"):
         want = getattr(direct, name)
         assert arrays[name].dtype == want.dtype and np.array_equal(arrays[name], want), name
 
@@ -358,6 +359,75 @@ def test_ps6_only_released_components_are_named(supports, static, said):
     document = Document.from_dict(bar(supports=supports, static=static, body_force_density=["1 N/m^3", "0 N/m^3", "0 N/m^3"]))
     found = [d.message for d in document.diagnostics if d.code == "W-PRESTRESS-SUPPORT-RELEASED"]
     assert len(found) == (said is not None) and (said is None or f"holds {said} and" in found[0])
+
+
+# ----------------------------------------------------------------------------- SP2: the static solution
+
+@pytest.mark.parametrize("order, thermal", [(1, False), (1, True), (2, True)])
+def test_sp2_the_static_solution_is_that_of_the_static_document(order, thermal):
+    """Registered 2026-12-23 (1e-12 of the largest value): the loads on the static supports, solved by the static type."""
+    data = two_materials(order)
+    entry = data["physics"]["bar"]
+    if not thermal:
+        for key in ("stress_free_temperature", "prescribed_temperature", "inward_heat_flux", "convection",
+                    "heat_source_density"):
+            del entry[key]
+        for material in data["materials"].values():
+            del material["thermal_conductivity"], material["linear_expansion_coefficient"]
+    result = solved(data)
+    alone = copy.deepcopy(data)
+    p = alone["physics"]["bar"]
+    p["supports"] = p.pop("prestress_supports")
+    del p["mode_count"]
+    p["type"] = "mechanics.thermoelastic3d" if thermal else "mechanics.elasticity3d"
+    if not thermal:                                      # that type has linear tetrahedra only
+        del p["element_order"]
+    if thermal:                                          # that type takes no mechanical load: compare the heat alone
+        for d in (entry, p):
+            for key in ("traction", "gauge_pressure", "body_force_density"):
+                d.pop(key)
+        result = solved(data)
+    static = solved(alone)
+    for ours, theirs in ((result.response.static_displacement, static.displacement),
+                         (result.response.static_stress, static.stress),
+                         (result.static_von_mises_stress, static.von_mises_stress)):
+        ours, theirs = np.asarray(ours), np.asarray(theirs)
+        assert ours.shape == theirs.shape and np.abs(ours - theirs).max() <= 1e-12 * np.abs(theirs).max()
+    state, stress = result.summary()["static_state"], result.static_von_mises_stress
+    assert state["maximum_von_mises_stress"] == {"value": stress.max(), "unit": "Pa"}
+    assert state["tetrahedron"] == stress.argmax() and state["region"] in ("steel", "brass")
+    size = np.linalg.norm(result.response.static_displacement, axis=1)
+    assert state["maximum_displacement"] == {"value": size.max(), "unit": "m"} and state["node"] == size.argmax()
+
+
+def test_sp2_the_stress_of_ten_node_tetrahedra_is_the_volume_mean():
+    """Every load at element order 2 (1e-10): the mean of a straight element's strain is its gradient at the centroid."""
+    result = solved(two_materials(2))
+    mesh = QuadraticMesh3D(result.mesh)
+    x, tets = np.asarray(result.mesh.nodes), np.asarray(mesh.tets)
+    grad = np.linalg.inv(x[tets[:, 1:4]] - x[tets[:, :1]]).transpose(0, 2, 1)
+    grad = np.concatenate([-grad.sum(axis=1, keepdims=True), grad], axis=1)              # of the vertex functions
+    at = {tuple(p): i for i, p in enumerate(np.round(np.asarray(mesh.nodes) * 1e9).astype(int).tolist())}
+    u, t = np.asarray(result.response.static_displacement), np.asarray(result.temperature)
+    slope, warm = np.zeros((len(tets), 3, 3)), np.zeros(len(tets))
+    for a in range(4):                                   # at the centroid a vertex function L (2 L - 1) has the slope 0
+        warm += -t[tets[:, a]] / 20
+        for b in range(a):
+            edge = [at[tuple(p)] for p in np.round((x[tets[:, a]] + x[tets[:, b]]) / 2 * 1e9).astype(int).tolist()]
+            slope += np.einsum("ti,tj->tij", u[edge], grad[:, a] + grad[:, b])           # 4 La Lb
+            warm += t[edge] / 5
+    brass = np.asarray(result.mesh.regions) == list(result.mesh.region_names).index("brass")
+    e, nu, alpha = (np.where(brass, b, s) for s, b in ((200e9, 100e9), (0.3, 0.35), (12e-6, 19e-6)))
+    strain = (slope + slope.transpose(0, 2, 1)) / 2 - (alpha * (warm - 290.0))[:, None, None] * np.eye(3)
+    lam, mu = e * nu / ((1 + nu) * (1 - 2 * nu)), e / (2 * (1 + nu))
+    want = 2 * mu[:, None, None] * strain + (lam * np.trace(strain, axis1=1, axis2=2))[:, None, None] * np.eye(3)
+    # nodes are matched through rounded positions, the edge midpoints included
+    assert np.abs(result.response.static_stress - want).max() <= 1e-10 * np.abs(want).max()
+
+
+def test_sp2_a_zero_load_has_a_zero_static_solution():
+    result = solved(bar(order=1, body_force_density=["0 N/m^3"] * 3))
+    assert not result.response.static_displacement.any() and not result.response.static_stress.any()
 
 
 # ----------------------------------------------------------------------------- refusals

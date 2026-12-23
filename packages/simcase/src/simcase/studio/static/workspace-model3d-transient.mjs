@@ -65,7 +65,7 @@ export function displayUnit(times){
 export function showTime(t,times){const u=displayUnit(times);return `${g6(Number(t)/u.scale)} ${u.name}`;}
 
 // the kinds whose study is a search for natural frequencies, and those solved at given frequencies
-const NATURAL=['mechanics.modes3d','acoustics.modes3d','piezoelectric.modes3d'];
+const NATURAL=['mechanics.modes3d','acoustics.modes3d','piezoelectric.modes3d','mechanics.prestressed_modes3d'];
 const AT_FREQUENCIES=['em.driven3d','em.induction_heating3d','em.eddy_current3d','acoustics.pressure3d','piezoelectric.harmonic3d'];
 /** The Study 1 row's label and note: "Study 1 · Time dependent", "0–20 ms · 40 steps". */
 export function studyRow(doc){
