@@ -21,7 +21,7 @@ from pathlib import Path
 import galerkin
 import pytest
 
-from simcase import Document, examples
+from simcase import Document, DocumentError, examples
 from simcase.cli import main
 from simcase.diagnostics import DiagnosticList, unacknowledged_warnings
 
@@ -77,6 +77,12 @@ def film_document():
     return thin_film.document(film, domain=(0, 1, 0, 1), size="0.05 mm", **thin_film.AIR)
 
 
+def laminate_document():
+    tree = laminate.small()
+    del entry(tree)["accept"]                                                          # the example's own
+    return tree
+
+
 def sliver_document():
     """A waveguide document with a 1 pm shape, which the mesher leaves out."""
     tree = copy.deepcopy(examples.SLAB_TE_CHECK)
@@ -94,7 +100,7 @@ CASES = {
                                   "W-BOUNDARY-LAYER-RANGE"),
     "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
     "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
-    "mechanics.shell3d laminate": (laminate.small, "W-ULTIMATE-LOAD-MESH"),
+    "mechanics.shell3d laminate": (laminate_document, "W-ULTIMATE-LOAD-MESH"),
     "fsi.transient2d": (lambda: fsi.cavity(ramp_end=0.02, end=0.02), "W-FSI-INTERFACE-POWER"),
     "electrochemistry.tertiary2d": (lambda: copy.deepcopy(electrochemistry.K1["tertiary_binary"]),
                                     "W-NEGATIVE-CONCENTRATION"),
@@ -240,7 +246,7 @@ def test_an_engine_warning_without_a_code_ends_strict_with_3(raised, code, messa
         got, summary = strict_run(tree, tmp_path / "plain", "--strict")
     assert got == 3 and code in capsys.readouterr().err
     assert [(d["code"], d["path"], d["message"]) for d in warnings_in(summary)] == [(code, "physics.f", message)]
-    entry(tree)["accept"] = {code: REASON}
+    entry(tree)["accept"] = {code: {str(raised)[:20]: REASON}}
     with pytest.warns(type(raised)):
         got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
     assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
@@ -253,8 +259,97 @@ def test_an_engine_warning_in_a_multiphysics_run_is_at_its_physics(tmp_path, mon
     tree = heated_slab(h=0.1)
     got, summary = strict_run(tree, tmp_path / "plain", "--strict")
     assert got == 3 and [(d["code"], d["path"]) for d in warnings_in(summary)] == [("W-ENGINE", "physics.heat1")]
-    tree["physics"]["heat1"]["accept"] = {"W-ENGINE": REASON}
+    tree["physics"]["heat1"]["accept"] = {"W-ENGINE": {"NewEngineWarning": REASON}}
     assert strict_run(tree, tmp_path / "accepted", "--strict")[0] == 0
+
+
+def test_accepting_one_engine_warning_accepts_no_other():
+    """W-ENGINE covers any warning of any library, so its accept names each one, by its class or a part of its text."""
+    from simcase.engine_warnings import collecting
+    tree = film_document()
+    entry(tree)["accept"] = {"W-ENGINE": {"NewEngineWarning": "known", "colour map": "a picture"}}
+    for part in ("colour map", "UserWarning", "RuntimeWarning", ""):                     # too short, or any warning at all
+        entry(tree)["accept"]["W-ENGINE"] = {part: REASON}
+        assert ("E-VALUE-FORM", "physics.f.accept.W-ENGINE") in refusals(tree), part
+    for whole in (REASON, {}, {"NewEngineWarning": " "}, ["NewEngineWarning"]):
+        entry(tree)["accept"]["W-ENGINE"] = whole
+        assert ("E-VALUE-FORM", "physics.f.accept.W-ENGINE") in refusals(tree), whole
+    entry(tree)["accept"]["W-ENGINE"] = {"NewEngineWarning": "known", "the colour map": "a picture"}
+    doc = Document.from_dict(tree)
+    texts = [NewEngineWarning("nobody knows this one"), UserWarning("the colour map is missing"),
+             UserWarning("the result is wrong by 40 %"), RuntimeWarning("invalid value encountered in divide"),
+             UserWarning("NewEngineWarning in a text")]
+    with pytest.warns(Warning), collecting(doc):
+        for text in texts:
+            warnings.warn(text, stacklevel=1)
+    assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
+
+
+def refusals(tree):
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(copy.deepcopy(tree))
+    return [(d.code, d.path) for d in error.value.diagnostics]
+
+
+def test_a_warning_is_not_dropped_for_words_said_elsewhere():
+    """Only the same words, from the same run and still open, count as said."""
+    from physmat.units import Diagnostic
+    from simcase.engine_warnings import collecting
+    tree = film_document()
+    entry(tree)["accept"] = {"W-RESOLUTION": REASON}
+    doc = Document.from_dict(tree)
+    doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "said before the run"))
+    with pytest.warns(UserWarning), collecting(doc):
+        doc.diagnostics.append(Diagnostic("I-DEFAULT-BOUNDARY", "physics.f", "note: in an info"))
+        doc.diagnostics.append(Diagnostic("W-RESOLUTION", "mesh", "in an accepted one"))
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "a longer text: open words, and more"))
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "code: said by the kind"))
+        for text in ("said before the run", "in an info", "in an accepted one", "open words", "said by the kind"):
+            warnings.warn(text, stacklevel=1)
+    assert [d.message for d in doc.diagnostics if d.code == "W-ENGINE"] == [
+        f"UserWarning: {text}" for text in ("said before the run", "in an info", "in an accepted one", "open words")]
+
+
+def heat_document(**more):
+    tree = copy.deepcopy(examples.EXAMPLES["thermal_slab"])
+    tree.update(more)
+    return tree
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
+    """matplotlib has no such letters in its font and says so at its caller's line: about the picture, not the result."""
+    tree = {**copy.deepcopy(examples.SLAB_TE_CHECK), "name": "온도 판"}
+    tree["results"] = {**tree.get("results", {}), "plots": True}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert (tmp_path / "plain" / "out" / "results.png").is_file()
+    assert any("Glyph" in str(w.message) for w in caught)                                # else this shows nothing
+    assert got == 0 and warnings_in(summary) == []
+
+
+@pytest.mark.parametrize("name", ["phase_field_edge_crack", "shell_ply_discount_panel"])
+def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
+    """Both warnings are real findings of a mesh kept small; the accept gives their size."""
+    got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
+    assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_warning_raised_while_saving_is_in_the_summary(tmp_path, monkeypatch, capsys):
+    from simcase import thermal
+    save = thermal.ThermalRunResult.save
+
+    def warned(self, out):
+        warnings.warn(NewEngineWarning("found while saving"), stacklevel=2)
+        return save(self, out)
+    monkeypatch.setattr(thermal.ThermalRunResult, "save", warned)
+    plain = strict_run(heat_document(), tmp_path / "quiet")[1]
+    got, summary = strict_run(heat_document(), tmp_path / "plain", "--strict")
+    assert got == 3 and "W-ENGINE" in capsys.readouterr().err
+    assert [d["message"] for d in warnings_in(summary)] == ["NewEngineWarning: found while saving"]
+    assert {k for k in summary} == {k for k in plain}
 
 
 @pytest.mark.filterwarnings("ignore")
