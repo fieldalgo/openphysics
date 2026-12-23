@@ -216,6 +216,12 @@ def _tensor(value, name):
 
 def _orders(given, default, names, label):
     if given is None:
+        for name, a in default.items():
+            # the default orders are |nu|: the rule for a given order holds for them too (independent review)
+            if a != int(a) and a < 1:
+                raise ValueError(f"{label}: the default order of {name!r} is |nu| = {a:g}; a non-integer order must "
+                                 "be at least 1 in stage 1 (the rate's derivative is unbounded at c = 0); give the "
+                                 "orders explicitly")
         return dict(default)
     if not isinstance(given, Mapping):
         raise ValueError(f"{label} must be a mapping {{species: order}}")
