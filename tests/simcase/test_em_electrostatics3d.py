@@ -123,6 +123,19 @@ def test_es3_1_bit_equal_to_a_direct_call(name, monkeypatch):
     assert sha(result.capacitance_matrix) == sha(es3.capacitance_matrix_3d(mesh, **matrix))
 
 
+def test_a_document_with_a_capacitance_matrix_is_factored_once(monkeypatch):
+    # the bits are ES3-1's; here only the number of factorizations
+    from galerkin.core import solve as core_solve
+    made, original = [], core_solve._superlu_factor
+
+    def spy(matrix, dtype):
+        made.append(matrix.shape[0])
+        return original(matrix, dtype)
+    monkeypatch.setattr(core_solve, "_superlu_factor", spy)
+    run(Document.from_dict(shipped("em_electrostatics3d_layered_plate")), verbose=False)
+    assert len(made) == 1
+
+
 # ----------------------------------------------------------------------------- ES3-2
 
 def test_es3_2_layered_plate_is_exact():
