@@ -170,13 +170,20 @@ hand-over is for an `open_solid` only: a `surface_model` declares no solid, so i
 with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
-**A closed solid refused for its gaps (draft).** Not built in this version: such a solid stays refused
-`invalid`. The intended rule: a closed solid that version 7's import repair (0.001 mm) leaves failing only the
-kernel's tests of gaps and tolerances is handed to a `repair` that follows its `import`, as an open solid is;
-the `repair` closes it, passing the kernel's whole check, or is refused with its own reason. No test is
-relaxed, and without a `repair` nothing changes. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to
-0.00375 mm; a `repair` at 0.01 mm or 0.004 mm is refused with `CAD_WORKER` `history`, because the kernel's
-repair gives no exact face history.
+**A closed solid refused for its gaps.** A closed solid whose failures, after version 7's import repair
+(0.001 mm) or where that repair fails in the kernel, are only SmBrep's gap tests #0 to #3 ("Bad Gap") and its
+tolerance tests #5, #6, #59 and #82 (matched by class and number, the record valid, the faces kept), and whose
+largest gap the kernel's gap repair certifies when asked up to a `repair`'s largest `gap_mm` (1 mm), is handed to
+the `repair` that is the next command on its body, as an open solid is. The import keeps its `invalid` refusal
+for that body: when the `repair`'s result passes the kernel's whole check the model goes on, and when it does
+not, the reply is the import's own `invalid` at the import's path, the same as without the `repair`. No test is
+relaxed, and without a `repair` nothing changes. The listing gives such a solid `"hand_over": "tolerance"`,
+`checks` (the failing tests' names as the check reports them) and `hand_over_gap_mm`, that largest gap rounded up
+to the next 1e-6 mm, as `repairable_at_mm`. A `repair` whose kernel repair did only the gap step gives its face
+history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
+`hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
+face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
+`invalid`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
@@ -484,10 +491,23 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 | Reason | When | Extra `params` |
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
+| `history` | the kernel's repair did only its gap step and a face of the result matches no face of the body it repaired, or more than one, or the heal's face map names another face (below) | `face` (`?<body>/<n>`, the face's position in the repaired body, as for `display`), `message` |
 | `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4), and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
 | `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `display` | the result passes the validity check but the reply's display mesh (chord 0.01 mm) gives one of its faces no triangle, as a large sewn tolerance can; checked right after the validity check, so the refusal names the repair rather than a later `CAD_WORKER` | `face` (`?<body>/<n>`, the face's position in the repaired body, as version 9 section 8's display tag), `largest_tolerance_mm`, `message` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
+
+The kernel's gap step (SmBrep #0 to #4: vertices moved, tolerances grown) gives no face history. Where the
+kernel's repair did only that step, with nothing sewn, rebuilt or turned, the `repair` gives this history: each
+face of the repaired body is the one face of the body it repaired that has the same parameter rectangle, the same
+loops (the same number of edges in each loop, in order) and the same parameter surface (the NURBS form the face is
+parameterised on, or its surface when it has none). All three must be equal to the bit. An analytic face the
+repair writes back as its NURBS form is that face. Each face of the body it repaired is used once. When the
+kernel's heal ran before the gap step, the heal's face map must name the same face for every face. No owner is
+guessed: a face that matches no face, or more than one (twin faces alike in all three are never told apart by their
+order), or that the heal's map gives another face, is refused `history` with the message "The repair's gap repair
+gave face ?<body>/<n> of the repaired body no single face of the body it repaired, so its source would not hold".
+Other repairs keep their history as before.
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
 `"nothing": true`, so a model built before a file was fixed replays.
@@ -810,7 +830,7 @@ work.
 | Code | Reasons |
 |---|---|
 | `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (sections 4.6 and 4.7), `unmeasured` (section 4.7), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
-| `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
+| `CAD_REPAIR` (new) | `unsupported`, `history`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel` (a group that leaves the body in pieces or not valid is in its `failed`) |
 | `CAD_ENCLOSURE` (new) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
