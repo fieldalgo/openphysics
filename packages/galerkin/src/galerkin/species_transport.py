@@ -1414,8 +1414,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             prescribed_concentration=None, inward_species_flux=None, mass_transfer=None,
                             surface_reactions=None, species_source_density=None, initial_concentration=None,
                             time=None, time_stepping="adaptive", relative_tolerance=None,
-                            concentration_tolerance=None, stabilization="none", max_step=None,
-                            time_breakpoints=None):
+                            concentration_tolerance=None, stabilization="none", time_step_limit=None,
+                            breakpoint_times=None):
     """Steady (``time=None``) or transient transport of diluted species with reactions; see the module.
 
     ``prescribed_concentration``, ``inward_species_flux`` (mol/(m^2 s), diffusive, positive inward) and
@@ -1425,13 +1425,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     ``initial_concentration`` ``{species: value, (N,) array or callback(nodes)}``. ``time_stepping="fixed"``
     steps exactly through ``time``; ``"adaptive"`` controls each step's error estimate with
     ``relative_tolerance`` (default 1e-6) and ``concentration_tolerance`` (default 1e-12 mol/m^3) and lands on
-    every output time. ``max_step`` (s) bounds every adaptive step (default ``MAX_STEP_SHARE`` of the output
-    interval the step lies in); with ``"fixed"`` it splits each interval into equal steps of at most ``max_step``
-    (default: one step per interval). No step crosses a time of ``time_breakpoints`` (s): a step ends exactly at
+    every output time. ``time_step_limit`` (s) bounds every adaptive step (default ``MAX_STEP_SHARE`` of the output
+    interval the step lies in); with ``"fixed"`` it splits each interval into equal steps of at most ``time_step_limit``
+    (default: one step per interval). No step crosses a time of ``breakpoint_times`` (s): a step ends exactly at
     each one inside the run, for sources or fluxes that switch on or off at known times.
     """
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
-            max_step=max_step, time_breakpoints=time_breakpoints)
+            time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
     transient = time is not None
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
@@ -1447,8 +1447,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     if not transient:
         if initial_concentration is not None:
             raise ValueError("initial_concentration belongs to a transient run (give time)")
-        if max_step is not None or time_breakpoints is not None:
-            raise ValueError("max_step and time_breakpoints belong to a transient run (give time)")
+        if time_step_limit is not None or breakpoint_times is not None:
+            raise ValueError("time_step_limit and breakpoint_times belong to a transient run (give time)")
         found = undetermined_levels(problem.names, _steady_reactions(problem), _steady_anchored(problem))
         if found:
             raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
@@ -1504,12 +1504,12 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     rtol = 1e-6 if relative_tolerance is None else _real(relative_tolerance, "relative_tolerance", positive=True)
     atol = 1e-12 if concentration_tolerance is None else _real(concentration_tolerance, "concentration_tolerance",
                                                                positive=True)
-    bound = None if max_step is None else _real(max_step, "max_step", positive=True)
+    bound = None if time_step_limit is None else _real(time_step_limit, "time_step_limit", positive=True)
     breaks = np.zeros(0)
-    if time_breakpoints is not None:
-        breaks = np.asarray(time_breakpoints, dtype=float).ravel()
+    if breakpoint_times is not None:
+        breaks = np.asarray(breakpoint_times, dtype=float).ravel()
         if not np.all(np.isfinite(breaks)):
-            raise ValueError("time_breakpoints must be finite times (s)")
+            raise ValueError("breakpoint_times must be finite times (s)")
         breaks = np.unique(breaks[(breaks > times[0]) & (breaks < times[-1])])
     c = _initial(problem, initial_concentration, "initial_concentration")
     missing = [n for n in problem.names if not (isinstance(initial_concentration, Mapping) and n in initial_concentration)]
@@ -1525,8 +1525,9 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
     span = float(times[-1] - times[0])
     for start, output in zip(times[:-1], times[1:]):
-        # an adaptive step is at most max_step, by default MAX_STEP_SHARE of its output interval; a fixed run takes
-        # equal steps of at most max_step between consecutive output times and breakpoints (one without max_step)
+        # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed
+        # run takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one
+        # without time_step_limit)
         limit = (MAX_STEP_SHARE * float(output - start) if time_stepping == "adaptive" else None) if bound is None \
             else bound
         inside = breaks[(breaks > start) & (breaks < output)]

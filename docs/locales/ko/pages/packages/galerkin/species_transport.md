@@ -90,17 +90,17 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
   - `"adaptive"`(기본값)는 세 단계 시각에서 우변의 2차 보간으로 스텝 오차를 추정하고 `(M + βJ)⁻¹`로 거른 뒤,
     `concentration_tolerance`(기본 1e-12 mol/m³)와 `relative_tolerance`(기본 1e-6) × 최대 |c|로 가중한 RMS 노름으로
     잽니다. 노름이 1 이하이면 스텝을 받아들이고, 다음 스텝은 `h · min(5, max(0.2, 0.9 err^(−1/3)))`이며, Newton이
-    실패하면 반으로 줄이고, 모든 출력 시각을 정확히 지납니다. 어떤 스텝도 `max_step`(s)보다 길지 않으며, 기본값은
+    실패하면 반으로 줄이고, 모든 출력 시각을 정확히 지납니다. 어떤 스텝도 `time_step_limit`(s)보다 길지 않으며, 기본값은
     스텝이 놓인 출력 구간의 `MAX_STEP_SHARE`(1/8, 호출할 때 읽음)입니다. 이 한도 전에는 제어기가 초기 상태의 작은
     오차에서 출력 [0, 10]에 걸쳐 스텝을 5.1 s까지 키웠고, 5 ≤ t ≤ 6 s의 균일 원천 1이 아무것도 더하지 않았습니다
     (독립 검토, 2026-12-23). 이제는 1.0000024를 더합니다.
-  - `"fixed"`에서는 `max_step`이 각 구간을 `max_step` 이하의 같은 스텝으로 나눕니다.
-  - `time_breakpoints`(s): 어떤 스텝도 이 시각을 넘지 않습니다. 계산 안의 각 시각에서 스텝이 정확히 끝나고, 그곳에서
+  - `"fixed"`에서는 `time_step_limit`이 각 구간을 `time_step_limit` 이하의 같은 스텝으로 나눕니다.
+  - `breakpoint_times`(s): 어떤 스텝도 이 시각을 넘지 않습니다. 계산 안의 각 시각에서 스텝이 정확히 끝나고, 그곳에서
     시작하거나 끝나는 스텝은 스텝의 1e-9만큼 안쪽에서 자료를 계산합니다(그곳에서 바뀌는 하중의 한쪽 극한). 위 펄스에
     [5, 6]을 주면 적응이든 고정이든 1e-12까지 1을 더합니다.
   - **여전히 놓칠 수 있는 것:** 중단점이 아닌 곳에서 스텝 안에서 바뀌는 하중은 스텝의 세 단계 시각에서만 보이므로, 그
-    스텝보다 짧은 펄스는 놓치거나 통째로 셀 수 있습니다(`max_step=2`에서 위 펄스는 0을 더합니다). 바뀌는 시각을
-    `time_breakpoints`로 주십시오.
+    스텝보다 짧은 펄스는 놓치거나 통째로 셀 수 있습니다(`time_step_limit=2`에서 위 펄스는 0을 더합니다). 바뀌는 시각을
+    `breakpoint_times`로 주십시오.
 - **수지**(`balance`), 화학종별, 깊이 1 m당 mol/s(정상) 또는 깊이 1 m당 mol(스텝별, 그리고 계산 전체 합):
   - 태그별 `diffusive_inflow`: 지정 절점에서는 잔차에서, 다른 곳에서는 조건에서 읽습니다;
   - 태그별 `advective_inflow` `−∫ c u·n ds`와 `divergence_term` `∫ c ∇·u_h dA`;
@@ -118,8 +118,8 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
 solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None, temperature=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
-    relative_tolerance=None, concentration_tolerance=None, stabilization="none", max_step=None,
-    time_breakpoints=None)
+    relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
+    breakpoint_times=None)
 ```
 
 - 레코드: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,

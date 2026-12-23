@@ -193,20 +193,20 @@ def _pulse(**kwargs):
 
 @pytest.mark.parametrize("stepping", ["adaptive", "fixed"])
 def test_a_source_pulse_at_breakpoints_is_added_exactly(stepping):
-    """With time_breakpoints [5, 6] a step edge lies at each switch, and the data of a step that starts or ends there
+    """With breakpoint_times [5, 6] a step edge lies at each switch, and the data of a step that starts or ends there
     are taken just inside it: the amount is 1 to 1e-12 (adaptive, 17 steps; fixed, 3 steps)."""
-    result = _pulse(time_breakpoints=[5.0, 6.0], time_stepping=stepping)
+    result = _pulse(breakpoint_times=[5.0, 6.0], time_stepping=stepping)
     assert abs(result.balance["A"]["accumulation"] - 1.0) <= 1e-12
     assert np.any(np.isclose(np.cumsum(result.step_sizes), 5.0, rtol=0, atol=1e-12))
 
 
 def test_the_default_step_bound_no_longer_misses_a_pulse():
     """Before, the adaptive controller grew its steps from 1e-5 s to 5.1 s over [0, 10] and added nothing (amount 0).
-    With the default bound MAX_STEP_SHARE = 1/8 of the output interval the amount is 1.0000024; max_step bounds
-    every step, and a fixed run with max_step takes equal steps."""
+    With the default bound MAX_STEP_SHARE = 1/8 of the output interval the amount is 1.0000024; time_step_limit bounds
+    every step, and a fixed run with time_step_limit takes equal steps."""
     result = _pulse()
     assert abs(result.balance["A"]["accumulation"] - 1.0) <= 1e-5
     assert result.step_sizes.max() <= 10.0 / 8 * (1 + 1e-12)
-    assert _pulse(max_step=0.5).step_sizes.max() <= 0.5 * (1 + 1e-12)
-    fixed = _pulse(time_stepping="fixed", max_step=0.3)
+    assert _pulse(time_step_limit=0.5).step_sizes.max() <= 0.5 * (1 + 1e-12)
+    fixed = _pulse(time_stepping="fixed", time_step_limit=0.3)
     assert fixed.accepted_steps == 34 and np.allclose(fixed.step_sizes, 10.0 / 34)
