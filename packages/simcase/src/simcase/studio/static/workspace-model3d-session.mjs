@@ -55,6 +55,8 @@ export const HYPER_KIND='mechanics.hyperelasticity3d';
 export const FRICTION_RECORD='mechanics-contact3d-friction-run-v1';   // F1: a contact document with friction
 export const FINITE_RECORD='mechanics-finite-strain-plasticity3d-run-v1';   // large-strain plasticity
 export const FINITE_KIND='mechanics.finite_strain_plasticity3d';
+export const EXPLICIT_RECORD='mechanics-explicit-dynamics3d-run-v1';   // X1: explicit dynamics, one output time at a time
+export const EXPLICIT_KIND='mechanics.explicit_dynamics3d';
 // W1: the electromagnetic and acoustic kinds
 export const DRIVEN_RECORD='em-driven3d-run-v1';
 export const DRIVEN_KIND='em.driven3d';
@@ -120,7 +122,9 @@ const KIND_TABLE=Object.freeze([
  {kind:CONJUGATE_KIND,record:CONJUGATE_RECORD,version:2,fields:['velocity_magnitude']},
  // 3D flow: |u|, u_x, u_y, u_z and p per surface node
  {kind:STOKES3D_KIND,record:STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false},
- {kind:NAVIER_STOKES3D_KIND,record:NAVIER_STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false}]);
+ {kind:NAVIER_STOKES3D_KIND,record:NAVIER_STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false},
+ // X1: u and |u| per surface node at the last output time; the kept instants are in steps
+ {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
