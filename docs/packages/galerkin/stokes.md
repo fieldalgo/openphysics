@@ -213,7 +213,12 @@ These diagnoses were made after results and do not replace the judgement:
   `1e12 Pa s/m`, `3e-6` at `1e13` and by 55 times the lid speed at `1e15` (the Earth's mantle: `1e21 Pa s` over 1000 km). Until
   2026-12-23 such answers were returned without an error; they are now refused with a `ValueError`. Water, air
   and oils are far from this range. To solve such a flow, divide the viscosity, the density, the tractions and the body
-  forces by one number: the velocity stays the same and the pressure is divided by it.
+  forces by one number that brings the viscosity over the smallest dimension (a gap, a radius) near 1 Pa s/m: the
+  velocity stays the same and the pressure is divided by it. For a non-Newtonian law divide its yield stress and its
+  viscosity limits too. A finer mesh is refused earlier: from about `1e11 Pa s/m` on a 24×24 cavity and `1e10` on 64×64.
+- Very thin domains: the check can still accept a wrong velocity when the length is 1e4 gaps or more and the viscosity
+  over the gap is far from 1 Pa s/m. The largest accepted velocity errors found were `9e-6` at a length of 1e3 gaps, `8e-4`
+  at 1e4, `1.4e-2` at 1e5, and orders of magnitude from 1e6. Scale such a problem as above, or use a lubrication model.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
 - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
   injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
