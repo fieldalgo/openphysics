@@ -14,8 +14,8 @@ from scipy.constants import Stefan_Boltzmann as SIGMA
 import participating_cases as cases
 from galerkin import _participating_transfer as transfer
 from galerkin import participating_radiation as module
-from galerkin.mesh import Mesh
-from galerkin.participating_radiation import (AngularQuadrature, ParticipatingRadiationWarning,
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.participating_radiation import (AngularQuadrature, HeatNewtonError, ParticipatingRadiationWarning,
                                               solve_conduction_radiation, solve_radiative_transfer)
 from galerkin.thermal import enclosure_view_factors, solve_steady_heat
 from refsol import participating_radiation as exact
@@ -388,9 +388,31 @@ def test_refusals():
                           ({"prescribed_temperature": {0: 0.0}}, "> 0 K"),
                           ({"prescribed_temperature": {99: 1.0}}, "not a node"),
                           ({"prescribed_temperature": {0: 1.0}, "thermal_conductivity": 0.0}, "> 0"),
-                          ({"prescribed_temperature": {0: 300.0}, "heat_source_density": -1e6}, "<= 0 K")):
+                          ({"prescribed_temperature": {}, "convection": {"left": (5.0, -10.0)}}, "ambient")):
         with pytest.raises(ValueError, match=text):
             cases.quiet(solve_conduction_radiation, mesh, **{**heat, **changes})
+    with pytest.raises(HeatNewtonError):                   # more heat taken out than radiation can bring
+        cases.quiet(solve_conduction_radiation, mesh, **heat, prescribed_temperature={0: 300.0}, heat_source_density=-1e6)
+
+
+# The right wall of a 1 m slab, kappa 1 /m, walls of emissivity 0.8, 1200 K on the left and 2e4 W/m^2 taken out on
+# the right: 1061.2 K (k = 0.05) and 1076.8 K (k = 5) from the independent review's own slab solver. Conduction alone
+# needs a negative temperature there, and with heat put in, one of 4e5 K and more.
+@pytest.mark.parametrize("k, flux, method, reference", [
+    (0.05, -2e4, "discrete-ordinates", 1061.2), (5.0, -2e4, "discrete-ordinates", 1076.8), (0.05, -2e4, "p1", None),
+    (5.0, -2e4, "p1", None), (0.05, 2e5, "p1", None), (1e-6, 2e5, "p1", None)])
+def test_radiation_carries_the_heat_that_conduction_alone_cannot(k, flux, method, reference):
+    quadrature = None if method == "p1" else AngularQuadrature(polar=4, azimuthal=16)
+    mesh = rectangle_mesh(1.0, 0.1, 40, 2)
+    r = cases.quiet(solve_conduction_radiation, mesh, thermal_conductivity=k, absorption_coefficient=1.0,
+                    wall_radiation={"left": 0.8, "right": 0.8}, prescribed_temperature={"left": 1200.0},
+                    inward_heat_flux={"right": flux}, symmetry=("top", "bottom"), method=method, quadrature=quadrature)
+    right = r.temperature[mesh.boundary["right"]]
+    if reference is not None:
+        assert abs(right.mean()-reference) < 1.5             # 0.2 K with 160 cells and 8 x 32 directions
+    # the heat taken out or put in leaves or enters through the left wall
+    assert r.reaction_heat_rate_per_depth.sum() == pytest.approx(-flux*0.1, rel=1e-9)
+    assert len(r.newton_residuals) <= 15
 
 
 def test_warnings_name_the_thin_medium_the_coarse_mesh_and_negative_values():

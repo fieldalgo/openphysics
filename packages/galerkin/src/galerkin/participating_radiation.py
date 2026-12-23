@@ -369,11 +369,15 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
     start = np.zeros(grid.n)
     start[fixed] = [prescribed[i] for i in fixed]
     start[free] = splu(conduction[free][:, free].tocsc()).solve((applied-conduction@start)[free])
-    if np.any(start <= 0):
-        raise ValueError("conduction alone gives a temperature <= 0 K; check the sources and heat fluxes")
+    bounds = _condition_range(start[fixed], robin, ambient)
+    if bounds[0] <= 0:
+        raise ValueError("convection must have ambient temperatures > 0 K")
     model = (_P1Coupling if method == "p1" else _OrdinatesCoupling)(grid, kappa, sigma, quadrature)
-    if method != "p1" and np.all(kappa+sigma > 0):
-        start = _better_start(grid, kappa, sigma, conduction, applied, start, free)
+    if np.all(kappa+sigma > 0):
+        near = model if method == "p1" else _P1Coupling(grid, kappa, sigma, None)
+        start = _start(near, conduction, applied, start, free, bounds, solve=method != "p1")
+    elif np.any(start <= 0):
+        start[free] = np.clip(start[free], *bounds)
     temperature, x, history, iterations = _newton(model, conduction, applied, start, free)
     power = _power(temperature)
     corners, flux, gain, loss = model.fields(power, x)
@@ -390,22 +394,39 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
                    outward_convective_heat_rate_per_depth=robin@temperature-ambient, newton_residuals=tuple(history))
 
 
+def _condition_range(prescribed, robin, ambient):
+    """The lowest and highest temperature in K that a boundary condition gives: prescribed, or a convecting fluid's."""
+    transfer = robin@np.ones(robin.shape[0])
+    given = np.concatenate([prescribed, ambient[transfer > 0]/transfer[transfer > 0]])
+    return float(given.min()), float(given.max())
+
+
 def _normalized(model, conduction, applied, temperature, x):
     """The residual of the heat equation and its scale."""
     residual = conduction@temperature-applied+model.heat(x)
     return residual, float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(x)))
 
 
-def _better_start(grid, kappa, sigma, conduction, applied, start, free):
-    """The P1 solution's temperature when ``start``, conduction alone, is far from it; else ``start``."""
-    model = _P1Coupling(grid, kappa, sigma, None)
-    residual, scale = _normalized(model, conduction, applied, start, model.field(_power(start), None, 0.0)[0])
-    if np.max(abs(residual[free]), initial=0.0) <= FAR*scale:
-        return start
-    try:
-        return _newton(model, conduction, applied, start, free)[0]
-    except HeatNewtonError:
-        return start
+def _start(model, conduction, applied, start, free, bounds, *, solve):
+    """The first temperature of Newton's method: ``start``, conduction alone, unless it is far from the solution.
+
+    Where radiation carries the heat, conduction alone needs temperature differences of any size: negative
+    temperatures on one side, and on the other so hot that Newton, which takes a quarter off a temperature far above
+    the solution in each step, would need dozens of them. The start is then clipped to the ``bounds`` of the
+    boundary conditions and, with ``solve``, replaced by the solution of the P1 ``model``.
+    """
+    if np.all(start > 0):
+        residual, scale = _normalized(model, conduction, applied, start, model.field(_power(start), None, 0.0)[0])
+        if np.max(abs(residual[free]), initial=0.0) <= FAR*scale:
+            return start
+    start = start.copy()
+    start[free] = np.clip(start[free], *bounds)
+    if solve:
+        try:
+            return _newton(model, conduction, applied, start, free)[0]
+        except HeatNewtonError:
+            pass
+    return start
 
 
 def _newton(model, conduction, applied, temperature, free):
