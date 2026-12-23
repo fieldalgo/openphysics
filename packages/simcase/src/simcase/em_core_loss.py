@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import em_harmonic as harmonic
 from . import results_common
@@ -139,7 +141,8 @@ def window_steps(doc, p, path) -> int:
         common.refuse(f"{where}: {period:.9g} s is {period / step:.9g} time steps; a period is a whole number of steps, at "
                       "least 2", where, "E-DOMAIN")
     if count > len(times) - 1:
-        common.refuse(f"{where}: {period:.9g} s is longer than the run ({times[-1] - times[0]:.9g} s)", where, "E-DOMAIN")
+        told = told_apart(period, times[-1] - times[0], spec=".9g")
+        common.refuse(f"{where}: {told[0]} s is longer than the run ({told[1]} s)", where, "E-DOMAIN")
     for drive_, spec in _drives(p):
         if isinstance(spec, dict) and spec["waveform"] == "sine":
             cycles = float(spec["frequency"]) * period

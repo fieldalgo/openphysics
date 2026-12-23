@@ -18,6 +18,8 @@ import math
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import cad_heat, cad_mesh, cad_replay, cad_structure_p2
 from . import cad_study as study_runs
 
@@ -194,8 +196,9 @@ def reference_refusal(doc, solid, study):
         table = m.get("thermal_expansion")
         if study_runs.is_table(table) and not table["kelvin"][0] <= t <= table["kelvin"][-1]:
             span = [float(table["kelvin"][0]), float(table["kelvin"][-1])]
-            return _refused("CAD_MATERIAL_RANGE", f"The reference temperature {t:g} K lies outside the thermal "
-                            f"expansion table of material {material} ({span[0]:g} to {span[1]:g} K).",
+            told = told_apart(t, span[0], span[1])
+            return _refused("CAD_MATERIAL_RANGE", f"The reference temperature {told[0]} K lies outside the thermal "
+                            f"expansion table of material {material} ({told[1]} to {told[2]} K).",
                             reason="range", material=material, property="thermal_expansion", body=b["id"],
                             kelvin=t, range=span)
     return None

@@ -34,6 +34,8 @@ import warnings
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import anisotropic3d, mechanics3d as m3, mesh3d_locking, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -1058,8 +1060,9 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     highest, end = float(response.natural_frequency[-1]), kwargs["frequency"][-1]
     if highest < end:
-        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {highest:.6g} Hz, below "
-                              f"the end of the excitation at {end:.6g} Hz; modes inside the band may be missing. Ask "
+        told = told_apart(highest, end)
+        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {told[0]} Hz, below "
+                              f"the end of the excitation at {told[1]} Hz; modes inside the band may be missing. Ask "
                               "more modes")
     result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                         built, axes, quadratic, points)

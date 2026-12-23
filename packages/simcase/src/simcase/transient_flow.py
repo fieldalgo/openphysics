@@ -44,6 +44,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import flow2d, flow3d, results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
@@ -832,8 +834,9 @@ class TransientFlowRunResult:
             k = int(np.argmax(np.abs(off)))
             share = abs(float(off[k])) / float(np.max(np.abs(flow["requested"])))
             if share > flow2d.FLOW_RATE_LIMIT:
+                told = told_apart(float(flow['actual'][k]), float(flow['requested'][k]))
                 warn(name, f"the solved flow rate through {name!r} at {float(steps[k]):.6g} s is "
-                           f"{float(flow['actual'][k]):.6g} {unit}, not the {float(flow['requested'][k]):.6g} {unit} of its "
+                           f"{told[0]} {unit}, not the {told[1]} {unit} of its "
                            f"prescribed velocity: the difference is {100 * share:.3g} % of the largest flow rate it "
                            "prescribes. The points it shares with a boundary written before it keep that boundary's "
                            "velocity, and it has too few elements to make up for it. Use a finer mesh near the walls, or, only "

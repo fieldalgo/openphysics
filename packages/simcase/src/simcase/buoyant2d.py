@@ -32,6 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
 from . import flow2d
@@ -152,8 +154,9 @@ def _table_value(record, t_ref, where):
     temps = np.asarray(record["temperature"], dtype=float)
     values = np.asarray(record["values"], dtype=float)
     if not temps[0] <= t_ref <= temps[-1]:
-        common.refuse(f"{where}: {record.get('record', 'the table')} gives this property from {temps[0]:g} K to "
-                      f"{temps[-1]:g} K, and reference_temperature {t_ref:g} K is outside it (a table is never "
+        told = told_apart(temps[0], temps[-1], t_ref)
+        common.refuse(f"{where}: {record.get('record', 'the table')} gives this property from {told[0]} K to "
+                      f"{told[1]} K, and reference_temperature {told[2]} K is outside it (a table is never "
                       "extrapolated)", where, "E-OUTSIDE-VALID")
     return float(np.interp(t_ref, temps, values))
 

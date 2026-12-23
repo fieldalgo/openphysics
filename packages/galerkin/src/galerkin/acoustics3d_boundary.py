@@ -26,6 +26,7 @@ from . import _boundary_elements3d as elements
 from ._acoustics3d_common import complex_value as _complex_value
 from ._public import ResultSurface, refuse_text
 from .core.checks import positive_real, readonly_copy, refuse_live
+from ._wording import told_apart
 
 __all__ = ["ClosedSurface3D", "PlaneWave", "AcousticExterior3DResult", "solve_acoustic_exterior_3d"]
 
@@ -276,7 +277,8 @@ def warn_resolution(surface, k, stacklevel=3):
         if np.any(gap < edge):
             narrow = np.flatnonzero(gap < edge)
             n = narrow[np.argmin(gap[narrow])]
-            warnings.warn(f"two bodies are {gap[n]:.3g} m apart, closer than the longest edge there, {edge[n]:.3g} m; "
+            told = told_apart(gap[n], edge[n], spec=".3g")
+            warnings.warn(f"two bodies are {told[0]} m apart, closer than the longest edge there, {told[1]} m; "
                           "refine the facing surfaces", stacklevel=stacklevel)
     i, j = i[~other], j[~other]
     gap = elements.facing_distance(geometry, i, j)
@@ -349,8 +351,9 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     limit = _real(memory_limit, "memory_limit")
     needed = elements.workspace_bytes(surface.num_triangles, surface.num_nodes)
     if needed > limit:
-        raise MemoryError(f"{surface.num_nodes} nodes need about {needed / 2 ** 30:.2f} GiB, over memory_limit = "
-                          f"{limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
+        told = told_apart(needed / 2 ** 30, limit / 2 ** 30, spec=".2f")
+        raise MemoryError(f"{surface.num_nodes} nodes need about {told[0]} GiB, over memory_limit = "
+                          f"{told[1]} GiB; coarsen the surface or raise memory_limit")
     omega = 2.0 * np.pi * frequency
     k = omega / c
     warn_resolution(surface, k, stacklevel=3)
