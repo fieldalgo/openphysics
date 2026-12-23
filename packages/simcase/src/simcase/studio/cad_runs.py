@@ -22,7 +22,7 @@ import threading
 import time
 import uuid
 
-from . import cad_heat, cad_limits, cad_measured, cad_memory, cad_mesh, cad_study, cad_sweep
+from . import cad_heat, cad_limits, cad_measured, cad_memory, cad_mesh, cad_structure_p2, cad_study, cad_sweep
 
 #: the server's time limit for a study run (section 10; the synchronous steady route keeps 180 s)
 TIME_LIMIT_S = 900
@@ -227,45 +227,24 @@ class CadRuns:
         if not slot.claim_slot(run.id):
             return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         try:
-            with run.lock:
-                if run.cancelled:
-                    return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
-                child_start = time.perf_counter()
-                # the solve child runs under the study memory limit (cad_memory); its stderr goes to a file
-                # (read only when it ends without answering), so that it cannot block on a full pipe
-                errors = tempfile.TemporaryFile()
-                run.process = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
-                                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-                                               env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
-            proc = run.process
-            feeder = threading.Thread(target=self._feed, args=(proc, payload), daemon=True)
-            feeder.start()
-            timer = threading.Timer(max(0.0, TIME_LIMIT_S - (time.monotonic() - run.started)), proc.kill)
-            timer.start()
-            answer = None
-            try:
-                for line in proc.stdout:
-                    message = json.loads(line)
-                    if "phase" in message:
-                        with run.lock:
-                            if message["phase"] != run.phase:
-                                run.phase, run.phase_started = message["phase"], time.monotonic()
-                            run.interval = message.get("interval", 0)
-                    else:
-                        answer = message
-            finally:
-                timer.cancel()
-                proc.wait()
-            if run.cancelled:
-                return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
-            if answer is None:
-                if time.monotonic() - run.started >= TIME_LIMIT_S:
-                    return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
-                errors.seek(0)
-                failure = cad_memory.child_failure(proc.returncode, errors.read(), cad_limits.limit_mb())
-                if failure is not None:
-                    return failure
-                return _refused("CAD_HEAT", "The study worker did not finish.")
+            child_start = time.perf_counter()
+            answer, stop = self._attempt(run, payload)
+            if stop is not None:
+                return stop
+            if cad_structure_p2.retry_after_memory_stop(answer, inputs):
+                # cad_document_v16.md section 15.4: an order 2 factorization stopped at the memory limit; the same
+                # mesh and inputs are solved once more with the iteration alone, in the time that remains
+                remaining = TIME_LIMIT_S - (time.monotonic() - run.started)
+                if remaining < cad_structure_p2.RETRY_MIN_S:
+                    answer.pop("measured", None)
+                    return cad_structure_p2.without_retry(answer, remaining)
+                first = answer
+                forbidden = dict(inputs, **{cad_structure_p2.RETRY_KEY: True})
+                retry = json.dumps([meshed["volume"], cad_study.plain(forbidden), plan.child()]).encode()
+                answer, stop = self._attempt(run, retry)
+                if stop is not None:
+                    return stop
+                answer = cad_structure_p2.with_memory_stop(answer, first)
             child = answer.pop("measured", None)
             if "refused" in answer:
                 answer.pop("reuse", None)
@@ -278,6 +257,49 @@ class CadRuns:
             return cad_amounts.beside(dict(ok=True, record=record), prepared["solid"])
         finally:
             slot.release_slot(run.id)
+
+    def _attempt(self, run, payload):
+        """One solve child on ``payload``: ``(answer, None)``, or ``(None, refusal)`` when the run was cancelled,
+        ran out of time or its child ended without answering."""
+        with run.lock:
+            if run.cancelled:
+                return None, _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+            # the solve child runs under the study memory limit (cad_memory); its stderr goes to a file
+            # (read only when it ends without answering), so that it cannot block on a full pipe
+            errors = tempfile.TemporaryFile()
+            run.process = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
+                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+                                           env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        proc = run.process
+        feeder = threading.Thread(target=self._feed, args=(proc, payload), daemon=True)
+        feeder.start()
+        timer = threading.Timer(max(0.0, TIME_LIMIT_S - (time.monotonic() - run.started)), proc.kill)
+        timer.start()
+        answer = None
+        try:
+            for line in proc.stdout:
+                message = json.loads(line)
+                if "phase" in message:
+                    with run.lock:
+                        if message["phase"] != run.phase:
+                            run.phase, run.phase_started = message["phase"], time.monotonic()
+                        run.interval = message.get("interval", 0)
+                else:
+                    answer = message
+        finally:
+            timer.cancel()
+            proc.wait()
+        if run.cancelled:
+            return None, _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
+        if answer is None:
+            if time.monotonic() - run.started >= TIME_LIMIT_S:
+                return None, _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+            errors.seek(0)
+            failure = cad_memory.child_failure(proc.returncode, errors.read(), cad_limits.limit_mb())
+            if failure is not None:
+                return failure, None
+            return None, _refused("CAD_HEAT", "The study worker did not finish.")
+        return answer, None
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
 

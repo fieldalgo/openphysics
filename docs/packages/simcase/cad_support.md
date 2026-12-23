@@ -297,7 +297,12 @@ failed). Its own peak was at most 0.23 of the factorization's, so a referee stop
 fit"; a referee that fails otherwise (an error, ten minutes) also means "does not fit", with its reason. A
 `CAD_STRUCTURE` `unsolved` refusal says which: `params.factor_check` is `referee`, `referee_capped` or
 `referee_failed` (with `factor_check_reason`). On a mesh measured nowhere the referee can still be low; the
-solve child's memory cap above then stops the factorization.
+solve child's memory cap above then stops the factorization, and the run solves the structure once more on the
+same mesh (no new import or meshing) with the factorization forbidden, in the time that remains. The record's
+`solver` then carries `memory_stop` {`limit_mb`, `peak_mb`, `mechanism`}, the stopped solve's limit, resident peak
+and what stopped it, with `factorized` false. With less than 120 s of the run left, the first `CAD_RESULT_LIMIT`
+`memory` refusal is the answer and says so; a second solve that is refused (for example `unsolved`) gives its own
+refusal.
 
 **Sweeps.** The points run in the order of their values, each a whole run (its document's checks,
 meshing, the size checks, the solve). A refused point is recorded with its code, path and params and
