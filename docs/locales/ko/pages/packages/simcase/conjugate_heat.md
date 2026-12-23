@@ -70,6 +70,11 @@ s["energy_balance"]["relative_energy_balance"]
 (`physics.<n>.prescribed_temperature`에서 `E-CONTRACT`, 경계 이름을 밝힘). 풀린 유동이 출구로도 들어오면(역류) 실행은
 그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
 
+`W-PRESCRIBED-FLOW`: 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다릅니다.
+입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못한 것입니다(2D 덕트를 요소 하나가 가로지르면 3분의 1을,
+3D 덕트는 그보다 많이 잃음). `mesh.element_size`를 줄이세요. 요약의 `prescribed_flow`가 밖으로 나가는 유량의 `requested`와 `actual`을 줍니다.
+[`flow.stokes2d`](flow2d.md), [`flow.stokes3d`](flow3d.md)와 같습니다.
+
 이름을 밝혀 거부(`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`, `turbulence`,
 `initial_temperature`, 그리고 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`(이 둘은 `materials`에서
 옵니다). 축대칭 구성 요소와 `results.plots`는 거부합니다. 연구는 `{"type": "single"}`입니다. 온도 미지수가

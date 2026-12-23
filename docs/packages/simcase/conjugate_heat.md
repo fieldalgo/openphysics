@@ -75,6 +75,11 @@ before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
 inflow, and the mixing-cup temperature is taken on the net flow.
 
+`W-PRESCRIBED-FLOW`: the solved flow rate through an inlet is more than 1 % off that of its
+`prescribed_velocity`. Its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it
+(one element across a 2D duct loses a third, a 3D duct more). Use a smaller `mesh.element_size`. The summary's `prescribed_flow` gives the
+`requested` and the `actual` outward flow rate, as in [`flow.stokes2d`](flow2d.md) and [`flow.stokes3d`](flow3d.md).
+
 Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,
 `turbulence`, `initial_temperature`, and `thermal_conductivity` or `volumetric_heat_capacity` on the entry (they
 come from `materials`). An axisymmetric component and `results.plots` are refused. The study is

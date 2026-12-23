@@ -246,6 +246,8 @@ class Prepared:
     tag_of: dict
     split: int
     mesh_seconds: float
+    #: ``flow3d.requested_flow`` of the prescribed velocities, by face tag
+    requested_flow: dict
 
 
 def prepare(doc, kept=None) -> Prepared:
@@ -315,7 +317,9 @@ def prepare(doc, kept=None) -> Prepared:
                        for b, c in (p.get("convection") or {}).items()} or None,
         "element_order": order, "stabilization": p.get("stabilization", "supg")}
     return Prepared(solve_mesh, route, region_materials, fluid_regions, fluid_mesh, quadratic, model, flow_kwargs,
-                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0)
+                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0,
+                    flow3d.requested_flow(fluid_mesh, {tag_of[b]: tuple(float(c) for c in v)
+                                                       for b, v in flow["prescribed_velocity"].items()}))
 
 
 def solve_flow(model, quadratic, kwargs):
@@ -472,6 +476,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
     sub-mesh, ``heat`` its ConjugateHeat3DResult on the (split, tagged) mesh."""
 
     physics_type = TYPE
+    flow_rate_unit = "m^3/s"
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -483,6 +488,13 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         for tag, v in flows.items():
             v["enthalpy_flow"] = float(self.heat.outward_enthalpy_flow.get(tag, 0.0))
         return flows
+
+    def prescribed_flow(self, flows=None) -> dict:
+        """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
+        flow."""
+        flows, names = flows or self.boundary_flows(), {t: b for b, t in self.prepared.tag_of.items()}
+        return {names[t]: {"requested": v, "actual": float(flows[t]["flow"])}
+                for t, v in self.prepared.requested_flow.items()}
 
     def flow_node_map(self) -> np.ndarray:
         from scipy.spatial import cKDTree
@@ -663,6 +675,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                "solid_to_fluid_heat_rate": {}, "solid_balance": {},
                "volumetric_flow_rate": {shown(t): vo(v["flow"], "volumetric_flow_rate")
                                         for t, v in flows.items() if t != INTERFACE},
+               "prescribed_flow": c2.flow2d.flow_rate_values(self.prescribed_flow(flows), "volumetric_flow_rate"),
                "mean_pressure": {shown(t): vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
                "mixing_cup_temperature": {},

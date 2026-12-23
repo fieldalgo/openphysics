@@ -37,7 +37,7 @@ from __future__ import annotations
 import math
 import time
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -674,17 +674,24 @@ class FlowSolve:
     corner_points_taken_from: dict
     split_corner_triangles: int
     seconds: float
+    #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
+    requested_flow: dict = field(default_factory=dict)
+
+    def prescribed_flow(self) -> dict:
+        """``flow2d``'s ``prescribed_flow``: the outward flow rates in m^2/s, requested and solved."""
+        actual = self.solved.volumetric_flow_rate_per_depth
+        return {tag: {**entry, "actual": float(actual[tag])} for tag, entry in self.requested_flow.items()}
 
 
 def flow_arguments(doc, mesh, region_materials):
-    """``(keyword arguments of the flow solve, corner points taken)`` of a validated document's ``flow`` block on its
-    (split) mesh: ``flow2d``'s rule, the first name written wins at a shared point."""
+    """``(keyword arguments of the flow solve, corner points taken, requested flows)`` of a validated document's
+    ``flow`` block on its (split) mesh: ``flow2d``'s rule, the first name written wins at a shared point."""
     from . import flow2d
     _name, p, _path = common.entry(doc)
     flow = p["flow"]
     materials = doc.si.get("materials") or {}
-    prescribed, taken, _flow = flow2d.boundary_values(mesh, {tag: tuple(float(c) for c in v)
-                                                  for tag, v in flow["prescribed_velocity"].items()})
+    prescribed, taken, requested = flow2d.boundary_values(
+        mesh, {tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
@@ -692,7 +699,7 @@ def flow_arguments(doc, mesh, region_materials):
               "body_force_density": None if body is None else tuple(float(c) for c in body)}
     if flow.get("model", FLOW_MODELS[0]) == "flow.navier_stokes2d":
         kwargs["mass_density"] = {r: float(materials[m]["mass_density"]) for r, m in region_materials.items()}
-    return kwargs, taken
+    return kwargs, taken, requested
 
 
 def solve_flow(doc, region_mesh, region_materials):
@@ -719,7 +726,7 @@ def solve_flow(doc, region_mesh, region_materials):
                         "dropped there)", at)
     model = flow.get("model", FLOW_MODELS[0])
     mesh, split = flow2d.split_corner_triangles(region_mesh, list(flow["prescribed_velocity"]))
-    kwargs, taken = flow_arguments(doc, mesh, region_materials)
+    kwargs, taken, requested = flow_arguments(doc, mesh, region_materials)
     start = time.perf_counter()
     try:
         if model == "flow.navier_stokes2d":
@@ -732,7 +739,7 @@ def solve_flow(doc, region_mesh, region_materials):
         flow2d.convergence_refusal(exc, fpath)
     except ValueError as exc:
         common.solver_refusal(exc, fpath)
-    return FlowSolve(model, mesh, solved, kwargs, taken, split, time.perf_counter() - start)
+    return FlowSolve(model, mesh, solved, kwargs, taken, split, time.perf_counter() - start, requested)
 
 
 def run(doc, verbose=True):
@@ -746,6 +753,9 @@ def run(doc, verbose=True):
         # one way: the flow is solved once, steady, and the species are solved on its (split) mesh
         flow = solve_flow(doc, mesh, region_materials)
         mesh = flow.mesh
+        from . import flow2d
+        doc.diagnostics.extend(note for note in flow2d.flow_rate_notes(flow.prescribed_flow(), f"{path}.flow")
+                               if note not in doc.diagnostics)
     kwargs = solver_arguments(doc, mesh)
     if flow is not None:
         kwargs["advection_velocity"] = flow.solved
@@ -993,6 +1003,7 @@ class SpeciesRunResult:
                "maximum_pressure": vo(float(pressure.max()), "pressure"),
                "volumetric_flow_rate_per_depth": {t: vo(v, "volumetric_flow_rate_per_depth")
                                                   for t, v in r["volume_flow_rate_per_depth"].items()},
+               "prescribed_flow": flow2d.flow_rate_values(fl.prescribed_flow()),
                "net_volume_flow_per_depth": vo(r["net_volume_flow_per_depth"], "volumetric_flow_rate_per_depth"),
                "net_volume_flow_share": r["net_volume_flow_share"],
                "maximum_divergence_ratio": r["maximum_divergence_ratio"],

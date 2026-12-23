@@ -666,20 +666,6 @@ WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "
                  ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"))
 
 
-def flow_rate_notes(prescribed_flow, path):
-    """``W-PRESCRIBED-FLOW`` at each name whose solved flow rate is off the prescribed one (``flow2d``'s limit)."""
-    from physmat.units import Diagnostic
-    return [Diagnostic("W-PRESCRIBED-FLOW", f"{path}.flow.prescribed_velocity.{tag}", message)
-            for tag, message in flow2d.flow_rate_messages(prescribed_flow).items()]
-
-
-def flow_rate_values(prescribed_flow):
-    """``prescribed_flow`` as a summary gives it, with units."""
-    vo = results_common.value_object
-    return {tag: {**f, "requested": vo(f["requested"], "volumetric_flow_rate_per_depth"),
-                  "actual": vo(f["actual"], "volumetric_flow_rate_per_depth")} for tag, f in prescribed_flow.items()}
-
-
 #: the engine's recipe for the rest state above onset, which takes an initial state a document cannot give
 ENGINE_REST_RECIPE = "; to reach the convective state, solve once"
 DOCUMENT_REST_RECIPE = (". A document has no initial state, so this result is the rest state (conduction only) and "
@@ -745,7 +731,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not reference_temperature nor a "
                                     "value you chose"))
-        notes += flow_rate_notes(self.prescribed_flow(), path)
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow")
         imbalance = float(engine.relative_energy_balance)
         if imbalance > ENERGY_BALANCE_LIMIT:
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
@@ -755,13 +741,6 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         notes += material_notes(self.doc, self.prepared)
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
-
-    def prescribed_flow(self, flows=None) -> dict:
-        """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
-        velocity has a net flow, as ``flow2d``: the outward flow rates in m^2/s."""
-        requested = self.prepared.requested_flow
-        flows = (self.boundary_flows() if flows is None else flows) if requested else {}
-        return {tag: {**entry, "actual": float(flows[tag]["flow"])} for tag, entry in requested.items()}
 
     def gap_nusselt(self):
         """``(by part, note)``. For layers in series across g between a hot and a cold prescribed-temperature wall,
@@ -937,7 +916,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                                   for t, v in flows.items()}
         out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                  for t, v in flows.items()}
-        out["prescribed_flow"] = flow_rate_values(self.prescribed_flow(flows))
+        out["prescribed_flow"] = flow2d.flow_rate_values(self.prescribed_flow(flows))
         balance = self.energy_balance(self.boundary_flows())
         out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
                                  "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),
