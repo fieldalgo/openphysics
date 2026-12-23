@@ -877,7 +877,7 @@ if (HARNESS / "compare.py").is_file():
     #: 180 until the three laminate ones,
     #: 183 until the two fluid–structure ones,
     #: 185 until those pieces were joined with the species examples,
-    #: 188 until the 2D Richards one
+    #: 188 until the 2D Richards one and the delamination one
     #: 189 until the two transient buoyant flow ones
     #: 191 until the compressible wedge one
     #: 192 until the two moving-conductor ones

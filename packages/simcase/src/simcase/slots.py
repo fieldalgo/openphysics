@@ -456,6 +456,9 @@ def _materials() -> list[dict]:
     return out
 
 
+#: the plate and shell types, which read the ply strengths beside an ``orthotropic`` record
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
+
 #: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
 ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d",
                      "mechanics.hygrothermal3d"]
