@@ -494,3 +494,13 @@ def test_a_crack_mouth_on_the_loaded_side_is_not_a_separation(traction):
     r = solve_phase_field_fracture_2d(mesh, **dict(base, prescribed_damage=mouth), traction={"left": (-traction, 0.0)},
                                       prescribed_displacement={("right", 0): 0.0, ("right", 1): 0.0})
     assert r.damage.max() == 1.0 and np.abs(r.displacement).max() < 1e-3 * size
+
+
+def test_a_free_sided_volumetric_deviatoric_band_names_why_the_displacement_solve_failed():
+    """With free sides, a fully broken band under the volumetric-deviatoric split keeps only volumetric
+    compression and cannot pass a uniaxial traction: the displacement Newton step fails, and the message says so."""
+    mesh, base, size = _through_cracked_plate()
+    with pytest.raises(PhaseFieldConvergenceError, match="fully broken band with split 'volumetric-deviatoric' "
+                                                         "keeps only volumetric compression"):
+        solve_phase_field_fracture_2d(mesh, split="volumetric-deviatoric", traction={"top": (0.0, -7.53e7)},
+                                      prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0}, **base)

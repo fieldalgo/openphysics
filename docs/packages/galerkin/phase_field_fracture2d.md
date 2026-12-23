@@ -101,7 +101,11 @@ node (h_e the longest edge).
   carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
   alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
   in valid ones (a closed crack in compression with either split, a crack mouth on the loaded edge). With k = 0 a
-  separated body has no solution and the displacement Newton step fails instead. Examples: a traction past the peak stress of a uniform bar (displacements of 1.3e3 to 4.3e3 times the bar), and
+  separated body has no solution and the displacement Newton step fails instead. A fully broken band keeps only
+  what the split keeps: with `"volumetric-deviatoric"` only volumetric compression, so a through-cracked plate
+  with free sides cannot pass a compressive traction across it and the displacement Newton step fails (with the
+  sides held in x it converges and the reaction equals the traction); the error then says how many nodes are
+  fully broken and why. Examples: a traction past the peak stress of a uniform bar (displacements of 1.3e3 to 4.3e3 times the bar), and
   small tractions of 1e5 and 1e6 Pa on a plate with a through crack (displacements of 0.011 and 0.11 times the
   plate). A traction cannot follow a crack through the body; prescribe a displacement there. Without a traction
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
