@@ -25,6 +25,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 
 - [Transient heat tutorial: where the input energy goes](../packages/galerkin/transient_tutorial.md)
 - [Temperature-dependent Joule tutorial: feedback and convergence](../packages/galerkin/temperature_joule_tutorial.md)
+- [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 
 ## 3. Choose the next workflow
 
