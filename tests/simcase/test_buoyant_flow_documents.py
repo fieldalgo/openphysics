@@ -211,8 +211,8 @@ def test_s4_fluid_parts_touching_at_one_point_are_refused_naming_it():
     comp["features"] = [{"name": "low", "type": "rect", "x": 0, "y": 0, "w": 25, "h": 25, "material": "air"},
                         {"name": "high", "type": "rect", "x": 25, "y": 25, "w": 25, "h": 25, "material": "air"}]
     tree["materials"]["wall"] = {"thermal_conductivity": "1 W/(m K)", "source": "test"}
-    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = {"left": ["0 m/s", "0 m/s"],
-                                                                     "bottom": ["0 m/s", "0 m/s"]}
+    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = {
+        side: ["0 m/s", "0 m/s"] for side in ("left", "bottom", "top", "right")}
     error = refusal(tree)
     assert ("E-CONTRACT", "physics.convection") in codes_of(error)
     assert "touch at the single point (0.025, 0.025)" in str(error)
@@ -389,3 +389,19 @@ def test_review_4_fluid_entering_without_a_temperature_is_warned():
     tree = with_(tree, "physics.convection.gravitational_acceleration", ["0 m/s^2", "-0.980665 m/s^2"])
     result = run(tree)
     assert "W-BACKFLOW-TEMPERATURE" in [d.code for d in result.warnings], [d.code for d in result.warnings]
+
+
+# ---------------------------------------------------------------------------------------------- review of the kind
+
+def test_kind_review_1_a_fluid_border_without_a_flow_condition_is_refused_naming_it():
+    # the left wall forgotten: it was open (a zero traction) with no word, speed 0.0078 instead of 0.0035 m/s
+    tree = copy.deepcopy(CAVITY)
+    del tree["physics"]["convection"]["flow"]["prescribed_velocity"]["left"]
+    error = refusal(tree)
+    assert ("E-KEY-MISSING", "physics.convection.flow.prescribed_velocity") in codes_of(error), codes_of(error)
+    assert "'left'" in str(error) and "traction" in str(error)
+    # named open, it runs
+    tree["physics"]["convection"]["flow"]["traction"] = {"left": ["0 Pa", "0 Pa"]}
+    tree = with_(tree, "mesh.element_size", "12.5 mm")
+    tree["physics"]["convection"]["prescribed_temperature"] = {"right": "288.15 K", "left": "298.15 K"}
+    assert run(tree).engine.fluid_parts[0]["enclosed"] is False
