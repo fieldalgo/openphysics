@@ -329,7 +329,9 @@ def test_a_sphere_smaller_than_the_contact_faces_is_held_by_the_faces():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=np.linspace(0.0, 1e-3, 11), contact={"z0": sphere}))
-    assert [w.category for w in caught] == [ed.ContactResolutionWarning], [str(w.message) for w in caught]
+    # the coarse patch is named, and so is its energy balance (above ENERGY_BALANCE_LEVEL of the energy scale)
+    assert [w.category for w in caught] == [ed.ContactResolutionWarning, ed.EnergyBalanceWarning], \
+        [str(w.message) for w in caught]
     assert "on contact['z0'] is below about five nodes across" in str(caught[0].message)
     force = r.contact_force[-1, :, 2].sum()
     assert force > 1e3

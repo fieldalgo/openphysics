@@ -37,6 +37,7 @@ import time
 import warnings
 
 import numpy as np
+from galerkin.explicit_dynamics3d import ENERGY_BALANCE_LEVEL
 
 from . import mechanics3d as m3, mechanics_nonlinear3d as nl, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
@@ -73,7 +74,8 @@ SECONDS_PER_ELEMENT_STEP = 1.4e-6
 #: the most values the stored outputs may hold: times x nodes x 12 (displacement, velocity, reaction, contact force)
 MAXIMUM_OUTPUT_VALUES = 50_000_000
 #: W-EXPLICIT-ENERGY-BALANCE: the largest |energy_balance_error| over the outputs above this fraction of the energy scale
-ENERGY_LEVEL = 1e-3
+#: (the engine's level for its EnergyBalanceWarning, taken from one place)
+ENERGY_LEVEL = ENERGY_BALANCE_LEVEL
 #: W-PENETRATION: the largest penetration above this fraction of the smallest edge of the contact faces
 PENETRATION_FRACTION = 0.05
 #: W-CONTACT-SPHERE-SIZE: a rigid sphere's radius below this multiple of the median edge of its contact faces
@@ -1183,8 +1185,9 @@ _SURFACE_MOVES = re.compile(r"^rigid surface (?P<k>[0-9]+) moves ")
 def engine_warnings(doc, caught, contact_tags, engine):
     """The engine's ContactResolutionWarning and ContactStepWarning as the kind's diagnostics, at the document's paths:
     W-CONTACT-RESOLUTION at the sphere's radius (none for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
-    one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. Any
-    other warning is raised again as it came."""
+    one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. The
+    engine's EnergyBalanceWarning is left to the kind's own W-EXPLICIT-ENERGY-BALANCE (the same ENERGY_BALANCE_LEVEL,
+    judged at the outputs). Any other warning is raised again as it came."""
     from physmat.units import Diagnostic
     _name, p, path = _entry(doc)
     contact = p.get("contact") or {}
@@ -1224,6 +1227,8 @@ def engine_warnings(doc, caught, contact_tags, engine):
                 add("W-CONTACT-STEP", f"{path}.contact_penalty_factor", words)
             else:
                 add("W-CONTACT-STEP", f"{path}.contact", words)
+        elif issubclass(w.category, engine.EnergyBalanceWarning):
+            pass        # the kind names the balance itself, at the same level (W-EXPLICIT-ENERGY-BALANCE)
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
@@ -1326,6 +1331,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", engine.ContactResolutionWarning)
             warnings.simplefilter("always", engine.ContactStepWarning)
+            warnings.simplefilter("always", engine.EnergyBalanceWarning)
             solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
     except engine.ExplicitDynamicsError as exc:
         _stopped(path, exc, mesh)
