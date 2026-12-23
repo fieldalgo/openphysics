@@ -38,8 +38,8 @@
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | 둘이 얼마나 떨어져 있는지 |
 | `limited_by` | 엔진이 알리는 더 자세한 이유: `pull_in`, `resolved_motions`(메시가 푸는 운동), `short_waves`(그보다 짧은 파장) |
 | `limit_of_all_mesh_motions` | 요소 하나 크기의 운동까지 셌을 때의 한계와 `usable_limit`에 대한 비. 이 메시가 짧은 잔물결에 얼마나 틀리는지 보여 줌 |
-| `surface_edges_near_corners`, `ripples_note` | 잔물결 한계가 뺀 것: 모서리 근처의 점. 균일하지 않은 상태에는 독립 참조가 없음 |
-| `curve_end` | 찾기를 끝낸 곳. 그곳까지 한계를 찾지 못했으면 `usable_limit`은 큰 수가 아니라 null |
+| `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | 잔물결 한계가 뺀 것, 또는 아무 변도 판정하지 못했다는 사실: 모서리 근처의 점. 균일하지 않은 상태에는 독립 참조가 없음 |
+| `curve_end` | 찾기를 끝낸 곳. `reason`은 `maximum_travel`이거나, 한계를 찾은 뒤 풀이가 더 나아가지 못했으면 `solver_stopped`이고 `detail`에 그 메시지가 있음. `maximum_travel`까지 한계를 찾지 못했으면 `usable_limit`은 큰 수가 아니라 null. 한계를 찾기 전에 풀이가 멈추면 오류 |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | 한계를 얼마나 아는지. 아래 참고 |
 
 `voltages`의 항목마다 `status`가 있습니다.
@@ -62,6 +62,9 @@
   여전히 한계를 너무 높게, 즉 **위험한 쪽**으로 낼 수 있습니다. 긴 잔물결이 한계를 정하는 곳(간극이 두께의 0.5~0.7배)에서 최대
   0.5 %입니다. 간극의 요소가 8층보다 적거나, 고체가 4층보다 적거나, 표면에 닿은 요소가 간극의 절반보다 길면 요약이 알립니다
   (`mesh_note`). 잔물결이 나오지 않았을 때도 알립니다.
+- **무른 고체의 모서리.** 날카로운 모서리의 전기장은 특이해서, 무른 고체의 한계는 메시를 세분할수록 계속 내려갈 수 있습니다. 한 변
+  10 µm, 1 MPa 정사각형은 요소 5, 2.5, 1.7, 1.25 µm에서 1440, 1055, 1013, 919 V였습니다. 표면에 모서리가 있고 εV²/(2g²E)이 1e-3을
+  넘으면(여기서는 0.05, 위의 실리콘 보는 5e-7) `W-ACTUATION-CORNERS` 경고가 나옵니다. 모서리가 있으면 메시 둘을 비교하십시오.
 - **한계 가까이에서는 모든 것이 증폭됩니다.** `travel_sensitivity`는 전압의 상대 변화에 대한 변위의 상대 변화입니다. 작은 전압에서
   2, 기둥의 풀인 전압의 절반에서 2.2, 0.999배에서 26입니다. 메시, 간극, 재료의 오차도 그만큼 커집니다. 10을 넘으면
   `W-ACTUATION-NEAR-LIMIT` 경고가 나옵니다.
