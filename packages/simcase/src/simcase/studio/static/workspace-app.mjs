@@ -79,7 +79,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 // U6: a tab opened at /workspace?card=<3D card>&fresh=1 (Open in a new tab): it starts with that card,
 // offers no browser recovery and writes none, so the recovery of the tab it came from stays as it is.
 const cadLanguage=installCadLanguage($('cad-language'));
-$('cad-language').addEventListener('change',()=>{if(m3View.active()&&(isCadDocument(m3View.document())||thermoOf(m3View.document())))render();});
+$('cad-language').addEventListener('change',()=>{if(m3View.active())render();});
 const FRESH_CARD=freshCard(location.search);
 const ui={page:'Applications',selection:'Geometry',view:'Perspective',body:'Core',shape:0,snap:5,reference:null};const state={height:220,width:500,wavelength:1550,coreMesh:30,modeCount:DEFAULT_MODE_COUNT,groupIndex:false,openBoundary:null,searchTarget:null,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true};const setup={materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''};const pick={mode:'Bodies',boundary:null};const names=['Geometry','Materials','Electric currents','Heat transfer','Solid mechanics','Optical modes','Couplings','Mesh','Study'];
 // round 29 (L1): the count the slab shortcut replaced (shortcutModesMemory, workspace-closed-target.mjs)
