@@ -469,26 +469,26 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
 
 ## 12. 누가 무엇을 바꾸는가
 
-| 갈래 | 맡는 파일 | 내놓는 것 |
+| 부분 | 맡는 파일 | 내놓는 것 |
 |---|---|---|
-| A — 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-physics.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`와 `conditions`, `workspace-cad-heat-record.mjs` | 버전 6 읽기·검사·저장; 버전 5에서 올리기; 문서에서의 2–7절: 재료, 바디 항목, 경계면, 조건 종류, 겹침, 7절의 작업과 그 거부·돌려주는 지운 항목; `-v3` 기록 읽기 |
-| B — 작업기 | 새 `tools/studio_cad/plc.rs`, `features.rs`의 `for_mesh` 갈래와 응답, `faces.rs`의 `mesh_reason`, `cad_replay.py`의 PLC 버전 검사 | 프로토콜 5 `contacts`와 `exposed_area_mm2`; `--plc` 버전 2: 곡선 모서리와 곡면의 표본, 구멍 난 facet, 씨앗점이 있는 여러 바디, 접촉 영역과 그 새김, 공유 꼭짓점과 모서리, `curved` 편차; `overlap`·`contact`·`surface` 거부 |
-| C — 메시와 풀이 | `cad_mesh.py`, `cad_heat.py`, 그리고 이들이 쓰는 `thermal3d.py`의 공용 도우미 | 크기 분포와 고정 facet을 쓰는 다중 영역 메시; 크기 분포의 `CAD_MESH_LIMIT`; 절점 나누기; 검사와 `CAD_MESH_QUALITY`; 재료, 열원, 대류, 열유속; `CAD_CONDITION_CONFLICT`; 고정점; 열량; `-v3` 기록과 메시 키; 버전 1–5 문서의 실행과 v1·v2 기록 다시 계산 |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-materials.mjs` | 패널 상태인 바디 고르기와 재료·바디 설정; 알린 쌍의 경계면 상태; 덮인 면; 면의 조건 종류, 바꾸기, 메시 크기; 면·조건·경계면·바디별 결과; 현재 결과와 이전 결과; 새 거부와 알림의 영어·한국어 문구. A의 작업은 3단계 피처 트리처럼 `ops`로 주입 |
+| 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-physics.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`와 `conditions`, `workspace-cad-heat-record.mjs` | 버전 6 읽기·검사·저장; 버전 5에서 올리기; 문서에서의 2–7절: 재료, 바디 항목, 경계면, 조건 종류, 겹침, 7절의 작업과 그 거부·돌려주는 지운 항목; `-v3` 기록 읽기 |
+| 작업기 | 새 `tools/studio_cad/plc.rs`, `features.rs`의 `for_mesh` 갈래와 응답, `faces.rs`의 `mesh_reason`, `cad_replay.py`의 PLC 버전 검사 | 프로토콜 5 `contacts`와 `exposed_area_mm2`; `--plc` 버전 2: 곡선 모서리와 곡면의 표본, 구멍 난 facet, 씨앗점이 있는 여러 바디, 접촉 영역과 그 새김, 공유 꼭짓점과 모서리, `curved` 편차; `overlap`·`contact`·`surface` 거부 |
+| 메시와 풀이 | `cad_mesh.py`, `cad_heat.py`, 그리고 이들이 쓰는 `thermal3d.py`의 공용 도우미 | 크기 분포와 고정 facet을 쓰는 다중 영역 메시; 크기 분포의 `CAD_MESH_LIMIT`; 절점 나누기; 검사와 `CAD_MESH_QUALITY`; 재료, 열원, 대류, 열유속; `CAD_CONDITION_CONFLICT`; 고정점; 열량; `-v3` 기록과 메시 키; 버전 1–5 문서의 실행과 v1·v2 기록 다시 계산 |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-materials.mjs` | 패널 상태인 바디 고르기와 재료·바디 설정; 알린 쌍의 경계면 상태; 덮인 면; 면의 조건 종류, 바꾸기, 메시 크기; 면·조건·경계면·바디별 결과; 현재 결과와 이전 결과; 새 거부와 알림의 영어·한국어 문구. 스키마 부분의 작업은 3단계 피처 트리처럼 `ops`로 주입 |
 
-9절의 실행 재료는 열해석 경로(C)에서만 만듭니다. A는 그것을 기준 함수 `workspace-cad-physics.mjs`의
-`assignRunMaterial`로 주고, C의 Python은 같은 바이트를 씁니다. 인수 사례가 그것을 고정합니다.
+9절의 실행 재료는 열해석 경로에서만 만듭니다. 스키마 부분은 그것을 기준 함수 `workspace-cad-physics.mjs`의
+`assignRunMaterial`로 주고, 열해석 경로의 Python은 같은 바이트를 씁니다. 인수 사례가 그것을 고정합니다.
 
 `workspace-cad-changes.mjs`, `workspace-cad-history.mjs`, `workspace-cad-selection.mjs`는 버전 5의 동작을
-유지합니다. 그중 하나를 바꿔야 하는 갈래는 이 문서를 통해 맞춥니다. B와 C는 이 문서가 정한 PLC 버전 2에서
-만납니다. C는 시험용 PLC를 스스로 만들어, D는 프로토콜 5 고정 자료로 먼저 시작할 수 있습니다. 인수 사례와
-독립 기대값은 네 갈래와 따로 등록합니다. 이 문서가 버전 5의 기대를 바꾸는 시험과 문서(버전 5의 10절 메시
-범위, 열해석 경로의 거부 순서)는 그 변경을 착지시키는 갈래가, 이유와 4단계 사례를 적은 따로 된 커밋으로
+유지합니다. 그중 하나를 바꿔야 하는 부분은 이 문서를 통해 맞춥니다. 작업기와 메시·풀이 부분은 이 문서가 정한 PLC 버전 2에서
+만납니다. 메시·풀이 부분은 시험용 PLC를 스스로 만들어, Studio는 프로토콜 5 고정 자료로 먼저 시작할 수 있습니다. 인수 사례와
+독립 기대값은 네 부분과 따로 등록합니다. 이 문서가 버전 5의 기대를 바꾸는 시험과 문서(버전 5의 10절 메시
+범위, 열해석 경로의 거부 순서)는 그 변경을 착지시키는 부분이, 이유와 4단계 사례를 적은 따로 된 커밋으로
 고칩니다.
 
 ## 13. 구현 메모
 
-위 규칙을 구현이 어떻게 읽는지 적는 메모는 구현 갈래가 여기에 더합니다.
+위 규칙을 구현이 어떻게 읽는지 적는 메모는 구현 부분이 여기에 더합니다.
 
 - **접촉 영역(프로토콜 5).** 정확한 상자가 닿는 바디 쌍마다 작업기는 먼저 두 바디를 교차합니다. 교집합의
   부피가 작은 바디 부피의 10⁻⁹보다 크면 겹침이고, 그 쌍은 `contacts`에 싣지 않습니다. 그렇지 않으면 SMLib이
@@ -497,7 +497,7 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   합입니다. 두 면이 완전히 겹치면 새김이 아무것도 자르지 않아 바디를 돌려주지 않으므로, 작업기는 원래
   바디의 면을 분류합니다. 면의 `exposed_area_mm2`는 정확한 넓이에서 그 조각들의 넓이를 뺀 값이고, 그
   차이가 면 넓이의 10⁻⁹ 이내이면 0입니다.
-- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+- **읽기와 쓰기.** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
   같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
   (`tests/simcase/studio_cad_schema.cjs`). 버전 5 파일은 먼저 버전 5 문법으로, 쓰인 그대로의 파일을
   가리키는 포인터로 검사한 뒤 올려서 버전 6으로 검사합니다. 버전 1–4는 전처럼 먼저 버전 5로 올립니다.
@@ -537,7 +537,7 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   `field.region_names`는 `new` 피처 순서의 바디들이고, 필드의 절점 수는 `nodes_m`에서 정해지며(절점
   나누기 뒤라 메시의 수보다 클 수 있음), `field.boundary_faces`의 키는 정확히 `outward_w`의 키이고, 표면의
   각 면은 한 바디 위에 있습니다. 맵이 없는 기록에는 `field`도 `surface`도 없습니다.
-- **편집 연산(A 갈래).** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,
+- **편집 연산.** `workspace-cad-physics.mjs`에 7절의 연산이 있습니다. `addMaterial`,
   `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`(`null`로 둔 필드는
   지우고, 기본값과 같은 값은 쓰지 않으며, 새 항목은 기존 항목 뒤에 바디의 `new` 피처 순서로 붙음),
   `setInterfaceState`, 그리고 조건에 대해 `applyCondition`, `replaceCondition`,
@@ -551,7 +551,7 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   `{bodies, interfaces}`나 `{left}`로, 없으면 null로 돌려줍니다.
 - **실행 재료.** `assignRunMaterial(doc, conductivity, heatSourceDensity)`가 9절의 기준입니다. 버전
   1–5 문서를 받고, 버전 6은 `CAD_VERSION`으로 거부합니다.
-**트랙 C(메시와 풀이: `cad_mesh.py`, `cad_heat.py`).**
+**메시와 풀이(`cad_mesh.py`, `cad_heat.py`).**
 
 - 크기 분포의 거리 `d(x, f)`는 면의 참조로 이름 붙은 facet까지와, `faces`에 그 면이 들어 있는 모든 접촉의
   접촉 facet까지의 거리입니다. 그래서 8절 말대로 덮인 부분도 셉니다.
@@ -570,9 +570,9 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
   부피이며, `generated_w`가 쓰는 부피입니다.
 - `CAD_CONDITION_OVERLAP`은 열해석 경로도 스스로 확인합니다. `params`는 `{face, condition, kind}`이며,
   `CAD_UNRESOLVED` 앞에서 확인합니다.
-- 버전 5 문서의 실행은 Python에서 버전 6으로 올립니다. 버전 1–4는 작업기의 올리기(`cad_replay.upgrade`,
-  트랙 A)를 써서 Studio와 같은 바이트가 됩니다. 그것이 없으면 그런 실행은 `CAD_WORKER`로 거부합니다.
-- **표본 뽑기(PLC 버전 2, 트랙 B).** 첫 표본은 새긴 각 바디의 커널 테셀레이션입니다. 정확한 모서리 위의
+- 버전 5 문서의 실행은 Python에서 버전 6으로 올립니다. 버전 1–4는 작업기의 올리기(`cad_replay.upgrade`)를
+  써서 Studio와 같은 바이트가 됩니다. 그것이 없으면 그런 실행은 `CAD_WORKER`로 거부합니다.
+- **표본 뽑기(PLC 버전 2).** 첫 표본은 새긴 각 바디의 커널 테셀레이션입니다. 정확한 모서리 위의
   모서리 폴리라인과, 평면이 아닌 면마다 정확한 곡면 위에 있고 경계가 그 폴리라인을 따르는 삼각형입니다.
   곡선 모서리의 선분이나 그런 삼각형의 변이 중점의 크기보다 길거나 기하에서 `curve_tolerance_mm`보다 멀면,
   그 중점을 정확한 모서리나 곡면에 투영한 점에서 나눕니다(직선, 원, 원기둥, 원뿔, 구, 토러스는 닫힌 꼴,

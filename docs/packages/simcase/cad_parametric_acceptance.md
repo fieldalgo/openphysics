@@ -24,23 +24,23 @@ It has 100 cases. Each case is either **wired** or **registered**:
   All 100 cases are wired (97 run in Node, 3 in pytest). Two pin behaviour that stage 3 must keep: a
   box drawn from a blank document
   with its volume before and after dimension edits (S0), and meshing of the stage 2 shape class
-  (M0). Track A wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
+  (M0). The schema work wired the feature list refusals R8–R10b and R18 and the version cases V2, V3 and V6,
   which run the document operations and the reader without the worker. R8–R10b and R18 check that
   the document and a Studio history are unchanged: the operation runs on the history's document and
   what it returns is recorded, as in stage 2's history cases. Studio's own entry point for feature
-  tree edits and the selection are checked by R15 (track D). V6 checks the session save and the
-  reader; the recompute path itself is track D's. Track B wired the sketch diagnostics G1–G5 and
+  tree edits and the selection are checked by R15. V6 checks the session save and the
+  reader; the recompute path itself is the Studio editing work's. The worker sketch work wired the sketch diagnostics G1–G5 and
   their save and reopen (V7), which replay their fixture in the worker, and the plates on `YZ`, `ZX`
-  and explicit planes (P1–P4), rebuilt from a blank document with track A's steps, reopened and
+  and explicit planes (P1–P4), rebuilt from a blank document with the schema work's steps, reopened and
   converted mm → in → mm, each checked face by face, and the refusals of a feature on an
-  under-constrained or redundant sketch (G6, G7) through track D's refusal path. Track C wired the meshing
-  scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of track A's document steps,
+  under-constrained or redundant sketch (G6, G7) through Studio's refusal path. The worker feature work wired the meshing
+  scope of the worker's `--plc` replay (M1, M2, M4 and M6), and, on top of the schema work's document steps,
   the feature refusals (R1–R7, R11, R13, R16, R17, R19, R20, P9b), the face tracking cases F1–F5 and
   F7–F12 (conditions carried through each edit by the change record of both replays), S18, G8, M3,
   V1 and V4, and the geometry cases S1–S16, S7b–S7e and P5–P9. Each geometry check matches every
   face by surface, area and centroid and checks its reference (none for a merged face or a piece),
   and checks each hole's diameter from its wall and from its removed volume. A refusal comes from the document reader or from the worker's replay of the edited
-  document; only a document that replays is recorded. Track D wired the Studio interaction cases on
+  document; only a document that replays is recorded. The Studio editing work wired the Studio interaction cases on
   Studio's own code: G9 words the worker's diagnostics of G1, G4 and G5 through the sketch panel's
   functions; G10 draws lines with the sketcher's snap and edit functions, each recorded through
   Studio's edit entry point; R15 does every refusal of R1–R14 and R16–R18 through the feature list or Studio's one
@@ -54,10 +54,10 @@ It has 100 cases. Each case is either **wired** or **registered**:
   runner skips them with that name. A wired case that needs
   the native CAD worker is skipped when `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass.
 - A **registered** case has not been run by anything. The Node runner reports it as `todo`, not
-  as a pass or a skip, and names the tracks it waits for. No case is registered now: the tracks
-  that implement stage 3 wired every case to their code: **A** (schema and feature list), **B**
-  (worker sketches and planes), **C** (worker features and face sources) and **D** (Studio
-  editing). A case added later starts as registered.
+  as a pass or a skip, and names the work it waits for. No case is registered now: the work
+  that implements stage 3 wired every case to its code: the schema and feature list, the worker's
+  sketches and planes, the worker's features and face sources, and Studio
+  editing. A case added later starts as registered.
 
 [`test_cad_parametric_corpus.py`](../../../tests/simcase/test_cad_parametric_corpus.py) (pytest)
 checks the corpus itself: every expected value against the oracle, the bookkeeping and both pages.
@@ -208,7 +208,7 @@ code ran. The cases named after each answer follow it.
   only the kept constraints. G4 and R14: only `top-length` conflicts, with zero degrees of freedom.
 - **Q2** (merged faces). A join or union merges coplanar faces that meet along an edge into one face
   listing both sources. The merged face has no reference, so a condition on any parent becomes
-  unresolved (merge) with no candidates. S13 and F4; track C confirmed the merge on the pinned
+  unresolved (merge) with no candidates. S13 and F4; the merge was confirmed on the pinned
   kernel. A cut or intersect does not merge: a face on coincident faces of both operands lists the
   source of the operand named in `body` and has a reference (S15).
 - **Q3** (feature deletion). `params.dependents` lists direct referrers only, in document order. A
@@ -222,7 +222,7 @@ code ran. The cases named after each answer follow it.
 
 ## Cases
 
-The `steps` of a registered case describe the user's actions for the track that wires it. Their
+The `steps` of a registered case describe the user's actions for the work that wires it. Their
 operation names are corpus vocabulary, not a Studio API. `build_from_blank` adds the fixture's
 workplanes, sketches and features one action at a time from a blank document, with identifiers
 from `next_id`. Every refused step expects the document, the history and the selection unchanged.
@@ -385,7 +385,7 @@ from `next_id`. Every refused step expects the document, the history and the sel
 ## Findings from writing the cases
 
 These come from writing the cases against the draft contract. They are inputs for the contract and
-the tracks, not failures.
+the implementation, not failures.
 
 - A sketch on an extrusion's `start` cap has its normal opposite to the extrusion and keeps the
   sketch plane's x axis, so its y axis runs opposite to the base sketch's y axis (P8). A sketch on
@@ -431,7 +431,7 @@ logs of the exact commit for a current result.
 
 ## Fully wired run
 
-On 2026-12-08, at `main` `16befd7`, after the stage 3 tracks had wired every case: the Node runner
+On 2026-12-08, at `main` `16befd7`, after the stage 3 work had wired every case: the Node runner
 reported 100 tests, 97 pass, 0 fail, 3 skipped and 0 todo. The three skips are M5, M7 and M8, which
 it names as running in pytest; `test_studio_cad_parametric_heat.py` runs them.
 `test_cad_parametric_corpus.py` reported 100 wired (97 Node, 3 pytest) and 0 registered. The worker
@@ -447,9 +447,9 @@ for a current result.
   cylinders, holes, rectangular pockets, the slot, rectangle and circle revolves, booleans of two
   boxes and pairs of bodies. Its centroids are exact where they are rational or a rational multiple
   of 1/π; elsewhere the corpus leaves them open.
-- Registered steps are not executable until a track wires them. The tracks may refine their
+- Registered steps are not executable until the implementation wires them. It may refine their
   encoding to the merged contract, but not their expected outcomes.
-- Studio interaction (G9, G10, R15, D1–D5) is described in words. The track that wires it
+- Studio interaction (G9, G10, R15, D1–D5) is described in words. The work that wires it
   decides how it is driven, as stage 2 did with synthetic pointer events.
 - The document-side steps (`build_from_blank`, `edit_dimensions`, `edit_feature`, `edit_sketch`,
   `change_plane`, `add_commands`, `add_sketch`, `add_feature`, `move_feature`, `delete_feature`,
@@ -462,12 +462,12 @@ for a current result.
   that point and keeps the others as written; like every add operation, a kept ID moves `next_id`
   past its integer suffix. The runner
   records every step that changes the document in a Studio history, which `undo_redo_last` undoes and
-  redoes byte for byte. `save_reopen` is track B's runner step. These steps change the document; a
+  redoes byte for byte. `save_reopen` is a runner step. These steps change the document; a
   case's `check` steps judge the result against the oracle's values. Only `build_from_blank`
   (against the fixture) and `expect_document_values` (against the corpus's exact values) compare
   with independent data themselves.
 - S0 and M0 start from version 4 documents, which Studio now upgrades to version 5 when it opens
   them; their expected values do not change.
-- V3 and V6 were registered without steps. Track A gave them one step each
+- V3 and V6 were registered without steps. The schema work gave them one step each
   (`save_reopen_every_v5_fixture`, `heat_record_keeps_embedded_version`) that does what their
   expected outcome says; the outcome is unchanged.
