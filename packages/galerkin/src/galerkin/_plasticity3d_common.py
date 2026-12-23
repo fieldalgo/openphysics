@@ -538,7 +538,7 @@ class LoadPath:
         if load_cases is None:
             if isinstance(load_factors, Mapping):
                 raise ValueError("load_factors is a mapping of load case names, but load_cases is not given")
-            fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+            fixed_map = _elasticity3d.held_dofs(mesh, prescribed_displacement)
             self.names, self.start = (), 0.0
             self.fixed = np.array(sorted(fixed_map), dtype=int)
             self.values = np.array([fixed_map[d] for d in self.fixed], dtype=float)
@@ -569,7 +569,7 @@ class LoadPath:
             applied.append(body.load(case.get("body_force_density"), case.get("traction")))
         # A component named anywhere is held in every step; its value is the sum over the cases.
         held = sorted(set(supports).union(*moved))
-        _elasticity3d.constrained_dofs(mesh, {(d // 3, d % 3): 0.0 for d in held})
+        _elasticity3d.refuse_free_parts(mesh, held)
         self.names = tuple(load_cases)
         self.targets = _case_factors(load_factors, self.names)
         self.start = np.zeros(len(self.names))

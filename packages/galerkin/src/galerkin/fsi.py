@@ -33,6 +33,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse import csgraph
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
@@ -286,6 +287,21 @@ def _held_displacement(solid, prescribed):
     return dofs, np.array([held[d] for d in dofs.tolist()])
 
 
+def _refuse_free_parts(mesh, prescribed):
+    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion."""
+    corners = np.asarray(mesh.triangles)
+    graph = sp.coo_matrix((np.ones(2 * len(corners)), (np.repeat(corners[:, 0], 2), corners[:, 1:].ravel())),
+                          shape=(len(mesh.nodes),) * 2)
+    count, part = csgraph.connected_components(graph, directed=False)
+    held = {int(part[node]) for tag in prescribed for node in np.asarray(mesh.boundary_edges[tag], dtype=int).ravel()}
+    loose = sorted(set(part[corners[:, 0]].tolist()) - held)
+    if loose:
+        x, y = mesh.nodes[part == loose[0]].mean(axis=0)
+        raise ValueError(f"prescribed_displacement holds no edge of {len(loose)} separate part{'s' if len(loose) > 1 else ''} "
+                         f"of the mesh (one about x = {x:.6g} m, y = {y:.6g} m), which could be anywhere; hold a "
+                         "tagged edge of every separate part")
+
+
 def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                                  body_force_density=None, force_per_depth=None, initial_displacement=None,
                                  load_steps=1):
@@ -308,6 +324,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
     solid = _Solid(mesh, lam, mu)
     n2 = solid.n2
     held_dofs, held_vals = _held_displacement(solid, prescribed_displacement)
+    _refuse_free_parts(mesh, prescribed_displacement)
     body = (None if body_force_density is None else
             _vector_values(body_force_density, solid.points[..., 0], solid.points[..., 1], "body_force_density"))
     f_nodal = np.zeros((n2, 2))

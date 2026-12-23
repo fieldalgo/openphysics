@@ -111,6 +111,11 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md). Contact and friction do not count as supports,
+  not even where they would stop such a part: contact holds along the normal while it presses, friction until it slips. Earlier
+  releases returned displacements of 2.8e7 m for a 1 mm body hanging on one node.
 - **A body held only through contact is refused.** Each body must be held against
   all six rigid motions by its own `prescribed_displacement`. Otherwise a ValueError
   names the body. Load such a body by a prescribed displacement, for example the

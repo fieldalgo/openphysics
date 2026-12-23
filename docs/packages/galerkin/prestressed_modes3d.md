@@ -99,6 +99,8 @@ section. The criteria did not change.
 
 ## Limits
 
+- Without a load, a part that meets the rest only along a line or at a point must be held by its supports. With a load
+  the stress may hold it, as the weight of a pendulum does.
 - Undamped, small vibrations about the undeformed geometry with σ₀ from linear statics:
   large static displacements, follower loads and contact are not modelled.
 - A point support is a soft spring in a 3D solid and adds modes of its own, as above.

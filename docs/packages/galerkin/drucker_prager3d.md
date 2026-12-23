@@ -105,6 +105,9 @@ The G2 threshold was set from the J2 solver's results, before this model was mea
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - With unequal angles (nonassociative flow) the solution near the limit load may not be unique and can depend on the
   mesh. Compare meshes before quoting a limit load.
 - With `dilation_angle = 0` the flow rule has no volume change and cannot reach the apex. A point past the apex is then cut
