@@ -183,6 +183,7 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
 | `end_force`, `end_moment` | (S, M, 2, 3) | N and N m: the forces and moments the nodes apply to each member, start then end, in its corotational axes (the engine's `end_forces` (S, M, 12) in two arrays of one unit each) |
 | `maximum_normal_stress` | (S,) | Pa: σ at the place of the largest fibre stress of each state (absent when no section has section points) |
 | `critical_point_load_factor`, `critical_point_kind` | (C,) | in path order: λ and `"limit"` or `"bifurcation"` |
+| `critical_point_displacement` | (C, N, 3) | m, global axes: the nodal displacement at each critical point, interpolated in its bracket as its load factor is (the engine's `FrameCriticalPoint.displacement`) |
 
 **The summary** holds:
 - `control`, `complete` (and `stopped` when the path stopped), `state_count`, `last_load_factor` and

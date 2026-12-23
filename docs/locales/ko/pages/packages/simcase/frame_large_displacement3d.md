@@ -168,6 +168,7 @@ q의 크기와 상관없습니다. `minimum`은 Δs₀/1000, `maximum`은 10 Δs
 | `end_force`, `end_moment` | (S, M, 2, 3) | N과 N m: 절점이 각 부재에 가하는 힘과 모멘트, 시작 다음 끝, 부재의 공회전 축(엔진의 `end_forces` (S, M, 12)를 단위 하나씩의 두 배열로) |
 | `maximum_normal_stress` | (S,) | Pa: 각 상태에서 가장 큰 섬유 응력 자리의 σ(단면점이 있는 단면이 없으면 없음) |
 | `critical_point_load_factor`, `critical_point_kind` | (C,) | 경로 순서: λ와 `"limit"` 또는 `"bifurcation"` |
+| `critical_point_displacement` | (C, N, 3) | m, 전역 축: 각 임계점의 절점 변위, 하중 계수처럼 그 구간 안에서 보간함(엔진의 `FrameCriticalPoint.displacement`) |
 
 **요약**에는 다음이 있습니다:
 - `control`, `complete`(경로가 멈추면 `stopped`도), `state_count`, `last_load_factor`, `full_load_reached`(λ ≥ 1인
