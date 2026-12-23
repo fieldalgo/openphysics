@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Small-strain isotropic thermoelasticity from prescribed Mesh3D temperatures."""
+"""Small-strain thermoelasticity, isotropic or anisotropic, from prescribed Mesh3D temperatures."""
 from ._public import refuse_tagged_text, refuse_text
 from . import _elasticity3d, _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
@@ -12,7 +12,8 @@ __all__ = ["ThermoelasticOperator3D", "solve_thermoelasticity_3d"]
 
 def solve_thermoelasticity_3d(
     mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
-    youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
+    youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, prescribed_displacement,
+    body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
     preconditioner="diagonal", direct_fallback=True, thermal_strain=None,
 ):
@@ -42,12 +43,16 @@ def solve_thermoelasticity_3d(
     tetrahedra, thermal_strain ((T,), dimensionless) gives each tetrahedron its isotropic thermal strain
     and replaces expansion times (mean temperature - reference), for an expansion that depends on
     temperature (the integral of an instantaneous coefficient); the temperatures are still checked.
+    For an anisotropic solid give elasticity_tensor instead of the two moduli, as for solve_elasticity_3d.
+    linear_expansion_coefficient may then also have six components (xx, yy, zz, yz, xz, xy, engineering
+    shear, global axes), per region name, or (T, 6); a scalar is an isotropic expansion. thermal_strain
+    may be (T,), isotropic, or (T, 6).
     """
     _elasticity3d.preconditioner_option(preconditioner)
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
         ("linear_expansion_coefficient", linear_expansion_coefficient),
-        ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+        ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio), ("elasticity_tensor", elasticity_tensor),
         ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
         ("thermal_strain", thermal_strain),
     ):
@@ -57,7 +62,7 @@ def solve_thermoelasticity_3d(
     fields, = _solid_elasticity3d.thermoelastic_snapshots(
         mesh, (nodal,), stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient, thermal_strain=thermal_strain,
-        youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+        youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, elasticity_tensor=elasticity_tensor,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
@@ -79,13 +84,13 @@ class ThermoelasticOperator3D:
     between solves, as in a coupled loop or at the saved times of a transient run.
     """
 
-    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
-                 traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
+    def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+                 prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
                  interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True):
         _elasticity3d.preconditioner_option(preconditioner)
         for name, value in (
             ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
-            ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
+            ("elasticity_tensor", elasticity_tensor), ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
         ):
             refuse_text(name, value)
         refuse_tagged_text("traction", traction)
@@ -93,7 +98,7 @@ class ThermoelasticOperator3D:
             raise TypeError("3D thermoelasticity requires a Mesh3D or QuadraticMesh3D")
         self.mesh = mesh
         self._system = _solid_elasticity3d.equilibrium(
-            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, elasticity_tensor=elasticity_tensor,
             prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
             traction=traction, bonded_interfaces=bonded_interfaces,
             interface_normal_stiffness=interface_normal_stiffness,
@@ -110,7 +115,8 @@ class ThermoelasticOperator3D:
             refuse_text(name, value)
         nodal = _solid_elasticity3d.temperature_field(self.mesh, temperature)
         reference, alpha, given = _solid_elasticity3d.thermal_inputs(
-            self.mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain)
+            self.mesh, stress_free_temperature, linear_expansion_coefficient, thermal_strain,
+            self._system.tensor is not None)
         restart = getattr(self._system.factor, "restart", None)
         if restart is not None:
             restart()                   # each solve iterates as a new one would; the built factor is kept
