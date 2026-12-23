@@ -372,7 +372,7 @@ export function createModel3dView(ctx){
  function conductivityTable(){
   const three=[undefined,...CONDUCTIVITY_KINDS].includes(heatOf(doc)?.type);
   return `<h3>${selection==='heat:k'?'Thermal conductivity':'Materials'}</h3><p class="muted">Heat transfer (3D) takes each region's thermal conductivity from its material${three?`: ${esc(DW.one_or_three)}, such as 18, 18, 0.35 W/(m K)`:''}.</p>`+directionRefusal()+
-   Object.entries(doc.materials||{}).map(([n,p])=>heatField('k',n,`${n}, k`,shownValue(p.thermal_conductivity))).join('')+(isStress(doc)?'':axesInputs());
+   Object.entries(doc.materials||{}).map(([n,p])=>heatField('k',n,`${n}, k`,shownValue(p.thermal_conductivity))+(p.orthotropic&&!isStress(doc)?recordInputs(n):'')).join('')+(isStress(doc)?'':axesInputs());
  }
  // the orthotropic records and the material axes (workspace-model3d-directions.mjs), on every page that reads them
  const regionsNow=()=>lastGood?.regions||[];
