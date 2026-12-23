@@ -10,7 +10,8 @@ the regularised Griffith energy says it should. The solve is
 [`galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d`](../galerkin/phase_field_fracture2d.md) on linear
 triangles, per metre of depth. It is the kind `phase_field_fracture2d`. Geometry, the region mesh route, boundary
 names and the displacement and traction rules are those of
-[`mechanics.elasticity2d` regions](mechanics2d.md). Studio does not open this kind.
+[`mechanics.elasticity2d` regions](mechanics2d.md). Studio runs it on the 2D physics page
+([Studio: phase-field fracture](workspace.md#phase-field-fracture-on-the-2d-page)).
 
 ```json
 {
@@ -223,4 +224,5 @@ test asserts â‰¤ 1e-20; the same body with split `"none"` damages everywhere, â‰
   energy is above Gc a (1.41 times in the example); refine where the crack lies.
 - No `refine near initial_cracks` mesh key: refine with a `segment` feature on the expected path and its distance
   grading, or a region with its own `element_size`.
-- Not in Studio.
+- In Studio on the 2D physics page; the initial cracks, the mesh controls and a list of load factors that is not a
+  uniform ramp are edited in the document ([Studio: phase-field fracture](workspace.md#phase-field-fracture-on-the-2d-page)).
