@@ -2516,6 +2516,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 the conductor's terminals swapped"
 
+### [fit.md](../packages/simcase/fit.md)
+
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F16; Check: y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws; Threshold: b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies; Measured: **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged)
+  - **Cause:** "with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143."
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "b covered in at least 92 %"
+
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
 - **Item** ([Validation (2026-12-15)](../packages/simcase/flow2d.md#validation-2026-12-15)): Check: Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes; Result: **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8
