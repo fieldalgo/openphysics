@@ -1106,3 +1106,40 @@ def test_kelvin_k_an_isothermal_room_does_not_warn_of_its_heat_balance():
           f"{np.max(np.abs(room.prescribed_heat_rate_per_depth)):.1e} W/m")
     assert "heat balance" not in kinds(room) and "Newton's residual" not in kinds(room)
     assert "heat balance" in kinds(_strong_air(300.0, 1e-8)) and "heat balance" in kinds(_strong_air(0.0, 1e-8))
+
+
+def _liquid_between_slabs(gravity, beta, steps=8):
+    """Two solid slabs of 8 mm around a 4 mm liquid layer (20 x 4 over 20 x 10 mm), at 300 K, the left face stepped
+    to 310 K and the right held at 300 K, dt 0.25 s."""
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(0.02, 0.01, 20, 4)
+    cx = m.nodes[m.triangles][:, :, 0].mean(axis=1)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.where(cx < 0.008, 0, np.where(cx < 0.012, 1, 2)),
+                ["slab1", "liquid", "slab2"])
+    return solve_transient_buoyant_flow(
+        mesh, time=np.arange(steps + 1) * 0.25, initial_temperature=300.0, fluid_regions="liquid",
+        mass_density={"liquid": 1000.0}, dynamic_viscosity={"liquid": 1e-3}, isobaric_expansion_coefficient={"liquid": beta},
+        thermal_conductivity={"slab1": 1.0, "liquid": 0.6, "slab2": 1.0},
+        volumetric_heat_capacity={"slab1": 2e6, "liquid": 4.2e6, "slab2": 2e6}, reference_temperature=300.0,
+        gravitational_acceleration=(0.0, -gravity), prescribed_temperature={"left": 310.0, "right": 300.0})
+
+
+def test_kelvin_l_a_fluid_that_nothing_drives_converges_at_rest():
+    # g = 0, or beta = 0: the liquid stays at rest, its momentum and continuity rows have zero terms, and the run had
+    # no velocity scale to floor them with. From step 6 a coupled solve left 1e-34 m/s there, which was measured
+    # against its own rounding (normalized residual 0.4-1) and the step was refused. The viscous velocity nu / L
+    # now gives that scale: 20 steps converge, the liquid at rest to 1e-25 m/s, and both are the same run. With
+    # buoyancy on, the same layer starts moving from exact rest (its scale the free fall, unchanged). The bounds
+    # (1e-20 m/s, 4 solves; the moving layer above 1e-9 m/s) are post hoc
+    still = []
+    for gravity, beta in ((0.0, 2e-4), (9.81, 0.0)):
+        result = _liquid_between_slabs(gravity, beta, steps=20)
+        print(f"Kelvin (l): g {gravity}, beta {beta}: solves {list(map(int, result.newton_solves))}, "
+              f"max|u| {np.max(np.abs(result.velocity)):.1e} m/s")
+        assert np.max(np.abs(result.velocity)) <= 1e-20 and np.all(result.newton_solves <= 4)
+        still.append(result.temperature[-1])
+    assert np.array_equal(still[0], still[1])
+    moving = _liquid_between_slabs(9.81, 2e-4, steps=20)
+    speed = np.max(np.abs(moving.velocity[-1]))
+    print(f"Kelvin (l): g 9.81, beta 2e-4 from rest: solves {list(map(int, moving.newton_solves))}, max|u| {speed:.1e}")
+    assert np.max(np.abs(moving.velocity[0])) == 0.0 and speed > 1e-9 and np.all(moving.newton_solves <= 4)
