@@ -25,6 +25,7 @@ from scipy.sparse import block_array, coo_array, csr_array, diags_array, eye_arr
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
+from ._mhd_ordering import PIVOTING, PIVOTING_LIMIT, REFINEMENTS, RESIDUAL, row_residual
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_product_rule
@@ -621,7 +622,8 @@ class FlowSystem:
 
     ``viscous`` and ``divergence`` matrices, the ``load``, the start ``values`` with the prescribed velocities, the
     ``free`` velocity unknowns, the pressure's mean weights ``mean`` when the flow is ``enclosed``, and the convection
-    ``oseen(u)`` and its Newton part ``newton(u)`` (None without inertia).
+    ``oseen(u)`` and its Newton part ``newton(u)`` (None without inertia). ``ordering``, in 3D, is the
+    ``_mhd_ordering.Ordering`` of its solves; without one SuperLU orders and pivots.
     """
 
     viscous: object
@@ -633,24 +635,29 @@ class FlowSystem:
     enclosed: bool
     oseen: object
     newton: object
+    ordering: object = None
 
 
-def _bordered(system, continuity, gauge, field):
+def _bordered(system, continuity, gauge, field, factorize=None):
     """A solver of ``system`` that keeps its dense rows and columns out of the factorization, where they fill it.
 
     ``gauge`` is the row of the pressure's zero mean, or None. The constant pressure and the sum of the ``continuity``
     rows are the null vectors of the rest: the gauge unknown follows from that sum, one pressure is held at zero and the
     mean is subtracted. With ``field`` the last unknown, the spanwise electric field, is eliminated by its column.
+    ``factorize``(matrix, its rows of ``system``) returns the solver of the rest, in place of SuperLU's own.
     """
     size = system.shape[0]
     dense = [k for k in (gauge, size-1 if field else None) if k is not None]
     keep = np.setdiff1d(np.arange(size), dense+([] if gauge is None else [continuity.start]))
     try:
-        factor = splu(system[keep][:, keep]) if dense else splu(system)
+        if factorize is not None:
+            solve_rest = factorize(system[keep][:, keep], keep)
+        else:
+            solve_rest = (splu(system[keep][:, keep]) if dense else splu(system)).solve
     except RuntimeError as exc:
         raise ValueError(f"the coupled flow and current system is singular: {exc}") from exc
     if not dense:
-        return factor.solve
+        return solve_rest
     mean = None if gauge is None else system[[gauge]].toarray()[0, continuity]
 
     def inner(right):
@@ -659,7 +666,7 @@ def _bordered(system, continuity, gauge, field):
         if gauge is not None:
             x[gauge] = right[continuity].sum()/mean.sum()
             right[continuity] -= x[gauge]*mean
-        x[keep] = factor.solve(right[keep])
+        x[keep] = solve_rest(right[keep])
         if gauge is not None:
             x[continuity] += (right[gauge]-mean@x[continuity])/mean.sum()
         return x
@@ -690,6 +697,7 @@ class _Coupled:
         self.traces = int(index.max(initial=-1))+1
         self.reduce = coo_array((np.ones(len(rows)), (rows, index[rows])), shape=(len(index), self.traces)).tocsr()
         self.linear = (flow.viscous+electric.uu).tocsr()
+        self.places = None
 
     def residual(self, u, p, gauge, trace, convection, load=None):
         """The residuals of momentum, continuity, gauge and charge, and the largest of them over its own scale."""
@@ -709,6 +717,44 @@ class _Coupled:
                 norm = max(norm, float(np.max(abs(r), initial=0.0))/bound)
         return norm
 
+    def _ordered(self, system, right, continuity, gauge):
+        """The solution without pivoting, or None when it fails and the factorization with pivoting has to answer."""
+        ordering, e = self.flow.ordering, self.electric
+        if ordering.used == PIVOTING:                                                    # it failed in an earlier step
+            return None
+        if self.places is None:
+            nodes, d = ordering.nodes, e.dimension
+            trace = np.repeat(e.nodes[e.faces.vertices].mean(axis=1), d, axis=0)
+            if e.surface is not None:
+                trace = np.concatenate([trace, e.surface.points])
+            members = self.reduce.tocsc()
+            self.places = np.concatenate([nodes[self.flow.free//d], nodes[:continuity.stop-continuity.start],
+                                          nodes[:int(gauge is not None)], trace[members.indices[members.indptr[:-1]]]])
+        pressure = np.zeros(len(self.places), dtype=bool)
+        pressure[continuity] = True
+        residual = np.inf
+        try:
+            solve = _bordered(system, continuity, gauge, False,
+                              lambda matrix, keep: ordering.factor(matrix, self.places[keep], pressure[keep]))
+        except ValueError:                                                                  # a pivot was exactly zero
+            solve = None
+        if solve is not None:
+            x = solve(right)
+            for step in range(REFINEMENTS[1]):
+                x += solve(right-system@x)
+                residual = row_residual(system, x, right)
+                if step+1 >= REFINEMENTS[0] and residual <= RESIDUAL or not np.isfinite(residual):
+                    break
+            if residual <= RESIDUAL:
+                return x
+        if system.shape[0] > PIVOTING_LIMIT:
+            raise ValueError(f"the solve without pivoting leaves a residual of {residual:.1e} (limit {RESIDUAL:g}), "
+                             f"and the one with pivoting needs too much memory for {system.shape[0]} equations, more "
+                             f"than {PIVOTING_LIMIT}: check that every electrode, wall and outlet is as intended, or "
+                             "coarsen the mesh")
+        ordering.used, ordering.failed = PIVOTING, residual
+        return None
+
     def solve(self, matrix, load):
         f, e = self.flow, self.electric
         B, free, u, given = f.divergence, f.free, f.values.copy(), e.given
@@ -724,11 +770,13 @@ class _Coupled:
         right = np.concatenate([right[i] for i in keep])
         rows = len(free)
         gauge_row = rows+B.shape[0] if f.enclosed else None
-        solve = _bordered(system, slice(rows, rows+B.shape[0]), gauge_row,
-                          isinstance(e, SpanwiseField) and self.traces == 1)
-        x = solve(right)
-        for _ in range(REFINEMENT_STEPS):
-            x += solve(right-system@x)
+        continuity = slice(rows, rows+B.shape[0])
+        x = None if f.ordering is None else self._ordered(system, right, continuity, gauge_row)
+        if x is None:
+            solve = _bordered(system, continuity, gauge_row, isinstance(e, SpanwiseField) and self.traces == 1)
+            x = solve(right)
+            for _ in range(REFINEMENT_STEPS):
+                x += solve(right-system@x)
         if not np.all(np.isfinite(x)):
             raise ValueError("the coupled flow and current system is singular or ill-conditioned")
         a, b = len(free), len(free)+B.shape[0]
