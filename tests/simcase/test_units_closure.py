@@ -204,6 +204,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index",
               "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+              "humidity_node_ids",                    # moisture.transient3d: the nodes with a prescribed humidity
               "front_node_ids", "front_end_condition",               # mechanics.crack3d: its crack front, by code
               # the tracing documents: the release, the end and the arrival of every particle, as indices
               "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
@@ -215,7 +216,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "interface_axes"}                              # and the unit vectors of its local frames
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
-EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
+#: minutes of solving, with the types and layouts of cohesive3d_double_cantilever_beam.json and surface_crack_plate.json
+TOO_LONG = {"verification_peeled_beam", "verification_surface_crack_semi_ellipse"}
+EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if p.stem not in TOO_LONG)
 
 
 def _keys(tree, skip=("resolved_inputs", "regions", "defaults_applied", "diagnostics"), named=False):

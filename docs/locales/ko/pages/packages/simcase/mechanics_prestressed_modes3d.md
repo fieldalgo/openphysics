@@ -132,6 +132,8 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 구현 전(2026-12-23)에 정했고 `tests/simcase/test_mechanics_prestressed_modes3d.py`와
 `tests/simcase/test_crosscheck_skfem_prestressed_modes3d_documents.py`에 있습니다. Linux, Python 3.12, OpenBLAS 스레드
 하나로 쟀습니다. 모두 충족합니다.

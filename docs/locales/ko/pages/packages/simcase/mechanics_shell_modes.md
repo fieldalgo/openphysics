@@ -131,6 +131,8 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 기준은 구현 전(2026-12-23)에 등록했습니다. *봄*은 시제품에서 값을 미리 본 경우입니다. 시험:
 `tests/simcase/test_mechanics_shell_modes.py`, 스레드 하나로 약 30초. V5의 32 × 32는 `OPENPHYSICS_PLATE_SHELL_FULL=1`일 때만
 돕니다(CI에서는 돌지 않음. 마지막 실행은 2026-12-23, Linux, 수동). Navier 해는 엔진 시험의 것이며 엔진 코드를 쓰지 않습니다.
