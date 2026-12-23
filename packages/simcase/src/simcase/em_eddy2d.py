@@ -204,14 +204,29 @@ def solver_arguments(doc, region_materials) -> dict:
                 harmonic.phasor(applied[a]) if a in applied else 0j for a in ("x", "y"))}
 
 
+def eddy_current2d_mesh(doc):
+    """``(mesh, {region: material})`` of an ``em.eddy_current2d`` document: the region mesh ``run`` solves on."""
+    doc = harmonic.document(doc, TYPE, "eddy_current2d_mesh")
+    return common.mesh(doc)[:2]
+
+
+def solve_eddy_current2d(doc, meshed, verbose=False):
+    """Solve an ``em.eddy_current2d`` document on ``meshed`` = ``eddy_current2d_mesh(doc)``; the arrays equal ``run``'s
+    on the same mesh."""
+    return _finish(harmonic.document(doc, TYPE, "solve_eddy_current2d"), *meshed, 0.0, verbose)
+
+
 def run(doc, verbose=True):
-    from galerkin.eddy_current import impedance_matrix, solve_eddy_current
-    from .thermal_regions import depth_03
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    return _finish(doc, *common.mesh(doc), verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
+    from galerkin.eddy_current import impedance_matrix, solve_eddy_current
+    from .thermal_regions import depth_03
     _name, p, path = common.entry(doc)
-    mesh, region_materials, mesh_seconds = common.mesh(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
     for name, spec in p["conductors"].items():
         if spec["region"] not in mesh.region_names:

@@ -1,10 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio's 2D transient magnetics: ``POST /api/magnetics2d/run`` and ``/api/magnetics2d/runs/...``.
+"""Studio's 2D magnetics: ``POST /api/magnetics2d/run`` and ``/api/magnetics2d/runs/...``.
 
-One route runs three document types through the public simcase API: ``em.transient_eddy2d`` (planar or
-axisymmetric eddy currents in time, ``simcase.transient_eddy2d_mesh`` then ``simcase.solve_transient_eddy2d``) and
-the two machine types ``em.rotating_machine2d`` (transient) and ``em.rotating_machine_static2d`` (an angle sweep)
+One route runs five document types through the public simcase API: ``em.transient_eddy2d`` (planar or
+axisymmetric eddy currents in time, ``simcase.transient_eddy2d_mesh`` then ``simcase.solve_transient_eddy2d``),
+``em.eddy_current2d`` (planar eddy currents at frequencies), ``em.induction_heating_axisymmetric`` (one frequency and
+the steady temperature) and the two machine types ``em.rotating_machine2d`` (transient) and ``em.rotating_machine_static2d`` (an angle sweep)
 (``simcase.machine_meshes`` then ``simcase.solve_rotating_machine2d``). The mesh is built first; a mesh above
 ``MAX_NODES`` nodes is refused in Studio's words before the solve. At most one run runs; a few finished runs are
 kept for their records.
@@ -16,7 +17,9 @@ number for which the encoded record fits ``RECORD_BYTES`` with at most ``MAX_KEP
 keeps every angle or is refused. Fields: A per node (Wb/m); |B|, B_x, B_y and J per triangle (T, A/m^2). For
 eddy currents J is the engine's ``current_density``; for a machine, the windings' turns I / area per side region
 (A3.2: the machine engine returns no current density of solid conductors). Field maps are float32 base64; the
-mesh and the series float64 base64 (little-endian). ``warnings`` (``run_warnings``) holds every warning of the reader
+mesh and the series float64 base64 (little-endian). The time-harmonic types have the frequencies, or nothing, on the axis
+of a record (``axis``) and amplitudes in the maps: |A|, |J| and the largest |B(t)| of a period, the major semi-axis of the
+ellipse B draws. A field with ``"frames": 1`` has one map for the run (the core loss over the last period). ``warnings`` (``run_warnings``) holds every warning of the reader
 and of the run; a record without one does not have the key.
 """
 from __future__ import annotations
@@ -46,13 +49,21 @@ RECORD = "studio-magnetics2d-run-v1"
 EDDY = "em.transient_eddy2d"
 MACHINE = "em.rotating_machine2d"
 STATIC = "em.rotating_machine_static2d"
-TYPES = (EDDY, MACHINE, STATIC)
+HARMONIC = "em.eddy_current2d"
+HEATING = "em.induction_heating_axisymmetric"
+TYPES = (EDDY, MACHINE, STATIC, HARMONIC, HEATING)
+MACHINES = (MACHINE, STATIC)
+#: type: (mesh, solve) of the public API, by name
+STAGES = {EDDY: ("transient_eddy2d_mesh", "solve_transient_eddy2d"), HARMONIC: ("eddy_current2d_mesh", "solve_eddy_current2d"),
+          HEATING: ("induction_heating_axisymmetric_mesh", "solve_induction_heating_axisymmetric"),
+          MACHINE: ("machine_meshes", "solve_rotating_machine2d"), STATIC: ("machine_meshes", "solve_rotating_machine2d")}
+AXES = {STATIC: "angle", HARMONIC: "frequency", HEATING: "none"}
 MAX_NODES = 50_000
 MAX_KEPT = 401
 RECORD_BYTES = 8_000_000
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "m2d-"
-BUSY = "A transient magnetics run is running; wait for it to finish."
+BUSY = "A 2D magnetics run is running; wait for it to finish."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 #: field name: (where, unit, title)
 FIELDS = {"magnetic_flux_density_magnitude": ("triangles", "T", "|B|"),
@@ -60,6 +71,12 @@ FIELDS = {"magnetic_flux_density_magnitude": ("triangles", "T", "|B|"),
           "magnetic_flux_density_y": ("triangles", "T", "B_y"),
           "magnetic_vector_potential": ("nodes", "Wb/m", "A"),
           "current_density": ("triangles", "A/m^2", "J")}
+#: the maps of the time-harmonic types: amplitudes, and a peak value over the period for B
+AMPLITUDES = {"magnetic_flux_density_magnitude": ("triangles", "T", "|B|, largest in a period"),
+              "magnetic_vector_potential": ("nodes", "Wb/m", "|A|"),
+              "current_density": ("triangles", "A/m^2", "|J|")}
+CORE_LOSS = {"core_loss_density": ("triangles", "W/m^3", "Core loss density")}
+HEAT = {"joule_power_density": ("triangles", "W/m^3", "Joule loss density"), "temperature": ("nodes", "K", "Temperature")}
 DEFAULT_FIELD = "magnetic_flux_density_magnitude"
 
 
@@ -90,7 +107,7 @@ def read(doc: dict) -> Document:
     """The document as simcase reads it, or ``Refused`` (400) in the reader's words; another type by name."""
     kind = kind_of(doc)
     if kind not in TYPES:
-        raise Refused(400, f"Transient magnetics runs {EDDY}, {MACHINE} and {STATIC} documents with one physics "
+        raise Refused(400, f"2D magnetics runs {', '.join(TYPES[:-1])} and {TYPES[-1]} documents with one physics "
                            f"entry; this document's type is {kind!r}.", code="E-CONTRACT", path="physics")
     try:
         d = Document.from_dict(copy.deepcopy(doc))
@@ -109,18 +126,14 @@ def read(doc: dict) -> Document:
 
 
 def mesh(doc: Document):
-    """``(meshed, node count)``: the eddy-current region mesh or the machine's (rotor, stator) meshes."""
-    if kind_of(doc.data) == EDDY:
-        meshed = simcase.transient_eddy2d_mesh(doc)
-        return meshed, len(meshed[0].nodes)
-    meshed = simcase.machine_meshes(doc)
-    return meshed, len(meshed[0].nodes) + len(meshed[1].nodes)
+    """``(meshed, node count)``: the region mesh with its materials, or a machine's (rotor, stator) meshes."""
+    kind = kind_of(doc.data)
+    meshed = getattr(simcase, STAGES[kind][0])(doc)
+    return meshed, sum(len(part.nodes) for part in (meshed if kind in MACHINES else meshed[:1]))
 
 
 def solve(doc: Document, meshed):
-    if kind_of(doc.data) == EDDY:
-        return simcase.solve_transient_eddy2d(doc, meshed)
-    return simcase.solve_rotating_machine2d(doc, meshed)
+    return getattr(simcase, STAGES[kind_of(doc.data)][1])(doc, meshed)
 
 
 # ----------------------------------------------------------------------------- derived fields
@@ -150,14 +163,36 @@ def winding_density(result) -> np.ndarray:
     return out
 
 
+def largest_in_a_period(b) -> np.ndarray:
+    """The largest |Re(B exp(-i omega t))| over a period of a complex (..., 2) phasor: the major semi-axis of its ellipse."""
+    b = np.asarray(b)
+    return np.sqrt(0.5 * (np.abs(b[..., 0]) ** 2 + np.abs(b[..., 1]) ** 2 + np.abs(b[..., 0] ** 2 + b[..., 1] ** 2)))
+
+
+def field_table(result, kind) -> dict:
+    """The fields of a run, ``FIELDS``-like."""
+    core = CORE_LOSS if getattr(result, "core_loss", None) is not None else {}
+    if kind in (HARMONIC, HEATING):
+        return {**AMPLITUDES, **core, **(HEAT if kind == HEATING else {})}
+    return {**FIELDS, **core}
+
+
 def fields(result, kind) -> dict:
-    """Every field at every instant: {name: (S+1, N or M) float64}."""
+    """Every field at every instant (frequency): {name: (S+1, N or M) float64}; (1, M) for one map of the run."""
     a = result.arrays()
     b = a["magnetic_flux_density"]
+    if kind in (HARMONIC, HEATING):
+        out = {"magnetic_flux_density_magnitude": largest_in_a_period(b),
+               "magnetic_vector_potential": np.abs(a["magnetic_vector_potential"]),
+               "current_density": np.abs(a["current_density"])}
+        if kind == HEATING:
+            return {k: v[None] for k, v in {**out, **{k: a[k] for k in HEAT}}.items()}
+        return {**out, **{k: a[k] for k in CORE_LOSS if k in a}}
     out = {"magnetic_flux_density_magnitude": np.sqrt(b[..., 0] ** 2 + b[..., 1] ** 2),
            "magnetic_flux_density_x": b[..., 0], "magnetic_flux_density_y": b[..., 1],
            "magnetic_vector_potential": a["magnetic_vector_potential"],
            "current_density": a["current_density"] if kind == EDDY else winding_density(result)}
+    out.update({k: a[k][None] for k in CORE_LOSS if k in a})
     return out
 
 
@@ -165,6 +200,18 @@ def series(result, kind) -> dict:
     """{name: {unit, labels, values (S+1, W) or (S+1,)}} at every instant."""
     a = result.arrays()
     out = {}
+    if kind == HEATING:
+        return out
+    if kind == HARMONIC:                                   # graphs against frequency, from two on
+        if len(a["frequency"]) < 2:
+            return out
+        names = list(result.impedance.conductors)
+        for name in ("joule_power_per_depth", "core_loss_per_depth"):
+            if name in a:
+                out[name] = {"unit": "W/m", "labels": None, "values": a[name]}
+        for name, unit in (("resistance_per_length", "Ohm/m"), ("inductance_per_length", "H/m")):
+            out[name] = {"unit": unit, "labels": names, "values": np.diagonal(a[name], axis1=1, axis2=2)}
+        return out
     if kind == EDDY:
         s = result.summary()
         key = "coils" if result.axisymmetric else "conductors"
@@ -189,9 +236,10 @@ def series(result, kind) -> dict:
     return out
 
 
-def kept_instants(count, nodes, triangles, fixed_bytes) -> list:
-    """Every m-th instant from 0 plus the last, m the smallest for which the record fits (A3.1)."""
-    per = _b64_size(nodes, 4) + 4 * _b64_size(triangles, 4)
+def kept_instants(count, nodes, triangles, fixed_bytes, per=None) -> list:
+    """Every m-th instant from 0 plus the last, m the smallest for which the record fits (A3.1). ``per``: the bytes of one
+    instant's maps, those of ``FIELDS`` when None."""
+    per = _b64_size(nodes, 4) + 4 * _b64_size(triangles, 4) if per is None else per
     for m in range(1, count + 1):
         kept = list(range(0, count, m))
         if kept[-1] != count - 1:
@@ -209,8 +257,17 @@ def values(result, kind) -> dict:
             "magnetic_energy_at_end", "joule_power_at_end", "largest_joule_power", "joule_power_per_depth_at_end",
             "largest_joule_power_per_depth", "magnetic_energy_per_depth_at_end", "windings", "conductors", "coils",
             "coordinate_system", "angular_divisions", "axial_length")
+    if kind in (HARMONIC, HEATING):
+        keep = ("frequency", "conductors", "coils", "return_conductor", "joule_power_per_depth", "joule_power",
+                "magnetic_energy_per_depth", "magnetic_energy", "impedance_matrix", "skin_depth", "generated_heat_rate",
+                "outward_heat_rate", "minimum_temperature", "maximum_temperature", "averages", "coupling",
+                "coordinate_system")
     out = {k: s[k] for k in keep if k in s}
     out["mesh"] = s["mesh"]
+    if kind == HEATING:
+        out["regions"] = {name: {"joule_power": r["joule_power"]} for name, r in s["regions"].items()}
+    if "core_loss" in s:
+        out["core_loss"] = s["core_loss"]
     return out
 
 
@@ -224,42 +281,46 @@ def record_of(run_id, doc_tree, result, kind) -> dict:
     """The run's record (amendment A3.1); every number the screen draws, from the public result."""
     a = result.arrays()
     nodes, tris = np.asarray(a["node_coordinates"], float), np.asarray(a["triangles"])
-    axis = "angle" if kind == STATIC else "time"
-    instants = a["rotor_angle"] if kind == STATIC else a["time"]
+    axis = AXES.get(kind, "time")
+    instants = np.atleast_1d(result.summary()["frequency"]["value"] if kind == HEATING else
+                             a[{"angle": "rotor_angle", "frequency": "frequency"}.get(axis, "time")])
     count = len(instants)
     sr = series(result, kind)
     mesh_part = {"nodes": _b64(nodes, "f8"), "triangles": _b64(tris, "u4"),
                  "triangle_regions": _b64(a["triangle_regions"], "u4"),
-                 "region_names": list(result.region_names if kind != EDDY else result.mesh.region_names),
+                 "region_names": list(result.region_names if kind in MACHINES else result.mesh.region_names),
                  "node_count": int(len(nodes)), "triangle_count": int(len(tris))}
-    if kind != EDDY:
+    if kind in MACHINES:
         mesh_part["rotor_nodes"] = int(len(result.rotor.nodes))
         mesh_part["rotor_triangles"] = int(len(result.rotor.triangles))
     else:
-        mesh_part["coordinate_system"] = "axisymmetric" if result.axisymmetric else "cartesian"
+        mesh_part["coordinate_system"] = "axisymmetric" if kind == HEATING or getattr(result, "axisymmetric", False) else "cartesian"
+    table, f = field_table(result, kind), fields(result, kind)
+    single = [name for name in table if len(f[name]) == 1 and count > 1]
     out = {"result": RECORD, "run": run_id, "kind": kind, "document": doc_tree,
            "document_sha256": hashlib.sha256(_text(doc_tree).encode("utf-8")).hexdigest(),
            "values": values(result, kind), "mesh": mesh_part, "axis": axis,
            "instants": _b64(instants, "f8"), "instant_count": int(count),
-           "rotor_angle": _b64(a["rotor_angle"], "f8") if kind != EDDY else None,
+           "rotor_angle": _b64(a["rotor_angle"], "f8") if kind in MACHINES else None,
            "series": {k: {"unit": v["unit"], "labels": v["labels"], "shape": list(np.shape(v["values"])),
                           "values": _b64(v["values"], "f8")} for k, v in sr.items()},
-           "fields": {k: {"where": w, "unit": u, "title": t} for k, (w, u, t) in FIELDS.items()},
+           "fields": {k: {"where": w, "unit": u, "title": t, **({"frames": 1} if k in single else {})}
+                      for k, (w, u, t) in table.items()},
            "default_field": DEFAULT_FIELD, "kept": [], "frames": {}}
     run_warnings.add(out, run_warnings.of(result))
-    fixed = len(_text(out)) + 4096
+    def size(names):
+        return sum(_b64_size(f[name].shape[1], 4) for name in names)
+    fixed, per = len(_text(out)) + 4096 + size(single), size(name for name in table if name not in single)
     if kind == STATIC:
         kept = list(range(count))
-        per = _b64_size(len(nodes), 4) + 4 * _b64_size(len(tris), 4)
         if fixed + per * count > RECORD_BYTES:
             raise Refused(400, f"{count} angles of field maps do not fit Studio's record of {RECORD_BYTES} bytes; use "
                                "fewer angles or a coarser mesh, or run the document with simcase",
                           code="E-DOMAIN", path="physics")
     else:
-        kept = kept_instants(count, len(nodes), len(tris), fixed)
-    f = fields(result, kind)
+        kept = kept_instants(count, len(nodes), len(tris), fixed, per)
     out["kept"] = kept
-    out["frames"] = {name: [_b64(f[name][k], "f4") for k in kept] for name in FIELDS}
+    out["frames"] = {name: [_b64(f[name][k], "f4") for k in ([0] if name in single else kept)] for name in table}
     return out
 
 
@@ -273,7 +334,7 @@ class Run:
 
 
 class Magnetics2DRuns:
-    """The transient magnetics runs of one server: at most one running, a few finished."""
+    """The 2D magnetics runs of one server: at most one running, a few finished."""
 
     def __init__(self, *, start_thread=None):
         self.lock = threading.Lock()
@@ -323,7 +384,7 @@ class Magnetics2DRuns:
                                                    "path": getattr(exc, "path", None)}
         except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the traceback logged
             import logging
-            logging.getLogger(__name__).exception("transient magnetics run failed")
+            logging.getLogger(__name__).exception("2D magnetics run failed")
             with self.lock:
                 run.status, run.error = "failed", {"detail": "The run failed unexpectedly; see the server log.",
                                                    "code": None, "path": None, "type": type(exc).__name__}
