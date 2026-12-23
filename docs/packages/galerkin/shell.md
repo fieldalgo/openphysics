@@ -255,10 +255,11 @@ SkylakeX give identical digits).
   R/h = 100 still leaves 5 % in the layer).
 - Coarse meshes of very thin, bending-dominated shells lock (hemisphere above); refine until
   the answer settles.
-- One section for the whole shell, no ply stresses, no geometric nonlinearity, buckling or
-  dynamics; no branched surfaces (an edge in three facets).
+- One section for the whole shell, no ply stresses, no geometric nonlinearity;
+  no branched surfaces (an edge in three facets).
 - The drilling penalty (modulus G h, or A₆₆) stiffens coupled membrane fields on coarse meshes
   (laminated shells: 1.4e-3 of the in-plane displacement at n = 16 in the case above); it
   vanishes at order about 3 with refinement.
 - Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
 - Rounding grows like (span/thickness)², as in the Mindlin plate.
+- Static. No buckling. [Natural frequencies](plate_shell_modes.md) use the same elements.
