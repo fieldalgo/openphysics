@@ -134,6 +134,74 @@ def test_a_bad_shard_stops_the_run(small_suite):
     assert "--shard" in result.stderr
 
 
+def fast_suite(tree):
+    """A copy of the plugin whose list leaves out test_one.py::test_1 and all of test_two.py."""
+    plugin = tree / "plugin"
+    plugin.mkdir()
+    for name in ("openphysics_shard.py", "durations.json"):
+        (plugin / name).write_bytes((PLUGIN_DIR / name).read_bytes())
+    (plugin / "slow_tests.json").write_text(json.dumps({
+        "source": "test", "limit_seconds": 60, "tests": {"test_one.py::test_1": 90, "test_two.py::test_0": 70},
+        "other_tests_seconds": {"test_one.py": 1.0, "test_two.py": 0.0}}), encoding="utf-8")
+    return plugin
+
+
+def collect_fast(tree, plugin, *args):
+    env = dict(os.environ, PYTHONPATH=str(plugin))
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+         "-p", "openphysics_shard", *args, "--ignore", str(plugin)],
+        cwd=tree, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def test_fast_leaves_out_the_listed_tests_only(small_suite):
+    plugin = fast_suite(small_suite)
+    every = node_ids(collect_fast(small_suite, plugin).stdout)
+    result = collect_fast(small_suite, plugin, "--fast")
+    left_out = {"test_one.py::test_1", "test_two.py::test_0"}
+    assert len(every) == 6 and set(node_ids(result.stdout)) == set(every) - left_out
+    assert "fast: 2 tests" in result.stdout
+    # The parts of the fast tier add up to the fast tier.
+    parts = [node_ids(collect_fast(small_suite, plugin, "--fast", "--shard", f"{k}/3").stdout) for k in (1, 2, 3)]
+    assert sorted(sum(parts, [])) == sorted(set(every) - left_out)
+
+
+def test_a_changed_file_keeps_its_slow_tests(small_suite):
+    plugin = fast_suite(small_suite)
+    changed = small_suite / "changed.txt"
+    changed.write_text("test_one.py\nsrc/module.py\n", encoding="utf-8")
+    result = collect_fast(small_suite, plugin, "--fast", "--changed-files", str(changed))
+    ids = node_ids(result.stdout)
+    assert "test_one.py::test_1" in ids and "test_two.py::test_0" not in ids
+    assert "(1 changed test files run in full)" in result.stdout
+
+
+@pytest.mark.parametrize("args", [("--changed-files", "x.txt"), ("--fast", "--changed-files", "missing.txt")])
+def test_bad_fast_options_stop_the_run(small_suite, args):
+    assert collect(small_suite, *args).returncode == 4  # pytest's usage error
+
+
+def test_the_stored_slow_list_is_long_tests_of_existing_files():
+    data = json.loads((PLUGIN_DIR / "slow_tests.json").read_text(encoding="utf-8"))
+    tests, rest = shard.load_slow_tests()
+    assert data["source"] and all(value >= data["limit_seconds"] for value in tests.values())
+    missing = [name for name in rest if not (ROOT / name).is_file()]
+    # A test of a removed or renamed file is listed for nothing; keep the list current when it grows stale.
+    assert len(missing) <= len(rest) // 10, missing
+
+
+def test_slow_list_takes_the_mean_over_the_runs(small_suite, tmp_path_factory):
+    runs = tmp_path_factory.mktemp("runs")
+    (small_suite / "test_one.py").write_text("class TestA:\n    def test_x(self):\n        pass\n", encoding="utf-8")
+    junit(runs / "a" / "part-1.xml", [("test_one.TestA", 50.0), ("test_one", 2.0), ("test_two", 90.0)])
+    junit(runs / "b" / "part-1.xml", [("test_one.TestA", 80.0), ("test_one", 4.0), ("test_two", 20.0)])
+    output = tmp_path_factory.mktemp("out") / "slow_tests.json"
+    table = shard.update_slow_tests([runs / "a", runs / "b"], 60.0, "runs a and b", output, root=small_suite)
+    assert table["tests"] == {"test_one.py::TestA::t0": 65.0}
+    assert table["other_tests_seconds"] == {"test_one.py": 3.0}
+    assert shard.load_slow_tests(output) == (table["tests"], table["other_tests_seconds"])
+
+
 def junit(path, cases):
     path.parent.mkdir(parents=True, exist_ok=True)
     body = "".join(f'<testcase classname="{c}" name="t{i}" time="{t}"/>' for i, (c, t) in enumerate(cases))

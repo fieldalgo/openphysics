@@ -270,7 +270,9 @@ jobs:
     # eighteen parts on eighteen runners at once. Each part collects the whole suite and keeps the
     # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
     # times in tools/shards/durations.json; together the parts run every collected test
-    # exactly once. No test is selected by name.
+    # exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
+    # lists (30 s or longer), except those in test files the pull request changes; main pushes and
+    # manual dispatch run every test.
     name: linux-py312 tests (${{ matrix.shard }}/18)
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: cad-worker
@@ -298,6 +300,9 @@ jobs:
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # a pull request's merge commit and its first parent, the base, to list the changed files
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: cad-worker
@@ -354,7 +359,14 @@ jobs:
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
           PYTHONPATH: ${{ github.workspace }}/tools/shards
-        run: python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.shard }}/18 --junitxml=.validation/source-tests-${{ matrix.shard }}.xml
+          EVENT: ${{ github.event_name }}
+        run: |
+          tier=()
+          if [ "$EVENT" = pull_request ]; then
+            git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+            tier=(--fast --changed-files "$RUNNER_TEMP/changed-files.txt")
+          fi
+          python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.shard }}/18 "${tier[@]}" --junitxml=.validation/source-tests-${{ matrix.shard }}.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -368,9 +380,10 @@ jobs:
     # outside the checkout, in eighteen parts on eighteen runners at once. Each part builds and
     # installs its own wheels (about 2 min) and runs the test files that
     # tools/shards/openphysics_shard.py assigns to it from every copied test file, so the
-    # parts together run every test file once. No test is selected by name.
+    # parts together run every test file once. No test is selected by name. Main pushes and manual
+    # dispatch only: on a pull request linux-py312 still builds the nine distributions and checks the wheels.
     name: installed-tests (${{ matrix.shard }}/18)
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: github.event_name != 'pull_request'
     needs: cad-worker
     runs-on: ubuntu-24.04
     # In one job the step took 39-71 min on 2026-11-20, following the runner CPU (EPYC
@@ -709,7 +722,8 @@ jobs:
     uses: ./.github/workflows/main-only.yml
 
   installed-platforms:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    # Main pushes and manual dispatch only, like installed-tests.
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/platform-install.yml
 
   tests:
@@ -738,6 +752,8 @@ jobs:
           PLATFORM_RESULT: ${{ needs.installed-platforms.result }}
           FACES_RESULT: ${{ needs.studio-3d-faces-browser.result }}
           MAIN_ONLY_RESULT: ${{ needs.main-only.result }}
+          # installed-tests and installed-platforms run on main pushes and manual dispatch, not on pull requests
+          INSTALLED_EXPECTED: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
           # the main-only jobs (main-only.yml: meshloom's full V26, the geometry checks in full and the
           # Studio 3D mesh job's W8) run on main pushes and manual dispatch, not on pull requests; its own
           # gate job fails unless every one of them succeeded
@@ -746,9 +762,9 @@ jobs:
           test "$CAD_WORKER_RESULT" = success
           test "$VALIDATION_RESULT" = success
           test "$SOURCE_TESTS_RESULT" = success
-          test "$INSTALLED_RESULT" = success
+          test "$INSTALLED_RESULT" = "$INSTALLED_EXPECTED"
           test "$KERNEL_RESULT" = success
-          test "$PLATFORM_RESULT" = success
+          test "$PLATFORM_RESULT" = "$INSTALLED_EXPECTED"
           test "$FACES_RESULT" = success
           test "$MAIN_ONLY_RESULT" = "$MAIN_ONLY_EXPECTED"
 

@@ -33,11 +33,10 @@ VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
 GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
-PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "installed-tests", "blas-kernels", "installed-platforms",
-           "studio-3d-faces-browser"]
+PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "blas-kernels", "studio-3d-faces-browser"]
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
-# succeeded (tools/tests/test_main_only_split.py).
-MAIN_ONLY_JOBS = ["main-only"]
+# succeeded (tools/tests/test_main_only_split.py), and the installed-wheel jobs: pull requests skip all three.
+MAIN_ONLY_JOBS = ["main-only", "installed-tests", "installed-platforms"]
 
 
 def _bash():
@@ -137,7 +136,14 @@ GATE_CASES = [
     (DISPATCH, needs(**{"main-only": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped"), True),
     (PULL_REQUEST, needs(main_only="skipped", **{"blas-kernels": "failure"}), False),
-    (PULL_REQUEST, needs(main_only="skipped", **{"installed-platforms": "skipped"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"studio-3d-faces-browser": "skipped"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"installed-platforms": "failure"}), False),
+    (PUSH, needs(**{"installed-platforms": "skipped"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "failure"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "cancelled"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "skipped"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"installed-tests": "failure"}), False),
+    (PUSH, needs(**{"installed-tests": "skipped"}), False),
     (PULL_REQUEST, needs(), False),
     (DRAFT, needs(pr="skipped", main_only="skipped"), False),
 ]

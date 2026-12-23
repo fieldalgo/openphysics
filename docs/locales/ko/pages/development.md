@@ -226,10 +226,10 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
-| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개 | 고정 RII 데이터베이스로 전체 소스 시험을 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
-| `installed-tests` | Ubuntu 24.04, job 열여덟 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
+| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개 | 고정 RII 데이터베이스로 소스 시험을 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
+| `installed-tests` | Ubuntu 24.04, job 열여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`)하고, 이어서 3D 모델 빌더, 열, 브라우저 복구 검사(`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 각각 자기 Studio에 대고 실행(아래 Studio 3D 면 브라우저 검사) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
@@ -246,8 +246,8 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 job 열여덟 개씩, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 job `main-only`도 성공해야 합니다. 이 job은
 `.github/workflows/main-only.yml`(meshloom V26 job 세 개, `geometry3d-full-*` job 열다섯 개, 풀이 관문 job 다섯 개 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates`, `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps`, `galerkin-order-gates`)을 부르며,
-그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`가 돌지 않으므로
-`tests`는 그것이 건너뜀이기를 요구합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
+그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`, `installed-tests`, `installed-platforms`가 돌지 않으므로
+`tests`는 셋 다 건너뜀이기를 요구합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
 `tests`가 요구하는 job이 아닙니다. 결과는 pull request에 보이지만 병합을 막지 않습니다.
 
 **Studio 3D 면 브라우저 검사** (`studio-3d-faces-browser`). 이 job은
@@ -396,6 +396,25 @@ main 실행 세 번에서 시험 전체의 16분의 1보다 긴 23.3분이어서
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
+```
+
+**pull request의 빠른 시험.** pull request에서 소스 부분은 `--fast`로 돌며, `tools/shards/slow_tests.json`에
+적힌 시험을 뺍니다. main 실행 세 번의 평균이 30초 이상인 시험입니다(약 30,000개 중 293개, 전체 시험 시간의 약 70%). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
+설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
+모두 돕니다(`--changed-files`). 패키지 코드만 바꾼 경우에는 그 코드의 느린 시험이 돌지 않으므로, 해당하는
+시험을 로컬에서 돌리고 pull request에 적으십시오. 느린 시험이나 설치한 패키지에서만 드러나는 실패는 `main`에서
+나타납니다. 그 상태를 배포하기 전에 고치거나 되돌리십시오. main push 실행이 통과한 `main` 커밋만 배포하십시오.
+`Release` 워크플로는 그 커밋에서 `validate.yml`이 통과했는지만 보고, 전체 실행이었는지는 확인하지 않습니다. 빠른 시험을 로컬에서 돌리거나, 브랜치에서 모든 시험을 CI로 돌리려면:
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
+gh workflow run validate.yml --ref <branch>
+```
+
+목록은 완전한 main 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
+
+```bash
+python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --limit 30 --source "<runs>"
 ```
 
 2026-12-04에는 main 실행 47311713729와 47315648180의 소스 18개와 설치 18개 부분에서 파일별 시간을

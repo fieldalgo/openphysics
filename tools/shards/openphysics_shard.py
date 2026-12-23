@@ -12,7 +12,15 @@ to the part with the least time so far (ties go to the lower part), using the
 per-file seconds in ``durations.json`` beside this file; a file missing from the
 table counts as the median of the files listed. Every part computes the same
 assignment from the same collected files, so the parts together run every
-collected test exactly once. Without ``--shard`` the plugin does nothing.
+collected test exactly once. Without ``--shard`` or ``--fast`` the plugin does nothing.
+
+``--fast`` leaves out the tests listed in ``slow_tests.json``, for pull requests; main pushes
+run the suite without it, so every test left out here runs there. A test that is not listed
+runs, so a new test always does, and so does every test of a file named in ``--changed-files``
+(one repository path per line: the files the pull request changes)::
+
+    git diff --name-only origin/main... > changed.txt
+    PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --shard 2/4 --fast --changed-files changed.txt
 
 As a script, rebuild the table from the JUnit XML of a complete run (all parts)::
 
@@ -23,6 +31,12 @@ keeping each file's longest time: a part runs on one runner, so balancing the pa
 the slowest times seen bounds the longest part when it lands on a slow runner::
 
     python tools/shards/openphysics_shard.py --slowest run-a run-b --source "<runs>"
+
+``--slow-tests`` writes ``slow_tests.json`` from the same folders: the tests whose mean time over
+the runs is at least ``--limit`` seconds, and for each of their files the time of its other tests,
+which is what the file weighs under ``--fast``::
+
+    python tools/shards/openphysics_shard.py --slow-tests run-a run-b --limit 30 --source "<runs>"
 
 Run it from the repository root: test cases are mapped to files by their
 dotted class names.
@@ -35,6 +49,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 DURATIONS = Path(__file__).with_name("durations.json")
+SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
 
 
 def parse_shard(text):
@@ -54,6 +69,19 @@ def load_durations(path=DURATIONS):
     if not all(isinstance(v, (int, float)) and v >= 0 for v in seconds.values()):
         raise ValueError(f"{path}: every duration must be a number >= 0")
     return seconds
+
+
+def load_slow_tests(path=SLOW_TESTS):
+    """Return ({test: seconds}, {file: seconds of its other tests}) of the stored list."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    tests, rest = data["tests"], data["other_tests_seconds"]
+    if {name.split("::")[0] for name in tests} != set(rest):
+        raise ValueError(f"{path}: tests and other_tests_seconds must name the same files")
+    return tests, rest
+
+
+def read_changed_files(path):
+    return {line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()}
 
 
 def weights(files, seconds):
@@ -79,16 +107,24 @@ def pytest_addoption(parser):
     group = parser.getgroup("openphysics shard")
     group.addoption("--shard", default=None, metavar="K/N",
                     help="run only part K of N time-balanced parts of the collected test files")
+    group.addoption("--fast", action="store_true", default=False,
+                    help="leave out the tests listed in slow_tests.json")
+    group.addoption("--changed-files", default=None, metavar="PATH",
+                    help="with --fast: a file naming changed files, one per line; their tests all run")
 
 
 def pytest_configure(config):
-    text = config.getoption("--shard")
-    if text is None:
-        return
     import pytest
+    text, fast = config.getoption("--shard"), config.getoption("--fast")
+    changed = config.getoption("--changed-files")
+    if changed is not None and not fast:
+        raise pytest.UsageError("--changed-files needs --fast")
     try:
-        config._openphysics_shard = parse_shard(text)
-    except ValueError as error:
+        if text is not None:
+            config._openphysics_shard = parse_shard(text)
+        if fast:
+            config._openphysics_fast = load_slow_tests(), read_changed_files(changed) if changed else set()
+    except (OSError, ValueError) as error:
         raise pytest.UsageError(str(error)) from None
 
 
@@ -100,33 +136,51 @@ def _file(item, root):
         return path.as_posix()
 
 
+def _test_id(item, root):
+    """The test's node id with its file relative to root, as slow_tests.json writes it."""
+    return "::".join([_file(item, root), *item.nodeid.split("::")[1:]])
+
+
 def pytest_collection_modifyitems(session, config, items):
     shard = getattr(config, "_openphysics_shard", None)
-    if shard is None:
+    fast = getattr(config, "_openphysics_fast", None)
+    if shard is None and fast is None:
         return
-    part, parts = shard
     root = Path(config.rootpath)
     seconds = load_durations()
+    # The plan is made from every collected file, before any test is left out, so all parts agree.
     files = {_file(item, root) for item in items}
-    plan = assign(files, seconds, parts)
-    keep, drop = [], []
-    for item in items:
-        (keep if plan[_file(item, root)] == part - 1 else drop).append(item)
+    lines, drop = [], []
+    if fast is not None:
+        (slow, rest), changed = fast
+        slow = {name for name in slow if name.split("::")[0] not in changed}
+        left_out = [item for item in items if _test_id(item, root) in slow]
+        dropped = {id(item) for item in left_out}
+        items[:] = [item for item in items if id(item) not in dropped]
+        drop += left_out
+        seconds = {**seconds, **{f: rest[f] for f in rest if f not in changed}}
+        lines.append(f"fast: {len(left_out)} tests of {SLOW_TESTS.name} left out; main pushes run them "
+                     f"({len(files & changed)} changed test files run in full)")
+    if shard is not None:
+        part, parts = shard
+        plan = assign(files, seconds, parts)
+        keep = [item for item in items if plan[_file(item, root)] == part - 1]
+        drop += [item for item in items if plan[_file(item, root)] != part - 1]
+        total, items[:] = len(items), keep
+        mine = sorted(f for f, index in plan.items() if index == part - 1)
+        weight = weights(files, seconds)
+        lines.append(
+            f"shard {part}/{parts}: {len(mine)} of {len(files)} test files, {len(keep)} of "
+            f"{total} tests, about {sum(weight[f] for f in mine) / 60:.1f} min "
+            f"by {DURATIONS.name} ({len(files - set(seconds))} files not in it)")
     if drop:
         config.hook.pytest_deselected(items=drop)
-    items[:] = keep
-    mine = sorted(f for f, index in plan.items() if index == part - 1)
-    weight = weights(files, seconds)
-    config._openphysics_shard_summary = (
-        f"shard {part}/{parts}: {len(mine)} of {len(files)} test files, {len(keep)} of "
-        f"{len(keep) + len(drop)} tests, about {sum(weight[f] for f in mine) / 60:.1f} min "
-        f"by {DURATIONS.name} ({len(files - set(seconds))} files not in it)")
+    config._openphysics_shard_summary = lines
 
 
 def pytest_terminal_summary(terminalreporter, config):
-    summary = getattr(config, "_openphysics_shard_summary", None)
-    if summary:
-        terminalreporter.write_line(summary)
+    for line in getattr(config, "_openphysics_shard_summary", None) or []:
+        terminalreporter.write_line(line)
 
 
 def _case_file(classname, root):
@@ -175,6 +229,43 @@ def update_slowest(run_dirs, source, output=DURATIONS, root=Path(".")):
     return _write(seconds, source, output)
 
 
+def test_seconds(xml_paths, root=Path(".")):
+    """The JUnit time of every test, keyed by its node id."""
+    seconds = {}
+    for xml_path in xml_paths:
+        for case in ET.parse(xml_path).getroot().iter("testcase"):
+            classname = case.get("classname", "")
+            name = _case_file(classname, root)
+            if name is None:
+                raise SystemExit(f"{xml_path}: no test file for class {classname!r}; "
+                                 "run from the repository root")
+            classes = classname.split(".")[len(Path(name).parts):]
+            seconds["::".join([name, *classes, case.get("name")])] = float(case.get("time", 0) or 0)
+    return seconds
+
+
+def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")):
+    """List the tests whose mean time over the runs is at least limit, and what is left of their files."""
+    times = {}
+    for run_dir in run_dirs:
+        xml_paths = sorted(Path(run_dir).rglob("*.xml"))
+        if not xml_paths:
+            raise SystemExit(f"{run_dir}: no JUnit XML files")
+        for name, value in test_seconds(xml_paths, root).items():
+            times.setdefault(name, []).append(value)
+    mean = {name: statistics.fmean(values) for name, values in times.items()}
+    slow = {name: round(value, 1) for name, value in sorted(mean.items()) if value >= limit}
+    rest = dict.fromkeys(sorted({name.split("::")[0] for name in slow}), 0.0)
+    for name, value in mean.items():
+        file = name.split("::")[0]
+        if file in rest and name not in slow:
+            rest[file] += value
+    table = {"source": source, "limit_seconds": limit, "tests": slow,
+             "other_tests_seconds": {name: round(value, 1) for name, value in rest.items()}}
+    Path(output).write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return table
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -182,9 +273,19 @@ def main(argv=None):
                       help="JUnit XML files of one complete run")
     mode.add_argument("--slowest", nargs="+", metavar="RUN_DIR",
                       help="one folder of JUnit XML per complete run; each file's longest time is kept")
+    mode.add_argument("--slow-tests", nargs="+", metavar="RUN_DIR",
+                      help="one folder of JUnit XML per complete run; writes slow_tests.json")
+    parser.add_argument("--limit", type=float, default=30.0,
+                        help="with --slow-tests: the mean seconds from which a test is listed (default 30)")
     parser.add_argument("--source", required=True, help="where the times come from (run, commit)")
-    parser.add_argument("--output", default=str(DURATIONS))
+    parser.add_argument("--output", help="default: durations.json, or slow_tests.json with --slow-tests")
     args = parser.parse_args(argv)
+    args.output = args.output or str(SLOW_TESTS if args.slow_tests else DURATIONS)
+    if args.slow_tests:
+        table = update_slow_tests(args.slow_tests, args.limit, args.source, args.output)
+        print(f"{len(table['tests'])} tests of {len(table['other_tests_seconds'])} files, "
+              f"{sum(table['tests'].values()) / 60:.1f} min, written to {args.output}")
+        return
     if args.slowest:
         table = update_slowest(args.slowest, args.source, args.output)
     else:
