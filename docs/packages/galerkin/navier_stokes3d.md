@@ -339,8 +339,9 @@ Its iteration counts grow with the mesh (above), so its time grows faster than t
 
 ## Limits
 
-- Fewer than 1.5 cells across a passage between facing no-slip walls gives a `CellsAcrossWarning` (exported by
-  `galerkin.stokes3d`): a square duct's flow rate is 36 % low with one cell across. See
+- A passage that the mesh blocks, or that has fewer than 1.5 cells across or fewer than 4 free velocity nodes in a
+  section, gives a `CellsAcrossWarning` (exported by `galerkin.stokes3d`): with one cell across, a square duct's flow
+  rate is 36 % low and a triangular duct has none. See
   [the Stokes limits](stokes3d.md#limits) for what is counted and missed.
 - Steady flow only; no turbulence model and no backflow stabilization at traction boundaries.
 - Straight tetrahedra; the convective rule is exact only for affine elements.

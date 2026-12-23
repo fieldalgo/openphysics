@@ -29,7 +29,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
-from . import _cells_across
+from . import _blocked_passages
 from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
@@ -317,16 +317,16 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
     of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Refuses what
     solve_navier_stokes_3d refuses, and a time grid that is not uniform. Warns (galerkin.stokes3d.CellsAcrossWarning)
-    when a passage between no-slip walls has too few cells across.
+    when a passage is blocked by the mesh or has too few cells across.
     """
     mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order, solver=solver,
         schur_complement=schur_complement)
-    found = _cells_across.coarse_passage(mesh, problem.setup.keys, velocities[1:])     # a wall at every instant solved
+    found = _blocked_passages.notice(mesh, problem.setup.keys, list(prescribed_velocity or ()), velocities[1:])
     if found:
-        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
     flow = {tag: np.array([common.boundary_flux(problem.system.problem, np.asarray(faces), u)[0] for u in velocities])
