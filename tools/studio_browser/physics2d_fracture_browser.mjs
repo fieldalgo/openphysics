@@ -11,8 +11,8 @@
 //  a fine element size makes Run ask (Not now runs nothing), then the size is set back; a run cancelled while it
 //  solves keeps no record; run: the Load step slider at the last step, Home and End move it (its words, the damage
 //  map, the top row and the curve's marker move together); the load–displacement curve names top in y; Save and Open
-//  keep the run; no horizontal scroll; no console error or CSP violation. The curve's marker is registered, not met
-//  while the page draws none for a load path: the script prints NOT MET and asserts it once a marker is drawn.
+//  keep the run; no horizontal scroll; no console error or CSP violation. The curve's marker stands at the curve's x of
+//  the shown step (history.x.at) and its axis reads "top u_y (m)".
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -95,7 +95,10 @@ async function check(browser, v) {
   const state = async () => ({label: await page.textContent('[data-p2d-time-label]'), value: await page.$eval('[data-p2d-time]', i => i.value),
     pixels: await pixels(page), painted: await painted(page),
     row: await page.$$eval('[data-p2d-boundaries] tbody tr', rs => rs.find(r => r.querySelector('th')?.textContent === 'top')?.textContent),
-    at: await page.$eval('[data-p2d-history-at]', l => l.getAttribute('x1')).catch(() => null)});
+    at: await page.$eval('[data-p2d-history-at]', l => l.getAttribute('x1')).catch(() => null),
+    // the curve's x of the shown step (every step is kept here): its polyline point at the slider's value
+    curveAt: await page.$eval('svg.p2d-history polyline', (p, k) => p.getAttribute('points').trim().split(' ')[k].split(',')[0],
+      Number(await page.$eval('[data-p2d-time]', i => i.value))).catch(() => null)});
   d.run = await page.textContent('[data-p2d-stale]');
   d.slider = await page.$eval('label.p2d-time', l => l.textContent.trim());
   d.last = await state();
@@ -106,6 +109,7 @@ async function check(browser, v) {
   d.fields = await page.$$eval('[data-p2d-field] option', os => os.map(o => o.value));
   d.curve = await page.$$eval('[data-p2d-history-title]', ps => ps.map(p => p.textContent));
   d.polylines = await page.$$eval('svg.p2d-history polyline', ps => ps.map(p => p.getAttribute('points').trim().split(' ').length));
+  d.axis = await page.$$eval('svg.p2d-history text', ts => ts.map(t => t.textContent).find(t => / to .*; N\/m$/.test(t)) ?? null);
   d.warnings = await page.$$eval('[data-p2d-warning]', ws => ws.map(w => w.dataset.p2dWarning));
   d.noScroll = await noScroll(page);
   await page.screenshot({path: join(out, `fracture-${v.name}.png`), fullPage: true});
@@ -118,7 +122,9 @@ async function check(browser, v) {
   d.reopenedSlider = await page.$eval('[data-p2d-time]', i => [i.min, i.max, i.value]).catch(() => null);
   d.reopenedRamp = await page.textContent('[data-p2d-select="load_factors"]');
   const csp = await page.evaluate(() => window.__csp);
-  d.markerMoves = d.first.at !== null && d.last.at !== null && d.first.at !== d.last.at;
+  // the marker of the shown step: at the curve's x of that step (history.x.at), moving with the slider
+  d.markerMoves = d.first.at !== null && d.last.at !== null && d.first.at !== d.last.at &&
+    d.first.at === d.first.curveAt && d.last.at === d.last.curveAt && d.back.at === d.last.at;
   const ok = /below cracking/.test(d.title) && /Gc 3 kJ\/m\^2/.test(d.material) && /0\.07 mm/.test(d.length) &&
     /uniform ramp to 0\.8 in 4 steps/.test(d.ramp) && /0\.014 mm/.test(d.fine) && /about \d+ s/.test(d.asked ?? '') &&
     d.declined === 'Not run.' && !d.declinedRun && /0\.1 mm/.test(d.size) && d.estimate.length === 3 &&
@@ -126,7 +132,7 @@ async function check(browser, v) {
     d.run === 'Run 1 matches the model' && /^Load step/.test(d.slider) && d.last.value === '3' &&
     /^step 4 of 4: load factor 0\.8$/.test(d.last.label) && d.first.value === '0' && /^step 1 of 4: load factor 0\.2$/.test(d.first.label) &&
     d.first.pixels !== d.last.pixels && d.first.painted > 1000 && d.last.painted > 1000 && d.first.row !== d.last.row &&
-    d.back.label === d.last.label && (d.first.at === null || d.markerMoves) &&
+    d.back.label === d.last.label && d.markerMoves && /^top u_y \(m\), /.test(d.axis ?? '') &&
     d.fields.join() === 'damage,displacement,displacement_x,displacement_y,initial_damage' &&
     d.curve.length === 1 && /top in y/.test(d.curve[0]) && /length_scale/.test(d.curve[0]) && d.polylines.join() === '4' &&
     d.warnings.includes('W-RESOLUTION') && d.noScroll &&
@@ -134,8 +140,6 @@ async function check(browser, v) {
     JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '3', '3']) && /uniform ramp to 0\.8 in 4 steps/.test(d.reopenedRamp) &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B fracture ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
-  // registered, not met while the page draws no marker of a load path's step on the curve: printed, not asserted
-  if (d.first.at === null) console.log(`NOT MET B fracture ${v.name}: the curve draws no marker of the shown step (registered, not met)`);
   await page.close();
 }
 
