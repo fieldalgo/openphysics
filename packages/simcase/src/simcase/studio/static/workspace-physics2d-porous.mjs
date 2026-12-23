@@ -108,7 +108,10 @@ export function setBoundary(doc,name,{condition,value=null}){
  const out=copy(doc),{e}=entryOf(out);
  const key=condition==='pressure'?'prescribed_pore_pressure':condition==='flux'?'inward_volumetric_flux':condition==='impermeable'?null:
   fail('A boundary has a pore pressure, an inward volumetric flux or neither (impermeable).');
- if(key&&e[key]&&isObject(e[key][name]))fail(`${name}: ${W.table}.`);
+ if(key&&e[key]&&isObject(e[key][name])){
+  // a time table is edited in the document: submitting its row unchanged (the same condition, the note shown) keeps it
+  if(conditionOf(doc,name).condition===condition&&String(value??'')===W.table)return copy(doc);
+  fail(`${name}: ${W.table}.`);}
  const text=key==='prescribed_pore_pressure'?quantity(value,'pressure','the pore pressure').text:
   key==='inward_volumetric_flux'?quantity(value,'flux','the inward volumetric flux').text:null;
  for(const k of BOUNDARY_KEYS)if(k!==key)dropKey(e,k,name);
@@ -167,7 +170,9 @@ export function setInitialPressure(doc,raw){
 }
 export function setIntegration(doc,scheme){
  if(!SCHEMES.includes(scheme))fail(`The time integration is ${SCHEMES.join(' or ')}.`);
- const out=copy(doc),{e}=entryOf(out);if(!isTransient(e))fail('A steady Darcy document has no time integration.');e.time_integration=scheme;return out;
+ const out=copy(doc),{e}=entryOf(out);if(!isTransient(e))fail('A steady Darcy document has no time integration.');
+ if(e.time_integration===undefined&&scheme==='bdf2')return copy(doc);   // the default the form showed: nothing written
+ e.time_integration=scheme;return out;
 }
 /** Even study times from 0 to the end time in the given number of steps. */
 export function setStudyTimes(doc,end,steps){
@@ -187,6 +192,7 @@ export function evenTimes(doc){
 export function setElementOrder(doc,order){
  if(isBiot(entryOf(doc).e))fail('A poroelastic document is Taylor–Hood (P2 displacement, P1 pressure); it takes no element order.');
  const k=Number(order);if(k!==1&&k!==2)fail('The element order is 1 or 2.');
+ if(entryOf(doc).e.element_order===undefined&&k===1)return copy(doc);   // the default the form showed: nothing written
  const out=copy(doc),{e}=entryOf(out);e.element_order=k;return out;
 }
 export function setElementSize(doc,raw){
