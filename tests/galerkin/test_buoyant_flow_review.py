@@ -49,3 +49,20 @@ def test_1_the_check_is_per_fluid_part_and_names_the_part():
     data["prescribed_velocity"]["top_open"] = lambda x, y: np.stack([0 * x, -0.01 * inside(x)], axis=-1)
     with pytest.raises(ValueError, match=r"fluid part with regions 'gap2' it must carry zero net flux"):
         solve_buoyant_flow(mesh, **data)
+
+
+# ---------------------------------------------------------------------------------- 3. the start of Newton
+
+def test_3_an_offset_of_the_temperatures_changes_nothing():
+    # walls at 300 K + 1 and 300 K + 0 against 1 and 0: Newton starts from the conduction solution, not from 0 K
+    # with a false layer of 300 K at every wall, so the path and the flow are the same
+    _m, base = cases.cavity(16, 1e5)
+    _m, offset = cases.cavity(16, 1e5, prescribed_temperature={"left": 301.0, "right": 300.0},
+                              reference_temperature=300.5)
+    assert [s[:2] for s in offset.continuation] == [s[:2] for s in base.continuation]
+    du = np.max(np.abs(offset.velocity - base.velocity)) / np.ptp(base.velocity)
+    dT = np.max(np.abs(offset.temperature - 300.0 - base.temperature)) / np.ptp(base.temperature)
+    print(f"3: path {[s[:2] for s in base.continuation]}; u {du:.1e}, T {dT:.1e}")
+    assert max(du, dT) <= 1e-9
+
+

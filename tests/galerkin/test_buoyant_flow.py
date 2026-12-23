@@ -325,7 +325,13 @@ def test_injection_c_density_for_heat_capacity_is_caught_by_b6a(cavity_1e4, monk
         finally:
             self.rho_c = saved
     monkeypatch.setattr(bf._Coupled, "heat_parts", wrong)
-    _mesh, scaled = cases.cavity(16, 1e4, mass_density=1e3, dynamic_viscosity=1e3 * cases.PR)
+    # since Newton starts from the conduction solution (review item 3), the injected run (rho_c 1e3 times too large)
+    # no longer converges: no result is returned, which B6a counts as caught (as injection (b) does)
+    try:
+        _mesh, scaled = cases.cavity(16, 1e4, mass_density=1e3, dynamic_viscosity=1e3 * cases.PR)
+    except BuoyantFlowConvergenceError as e:
+        print(f"injection (c): no result: {str(e)[:120]}")
+        return
     du, dT, _dp = _same(scaled, cavity_1e4, pressure_scale=1e3)
     print(f"injection (c): B6a u {du:.1e} T {dT:.1e}")
     assert max(du, dT) > 1e-9
