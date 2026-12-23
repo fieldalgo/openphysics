@@ -261,7 +261,10 @@ port's single-mode band. Given modes, it takes the TEM ports of `solve_modal_por
 The system is affine in the coefficient functions 1, −k0², −ik0 and −iβ_p(k0), where
 β_p = √(k0² − (π/a)²) for a TE10 port. At each sample frequency, one factorization gives
 the field and its k0-derivative for every drive (multipoint Hermite moment matching).
-Their real and imaginary parts form a real orthonormal basis V, and the reduced system is
+Their real and imaginary parts form a real orthonormal basis V; a part is left out only when
+the relative residual the model keeps without it is at most a hundredth of
+`relative_tolerance` (before 2026-12-23, when it was below 1e-10 of its field, which could stop a
+sweep above its tolerance). The reduced system is
 the congruence VᵀA(k0)V. This keeps it complex symmetric, so S = Sᵀ to rounding, and keeps
 the semidefinite structure of every term. The samples start at the two ends and the middle
 of the requested frequencies. The greedy then adds the frequency where the relative

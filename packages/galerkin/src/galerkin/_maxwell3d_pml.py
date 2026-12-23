@@ -235,8 +235,8 @@ def symmetric_factor(matrix, points, groups=None):
     and not on another's. The symmetric factor eliminates in the order ``core.dissection`` makes from the
     positions ``points`` (N, 3) of the unknowns (``groups``: those at one point); partial pivoting keeps
     SuperLU's minimum degree. With ``groups`` (second order) the symmetric factor's solves take one step of
-    iterative refinement (``core.dissection``). First order loses less and stays without it: the greedy of
-    ``sweep_scattering_3d``, whose snapshots become dependent sooner with it, then stopped short of its tolerance.
+    iterative refinement (``core.dissection``). First order loses less and stays without it: with it the greedy of
+    ``sweep_scattering_3d`` needs one sample, a whole factorization, more on the coaxial section of its tests.
     A RuntimeError of the partial-pivoting factor propagates."""
     lu = dissected_factor(_splu, matrix, points, groups, SYMMETRIC_BACKWARD_ERROR, refine=groups is not None)
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A") if lu is None else lu
