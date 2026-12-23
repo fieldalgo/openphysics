@@ -250,6 +250,11 @@ export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
  * constant so that moving the key to a later version, should version 16 be released without it, is one
  * change (version 16 section 11). */
 export const CAD_ELEMENT_ORDER_SINCE=16;
+/** The first document version whose structural and thermo-structural studies take `element_shape`, and the
+ * one value it takes (version 16 section 17.1): absent, a second-order study's edges are straight. One
+ * constant, so that moving the key to version 17, should version 16 be released first, is one change. */
+export const CAD_ELEMENT_SHAPE_SINCE=16;
+export const CAD_ELEMENT_SHAPES=Object.freeze(['curved']);
 /** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
  * settings, then its coupling. */
 const AFTER_ELEMENT_ORDER=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
@@ -753,8 +758,10 @@ function checkStudy(x,q,grammar,assembly=false){
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
  const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE;
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
  if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
+ if(Object.hasOwn(x,'element_shape'))checkElementShape(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
   if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
    fail('CAD_SCHEMA',q+'/heat_mesh','A thermo-structural study with a heat study meshes its heat with that study\'s mesh.');
@@ -793,11 +800,22 @@ function checkStudy(x,q,grammar,assembly=false){
  * or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are.
  */
 function checkElementOrder(x,q){
- const keys=Object.keys(x),at=keys.indexOf('element_order');
+ const keys=Object.keys(x).filter(k=>k!=='element_shape'),at=keys.indexOf('element_order');
  if(keys.slice(0,at).some(k=>AFTER_ELEMENT_ORDER.includes(k))||keys.slice(at+1).some(k=>!AFTER_ELEMENT_ORDER.includes(k)))
   fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its mesh settings and coupling.');
  if(!Number.isSafeInteger(x.element_order))fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order is a whole number.');
  if(!CAD_ELEMENT_ORDERS.includes(x.element_order))fail('CAD_RANGE',q+'/element_order','A study\'s element_order is 1 or 2.');
+}
+
+/**
+ * A structural or thermo-structural study's `element_shape` (version 16 section 17.1), at S/element_shape, all
+ * CAD_SCHEMA: right after an `element_order` of 2, and "curved". Its `element_order` is checked first.
+ */
+function checkElementShape(x,q){
+ const keys=Object.keys(x),p=q+'/element_shape';
+ if(x.element_order!==2||keys[keys.indexOf('element_order')+1]!=='element_shape')
+  fail('CAD_SCHEMA',p,'A study\'s element_shape comes right after an element_order of 2.');
+ if(!CAD_ELEMENT_SHAPES.includes(x.element_shape))fail('CAD_SCHEMA',p,'A study\'s element_shape is "curved", or the key is left out.');
 }
 
 /**
