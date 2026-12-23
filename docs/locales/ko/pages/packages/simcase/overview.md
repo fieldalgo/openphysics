@@ -674,7 +674,7 @@ script / CLI  ->  runs the document      simcase.run
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
-| 공개된 문제: 열, 유동, 소자, 골조 | [Comparison](../../../../../packages/simcase/published_problems.md) | [한국어](published_problems.md) |
+| 공개된 문제: 열, 유동, 화학종, 접촉, 소자, 골조 | [Comparison](../../../../../packages/simcase/published_problems.md) | [한국어](published_problems.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |
 | 정상 경계조건 | [Contract](../../../../../packages/simcase/thermal_steady_boundary2d.md) | [한국어](thermal_steady_boundary2d.md) |

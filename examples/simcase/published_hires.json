@@ -1,0 +1,202 @@
+{
+  "openphysics": "0.3",
+  "name": "HIRES: eight species of a photomorphogenesis model",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1
+        },
+        "background": {
+          "material": "solution"
+        },
+        "features": []
+      }
+    }
+  },
+  "materials": {
+    "solution": {
+      "source": "a well-mixed cell"
+    }
+  },
+  "physics": {
+    "kinetics": {
+      "type": "species.transport2d",
+      "species": {
+        "Pr": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "Pfr": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PrX": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PfrX": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PrX2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PfrX2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PfrX2E": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "E": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        }
+      },
+      "initial_concentration": {
+        "Pr": "1 mol/m^3",
+        "Pfr": "0 mol/m^3",
+        "PrX": "0 mol/m^3",
+        "PfrX": "0 mol/m^3",
+        "PrX2": "0 mol/m^3",
+        "PfrX2": "0 mol/m^3",
+        "PfrX2E": "0 mol/m^3",
+        "E": "0.0057 mol/m^3"
+      },
+      "reactions": [
+        {
+          "stoichiometry": {
+            "Pr": 1
+          },
+          "forward_rate_constant": "0.0007 mol/(m^3 s)"
+        },
+        {
+          "stoichiometry": {
+            "Pr": -1,
+            "Pfr": 1
+          },
+          "forward_rate_constant": "1.71 1/s"
+        },
+        {
+          "stoichiometry": {
+            "Pfr": -1,
+            "Pr": 1
+          },
+          "forward_rate_constant": "0.43 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PrX": -1,
+            "Pr": 1
+          },
+          "forward_rate_constant": "8.32 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PrX": -1,
+            "PfrX": 1
+          },
+          "forward_rate_constant": "1.71 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX": -1,
+            "PrX": 1
+          },
+          "forward_rate_constant": "0.43 1/s"
+        },
+        {
+          "stoichiometry": {
+            "Pfr": -1,
+            "PfrX": 1
+          },
+          "forward_rate_constant": "8.32 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX": -1,
+            "PfrX2": 1
+          },
+          "forward_rate_constant": "0.69 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PrX2": -1,
+            "PrX": 1
+          },
+          "forward_rate_constant": "0.035 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PrX2": -1,
+            "PfrX2": 1
+          },
+          "forward_rate_constant": "1.71 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX2": -1,
+            "PrX2": 1
+          },
+          "forward_rate_constant": "0.43 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX2": -1,
+            "E": -1,
+            "PfrX2E": 1
+          },
+          "forward_rate_constant": "280.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "PfrX2E": -1,
+            "PfrX2": 1,
+            "E": 1
+          },
+          "forward_rate_constant": "0.69 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX2E": -1,
+            "PrX2": 1,
+            "E": 1
+          },
+          "forward_rate_constant": "0.43 1/s"
+        },
+        {
+          "stoichiometry": {
+            "PfrX2E": -1,
+            "E": 1
+          },
+          "forward_rate_constant": "0.69 1/s"
+        }
+      ],
+      "relative_tolerance": 1e-06,
+      "concentration_tolerance": "1e-12 mol/m^3"
+    }
+  },
+  "mesh": {
+    "element_size": "0.4 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0,
+        1,
+        10,
+        100,
+        300,
+        321.8122
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

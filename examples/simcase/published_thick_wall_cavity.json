@@ -1,0 +1,88 @@
+{
+  "openphysics": "0.3",
+  "name": "Natural convection in a square cavity behind a conducting wall",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cavity": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": -8,
+          "xmax": 40,
+          "ymin": 0,
+          "ymax": 40
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "wall",
+            "type": "rect",
+            "x": -8,
+            "y": 0,
+            "w": 8,
+            "h": 40,
+            "material": "wall"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "mass_density": "1.2 kg/m^3",
+      "dynamic_viscosity": "1.8e-05 Pa s",
+      "thermal_conductivity": "0.0257 W/(m K)",
+      "specific_heat_capacity": "999.444 J/(kg K)",
+      "isobaric_expansion_coefficient": "0.00358494 1/K",
+      "source": "a fluid with Pr = 0.7; the expansion coefficient sets Ra = 7e4"
+    },
+    "wall": {
+      "thermal_conductivity": "0.1285 W/(m K)",
+      "source": "5 times the fluid"
+    }
+  },
+  "physics": {
+    "convection": {
+      "type": "thermal.buoyant2d",
+      "reference_temperature": "293.15 K",
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "-9.80665 m/s^2"
+      ],
+      "flow": {
+        "prescribed_velocity": {
+          "right": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "bottom": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "top": [
+            "0 m/s",
+            "0 m/s"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "left": "298.15 K",
+        "right": "288.15 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "1.6 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

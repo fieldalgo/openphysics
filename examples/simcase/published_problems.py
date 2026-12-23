@@ -127,6 +127,54 @@ def l_frame(document, fields, result):
     return {"buckling load, pulled": float(fields["load_factor"][0])}              # the document's load is 1 N
 
 
+def thick_wall_cavity(document, fields, result):
+    return {"Nusselt number": abs(float(result.summary()["inward_heat_rate_per_depth"]["left"]["value"]))/(0.0257*10)}
+
+
+def gas_slab(document, fields, result):
+    corner = fields["node_coordinates"][fields["triangles"]]
+    area = abs(np.linalg.det(corner[:, 1:] - corner[:, :1]))
+    flux = (fields["heat_flux"] + fields["radiative_heat_flux"])[:, 0]             # the same at every x
+    return {"total heat flux": float((flux*area).sum()/area.sum())/(5.670374419e-8*1000.0**4)}
+
+
+def last_concentrations(document, fields, result):
+    return {name: float(np.asarray(values)[-1].mean()) for name, values in result.concentration.items()}
+
+
+def absorbing_channel(document, fields, result):
+    from scipy.interpolate import LinearNDInterpolator
+    nodes, y = fields["node_coordinates"]*1e3, np.linspace(0, 1, 801)
+    at = LinearNDInterpolator(nodes, np.column_stack([fields["concentration"].reshape(-1, len(nodes))[-1], fields["velocity"][:len(nodes), 0]]))
+    bulk = []
+    for x in (12, 16):
+        concentration, speed = at(np.column_stack([np.full(801, x), y])).T
+        bulk.append(np.trapezoid(concentration*speed, y)/np.trapezoid(speed, y))
+    return {"Sherwood number": 1e-3*1e-3**2/(2e-8*4e-3)*math.log(bulk[0]/bulk[1])}  # U H^2/(D dx): on twice the gap
+
+
+def contact(document, fields, result):
+    x = fields["node_coordinates"][fields["contact_node_ids"], 0]*1e3
+    pressure, order = np.atleast_2d(fields["contact_pressure"])[-1]/1e6, np.argsort(x)
+    last = result.summary()["steps"][-1]["contact"]["line"]
+    return x[order], pressure[order], abs(float(last["force_per_depth"]["values"][1]))
+
+
+def pressed_cylinders(document, fields, result):
+    x, pressure, force = contact(document, fields, result)
+    return {"force": force/1e3, **{f"pressure at {at} mm": float(np.interp(at, x, pressure)) for at in (0, 0.1, 0.201, 0.301, 0.401)}}
+
+
+def roller_on_block(document, fields, result):
+    x, pressure, force = contact(document, fields, result)
+    return {"force": force/1e6, "peak pressure": float(pressure.max()), "half-width": float(np.ptp(x[pressure > 0]))/2}
+
+
+def freezing_square(document, fields, result):
+    liquid = np.asarray(fields["liquid_fraction"]).max(axis=1)
+    return {"time to freeze through": float(document["study"]["time"]["values"][int(np.argmax(liquid <= 0))])/100}
+
+
 #: document: (its values, {value: (published, unit, bound)}, change to its fine mesh or None, seconds as shipped).
 #: A bound is a share of the published value, or a number with the unit if it is a string.
 CASES = {
@@ -149,6 +197,27 @@ CASES = {
     "hinged_column": (hinged_column, {"buckling load": (38.553, "lbf", 0.001)}, None, 1),
     "sway_frame": (sway_frame, {"buckling load of a column": (199.204, "kN", 0.005)}, None, 1),
     "l_frame": (l_frame, {"buckling load, pulled": (1.088, "N", 0.02)}, None, 1),
+    "thick_wall_cavity": (thick_wall_cavity, {"Nusselt number": (3.42, "", 0.02)}, {"": "1 mm"}, 10),
+    "hires": (last_concentrations, {
+        "Pr": (0.0007371313, "mol/m^3", 0.005), "Pfr": (0.0001442486, "mol/m^3", 0.005), "PrX": (5.88873e-05, "mol/m^3", 0.005),
+        "PfrX": (0.001175651, "mol/m^3", 0.005), "PrX2": (0.002386356, "mol/m^3", 0.02), "PfrX2": (0.006238968, "mol/m^3", 0.02),
+        "PfrX2E": (0.002849998, "mol/m^3", 0.02), "E": (0.002850002, "mol/m^3", 0.02)}, None, 15),
+    "pollu": (last_concentrations, {                                               # O1D is below the solver's tolerance
+        "NO2": (0.05646255, "mol/m^3", 0.005), "NO": (0.1342484, "mol/m^3", 0.005), "O3P": (4.139734e-09, "mol/m^3", 0.005),
+        "O3": (0.00552314, "mol/m^3", 0.005), "HO2": (2.018977e-07, "mol/m^3", 0.005), "OH": (1.464542e-07, "mol/m^3", 0.005),
+        "HCHO": (0.07784249, "mol/m^3", 0.005), "CO": (0.3245075, "mol/m^3", 0.005), "ALD": (0.007494013, "mol/m^3", 0.005),
+        "MEO2": (1.622293e-08, "mol/m^3", 0.005), "C2O3": (1.135864e-08, "mol/m^3", 0.005), "CO2": (0.002230506, "mol/m^3", 0.005),
+        "PAN": (0.0002087163, "mol/m^3", 0.005), "CH3O": (1.396921e-05, "mol/m^3", 0.005), "HNO3": (0.008964885, "mol/m^3", 0.005),
+        "O1D": (4.352846e-18, "mol/m^3", 0.005), "SO2": (0.00689922, "mol/m^3", 0.005), "SO4": (0.0001007803, "mol/m^3", 0.005),
+        "NO3": (1.772147e-06, "mol/m^3", 0.005), "N2O5": (5.682943e-05, "mol/m^3", 0.005)}, None, 20),
+    "absorbing_channel": (absorbing_channel, {"Sherwood number": (7.541, "", 0.015)}, {"": "0.025 mm"}, 12),
+    "pressed_cylinders": (pressed_cylinders, {
+        "force": (10.0, "N/mm", 0.001), "pressure at 0 mm": (9.3514, "MPa", 0.03), "pressure at 0.1 mm": (9.2494, "MPa", 0.03),
+        "pressure at 0.201 mm": (8.9366, "MPa", 0.03), "pressure at 0.301 mm": (8.3896, "MPa", 0.03),
+        "pressure at 0.401 mm": (7.5581, "MPa", 0.03)}, None, 3),
+    "roller_on_block": (roller_on_block, {"force": (35.0, "kN/mm", 0.001), "peak pressure": (3585.0, "MPa", 0.03),
+                                          "half-width": (6.21, "mm", "0.31")}, None, 3),
+    "freezing_square": (freezing_square, {"time to freeze through": (0.625, "", 0.04)}, None, 2),
 }
 
 
@@ -169,7 +238,7 @@ def solve(name, document):
     """{value: number} of a document of this folder, or of a changed copy of it."""
     from simcase import Document, run
     result = run(Document.from_dict(copy.deepcopy(document)), verbose=False)
-    return CASES[name][0](document, result.arrays(), result)
+    return CASES[name][0](document, result.arrays() if hasattr(result, "arrays") else result.fields, result)
 
 
 def difference(value, published, bound):
