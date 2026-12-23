@@ -1215,9 +1215,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # mechanics.phase_field_fracture3d (the saved size and run cost before the solve; the engine's warnings): 330,
     # 60, 224 and 46 until then.
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 160 until then.
-    assert len(codes) == 355
+    # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 161 until then.
+    # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
+    assert len(codes) == 357
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 63
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 243
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 245
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 49
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
