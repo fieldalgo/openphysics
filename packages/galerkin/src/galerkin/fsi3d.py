@@ -1,0 +1,514 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady fluid–structure interaction in 3D: the flow of ``galerkin.navier_stokes3d`` around a hyperelastic solid
+of ``galerkin.hyperelasticity3d`` (St. Venant–Kirchhoff by default), in SI units.
+
+``solve_fsi_steady_3d`` takes one conforming tetrahedral mesh (``Mesh3D``) holding a fluid and a solid region and
+iterates a partitioned Dirichlet–Neumann fixed point on the displacement d of the solid's interface vertices:
+
+- d moves the fluid mesh: it is extended into the fluid by a P1 Laplace problem per component whose element
+  stiffness is scaled by 1/volume (small cells near the interface move almost rigidly) or is uniform; the motion is
+  zero on the other fluid boundaries, except in the components a prescribed velocity leaves free there (a slip
+  plane such as ``(None, None, 0.0)`` lets the mesh slide in its plane). The fluid's P2 mesh is the lift of the
+  moved vertices, so its interface edge midpoints take the mean of their end vertices: the fluid's interface
+  position is the linear interpolation T of d;
+- the steady flow is solved on the moved mesh, no-slip on the interface (the flow is steady, so the mesh velocity
+  is zero);
+- the force of the fluid on the interface is the discrete momentum residual at the fluid's interface P2 degrees of
+  freedom (consistent nodal forces, as ``fluid_boundary_force_3d``), and the solid's load is its transpose
+  T^T: the force at an interface vertex goes to that vertex and the force at an interface edge midpoint goes half
+  to each end vertex. The solid's interface midpoints take no fluid load. T^T is the energy-consistent transfer for
+  T: the work of the fluid's forces on T v equals the work of the solid's loads on v for every vertex field v;
+- the solid is solved by ``solve_hyperelastic_3d`` on its region, lifted to a straight-sided ``QuadraticMesh3D``,
+  with these loads as vertex forces;
+- IQN-ILS (interface quasi-Newton with an inverse least-squares Jacobian, by default) or Aitken relaxation updates
+  d until the relative change of d is at most ``relative_tolerance``.
+
+``fluid_boundary_force_3d`` gives the force a ``NavierStokes3DResult`` exerts on boundary tags by the same residual.
+See docs/packages/galerkin/fsi3d.md.
+"""
+import warnings
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import _stokes3d_adapter as _adapter
+from . import _stokes3d_common as _common
+from ._public import ResultSurface, refuse_text
+from .core.checks import readonly_copy
+from .fsi import FsiConvergenceError
+from .hyperelasticity3d import (HyperelasticConvergenceError, NeoHookean3DResult, StVenantKirchhoff,
+                                solve_hyperelastic_3d)
+from .mesh3d import OUTWARD_FACES, Mesh3D
+from .navier_stokes import NavierStokesConvergenceError
+from .navier_stokes3d import NavierStokes3DResult, solve_navier_stokes_3d
+from .quadratic_mesh3d import QuadraticMesh3D
+
+__all__ = ["FsiConvergenceError", "SteadyFsi3DResult", "fluid_boundary_force_3d", "region_submesh_3d",
+           "solve_fsi_steady_3d"]
+
+#: a "direct" flow solve above this many unknowns warns with the memory it is estimated to need
+DIRECT_WARNING_UNKNOWNS = 150_000
+#: the measured peak of a "direct" solve_navier_stokes_3d (unknowns, GiB) the estimate is scaled from
+_DIRECT_MEMORY_RECORD = (115_700, 9.2)
+#: the solid's Newton tolerance (solve_hyperelastic_3d's relative_tolerance)
+SOLID_TOLERANCE = 1e-10
+_FIRST_RELAXATION = 0.5             # the first update (IQN-ILS has no columns yet; Aitken's start)
+_IQN_FILTER = 1e-3                  # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
+_POINTS, _WEIGHTS = _common.duffy(4)  # exact for the convective term (degree 5) on affine tetrahedra
+_CHUNK = 2048
+
+
+def _positive(value, name):
+    if isinstance(value, str):
+        refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)) or not np.isscalar(value) or not np.isreal(value):
+        raise ValueError(f"{name} must be a real number")
+    value = float(value)
+    if not (np.isfinite(value) and value > 0):
+        raise ValueError(f"{name} must be finite and > 0")
+    return value
+
+
+def _face_keys(faces, n):
+    f = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1)
+    return (f[:, 0] * n + f[:, 1]) * n + f[:, 2]
+
+
+# ============================================================================= submeshes
+
+def region_submesh_3d(mesh, region):
+    """(submesh, node_map) of the tetrahedra of one named region of a ``Mesh3D``: node_map (n_sub,) holds the parent
+    node of every submesh node. The submesh keeps the parent's tagged faces that lie on it and tags "interface" its
+    faces shared with tetrahedra of other regions, wound out of the region."""
+    if not isinstance(mesh, Mesh3D):
+        raise ValueError("mesh must be a galerkin.Mesh3D")
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("mesh must have regions and region_names")
+    if region not in mesh.region_names:
+        raise ValueError(f"region {region!r} is not one of the mesh's region_names {list(mesh.region_names)}")
+    inside = mesh.regions == mesh.region_names.index(region)
+    if not np.any(inside):
+        raise ValueError(f"region {region!r} has no tetrahedra")
+    n = mesh.num_nodes
+    tets = mesh.tets[inside]
+    mine = tets[:, OUTWARD_FACES].reshape(-1, 3)
+    mine_keys = _face_keys(mine, n)
+    other_keys = _face_keys(mesh.tets[~inside][:, OUTWARD_FACES].reshape(-1, 3), n)
+    nodes_used = np.unique(tets)
+    new = -np.ones(n, dtype=np.int64)
+    new[nodes_used] = np.arange(len(nodes_used))
+    tagged = {}
+    for tag, faces in mesh.tagged_faces.items():
+        faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+        keep = np.isin(_face_keys(faces, n), mine_keys)
+        if np.any(keep):
+            tagged[tag] = new[faces[keep]]
+    shared = np.isin(mine_keys, other_keys)
+    if np.any(shared):
+        tagged["interface"] = new[mine[shared]]
+    sub = Mesh3D(np.asarray(mesh.nodes, dtype=float)[nodes_used], new[tets], tagged_faces=tagged)
+    return sub, nodes_used
+
+
+# ============================================================================= the fluid force
+
+def _momentum_residual(qmesh, velocity, pressure, rho, mu):
+    """The assembled momentum residual (n2, 3) of a Taylor–Hood flow on ``qmesh``: row (a, i) holds
+    int rho ((u . grad) u)_i phi_a + mu (d_j u_i + d_i u_j) d_j phi_a - p d_i phi_a (no body force), by the collapsed
+    4 x 4 x 4 Gauss rule; and int rho (u . grad) u dx (3,) by the same points."""
+    linear = qmesh.linear_mesh
+    gradients, volumes = _adapter.geometry(linear)
+    values, deriv = _adapter.tet10_basis(_POINTS)                       # (Q, 10), (Q, 10, 4)
+    U = np.asarray(velocity, dtype=float)
+    P = np.asarray(pressure, dtype=float)
+    out = np.zeros((qmesh.num_nodes, 3))
+    convective = np.zeros(3)
+    for start in range(0, qmesh.num_tets, _CHUNK):
+        sl = slice(start, start + _CHUNK)
+        tets = qmesh.tets[sl]
+        w = 6.0 * volumes[sl, None] * _WEIGHTS[None, :]                  # (t, Q)
+        grad = np.einsum("qnk,tki->tqni", deriv, gradients[sl])          # (t, Q, 10, 3)
+        local = U[tets]                                                  # (t, 10, 3)
+        u = np.einsum("qn,tnc->tqc", values, local)
+        gu = np.einsum("tqnj,tnc->tqcj", grad, local)                    # du_c/dx_j
+        p = np.einsum("qk,tk->tq", _POINTS, P[linear.tets[sl]])
+        conv = rho * np.einsum("tqj,tqcj->tqc", u, gu)
+        sym = mu * (gu + np.swapaxes(gu, -1, -2))
+        re = (np.einsum("tq,qn,tqc->tnc", w, values, conv) + np.einsum("tq,tqcj,tqnj->tnc", w, sym, grad)
+              - np.einsum("tq,tq,tqnc->tnc", w, p, grad))
+        np.add.at(out, tets, re)
+        convective += np.einsum("tq,tqc->c", w, conv)
+    return out, convective
+
+
+def _tag_nodes(qmesh, tags):
+    if isinstance(tags, str):
+        tags = (tags,)
+    if isinstance(tags, (bytes, Mapping)) or not isinstance(tags, Sequence) or not len(tags):
+        raise ValueError("tags must be a face tag or a nonempty sequence of face tags")
+    found = []
+    for tag in tags:
+        if tag not in qmesh.tagged_faces or not len(qmesh.tagged_faces[tag]):
+            raise ValueError(f"tag {tag!r} is not a nonempty exterior face tag of the result's mesh")
+        found.append(np.asarray(qmesh.tagged_faces[tag]).ravel())
+    return np.unique(np.concatenate(found))
+
+
+def fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity):
+    """The force (F_x, F_y, F_z) in N that the fluid of a ``NavierStokes3DResult`` exerts on the boundary ``tags``
+    (a tag or a sequence): minus the sum of the discrete momentum residual tested with w = e_i on the P2 nodes of
+    those faces (vertices and edge midpoints), consistent with the discrete solution. mass_density and
+    dynamic_viscosity are the flow's constants (scalars). The residual has no body-force term: for a flow driven by
+    a body force the result leaves out the body force's share on those nodes. On a face whose velocity is prescribed
+    only in some components the free components' residual is the solver's own (about zero)."""
+    if not isinstance(result, NavierStokes3DResult):
+        raise ValueError("result must be a galerkin.navier_stokes3d.NavierStokes3DResult")
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    nodes = _tag_nodes(result.mesh, tags)
+    residual, _c = _momentum_residual(result.mesh, result.velocity, result.pressure, rho, mu)
+    return -residual[nodes].sum(axis=0)
+
+
+# ============================================================================= the interface transfer
+
+class _Interface:
+    """The interface between the fluid's P2 mesh and the solid's vertices.
+
+    ``vertices`` are the fluid's interface vertices and ``solid_vertices`` the same points in the solid's numbering;
+    ``midpoints`` are the fluid's interface edge-midpoint nodes with their end vertices ``ends`` (positions in
+    ``vertices``). ``interpolate`` is T (vertex values to the fluid's interface P2 nodes, vertices then midpoints);
+    ``transpose`` is T^T (the fluid's interface P2 forces to vertex loads)."""
+
+    def __init__(self, fluid_q, fmap, smap):
+        lifted = np.asarray(fluid_q.tagged_faces["interface"])
+        nv = fluid_q.linear_mesh.num_nodes
+        self.vertices = np.unique(lifted[:, :3])
+        self.midpoints = np.unique(lifted[:, 3:])
+        position = -np.ones(nv, dtype=np.int64)
+        position[self.vertices] = np.arange(len(self.vertices))
+        ends = fluid_q.edges[self.midpoints - nv]
+        self.ends = position[ends]
+        s_of = -np.ones(int(max(fmap.max(), smap.max())) + 1, dtype=np.int64)
+        s_of[smap] = np.arange(len(smap))
+        self.solid_vertices = s_of[fmap[self.vertices]]
+        if np.any(self.solid_vertices < 0) or np.any(self.ends < 0):
+            raise ValueError("the fluid's interface vertices are not all vertices of the solid region")
+        self.nodes = np.concatenate([self.vertices, self.midpoints])   # the fluid's interface P2 nodes
+
+    def interpolate(self, v):
+        v = np.asarray(v, dtype=float)
+        return np.concatenate([v, 0.5 * (v[self.ends[:, 0]] + v[self.ends[:, 1]])])
+
+    def transpose(self, force):
+        force = np.asarray(force, dtype=float)
+        k = len(self.vertices)
+        out = force[:k].copy()
+        half = 0.5 * force[k:]
+        np.add.at(out, self.ends[:, 0], half)
+        np.add.at(out, self.ends[:, 1], half)
+        return out
+
+
+# ============================================================================= mesh motion
+
+class _Extension:
+    """The fluid mesh motion: per component, a P1 Laplace problem with element stiffness 1/volume ("volume") or 1
+    ("uniform") times int grad N_a . grad N_b, the held (node, component) pairs given; its factorizations are kept."""
+
+    def __init__(self, linear, held, weighting):
+        gradients, volumes = _adapter.geometry(linear)
+        k = np.einsum("tad,tbd->tab", gradients, gradients) * volumes[:, None, None]
+        if weighting == "volume":
+            k = k / volumes[:, None, None]
+        tets = linear.tets
+        n = linear.num_nodes
+        self.K = sp.csr_matrix((k.ravel(), (np.repeat(tets, 4, axis=1).ravel(), np.tile(tets, (1, 4)).ravel())),
+                               shape=(n, n)).tocsc()
+        self.held = np.asarray(held, dtype=bool)                          # (n, 3)
+        self.lu = []
+        for c in range(3):
+            free, fixed = np.flatnonzero(~self.held[:, c]), np.flatnonzero(self.held[:, c])
+            rows = self.K[free]
+            self.lu.append((free, fixed, rows[:, fixed].tocsr(),
+                            splu(rows[:, free].tocsc()) if len(free) else None))
+
+    def motion(self, values):
+        """The displacement (n, 3) with ``values`` (n, 3) at the held pairs (other entries ignored)."""
+        out = np.zeros(self.held.shape)
+        for c, (free, fixed, coupling, lu) in enumerate(self.lu):
+            out[fixed, c] = values[fixed, c]
+            if lu is not None:
+                out[free, c] = lu.solve(-(coupling @ out[fixed, c]))
+        return out
+
+
+# ============================================================================= inputs
+
+def _held_components(value):
+    """The velocity components a prescribed value holds (a constant with None entries leaves some free)."""
+    if callable(value) or isinstance(value, (str, bytes)) or np.ndim(value) != 1 or len(value) != 3:
+        return (0, 1, 2)
+    return tuple(i for i, v in enumerate(value) if v is not None)
+
+
+def _solid_constraints(solid_q, prescribed):
+    """{(node, component): m} of the solid's QuadraticMesh3D from {tag: (u_x, u_y, u_z) with None for free}."""
+    if not isinstance(prescribed, Mapping) or not prescribed:
+        raise ValueError("prescribed_displacement must map solid face tags to displacements (m)")
+    held = {}
+    for tag, value in prescribed.items():
+        if tag == "interface":
+            raise ValueError("prescribed_displacement: the tag 'interface' is the coupled interface; the coupling "
+                             "sets it")
+        if tag not in solid_q.tagged_faces or not len(solid_q.tagged_faces[tag]):
+            raise ValueError(f"prescribed_displacement tag {tag!r} is not an exterior face tag of the solid region "
+                             f"({sorted(k for k in solid_q.tagged_faces if k != 'interface')})")
+        refuse_text(f"prescribed_displacement[{tag!r}]", value)
+        if isinstance(value, (bytes, Mapping)) or callable(value) or np.ndim(value) != 1 or len(value) != 3:
+            raise ValueError(f"prescribed_displacement[{tag!r}] must be three components in m (None leaves one free)")
+        comps = [(i, float(v)) for i, v in enumerate(value) if v is not None]
+        if not comps or not all(np.isfinite(v) for _i, v in comps):
+            raise ValueError(f"prescribed_displacement[{tag!r}] must hold at least one finite component")
+        for node in np.unique(solid_q.tagged_faces[tag]).tolist():
+            for i, v in comps:
+                if (node, i) in held and held[(node, i)] != v:
+                    raise ValueError(f"prescribed_displacement gives solid node {node} two values of component {i}")
+                held[(node, i)] = v
+    return held
+
+
+def _int_at_least(value, name, minimum):
+    if isinstance(value, str):
+        refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < minimum:
+        raise ValueError(f"{name} must be an integer >= {minimum}")
+    return int(value)
+
+
+def _choice(value, name, options):
+    if not isinstance(value, str) or value not in options:
+        raise ValueError(f"{name} must be one of {list(options)}, not {value!r}")
+    return value
+
+
+def estimated_direct_memory_gib(unknowns):
+    """The memory (GiB) a "direct" flow solve of this many unknowns is estimated to need: the measured 9.2 GiB at
+    115,700 unknowns scaled with the square of the unknowns (sparse LU fill of 3D meshes; a rough estimate)."""
+    n, gib = _DIRECT_MEMORY_RECORD
+    return gib * (unknowns / n) ** 2
+
+
+# ============================================================================= the coupled problem
+
+@dataclass(frozen=True, eq=False)
+class SteadyFsi3DResult(ResultSurface):
+    """A steady 3D fluid–structure equilibrium.
+
+    flow: the ``NavierStokes3DResult`` on the deformed fluid mesh of the last iteration. solid: the
+    ``NeoHookean3DResult`` of ``solve_hyperelastic_3d`` (whatever the model) on ``solid_mesh``, the straight-sided
+    ``QuadraticMesh3D`` of the solid region in its reference configuration. fluid_mesh: the fluid region's
+    ``Mesh3D`` in the reference configuration. fluid_node_map and solid_node_map: the parent node of each fluid and
+    solid vertex. interface_vertices (K,): the solid's interface vertices; interface_force (K, 3) N: the loads T^T
+    handed to them; fluid_interface_nodes (M,) and fluid_interface_force (M, 3) N: the fluid's interface P2 nodes
+    (vertices, then edge midpoints) and the force of the fluid on each (minus the momentum residual);
+    coupling_history: the relative interface changes of the iterations."""
+    flow: NavierStokes3DResult
+    solid: NeoHookean3DResult
+    solid_mesh: QuadraticMesh3D
+    fluid_mesh: Mesh3D
+    fluid_node_map: np.ndarray
+    solid_node_map: np.ndarray
+    interface_vertices: np.ndarray
+    interface_force: np.ndarray
+    fluid_interface_nodes: np.ndarray
+    fluid_interface_force: np.ndarray
+    coupling_history: tuple
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"interface_force": "N", "fluid_interface_force": "N", "coupling_history": "1"})
+
+
+def _orientation(nodes, tets):
+    p = nodes[tets]
+    return np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0])
+
+
+def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus, poisson_ratio,
+                        prescribed_displacement, model=None, fluid_region="fluid", solid_region="solid",
+                        coupling="iqn-ils", relative_tolerance=1e-8, iteration_limit=50, mesh_stiffness="volume",
+                        solver="direct", schur_complement=None):
+    """Steady 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region; returns a
+    :class:`SteadyFsi3DResult`.
+
+    mesh: a galerkin ``Mesh3D`` (for example ``galerkin.from_mesher`` of ``meshine.extrude``) with exactly the two
+    regions ``fluid_region`` and ``solid_region``, sharing the nodes of their interface faces; every exterior face
+    tagged, and no tag named "interface" (the coupling names the shared faces so).
+    mass_density (kg/m^3) and dynamic_viscosity (Pa s): the fluid's constants. prescribed_velocity {tag: value}: the
+    fluid's exterior face tags as in ``solve_navier_stokes_3d`` (a constant 3-vector, with None for a free component,
+    or a callable of the points); the interface is no-slip; a fluid face without data is traction free
+    (do-nothing). At least one fluid tag must be left without data: a fluid enclosed by prescribed velocities and a
+    deforming solid is refused.
+    youngs_modulus (Pa), poisson_ratio and model: the solid's material in ``solve_hyperelastic_3d`` (model None is
+    ``StVenantKirchhoff()``, the law of the benchmarks; any of its models is accepted). prescribed_displacement
+    {tag: (u_x, u_y, u_z)} in m on the solid's exterior face tags, None for a free component (for example
+    ``(None, None, 0.0)`` on a plane-strain side); it holds every P2 node of those faces. The solid's Newton
+    iteration runs to ``SOLID_TOLERANCE`` (1e-10) in one load step (halved by the solver when it fails).
+    coupling: "iqn-ils" (default) or "aitken"; both start with the relaxation 0.5. relative_tolerance: the coupling
+    stops when the change of the interface displacement is at most this fraction of its size (1e-8); after
+    ``iteration_limit`` (50) updates FsiConvergenceError is raised with the change history, and no result.
+    mesh_stiffness: "volume" (the extension's element stiffness 1/volume, default) or "uniform".
+    solver and schur_complement: the flow's linear solver, as in ``solve_navier_stokes_3d``; a "direct" request
+    above 150,000 unknowns warns (ResourceWarning) with the memory it is estimated to need.
+    A moved fluid mesh that inverts a tetrahedron raises FsiConvergenceError naming it; a flow or solid solve that
+    fails raises FsiConvergenceError with that error chained. Regions that share no
+    interface, a third region, a tag "interface" and an enclosed fluid are refused (ValueError)."""
+    for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
+                        ("fluid_region", fluid_region), ("solid_region", solid_region)):
+        if not isinstance(value, str):
+            refuse_text(name, value)
+    if not isinstance(mesh, Mesh3D):
+        raise ValueError("mesh must be a galerkin.Mesh3D with a fluid and a solid region")
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    tolerance = _positive(relative_tolerance, "relative_tolerance")
+    limit = _int_at_least(iteration_limit, "iteration_limit", 1)
+    coupling = _choice(coupling, "coupling", ("iqn-ils", "aitken"))
+    mesh_stiffness = _choice(mesh_stiffness, "mesh_stiffness", ("volume", "uniform"))
+    _choice(solver, "solver", ("direct", "gmres"))
+    model = StVenantKirchhoff() if model is None else model
+    if not isinstance(prescribed_velocity, Mapping):
+        raise ValueError("prescribed_velocity must map fluid face tags to velocities (m/s)")
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("mesh must have regions and region_names (a fluid and a solid region)")
+    if fluid_region == solid_region:
+        raise ValueError("fluid_region and solid_region must differ")
+    for name, region in (("fluid_region", fluid_region), ("solid_region", solid_region)):
+        if region not in mesh.region_names or not np.any(mesh.regions == mesh.region_names.index(region)):
+            raise ValueError(f"{name} {region!r} is not a region of the mesh with tetrahedra "
+                             f"(region_names {list(mesh.region_names)})")
+    used = sorted({mesh.region_names[i] for i in np.unique(mesh.regions).tolist()} - {fluid_region, solid_region})
+    if used:
+        raise ValueError(f"the mesh has the region(s) {used} besides {fluid_region!r} and {solid_region!r}: "
+                         "solve_fsi_steady_3d couples exactly one fluid and one solid region")
+    if "interface" in mesh.tagged_faces or "interface" in prescribed_velocity:
+        raise ValueError("the tag 'interface' is reserved for the faces the fluid and solid regions share; rename "
+                         "the mesh's or prescribed_velocity's tag 'interface'")
+    f_in = mesh.regions == mesh.region_names.index(fluid_region)
+    if not np.intersect1d(np.unique(mesh.tets[f_in]), np.unique(mesh.tets[~f_in])).size:
+        raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface nodes")
+    fluid, fmap = region_submesh_3d(mesh, fluid_region)
+    solid, smap = region_submesh_3d(mesh, solid_region)
+    if "interface" not in fluid.tagged_faces:
+        raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface faces")
+    exterior = sorted(t for t in fluid.tagged_faces if t != "interface")
+    unknown = sorted(set(prescribed_velocity) - set(exterior))
+    if unknown:
+        raise ValueError(f"prescribed_velocity tags {unknown} are not exterior face tags of the fluid region "
+                         f"({exterior})")
+    if not [t for t in exterior if t not in prescribed_velocity]:
+        raise ValueError(f"the fluid region {fluid_region!r} is enclosed: every one of its boundary tags {exterior} "
+                         "has a prescribed velocity, and the deforming solid closes the rest; an incompressible fluid "
+                         "there has no solution for a moving interface. Leave one boundary without data (traction "
+                         "free)")
+    fluid_q = QuadraticMesh3D(fluid)
+    solid_q = QuadraticMesh3D(solid)
+    held_solid = _solid_constraints(solid_q, prescribed_displacement)
+    interface = _Interface(fluid_q, fmap, smap)
+    unknowns = 3 * fluid_q.num_nodes + fluid.num_nodes
+    if solver == "direct" and unknowns > DIRECT_WARNING_UNKNOWNS:
+        warnings.warn(f"the flow has {unknowns} unknowns and solver='direct'; its sparse LU is estimated to need about "
+                      f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 9.2 GiB measured at 115,700 "
+                      "unknowns); solver='gmres' needs far less", ResourceWarning, stacklevel=2)
+    # the mesh motion: held at the interface and on the other fluid faces, except components left free by a slip
+    held = np.zeros((fluid.num_nodes, 3), dtype=bool)
+    for tag in exterior:
+        comps = _held_components(prescribed_velocity[tag]) if tag in prescribed_velocity else (0, 1, 2)
+        nodes = np.unique(fluid.tagged_faces[tag])
+        for c in comps:
+            held[nodes, c] = True
+    held[interface.vertices] = True
+    extension = _Extension(fluid, held, mesh_stiffness)
+    X0 = np.asarray(fluid.nodes, dtype=float)
+    sign = np.sign(_orientation(X0, fluid.tets))
+    extent = float(np.max(np.ptp(X0, axis=0)))
+    velocity_bc = dict(prescribed_velocity)
+    velocity_bc["interface"] = (0.0, 0.0, 0.0)
+    n_iface = len(interface.vertices)
+    d = np.zeros((n_iface, 3))
+    history, res_hist, out_hist = [], [], []
+    prev_r, omega = None, _FIRST_RELAXATION
+    flow = None
+    for k in range(limit + 1):
+        values = np.zeros((fluid.num_nodes, 3))
+        values[interface.vertices] = d
+        x = X0 + extension.motion(values)
+        bad = np.flatnonzero(_orientation(x, fluid.tets) * sign <= 0)
+        if len(bad):
+            raise FsiConvergenceError(f"the moved fluid mesh inverts or collapses tetrahedron {int(bad[0])} of the "
+                                      f"fluid region ({len(bad)} such) in coupling iteration {k}", history)
+        moved = Mesh3D(x, fluid.tets, tagged_faces=fluid.tagged_faces)
+        try:
+            flow = solve_navier_stokes_3d(moved, mass_density=rho, dynamic_viscosity=mu,
+                                          prescribed_velocity=velocity_bc,
+                                          initial_velocity=None if flow is None else np.asarray(flow.velocity),
+                                          solver=solver, schur_complement=schur_complement)
+        except NavierStokesConvergenceError as error:
+            raise FsiConvergenceError(f"the flow solve failed in coupling iteration {k}: {error}", history) from error
+        if not np.array_equal(flow.edges, fluid_q.edges):
+            raise RuntimeError("the moved fluid mesh changed its P2 numbering")
+        residual, _conv = _momentum_residual(flow.mesh, flow.velocity, flow.pressure, rho, mu)
+        fluid_force = -residual[interface.nodes]
+        load = interface.transpose(fluid_force)
+        force = {int(v): tuple(f) for v, f in zip(interface.solid_vertices.tolist(), load)}
+        try:
+            sres = solve_hyperelastic_3d(solid_q, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                         prescribed_displacement=held_solid, model=model, force=force, load_steps=1,
+                                         relative_tolerance=SOLID_TOLERANCE)
+        except HyperelasticConvergenceError as error:
+            raise FsiConvergenceError(f"the solid solve failed in coupling iteration {k}: {error}", history) from error
+        out = np.asarray(sres.displacement)[interface.solid_vertices]
+        r = (out - d).ravel()
+        size = max(float(np.linalg.norm(out)), 1e-14 * extent)
+        change = float(np.linalg.norm(r)) / size
+        history.append(change)
+        if change <= tolerance:
+            break
+        if k == limit:
+            raise FsiConvergenceError(f"the coupling did not converge in {limit} iterations (last change "
+                                      f"{change:.3e})", history)
+        if coupling == "aitken":
+            if prev_r is not None:
+                dr = r - prev_r
+                den = float(dr @ dr)
+                if den > 0:
+                    omega = -omega * float(prev_r @ dr) / den
+            prev_r = r
+            d = d + omega * (out - d)
+            continue
+        res_hist.append(r)
+        out_hist.append(out.ravel())
+        V = [res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)][:len(r)]
+        W = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)][:len(r)]
+        while V:
+            Q, Rm = np.linalg.qr(np.stack(V, axis=1))
+            diag = np.abs(np.diag(Rm))
+            low = np.flatnonzero(diag < _IQN_FILTER * max(float(diag.max()), np.finfo(float).tiny))
+            if not len(low):
+                break
+            del V[int(low.max())], W[int(low.max())]                   # the oldest offending column
+        if V:
+            d = (out.ravel() + np.stack(W, axis=1) @ np.linalg.solve(Rm, -(Q.T @ r))).reshape(d.shape)
+        else:
+            d = d + _FIRST_RELAXATION * (out - d)
+    return SteadyFsi3DResult(flow=flow, solid=sres, solid_mesh=solid_q, fluid_mesh=fluid,
+                             fluid_node_map=readonly_copy(fmap), solid_node_map=readonly_copy(smap),
+                             interface_vertices=readonly_copy(interface.solid_vertices),
+                             interface_force=readonly_copy(load),
+                             fluid_interface_nodes=readonly_copy(interface.nodes),
+                             fluid_interface_force=readonly_copy(fluid_force), coupling_history=tuple(history))
