@@ -135,6 +135,7 @@ def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(sh
     assert abs(shipped.reaction_by_boundary()["top"][-1, 1]) < 0.05 * abs(shipped.reaction_by_boundary()["top"][1, 1])
 
 
+@pytest.mark.slow
 def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
     shipped.save(tmp_path / "out")
     with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
