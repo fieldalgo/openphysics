@@ -280,11 +280,14 @@ def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, params=params)
 
 
-def before_meshing_refusal(estimate, kinds, steps=0):
+def before_meshing_refusal(estimate, kinds, steps=0, volume=None):
     """CAD_MESH_LIMIT ``memory`` (section 8): the calibrated estimate of the solve's memory over the limit,
     from the expected tetrahedra; ``params`` ``{reason, estimate, limit}`` in MB. None when it fits. At
     element_order 2 (cad_document_v16.md section 15.6) CAD_MESH_LIMIT ``unknowns`` comes first: the estimated
-    displacement unknowns over ``MAXIMUM_UNKNOWNS_P2``, ``params`` ``{reason, estimate, limit, element_order}``."""
+    displacement unknowns over ``MAXIMUM_UNKNOWNS_P2``, ``params`` ``{reason, estimate, limit, element_order,
+    tetrahedra}`` with ``tetrahedra`` the expected tetrahedra ``estimate`` rounded up, and ``volume_tetrahedra``
+    the estimate's volume term ``volume`` (``cad_mesh.volume_tetrahedra``) rounded up when it is given. Their
+    ratio says whether features rather than the mesh size set the count."""
     tetrahedra, nodes = before_meshing(estimate)
     if second_order(kinds):
         unknowns = unknowns_before_meshing(estimate)
@@ -292,7 +295,9 @@ def before_meshing_refusal(estimate, kinds, steps=0):
             whole = math.ceil(unknowns)
             return _refused("CAD_MESH_LIMIT", f"Second-order elements would need about {whole:,} unknowns, over "
                             f"the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
-                            "order 1.", reason="unknowns", estimate=whole, limit=MAXIMUM_UNKNOWNS_P2, element_order=2)
+                            "order 1.", reason="unknowns", estimate=whole, limit=MAXIMUM_UNKNOWNS_P2, element_order=2,
+                            tetrahedra=math.ceil(estimate),
+                            **({} if volume is None else {"volume_tetrahedra": math.ceil(volume)}))
     expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
     if expected <= limit:
         return None
