@@ -45,8 +45,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
-           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError",
-           "limit_blas_threads", "add_material", "material_of_files"]
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
+           "limit_blas_threads"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 _OPENMP_THREADS = "OMP_NUM_THREADS"

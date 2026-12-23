@@ -19,10 +19,11 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, shell as _sh
-from ._plate_common import SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints
+from ._plate_common import (SEVEN_RULE, PlateGeometry, bending_matrix, bending_operator, check_rigid, element_unknowns,
+                            plate_constraints, strain_forces, symmetric_factor)
 from ._public import refuse_text
 from .core.checks import contains_live
 from .core.eigen import arpack_rng
@@ -36,6 +37,16 @@ RESIDUAL = 1e-6
 ZERO = 1e-10
 #: largest set of the largest-magnitude search
 SEARCH_LIMIT = 256
+#: load factors closer than this (relative) are not told apart by counting between them
+GAP = 1e-6
+#: restarts allowed beside a shift; far fewer are needed there, and a search that needs more starts over from zero load
+RESTARTS = 100
+#: cycles of the first try from zero load, which is enough for load factors well apart
+EASY = 1
+#: the largest relative residual of a probe solve with which the signs of the pivots are trusted
+PIVOTS = 1e-4
+#: the same for the stiffness itself, whose solves carry the eigenvectors; above it the default order with pivoting is used
+SOUND = 1e-6
 
 
 # -- inputs ------------------------------------------------------------------------------------------------
@@ -105,7 +116,9 @@ class Model:
     local: np.ndarray | None  # shells: (T, 33, 36) map to the local unknowns
     membrane: bool            # in-plane displacement among the unknowns
     massless: int             # free unknowns without inertia (drilling where the surface is flat)
-    section: tuple = ()       # shells: per-facet A, B (scaled)
+    section: tuple = ()       # shells: per-facet A, B, D, A_s (scaled) and the element stiffness
+    strain: dict | None = None  # the section matrices of ``strain_forces`` (scaled)
+    thickness: float = np.inf   # the smallest one, over ``length``
 
     def assemble(self, element):
         d = self.element_dofs
@@ -115,6 +128,26 @@ class Model:
             element = np.einsum("tai,tab,tbj->tij", self.local, element, self.local, optimize=True)
         return sp.csr_matrix((element.ravel(), (np.repeat(d, n, axis=1).ravel(), np.tile(d, (1, n)).ravel())),
                              shape=(size, size))
+
+    def strain_stiffness(self):
+        """``apply(x)``: K x of (n, m) unknowns through the strains (galerkin._plate_common.strain_forces)."""
+        element = strain_forces(self.geo, **self.strain)
+        if self.local is not None:
+            translations = tuple(slice(c, 36, 6) for c in range(3))
+        else:
+            translations = (slice(0, 3), *((slice(15, 21), slice(21, 27)) if self.membrane else ()))
+
+        def forces(x):
+            u = element_unknowns(self.element_dofs, x, np.zeros_like(x), translations)
+            if self.local is None:
+                f = element(u)
+            else:
+                f = np.einsum("tai,ta->ti", self.local, element(np.einsum("tai,ti->ta", self.local, u)))
+            out = np.zeros_like(x)
+            np.add.at(out, self.element_dofs, f)
+            return out
+
+        return lambda x: np.stack([forces(column) for column in x.T], axis=1)
 
     @property
     def offsets(self):
@@ -189,12 +222,14 @@ def plate_model(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     modulus = float(np.max(e))
     small = _scaled_plate_mesh(mesh, length)
     geo = PlateGeometry(small)
-    stiffness = _mp.assemble(geo, e / modulus, nu, t / length, k)[0]
+    stiffness, d, s, _, _ = _mp.assemble(geo, e / modulus, nu, t / length, k)
     fixed, rotated = plate_constraints(small, geo, supports, None)
     check_rigid(geo, fixed, rotated)
     n = len(geo.nodes)
     basis = _basis(geo.ndof, fixed, [(n + i, n + geo.n_p2 + i, d) for i, d in rotated.items()])
-    return Model("plate", geo, small, length, modulus, stiffness, basis, geo.dofs, None, False, 0), t / length
+    strain = dict(bending=d[:, None, None] * bending_matrix(nu), shear=s[:, None, None] * np.eye(2))
+    return Model("plate", geo, small, length, modulus, stiffness, basis, geo.dofs, None, False, 0, strain=strain,
+                 thickness=float(np.min(t)) / length), t / length
 
 
 def _held_plate(held, n):
@@ -221,8 +256,8 @@ def laminated_plate_model(mesh, *, layers, shear_correction_factor, supports, me
     held = _held_plate(held, n)
     membrane = bool(coupled or np.max(np.abs(b)) > 1e-14 * np.max(np.abs(a)) * h or membrane_supports
                     or any(c.startswith("displacement") for comps in held.values() for c in comps))
-    stiffness, _, dofs = _lp.assemble(geo, a / (modulus * length), b / (modulus * length ** 2),
-                                       d / (modulus * length ** 3), s / (modulus * length), membrane)
+    a, b, d, s = a / (modulus * length), b / (modulus * length ** 2), d / (modulus * length ** 3), s / (modulus * length)
+    stiffness, _, dofs = _lp.assemble(geo, a, b, d, s, membrane)
     ux0, uy0 = n + 2 * npts, n + 3 * npts
     fixed, rotated = plate_constraints(small, geo, supports, None)
     for v, comps in held.items():
@@ -240,7 +275,11 @@ def laminated_plate_model(mesh, *, layers, shear_correction_factor, supports, me
     basis = _basis(stiffness.shape[0], {**fixed, **in_plane},
                    [(n + i, n + npts + i, t) for i, t in rotated.items()]
                    + [(ux0 + i, uy0 + i, t) for i, t in in_plane_rotated.items()])
-    return Model("plate", geo, small, length, modulus, stiffness, basis, dofs, None, membrane, 0)
+    strain = dict(bending=d[None], shear=s[None])
+    if membrane:
+        strain.update(membrane=a[None], coupling=b[None])
+    return Model("plate", geo, small, length, modulus, stiffness, basis, dofs, None, membrane, 0, strain=strain,
+                 thickness=h / length)
 
 
 def _shell_basis(geo, fixed):
@@ -326,11 +365,11 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
     if isotropic is not None:
         e, nu, h, k = isotropic
         modulus = e
-        ke, local, _, a, _, _ = _sh.element_stiffness(geo, 1.0, nu, h / length, k)
-        a_t, b_t = np.broadcast_to(a, (nt, 3, 3)), np.zeros((nt, 3, 3))
+        ke, local, _, a, d, s = _sh.element_stiffness(geo, 1.0, nu, h / length, k)
+        a_t, b_t, d_t, s_t = np.broadcast_to(a, (nt, 3, 3)), np.zeros((nt, 3, 3)), d[None], s[None]
     else:
         layers, axis, k = laminate
-        a, b, d, s, _, thermal = _sh.layer_section(layers, k)
+        a, b, d, s, h, thermal = _sh.layer_section(layers, k)
         modulus = largest_modulus(layers)
         section = (a / (modulus * length), b / (modulus * length ** 2), d / (modulus * length ** 3),
                    s / (modulus * length), None, thermal)
@@ -344,7 +383,8 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
     _, fixed, _ = _sh.constraint_rows(small, geo, held, None, held_vertices)
     _sh.check_rigid(geo, fixed)
     return Model("shell", geo, small, length, modulus, stiffness, _shell_basis(geo, fixed), dofs, local, True,
-                 _flat_drilling(geo, fixed), (a_t, b_t, ke))
+                 _flat_drilling(geo, fixed), (a_t, b_t, d_t, s_t, ke),
+                 dict(bending=d_t, shear=s_t, membrane=a_t, coupling=b_t, drilling=a_t[:, 2, 2]), float(h) / length)
 
 
 # -- mass and geometric stiffness ----------------------------------------------------------------------------
@@ -396,7 +436,7 @@ def geometric_matrix(model, force):
 
 def membrane_force(model, x):
     """(T, 7, 3) scaled membrane force of a static shell solution x, in the facet frames."""
-    a_t, b_t, _ = model.section
+    a_t, b_t, *_ = model.section
     bb = bending_operator(model.geo.p2_gradients(SEVEN_RULE[0]))
     loc = np.einsum("tai,ti->ta", model.local, x[model.element_dofs])
     strain = np.einsum("tqai,ti->tqa", bb, loc[:, 15:27])
@@ -411,11 +451,19 @@ def reduced(model, matrix):
     return 0.5 * (r + r.T)
 
 
+def _symmetric_factor(matrix, trusted=None):
+    """``symmetric_factor``; the pivots are trusted up to PIVOTS when no bound is given."""
+    return symmetric_factor(matrix, trusted or PIVOTS)
+
+
 def _factor(stiffness):
+    factored = _symmetric_factor(stiffness, SOUND)
+    if factored is not None and factored[1] == 0:                # about a fifth of the fill of the default order
+        return factored[0]
     try:
         return splu(stiffness.tocsc())
     except RuntimeError as exc:
-        raise ValueError("the supported stiffness is singular; check the supports and the mesh") from exc
+        raise RoundingError("the supported stiffness is singular; check the supports and the mesh") from exc
 
 
 def _largest_magnitude(other, stiffness, solve, k):
@@ -424,18 +472,25 @@ def _largest_magnitude(other, stiffness, solve, k):
     if size <= DENSE or k >= size - 1:
         theta, x = la.eigh(other.toarray(), stiffness.toarray())
     else:
-        theta, x = eigsh(other, k=k, M=stiffness, Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
-                         which="LM", ncv=min(size, max(3 * k, 40)),
-                         v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+        try:
+            theta, x = eigsh(other, k=k, M=stiffness, Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
+                             which="LM", ncv=min(size, max(3 * k, 40)),
+                             v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+        except ArpackError as exc:
+            raise RoundingError(f"the eigenvalue iteration failed ({exc}); check the supports and the mesh") from exc
     order = np.argsort(-np.abs(theta), kind="stable")
     return theta[order], x[:, order]
+
+
+class RoundingError(ValueError):
+    """A refusal that the rounding of a thin structure's stored stiffness can cause; the pairs may still be corrected."""
 
 
 def _residual(stiffness, other, factor, x):
     a, b = stiffness @ x, (other @ x) * factor
     r = np.linalg.norm(a - b, axis=0) / (np.linalg.norm(a, axis=0) + np.linalg.norm(b, axis=0))
     if not np.all(np.isfinite(r) & (r <= RESIDUAL)):
-        raise ValueError(f"eigenpair residual exceeds {RESIDUAL:g}; check the supports and the mesh")
+        raise RoundingError(f"eigenpair residual exceeds {RESIDUAL:g}; check the supports and the mesh")
     return r
 
 
@@ -464,21 +519,188 @@ def lowest_frequencies(model, mass, count):
     order = np.argsort(-theta, kind="stable")[:count]
     theta, vectors = theta[order], vectors[:, order]
     if not np.all(np.isfinite(theta) & (theta > 0)):
-        raise ValueError("expected finite positive eigenvalues for a supported structure")
+        raise RoundingError("expected finite positive eigenvalues for a supported structure")
     vectors = vectors / np.sqrt(np.einsum("im,im->m", vectors, m @ vectors))
-    return 1.0 / theta, (model.basis @ vectors).T, _residual(k, m, 1.0 / theta, vectors)
+    square = np.einsum("im,im->m", vectors, k @ vectors)          # theta carries the rounding of the solves; this does not
+    order = np.argsort(square, kind="stable")
+    square, vectors = square[order], vectors[:, order]
+    return square, (model.basis @ vectors).T, _residual(k, m, square, vectors)
+
+
+def _ends(other, stiffness, solve, steps=30):
+    """Estimates of the largest and smallest theta of other x = theta K x, from inside the spectrum: the extreme Ritz
+    values of a short Lanczos run in the K inner product."""
+    q = solve(other @ np.random.default_rng(0).standard_normal(stiffness.shape[0]))
+    basis, images, alpha, beta = [], [], [], []
+    for _ in range(min(steps, len(q))):
+        image = stiffness @ q
+        norm = np.sqrt(max(q @ image, 0.0))
+        if not norm > 0 or (beta and norm <= 1e-10 * max(map(abs, alpha + beta[1:]), default=0.0)):
+            break
+        beta.append(norm)
+        basis.append(q / norm)
+        images.append(image / norm)
+        q = solve(other @ basis[-1])
+        alpha.append(float(q @ images[-1]))
+        for _ in range(2):                                       # keep the basis K-orthogonal
+            q = q - np.array(basis).T @ (np.array(images) @ q)
+    if not alpha:
+        return 0.0, 0.0
+    ritz = la.eigh_tridiagonal(alpha, beta[1:len(alpha)], eigvals_only=True)
+    return float(ritz[-1]), float(ritz[0])
+
+
+def _count_below(other, stiffness, low, high, trusted=None):
+    """The number of load factors of K x = lambda other x between 0 and a point of the empty interval (low, high): by
+    Sturm the negative eigenvalues of K - point other, K being positive definite. Another point is tried when the
+    pivots at the first cannot be trusted, as beside a factor; None when none can."""
+    for part in (0.5, 0.35, 0.65):
+        factored = _symmetric_factor(stiffness - (low + part * (high - low)) * other, trusted)
+        if factored is not None:
+            return factored[1]
+    return None
+
+
+def _all_found(other, stiffness, found, end, count):
+    """Whether the ascending factors ``found``, complete up to ``end``, are as many as there are, at least up to a gap
+    above the ``count``-th; None when the number cannot be told."""
+    upper = np.append(found[1:], end)
+    gaps = np.flatnonzero(upper > (1 + GAP) * found) + 1
+    gaps = gaps[gaps >= count]
+    if not len(gaps):
+        return None
+    below = _count_below(other, stiffness, found[gaps[0] - 1], upper[gaps[0] - 1])
+    return None if below is None else bool(below == gaps[0])
+
+
+def _beside(other, stiffness, lu, shift, k, ceiling):
+    """The ``k`` load factors nearest ``shift`` in the sense of |lambda / (lambda - shift)|, ascending, those between 0
+    and ``ceiling`` only, with their vectors; None when ARPACK gives up. Factors at infinity (no geometric stiffness)
+    are at 1 in that sense, and come out as noise above the ceiling."""
+    size = stiffness.shape[0]
+    try:
+        found, x = eigsh(stiffness, k=k, M=other, sigma=shift, mode="buckling", which="LM", maxiter=RESTARTS,
+                         OPinv=LinearOperator(stiffness.shape, matvec=lu.solve, dtype=float),
+                         ncv=min(size, max(3 * k, 20)), v0=np.random.default_rng(0).standard_normal(size),
+                         **arpack_rng("eigsh"))
+    except ArpackError:
+        return None
+    order = np.argsort(found, kind="stable")
+    order = order[(found[order] > 0) & (found[order] < ceiling)]
+    return found[order], x[:, order]
+
+
+def _lowest_shifted(other, stiffness, estimate, count, ceiling):
+    """The ``count`` lowest positive factors of K x = lambda other x and their K-orthonormal vectors, by shift and
+    invert near ``estimate`` (at or above the lowest), or None when their number cannot be confirmed.
+
+    The factors of a compressed shell crowd together, more so on fine meshes; from a shift beside them they are far
+    apart again. A Lanczos run can miss copies, so the factors up to a gap above the last one are counted."""
+    shift, want, clear = 0.99 * estimate, count + 4, False
+    for _ in range(40):
+        if want >= stiffness.shape[0] - 1:
+            return None
+        factored = _symmetric_factor(stiffness - shift * other)
+        if factored is None:
+            return None
+        lu, below = factored
+        if clear and below:                                      # still above the lowest factor
+            shift *= 0.7
+            continue
+        pairs = _beside(other, stiffness, lu, shift, want, ceiling)
+        del lu, factored
+        if pairs is None:
+            return None
+        found, x = pairs
+        if np.count_nonzero(found < shift) != below:             # factors far below the shift are not among the nearest
+            shift, clear = 0.7 * shift, True
+            continue
+        if len(found) > count and _all_found(other, stiffness, found[:-1], found[-1], count):
+            x = x[:, :count]
+            scale = np.einsum("im,im->m", x, stiffness @ x)
+            return scale / np.einsum("im,im->m", x, other @ x), x / np.sqrt(scale)
+        want *= 2
+        if want > SEARCH_LIMIT:
+            return None
+    return None
+
+
+def _from_zero(other, stiffness, solve, count):
+    """(factors, vectors, the reversed factor) from the largest |theta| of other x = theta K x when one cycle finds
+    them and the count agrees, else None. Enough for load factors that lie well apart, as a plate's do."""
+    size = stiffness.shape[0]
+    if count + 4 >= size - 1:
+        return None
+    try:
+        theta, x = eigsh(other, k=count + 4, M=stiffness, which="LM", ncv=min(size, max(3 * count + 12, 40)),
+                         Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float), maxiter=EASY,
+                         v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+    except ArpackError:
+        return None
+    order = np.argsort(-theta, kind="stable")
+    theta, x = theta[order], x[:, order]
+    floor = np.abs(theta).min()                                  # every |theta| above it is among these
+    good = theta[theta > floor * (1 + GAP)]
+    if len(good) < count:
+        return None
+    if not _all_found(other, stiffness, 1.0 / good, 1.0 / floor, count):
+        return None
+    x = x[:, :count]
+    scale = np.einsum("im,im->m", x, stiffness @ x)
+    factor = scale / np.einsum("im,im->m", x, other @ x)
+    return factor, x / np.sqrt(scale), float(1.0 / theta[-1]) if -theta[-1] >= theta[0] * (1 - 1e-9) else np.nan
+
+
+def _shifted_load_factors(stiffness, other, count):
+    """(factors, vectors, the reversed factor) as ``lowest_load_factors`` defines them, or None. The factors are counted;
+    the reversed one only beside the lowest factor, not when ``_from_zero`` answers."""
+    factored = _symmetric_factor(stiffness, SOUND)
+    if factored is None or factored[1]:
+        return None
+    solve = factored[0].solve
+    easy = _from_zero(other, stiffness, solve, count)
+    if easy is not None:
+        return easy
+    high, low = _ends(other, stiffness, solve)
+    del factored, solve
+    if not high > 1e-6 * abs(low):
+        return None                                              # hardly compressive: the full search decides
+    ceiling = 1.0 / (ZERO * max(high, -low))
+    lowest = _lowest_shifted(other, stiffness, 1.0 / high, count, ceiling)
+    if lowest is None:
+        return None
+    factor, x = lowest
+    reverse, limit = np.nan, factor[0] * (1 + 2e-6)
+    earlier = _count_below(-other, stiffness, limit, factor[0] * (1 + 1e-5))
+    if earlier is None:
+        return None
+    if earlier:
+        against = _lowest_shifted(-other, stiffness, min(limit, 1.0 / max(-low, 1.0 / limit)), 1, ceiling)
+        if against is None:
+            return None
+        if against[0][0] * (1 - 1e-9) <= factor[0]:
+            reverse = -against[0][0]
+    return factor, x, float(reverse)
 
 
 def lowest_load_factors(model, geometric, count):
     """(ascending positive factors, unknowns (count, dofs), residuals, the reversed factor).
 
-    -K_sigma x = theta K x with theta = 1/factor. The largest |theta| are taken in growing sets: a positive
-    theta above the smallest |theta| of its set is a true largest one. The reversed factor is the negative
-    factor of smallest magnitude when that is no larger than the first positive factor, otherwise nan."""
+    The reversed factor is the negative factor of smallest magnitude when that is no larger than the first positive
+    factor, otherwise nan. A large model is solved beside its lowest factors and the factors are counted
+    (``_shifted_load_factors``). A small one, and one whose count cannot be confirmed, is searched from zero load:
+    -K_sigma x = theta K x with theta = 1/factor, the largest |theta| in growing sets, where a positive theta above the
+    smallest |theta| of its set is a true largest one; what it finds is counted too, and refused when factors are
+    missing or cannot be counted."""
     k, g = reduced(model, model.stiffness), -reduced(model, geometric)
     size = k.shape[0]
     if count > size:
         raise ValueError(f"mode_count must not exceed the number of free unknowns ({size})")
+    if size > DENSE:
+        shifted = _shifted_load_factors(k, g, count)
+        if shifted is not None:
+            factor, x, reverse = shifted
+            return factor, (model.basis @ x).T, _residual(k, g, factor, x), reverse
     solve = _factor(k).solve if size > DENSE else None
     search = count + 4
     while True:
@@ -496,10 +718,242 @@ def lowest_load_factors(model, geometric, count):
                                                   f"{floor:.6g})"))
     if len(good) < count:
         raise ValueError(f"only {len(good)} positive load factor(s) found, fewer than mode_count = {count}")
-    good = good[np.argsort(-theta[good], kind="stable")][:count]
+    good = good[np.argsort(-theta[good], kind="stable")]
+    if not everything and not _all_found(g, k, 1.0 / theta[good], 1.0 / floor, count):
+        raise RoundingError(f"the number of load factors up to the one of mode_count = {count} cannot be confirmed: some may be "
+                         "missing; check the supports and the mesh, or ask for another mode_count")
+    good = good[:count]
     negative = theta[theta < 0]
     reverse = np.nan
     if len(negative) and -negative.min() >= theta[good[0]] * (1 - 1e-9):
         reverse = 1.0 / negative.min()
     factor, x = 1.0 / theta[good], x[:, good]
     return factor, (model.basis @ x).T, _residual(k, g, factor, x), float(reverse)
+
+# -- very thin structures ----------------------------------------------------------------------------------------
+
+# The entries of the stored stiffness are rounded before the small strains of large deflections are formed, which moves its
+# eigenvalues by about 1e-16 (span/thickness)^2 and its residuals by more. ``frequencies`` and ``load_factors`` first solve
+# the stored pencil and return that answer as it is. Only when that refuses for rounding, or rounding moved the values by more
+# than ``THIN_PLAIN``, are the pairs computed anew with the stiffness applied through the strains (``Model.strain_stiffness``).
+#
+# A block of vectors is improved by Rayleigh-Ritz steps on itself, on S (K x - lambda M x), with S the inverse of the stored
+# stiffness, and on its last change (LOBPCG), until the corrections settle. Their size r = |S (K x - lambda M x)| / |x| in
+# the energy norm bounds the error: the pencil is self-adjoint in the energy product, so an exact 1/lambda lies within the
+# relative distance r.
+#
+# None is missed: the pivots of the stored K - mu M, with mu in a gap, count the eigenvalues below mu. The number is that of K
+# as long as the difference of the two stiffnesses is small beside K - mu M. On a pair of unit energy that is |1 - mu/lambda|,
+# and the difference is measured on every pair found; eps is twice the largest ratio.
+
+#: thickness over length below which a refusal names the thickness, and below which it is the likely cause
+THIN, THIN_LIMIT = 1e-3, 3e-6
+#: the stored pencil's answer is kept when its rounding error estimates are at most this
+THIN_PLAIN = 1e-8
+#: the largest relative residual of a probe solve with which the factors of the stored stiffness serve as a guide
+THIN_GUIDE = 0.1
+#: the same for K - mu M. Beside an eigenvalue a probe is amplified without bound, which says nothing about the signs of
+#: the pivots; their number is accepted only when as many pairs were found
+THIN_BESIDE = 1e6
+#: the largest eps with which the pivots of the stored pencil may count
+THIN_SPREAD = 0.3
+#: vectors beyond the wanted ones, and power steps from a random block before the first Rayleigh-Ritz step
+THIN_EXTRA = 8
+THIN_START = 4
+#: the iteration stops below this size of the corrections, or when they no longer halve ...
+THIN_SETTLED = 1e-9
+#: ... and an answer is given when they reached this one
+THIN_ACCEPTED = 1e-7
+THIN_ROUNDS = 200
+#: ... unless so many rounds in a row did not halve them before
+THIN_STALLED = 20
+
+
+def frequencies(model, mass, count):
+    """``(omega^2, unknowns (count, dofs), residuals, rounding error estimates)``."""
+    def again(refusal):
+        square, x, residual, estimate, _ = _through_strains(model, mass, count, refusal)
+        return square, x / np.sqrt(_dots(x.T, mass @ x.T))[:, None], residual, estimate
+
+    def plain():
+        square, x, residual = lowest_frequencies(model, mass, count)
+        return square, x, residual, _estimate(model, mass, square, x)
+
+    return _plain_or_again(model, plain, again, 3)
+
+
+def load_factors(model, geometric, count):
+    """``(factors, unknowns (count, dofs), residuals, the reversed factor, rounding error estimates)``."""
+    def again(refusal):
+        factor, x, residual, estimate, reversed_too = _through_strains(model, -geometric, count, refusal)
+        reverse = np.nan
+        if reversed_too:                                         # the reversed load buckles about as early: solve that too
+            against = _through_strains(model, geometric, 1, refusal)[0][0]
+            if against * (1 - 1e-9) <= factor[0]:
+                reverse = -float(against)
+        return factor, x, residual, reverse, estimate
+
+    def plain():
+        factor, x, residual, reverse = lowest_load_factors(model, geometric, count)
+        return factor, x, residual, reverse, _estimate(model, -geometric, factor, x)
+
+    return _plain_or_again(model, plain, again, 4)
+
+
+def _plain_or_again(model, plain, again, estimate):
+    """The answer of the stored pencil when rounding hardly moved it (``answer[estimate]``), else the one through the strains."""
+    try:
+        answer = plain()
+    except RoundingError as refusal:
+        try:
+            return again(refusal)
+        except RoundingError as last:
+            raise _named(model, last) from None
+    if np.all(answer[estimate] <= THIN_PLAIN):
+        return answer
+    try:
+        return again(RoundingError("not better through the strains"))
+    except RoundingError:
+        return answer
+
+
+def _named(model, refusal):
+    """The refusal with the thickness as its cause where the structure is thin."""
+    if not model.thickness < THIN:
+        return refusal
+    what, ratio = str(refusal).split(";")[0], f"the thickness is {model.thickness:.1e} of the length"
+    if model.thickness < THIN_LIMIT:
+        return RoundingError(f"{what}: {ratio}, beyond the limit of double precision. Use a thickness above about 1e-6 of the "
+                             "length, or a membrane model that neglects bending; otherwise check the supports and the mesh")
+    return RoundingError(f"{what}: {ratio}, where rounding counts. A finer mesh or a smaller mode_count may help; otherwise "
+                         "check the supports and the mesh")
+
+
+def _estimate(model, other, value, x):
+    """The relative distance of the values from the Rayleigh quotients through the strains."""
+    x = x.T
+    return np.abs(_dots(x, model.strain_stiffness()(x)) / _dots(x, other @ x) / value - 1.0)
+
+
+def _dots(a, b):
+    return np.einsum("im,im->m", a, b)
+
+
+def _through_strains(model, other, count, refusal):
+    """The ``count`` lowest positive lambda of K x = lambda other x with K through the strains, energy-normal unknowns,
+    residuals, bounds r, and whether -other has one about as low. Raises ``refusal`` when they cannot be told."""
+    k, m = reduced(model, model.stiffness), reduced(model, other)
+    diagonal = k.diagonal()
+    if not np.all(diagonal > 0.0):
+        raise refusal
+    scale = 1.0 / np.sqrt(diagonal)
+    scaling = sp.diags(scale)
+    k_scaled, m_scaled = ((scaling @ a @ scaling).tocsr() for a in (k, m))
+    k_scaled, m_scaled = 0.5 * (k_scaled + k_scaled.T), 0.5 * (m_scaled + m_scaled.T)
+    factored = _symmetric_factor(k_scaled, THIN_GUIDE)
+    if factored is None or factored[1]:
+        raise refusal
+    guide = factored[0]
+    forces, across = model.strain_stiffness(), model.basis.T.tocsr()
+
+    def stiffness(y):
+        return across @ forces(model.basis @ y)
+
+    def solve(b):
+        return scale[:, None] * guide.solve(scale[:, None] * b)
+
+    size, pairs = k.shape[0], count + THIN_EXTRA
+    x = np.random.default_rng(0).standard_normal((size, 0))
+    while True:
+        pairs = min(pairs, size)
+        x = np.hstack([x, np.random.default_rng(pairs).standard_normal((size, pairs - x.shape[1]))])
+        try:
+            value, x, bound, backward = _block(stiffness, solve, m, x, count)
+        except la.LinAlgError:
+            raise refusal from None
+        if not np.all(bound[:count] <= THIN_ACCEPTED):           # also when fewer than count are positive
+            raise refusal
+        y = x / scale[:, None]
+        spread = np.abs(_dots(y, k_scaled @ y) - 1.0)            # the energy of x is 1
+        if _complete(m_scaled, k_scaled, value, spread, count):
+            break
+        if pairs >= min(SEARCH_LIMIT, size):
+            raise refusal
+        pairs = min(2 * pairs, SEARCH_LIMIT)
+    value, x, bound = value[:count], x[:, :count], bound[:count]
+    a, b = stiffness(x), (m @ x) * value
+    residual = np.linalg.norm(a - b, axis=0) / (np.linalg.norm(a, axis=0) + np.linalg.norm(b, axis=0))
+    return value, (model.basis @ x).T, residual, bound, backward
+
+
+def _complete(other, k, value, spread, count):
+    """Whether the ascending positive ``value``, up to a gap at or above the ``count``-th, are as many as there are."""
+    for last in range(count, len(value)):
+        beside = value[last - 1:last + 1]
+        if not beside[1] > beside[0] * (1 + GAP):
+            continue
+        # what the stored stiffness changes in K - mu M on each pair, relative to what that is, in the middle of the gap
+        middle = beside.mean()
+        eps = 2.0 * float(np.max(spread * value / np.abs(value - middle)))
+        half = 0.3 * (beside[1] - beside[0]) / 2
+        if eps <= THIN_SPREAD and _count_below(other, k, middle - half, middle + half, THIN_BESIDE) == last:
+            return True
+    return False
+
+
+def _block(stiffness, solve, m, x, count):
+    """``(lambda ascending, x of unit energy, bounds r, whether a negative 1/lambda is about as large)`` of the pairs of
+    largest 1/lambda, the first ``count`` of them settled, from the starting vectors x; only positive ones are returned."""
+    for _ in range(THIN_START):
+        x = solve(m @ np.linalg.qr(x)[0])
+    x = np.linalg.qr(x)[0]
+    x, kx, mx, theta = _ritz(x, stiffness(x), m @ x, x.shape[1])
+    backward = bool(-theta[-1] >= 0.5 * theta[0])
+    best = previous = None
+    mark, since = np.inf, 0
+    for _ in range(THIN_ROUNDS):
+        w, bound = _errors(stiffness, solve, kx, mx, theta)
+        worst = float(np.max(bound[:count])) if len(theta) >= count and theta[count - 1] > 0.0 else np.inf
+        since += 1
+        if worst < 0.5 * mark:
+            mark, since = worst, 0
+        if best is None or worst < best[0]:
+            best = worst, x, theta, bound
+        if worst <= THIN_SETTLED or since == (THIN_STALLED if best[0] > THIN_ACCEPTED else 2):
+            break
+        if previous is not None:
+            w = np.hstack([w, previous])
+        for _ in range(2):                                       # the new directions, K-orthogonal to the pairs
+            w = w - x @ (kx.T @ w)
+        size = np.sqrt(np.abs(_dots(w, stiffness(w))))
+        w = w[:, size > 0.0] / size[size > 0.0]
+        kw = stiffness(w)
+        values, vectors = la.eigh(0.5 * (w.T @ kw + kw.T @ w))
+        keep = values > 1e-8 * values[-1]
+        turn_to = vectors[:, keep] / np.sqrt(values[keep])
+        w, kw = w @ turn_to, kw @ turn_to
+        before, k_before, pairs = x, kx, x.shape[1]
+        x, _, _, _ = _ritz(np.hstack([x, w]), np.hstack([kx, kw]), np.hstack([mx, m @ w]), pairs)
+        previous = x - before @ (k_before.T @ x)
+        x, kx, mx, theta = _ritz(x, stiffness(x), m @ x, pairs)
+    _, x, theta, bound = best
+    positive = theta > 0.0
+    bound = bound[positive] if np.count_nonzero(positive) >= count else np.full(count, np.inf)
+    return 1.0 / theta[positive], x[:, positive], bound, backward
+
+
+def _errors(stiffness, solve, kx, mx, theta):
+    """The corrections S (K x - M x / theta) of x of unit energy, and their energy norms r (inf unless theta > 0)."""
+    value = 1.0 / np.where(theta > 0.0, theta, theta[0])
+    w = solve(kx - mx * value)
+    return w, np.where(theta > 0.0, np.sqrt(np.abs(_dots(w, stiffness(w)))), np.inf)
+
+
+def _ritz(x, kx, mx, keep):
+    """The ``keep`` Ritz pairs of the largest theta of m x = theta K x in the span of x."""
+    scale = 1.0 / np.sqrt(_dots(x, kx))
+    a, b = (scale[:, None] * (x.T @ y) * scale for y in (kx, mx))
+    theta, v = la.eigh(0.5 * (b + b.T), 0.5 * (a + a.T))
+    order = np.argsort(-theta, kind="stable")[:keep]
+    v = scale[:, None] * v[:, order]
+    return x @ v, kx @ v, mx @ v, theta[order]

@@ -32,6 +32,8 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(p1,d=>M.setShearCorrection(d,'0.8'),d=>M.setShearCorrection(d,''),'k');
  same(p1,d=>M.setPlanform(d,{xmin:0,xmax:2,ymin:0,ymax:1}),d=>M.setPlanform(d,{xmin:0,xmax:1,ymin:0,ymax:1}),'planform');
  same(p1,d=>M.setCells(d,8,8),d=>M.setCells(d,16,16),'cells');
+ {const d=JSON.parse(M.documentText(p1));d.mesh={cell_diagonals:'alternating',subdivision_count:[16,16]};
+  same(d,x=>M.setCells(x,8,8),x=>M.setCells(x,16,16),'cells keep the diagonals');}
  same(p1,d=>M.setSupport(d,'left','simply_supported'),d=>M.setSupport(d,'left','clamped'),'support');
  same(p1,d=>M.setPointForce(d,0,{i:3,j:4,force:'1 N'}),d=>M.removePointForce(d,0),'point force');
  same(p2,d=>M.setLayer(d,0,{rotation:'30 deg'}),d=>M.setLayer(d,0,{rotation:'45 deg'}),'ply');
@@ -40,6 +42,10 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(p2,d=>M.setMembraneSupport(d,'top','normal'),d=>M.setMembraneSupport(d,'top','fixed'),'membrane');
  same(p2,d=>M.setQuantity(d,'temperature_change','5 K'),d=>M.setQuantity(d,'temperature_change',''),'ΔT');
  same(s1,d=>M.setSurface(d,'sphere','0.1 m'),d=>M.setSurface(d,'cylinder','0.1 m'),'surface');
+ {const tube=JSON.parse(M.documentText(s1));Object.values(tube.physics)[0].surface.closed=true;
+  same(tube,d=>M.setSurface(d,'sphere','0.1 m'),d=>M.setSurface(d,'cylinder','0.1 m'),'closed surface');
+  assert.equal(Object.values(M.setSurface(tube,'cylinder','0.2 m').physics)[0].surface.closed,true);
+  assert.equal('closed' in Object.values(M.setSurface(tube,'plane').physics)[0].surface,false);}
  same(s1,d=>M.setMaterialAxis(d,['0','1','0']),d=>M.setMaterialAxis(d,['1','0.5','0']),'axis');
  same(s2,d=>M.setHeld(d,'top',['ux']),d=>M.setHeld(d,'top',[]),'held');
  same(s2,d=>M.setTraction(d,['1 Pa','0 Pa','0 Pa']),d=>M.setTraction(d,['0 Pa','0 Pa','-90 Pa']),'traction');

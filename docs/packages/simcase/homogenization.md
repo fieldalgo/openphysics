@@ -53,12 +53,19 @@ gradients itself. Such keys are refused by name.
 
 ## Which cell to draw
 
-The solver ties each boundary node to the node opposite it, so opposite sides need matching nodes. The mesher does not
-force that:
+The solver ties each boundary node to the node opposite it, so opposite sides need matching nodes:
 
-- **A whole 2D cell often matches, and is refused when it does not.** Eight drawings (plain, one centred, off-centre or
-  near-side circle, two circles, circles cut by the corners or by two sides, layers) at fifteen element sizes from 0.2 to
-  0.01 of the cell matched in 88 of 120 runs. Another `mesh.element_size` usually helps.
+- **A whole 2D cell gets them**, with one exception below. Where the sides come out alike, that mesh is used. Where they do not, the cell is
+  meshed again with [paired sides](../meshine/overview.md#paired-sides). The log says so, and `cell_sides.mesh` in the
+  summary is `paired` instead of `as_meshed`. The same drawing can go either way at different element sizes.
+- **The exception: parts drawn a hair apart.** Where the two parts of an inclusion meet opposite sides between about 3e-9
+  and 2e-6 of the cell's size apart, the mesh often cannot be made, and the cell is refused. Give both the same coordinate,
+  to the last digit.
+- **An inclusion that crosses a side needs its other part at the opposite side.** The cell is repeated as drawn. A circle
+  on the left side alone is solved with a material boundary where the copies meet. It is not refused, because layers
+  drawn across the cell meet the same way and are correct. `cell_sides.material_change_share` gives the share of the
+  sides normal to x and to y where the two materials that meet differ: 0 for a drawing that continues, 1 for layers
+  along that axis. The log warns of a share above 0 only when the cell was meshed again; look at the summary otherwise.
 - **3D stacks of layers** (one `layers` feature) matched on every mesh tried.
 - **A whole 3D cell with an inclusion** (cylinder, sphere, box) did not match on any mesh tried.
 - **A mirrored cell always matches.** It needs a microstructure symmetric about the cell's mid lines or planes. Draw the
@@ -66,7 +73,8 @@ force that:
   cells of the same lattice, with the same effective tensor at four or eight times the size. The second way also takes
   cylinders and spheres, which a 3D octant would have to cut.
 
-A refusal (`E-CONTRACT` at `physics.<n>.cell`) states how many nodes have no partner. In 3D the boundary triangles of
+A refusal (`E-CONTRACT` at `physics.<n>.cell`) states how many nodes have no partner. In 2D it is left for a cell that
+cannot be meshed with paired sides either. In 3D the boundary triangles of
 opposite faces are compared as well; the engine alone checks only the nodes.
 
 The cell must be filled: a void region, or a domain the features do not fill, is refused. Give a void a material of
@@ -122,18 +130,25 @@ From Python, `simcase.homogenized_material("stack")`, or of a run result, gives 
 `physics_type` and `deviation`. The entry holds the numbers, and its `source` names the cell; documents do not refer to
 results folders. An existing file is never overwritten. `simcase.material_of_files(summary, fields)` reads the folder's two
 files instead, the bytes of `summary.json` and an open `fields.npz`, and `simcase.add_material(document, name, material)`
-gives a copy of an authored document (a dict) with the entry added.
+gives `(copy, omitted)`: the authored document (a dict) with the entry added, and why three conductivities were left out of
+it, or `None`.
 
 - **A stiffness** becomes an [`orthotropic`](mechanics_thermoelastic3d.md#orthotropic-materials) record along the cell's
   x, y, z, for `mechanics.elasticity3d`. Where the part's axes differ, give `material_axes`.
 - **Thermal stress.** If the cell's materials gave `linear_expansion_coefficient` and `thermal_conductivity`, the entry has
   them too and works in `mechanics.thermoelastic3d` as it is. The record has no shear expansion: a cell is refused when that
-  loses more than 1 % of the thermal stress of a held body. That document takes one conductivity per material, so one that
-  differs by more than 1 % from its mean in some direction is left out, with the reason in `source` and on the error stream;
-  the rest of the entry stays. This is the rule for laminates. Give `thermal_conductivity` yourself there: where the
-  temperature is uniform it does not matter, and elsewhere the choice changes the answer.
-- **A conductivity** becomes one number, a third of the trace, because 3D heat documents take one per material. Most
-  laminates are refused here.
+  loses more than 1 % of the thermal stress of a held body.
+- **A conductivity** becomes one number, a third of the trace, where that is within 1 % in every direction. Otherwise it
+  becomes [three values](thermal_steady3d.md#conductivity-along-the-material-axes) along the cell's x, y, z, as for a laminate;
+  `material_axes` turns them with the record. A cell that also couples these axes by more than 1 % gives none: a
+  conductivity result is refused, and a stiffness result leaves it out, with the reason in `source` and on the error stream.
+- **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
+  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`), the material has no
+  `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
+  conductivity result has nothing else to add and is refused there. A stiffness
+  result goes into `mechanics.elasticity3d`, `mechanics.thermoelastic3d` and `mechanics.hygrothermal3d` documents only: its
+  record is that of a 3D solid. Any other type is refused before anything is written, the plates and shells too, whose
+  plies take two moduli. For a heat document, run the cell as `thermal.homogenization3d`.
 - **In Studio**, a 3D run is [kept as a material](studio_3d.md#periodic-cells) and added to the document opened next.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
@@ -164,6 +179,22 @@ Registered before the implementation (2026-12-23); tests in `tests/simcase/test_
 H3 was registered without an element size. The first size tried, 0.02, was refused because the shifted cell's sides did
 not match; 0.04 was chosen afterwards. A sphere cell in 3D (refused whole, solved mirrored) was added afterwards and is
 not a registered check. H7 has no 3D case.
+
+### Paired sides
+
+Criteria PM1 to PM10, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_periodic_cells.py` and
+`tests/meshine/test_periodic.py`. PM2, PM3, PM4, PM8 and PM9 are about the mesh: see
+[meshine](../meshine/overview.md#paired-sides).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| PM5 | an asymmetric cell (two circles, a triangle) and three moved drawings of it, all on paired meshes; conductivity and plane-strain stiffness, h = 0.04, 0.02, 0.01 | the difference falls each time; ≤ 1e-3 at 0.01 | falls in 6 of 6; at most 2.2e-5 |
+| PM5 | the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh | the same | **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01 |
+| PM6 | an off-centre circle, k 10:1, against Rayleigh's solution, same sizes | ≤ 1e-3 at 0.01, falling, slope 1.6 to 2.4 | 4.0e-4, 1.0e-4, 2.7e-5; slope 1.93 |
+| PM7 | the 46 of 64 cells that were solved before, and the 2D examples: arrays, summary without times and `cell_sides`, log | bit-identical | identical; the other 18 are now solved |
+
+In the comparison that does not fall, the two cells' own errors do (against h = 0.005: 2.2e-3, 7e-4, 2e-4). The
+difference is what is left when errors 8 to 27 times larger cancel.
 
 ### As a material
 
@@ -202,7 +233,7 @@ All met.
 | HT2 | the new arrays against the engine's public functions; the stiffness against a run without the properties | bit-identical | identical |
 | HT3 | the three expansions of a two-layer cell along x, y and z against the closed form | ≤ 1e-9 | 9.0e-15 |
 | HT4 | an expansion whose shear costs 0.99 % and 1.01 %, each shear | taken; refused | holds |
-| HT5 | a conductivity 0.99 % and 1.01 % from isotropic | taken; left out alone | holds |
+| HT5 | a conductivity 0.99 % and 1.01 % from isotropic | taken; left out alone | held; since HK1 to HK10 the second is three values |
 | HT6 | a six-layer stack drawn and as one block of the record, by the command line, between rollers and heated by 100 K: rise and side forces against the closed form | ≤ 1e-9 | 9.4e-15 |
 | HT7 | a cell with a cube in it, held on six faces and heated by 100 K: reactions of the drawn octant and of the record, nothing added by hand | ≤ 1e-8 | 1.1e-15 |
 | HT8 | a free 2 × 2 × 1 mm laminate of 2, 4 and 8 periods: its mean in-plane expansion against the record's | falls; 8 periods ≤ 0.7 of 4 | 41 %, 8.2 %, 2.1 % |
@@ -212,11 +243,34 @@ All met.
 HT8 shows what the record leaves out: near the free edges the layers do not share their strain. With two periods in the
 thickness the part expands 41 % differently from its material.
 
+### As three conductivities
+
+Criteria HK1 to HK10, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_effective_conductivity.py`
+and, for Studio, `test_studio_homogenized_material.py`. The layers are those of HT3 (1.5 and 0.3 W/(m K)).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| HK1 | seven results within 1 % of isotropic, printed and added to two documents, before and after the change: output, error stream, written file | byte-identical | identical |
+| HK2 | two stiffness results without a conductivity | byte-identical | identical |
+| HK3 | a two-layer cell along x, y and z against the parallel and the series rule | ≤ 1e-9 | holds |
+| HK4 | each coupling 0.99 % and 1.01 % from three values | taken; left out or refused, with the coupling | holds |
+| HK5 | layers across x and across z, heat flowing along x and along z: a stack drawn layer by layer, a block of the material by the command line, the closed form | ≤ 1e-9 | 2.4e-15 |
+| HK6 | the block on a held base under 4 kW/m², between rollers, nothing added by hand: rise of its top against the closed form | ≤ 1e-9 | 6.7e-16 |
+| HK6b | the same rise of 2, 4 and 8 drawn periods against the block | falls; 8 periods ≤ 0.7 of 4 | 0.14 %, 0.068 %, 0.034 % |
+| HK7 | values turned by 30° with `material_axes` against galerkin given the turned tensor | bit-identical | identical |
+| HK8 | a laminate added to a document of each of the 42 other 3D types with a document at hand: no conductivity, the reason and the values stated, the document's own materials unchanged | all | all |
+| HK8 | the written document is valid, or refused for the missing conductivity | all | **not met in 40 of 42**: they refuse the `orthotropic` record instead |
+| HK9 | the command line and Studio (two files, a run); the MCP tool runs the command line | same letters | same |
+| HK10 | five injected faults (values in another order, couplings ignored, three values of an isotropic cell, type not looked at, reason hidden) | each caught | caught |
+
+The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values.
+Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a
+document is written. That includes the shell among the other two, whose document was valid only while no layer used the material.
+
 ## Limitations
 
 - Box cells, P1 elements, isotropic constant materials, no voids, no piezoelectric coupling; thermal expansion in 3D cells only.
-- The mesher has no periodic option, so an unsymmetric cell can need several element sizes, and in 3D has worked for
-  layer stacks only.
+- In 3D the mesher does not pair opposite faces: an unsymmetric whole cell has worked for layer stacks only.
 - The 3D direct solve grows quickly: 107,811 elastic unknowns took about 21 minutes and 6 GB on one thread
   ([engine page](../galerkin/homogenization.md)).
 - Not run on macOS or Windows.

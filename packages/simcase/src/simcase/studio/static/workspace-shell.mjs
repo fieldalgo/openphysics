@@ -72,7 +72,7 @@ export const STRINGS=Object.freeze({
   view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
 });
 export const W=STRINGS.en;
-export const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+export const words=(key,vars={},language='en')=>String(STRINGS[language][key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
 
 // -- documents
 const fail=message=>{throw new Error(message);};
@@ -136,7 +136,7 @@ export function setCells(doc,nxRaw,nyRaw){
  const out=copy(doc),nx=plainNumber(nxRaw,'the cells along x'),ny=plainNumber(nyRaw,'the cells along y');
  if(!Number.isInteger(nx)||!Number.isInteger(ny)||nx<1||ny<1)fail('The grid has a whole number of cells along x and y, each at least 1.');
  if(2*nx*ny>MAX_TRIANGLES)fail(words('too_many',{triangles:2*nx*ny,max:MAX_TRIANGLES})+' Use fewer cells, or run the document with simcase.');
- out.mesh={subdivision_count:[nx,ny]};
+ out.mesh={...out.mesh?.cell_diagonals?{cell_diagonals:out.mesh.cell_diagonals}:{},subdivision_count:[nx,ny]};
  return out;
 }
 /** A quantity of the physics entry; '' removes an optional load. */
@@ -169,7 +169,8 @@ export function setSurface(doc,type,radiusRaw){
  if(e.type!==SHELL)fail('A plate lies in its rectangle; a surface belongs to a shell.');
  if(!SURFACES.includes(type))fail(`A surface is ${SURFACES.join(', ')}.`);
  if(type==='plane'){e.surface={type};return out;}
- e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text};
+ const closed=e.surface?.type!=='plane'&&e.surface?.closed!==undefined?{closed:e.surface.closed}:{};
+ e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text,...closed};
  return out;
 }
 /** Between an isotropic section and a ply stack, keeping what carries over. */
@@ -345,7 +346,8 @@ export function switchUnits(doc,kind,unit){
  const at=(obj,key)=>{if(obj&&obj[key]!==undefined)obj[key]=Array.isArray(obj[key])?obj[key].map(conv):conv(obj[key]);};
  if(kind==='modulus'){at(e,'youngs_modulus');for(const m of Object.values(out.materials||{})){if(m.orthotropic){at(m.orthotropic,'youngs_modulus');at(m.orthotropic,'shear_modulus');}else at(m,'youngs_modulus');}}
  else if(kind==='length'){at(e,'thickness');for(const l of e.layers??[])at(l,'thickness');if(e.surface?.radius)at(e.surface,'radius');for(const p of e.point_forces??[])at(p,'position');}
- else if(kind==='pressure'){at(e,'gauge_pressure');at(e,'traction');}
+ else if(kind==='pressure'){at(e,'gauge_pressure');if(unit in UNITS.traction)at(e,'traction');}      // a traction has no gauge unit
+ else if(kind==='traction')at(e,'traction');
  else if(kind==='force'){for(const p of e.point_forces??[])at(p,'force');}
  else if(kind==='angle'){for(const l of e.layers??[])at(l,'rotation');}
  else if(kind==='temperature_gradient')at(e,'temperature_gradient');
@@ -353,6 +355,20 @@ export function switchUnits(doc,kind,unit){
  else if(kind==='expansion'){for(const m of Object.values(out.materials||{})){if(m.orthotropic)at(m.orthotropic,'linear_expansion_coefficient');else at(m,'linear_expansion_coefficient');}}
  else fail(`No unit menu for ${kind}.`);
  return out;
+}
+/** Whether two documents state the same case: equal, or different only in the units their quantities are written in. */
+export function sameCase(a,b){
+ const base=doc=>Object.keys(UNITS).reduce((d,kind)=>switchUnits(d,kind,Object.keys(UNITS[kind])[0]),switchUnits(doc,'length_unit','m'));
+ const near=(x,y)=>x===y||Math.abs(x-y)<=1e-13*Math.max(Math.abs(x),Math.abs(y));      // the 15 digits a conversion writes
+ const same=(x,y)=>{
+  if(typeof x==='number'&&typeof y==='number')return near(x,y);
+  if(typeof x==='string'&&typeof y==='string'){const m=QNUM.exec(x),n=QNUM.exec(y);return x===y||!!m&&!!n&&m[2]===n[2]&&near(Number(m[1]),Number(n[1]));}
+  if(Array.isArray(x)||Array.isArray(y))return Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every((v,i)=>same(v,y[i]));
+  if(isObject(x)&&isObject(y)){const k=Object.keys(x);return k.length===Object.keys(y).length&&k.every(i=>Object.hasOwn(y,i)&&same(x[i],y[i]));}
+  return x===y;};
+ if(same(a,b))return true;
+ let p,q;try{p=base(a);q=base(b);}catch{return false;}
+ return !JSON.stringify([p,q]).includes('NaN')&&same(p,q);                              // NaN: a value the page cannot read
 }
 
 // -- the model tree (K2)

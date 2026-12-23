@@ -1101,6 +1101,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Laminated plates and thermal bending: not established: "Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K; Reference: as above; Result: **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same, whole solves: such films on a plate, a tilted flat shell and a cylinder panel, h/L = 0.1 and 0.01, 8 × 8 cells: 112 frequency, buckling and static answers; Reference: the same equations and section in 80-bit arithmetic; Result: within 1e-6: met, 3.4e-7 (5e-5 before). Within twice `rounding_error_estimate` + 1e-9: **registered, not met in 10 of 112**, all at a modulus ratio of 1e12, at most 6.3e-9 off: the estimate does not see what the section still loses
+  - **Cause:** "the estimate does not see what the section still loses"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "registered, not met in 10 of 112"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: A, B, D and thermal resultants of 2,000 random laminates of 1 to 40 plies; Reference: same, relative to the sum of the plies' shares; Result: **registered, not met: 1.004e-14 (bound 1e-14)**, one moment of a through-thickness gradient; the others within 8.1e-15
+  - **Cause:** "one moment of a through-thickness gradient"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "1.004e-14 (bound 1e-14)"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: static, frequency and buckling answers of eight real laminates before and after the change, h/L = 0.05 and 0.01; Reference: the earlier answers; Result: **registered, not met: 40 of 96 differ by more than 1e-12**, at most 2e-9 (a steel film on rubber). Post hoc: changes of the section in the last bit move the answers as much; the static answers of all but that laminate agree within 2e-15
+  - **Cause:** "changes of the section in the last bit move the answers as much"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "40 of 96 differ by more than 1e-12"
 
 ### [level_set.md](../packages/galerkin/level_set.md)
 
@@ -1471,6 +1483,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose in-plane modes shifted the order."
   - **Next action:** not documented
   - **Impact:** Natural frequencies of plates and shells: not established: "registered, not met: 0.15 for the shells at h/a = 0.1"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T2 the same with 48 other shapes and an earlier version of the method; Reference: same; Criterion: same; Result: **registered, not met: 30 of 768 solves refused**, four of them by an unnamed error, now a named one; no wrong value (three could not be judged, their reference had not settled). The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1. Two of the refusals remain, those of the twisted strip above
+  - **Cause:** not documented
+  - **Next action:** "The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1"
+  - **Impact:** Natural frequencies of plates and shells: not established: "30 of 768 solves refused"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space; Reference: same; Criterion: 1e-5; Result: **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains. Post hoc, since answers with an estimate above 1e-8 are solved again: 5.7e-7 in all 576, and the values of T1 within 9.9e-9
+  - **Cause:** "by the plain solve, which was not changed"
+  - **Next action:** "answers with an estimate above 1e-8 are solved again"
+  - **Impact:** Natural frequencies of plates and shells: not established: "1.9e-5"
 
 ### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
 
@@ -1743,6 +1763,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "So the cause is the flat-facet discretization, an error like (R/h) Δθ²"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32)"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after; Reference: the earlier code, all fields relative to their largest value; Verdict and first-run result: **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11); Post hoc (alternating diagonals): not applicable
+  - **Cause:** "The element stiffness itself changes by 3.3e-16, which thin shells amplify."
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1e-12 is exceeded in 18 of the 50 solves"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Rounding of very thin plates and shells (2026-12-23): six shapes, n = 8, 16, 32, 1 nm to 1 km, span/thickness 1e2 to 1e8, 504 solves; Reference: the same equations with 80-bit residuals; displacement and rotation within 1e-6 down to h/L = 1e-5 and 1e-4 at 1e-6; Verdict and first-run result: met in 359 of the 360 solves of that range, none refused; **registered, not met: 1.7e-6 (bound 1e-6)** for the rotation of one tilted flat shell pulled in its plane at h/L = 1e-5. Post hoc: moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better; Post hoc (alternating diagonals): not applicable
+  - **Cause:** "moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better"
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1.7e-6 (bound 1e-6)"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
   - **Cause:** "The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching."
   - **Next action:** not documented
@@ -2121,6 +2149,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Its wall is too close."
   - **Next action:** "then we moved the wall to 0.6 m"
   - **Impact:** Verification collection: published problems to run yourself: not established: "E4-a: torque and rotor loss within 2 % at both speeds"
+- **Item** ([Focal lengths of an achromatic doublet](../packages/galerkin/verification_collection.md#focal-lengths-of-an-achromatic-doublet)): Criterion, fixed before the run: O1-d: the errors against the paraxial trace fall; Measured with 16 cells: focal length 0.00146 mm with 8 cells, 0.00148 with 16; Verdict: **registered, not met**
+  - **Cause:** "The errors stop falling because the rays run 0.5 mm from the axis, not along it"
+  - **Next action:** "No change is planned: against an exact trace of the same rays, made afterwards, the errors fall at every refinement"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "O1-d: the errors against the paraxial trace fall"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
@@ -2384,6 +2416,20 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
+
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
+  - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)
@@ -2456,6 +2502,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The two elastic misses vanish when the moduli are entered as rounded in the book (5.60, 1.20 and 0.60 Msi)."
   - **Next action:** not documented
   - **Impact:** Laminates: named stacks, strengths and failure: not established: "Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989"
+
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
+  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

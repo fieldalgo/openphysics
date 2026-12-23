@@ -62,33 +62,40 @@ roof.summary()["strain_energy"]
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
 | `supports` | plate, required | `{side: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | plate, layers only | `{side: "fixed" \| "normal" \| "tangential"}`: the in-plane displacement |
-| `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}` |
+| `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}`; the last two take `"closed": true` (below) |
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
 | `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
 | `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
+| `mesh.cell_diagonals` | plate | `"one_direction"` (absent) or `"alternating"`: how the grid cells are cut into triangles, see [the plate's grid](#the-plates-grid) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
 | `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |
 
 The surfaces map the parameters (u along x, v along y, both lengths) to space: a plane (u, v, 0); a cylinder about x,
 (u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
 (R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
-whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
-two types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
+whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by the
+plate and shell types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
 of each; any other physics refuses it by name.
 
-**A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
-number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR, or off only by rounding to twelve
-digits, is taken as ±πR: for R = 1 m write
-±3.14159265359 with `length_unit` m, or ±3141.59265359 with mm. Fewer digits would leave a gap and solve a slit
-tube, so a gap below 1/1000 of the circumference is refused, and the message gives the numbers to write. The summary's
-`mesh.closed` is `true` when the seam was joined, and absent otherwise. For a slit tube leave a wider gap. `held` on
-`bottom` or `top` of a closed surface holds the seam line.
+**A closed cylinder or sphere**: give the surface `"closed": true` and `ymin`, `ymax` about −πR and πR. Each may be off by
+1 % of πR (3.14 for R = 1 m will do) and is then taken as exact, and the seam is joined:
 
-**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written in the same way. Short of a pole the shell keeps a hole there, so
-a hole of radius below 1/1000 of the circumference is refused with the number to write: that near, the pole was meant, and
-a hole below about 1e-8 R would leave triangles so thin that rounding swamps the answer. For a hole on purpose stop at
-least that far from the pole (6.3 mm for R = 1 m, so `xmax` at most 3.1353). A smaller hole cannot be written.
+```json
+"geometry": {"length_unit": "m", "domain": {"xmin": 0, "xmax": 2, "ymin": -3.14, "ymax": 3.14}},
+"surface": {"type": "cylinder", "radius": "1 m", "closed": true}
+```
+
+Without `closed`, the ends must be ±πR to the picometre or to twelve digits (±3.14159265359 m, ±3141.59265359 mm). Fewer digits would leave a
+gap and solve a slit tube, so a gap below 1/1000 of the circumference is refused. For a slit tube leave a wider gap. The
+summary's `mesh.closed` is `true` when the seam was joined, and absent otherwise. `held` on `bottom` or `top` of a closed
+surface holds the seam line.
+
+**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written to the picometre or to twelve digits; `closed` is about the seam only.
+Short of a pole the shell keeps a hole there, which is solved as you wrote it. A hole of radius below R/1000 is refused, with the
+number that reaches the pole: its triangles get so thin that rounding spoils the static answer below 1e-8 R and stops the
+eigensolver of the [modes and buckling types](mechanics_shell_modes.md) below about 1e-5 R. The limit keeps a hundred times that
+distance.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
@@ -105,10 +112,31 @@ Refused before any solve, each with one error diagnostic:
   on an isotropic shell, or a laminated shell without it;
 - other keys: the other type's keys (`supports` on shells, `held`, `traction`, `surface` on plates),
   `element_order`, `prescribed_displacement`, `body_force_density`, `frequency`; a mesh key other than
-  `subdivision_count`.
+  `subdivision_count` and, on plates, `cell_diagonals`.
 
 Supports that leave a rigid motion free are refused by the engine; the message comes back as `E-CONTRACT` at the
 physics entry.
+
+## The plate's grid
+
+Each cell of a `mechanics.plate2d` grid is cut into two triangles, all along the same diagonal by default. With
+`"mesh": {"subdivision_count": [16, 16], "cell_diagonals": "alternating"}` neighbouring cells use opposite diagonals, as the grids
+of shells and of the [modes and buckling types](mechanics_shell_modes.md) always do (they refuse the key).
+
+- **What it changes:** a mirrored load gives the mirrored answer when the numbers of cells are even. With one direction it does not quite.
+- **What it does not change:** it is not more accurate in general. Below, the two are within 7 % of each other's error for the
+  isotropic plates, and the alternating grid is the less accurate one for the [45/−45] laminate.
+
+The default stays as it was, so documents without the key give the same results, to the bit. The cases of this table were fixed before any of its
+values was computed (2026-12-23). Relative errors for 8, 16, 32 and 64 cells along each side:
+
+| Case | Reference | One direction | Alternating |
+|---|---|---|---|
+| T1 simply supported, uniform pressure, h/a = 0.01, centre | Mindlin Navier series | 2.0e-2, 5.2e-3, 1.3e-3, 3.3e-4 | 2.0e-2, 5.3e-3, 1.3e-3, 3.3e-4 |
+| T2 clamped, uniform pressure, h/a = 0.1, centre | Legendre Ritz solution | 1.02e-1, 2.9e-2, 7.8e-3, 2.0e-3 | 9.7e-2, 2.9e-2, 7.8e-3, 2.0e-3 |
+| T3 clamped [45/−45], uniform pressure, deflection | stored scikit-fem values | 4.9e-2, 1.5e-2, 4.2e-3, 1.1e-3 | 5.7e-2, 2.0e-2, 5.9e-3, 1.6e-3 |
+| T3, in-plane displacement | same | 5.7e-2, 1.2e-2, 3.0e-3, 7.6e-4 | 1.1e-1, 1.5e-2, 3.2e-3, 7.8e-4 |
+| T4 simply supported, a point force at (1/4, 1/4) or (3/4, 1/4) | each other's mirror image | 3.4e-2, 9.7e-3, 2.6e-3, 6.5e-4 | ≤ 5e-14 |
 
 ## Results
 
@@ -131,7 +159,8 @@ the moment about the origin for each held side. The array `reaction_force` holds
 `W-FORCE-BALANCE`.
 
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
-reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
+reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
+[plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
 ## Validation
 
@@ -149,8 +178,20 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
-| post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
+| K1, K2 | `"closed": true` with 3.14, 3.1416, 3.142 and 3.14159265359, cylinder and sphere (the cylinder also in the [modes and buckling types](mechanics_shell_modes.md)), against the exact circumference and the engine on it | SHA-256 equal | equal |
+| K3 | R = 1 nm, 1 mm, 1 km against 1 m | ≤ 1e-9 | met |
+| K5 | `closed` on a plane, an end more than 1 % off, one closed end, `"closed": false` almost closed | refused, code and path | met |
+| post hoc, poles | a sphere that stops 1e-9 m to 0.9 mm short of a pole or runs past it (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
+| D1 | plates with `cell_diagonals` absent and `"one_direction"` | SHA-256 equal, and equal to the engine on its one-direction grid | equal |
+| D2 | `"alternating"` against the engine on an alternating grid built in the test | SHA-256 equal | equal |
+| D3 | T1 and T2 of [the table](#the-plates-grid), alternating | 5e-3 at 64 cells, order ≥ 1.8 | 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95) |
+| D4 | T3 at 64 cells, alternating | w ≤ 5e-3, u ≤ 1e-2 | 1.6e-3, 7.8e-4 |
+| D5 | T4, alternating, even numbers of cells | ≤ 1e-9 | ≤ 5e-14 |
+| D7 | an unknown value; the key in any other type | refused, code and path | met |
+
+D1 to D7: `tests/simcase/test_plate_cell_diagonals.py`, about 14 s; T3 at 32 and 64 and T4 at 64 cells run only with
+`OPENPHYSICS_PLATE_SHELL_FULL=1` (not in CI; last run by hand on Linux, 2026-12-23).
 
 Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
 thick, 12 × 32 cells) written with ±3.14159265 m deflected 75 times as much under a sideways traction and 917 times
@@ -164,9 +205,14 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
 - Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
-  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
+  rotations, no non-uniform (callable) loads, no geometric nonlinearity. Natural frequencies and linear buckling are
+  [their own types](mechanics_shell_modes.md).
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
+- By default a plate's grid has all its cell diagonals in one direction ([the plate's grid](#the-plates-grid)), so on a coarse mesh a mirrored load does not give exactly the
+  mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
+  [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
+  cells. A shell on a plane has alternating diagonals.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).

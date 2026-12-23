@@ -20,7 +20,8 @@ and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slo
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
 refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
-that slot that only these types read), ``models`` (a key of a model object that belongs to these
+that slot that only these types read), ``list_types`` with ``list_message`` (a list form only
+documents of these types may give), ``models`` (a key of a model object that belongs to these
 values of its ``model`` only), ``read_types`` with ``unread_message`` (a material key only
 documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
 ``array_keys`` ({key: quantity}: quantity strings beside a tagged array's ``unit`` and ``values``, resolved
@@ -97,7 +98,7 @@ _RESERVED = "reserved for a later version"
 NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
-    "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
+    "thermal_conductivity": ("QS", "SL", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
@@ -117,7 +118,7 @@ MATERIAL_PROPERTIES = {
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
-"diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+"diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
 }
 
@@ -233,6 +234,14 @@ MATERIAL_ARRAYS = {
     name: {"array_types": ["piezoelectric.static3d", "piezoelectric.modes3d", "piezoelectric.harmonic3d"],
            "array_message": f"{name} as an array (a tensor) is read by the piezoelectric types only; give one number"}
     for name in ("relative_permittivity",)}
+
+#: material properties whose list form (three values along the material axes) only some physics types read
+#: (``list_types``)
+MATERIAL_LISTS = {
+    "thermal_conductivity": {
+        "list_types": ["thermal.steady3d", "thermal.transient3d", "mechanics.thermoelastic3d"],
+        "list_message": "three values of thermal_conductivity, along the material axes, are read by thermal.steady3d, "
+                        "thermal.transient3d and mechanics.thermoelastic3d only; give one value, not a list"}}
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
@@ -415,7 +424,7 @@ def _materials() -> list[dict]:
            _refused(f"{m}.base", "E-KEY-UNKNOWN", "material overrides (base) are not supported in this release; "
                                                   "write the whole record")]
     out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
-               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
+               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_LISTS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
     out.append(_leaf(f"{m}.impermeable", "bool", **MATERIAL_READERS["impermeable"]))
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
@@ -443,16 +452,19 @@ def _materials() -> list[dict]:
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
-    out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
+    out += material_slots(m, PLY_STRENGTH_TYPES)
     return out
 
 
-#: the plate and shell types, which read the ply strengths beside an ``orthotropic`` record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
+#: the plate and shell types that read the ply strengths beside an ``orthotropic`` record
+PLY_STRENGTH_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
 
-#: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d",
-                     "mechanics.hygrothermal3d"]
+#: the physics types that read a material's ``orthotropic`` record: as the ply of a plate or shell (two moduli), or as a
+#: 3D solid (three)
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.plate_modes2d", "mechanics.plate_buckling2d",
+                         "mechanics.shell_modes3d", "mechanics.shell_buckling3d"]
+ORTHOTROPIC_SOLID_TYPES = ["mechanics.elasticity3d", "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
+ORTHOTROPIC_TYPES = [*ORTHOTROPIC_PLY_TYPES, *ORTHOTROPIC_SOLID_TYPES]
 
 
 def orthotropic_slots(m: str) -> list[dict]:
@@ -460,7 +472,8 @@ def orthotropic_slots(m: str) -> list[dict]:
     gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
-                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.elasticity3d, "
+                 unread_message="orthotropic is read by the plate and shell types (mechanics.plate2d, .shell3d, "
+                                ".plate_modes2d, .plate_buckling2d, .shell_modes3d, .shell_buckling3d), mechanics.elasticity3d, "
                                 "mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
             _q(f"{m}.poisson_ratio", "orthotropic_poisson_ratio", ("BD", "SL"), required=True),
@@ -549,6 +562,9 @@ def _mesh() -> list[dict]:
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),
+           _leaf("mesh.cell_diagonals", "enum", values=["one_direction", "alternating"], read_types=["mechanics.plate2d"],
+                 unread_message="read by mechanics.plate2d only (the other plate and shell types "
+                                "always alternate the diagonals); remove it"),
            _q("mesh.element_count_limit", "element_count_limit", ("BC",), default=600000, default_if="element_size",
               default_reason="count default: the E-MESH-ESTIMATE limit"),
            _obj("mesh.grading"), _q("mesh.grading.position", "position", ("SL", "TA"), required=True),

@@ -233,7 +233,8 @@ def _unread_kind(tree, kind) -> Diagnostic:
             if isinstance(entry, dict) and entry.get("type") in kind.types:
                 path = display_path(["physics", name, "type"])
                 return Diagnostic("E-CONTRACT", path, f"{path}: {entry['type']!r} documents are not read in format "
-                                                      f"0.3 yet; this release reads them in format 0.2")
+                                                      f"0.3 yet: the type is registered without the slots that describe "
+                                                      f"them, and no other format is read")
     return Diagnostic("E-CONTRACT", "physics", "physics: no entry has a type this release reads in format 0.3")
 
 
@@ -257,15 +258,18 @@ def _bad_physics(tree) -> Diagnostic | None:
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
-    """A kind that reads format 0.3 for some geometry forms only (during the units batch)."""
+    """A geometry block of a form that the kind does not read, with the forms it does."""
     read = " or ".join(_FORM_WORDS[f] for f in sorted(kind.forms_03))
+    words = _FORM_WORDS[form]
+    version = tree["geometry"]["version"] if form == "v1" else 1
+    if not isinstance(version, (int, Decimal)) or isinstance(version, bool) or version != 1:
+        words = f'a geometry block with "version": {json.dumps(version, default=str)}'
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             path = display_path(["physics", name, "type"])
-            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {_FORM_WORDS[form]} "
-                                                        f"are not read in format 0.3 yet; this release reads them in "
-                                                        f"format 0.2, and reads {read} in format 0.3 ({path})")
-    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read in format 0.3 yet")
+            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {words} "
+                                                        f"are not read; this type reads {read} ({path})")
+    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {words} is not read by this type")
 
 
 def _frame_block_refusal(tree, kind) -> Diagnostic:
@@ -348,8 +352,9 @@ class _Walker:
                     return None
                 return [self.node(v, path + [i]) for i, v in enumerate(value)]
             return self.obj(slot, value, path)
-        if kind == "bool" and slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
-            self.error("E-CONTRACT", path, slot["unread_message"])             # a flag no physics of this run reads
+        if kind in ("bool", "enum") and slot.get("read_types") is not None \
+                and not self._physics_types() & set(slot["read_types"]):
+            self.error("E-CONTRACT", path, slot["unread_message"])   # a flag or choice no physics of this run reads
             return _MISSING
         handler = getattr(self, f"leaf_{kind}")
         return handler(slot, value, path)
@@ -752,6 +757,9 @@ class _Walker:
         if isinstance(value, list):
             if "SL" not in forms:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
+                return None
+            if slot.get("list_types") is not None and not self._physics_types() & set(slot["list_types"]):
+                self.error("E-VALUE-FORM", path, slot["list_message"])         # a list this run does not read
                 return None
             if slot.get("range"):
                 return self.range(slot, value, path, record)

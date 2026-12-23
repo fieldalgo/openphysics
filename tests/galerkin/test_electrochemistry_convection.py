@@ -112,6 +112,6 @@ def test_convection_api():
     assert r.maximum_cell_peclet_number == pytest.approx(1e-6 * math.hypot(2.5e-5, 1e-5) / 2e-9)
     assert r.volumetric_flow_rate_per_depth == pytest.approx(0.0, abs=1e-20)
     # uniform c = 1 carried out through the right edge at u h
-    assert r.inward_species_rate_per_depth["right"]["O"] == pytest.approx(-1e-6 * 1e-5, rel=1e-9)
+    assert r.inward_species_rate_per_depth["right"]["O"] == pytest.approx(-1e-6 * 1e-5, rel=1e-9, abs=0)
     plain = E.solve_tertiary_current_distribution(m, **common)
     assert plain.maximum_cell_peclet_number is None and plain.volumetric_flow_rate_per_depth is None

@@ -269,7 +269,7 @@ def test_e2_the_uniaxial_bar_through_the_route_is_exact(client):
     r_error = abs(rx + SIGMA * W_E * W_E) / (SIGMA * W_E * W_E)
     print(f"E2 ({result.mesh.num_tets} tets): u {u_error:.3e}, von Mises {vm_error:.3e}, sum R_x {rx!r} N "
           f"({r_error:.3e}); u_x(x1) {exact[:, 0].max()!r} m")
-    assert np.isclose(exact[:, 0].max(), SIGMA * L_E / E_BAR, rtol=1e-12)
+    assert np.isclose(exact[:, 0].max(), SIGMA * L_E / E_BAR, rtol=1e-12, atol=0)
     assert u_error <= 1e-6
     assert vm_error <= 1e-6
     assert r_error <= 1e-6

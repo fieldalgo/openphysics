@@ -65,7 +65,8 @@ buckles the structure at least as early (a negative factor no larger in magnitud
 first positive one), that negative factor; otherwise nan. Check it for shear and mixed loads.
 `buckling_displacement` (mode, N + E, 3) with its largest component +1, `buckling_rotation` on
 that scale (1/m), `membrane_force_per_width` (T, 3) the prestress averaged over each triangle
-(shells: in the facet's `frame`), `edges`, `relative_residual`, and for shells `pressure_load`.
+(shells: in the facet's `frame`), `edges`, `relative_residual`, `rounding_error_estimate`
+([very thin structures](plate_shell_modes.md#very-thin-structures)), and for shells `pressure_load`.
 
 ## Method
 
@@ -77,9 +78,39 @@ triangle. Rotations β do not enter K_σ (a term of size (h/wavelength)²), and 
 moments and shear forces of the prestress: a prestress dominated by bending is outside this
 model.
 
-With θ = 1/λ the solver takes the largest |θ| of −K_σ x = θ K x in growing sets, up to 256, and
-accepts a positive θ above the smallest |θ| of its set. A prestress that is nowhere compressive
+With θ = 1/λ a first short run takes the largest |θ| of −K_σ x = θ K x. The factors of a compressed shell crowd
+together, more so on fine meshes, and such a run then stalls; the solver moves beside the lowest factor (shift and
+invert) instead. **Either way the factors are counted:** the negative pivots of K + λK_σ are as many as the factors
+between 0 and λ, and that count, taken just above the last factor returned, must agree. The factor of the reversed load is
+counted in the same way only when the solver moved beside the lowest factor; the first short run and the search below
+report the reversed factor that they find, without counting it. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
+accepts a positive θ above the smallest |θ| of its set, and is counted too. If factors are missing then, or cannot be
+counted, the model is refused rather than answered in part, unless its strains give the answer:
+[very thin structures](plate_shell_modes.md#very-thin-structures) are solved again through them. A prestress that is nowhere compressive
 is refused at once. The model is scaled as for the [frequencies](plate_shell_modes.md#method).
+
+## Speed
+
+Times for a published long cylinder (R = 2.54 m, L = 20.32 m, t = 6.35 mm, axial compression, one eighth, one mode), one
+thread. Before 2026-12-23 the solver searched from zero load only, with a factorization that filled in five to six times as much, and
+assembled the element stiffness about fifteen times slower (5,184 triangles: 7 s, now 0.5 s).
+
+| Triangles | Unknowns | Before | Now | Solves before → now |
+|---|---|---|---|---|
+| 1,312 | 13,735 | 8.4 s | 2 s | 311 → 172 |
+| 5,184 | 54,351 | 84 s, 1.9 GB | 12 s | 619 → 173 |
+| 20,864 | 218,909 | about 29 min, 9.2 GB or more | 2 min 9 s, 4.3 GB | not counted |
+
+Factors that lie well apart, as those of a plate do, gain less; the longest plate of the tests takes 19 s where it took 16 s,
+because the count needs a second factorization. The frequencies use the same order of factorization: three modes of a panel of
+8,192 shell triangles take 10 s and 1.2 GB, before 67 s and 2.0 GB.
+
+The answers changed in the last digits: over all test cases, load factors by at most 7.4e-10, frequencies by 4.3e-10 and
+the shapes of separate modes by 2.6e-7 (up to their sign). The faster assembly changes the element stiffness by rounding
+only (3e-16); static solutions of thin shells amplify that, over the test cases to at most 1e-9 in displacement and 7e-9 in
+rotation. A random change of the stiffness in its last bit does about the same. A mode whose largest value occurs with both signs may come out with
+the opposite sign. **Shapes of nearly equal factors may mix**: any combination of them is as good an answer, and the one you get can
+change with the mesh, the machine or the version. Compare the space they span, not one shape with another.
 
 ## Validation
 
