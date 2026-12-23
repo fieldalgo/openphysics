@@ -56,9 +56,11 @@ __all__ = ["InflowWithoutInletValueWarning", "SpeciesTransportConvergenceError",
 
 NEWTON_TOLERANCE = 1e-10
 #: a steady solve whose balance closure of a species exceeds this share of the largest balance term of any species is
-#: refused:
-#: Newton's scaled residual can be small while a species' level is not determined (independent review, 2026-12-23)
-STEADY_CLOSURE_LIMIT = 1e-6
+#: refused: Newton's scaled residual can be small while a species' level is not determined (independent review,
+#: 2026-12-23; the closure is then the whole production, a share of about 1). A converged solve's closure is the sum
+#: of its residual rows, which grows with the mesh (1.2e-6 on a 405-node strip at Newton's 1e-10), so the limit
+#: leaves that room
+STEADY_CLOSURE_LIMIT = 1e-2
 NEWTON_MAX_ITERATIONS = 50
 LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
@@ -1220,8 +1222,14 @@ def _steady_reactions(problem):
 
 def _steady_start(problem):
     """Newton's start for a steady solve: each species at the mean of its prescribed values, else of its bulk
-    values (mass transfer), else 0."""
+    values (mass transfer), else, for a species that only fluxes reach, at the diffusion level q l / D (q the
+    largest constant inward flux, l the square root of the domain area, D its largest diffusivity), else 0.
+
+    A species held by fluxes alone has a singular linear operator at c = 0 when its consumption is of order 2 or
+    more (2A -> 0 fed by a flux: the Jacobian's reaction part vanishes there), so it starts above 0 (independent
+    review, 2026-12-23)."""
     c = np.zeros(problem.S * problem.N)
+    length = float(np.sqrt(np.sum(problem.geo.area)))
     for i in range(problem.S):
         values = [v for (k, _), (_, v) in problem.dirichlet.items() if k == i]
         bulk = [cb for (k, _), (_, cb) in problem.transfer.items() if k == i]
@@ -1229,6 +1237,11 @@ def _steady_start(problem):
             c[i * problem.N:(i + 1) * problem.N] = float(np.mean(np.concatenate(values)))
         elif bulk:
             c[i * problem.N:(i + 1) * problem.N] = float(np.mean(bulk))
+        else:
+            fluxes = [abs(v) for (k, _), v in problem.flux.items() if k == i and not callable(v)]
+            d = float(np.max(np.abs(problem.tensor[i])))
+            if fluxes and max(fluxes) > 0 and d > 0:
+                c[i * problem.N:(i + 1) * problem.N] = max(fluxes) * length / d
     return c
 
 

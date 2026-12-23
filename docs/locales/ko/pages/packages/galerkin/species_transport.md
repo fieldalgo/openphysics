@@ -114,7 +114,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   어떤 경계도 붙잡지 않는 보존 조합을 찾습니다. 지정 농도, k_m > 0인 물질 전달, 유출, 그것을 소비하는 반응이 모두 없으면
   빠져나갈 곳이 없는 화학종입니다(A만 지정한 A → B의 B). 보존 조합은 모든 반응이 바꾸지 않고, 그 화학종 중 어느 것도
   경계가 붙잡지 않는 조합입니다(닫힌 A ⇌ B의 A + B). 어느 쪽이든 화학종 이름을 대는 `ValueError`입니다. 해석 뒤에는
-  수지 closure가 가장 큰 수지 항의 `STEADY_CLOSURE_LIMIT`(1e-6)를 넘는 화학종을 거부합니다
+  수지 closure가 가장 큰 수지 항의 `STEADY_CLOSURE_LIMIT`(1e-2. 수렴한 closure는 잔차 행의 합이며, 절점 405개 띠에서 1.2e-6)를 넘는 화학종을 거부합니다
   (`SpeciesTransportConvergenceError`). 비교 기준은 모든 화학종 중 가장 큰 항이되, 자료의 D c보다 작지 않습니다. 이
   검사 전에는 이런 해석이 약 1e14 mol/m^3에서 수렴했다고 보고했습니다(독립 검토, 2026-12-23). 과도 해석은 영향을 받지
   않습니다. 초기 상태가 수준을 정하기 때문입니다.

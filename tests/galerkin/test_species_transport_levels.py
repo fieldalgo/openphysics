@@ -186,3 +186,29 @@ def test_a_surface_reaction_that_does_not_conserve_elements_is_refused():
     with pytest.raises(ValueError, match="surface_reactions\\['top'\\]\\[0\\] does not conserve the elements"):
         st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=elements, surface_reactions={"top": [rx]},
                                    prescribed_concentration={"left": {"A": 1.0, "B": 0.0}})
+
+
+# ---- independent review, 2026-12-23, item 9: a second-order reactant fed only by a flux ----------------------------
+
+@pytest.mark.parametrize("nx", [40, 80])
+def test_a_second_order_reactant_fed_only_by_a_flux_starts_above_zero(nx):
+    """2A -> 0 (k 1, D 1, L 1) fed by a unit flux on the left failed from c = 0 (the Jacobian's reaction part
+    vanishes there and the operator is pure Neumann). It now starts at q l / D and converges; the result matches
+    scipy's solve_bvp of D c'' = 2 k c^2, -D c'(0) = q, c'(L) = 0. At nx = 80 Newton stops at a scaled residual of
+    4e-11 whose rows sum to a closure of 1.2e-6 of the production: the steady closure check of 45f089e3b (1e-6) refused
+    that converged solve, so its limit is 1e-2."""
+    from scipy.integrate import solve_bvp
+    mesh = strip(1.0, 0.1, nx, 4)
+    result = st.solve_species_transport(mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+                                        reactions=[st.MassActionReaction(stoichiometry={"A": -2},
+                                                                         forward_rate_constant=1.0)],
+                                        inward_species_flux={"left": {"A": 1.0}})
+    b = result.balance["A"]
+    assert abs(b["production"] + 0.1) <= 1e-6 and abs(b["closure"]) <= 1e-5 * 0.1
+    x = np.linspace(0.0, 1.0, 201)
+    ref = solve_bvp(lambda x, y: np.vstack([y[1], 2.0 * y[0] ** 2]), lambda a, b: np.array([a[1] + 1.0, b[1]]),
+                    x, np.vstack([np.ones_like(x), np.zeros_like(x)]), tol=1e-10, max_nodes=100000)
+    assert ref.success
+    nodes = mesh.nodes[:, 0]
+    error = np.max(np.abs(result.concentration["A"] - ref.sol(nodes)[0]))
+    assert error <= 2e-3, error
