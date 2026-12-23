@@ -256,7 +256,7 @@ const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(tex
 const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>{if(p2dView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
-const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>notice(text),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>{if(frameView.active())notice(text);},onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
 const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>{if(traceView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
