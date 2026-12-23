@@ -41,6 +41,8 @@ SCHEMES = ("bdf2", "backward_euler")
 SIDES = ("left", "right", "bottom", "top")
 COMPONENTS = ("x", "y")
 MAXIMUM_TIMES = 20001
+#: BDF2's uniform time grid: the steps may spread by this share of the largest (galerkin's own tolerance)
+BDF2_UNIFORM_GRID = 1e-12
 MAX_TRIANGLES = 400_000
 #: material properties each type reads (a rectangle gives them on the physics entry, regions in materials.<m>)
 MATERIAL_KEYS = {DARCY: ("permeability", "dynamic_viscosity"),
@@ -363,6 +365,15 @@ def validate(doc) -> None:
         times = study_times_03(doc)
         if len(times) > MAXIMUM_TIMES:
             _refuse(f"study.time: {len(times)} times; {kind} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
+        # BDF2 takes a uniform grid: said here, at the scheme, before meshing (galerkin says it after meshing, at the
+        # physics entry)
+        steps = np.diff(np.asarray(times, dtype=float))
+        if (p.get("time_integration", "bdf2") == "bdf2" and steps.size and np.all(steps > 0)
+                and np.ptp(steps) > BDF2_UNIFORM_GRID * np.max(steps)):
+            _refuse(f"{path}.time_integration: 'bdf2' needs a uniform time grid (relative spread <= "
+                    f"{BDF2_UNIFORM_GRID:g}); the study times step from {float(np.min(steps)):g} s to "
+                    f"{float(np.max(steps)):g} s. Use 'backward_euler' for a graded grid, or even study times",
+                    f"{path}.time_integration")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
 
