@@ -6,6 +6,7 @@
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
 // record without a vector field in named words.
+import {isWarnings} from './workspace-warnings.mjs';
 
 export const RECORD='studio-physics2d-run-v1';
 export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen pixels, the same at every zoom
@@ -111,6 +112,7 @@ export function checkRecord(r,what='The record'){
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
  if(r.vector){const v=f32(r.vector.values),want=2*(n+(r.vector.interpolation==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
+ if('warnings' in r&&!isWarnings(r.warnings))fail(`${what} has warnings that are not a list of them.`);
  return r;
 }
 
@@ -315,7 +317,8 @@ export function balanceText(record){
  return b.ratio===null||b.ratio===undefined?words('balance_none',{sum:shown(b.sum),unit})
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
-export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
+// flow's own warnings are value rows too: shown once, above the field, when the record lists its warnings
+export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='Warning'&&record.warnings)).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The convergence history: [[step, value]...], logarithmic when the adapter says so. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;

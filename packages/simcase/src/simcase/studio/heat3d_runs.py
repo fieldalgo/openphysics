@@ -49,7 +49,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
-from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds
+from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_table_path, enclosure_path
 
@@ -919,6 +919,8 @@ class Heat3DRuns:
             raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
+        run_warnings.add(out, run_warnings.of_diagnostics(run.result.summary["diagnostics"]) if transient
+                         else run_warnings.of(run.result))
         if transient:
             chosen = self._frames(run, frames) if maps == "kept" else []
             out["frames"] = chosen

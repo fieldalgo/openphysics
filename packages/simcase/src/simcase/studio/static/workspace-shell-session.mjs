@@ -5,6 +5,7 @@
 // its own words.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 import {RECORD,TYPES,isRecord,W} from './workspace-shell.mjs';
+import {isWarnings} from './workspace-warnings.mjs';
 
 export const SHELL_APPLICATION='plates-shells';
 export const SHELL_SESSION_VERSION=1;
@@ -26,6 +27,7 @@ function checkKind(kind){
 function checkRecord(r,i){
  if(!isRecord(r))fail(`Run ${i+1} of the plates-and-shells session is not a ${RECORD} record.`);
  checkKind(r.kind);
+ if('warnings' in r&&!isWarnings(r.warnings))fail(`Run ${i+1} has warnings that are not a list of them.`);
  if(r.kind==='mechanics.shell3d'&&typeof r.frame!=='string')fail(`Run ${i+1} lacks its facet frames.`);
 }
 export function writeShellSession(document,runs=[]){
