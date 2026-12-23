@@ -306,3 +306,7 @@ EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
                 homogenization_via_sheet=HOMOGENIZATION_VIA_SHEET, homogenization_layer_stack=HOMOGENIZATION_LAYER_STACK)
 from .topology2d_examples import TOPOLOGY_CANTILEVER2D
 EXAMPLES.update(topology_cantilever2d=TOPOLOGY_CANTILEVER2D)
+from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUCKLING, SHELL_CYLINDER_BUCKLING,
+                                             SHELL_MODES_PANEL)
+EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
+                shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)

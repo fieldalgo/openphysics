@@ -364,15 +364,17 @@ def _materials() -> list[dict]:
 
 
 #: the physics types that read a material's ``orthotropic`` ply record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.plate_modes2d",
+                         "mechanics.plate_buckling2d", "mechanics.shell_modes3d", "mechanics.shell_buckling3d"]
 
 
 def orthotropic_ply_slots(m: str) -> list[dict]:
     """A material's ``orthotropic`` ply record (galerkin's ``OrthotropicPly``), read by the plate and shell
     documents only: [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; the kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_PLY_TYPES,
-                 unread_message="orthotropic (a ply record) is read by mechanics.plate2d and mechanics.shell3d "
-                                "only; give the properties the physics reads"),
+                 unread_message="orthotropic (a ply record) is read by the plate and shell types "
+                                "(mechanics.plate2d, .shell3d, .plate_modes2d, .plate_buckling2d, .shell_modes3d, "
+                                ".shell_buckling3d) only; give the properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
             _q(f"{m}.poisson_ratio", "poisson_ratio", ("BD",), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),

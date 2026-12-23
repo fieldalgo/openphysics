@@ -51,6 +51,8 @@ BUILTIN = {
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
+    "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
+                              "mechanics.shell_buckling3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -111,6 +113,8 @@ def test_stage_refusals_keep_their_messages():
         "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
+        "mechanics_shell_modes": "{stage} is an EM 2D stage; use run(document) for the plate and shell modes and "
+                                 "buckling types",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -123,7 +127,8 @@ def test_stage_refusals_keep_their_messages():
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d", "structural_dynamics3d", "homogenization", "topology2d"]
+        "frame3d", "structural_dynamics3d", "homogenization", "topology2d",
+        "mechanics_shell_modes"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -186,8 +191,8 @@ def test_unknown_type_error_lists_every_registered_type():
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
-    # 57 until mechanics.finite_strain_plasticity3d
-    assert len(listed) == 65
+    # 57 until mechanics.finite_strain_plasticity3d, 65 until the four plate and shell modes and buckling types
+    assert len(listed) == 69
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
