@@ -2076,7 +2076,7 @@ const recoveredFileName=(savedFile,openedFile,openedCurrent)=>savedFile?.current
 // The name dialog, where the browser has no save picker or the picker could not be used: the
 // file name (letters, digits, spaces, . _ - ( ) only; .json added), then a download.
 const nameDialog=document.createElement('dialog');nameDialog.id='save-name-dialog';nameDialog.setAttribute('aria-labelledby','save-name-title');nameDialog.setAttribute('aria-describedby','save-name-note');
-nameDialog.innerHTML='<form method="dialog"><h2 id="save-name-title">Save As</h2><p id="save-name-contents" hidden></p><p id="save-name-unavailable" hidden></p><label for="save-name-input">File name</label><input id="save-name-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="save-name-hint"><small id="save-name-hint">Letters, digits, spaces and . _ - ( ) only; .json is added if missing.</small><p id="save-name-note">Your browser saves to its Downloads folder, or asks where if you set it to.</p><div class="leave-actions"><button type="button" id="save-name-cancel">Cancel</button> <button type="submit" id="save-name-download" class="primary">Download</button></div></form>';
+nameDialog.innerHTML='<form method="dialog"><h2 id="save-name-title">Save As</h2><p id="save-name-contents" hidden></p><p id="save-name-unavailable" hidden></p><p id="save-name-left" hidden></p><label for="save-name-input">File name</label><input id="save-name-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="save-name-hint"><small id="save-name-hint">Letters, digits, spaces and . _ - ( ) only; .json is added if missing.</small><p id="save-name-note">Your browser saves to its Downloads folder, or asks where if you set it to.</p><div class="leave-actions"><button type="button" id="save-name-cancel">Cancel</button> <button type="submit" id="save-name-download" class="primary">Download</button></div></form>';
 document.body.append(nameDialog);
 // Round 16: the Save As note on the download path (the Chrome and Edge sentence is in the docs only)
 const DOWNLOAD_SAVE_AS_NOTE='This browser cannot write to the file, so later saves download again under this name and may add “ (1)”.';
@@ -2085,12 +2085,15 @@ let nameAnswer=null;
 // nameDialogContents: what a project file will hold (round 18, X5), set for the time of a project save
 // (deliverProject), so the dialog says it on every project save; null for other files
 let nameDialogContents=null;
+// a frame is saved on its own page: the project's dialog and its notice say that it is not in the file
+const FRAME_NOT_IN_PROJECT='The 3D frame is not in this file: save it on its page.';
 function askFileName(suggested,{saveAs,unavailable=null,why=null}){
  return new Promise(resolve=>{
   const opener=document.activeElement;
   nameAnswer=value=>{nameAnswer=null;if(nameDialog.open)nameDialog.close();restoreDialogFocus(opener);resolve(value);};
   $('save-name-title').textContent=saveAs?'Save As':'Save';
   const contents=nameDialogContents;$('save-name-contents').hidden=!contents;$('save-name-contents').textContent=contents||'';
+  const left=contents&&frameView.document()?FRAME_NOT_IN_PROJECT:'';$('save-name-left').hidden=!left;$('save-name-left').textContent=left;
   // why: the reason Save asks (round 17, U8), in the same line as an unavailable picker's
   $('save-name-unavailable').hidden=!unavailable&&!why;$('save-name-unavailable').textContent=[why,unavailable?`The browser's save dialog was not available (${unavailable}), so the file is downloaded instead.`:''].filter(Boolean).join(' ');
   $('save-name-note').textContent='Your browser saves to its Downloads folder, or asks where if you set it to.'+(saveAs?' '+DOWNLOAD_SAVE_AS_NOTE:' If that folder already has a file of this name, the browser may add “ (1)” to the new one.');
@@ -2632,7 +2635,7 @@ function saveProject({saveAs,keep}){
   refreshPersistence();
   // every stored record of a model just written names this project file, shown or not (round 16)
   relinkRecovery(parts.flatMap(p=>[p.text,p.recovery].filter(t=>typeof t==='string')),{name:result.name,savedAt,current:true,projectName:name});
-  notice(projectSavedNotice({name,file:result.name,via:result.via,known:result.known===true,again:result.again===true,after:noRun+result.after,
+  notice(projectSavedNotice({name,file:result.name,via:result.via,known:result.known===true,again:result.again===true,after:noRun+result.after+(frameView.document()?' '+FRAME_NOT_IN_PROJECT:''),
    models:parts.map(p=>({title:p.model.title,parts:p.words})),notKept:parts.filter(p=>p.notKept.length).map(p=>({title:p.model.title,kind:p.model.kind,runs:p.notKept}))}));
   return {written:true};
  });
