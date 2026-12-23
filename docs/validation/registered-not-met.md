@@ -616,6 +616,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "None planned: the gate stays exact"
   - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
+  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
+  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
+  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
@@ -627,12 +634,12 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
 
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
 
-- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
-  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
-  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
-  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, all new fast tests together, those of the frequencies included; Criterion: ≤ 30 s; Result: 44 to 47 s; Verdict: registered, not met
+  - **Cause:** "The registered 30 s left too little for the frequencies; no test was dropped or marked slow to meet it."
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in in 3D: not established: "all new fast tests together"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 

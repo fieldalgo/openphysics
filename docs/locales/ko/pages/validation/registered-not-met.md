@@ -618,6 +618,13 @@
   - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **항목** ([세분화에 따른 구(C4a)](../packages/galerkin/electroquasistatic.md#세분화에-따른-구c4a)): - C4a, h = 0.035 m의 축대칭 최종 오차: 문턱 1e-3에 `omega tau = 10`에서 1.091e-3: **등록, 미충족(registered, not met)**. 이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다. 결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다.
+  - **원인:** "이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다."
+  - **다음 조치:** "결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다."
+  - **영향:** 준정전 해석: 전하 이완과 손실 유전체: 확립되지 않음: "h = 0.035 m의 축대칭 최종 오차"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 잴 때마다 보 3~11 %, 층 8~20 %; 판정: **등록, 미충족**
@@ -629,12 +636,12 @@
   - **다음 조치:** "바꿀 계획은 없습니다."
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "새 빠른 시험의 시간"
 
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
 
-- **항목** ([세분화에 따른 구(C4a)](../packages/galerkin/electroquasistatic.md#세분화에-따른-구c4a)): - C4a, h = 0.035 m의 축대칭 최종 오차: 문턱 1e-3에 `omega tau = 10`에서 1.091e-3: **등록, 미충족(registered, not met)**. 이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다. 결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다.
-  - **원인:** "이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다."
-  - **다음 조치:** "결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다."
-  - **영향:** 준정전 해석: 전하 이완과 손실 유전체: 확립되지 않음: "h = 0.035 m의 축대칭 최종 오차"
+- **항목** ([검증](../packages/galerkin/electrostatic_actuation3d.md#검증)): 확인: T14, 진동수까지 넣은 새 빠른 시험 전부; 기준: ≤ 30 s; 결과: 44~47초; 판정: 등록, 미충족
+  - **원인:** "등록한 30초는 진동수까지 넣기에 모자랐습니다. 맞추려고 시험을 빼거나 slow로 옮기지 않았습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정전 구동과 풀인: 확립되지 않음: "새 빠른 시험 전부"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
