@@ -524,7 +524,7 @@ class _Collected:
         self.prep = prep
         self.levels = {}                               # study index -> (velocity, pressure, temperature)
         self.series = {}
-        self.warnings = []                             # (text, chunk start)
+        self.warnings = []                             # (text, first step, last step) per chunk
         self.rayleigh = {}
         self.last_level = None                         # (study index, velocity, pressure, temperature)
         self.geometry = None                           # fluid_mesh, velocity_edges, fluid_nodes, fluid_parts, edges
@@ -567,7 +567,7 @@ class _Collected:
                     values if (first or kind == "pressure") else values[1:])
         self.steps_done = start + len(r.time) - 1
         for text in r.warnings:
-            self.warnings.append((_global_step(text, start), start))
+            self.warnings.append((_global_step(text, start), start + 1, start + len(r.time) - 1))
         for name, ra in r.rayleigh_number.items():
             self.rayleigh[name] = max(float(ra), self.rayleigh.get(name, float(ra)))
 
@@ -582,6 +582,53 @@ _STEP = re.compile(r"time step (\d+) \(t = ")
 def _global_step(text, start):
     """An engine warning with its chunk's step numbers counted from the start of the run."""
     return _STEP.sub(lambda m: f"time step {int(m.group(1)) + start} (t = ", text)
+
+
+#: the step references of an engine warning: the step it names and the instant of a largest value
+_STEP_REFERENCE = re.compile(r"at time step \d+ \(t = [^)]*\)\s*")
+_LARGEST_AT = re.compile(r"\s*\(the largest over the steps, at t = [^)]*\)")
+_NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def without_steps(text):
+    """An engine warning with its step references taken out."""
+    return _LARGEST_AT.sub("", _STEP_REFERENCE.sub("", text))
+
+
+def step_ranges(ranges):
+    """``[(first, last)]`` step ranges, sorted and joined where they meet: "time steps 3–7 and 12–15"."""
+    joined = []
+    for first, last in sorted(ranges):
+        if joined and first <= joined[-1][1] + 1:
+            joined[-1][1] = max(joined[-1][1], last)
+        else:
+            joined.append([first, last])
+    parts = [f"{a}" if a == b else f"{a}–{b}" for a, b in joined]
+    single = len(joined) == 1 and joined[0][0] == joined[0][1]
+    words = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return ("time step " if single else "time steps ") + words
+
+
+def merged_warnings(warnings):
+    """One text per warning of the run from ``[(text, first step, last step)]``, one entry per chunk that gave it.
+    A warning given in one chunk is the engine's text (its steps counted from the start of the run). One given in
+    several chunks (the same text once its step references are taken out, other figures aside) is that text, from
+    the last chunk that gave it, naming the step ranges of those chunks and, when the figures differ, whose they
+    are."""
+    groups = {}
+    for text, first, last in warnings:
+        plain = without_steps(text)
+        groups.setdefault((warning_code(plain), _NUMBER.sub("#", plain)), []).append((text, plain, first, last))
+    out = []
+    for found in groups.values():
+        if len(found) == 1:
+            out.append(found[0][0])
+            continue
+        _text, plain, first, last = found[-1]
+        figures = (f"; the figures are those of {step_ranges([(first, last)])}"
+                   if len({p for _t, p, _f, _l in found}) > 1 else "")
+        out.append(f"{plain} (in {step_ranges([(f, l) for _t, _p, f, l in found])}{figures})")
+    return out
 
 
 def run(doc, verbose=True):
@@ -749,7 +796,7 @@ class TransientBuoyantRunResult:
         from physmat.units import Diagnostic
         _name, p, path = common.entry(self.doc)
         notes = []
-        for text in dict.fromkeys(text for text, _start in self.collected.warnings):
+        for text in dict.fromkeys(merged_warnings(self.collected.warnings)):
             code = warning_code(text)
             notes.append(Diagnostic(code, self.warning_path(code), text))
         entering = {}
