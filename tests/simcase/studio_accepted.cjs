@@ -1,12 +1,12 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Values with an accepted warning on the 3D page (workspace-model3d-accepted.mjs): shown and edited as the value alone, and
+// Values with an accepted warning on the 3D page (workspace-accepted.mjs): shown and edited as the value alone, and
 // written back with the reason while the value is the accepted one.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const {pathToFileURL}=require('node:url');
 const DIR=path.join(__dirname,'..','..','packages','simcase','src','simcase','studio','static');
 const load=name=>import(pathToFileURL(path.join(DIR,name)).href);
-let A,T;before(async()=>{A=await load('workspace-model3d-accepted.mjs');T=await load('workspace-model3d-thermoelectric.mjs');});
+let A,T;before(async()=>{A=await load('workspace-accepted.mjs');T=await load('workspace-model3d-thermoelectric.mjs');});
 const why={'W-MAGNITUDE':'measured'},as=value=>({value,accept:why});
 const DOC={openphysics:'0.3',geometry:{components:{c:{accept:{'I-X':'kept'}}}},
  materials:{leg:{seebeck_coefficient:'200 uV/K',electrical_conductivity:as('1e9 S/m'),thermal_conductivity:as('2 W/(m K)')}},
@@ -56,7 +56,18 @@ test('the tree of every 3D kind the page runs reads the same with every quantity
  }
  console.log([...seen].sort().join(' '));assert.ok(seen.size>=20,[...seen].join(' '));
 });
-test('the page sends and compares the written document, never the plain one',()=>{
- const view=fs.readFileSync(path.join(DIR,'workspace-model3d-view.mjs'),'utf8');
- for(const plain of ['keptRunFor(doc','{doc,component','{doc:next','writeModel3dSession(doc','documentDigest(doc','model3dSequenceHeading(doc'])assert.ok(!view.includes(plain),`${plain} in workspace-model3d-view.mjs: use written()`);
+test('the pages send and compare the written document, never the plain one',()=>{
+ const PLAIN={model3d:['keptRunFor(doc','{doc,component','{doc:next','writeModel3dSession(doc','documentDigest(doc','model3dSequenceHeading(doc'],
+  physics2d:['{doc:asked}','{doc:job.doc}','matches(rec,doc','Session(doc'],magnetics2d:['{doc}','{doc:asked}','canonicalJson(doc)','Session(doc'],
+  shell:['{doc}','{doc:asked}','{doc:mine.doc}','canonicalJson(doc)','Session(doc','documentText(doc'],
+  multiphysics:['JSON.stringify(doc','clone(doc),sentSignature','Freshness(lastRun,doc','({document:doc']};
+ for(const [name,calls] of Object.entries(PLAIN)){const page=fs.readFileSync(path.join(DIR,`workspace-${name}-view.mjs`),'utf8');
+  for(const plain of calls)assert.ok(!page.includes(plain),`${plain} in workspace-${name}-view.mjs: use written()`);}
+});
+test('2D flow: a vector written {unit, values} is shown, stays when unchanged and is replaced when typed over',async()=>{
+ const L=await load('workspace-physics2d-flow.mjs'),geometry={version:1,components:{c:{dimension:'2d'}}},v={unit:'mm/s',values:[0,1]};
+ const doc={geometry,materials:{},physics:{flow:{type:'flow.stokes2d',prescribed_velocity:{left:v},traction:{right:{unit:'Pa',values:[2,0]}},body_force_density:{unit:'N/m^3',values:[0,5]}}}};
+ const rows=L.treeRows(doc).map(r=>r[2]).join('\n');assert.match(rows,/x 0 mm\/s, y 1 mm\/s/);assert.match(rows,/x 2 Pa, y 0 Pa/);assert.match(rows,/0 N\/m\^3, 5 N\/m\^3/);
+ const same=L.setBodyForce(L.setBoundary(doc,'left',{condition:'velocity',value:['0 mm/s','1 mm/s']}),['0 N/m^3','5 N/m^3']);assert.deepEqual(same,doc);
+ assert.deepEqual(L.setBoundary(doc,'left',{condition:'velocity',value:['0 mm/s','2 mm/s']}).physics.flow.prescribed_velocity.left,['0 mm/s','2 mm/s']);
 });

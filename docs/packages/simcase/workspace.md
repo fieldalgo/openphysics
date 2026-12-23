@@ -331,6 +331,10 @@ limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 2
 of its run above the result. The classic page at `/`, the optical results and the multiphysics results do not yet. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
 
+A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone on the pages of 3D models, 2D physics, Transient
+magnetics, Plates and shells and the multiphysics model. The document that is checked, run and saved keeps the reason while the value is
+the accepted one: another value loses it, and the old value brings it back.
+
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.
 
