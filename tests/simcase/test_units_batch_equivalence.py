@@ -911,9 +911,6 @@ if (HARNESS / "compare.py").is_file():
     #: 237 until seven more
     #: 215 until the capacitor discharged into a coil
     PHASE3_CORPUS_SIZE = 248
-||||||| base
-    #: 198 until the capacitor discharged into a coil
-    PHASE3_CORPUS_SIZE = 199
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
