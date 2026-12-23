@@ -87,3 +87,26 @@ def test_the_second_order_matrices_from_one_table_are_the_separate_ones():
         assert abs(matrix - matrix.T).max() <= 1e-14*abs(matrix).max()
         local = np.einsum("q,t,tqad,tqbd->tab", nedelec.VOLUME_WEIGHTS, scale, functions, functions)
         assert abs(matrix - space._assemble(local)).max() <= 1e-14*abs(matrix).max()
+
+
+def test_a_refined_factor_corrects_its_solves_once():
+    """One step squares the relative error 1e-6 of a wrong factor; second-order Maxwell factors take it."""
+    from galerkin._maxwell3d_pml import symmetric_factor
+    n = 60
+    a = sp.random(n, n, density=0.1, random_state=1) + sp.random(n, n, density=0.1, random_state=2) * 1j
+    a = (a + a.T + 10 * sp.eye(n)).tocsc()
+    points = np.random.default_rng(3).random((n, 3))
+    assert symmetric_factor(a, points).refined is None                                  # first order: as it was
+    assert symmetric_factor(a, points, np.arange(n) // 2).refined is a
+    order, x = np.arange(n)[::-1], np.exp(1j * np.arange(n))
+    lu = splu(a[order][:, order].tocsc())
+
+    class Wrong:
+        def solve(self, b, trans="N"):
+            return lu.solve(b, trans=trans) * (1.0 + 1e-6)
+    plain, refined = (OrderedFactor(Wrong(), order, m).solve(a @ x) for m in (None, a))
+    assert 0.9e-6 < np.abs(plain - x).max() < 1.1e-6
+    assert np.abs(refined - x).max() < 1e-11
+    assert 0.9e-6 < np.abs(OrderedFactor(Wrong(), order, a).solve(a.T @ x, "T") - x).max() < 1.1e-6
+    both = OrderedFactor(Wrong(), order, a).solve(a @ np.stack([x, 2 * x], axis=1))
+    assert np.abs(both - np.stack([x, 2 * x], axis=1)).max() < 1e-11
