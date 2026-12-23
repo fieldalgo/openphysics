@@ -981,6 +981,7 @@
   "tests/simcase/test_mechanics_finite_plasticity3d.py::test_c1_the_curved_nodes_lie_on_the_sphere": 0.2,
   "tests/simcase/test_mechanics_finite_plasticity3d.py::test_i1_the_read_back_mesh_gives_the_same_arrays": 14.8,
   "tests/simcase/test_mechanics_finite_plasticity3d.py::test_s1_the_summary": 0.0,
+  "tests/simcase/test_studio_physics2d.py::test_a_a_run_in_time_reports_its_progress_while_it_runs_and_cancel_still_ends_it": null,
   "tests/simcase/test_studio_physics2d.py::test_a_a_scalar_adapter_runs_through_the_server_shell_unchanged": 1.7,
   "tests/simcase/test_studio_physics2d.py::test_a_field_that_is_round_off_is_drawn_flat_and_says_so": 0.3,
   "tests/simcase/test_studio_physics2d.py::test_a_fluid_at_rest_has_flat_speeds_and_an_ordinary_hydrostatic_pressure": 1.0,
