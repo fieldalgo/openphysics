@@ -18,7 +18,8 @@ from galerkin.structural_connections3d import (DistributingLink, PointSpring, Pr
 LIMIT = 1e-9
 POISSON = 0.3
 AXES = np.array([[2., 1., 2.], [-2., 2., 1.], [-1., -2., 2.]]) / 3
-CASES = ("rigid", "distributing", "both", "spring", "section_force", "section_gap", "bonded", "overtied")
+CASES = ("rigid", "distributing", "both", "spring", "section_force", "section_gap", "bonded", "overtied", "supported_faces",
+         "one_way_spring")
 
 
 def _model(case, order, unit=1., stress=1.):
@@ -45,6 +46,17 @@ def _model(case, order, unit=1., stress=1.):
         # two faces that meet in an edge: the averaged surface is not planar
         spec["links"] = {"p": DistributingLink(("a_x1", "a_y1"), position=place(1.7, .5, -.2))}
         spec["force"], spec["moment"] = {"p": f * np.array([1., .3, -.5])}, {"p": m * np.array([.2, .4, -.3])}
+    elif case == "supported_faces":
+        # some nodes of the averaged faces are supports: part of the load goes straight into them
+        spec["prescribed_displacement"].update({key: .001 * unit * (key[1] - 1) for key in held(mesh, "a_z0")})
+        spec["links"] = {"p": DistributingLink(("a_x1", "a_y1"), position=place(1.7, .5, -.2))}
+        spec["force"], spec["moment"] = {"p": f * np.array([1., .3, -.5])}, {"p": m * np.array([.2, .4, -.3])}
+    elif case == "one_way_spring":
+        # zero stiffness in two directions: allowed, because the block itself is held
+        spec["links"] = {"p": RigidLink("a_x1", position=place(1.7, .5, -.2))}
+        spec["springs"] = {"s": PointSpring("p", translational_spring_stiffness=stress * unit * np.array([0., .7, 0.]),
+                                            axes=AXES)}
+        spec["force"] = {"p": f * np.array([1., .3, -.5])}
     elif case in ("both", "spring"):
         # body b hangs on body a: its points are held by springs only
         spec["links"] = {"p": DistributingLink("a_x1", position=place(1.2, .3, .1)),
@@ -189,6 +201,31 @@ def test_same_answer_as_multipliers_and_balance(case, order):
         work += (p.applied_force + p.reaction_force) @ p.displacement + (p.applied_moment + p.reaction_moment) @ p.rotation
     work += sum(s.axial_force * s.adjustment for s in result.pretension_sections.values())
     assert abs(work - energy) <= LIMIT * abs(energy)
+
+
+@pytest.mark.parametrize("order", (1, 2))
+def test_preload_then_locked_service_load_is_the_same_as_multipliers(order):
+    """X2 with Poisson's ratio and a three-dimensional load: tighten, lock, then load (added after an outside review)."""
+    mesh, spec = _model("section_force", order)
+    traction = spec.pop("traction")
+    ref, load = _reference(mesh, spec, order)
+    gap = ref.solve(load)[ref.sections[0]]
+    first = solve_connected_elasticity_3d(mesh, **spec).pretension_sections["bolt"]
+    assert abs(first.adjustment - gap) <= LIMIT * abs(gap)
+    faces = spec["pretension_sections"]["bolt"].faces
+    spec["pretension_sections"] = {"bolt": PretensionSection(faces, adjustment=first.adjustment)}
+    second = solve_connected_elasticity_3d(mesh, traction=traction, **spec)
+    locked, load = _reference(mesh, {**spec, "pretension_sections": {"bolt": PretensionSection(faces, adjustment=gap)}},
+                              order)
+    nodal = np.zeros(locked.total)
+    np.add.at(nodal, locked.dofs, second.applied_force)
+    load.update({int(i): nodal[i] for i in np.flatnonzero(nodal)})
+    x = locked.solve(load)
+    assert _close(second.displacement, locked.nodal(x))
+    residual = (locked.K @ x[:locked.count] - nodal[:locked.count])[locked.dofs]
+    force = residual[np.unique(mesh.tagged_faces[faces[0]]), 0].sum()
+    assert abs(second.pretension_sections["bolt"].axial_force - force) <= LIMIT * np.max(np.abs(residual))
+    assert abs(force - first.axial_force) > 1e-3 * first.axial_force          # the service load changes the bolt force
 
 
 @pytest.mark.parametrize("case", CASES)
