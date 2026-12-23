@@ -45,7 +45,7 @@ def first_error(tree):
 
 def with_control(value) -> dict:
     tree = copy.deepcopy(examples.EXAMPLES["elastic_regions"])          # controls select in a version 1 block
-    tree["mesh"]["controls"] = [{"select": "outside", "element_size": value}]
+    tree["mesh"]["controls"] = [{"select": "wall", "element_size": value}]
     return tree
 
 
