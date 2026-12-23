@@ -1133,6 +1133,9 @@ class _Model:
         self.spec_keys: set = set()
         #: (curve index, parameter index) -> whether that curve's residuals are linear in that parameter
         self.linear: dict = {}
+        #: {point key: the same, as tested at a fitted point} (amendment 3a), and the Jacobians taken there
+        self.final_linear: dict = {}
+        self.final_jacobians: dict = {}
 
     @property
     def data_scale(self) -> float:
@@ -1297,9 +1300,11 @@ class _Model:
         self._execute(new)
         return [self.runs_of[(cv.index, cv.sub(self.key(u)))][:2] for cv, u in pairs]
 
-    def several_jacobian(self, u, jac: dict):
+    def several_jacobian(self, u, jac: dict, retest: bool = False):
         """With two curves or more (amendment 3): column j of curve c is the secant over 0.1 of the range when c is
-        linear in parameter j (tested once by a second difference), else a central difference with c's own step."""
+        linear in parameter j (tested by a second difference: once, at the search's first Jacobian; and again at
+        this point when ``retest``, for the polish and the uncertainty, amendment 3a), else a central difference
+        with c's own step."""
         import numpy as np
         u = np.asarray(u, dtype=float)
         r0 = self.evaluate([u])[0]
@@ -1318,7 +1323,8 @@ class _Model:
         def secant(j):
             sign = 1.0 if u[j] <= 0.5 else -1.0
             return sign * min(LINEAR_STEP, max(u[j], 1 - u[j]) / 2)
-        test = [(cv, j) for cv in self.curves for j in cv.takes if (cv.index, j) not in self.linear]
+        linear = {} if retest else self.linear
+        test = [(cv, j) for cv in self.curves for j in cv.takes if (cv.index, j) not in linear]
         if test:
             got = self.curve_runs([(cv, moved(j, f * secant(j))) for cv, j in test for f in (1, 2)])
             for t, (cv, j) in enumerate(test):
@@ -1327,13 +1333,15 @@ class _Model:
                 scale = np.sqrt(cv.weight) / np.array([cv.data_scale if r.sigma_si is None else r.sigma_si
                                                        for r in cv.rows])
                 tol = LINEAR_FACTOR * max(cv.noise, EPS) * (np.abs(y0) + np.abs(y1) + np.abs(y2)) * scale
-                self.linear[(cv.index, j)] = bool(np.all(np.abs(z2 - 2 * z1 + z0) <= tol))
+                linear[(cv.index, j)] = bool(np.all(np.abs(z2 - 2 * z1 + z0) <= tol))
+        if retest:
+            self.final_linear[self.key(u)] = dict(linear)
         plan = []
         for cv in self.curves:
             ratio = max(1.0, cv.offset_ratio or 1.0)
             h = min(max((cv.noise * ratio) ** (1 / 3), EPS ** (1 / 3)), MAX_STEP)
             for j in cv.takes:
-                if self.linear[(cv.index, j)]:
+                if linear[(cv.index, j)]:
                     t = secant(j)
                     plan.append((cv, j, "secant", t, [moved(j, t)]))
                 elif u[j] - h < 0:
@@ -2305,9 +2313,11 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
         if best is not None and best["status"] == "converged":
             def jacobian_at(x):
                 key = m.key(x)
-                if key not in best["jacobians"] and len(m.curves) > 1:
-                    best["jacobians"][key] = m.several_jacobian(x, jac)
-                elif key not in best["jacobians"]:
+                if len(m.curves) > 1:                     # at the fitted point: linearity tested again there
+                    if key not in m.final_jacobians:
+                        m.final_jacobians[key] = m.several_jacobian(x, jac, retest=True)
+                    return m.final_jacobians[key]
+                if key not in best["jacobians"]:
                     pts, combine = _difference_points(np.asarray(x, dtype=float), jac["step"], jac["scheme"])
                     got = m.evaluate([x, *pts])
                     best["jacobians"][key] = combine(got[0], got[1:])
@@ -2326,6 +2336,9 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
                 uncertainty = None
     finally:
         m.close()
+    at = m.final_linear.get(m.key(best["x"])) if best is not None and best.get("x") is not None else None
+    if len(m.curves) > 1 and at is not None:
+        jac["linear"] = {cv.name: [parameters[j].name for j in cv.takes if at.get((cv.index, j))] for cv in m.curves}
     return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
 
 
