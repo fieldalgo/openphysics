@@ -2302,7 +2302,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 %"
 - **Item** ([NAFEMS FV15, FV16 and FV22: vibration of plates](../packages/galerkin/verification_collection.md#nafems-fv15-fv16-and-fv22-vibration-of-plates)): Criterion, fixed before the run: P3-a: FV15 within 1.5 %; Measured on 32 × 32, first model: 4.79 % at most; Verdict: **registered, not met**; Short diagonal, *post hoc*: 2.25 % at most
-  - **Cause:** "Our first mesh cut the rhombus along its long diagonal, so every triangle had an angle of 135°."
+  - **Cause:** "Our first mesh cut the rhombus along its long diagonal, so every triangle had an angle of 135°. For FV15 the bound itself also leaves almost no room for a mesh: a Ritz solution of the plate with shear, which needs none, converges to 7.900, 12.812, 17.838, 18.911, 23.660 and 27.590 Hz, up to 1.45 % below the quoted values."
   - **Next action:** "Cut along the short diagonal, the same number of unknowns gives half the error"
   - **Impact:** Verification collection: published problems to run yourself: not established: "P3-a: FV15 within 1.5 %"
 - **Item** ([NAFEMS FV15, FV16 and FV22: vibration of plates](../packages/galerkin/verification_collection.md#nafems-fv15-fv16-and-fv22-vibration-of-plates)): Criterion, fixed before the run: P3-b: FV22 within 2 %; Measured on 32 × 32, first model: 2.30 % at most; Verdict: **registered, not met**; Short diagonal, *post hoc*: 1.12 % at most
