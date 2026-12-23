@@ -46,7 +46,7 @@ and warns below -101325 Pa, which takes your pressures as relative to one atmosp
   `film_gap_rate` gives any other `dh/dt`. Both are solutions of one instant and are refused with `"mass-conserving"`, where the change of `theta` would be unknown: use
   `solve_transient_liquid_film`, whose gap is a callback `(points, t)` or one row of nodal values per instant.
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}` in m/s; a wall left out is at rest.
-- `prescribed_pressure`: at least one edge tag; without one the pressure level (and the oil content) is not determined, and the call is refused. Other exterior edges are sealed.
+- `prescribed_pressure`: at least one edge tag; without one the pressure level (and the oil content) is not determined, and the call is refused. Every separate piece of the mesh needs one. Other exterior edges are sealed.
 - An edge above the cavitation pressure is full film. **An edge at the cavitation pressure only drains.** The one supply there is what the walls carry in; it is flooded
   unless `prescribed_film_fraction` says otherwise.
 - `periodic_tags`: two edges that are translates of each other, joined: a full journal bearing unwrapped to `x = R theta`. `film_resultant(mesh, pressure=, direction=)` gives its

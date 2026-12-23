@@ -281,6 +281,13 @@ class _Film:
         self._edges(prescribed, joined)
         links = coo_matrix((np.ones(3 * len(self.tri)), (self.tri.ravel(), self.tri[:, [1, 2, 0]].ravel())), shape=(self.size, self.size))
         self.pieces, self.piece = connected_components(links, directed=False)
+        if name == "prescribed_pressure":                      # a sealed piece of a squeeze film keeps its gas: its pressure is determined
+            held = np.zeros(self.pieces, dtype=bool)
+            held[self.piece[self.fixed]] = True
+            loose = np.flatnonzero(~held[self.piece[self.tri[:, 0]]])
+            if len(loose):
+                x, y = self.corners[loose[0]].mean(axis=0)
+                raise ValueError(f"the film has a separate piece without a {name}, at ({x:.4g}, {y:.4g}): its pressure level is not determined")
 
     def _tag(self, tag, name):
         if tag not in self.mesh.boundary_edges:
@@ -316,7 +323,10 @@ class _Film:
         self.tags, self.edge_tri, self.edge_local, self.edge_tag = list(prescribed), [], [], []
         seen = {}
         for position, tag in enumerate(self.tags):
-            for i, j in self._tag(tag, self.name).tolist():
+            edges = self._tag(tag, self.name)
+            if not len(edges):
+                raise ValueError(f"{self.name}: the tag {tag!r} holds no edge")
+            for i, j in edges.tolist():
                 holders = owner.get((min(i, j), max(i, j)), ())
                 if len(holders) != 1:
                     raise ValueError(f"{self.name}: tag {tag!r} must hold exterior edges only")
