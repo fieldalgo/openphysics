@@ -411,7 +411,9 @@ def test_a_load_away_from_the_crack_is_accepted(straight):
     (dict(traction={"z1": (0.0, 0.0, 2.0)}), "carries a load"),
     (dict(traction={"upper": (0.0, -0.1, 0.0), "lower": (0.0, 0.1, 0.0)}), "carries a load"),
     (dict(body_force_density=(0.0, 1.0, 0.0)), "carries a load"),
-    (dict(twist=True), "displacement that varies")])
+    (dict(twist=True), "displacement that varies"),
+    (dict(wedge=True), "holds the body inside"),
+    (dict(inside=True), "holds the body inside")])
 def test_a_load_near_the_front_is_refused_without_being_told(load, message, quadratic):
     """J is wrong for each of these; the nodal forces of the result show them, whatever the caller says."""
     mesh = cylinder(0.25, 8, layers=2, growth=1.6)
@@ -421,7 +423,17 @@ def test_a_load_near_the_front_is_refused_without_being_told(load, message, quad
     if load.pop("twist", False):
         held.update({(int(n), axis): 0.1 * mesh.nodes[n, 0] * (1 - np.hypot(*mesh.nodes[n, :2]))
                      for n in np.unique(mesh.tagged_faces["z1"]) for axis in range(3)})
+    radius = np.hypot(mesh.nodes[:, 0], mesh.nodes[:, 1])
+    if load.pop("wedge", False):                                       # the crack held open at r = 0.4 to 0.65
+        for tag, opening in (("upper", 0.1), ("lower", -0.1)):
+            on = np.unique(mesh.tagged_faces[tag])
+            held.update({(int(n), 1): opening for n in on[(radius[on] > 0.4) & (radius[on] < 0.65)]})
+    if load.pop("inside", False):
+        z = mesh.nodes[:, 2]
+        middle = (mesh.nodes[:, 0] > 0.2) & (radius < 0.65) & (z > z.min() + 1e-9) & (z < z.max() - 1e-9)
+        held.update({(int(n), 1): 0.1 for n in np.flatnonzero(middle)})
     result = solve_elasticity_3d(mesh, prescribed_displacement=held, **load, **MATERIAL)
+    assert np.abs(result.displacement).max() > 0                       # the case is not empty
     for told in ({}, dict(body_force_density=(0.0, 0.0, 0.0)), dict(traction={})):
         with pytest.raises(ValueError, match=message):
             _front(result, mesh, **told)

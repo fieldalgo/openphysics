@@ -590,7 +590,8 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     be that material times its strain. body_force_density and traction are the solve's own arguments, if given: a
     body force, or a traction on a face that reaches inside r_out, is refused. Give both
     (``traction={}`` for none) for ``loads_checked`` to be True. Whatever is given, a nodal load of the result inside
-    r_out is refused, and so is an end face whose prescribed displacement varies there: J holds for neither.
+    r_out is refused, and so is a support there, except on a face at the end of the front held at a constant
+    displacement: J holds for none of these.
 
     front_averaging_length: half width (m) of the window along the front over which J and K are averaged; None is twice
     the length of the front's edges at each vertex, 0 gives the vertex values. A length above half the front's smallest
@@ -752,7 +753,8 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
 
 
 def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
-    """Refuse loads inside r_out by the result's own nodal forces, and end faces held at a displacement that varies."""
+    """Refuse loads and supports inside r_out by the result's own nodal forces. Only the faces at the ends of the front
+    may be held there, and not at a displacement that varies over them."""
     applied, reaction = (getattr(result, name, None) for name in ("applied_force", "reaction_force"))
     inside = alpha > 0
     if isinstance(mesh, QuadraticMesh3D):                 # a midpoint counts when both ends of its edge do
@@ -761,13 +763,22 @@ def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
         raise ValueError(f"{label}: the result carries a load (body force or traction) inside r_out; J needs none")
     if type(reaction) is not np.ndarray or reaction.shape != mesh.nodes.shape:
         return
+    least = 1e-9 * np.abs(reaction).max()
+    on_end = np.zeros(len(alpha), dtype=bool)
+    for _, faces, _ in end_faces:
+        on_end[faces] = True
+    if isinstance(mesh, QuadraticMesh3D):
+        on_end = np.concatenate([on_end, on_end[mesh.edges].all(axis=1)])
+    if np.any(np.abs(reaction[inside & ~on_end]) > least):
+        raise ValueError(f"{label}: a prescribed displacement holds the body inside r_out; J allows supports only on "
+                         "the faces at the ends of the front")
     for (plane, faces, _), mirror in zip(end_faces, mirrors):
         if mirror is not None or not len(faces):
             continue
         nodes = np.unique(faces)
         nodes = nodes[alpha[nodes] > 0]
         u, force = result.displacement[nodes], reaction[nodes]
-        limit, least = _HELD * np.abs(result.displacement).max(), 1e-9 * np.abs(reaction).max()
+        limit = _HELD * np.abs(result.displacement).max()
         for part in (np.outer(plane, plane), np.eye(3) - np.outer(plane, plane)):
             if np.abs(force @ part).max(initial=0.0) > least and np.ptp(u @ part, axis=0).max(initial=0.0) > limit:
                 raise ValueError(f"{label}: the face at the end of the front is held at a displacement that varies "
