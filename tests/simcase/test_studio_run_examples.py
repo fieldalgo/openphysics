@@ -71,7 +71,8 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
     if route == "model3d" and not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("the 3D page meshes with meshloom's kernel")
     base = BASE.get(route, "multiphysics")
-    reply = client.post(f"/api/{base}/run", json={"doc": doc})
+    # "confirmed": the user's answer to the 3D page's question before a long solve
+    reply = client.post(f"/api/{base}/run", json={"doc": doc, **({"confirmed": True} if route == "model3d" else {})})
     if reply.status_code != 200:
         assert route == "multiphysics" and reply.status_code == 400 and reply.json()["detail"].startswith(SAID), reply.text
         return
