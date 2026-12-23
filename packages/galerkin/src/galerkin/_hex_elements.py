@@ -12,6 +12,8 @@ Every cell has the trilinear geometry of its eight corners. Heat uses the 8- or 
   must be linear in the global coordinates: one linear in the cell's own coordinates does not contain them on a cell
   that is not a parallelepiped, and the quadratic patch test then fails.
 """
+from dataclasses import dataclass
+
 import numpy as np
 from scipy import sparse
 
@@ -104,11 +106,30 @@ def assemble(cells, corners, num_nodes, components, block):
     return _merge(parts)
 
 
+def mass_blocks(order, corners, density):
+    """(E, n, n) consistent scalar masses; order + 2 Gauss points a direction integrate them exactly on these cells."""
+    points, weights = gauss(order + 2, 3)
+    value = lagrange(points, CORNERS if order == 1 else LATTICE, order)[0]
+    weighted = np.linalg.det(jacobians(corners, points)) * weights * density[:, None]
+    rows = np.sqrt(weighted)[..., None] * value
+    return np.matmul(rows.transpose(0, 2, 1), rows)
+
+
 def conduction_blocks(rule, corners, conductivity):
     gradients, weights, _ = rule.geometry(corners)
     scaled = np.sqrt(weights * conductivity[:, None])[..., None, None] * gradients
     rows = scaled.transpose(0, 1, 3, 2).reshape(len(corners), -1, gradients.shape[2])
     return np.matmul(rows.transpose(0, 2, 1), rows)
+
+
+@dataclass(frozen=True)
+class FreeExpansion:
+    """Thermal strain at the Gauss points, what the lambda term uses of it (E, Q), its load on the cell's nodal
+    displacements (E, k) and the internal unknowns it causes alone (E, 12), None for 27 nodes."""
+    strain: np.ndarray
+    dilatation: np.ndarray
+    load: np.ndarray
+    internal: np.ndarray | None
 
 
 class ElasticCells:
@@ -119,7 +140,7 @@ class ElasticCells:
 
     def __init__(self, rule, corners, shear, lame):
         gradients, self.weights, determinant = rule.geometry(corners)
-        count, self.shear, self.lame = len(corners), shear, lame
+        count, self.shear, self.lame, self.value = len(corners), shear, lame, rule.value
         self.external = 3 * gradients.shape[2]
         centre = jacobians(corners, np.zeros((1, 3)))[:, 0]
         inverse, points = np.linalg.inv(centre), rule.points
@@ -171,15 +192,54 @@ class ElasticCells:
                                                                             outer.transpose(0, 2, 1)))
         return (block + block.transpose(0, 2, 1)) / 2
 
-    def strain_stress(self, displacement):
-        """Strain and stress (E, Q, 3, 3) of cell displacements (E, n, 3)."""
+    def thermal(self, nodal):
+        """The free expansion of cells whose nodes have the thermal strain ``nodal`` (E, n), a ``FreeExpansion``.
+
+        It is interpolated to the Gauss points, not averaged: a mean would leave stress in a cell that bends freely
+        under a temperature gradient. Its load also acts on the internal modes, which are eliminated with it."""
+        strain = nodal @ self.value.T
+        count, n = len(strain), self.gradients.shape[2]
+        flat = self.gradients.reshape(count, -1, 3 * n)
+        weighted, dilatation = self.weights * strain, strain
+        if self.projection is None:
+            bulk = 3 * self.lame + 2 * self.shear
+            load = bulk[:, None] * np.matmul(weighted[:, None], flat)[:, 0]
+            extra = 3 * bulk[:, None] * np.matmul(weighted[:, None], self.volumetric)[:, 0]
+            load = np.concatenate([load, extra], axis=1)
+        else:
+            # The lambda term sees the projected dilatation, so it is given the projected expansion.
+            basis, coefficients = self.projection
+            moments = np.matmul(weighted[:, None], basis)
+            gram = np.matmul((self.weights[..., None] * basis).transpose(0, 2, 1), basis)
+            dilatation = np.matmul(basis, np.linalg.solve(gram, moments.transpose(0, 2, 1)))[..., 0]
+            load = (2 * self.shear[:, None] * np.matmul(weighted[:, None], flat)[:, 0]
+                    + 3 * self.lame[:, None] * np.matmul(moments, coefficients)[:, 0])
+        k, inner = self.external, None
+        external = load[:, :k]
+        if load.shape[1] > k:
+            inner = np.linalg.solve(self.stiffness[:, k:, k:], load[:, k:, None])
+            external = external - np.matmul(self.stiffness[:, :k, k:], inner)[..., 0]
+            inner = inner[..., 0]
+        return FreeExpansion(strain, dilatation, external, inner)
+
+    def strain_stress(self, displacement, expansion=None):
+        """Strain and stress (E, Q, 3, 3) of cell displacements (E, n, 3); with ``expansion`` (``thermal``) the strain
+        is the total one and the stress that of total minus free strain."""
+        if expansion is not None:
+            strain, stress = self._strain_stress(displacement, expansion.internal)
+            free = (2 * self.shear[:, None] * expansion.strain + 3 * self.lame[:, None] * expansion.dilatation)
+            return strain, stress - free[..., None, None] * np.eye(3)
+        return self._strain_stress(displacement, None)
+
+    def _strain_stress(self, displacement, internal):
         # A rigid translation is removed first: it has no strain and can be far larger than what has.
         relative = displacement - displacement[:, :1]
         k, n = self.external, self.gradients.shape[2]
         unknowns = relative.reshape(len(relative), k)
         if self.stiffness.shape[1] > k:
             load = np.matmul(self.stiffness[:, k:, :k], unknowns[..., None])
-            unknowns = np.concatenate([unknowns, -np.linalg.solve(self.stiffness[:, k:, k:], load)[..., 0]], axis=1)
+            modes = -np.linalg.solve(self.stiffness[:, k:, k:], load)[..., 0]
+            unknowns = np.concatenate([unknowns, modes if internal is None else modes + internal], axis=1)
         gradient = np.einsum("eqai,eac->eqci", self.gradients, unknowns[:, :3 * n].reshape(len(relative), n, 3),
                              optimize=True)
         strain = (gradient + gradient.transpose(0, 1, 3, 2)) / 2

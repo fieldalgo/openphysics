@@ -1,11 +1,11 @@
-# Hexahedral meshes: steady heat and linear elasticity
+# Hexahedral meshes: heat, elasticity, thermal stress and frequencies
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/hexahedra.md)
 
 [galerkin overview](overview.md)
 
-`galerkin.hexahedra` solves steady heat conduction and isotropic small-strain elasticity on
-hexahedra. It has its own mesh classes and its own two solvers: `Mesh3D`, `QuadraticMesh3D` and the
+`galerkin.hexahedra` solves steady heat conduction, isotropic small-strain elasticity, thermal stress and natural
+frequencies on hexahedra. It has its own mesh classes and its own solvers: `Mesh3D`, `QuadraticMesh3D` and the
 [tetrahedral solvers](elasticity3d.md) are unchanged and do not take these meshes. Import the
 module explicitly; `galerkin` does not re-export it.
 
@@ -182,12 +182,143 @@ thickness. The comparison is a record, not an acceptance criterion.
   They pay off for the deflection of a regular thin plate; warping removes the gain.
 - Unstructured tetrahedral meshes were not compared, and times of a few hundredths of a second are dominated by overhead.
 
+## Thermal stress and natural frequencies
+
+`solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient, ...)`
+adds an isotropic free expansion α (T − T_ref) to the elastic solve; the remaining arguments and the result
+are those of `solve_elasticity_hex_3d`. `temperature` holds one value in K per node of the mesh, so the
+temperature of the heat solve on the same mesh goes in as it is. A 27-node mesh also takes the
+temperatures of its vertices alone. `strain` is the total strain, `stress` belongs to total minus free strain, and
+`applied_force` holds the mechanical loads only.
+
+```python
+heat = solve_steady_heat_hex_3d(mesh, thermal_conductivity=20.0, prescribed_temperature=fixed)
+warm = solve_thermoelasticity_hex_3d(mesh, temperature=heat.temperature, stress_free_temperature=293.15,
+                                     linear_expansion_coefficient=1.2e-5, youngs_modulus=200e9, poisson_ratio=0.3,
+                                     prescribed_displacement=clamped)
+```
+
+The temperature varies inside each cell. Its load also acts on the internal modes of 8-node cells, and in the volumetric
+term of 27-node cells the expansion is projected like the dilatation. A mean temperature per cell would leave a false
+stress of 0.22 E α ΔT in a body that bends freely under a linear temperature.
+
+`solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
+mode_count=1)` returns the lowest undamped frequencies in Hz and modes of unit generalized mass, as
+[the tetrahedral solve](structural_modes3d.md) does. The mass is consistent and integrated exactly; the internal modes of
+8-node cells carry none. The supports must stop all rigid motions; a refusal names the free translations and rotations.
+The computed frequency can lie on either side of the exact one: the internal modes and the projected dilatation lower it,
+the discretization raises it.
+
+### Validation of thermal stress and frequencies
+
+The criteria were registered before the code and after an exploration, so the thresholds were chosen with some of the
+results known. Tests: `tests/galerkin/test_hexahedra_thermoelastic.py`, `test_hexahedra_modes.py` and
+`test_crosscheck_skfem_hexahedra.py`. ΔT is the largest temperature difference.
+
+| Check | Registered | Measured |
+|---|---|---|
+| Uniform expansion of a free warped block; a clamped block | 1e-11 | met |
+| Linear temperature in a free block: 8-node parallelepipeds, warped 27-node cells; Poisson ratio 0.3 and 0.4999 | 1e-11, 1e-8 | met |
+| The same at a Poisson ratio of 0.499 on warped cells: mean stress over E α ΔT | 0.05 (8 nodes), 1e-9 (27) | 0.037, 1.4e-12 |
+| Three layers with their own expansion coefficients, held sideways | 1e-10 | met |
+| Bimetal strip at a Poisson ratio of 0 | 1 % (8 nodes), 0.1 % (27) | 2.4e-13, 3.3e-13 |
+| scikit-fem on the same discrete problem: displacement; five frequencies with 27 nodes | 1e-10; 1e-9 | met |
+| Total mass and moments of inertia of a warped box | 1e-12 | met |
+| Force and moment balance; reference temperature, 1 µm against 1 m, 1 mm at 100 mm from the origin | 1e-10; 1e-9 | met |
+| Order of the first plate frequency at a Poisson ratio of 0, length 5 times the thickness | 1.8 (8 nodes), 3.5 (27) | 1.98, 3.92 |
+| Repeated frequencies of a square plate; mass orthogonality | 1e-9; 1e-10 | met |
+
+Three axial modes of a rod of 16 cells, against the exact frequencies:
+
+| Element | Registered | First | Second | Third |
+|---|---|---|---|---|
+| 8 nodes | 1 % | 0.040 % | 0.36 % | 1.007 % (**registered, not met**) |
+| 27 nodes | 1e-5 | 6.4e-8 | 5.2e-6 | 4.0e-5 (**registered, not met**) |
+
+The errors are the elements' known dispersion, (kh)²/24 and (kh)⁴/1440, to 3 %: the bounds asked more than that allows for the third mode.
+
+First frequency of a simply supported laminate of two materials, against the exact three-dimensional value. The meshes are
+quarters with (cells in the plane, cells per layer); the warped value is the worse of two random warpings.
+
+| Case (length over thickness) | Mesh | Registered | Regular | Warped |
+|---|---|---|---|---|
+| 5, 8 nodes | (16, 4) | 5e-3 | 1.7e-3 | 2.7e-3 |
+| 20, 8 nodes | (16, 4) | 5e-3 | 1.2e-3 | 7.6e-2 (**registered, not met**) |
+| 5, 27 nodes | (4, 2) | 1e-4 | 1.5e-5 | 8.4e-5 |
+| 20, 27 nodes | (8, 2) | 5e-4 | 7.1e-5 | 2.1e-4 |
+
+Flat, warped 8-node cells are too stiff in bending, as in the elastic solve.
+
+Thermal stress of the same laminate under a sinusoidal temperature, against an exact solution of conduction and elasticity
+together. Each entry is the smallest order over the meshes of its row, displacement then stress.
+
+| Case (length over thickness) | Registered | Regular | Warped |
+|---|---|---|---|
+| 5, 8 nodes | 1.8, 0.9 | 1.97, 0.96 | 1.93, 0.877 (**the stress order is registered, not met**) |
+| 10, 8 nodes | 1.8, 0.9 | 1.96, 0.99 | 1.87, 0.82 (**the stress order is registered, not met**) |
+| 20, 8 nodes | 1.8, 0.9 | 1.96, 1.01 | 1.86, 0.86 (**the stress order is registered, not met**) |
+| 5, 27 nodes | 2.7, 1.8 | 3.13, 2.00 | 3.00, 1.94 |
+| 20, 27 nodes | 2.7, 1.8 | 3.97, 2.03 | 3.89, 1.98 |
+
+With the temperature of the hexahedral heat solve instead of the exact one the orders at length 5 are the same to 0.02. The
+interfaces of the laminate stay plane, half the levels of the coarse mesh and a quarter of those of the fine one, so
+the fine mesh is more distorted. From four to eight cells per layer the order is 0.97 (length 5, not registered).
+
+### Thermal stress and frequencies compared with tetrahedra
+
+As in [the comparison above](#compared-with-tetrahedra), on the same grids cut into tetrahedra: fewest unknowns and shortest time in seconds that reach the
+target, over grids of at most 18,000 lattice unknowns (2026-12-23, one thread, Linux x86_64). Three layers of thickness 1, 0.02 and 1,
+length 10 and 40 times the thickness, and a block of one material; the frequency is the first one. For P2 frequencies both times are given, of
+`solve_prestressed_modes_3d` without a load and of the same matrices in the eigensolver that the hexahedra use; the faster one is
+judged. A frequency counts only if every finer grid also meets the target. "Better" again means at most half the unknowns and no more
+time. This is a record, not an acceptance criterion.
+
+| Case | Mesh | Target | P1 | P2 | 8 nodes | 27 nodes | 8 nodes better | 27 nodes better |
+|---|---|---|---|---|---|---|---|---|
+| Three layers, 10 | regular | displacement 1 % | – | 3,024 / 0.092 | 1,728 / 0.094 | 1,344 / 0.064 | no | yes |
+| Three layers, 10 | regular | stress 5 % | – | 5,376 / 0.336 | 1,728 / 0.094 | 1,344 / 0.064 | yes | yes |
+| Three layers, 10 | warped | displacement 1 % | – | 3,024 / 0.108 | 3,072 / 0.160 | 1,344 / 0.057 | no | yes |
+| Three layers, 10 | warped | stress 5 % | – | 5,376 / 0.302 | 6,912 / 0.457 | 1,344 / 0.057 | no | yes |
+| Three layers, 40 | regular | displacement 1 % | – | 5,376 / 0.478 | 1,728 / 0.122 | 1,344 / 0.078 | yes | yes |
+| Three layers, 40 | regular | stress 5 % | – | 12,096 / 1.038 | 3,072 / 0.161 | 1,344 / 0.078 | yes | yes |
+| Three layers, 40 | warped | displacement 1 % | – | 12,096 / 0.921 | – | 3,024 / 0.151 | no | yes |
+| Three layers, 40 | warped | stress 5 % | – | – | – | 5,376 / 0.355 | no | yes |
+| Block, 3 | regular | displacement 1 % | – | 540 / 0.021 | 1,701 / 0.075 | 540 / 0.021 | no | no |
+| Block, 3 | regular | stress 5 % | – | 3,888 / 0.268 | 3,888 / 0.316 | 540 / 0.021 | no | yes |
+| Block, 3 | warped | displacement 1 % | – | 540 / 0.019 | 1,701 / 0.113 | 540 / 0.018 | no | no |
+| Block, 3 | warped | stress 5 % | – | 3,888 / 0.227 | – | 540 / 0.018 | no | yes |
+| Three layers, 10 | regular | frequency 1 % | – | 1,344 / 0.066, 0.053 | 756 / 0.032 | 336 / 0.026 | no | yes |
+| Three layers, 10 | regular | frequency 0.1 % | – | 5,376 / 0.895, 0.618 | – | 1,344 / 0.075 | no | yes |
+| Three layers, 10 | warped | frequency 1 % | – | 3,024 / 0.236, 0.182 | 3,072 / 0.183 | 1,344 / 0.089 | no | yes |
+| Three layers, 10 | warped | frequency 0.1 % | – | 12,096 / 1.785, 1.544 | – | 1,344 / 0.089 | no | yes |
+| Three layers, 40 | regular | frequency 1 % | – | 5,376 / 0.716, 0.574 | 768 / 0.046 | 1,344 / 0.070 | yes | yes |
+| Three layers, 40 | regular | frequency 0.1 % | – | – | 6,912 / 0.696 | 3,024 / 0.230 | yes | yes |
+| Three layers, 40 | warped | frequency 1 % | – | 12,096 / 1.699, 1.420 | – | 5,376 / 0.644 | no | yes |
+| Three layers, 40 | warped | frequency 0.1 % | – | – | – | 12,096 / 1.951 | no | yes |
+| Block, 3 | regular | frequency 1 % | – | 540 / 0.040, 0.018 | 1,701 / 0.115 | 540 / 0.032 | no | no |
+| Block, 3 | regular | frequency 0.1 % | – | 3,888 / 0.667, 0.351 | – | 540 / 0.032 | no | yes |
+| Block, 3 | warped | frequency 1 % | – | 540 / 0.026, 0.018 | 1,701 / 0.176 | 540 / 0.044 | no | no |
+| Block, 3 | warped | frequency 0.1 % | – | 3,888 / 0.310, 0.312 | – | 540 / 0.044 | no | yes |
+
+27-node cells are better in 20 of 24 rows and 8-node cells in 5. Where they are not:
+
+- On the compact block, P2 tetrahedra reach 1 % with the same 540 unknowns, and their frequency in about half the time.
+- 8-node cells are better only on regular laminates, and mainly on the thin one. On warped thin laminates they do not reach
+  any of the targets, and nowhere on the block are they better than P2.
+
 ## Limits
 
-- Isotropic materials, constant per region; static, linear problems. No thermal strain, bonded interfaces, contact,
+- Isotropic materials, constant per region; linear problems. No material data that depend on
+  temperature, transient or prestressed solve, damping, free bodies, bonded interfaces, contact,
   radiation, derivatives with JAX or PyTorch, AMG preconditioner, section or bond resultants. Meshes that mix
   hexahedra with other cells are not supported, and Studio and simcase do not use this module.
 - 8-node elastic cells are far too stiff in bending when tapered (above), whatever the warning's limit lets pass.
+- **Warped 8-node cells give a false thermal stress.** In a free body under a linear temperature, which has none, cells whose nodes
+  were moved by 20 % of the spacing had 0.05 to 0.07 E α ΔT at points inside them at a Poisson ratio of 0.3, and means of up to
+  0.02. Close to 0.5 the values inside grow with the bulk modulus (5 E α ΔT at 0.499) and the means stay at 0.04, then 0.14
+  at 0.4999. 27-node cells are exact there: use them on warped meshes.
+- 8-node frequencies of flat warped cells are too high: 7.6 % for a plate 20 times as long as thick with 16 × 16 × 8 cells on a
+  quarter, against 0.02 % for 27-node cells with the same unknowns.
 - 27-node cells lose accuracy on stronger tapers too: with the sides leaning 63° over the thickness of the same
   cantilever, the deflection is 92 % of Timoshenko's.
 - Curved boundaries are approximated by straight-sided cells for both orders.

@@ -133,6 +133,8 @@
   "tests/galerkin/test_fsi_turek_hron_transient.py::test_csm3_regression_values": 112.9,
   "tests/galerkin/test_fsi_turek_hron_transient.py::test_e1_energy_of_the_free_bar": 262.2,
   "tests/galerkin/test_fsi_turek_hron_transient.py::test_e3_small_motion_has_the_linear_frequency": 54.4,
+  "tests/galerkin/test_hexahedra_convergence.py::test_plate_orders[ratio20-order1]": 54.7,
+  "tests/galerkin/test_hexahedra_thermoelastic.py::test_laminate_orders[20-1]": 31.2,
   "tests/galerkin/test_laplace_corner_field.py::test_horizontal_reflection_without_diagonal_floor[1]": 39.7,
   "tests/galerkin/test_laplace_corner_field.py::test_independent_volume_reference_and_qualified_reference_mesh[unequal-pair]": 39.7,
   "tests/galerkin/test_laplace_corner_field.py::test_panel_and_two_separate_outer_changes[0]": 38.3,
@@ -754,7 +756,9 @@
   "tools/tests/test_examples_smoke.py": 407.8,
   "tests/galerkin/test_thermoelectric3d_references.py": 28.5,
   "tests/galerkin/test_transient_thermoelectric3d.py": 61.2,
-  "tests/galerkin/test_rotating_modes3d_large.py": 11.2
+  "tests/galerkin/test_rotating_modes3d_large.py": 11.2,
+  "tests/galerkin/test_hexahedra_convergence.py": 36.5,
+  "tests/galerkin/test_hexahedra_thermoelastic.py": 45.2
  },
  "left_sharing_work": {
   "tests/galerkin/test_api_units_scan_galerkin.py::test_every_module_is_public_or_internal": 0.0,
