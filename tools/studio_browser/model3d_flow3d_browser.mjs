@@ -16,7 +16,8 @@
 //     the shipped document. The shipped Navier–Stokes duct opened and run (its estimate's slow end is above 2 minutes:
 //     Run asks once, with the estimate's range, the memory and the Newton note, focus on Solve): its five fields drawn, the Newton steps and
 //     the last residual shown, no force balance and the note why.
-//  R  a mesh over the bound (0.2 mm) is refused with the count, the element size that fits and the words for Python
+//  R  a mesh over the bound (0.2 mm) is refused with the count, the element size that fits (meshed and counted, within
+//     the bound) and the words for Python
 //     and the command line (after meshing, or at the check when the server keeps that mesh); Cancel of the shipped Navier–Stokes duct 3 s into its solve says
 //     cancelled within 2 s.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
@@ -221,7 +222,10 @@ try {
     const words = await page.evaluate(() => document.body.innerText);
     const marked = await page.evaluate(() => !!document.querySelector('[data-m3-node="mesh"].problem, [data-m3-node="mesh"] .problem, [data-m3-node="mesh"][aria-invalid="true"]'));
     await page.screenshot({path: join(out, 'refused.png')});
-    const ok = /12,624 tetrahedra after the corner split; Studio solves 3D flow on at most 10,000/.test(words) && /about [\d.]+ mm/.test(words)
+    // the size that fits is meshed and counted by the server, and its count is within the bound
+    const fit = words.match(/A mesh\.element_size of [\d.]+ mm fits \(([\d,]+) tetrahedra, meshed and counted\)/);
+    const ok = /12,624 tetrahedra after the corner split; Studio solves 3D flow on at most 10,000/.test(words)
+      && !!fit && +fit[1].replace(/,/g, '') <= 10000
       && /The Python API \(simcase\.run, simcase\.solve_flow3d\) and the command line have no such bound/.test(words);
     record('R bound', ok && !seen.pageErrors.length, {atCheck: before, marked, excerpt: (words.match(/mesh\.element_size: the mesh has[^\n]*/) || [''])[0]});
     const ns = await example('flow_duct_navier_stokes3d');
