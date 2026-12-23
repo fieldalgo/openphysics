@@ -1079,6 +1079,7 @@
     "tests/simcase/test_mesh_level_elastic.py": 0.1,
     "tests/simcase/test_mesh_level_transient_electric.py": 0.5,
     "tests/simcase/test_mesh_time_text.py": 0.3,
+    "tests/simcase/test_missing_study.py": 5.0,
     "tests/simcase/test_mode_effective_area.py": 11.4,
     "tests/simcase/test_mode_pivots.py": 0.0,
     "tests/simcase/test_mode_polarization.py": 132.4,
