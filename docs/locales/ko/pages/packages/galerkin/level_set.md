@@ -37,7 +37,8 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
   - `prescribed_velocity`는 속도 두 성분을 정합니다.
   - `slip_walls`는 축에 평행한 곧은 벽으로, 법선 속도 0과 접선 견인력 0입니다.
   - 그 밖의 경계는 견인력이 없습니다.
-  - 벽으로 닫힌 영역은 압력을 평균으로 정합니다.
+  - 벽으로 닫힌 영역은 압력을 평균으로 정합니다. 경계 전체에 속도를 주었을 때 순유량이 0인지는 `solve_two_phase_flow`가
+    확인하지 않습니다. 다른 유동 풀이는 [확인합니다](stokes.md#입력).
 - **한 시간 걸음.**
   1. `2 u^n - u^(n-1)`(첫 걸음은 `u^0`)로 외삽한 속도로 `phi`를 옮깁니다.
   2. `reinitialization_interval` 걸음마다 재거리화합니다.

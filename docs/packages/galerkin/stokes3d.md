@@ -57,7 +57,7 @@ Refusals:
 - an element order other than 2: equal-order P1–P1 fails the discrete inf-sup condition;
 - a tetrahedron whose four vertices all carry a fully prescribed velocity, a local loss of inf-sup stability
   (box meshes have them along wall corners; split them, see Validation);
-- a non-zero net flux with the velocity prescribed on the whole boundary;
+- a non-zero net flux with the velocity prescribed on the whole boundary ([what counts as zero](stokes.md#inputs));
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
