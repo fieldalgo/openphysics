@@ -308,6 +308,37 @@ def test_work_balance_with_only_the_upper_arm_loaded():
     assert left[0] <= 5e-3 and left[1] < left[0]
 
 
+def upper_arm(steps, nt=8, length=30e-3):
+    """A DCB loaded and controlled at its upper arm only (mixed mode)."""
+    upper = {("top_end", 1): 1.0}
+    mesh, interface = split_mesh_at_interface(two_arms(length, nt), lower_region="lower", upper_region="upper")
+    return solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                  cohesive_law=law(), prescribed_displacement=DCB_SUPPORT, load_pattern=upper,
+                                  control_pattern=upper, control_displacement=steps,
+                                  initial_damage=precrack(mesh, interface, 10e-3))
+
+
+def test_dissipation_control_stays_on_the_loading_path():
+    """The constraint of the dissipation control also holds near the origin. The solver once went there in the step to
+    0.555 mm, on to a reversed load, and came back to the target with a crack 1.75 mm too long; at 0.56 mm the force was 16.6 % too low."""
+    r = upper_arm(np.array([0.3, 0.5, 0.54, 0.545, 0.55, 0.555, 0.56]) * 1e-3)
+    assert r.dissipation_control_substep_count.max() > 0
+    # the run in 10 um steps, whose dissipation control never left the path
+    assert r.force_per_depth[-1] == pytest.approx(13991.63, rel=1e-6)
+    assert r.delaminated_length[-1] == pytest.approx(12.125e-3, rel=1e-12)
+
+
+def test_a_dissipation_control_that_finds_no_path_ends_in_a_named_error(monkeypatch):
+    monkeypatch.setattr("galerkin.cohesive_zone2d.RELEASED_FRACTION", 1e9)           # no substep is ever accepted
+    with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control"):
+        dcb(UP)
+
+
+def test_a_step_too_large_for_the_work_integral_warns():
+    with pytest.warns(RuntimeWarning, match=r"load step \d+ .* smaller steps"):
+        upper_arm([0.4e-3, 0.56e-3], length=20e-3)
+
+
 def test_convergence_error_names_the_step():
     mesh, interface = split_mesh_at_interface(two_arms(6e-3, 2), lower_region="lower", upper_region="upper")
     with pytest.raises(CohesiveConvergenceError) as info:
