@@ -142,6 +142,8 @@ ROWS: tuple[Row, ...] = (
         G + "temperature_joule_heating.md#validation"),
     Row("electric", "Steady Joule heating", "정상 줄 가열", ("steady_joule_heat3d", "electric3d"), ("joule.steady3d",),
         "3D", "steady", "linear; nonlinear σ(T)", G + "steady_joule_heat3d.md#validation"),
+    Row("electric", "Thermoelectric cooling and generation", "열전 냉각과 발전", ("thermoelectric3d",), (),
+        "3D", "steady", "nonlinear", G + "thermoelectric3d.md#validation"),
     Row("electric", "Transient Joule heating", "과도 줄 가열", ("transient_joule_heat3d",), ("joule.transient3d",),
         "3D", "transient", "linear; nonlinear σ(T)", S + "joule_transient3d.md#validation"),
     # Electromagnetics

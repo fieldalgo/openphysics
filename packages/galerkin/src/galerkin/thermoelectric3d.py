@@ -1,0 +1,627 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady thermoelectric conduction on tetrahedra: Seebeck, Peltier and Thomson effects, SI units.
+
+    J = -sigma (grad V + S grad T),   q = -k grad T + S T J,   div J = 0,   div q = -J . grad V
+
+on P1 tetrahedra for the potential V and the absolute temperature T together, by a damped Newton method
+with one sparse direct solve per step. sigma, k and S may depend on the temperature. The Thomson heat and
+the Peltier heat of a junction are both contained in S T J; neither is added again. External leads have
+S = 0. See docs/packages/galerkin/thermoelectric3d.md for the contract.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import splu
+
+from ._conductivity_law import ThermalConductivityModel
+from ._heat_balance import balance_accepted
+from ._public import ResultSurface, refuse_text
+from ._tetra_materials import refuse_live_3d
+from ._thermal3d import boundary_system, natural_faces, prescribed_nodes
+from .core.checks import finite_scalar, positive_integer, positive_real, readonly_copy, real_array
+from .core.solve import DEFAULT_ORDERING, spd_options
+from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes, tet_gradients as _tet_gradients
+from .mesh3d import Mesh3D
+from .temperature_joule_heating import ConductivityModel
+
+__all__ = ["SeebeckModel", "SteadyThermoelectric3DResult", "ThermoelectricConvergenceError",
+           "ThermoelectricIteration3D", "solve_steady_thermoelectric_3d"]
+
+#: step halvings of one Newton step
+_HALVINGS = 30
+#: free residuals accepted, relative to the sum of the absolute element terms of the row
+_RESIDUAL_TOLERANCE = 1e-10
+#: central-difference step of a property without ``derivative``, relative to max(1 K, T)
+_DIFFERENCE_STEP = np.finfo(float).eps**(1/3)
+
+
+@dataclass(frozen=True)
+class SeebeckModel:
+    """Vector S(T) callback in V/K and its inclusive valid Kelvin interval.
+
+    ``evaluate`` takes a read-only one-dimensional array of element-mean temperatures (K) and returns S of
+    that shape, of either sign; ``derivative`` (optional) returns dS/dT in V/K^2 on the same array and only
+    shapes the Newton step (differences of ``evaluate`` inside the range otherwise). Every node must lie in
+    ``temperature_range``: nothing is clipped or extrapolated. The Thomson coefficient is T dS/dT.
+    """
+    evaluate: object
+    temperature_range: tuple
+    derivative: object = None
+
+    def __post_init__(self):
+        if not callable(self.evaluate):
+            raise ValueError("evaluate must be a deterministic vector callback")
+        if self.derivative is not None and not callable(self.derivative):
+            raise ValueError("derivative must be None or a deterministic vector callback")
+        bounds = real_array(self.temperature_range, "temperature_range")
+        if bounds.shape != (2,) or not 0 <= bounds[0] < bounds[1]:
+            raise ValueError("temperature_range requires 0 <= min < max in K")
+        object.__setattr__(self, "temperature_range", tuple(map(float, bounds)))
+
+
+@dataclass(frozen=True)
+class ThermoelectricIteration3D(ResultSurface):
+    """One accepted Newton step: its number (1-based), the fraction of the step taken, the largest nodal
+    temperature change (K), the temperature bounds after it (K) and the largest free residual relative to
+    the absolute element terms of its row."""
+    iteration_count: int
+    step_fraction: float
+    temperature_change: float
+    minimum_temperature: float
+    maximum_temperature: float
+    relative_residual: float
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"iteration_count": "1", "step_fraction": "1", "temperature_change": "K",
+                              "minimum_temperature": "K", "maximum_temperature": "K", "relative_residual": "1"})
+
+
+class ThermoelectricConvergenceError(RuntimeError):
+    """No steady state was found; there is no result.
+
+    ``reason`` is the message, ``history`` the accepted ThermoelectricIteration3D records and
+    ``last_temperature`` a read-only copy of the last accepted nodal temperature (K), which is not a solution.
+    """
+
+    def __init__(self, reason, history, *, temperature):
+        refuse_text("temperature", temperature)
+        super().__init__(reason)
+        self.reason = reason
+        self.history = tuple(history)
+        self.last_temperature = readonly_copy(temperature)
+
+
+@dataclass(frozen=True, eq=False)
+class SteadyThermoelectric3DResult(ResultSurface):
+    """The converged state, in SI.
+
+    electric_potential (N,) V and temperature (N,) K; current_density and heat_flux (T, 3) in A/m^2 and
+    W/m^2, the heat flux with its Peltier part S T J; the per-tetrahedron electrical_conductivity,
+    thermal_conductivity and seebeck_coefficient used. terminal_electric_potential and inward_current map
+    each terminal tag to V and A. reaction_heat_rate (N,) W is the heat entering through the prescribed
+    temperatures (zero elsewhere), outward_convective_heat_rate and outward_prescribed_heat_rate (N,) W
+    the boundary rates. inward_electric_power (W) is the sum of V I over the terminals, negative for a
+    generator, and resistor_power (W) what the external resistor takes. heat_rate_imbalance (W) is the
+    total of the heat rates entering plus the inward electric power, and relative_conservation_residual
+    that divided by the sum of the absolute rates. history holds the Newton records.
+    """
+    mesh: Mesh3D
+    electric_potential: np.ndarray
+    temperature: np.ndarray
+    current_density: np.ndarray
+    heat_flux: np.ndarray
+    electrical_conductivity: np.ndarray
+    thermal_conductivity: np.ndarray
+    seebeck_coefficient: np.ndarray
+    terminal_electric_potential: Mapping
+    inward_current: Mapping
+    reaction_heat_rate: np.ndarray
+    outward_convective_heat_rate: np.ndarray
+    outward_prescribed_heat_rate: np.ndarray
+    inward_electric_power: float
+    resistor_power: float
+    heat_rate_imbalance: float
+    relative_conservation_residual: float
+    history: tuple
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({
+        "electric_potential": "V", "temperature": "K", "current_density": "A/m^2", "heat_flux": "W/m^2",
+        "electrical_conductivity": "S/m", "thermal_conductivity": "W/(m K)", "seebeck_coefficient": "V/K",
+        "terminal_electric_potential": "V", "inward_current": "A", "reaction_heat_rate": "W",
+        "outward_convective_heat_rate": "W", "outward_prescribed_heat_rate": "W", "inward_electric_power": "W",
+        "resistor_power": "W", "heat_rate_imbalance": "W", "relative_conservation_residual": "1"})
+
+    def reaction_heat_rate_on(self, tags):
+        """Heat (W) entering through the prescribed temperatures of the nodes of a face tag, or of several
+        (a node they share counts once): the cooling rate of a cold face held at its temperature."""
+        names = [tags] if isinstance(tags, str) else list(tags)
+        faces = [self.mesh.tagged_faces.get(tag) for tag in names]
+        if not names or any(f is None or not len(f) for f in faces):
+            raise ValueError(f"{tags!r} must name nonempty face tags of the mesh")
+        return float(self.reaction_heat_rate[np.unique(np.concatenate(faces))].sum())
+
+
+class _Property:
+    """A property per tetrahedron (constant, model or region table) at the mean nodal temperature."""
+
+    def __init__(self, mesh, value, label, model, positive):
+        refuse_live_3d(value, label)
+        self.mesh, self.label, self.model, self.positive = mesh, label, model, positive
+        if isinstance(value, Mapping):
+            names = list(mesh.region_names or ())
+            if mesh.regions is None or not names:
+                raise ValueError(f"{label} per region needs mesh.regions and mesh.region_names")
+            unknown, missing = [n for n in value if n not in names], [n for n in names if n not in value]
+            if unknown or missing:
+                raise ValueError(f"{label} regions must match mesh.region_names exactly; "
+                                 f"missing {missing}, unknown {unknown}")
+            regions = np.asarray(mesh.regions)
+            groups = [(f"{label}[{n!r}]", np.flatnonzero(regions == i), value[n]) for i, n in enumerate(names)]
+        else:
+            groups = [(label, np.arange(mesh.num_tets), value)]
+        self.groups = []
+        for name, cells, law in groups:
+            if not isinstance(law, model):
+                law = finite_scalar(law, name)
+                if positive and law <= 0:
+                    raise ValueError(f"{name} must be a finite scalar > 0")
+            self.groups.append((name, cells, law))
+
+    def _checked(self, values, shape, name):
+        out = real_array(values, name)
+        if out.shape != shape:
+            raise ValueError(f"{name} must return shape {shape}")
+        return out
+
+    def evaluate(self, temperature):
+        """(values, d/dT) per tetrahedron; ValueError outside a model's range."""
+        out, slope = np.empty(self.mesh.num_tets), np.zeros(self.mesh.num_tets)
+        for name, cells, law in self.groups:
+            if not isinstance(law, self.model):
+                out[cells] = law
+                continue
+            if not len(cells):
+                continue
+            nodal = temperature[self.mesh.tets[cells]]
+            lo, hi = law.temperature_range
+            if np.any((nodal < lo) | (nodal > hi)):
+                raise ValueError(f"{name}: temperature [{nodal.min()}, {nodal.max()}] K outside [{lo}, {hi}] K")
+            mean = np.clip(nodal.mean(axis=1), lo, hi)      # the mean may round past an end
+            values = self._checked(law.evaluate(readonly_copy(mean)), mean.shape, name)
+            if self.positive and np.any(values <= 0):
+                raise ValueError(f"{name} must be > 0")
+            out[cells] = values
+            if law.derivative is not None:
+                slope[cells] = self._checked(law.derivative(readonly_copy(mean)), mean.shape, f"d/dT of {name}")
+            else:
+                step = _DIFFERENCE_STEP*np.maximum(1., mean)
+                up, down = np.minimum(mean + step, hi), np.maximum(mean - step, lo)
+                slope[cells] = (self._checked(law.evaluate(readonly_copy(up)), mean.shape, name)
+                                - self._checked(law.evaluate(readonly_copy(down)), mean.shape, name))/(up - down)
+        return out, slope
+
+
+def _terminals(mesh, potentials, currents, resistors):
+    """Validated ({tag: nodes}, {tag: V}, {tag: A}, (tag, tag, ohm) or None)."""
+    for name, data in (("prescribed_electric_potential", potentials), ("inward_current", currents),
+                       ("external_resistor", resistors)):
+        if data is not None and not isinstance(data, Mapping):
+            raise ValueError(f"{name} must be a mapping")
+        refuse_live_3d(data, name)
+    volts = {t: finite_scalar(v, f"prescribed_electric_potential[{t!r}]") for t, v in (potentials or {}).items()}
+    amperes = {t: finite_scalar(v, f"inward_current[{t!r}]") for t, v in (currents or {}).items()}
+    both = [t for t in volts if t in amperes]
+    if both:
+        raise ValueError(f"terminal {both[0]!r} has both a prescribed potential and a prescribed current")
+    resistor = None
+    if resistors:
+        if len(resistors) != 1:
+            raise ValueError("external_resistor takes one resistor, {(tag, tag): ohm}")
+        (pair, value), = resistors.items()
+        if not isinstance(pair, tuple) or len(pair) != 2 or pair[0] == pair[1]:
+            raise ValueError("external_resistor maps a pair of two different terminal tags to ohm")
+        resistor = (*pair, positive_real(value, f"external_resistor[{pair!r}]"))
+        if all(t in volts for t in pair):
+            raise ValueError("external_resistor joins two terminals of prescribed potential: it changes nothing")
+        for tag in pair:
+            if tag in amperes:
+                raise ValueError(f"terminal {tag!r} has both a prescribed current and the external resistor")
+    tags = list(dict.fromkeys([*volts, *amperes, *(resistor[:2] if resistor else ())]))
+    exterior = {tuple(face) for face in np.sort(mesh.boundary_faces(), axis=1).tolist()}
+    occupied, terminals = np.zeros(mesh.num_nodes, dtype=bool), {}
+    for tag in tags:
+        faces = mesh.tagged_faces.get(tag)
+        if faces is None or not len(faces) or any(tuple(f) not in exterior for f in np.sort(faces, axis=1).tolist()):
+            raise ValueError(f"terminal {tag!r} needs a nonempty exterior face tag")
+        nodes = np.unique(faces)
+        if np.any(occupied[nodes]):
+            raise ValueError(f"terminal {tag!r} shares nodes with another terminal")
+        occupied[nodes] = True
+        terminals[tag] = nodes
+    return terminals, volts, amperes, resistor
+
+
+def _describe(mesh, cells, terminals, nodes):
+    """How an error names a connected part: its regions and its terminals, or one node when it has neither."""
+    words = []
+    if mesh.regions is not None and mesh.region_names is not None:
+        names = [mesh.region_names[i] for i in np.unique(np.asarray(mesh.regions)[cells])]
+        words.append("made of region" + ("s " if len(names) > 1 else " ") + ", ".join(map(repr, names)))
+    tags = [t for t, own in terminals.items() if np.any(np.isin(own, nodes))]
+    if tags:
+        words.append("with terminal" + ("s " if len(tags) > 1 else " ") + ", ".join(map(repr, tags)))
+    return "the part " + (" ".join(words) or f"containing node {int(nodes[0])}")
+
+
+def _refuse_floating(mesh, labels, count, terminals, volts, resistor, thermal_nodes):
+    """ValueError naming a connected part without a potential reference or without a temperature reference."""
+    group = np.arange(count)
+    if resistor:
+        a, b = (labels[terminals[t][0]] for t in resistor[:2])
+        group[group == group[b]] = group[a]
+    electric = {group[c] for t in volts for c in np.unique(labels[terminals[t]])}
+    thermal = set(np.unique(labels[thermal_nodes]).tolist())
+    for part in range(count):
+        missing = []
+        if group[part] not in electric:
+            missing.append("electric potential (a terminal with a prescribed_electric_potential; currents and "
+                           "a resistor alone leave it undetermined)")
+        if part not in thermal:
+            missing.append("temperature (a prescribed_temperature node or convection with a positive coefficient)")
+        if missing:
+            nodes = np.flatnonzero(labels == part)
+            cells = np.flatnonzero(labels[mesh.tets[:, 0]] == part)
+            raise ValueError(f"{_describe(mesh, cells, terminals, nodes)} floats: it has no reference for its "
+                             + " and no reference for its ".join(missing))
+
+
+class _System:
+    """Residuals and Jacobian of the discrete equations.
+
+    ``R_V`` (N,) is the current entering each node from outside, ``R_T`` (N,) the heat entering it: with J and q
+    constant on a tetrahedron but for T in S T J (linear, integrated exactly), R_V = -int J . grad N and
+    R_T = -int q . grad N + int J . grad V N, plus the convection and minus the prescribed flux. The rows of
+    R_T sum to -(the electric power V . R_V), so the global energy balance holds in the discrete equations.
+    """
+
+    def __init__(self, mesh, laws, robin, load, convected):
+        self.mesh, self.tets, self.n = mesh, np.asarray(mesh.tets), mesh.num_nodes
+        self.gradients, self.volumes = _tet_gradients(mesh)
+        if np.any(self.volumes <= 0) or not np.all(np.isfinite(self.volumes)):
+            raise ValueError("the mesh must have positive finite tetrahedron volumes")
+        _refuse_subnormal_volumes(self.volumes)
+        self.laws, self.robin, self.load, self.convected = laws, robin.tocsr(), load, convected
+        dofs = np.concatenate([self.tets, self.n + self.tets], axis=1)
+        self.rows, self.cols = np.repeat(dofs, 8, axis=1).ravel(), np.tile(dofs, (1, 8)).ravel()
+        coo = robin.tocoo()
+        self.robin_block = sp.coo_matrix((coo.data, (self.n + coo.row, self.n + coo.col)), shape=(2*self.n, 2*self.n))
+
+    def _gradient(self, nodal):
+        local = nodal[self.tets]
+        return np.einsum("ta,tad->td", local[:, 1:] - local[:, :1], self.gradients[:, 1:])
+
+    def fields(self, potential, temperature):
+        """The element fields at a state; ValueError outside a material range."""
+        (sigma, dsigma), (k, dk), (seebeck, dseebeck) = (law.evaluate(temperature) for law in self.laws)
+        mean = temperature[self.tets].mean(axis=1)
+        grad_v, grad_t = self._gradient(potential), self._gradient(temperature)
+        driving = grad_v + seebeck[:, None]*grad_t
+        current = -sigma[:, None]*driving
+        heat = -k[:, None]*grad_t + (seebeck*mean)[:, None]*current
+        return dict(sigma=sigma, dsigma=dsigma, k=k, dk=dk, seebeck=seebeck, dseebeck=dseebeck, mean=mean,
+                    grad_v=grad_v, grad_t=grad_t, driving=driving, current=current, heat=heat)
+
+    def _scatter(self, values):
+        return np.bincount(self.tets.ravel(), weights=values.ravel(), minlength=self.n)
+
+    def residual(self, f, temperature):
+        """(R_V, R_T, scale_V, scale_T): the inward nodal rates and the absolute element terms in them."""
+        volume, g = self.volumes[:, None], self.gradients
+        into_v = -volume*np.einsum("td,tad->ta", f["current"], g)
+        dissipated = np.einsum("td,td->t", f["current"], f["grad_v"])
+        into_t = -volume*np.einsum("td,tad->ta", f["heat"], g) + volume*dissipated[:, None]/4.
+        size = np.linalg.norm(g, axis=2)*volume
+        conductance = f["sigma"]*np.linalg.norm(f["grad_v"], axis=1), \
+            f["sigma"]*np.abs(f["seebeck"])*np.linalg.norm(f["grad_t"], axis=1)
+        flow = conductance[0] + conductance[1]
+        scale_v = size*flow[:, None]
+        heat = f["k"]*np.linalg.norm(f["grad_t"], axis=1) + np.abs(f["seebeck"])*f["mean"]*flow
+        scale_t = size*heat[:, None] + volume*(flow*np.linalg.norm(f["grad_v"], axis=1))[:, None]/4.
+        convective = self.robin@temperature
+        return (self._scatter(into_v), self._scatter(into_t) + convective - self.load - self.convected,
+                self._scatter(scale_v),
+                self._scatter(scale_t) + abs(self.robin)@np.abs(temperature) + np.abs(self.load) + np.abs(self.convected))
+
+    def rounding(self, f, potential, temperature):
+        """Nodal scales |K| |u| of the currents (A) and the heat rates (W), for the rounding of their sums."""
+        spread = (self.volumes[:, None]*np.linalg.norm(self.gradients, axis=2)
+                  * np.linalg.norm(self.gradients, axis=2).sum(axis=1)[:, None])
+        v, t = np.abs(potential[self.tets]).max(axis=1), np.abs(temperature[self.tets]).max(axis=1)
+        amperes = f["sigma"]*(v + np.abs(f["seebeck"])*t)
+        watts = f["k"]*t + np.abs(f["seebeck"])*t*amperes
+        return self._scatter(spread*amperes[:, None]), self._scatter(spread*watts[:, None])
+
+    def jacobian(self, f):
+        """d(R_V, R_T)/d(V, T) as a (2N, 2N) COO matrix."""
+        g, volume = self.gradients, self.volumes
+        blocks = np.empty((len(self.tets), 8, 8))
+        stiffness = np.einsum("tad,tbd->tab", g, g)*volume[:, None, None]
+        sigma, seebeck, mean = f["sigma"], f["seebeck"], f["mean"]
+        # dJ/dV_b = -sigma g_b;  dJ/dT_b = -sigma S g_b - (dsigma driving + sigma dS grad T)/4
+        blocks[:, :4, :4] = sigma[:, None, None]*stiffness
+        drift = -(f["dsigma"][:, None]*f["driving"] + (sigma*f["dseebeck"])[:, None]*f["grad_t"])/4.
+        along = np.einsum("td,tad->ta", drift, g)*volume[:, None]
+        blocks[:, :4, 4:] = (sigma*seebeck)[:, None, None]*stiffness - along[:, :, None]
+        # R_T = V [ k grad T . g_a - S Tm J . g_a + J . grad V / 4 ]
+        peltier = seebeck*mean
+        ohm_v = -sigma[:, None]*np.einsum("tbd,td->tb", g, f["grad_v"]) + np.einsum("td,tbd->tb", f["current"], g)
+        blocks[:, 4:, :4] = peltier[:, None, None]*blocks[:, :4, :4] + (volume[:, None]*ohm_v/4.)[:, None, :]
+        ohm_t = (-(sigma*seebeck)[:, None]*np.einsum("tbd,td->tb", g, f["grad_v"])
+                 + np.einsum("td,td->t", drift, f["grad_v"])[:, None])
+        carried = np.einsum("td,tad->ta", f["current"], g)*volume[:, None]
+        warm = np.einsum("td,tad->ta", f["grad_t"], g)*volume[:, None]
+        blocks[:, 4:, 4:] = (f["k"][:, None, None]*stiffness + (f["dk"]/4.)[:, None, None]*warm[:, :, None]
+                             + peltier[:, None, None]*blocks[:, :4, 4:]
+                             - ((seebeck + mean*f["dseebeck"])/4.)[:, None, None]*carried[:, :, None]
+                             + (volume[:, None]*ohm_t/4.)[:, None, :])
+        return sp.coo_matrix((blocks.ravel(), (self.rows, self.cols)), shape=(2*self.n, 2*self.n)) + self.robin_block
+
+
+def _solve_linear(matrix, rhs):
+    """The symmetric ordering with the diagonal as pivots, checked by its residual; retried with threshold
+    pivoting, then with SciPy's default ordering."""
+    for options in (spd_options(), {**spd_options(), "diag_pivot_thresh": .1},
+                    {"permc_spec": DEFAULT_ORDERING}):
+        try:
+            factor = splu(matrix, **options)
+            x = factor.solve(rhs)
+            x = x + factor.solve(rhs - matrix@x)
+        except RuntimeError:
+            continue
+        if np.all(np.isfinite(x)) and np.max(np.abs(rhs - matrix@x)) <= 1e-8*max(np.max(np.abs(rhs)), 1e-300):
+            return x
+    raise ValueError("singular or ill-conditioned Newton system")
+
+
+def solve_steady_thermoelectric_3d(
+        mesh, *, electrical_conductivity, thermal_conductivity, seebeck_coefficient,
+        prescribed_temperature, initial_temperature, prescribed_electric_potential=None, inward_current=None,
+        external_resistor=None, inward_heat_flux=None, convection=None, temperature_tolerance=None,
+        iteration_limit=50):
+    """Steady potential and temperature of a thermoelectric body on a metre-based ``Mesh3D``.
+
+    ``electrical_conductivity`` (S/m), ``thermal_conductivity`` (W/(m K)) and ``seebeck_coefficient`` (V/K, of
+    either sign) are each a constant, a model (``ConductivityModel``, ``ThermalConductivityModel``,
+    ``SeebeckModel``) or {region name: either}, evaluated at each tetrahedron's mean nodal temperature.
+
+    Every temperature is absolute (K) and must be > 0; a value in degrees Celsius cannot be recognized.
+    ``prescribed_temperature`` maps exterior nodes to K; ``inward_heat_flux`` maps face tags to the total
+    normal heat flux entering (W/m^2, its Peltier part included) and ``convection`` to (h, ambient K). Other
+    faces pass no heat. ``initial_temperature`` (K, a scalar or (N,)) is required.
+
+    Terminals are exterior face tags, each an equipotential joined to a lead with S = 0:
+    ``prescribed_electric_potential`` {tag: V}, ``inward_current`` {tag: total A, positive into the body} and
+    ``external_resistor`` {(tag, tag): ohm}, one resistor outside the body. Other faces are insulated. Every
+    connected part needs a prescribed potential (the resistor connects parts) and a temperature reference.
+
+    Newton stops when the full step changes no temperature by more than ``temperature_tolerance`` (default
+    1e-9 of the largest temperature), every free residual is at most 1e-10 of its row's absolute terms (or
+    rounding) and the energy balance holds to 1e-10 of the absolute rates (or rounding). Otherwise, and
+    when no positive temperature solves the equations, ``ThermoelectricConvergenceError``: no result.
+    """
+    for name, value in (("electrical_conductivity", electrical_conductivity),
+                        ("thermal_conductivity", thermal_conductivity), ("seebeck_coefficient", seebeck_coefficient),
+                        ("prescribed_temperature", prescribed_temperature), ("initial_temperature", initial_temperature),
+                        ("prescribed_electric_potential", prescribed_electric_potential),
+                        ("inward_current", inward_current), ("external_resistor", external_resistor),
+                        ("inward_heat_flux", inward_heat_flux), ("convection", convection),
+                        ("temperature_tolerance", temperature_tolerance), ("iteration_limit", iteration_limit)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("mesh takes a galerkin.Mesh3D")
+    mesh.check()
+    if not mesh.num_tets or not np.all(np.isfinite(mesh.nodes)):
+        raise ValueError("the thermoelectric solve requires a nonempty mesh with finite coordinates")
+    limit = positive_integer(iteration_limit, "iteration_limit")
+    n = mesh.num_nodes
+    laws = (_Property(mesh, electrical_conductivity, "electrical_conductivity", ConductivityModel, True),
+            _Property(mesh, thermal_conductivity, "thermal_conductivity", ThermalConductivityModel, True),
+            _Property(mesh, seebeck_coefficient, "seebeck_coefficient", SeebeckModel, False))
+    exterior = mesh.boundary_faces()
+    fixed_t = prescribed_nodes(mesh, exterior, prescribed_temperature)
+    samples = list(natural_faces(mesh, exterior, fixed_t, inward_heat_flux, convection))
+    absolute = [("prescribed_temperature", v) for v in fixed_t.values()]
+    absolute += [("convection ambient temperature", v[1]) for kind, _, _, v in samples if kind == "convection"]
+    refuse_live_3d(initial_temperature, "initial_temperature")
+    start = real_array(initial_temperature, "initial_temperature")
+    if start.shape not in ((), (n,)):
+        raise ValueError("initial_temperature must be a scalar or an (N,) array in K")
+    absolute.append(("initial_temperature", float(start.min())))
+    for name, value in absolute:
+        if value <= 0:
+            raise ValueError(f"{name} is an absolute temperature in K and must be > 0, got {value!r}")
+    temperature = np.array(np.broadcast_to(start, (n,)), dtype=float)
+    held = np.array(sorted(fixed_t), dtype=int)
+    temperature[held] = [fixed_t[int(i)] for i in held]
+    if temperature_tolerance is not None:
+        refuse_live_3d(temperature_tolerance, "temperature_tolerance")
+        temperature_tolerance = positive_real(temperature_tolerance, "temperature_tolerance")
+
+    terminals, volts, amperes, resistor = _terminals(mesh, prescribed_electric_potential, inward_current,
+                                                     external_resistor)
+    tets = np.asarray(mesh.tets)
+    graph = sp.coo_matrix((np.ones(3*len(tets)), (np.repeat(tets[:, 0], 3), tets[:, 1:].ravel())), shape=(n, n))
+    count, labels = connected_components(graph, directed=False)
+    warm = [f.ravel() for kind, f, _, v in samples if kind == "convection" and v[0] > 0]
+    _refuse_floating(mesh, labels, count, terminals, volts, resistor, np.concatenate([held, *warm]).astype(int))
+
+    robin, outward, ambient = boundary_system(samples, np.zeros(n, dtype=int), np.zeros(1))
+    system = _System(mesh, laws, robin, -outward, ambient)
+
+    # The potential is solved from a datum per electrically joined part: a common offset costs no digits.
+    joined = np.arange(count)
+    if resistor:
+        a, b = (labels[terminals[t][0]] for t in resistor[:2])
+        joined[joined == joined[b]] = joined[a]
+    datum = np.zeros(count)
+    seen = set()
+    for tag, value in volts.items():
+        for part in np.unique(joined[labels[terminals[tag]]]):
+            if part not in seen:
+                seen.add(part)
+                datum[joined == part] = value
+    offset = datum[labels]
+
+    # Unknowns: a potential per free node, one per floating terminal, a temperature per free node.
+    column = np.full(2*n, -1)
+    potential = np.zeros(n)
+    for tag, value in volts.items():
+        potential[terminals[tag]] = value - offset[terminals[tag]]
+        column[terminals[tag]] = -2
+    floating = [t for t in terminals if t not in volts]
+    for tag in floating:
+        column[terminals[tag]] = -3
+    column[n + held] = -2
+    free = np.flatnonzero(column == -1)
+    column[free] = np.arange(len(free))
+    for i, tag in enumerate(floating):
+        column[terminals[tag]] = len(free) + i
+    size = len(free) + len(floating)
+    member = np.flatnonzero(column >= 0)
+    reduce = sp.csr_matrix((np.ones(len(member)), (member, column[member])), shape=(2*n, size))
+    supplied = np.zeros(size)
+    for i, tag in enumerate(floating):
+        supplied[len(free) + i] = amperes.get(tag, 0.)
+    circuit = sp.csr_matrix((size, size))
+    if resistor:
+        siemens = 1./resistor[2]
+        ends = [(len(free) + floating.index(t) if t in floating else None) for t in resistor[:2]]
+        entries = [(r, c, siemens*(1. if r == c else -1.)) for r in ends for c in ends if r is not None and c is not None]
+        circuit = sp.csr_matrix(([e[2] for e in entries], ([e[0] for e in entries], [e[1] for e in entries])),
+                                shape=(size, size))
+
+    def terminal_volts(tag, v):
+        return float(v[terminals[tag][0]])
+
+    def evaluate(v, t):
+        """(fields, R_V, R_T, reduced residual, reduced scale) at a state; ValueError outside a range."""
+        if not (np.all(np.isfinite(t)) and np.all(np.isfinite(v))) or t.min() <= 0:
+            raise ValueError("the temperature must stay finite and > 0 K")
+        f = system.fields(v, t)
+        r_v, r_t, s_v, s_t = system.residual(f, t)
+        r = reduce.T@np.concatenate([r_v, r_t]) - supplied
+        s = reduce.T@np.concatenate([s_v, s_t]) + np.abs(supplied)
+        if resistor:
+            # the circuit from terminal voltages, so that a fixed end enters as well
+            a, b, ohm = resistor
+            flow = (terminal_volts(a, v) - terminal_volts(b, v) + offset[terminals[a][0]] - offset[terminals[b][0]])/ohm
+            for tag, sign in ((a, 1.), (b, -1.)):
+                if tag in floating:
+                    r[len(free) + floating.index(tag)] += sign*flow
+                    s[len(free) + floating.index(tag)] += abs(flow)
+        if not np.all(np.isfinite(r)):
+            raise ValueError("the residual exceeds floating-point range")
+        return f, r_v, r_t, r, s
+
+    def balance(state, v, t):
+        """The global rates at a state and whether they balance."""
+        f, r_v, r_t, r, s = state
+        currents = {tag: float(r_v[nodes].sum()) for tag, nodes in terminals.items()}
+        power = float(sum(currents[tag]*(terminal_volts(tag, v)) for tag in terminals))
+        reaction = np.zeros(n)
+        reaction[held] = r_t[held]
+        convected = system.robin@t - ambient
+        imbalance = float(reaction.sum() - convected.sum() - outward.sum() + power)
+        throughput = float(np.abs(reaction).sum() + np.abs(convected).sum() + np.abs(outward).sum()
+                           + sum(abs(currents[tag]*terminal_volts(tag, v)) for tag in terminals))
+        size_v, size_t = system.rounding(f, v, t)
+        rounding = float(size_t.sum() + size_v@np.abs(v) + (abs(system.robin)@t).sum())
+        return currents, power, reaction, convected, imbalance, throughput, rounding, \
+            balance_accepted(imbalance, throughput, rounding)
+
+    history = []
+    try:
+        state = evaluate(potential, temperature)
+    except ValueError as exc:
+        raise ThermoelectricConvergenceError(f"the initial state cannot be evaluated: {exc}", history,
+                                             temperature=temperature) from exc
+    eps = np.finfo(float).eps
+    while True:
+        f, _, _, r, _ = state
+        matrix = (reduce.T@system.jacobian(f).tocsr()@reduce + circuit).tocsc()
+        # Row and column scales from the conductances alone (sigma for V, k for T), the same for every state
+        # up to the material laws: the scaled system does not depend on the unit of length.
+        diagonal = np.abs(matrix.diagonal())
+        largest = np.asarray(abs(matrix).max(axis=0).todense()).ravel()
+        weight = 1./np.sqrt(np.where(diagonal > 0, diagonal, np.where(largest > 0, largest, 1.)))
+        scaled = sp.diags(weight)@matrix@sp.diags(weight)
+        try:
+            step = weight*_solve_linear(scaled.tocsc(), -weight*r) if size else np.zeros(0)
+        except ValueError as exc:
+            raise ThermoelectricConvergenceError(f"no steady state found: Newton step {len(history) + 1}: {exc}", history,
+                                                 temperature=temperature) from exc
+        update = reduce@step
+        tolerance = temperature_tolerance or 1e-9*float(temperature.max())
+        change = float(np.max(np.abs(update[n:]), initial=0.))
+        merit = float(np.linalg.norm(weight*r))
+        accepted, failure = None, None
+        for halving in range(_HALVINGS + 1):
+            alpha = .5**halving
+            v, t = potential + alpha*update[:n], temperature + alpha*update[n:]
+            try:
+                trial = evaluate(v, t)
+            except ValueError as exc:
+                failure = exc
+                continue
+            # at the rounding level the residual no longer falls: a full step below the tolerance is taken
+            if (halving == 0 and change <= tolerance) or np.linalg.norm(weight*trial[3]) <= (1 - 1e-4*alpha)*merit:
+                accepted = alpha, v, t, trial
+                break
+        if accepted is None:
+            reason = "no step along the Newton direction reduces the residual"
+            if failure is not None:
+                reason += f" ({failure})"
+            raise ThermoelectricConvergenceError(
+                f"no steady state found: {reason}; the prescribed current, voltage or heat may have no steady "
+                f"solution at a positive temperature", history, temperature=temperature)
+        alpha, potential, temperature, state = accepted
+        f, r_v, r_t, r, s = state
+        size_v, size_t = system.rounding(f, potential, temperature)
+        floor = reduce.T@np.concatenate([size_v, size_t + abs(system.robin)@temperature])
+        relative = float(np.max(np.abs(r)/np.maximum(s, np.finfo(float).tiny), initial=0.))
+        history.append(ThermoelectricIteration3D(len(history) + 1, alpha, alpha*change, float(temperature.min()),
+                                                 float(temperature.max()), relative))
+        rates = balance(state, potential, temperature)
+        settled = np.all(np.abs(r) <= _RESIDUAL_TOLERANCE*s + 16*eps*floor)
+        if alpha == 1. and change <= tolerance and settled and rates[-1]:
+            break
+        if len(history) >= limit:
+            raise ThermoelectricConvergenceError(
+                f"no steady state found in {limit} Newton steps (last temperature change {alpha*change:.3g} K, largest "
+                f"relative residual {relative:.3g}, energy imbalance {rates[4]:.3g} W of {rates[5]:.3g} W)",
+                history, temperature=temperature)
+
+    currents, _, reaction, convected, imbalance, throughput, _, _ = rates
+    absolute_v = potential + offset
+    terminal = {}
+    for tag, nodes in terminals.items():
+        terminal[tag] = volts.get(tag, float(absolute_v[nodes[0]]))
+        absolute_v[nodes] = terminal[tag]
+    # Each electrically joined part carries no net current, so the datum does not enter the power.
+    power = rates[1]
+    taken = 0.
+    if resistor:
+        a, b, ohm = resistor
+        taken = (terminal_volts(a, potential) - terminal_volts(b, potential)
+                 + offset[terminals[a][0]] - offset[terminals[b][0]])**2/ohm
+    return SteadyThermoelectric3DResult(
+        mesh, *map(readonly_copy, (absolute_v, temperature, f["current"], f["heat"], f["sigma"], f["k"], f["seebeck"])),
+        MappingProxyType(terminal), MappingProxyType(currents), readonly_copy(reaction), readonly_copy(convected),
+        readonly_copy(outward), power, taken, imbalance, abs(imbalance)/max(throughput, np.finfo(float).tiny),
+        tuple(history))
