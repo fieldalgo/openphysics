@@ -15,6 +15,7 @@
 - FR6: refusals and warnings in the kind's words at their paths; a stop at the first factor keeps no record and the
   earlier run stays; a later stop keeps the converged steps with the ``E-PATH-STOPPED`` warning.
 - FR7: Cancel ends the child within 2 s and keeps no record; the next run is FR1's.
+- K (the parts that need the reader): every unit the setters write is the reader's; the setters' documents validate.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -35,6 +37,18 @@ from simcase.studio import physics2d_fracture, physics2d_runs
 from simcase.studio.server import app
 
 from studio_physics2d_cases import f32, f64, u32
+
+HERE = Path(__file__).resolve().parent
+STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"
+RUNNER = HERE / "studio_physics2d_fracture_runner.mjs"
+
+
+def page(request: dict):
+    out = subprocess.run(["node", str(RUNNER), STATIC.as_uri() + "/"], input=json.dumps(request), capture_output=True,
+                         text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
 
 def shipped():
     return copy.deepcopy(examples.EXAMPLES["phase_field_edge_crack"])
@@ -179,6 +193,8 @@ def test_fr2_the_record_is_the_result_at_every_kept_step(client, name):
         assert values["Complete"] == ("yes" if s["complete"] else "no")
     assert record["values"] == steps["values"][-1] and record["boundary"]["rows"] == steps["boundary_rows"][-1]
     assert record["complete"] is s["complete"]
+    # the page reads the record (the shell's check)
+    assert page({"action": "check", "record": record}) == {"ok": True}
 
 
 @pytest.mark.parametrize("name", ["small", "stopped"])
@@ -202,6 +218,9 @@ def test_fr3_the_load_displacement_curve(client, name):
     # the marker of each kept step: the curve's x at that step (not its index)
     kept = kept_of(len(factors))
     assert h["x"]["at"] == [h["x"]["values"][k] for k in kept]
+    for j in range(len(kept)):
+        tables = page({"action": "tables", "record": record, "instant": j})
+        assert tables["axis"] == "path" and tables["words"].startswith(f"step {kept[j] + 1} of {len(factors)}: load factor")
 
 
 def test_fr3_a_document_loaded_by_traction_only_draws_the_supports_reaction_against_the_factor(client):
@@ -237,6 +256,9 @@ def test_fr4_the_kept_steps_at_most_101_the_first_and_the_last_none_shifted():
         close(record["steps"]["vector"][j], a["displacement"][k])
     # the history and every row have every step
     assert len(record["history"]["x"]["values"]) == 120 and len(record["history"]["x"]["at"]) == 101
+    tables = page({"action": "tables", "record": record, "instant": 100})
+    assert tables["kept"] == "fields kept at 101 of 120 steps (evenly spaced); the rows and the values have every step"
+    assert tables["words"].startswith("step 120 of 120: load factor 2.4")
     # FR5 on this case: the estimate is above the record, within 2 %
     region = meshed[0]
     # the record as the route keeps it: the run's envelope (the document, the digests) around the adapter's record
@@ -335,6 +357,10 @@ def test_fr6_refusals_in_the_kinds_words(client, name, build):
     assert answer["ok"] is False, answer
     assert answer["detail"] == str(by_engine.value) and answer["path"] == by_engine.value.path, answer
     assert answer["code"]
+    row = page({"action": "paths", "doc": doc, "paths": [answer["path"]]})[0]
+    expected = {"no length_scale": "length_scale", "no crack_density": "crack_density", "spectral in plane stress": "split",
+                "501 factors": "load_factors", "a crack end outside the box": "initial_cracks", "supports": "type"}
+    assert row == expected[name], (answer["path"], row)
 
 
 def test_fr6_the_coarse_mesh_refusal_is_at_the_length_scale(client):
@@ -348,6 +374,7 @@ def test_fr6_the_coarse_mesh_refusal_is_at_the_length_scale(client):
     error = status["error"]
     assert (error["code"], error["path"], error["detail"]) == ("E-DOMAIN", "physics.crack.length_scale",
                                                                str(by_engine.value))
+    assert page({"action": "paths", "doc": doc, "paths": [error["path"]]}) == ["length_scale"]
 
 
 def test_fr6_a_stop_at_the_first_factor_keeps_no_record_and_the_earlier_run_stays(client):
@@ -369,8 +396,11 @@ def test_fr6_a_later_stop_keeps_the_converged_steps_with_its_warning(client):
     assert record["stopped"]["at_load_factor"]["value"] == 0.8 and record["stopped"]["target"]["value"] == 1.6
     (stop,) = [w for w in record["warnings"] if w["code"] == "E-PATH-STOPPED"]
     assert (stop["path"], stop["message"]) == ("physics.crack.load_factors", str(exc))
-    assert all(f["note"].startswith("stopped at load factor 0.8 of 1.6") for f in record["fields"])
-    assert ["Complete", "no", None] in record["values"]
+    assert page({"action": "paths", "doc": doc, "paths": [stop["path"]]}) == ["load_factors"]
+    tables = page({"action": "tables", "record": record, "instant": 1})
+    assert all(n.startswith("stopped at load factor 0.8 of 1.6") for n in tables["notes"]), tables["notes"]
+    assert ["Complete", "no"] in tables["values"]
+    assert any(code == "E-PATH-STOPPED" for code in (w["code"] for w in tables["warnings"]))
 
 
 def test_fr6_w_resolution_is_shown_at_its_row(client):
@@ -381,6 +411,8 @@ def test_fr6_w_resolution_is_shown_at_its_row(client):
     run(by_run, verbose=False)
     assert [(w["path"], w["message"]) for w in warned] == [(d.path, d.message) for d in by_run.diagnostics
                                                           if d.code == "W-RESOLUTION"]
+    assert page({"action": "paths", "doc": doc, "paths": ["mesh", "physics.crack.load_factors"]}) == ["mesh",
+                                                                                                    "load_factors"]
 
 
 # --------------------------------------------------------------------------------------------------- FR7
@@ -405,6 +437,64 @@ def test_fr7_cancel_ends_the_child_and_the_next_run_is_fr1(client):
     status, record = route(client, small())
     result, _exc = direct("small")
     assert status["status"] == "done" and record["result_sha256"] == {k: sha(v) for k, v in sorted(result.arrays().items())}
+
+
+# --------------------------------------------------------------------------------------------------- K
+
+def test_k_every_unit_the_setters_accept_is_the_readers():
+    units = page({"action": "units"})
+    values = {"modulus": ("materials.steel.youngs_modulus", "210"), "toughness": ("materials.steel.critical_energy_release_rate", "2.7"),
+              "length": ("physics.crack.length_scale", "0.06"), "displacement": ("physics.crack.prescribed_displacement.top.y", "5"),
+              "traction": ("physics.crack.traction.right[1]", "1")}
+    for kind, spellings in units.items():
+        path, number = values[kind]
+        for unit, factor in spellings.items():
+            doc = small()
+            p = doc["physics"]["crack"]
+            text = f"{number} {unit}"
+            if kind == "modulus":
+                doc["materials"]["steel"]["youngs_modulus"] = text
+            elif kind == "toughness":
+                doc["materials"]["steel"]["critical_energy_release_rate"] = text
+            elif kind == "length":
+                p["length_scale"] = text
+            elif kind == "displacement":
+                p["prescribed_displacement"]["top"]["y"] = text
+            else:
+                p["traction"] = {"right": ["0 Pa", text]}
+            d = Document.from_dict(doc)
+            d.validate()
+            si = {"modulus": lambda: d.si["materials"]["steel"]["youngs_modulus"],
+                  "toughness": lambda: d.si["materials"]["steel"]["critical_energy_release_rate"],
+                  "length": lambda: d.si["physics"]["crack"]["length_scale"],
+                  "displacement": lambda: d.si["physics"]["crack"]["prescribed_displacement"]["top"]["y"],
+                  "traction": lambda: d.si["physics"]["crack"]["traction"]["right"][1]}[kind]()
+            assert si == pytest.approx(float(number) * factor, rel=1e-12), (path, unit)
+
+
+def test_k_the_setters_documents_are_the_readers():
+    """Every setter's document validates, and a changed value reaches the reader in SI."""
+    ops = [["setMaterial", "steel", {"youngs_modulus": "70 GPa", "poisson_ratio": "0.33", "critical_energy_release_rate": "8 kN/m"}],
+           ["setPlane", "stress"], ["setSplit", "none"], ["setCrackDensity", "AT1"], ["setLengthScale", "0.08 mm"],
+           ["setBoundary", "right", {"condition": "traction", "x": "", "y": "2 MPa"}],
+           ["setBoundary", "top", {"condition": "displacement", "x": "", "y": "6 um"}],
+           ["setRamp", "1.2", "4"],
+           ["setSolver", {"staggered_iteration_limit": "300", "damage_tolerance": "1e-3", "energy_tolerance": "",
+                          "residual_stiffness": "0"}],
+           ["setElementSize", "0.12 mm"]]
+    answer = page({"action": "edit", "doc": small(), "ops": ops})
+    assert "doc" in answer, answer
+    d = Document.from_dict(answer["doc"])
+    d.validate()
+    p, m = d.si["physics"]["crack"], d.si["materials"]["steel"]
+    assert (m["youngs_modulus"], m["poisson_ratio"], m["critical_energy_release_rate"]) == (70e9, 0.33, 8e3)
+    assert (p["plane"], p["split"], p["crack_density"]) == ("stress", "none", "AT1")
+    assert p["length_scale"] == pytest.approx(8e-5) and p["traction"]["right"] == [0.0, 2e6]
+    assert p["prescribed_displacement"]["top"] == {"y": pytest.approx(6e-6)}
+    assert p["load_factors"] == [0.3, 0.6, 0.9, 1.2]
+    assert (p["staggered_iteration_limit"], p["damage_tolerance"], p["residual_stiffness"]) == (300, 1e-3, 0.0)
+    assert "energy_tolerance" not in answer["doc"]["physics"]["crack"]
+    assert d.si["mesh"]["element_size"] == pytest.approx(1.2e-4)
 
 
 def test_the_types_route_names_the_fracture_adapter(client):
