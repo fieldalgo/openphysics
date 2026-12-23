@@ -353,7 +353,7 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
                           f"{limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
     omega = 2.0 * np.pi * frequency
     k = omega / c
-    warn_resolution(surface, k, stacklevel=4)
+    warn_resolution(surface, k, stacklevel=3)
     derivative = -1j * omega * rho * velocity                         # along the normal into the fluid
     moving = bool(np.any(velocity))
     # the velocity's and the wave's pressures apart: one matrix, one load each
