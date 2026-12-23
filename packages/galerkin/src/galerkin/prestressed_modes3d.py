@@ -68,7 +68,7 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
         traction=traction, body_force_density=body_force_density, temperature=temperature,
         stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
-    geometric = None if geometric is None else geometric[free][:, free]
+    geometric = None if geometric is None else geometric[0][free][:, free]
     tangent = elastic if geometric is None else elastic + geometric
 
     scale, (k, m) = _pencil3d.scaled(elastic, (tangent, mass))
