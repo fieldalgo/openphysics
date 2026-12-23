@@ -141,6 +141,8 @@ def test_the_held_matrices_cannot_be_reached_through_the_object():
     shared = ElectrostaticFactor3D()
     capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"top": faces["top"]}, ground=faces["bottom"],
                           shared_factor=shared)
-    assert vars(shared) == {} and [name for name in dir(shared) if not name.startswith("_")] == ["factorizations"]
+    counts = [name for name in dir(shared) if not name.startswith("_")]
+    assert vars(shared) == {} and counts == ["direct_fallbacks", "factorizations", "hierarchies"]
+    assert [getattr(shared, name) for name in counts] == [0, 1, 0]
     with pytest.raises(AttributeError):
         shared.factorizations = 0

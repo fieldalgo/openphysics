@@ -31,7 +31,7 @@
 from galerkin.electrostatics3d import ElectrostaticFactor3D, solve_electrostatics_3d, capacitance_matrix_3d
 ```
 
-`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None)`
+`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None, solver="direct", direct_fallback=True)`
 
 물리량은 키워드 전용 SI 레지스트리 이름이며, `str`을 주면 `TypeError`입니다. 이 모듈은 NumPy와
 SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeError`입니다.
@@ -44,6 +44,8 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 | `free_charge_density` | C/m³ 단위 `rho`: 스칼라, 영역 표, `(T,)` 중 하나이며 사면체마다 일정합니다. 이때 P1 하중은 꼭짓점마다 `rho V/4`로 정확합니다. `None`이면 자유 전하가 없습니다. |
 | `reference_electric_potential` | `{노드: 볼트}`. 도체 노드가 없는 연결 성분마다 기준 노드가 정확히 하나 필요하고, 그 성분의 순 자유 전하는 0이어야 합니다. |
 | `shared_factor` | 아래의 `ElectrostaticFactor3D`. `None`이면 이 호출은 아무것도 남기지 않습니다. |
+| `solver` | `"direct"`(기본값) 또는 `"amg-pcg"`: [분해 없는 반복 풀이](#반복-풀이-amg-pcg)입니다. |
+| `direct_fallback` | `"amg-pcg"`에서 반복이 받아들여지지 않으면 `True`는 분해하고 `False`는 거부합니다. |
 
 `Electrostatics3DResult` 필드입니다. 고정된 결과이고, 메시 순서의 읽기 전용 사본이며, 복소 값은
 `exp(-i omega t)`입니다. `.units`는 물리량 필드마다 SI 단위를 주고, `_per_depth` 이름을 쓰면 전체 값
@@ -63,6 +65,7 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 | `conductor_node_ids` | dict | 이름 -> 정렬된 읽기 전용 노드 id(`"ground"` 포함) |
 | `charge` | dict | 이름 -> C, 도체 위 반력의 합 |
 | `free_charge` | 스칼라 | C, `applied_charge`의 합 |
+| `solver_info` | dict 또는 `None` | `"direct"`에서는 `None`, `"amg-pcg"`에서는 반복이 한 일 |
 
 다음 검사는 `ValueError`를 내며, 아무것도 고치지 않습니다.
 
@@ -84,7 +87,7 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 복소 유전율은 부분 피벗을 쓰는 기본 순서매김 그대로입니다. 분해는 풀이에서 가장 큰 배열입니다. 미지수
 69,729개에서 원소가 7,400만 개이고, 기본 순서매김이면 1억 7,700만 개입니다.
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)`는 도체 `{이름: 노드 id}`의
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True)`는 도체 `{이름: 노드 id}`의
 사전 순서대로, 반드시 비어 있지 않아야 하는 `ground`에 대한 F 단위 Maxwell 정전용량 행렬을 반환합니다.
 
 - 열 `j`는 도체 `j`를 1 V, 나머지 도체와 접지를 0 V로 둔 풀이입니다.
@@ -110,6 +113,49 @@ C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, gro
   하나 늘어납니다. `factor.factorizations`가 그 수입니다.
 - 메시 객체나 유전율이 다르거나, 같은 메시라도 노드나 사면체가 바뀌었으면 `ValueError`입니다.
 - 분해는 그 객체가 있는 동안 메모리에 남으며, 풀이에서 가장 큰 배열입니다.
+
+## 반복 풀이 (amg-pcg)
+
+`solver="amg-pcg"`는 아무것도 분해하지 않습니다. 자유 블록을 켤레 기울기법으로 풀고, 선택 설치인 PyAMG의 평활
+집성 다중격자 V-순환 한 번을 전처리로 씁니다(`galerkin[amg]`; 없으면 그 이름을 알려 주는 `ImportError`가
+납니다). 기본값은 비트까지 그대로 `"direct"`입니다.
+
+- 첫 풀이는 상대 잔차 `1e-13`에서 멈춥니다. 이어서 직접 풀이처럼 전위 차에서 구한 잔차로 세 번까지 보정합니다.
+  마지막 보정이 가장 큰 전위의 `1e-12` 이하이고 자유 잔차가 가장 큰 흐름의 `1e-10` 이하이면 답을 받아들입니다.
+- 그 뒤에 위의 검사가 모두 그대로 돌고, 정전용량의 두 경로 비교도 같습니다.
+- 다중격자 하나를 `capacitance_matrix_3d`의 모든 열이 함께 쓰고, 같은 `ElectrostaticFactor3D`로 같은 노드를
+  고정하는 호출도 함께 씁니다. `factor.hierarchies`가 그 수입니다.
+- 받아들여지지 않은 반복은 까닭을 말하는 `RuntimeWarning`과 함께 분해로 풉니다. 같은 노드를 고정하는 다음 풀이는
+  다시 경고하지 않고 바로 분해합니다(`factor.direct_fallbacks`가 그런 노드 집합의 수입니다).
+  `direct_fallback=False`이면 대신 `ValueError`를 냅니다.
+- `solver_info`에는 `path`(`"amg-pcg"` 또는 `"direct-fallback"`), `iterations`, `corrections`, `last_correction`,
+  다중격자 단계 수 `levels`, 그리고 분해로 넘어갔을 때의 `reason`이 있습니다.
+- 손실이 있는 복소 유전율은 거부합니다. 켤레 기울기법에는 양의 정부호 행렬이 필요합니다.
+
+기준은 구현 전에 등록했습니다(2026-12-23). 문제 40개는 하나도 풀기 전에 만들었습니다. 떠 있는 블록, 층 속의 도체,
+사면체마다 뽑은 유전율, 기판 위의 빗살, 자유 전하, `1e-3`에서 `1e-7`까지의 기운 틈, 도체 없는 상자이며, 유전율 비는
+1에서 `1e8`까지이고 길이를 `1e-9`배와 `1e3`배로 한 것도 있습니다. 기준 해는 long double로 보정한 해입니다.
+
+| 검사 | 결과 |
+|---|---|
+| 40개 모두 `direct_fallback=False`로 받아들여짐 | 충족. 반복 33-1,075번, 가장 많은 것은 비 1의 `1e-7` 틈 |
+| 기준 해와 전위 1e-12, 전하·정전용량·에너지 1e-11 이내 | 충족: 2e-15와 5e-16 |
+| 전극 8개: 다중격자 하나, 대칭 행렬, 두 경로 1e-10 이내 | 충족: 1개, 5e-17, 1e-15 |
+| 길이 1e-9배와 1e3배에서 무차원 답이 1e-12 이내로 같음 | 충족: 7e-14 |
+| 넣은 결함 넷(일찍 멈춤, 틀린 행렬, 비대칭 전처리, 반복 상한): 틀린 답을 받아들이지 않음 | 충족 |
+
+같은 40개에서 직접 풀이의 차는 2e-12와 6e-14 이내이고, 하나(도체 없는 상자, 비 `1e8`)는 거부합니다.
+등록한 범위를 벗어난 비 `1e12`에서는 아홉 문제 가운데 여섯이 받아들여지고 맞습니다. 나머지 셋은 이름을 대며
+거부하고, 직접 풀이도 같은 셋을 거부합니다.
+
+풀이 하나와 두 열의 정전용량 행렬에 걸린 시간입니다. 4코어 Linux x86-64 기계의 스레드 하나에서 세 번씩(가장 큰
+메시는 두 번) 쟀습니다.
+
+| 절점 | `"direct"` | `"amg-pcg"` | 프로세스의 최대 메모리 |
+|---|---|---|---|
+| 22,869 | 1.4-1.7초 | 0.8-0.9초 | 0.32와 0.22 GiB |
+| 73,955 | 20.3-21.1초 | 3.2-3.4초 | 1.2와 0.46 GiB |
+| 1,347,921 | 돌리지 않음 | 100-103초 | 6.6 GiB |
 
 ## 예제
 
@@ -223,6 +269,8 @@ h = 0.035 m에서 두 이산화는 C의 3e-6 이내로 일치합니다. 축대�
   개방 공간의 구조는 [개방 경계 해석](electrostatics_3d_open.md)을 쓰십시오.
 - 이방성 유전율과 JAX, PyTorch 미분은 지원하지 않습니다(NumPy만).
 - 자유 전하는 사면체마다 일정한, 주어진 밀도입니다.
+- 도체에는 전위만 줄 수 있고 총전하는 줄 수 없습니다. 떠 있는 도체는 유전율이 큰 물체로 근사할 수 있을 뿐입니다.
+- `solver="amg-pcg"`는 이 모듈의 실수 유전율에만 씁니다. 개방 경계, 손실 유전율, 2D, 미분에는 없습니다.
 - 전하는 면 위 `D.n` 적분이 아니라 조립한 반력에서 구합니다.
 - 도체에 닿지 않는 고유전율 덩어리는 유전율 비 `1e11`부터 여전히 거부합니다. 덩어리의 전위를 정하는 흐름이
   강성보다 그만큼 작아 반올림에 묻히기 때문입니다. 틀린 값을 돌려주지는 않습니다.

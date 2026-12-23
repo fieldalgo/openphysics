@@ -15,6 +15,7 @@ and the complex capacitance has a positive semidefinite loss matrix ``Im C``. Th
 exp(+i omega t) and converts once on entry (``galerkin._conventions.to_kernel``) and once on exit
 (``to_public``). NumPy and SciPy only: a JAX or PyTorch value raises TypeError.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -25,6 +26,7 @@ import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy.sparse.csgraph import connected_components
 
+from . import _electrostatics3d_iterate as _iterate
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
 from ._potential_differences import edge_differences as _edge_differences, flux as _flux
@@ -51,7 +53,9 @@ class Electrostatics3DResult(ResultSurface):
     {name: sorted node ids}; charge, {name: C}, the reaction summed per conductor ("ground" included
     when a ground was given); free_charge, the sum of the applied charge in C. Arrays are independent
     read-only snapshots in mesh order. With a complex permittivity the potential, fields, charges and
-    energy are complex, in exp(-i omega t). ``.units`` maps every quantity field to its SI unit.
+    energy are complex, in exp(-i omega t). solver_info: None for the direct solve; with ``solver="amg-pcg"`` the path
+    ("amg-pcg" or "direct-fallback"), iterations, corrections, last_correction and AMG levels. ``.units`` maps every
+    quantity field to its SI unit.
     """
     mesh: Mesh3D
     electric_potential: np.ndarray
@@ -65,6 +69,7 @@ class Electrostatics3DResult(ResultSurface):
     conductor_node_ids: dict
     charge: dict
     free_charge: float
+    solver_info: dict | None = None
 
     BASIS = "3d"
     PER_DEPTH_KIND = "charges and energies"
@@ -165,7 +170,8 @@ class ElectrostaticFactor3D:
     reference nodes together hold the same nodes solves with that factor, and one that holds other nodes adds
     its own. The results are those of separate calls, bit for bit. A call with another mesh object, with this
     mesh after its nodes or tetrahedra changed, or with another permittivity raises ValueError. The factors
-    stay in memory as long as this object does, and cannot be reached or changed through it.
+    stay in memory as long as this object does, and cannot be reached or changed through it. Calls with
+    ``solver="amg-pcg"`` share their AMG hierarchies through it in the same way.
     """
 
     def __init__(self):
@@ -175,6 +181,16 @@ class ElectrostaticFactor3D:
     def factorizations(self) -> int:
         """The number of factors held."""
         return sum(len(entry[3]) for entry in _HELD[self].get("factors", {}).values())
+
+    @property
+    def hierarchies(self) -> int:
+        """The number of AMG hierarchies held (``solver="amg-pcg"``)."""
+        return sum(kept is not None for kept in _HELD[self].get("hierarchies", {}).values())
+
+    @property
+    def direct_fallbacks(self) -> int:
+        """The number of sets of held nodes whose iteration was given up for a factorization."""
+        return len(_HELD[self].get("given up", {}))
 
 
 def _claim(storage, mesh, eps_r):
@@ -215,8 +231,29 @@ def _refuse_text(*values):
         refuse_text(name, value)
 
 
-def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None):
+def _iterated(K, load, held, shared, direct_fallback):
+    """``(increment, correction, info)`` of the iteration (``_electrostatics3d_iterate.solve``). Not accepted: a
+    ValueError with ``direct_fallback=False``, else a RuntimeWarning, and the caller factors; the other solves with the
+    same held nodes then factor at once."""
+    shared = {} if shared is None else shared
+    key = tuple(sorted(node for (node,) in held))
+    given_up = shared.setdefault("given up", {})
+    if key in given_up and direct_fallback:
+        return None, None, dict(given_up[key])
+    increment, correction, info = _iterate.solve(K, load, held, shared.setdefault("hierarchies", {}))
+    if increment is None:
+        where = f'solver="amg-pcg" was not accepted on {K.shape[0] - len(held):,} unknowns: {info["reason"]}'
+        if not direct_fallback:
+            raise ValueError(f"{where}; direct_fallback is off, so nothing was factored")
+        warnings.warn(f"{where}; solved by the direct factorization instead", RuntimeWarning, stacklevel=4)
+        given_up[key] = info
+    return increment, correction, info
+
+
+def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None, solver="direct",
+           direct_fallback=True):
     """The solve in the kernel convention; returns the raw outputs (all exp(+i omega t))."""
+    info = None
     gradients, volumes = shared["geometry"] if shared and "geometry" in shared else _mesh(mesh)
     n = mesh.num_nodes
     for label, value in (("conductors", conductors), ("ground", ground),
@@ -263,21 +300,26 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
                              "without a conductor")
         offsets[component] = gauges[selected[0]]
     bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
-    try:
-        cache = shared.setdefault("factors", {}) if shared is not None else {}
-        # A real permittivity is positive and every component holds a prescribed node, so the free block is
-        # symmetric positive definite: a symmetric ordering (spd_splu) fills it far less. A lossy (complex
-        # symmetric) one keeps the default ordering with pivoting.
-        real = K.dtype.kind == "f"
-        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache, spd=real)
-        # One correction with the same factor, from the residual of the potential differences. The potential
-        # stays the sum of two arrays: next to a large permittivity its differences are smaller than the
-        # rounding of one array.
+    if solver == "amg-pcg":
+        increment, correction, info = _iterated(K, load, bc, shared, direct_fallback)
+    if info is not None and info["path"] == "amg-pcg":
         differences = _edge_differences(K, increment)
-        correction = _scipy_solve_dirichlet(K, load - _flux(K, differences), dict.fromkeys(bc, 0.0),
-                                            factor=True, cache=cache, spd=real)
-    except (RuntimeError, ValueError) as exc:
-        raise ValueError("singular or ill-conditioned electrostatic system") from exc
+    else:
+        try:
+            cache = shared.setdefault("factors", {}) if shared is not None else {}
+            # A real permittivity is positive and every component holds a prescribed node, so the free block is
+            # symmetric positive definite: a symmetric ordering (spd_splu) fills it far less. A lossy (complex
+            # symmetric) one keeps the default ordering with pivoting.
+            real = K.dtype.kind == "f"
+            increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache, spd=real)
+            # One correction with the same factor, from the residual of the potential differences. The potential
+            # stays the sum of two arrays: next to a large permittivity its differences are smaller than the
+            # rounding of one array.
+            differences = _edge_differences(K, increment)
+            correction = _scipy_solve_dirichlet(K, load - _flux(K, differences), dict.fromkeys(bc, 0.0),
+                                                factor=True, cache=cache, spd=real)
+        except (RuntimeError, ValueError) as exc:
+            raise ValueError("singular or ill-conditioned electrostatic system") from exc
     differences = differences + _edge_differences(K, correction)
     residual = _flux(K, differences) - load
     vertices = mesh.tets
@@ -313,12 +355,13 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
     return {"potential": potential, "increment": increment, "electric": electric, "displacement": displacement,
                 "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual,
-                "conductor_nodes": conductor_nodes, "charge": charge, "total": _number(np.sum(load))}
+                "conductor_nodes": conductor_nodes, "charge": charge, "total": _number(np.sum(load)),
+                "solver_info": info}
 
 
 def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None,
                             free_charge_density=None, reference_electric_potential=None,
-                            shared_factor=None) -> Electrostatics3DResult:
+                            shared_factor=None, solver="direct", direct_fallback=True) -> Electrostatics3DResult:
     """Solve ``-div(eps0 eps_r grad V) = rho`` with P1 tetrahedra in metres.
 
     relative_permittivity: a scalar, a ``{region name: value}`` table (mesh.region_names) or one value
@@ -329,23 +372,37 @@ def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, 
     rho V/4 per vertex). reference_electric_potential: ``{node: volts}``, exactly one node per connected
     component that has no conductor (its net free charge must vanish). The boundary away from the
     conductors is insulated. shared_factor: an ElectrostaticFactor3D whose stiffness and factor this call
-    uses and fills. Returns an Electrostatics3DResult. NumPy only: a JAX or PyTorch value
+    uses and fills. solver: "direct" (default) or "amg-pcg", conjugate gradients with an algebraic multigrid
+    preconditioner for a real permittivity (galerkin._electrostatics3d_iterate; needs the optional PyAMG,
+    galerkin[amg]). An iteration that is not accepted is solved directly with a RuntimeWarning, or refused with
+    direct_fallback=False. Returns an Electrostatics3DResult. NumPy only: a JAX or PyTorch value
     raises TypeError; a 3x3 permittivity tensor raises ValueError.
     """
     _refuse_text(relative_permittivity, conductors, ground, free_charge_density, reference_electric_potential)
+    _iterate.require(solver, direct_fallback)
     shared, eps_r = _shared_for(shared_factor, mesh, relative_permittivity)
+    _refuse_lossy_iteration(solver, eps_r)
     density = _density(mesh, free_charge_density)
     raw = _solve(mesh, eps_r=eps_r, conductors=conductors, ground=ground, density=density,
-                 reference_potential=reference_electric_potential, shared=shared)
+                 reference_potential=reference_electric_potential, shared=shared, solver=solver,
+                 direct_fallback=direct_fallback)
     frozen = (lambda v: readonly_copy(to_public(v)))
     return Electrostatics3DResult(
         mesh, frozen(raw["potential"]), frozen(raw["electric"]), frozen(raw["displacement"]),
         frozen(eps_r), to_public(raw["energy"]), frozen(raw["load"]), frozen(raw["reaction"]),
         frozen(raw["residual"]), MappingProxyType(raw["conductor_nodes"]),
-        MappingProxyType({name: to_public(q) for name, q in raw["charge"].items()}), raw["total"])
+        MappingProxyType({name: to_public(q) for name, q in raw["charge"].items()}), raw["total"],
+        raw["solver_info"])
 
 
-def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None, shared_factor=None):
+def _refuse_lossy_iteration(solver, eps_r):
+    if solver == "amg-pcg" and eps_r.dtype.kind == "c":
+        raise ValueError('relative_permittivity: solver="amg-pcg" takes a real permittivity (conjugate gradients need '
+                         'a positive definite matrix); a lossy one needs solver="direct"')
+
+
+def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None, shared_factor=None,
+                          solver="direct", direct_fallback=True):
     """Maxwell capacitance matrix (F) of the named conductors against ``ground``.
 
     relative_permittivity: as for solve_electrostatics_3d. conductors: ``{name: node ids}`` in matrix
@@ -358,8 +415,10 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     ``Im C`` is positive semidefinite.
     shared_factor: an ElectrostaticFactor3D, for example the one a solve_electrostatics_3d call on the same
     conductors filled; the matrix then needs no factorization of its own.
+    solver, direct_fallback: as for solve_electrostatics_3d; one AMG hierarchy serves every column.
     """
     _refuse_text(relative_permittivity, conductors, ground)
+    _iterate.require(solver, direct_fallback)
     if (not isinstance(conductors, Mapping) or not conductors
             or not all(isinstance(k, str) for k in conductors)):
         raise ValueError("conductors must map at least one conductor name to its node ids")
@@ -368,13 +427,14 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     if ground is None:
         raise ValueError("capacitance_matrix_3d needs ground node ids")
     shared, eps_r = _shared_for(shared_factor, mesh, relative_permittivity)
+    _refuse_lossy_iteration(solver, eps_r)
     density = np.zeros(mesh.num_tets)
     names = list(conductors)
     results = []
     for excited in names:
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, eps_r=eps_r, conductors=spec, ground=ground, density=density,
-                              reference_potential=None, shared=shared))
+                              reference_potential=None, shared=shared, solver=solver, direct_fallback=direct_fallback))
     # The energy route integrates E_i . D_j over the tetrahedra: it reads neither the stiffness nor the reactions.
     volumes = shared["geometry"][1]
     energy = np.array([[volumes @ np.einsum("tj,tj->t", a["electric"], b["displacement"]) for b in results]
