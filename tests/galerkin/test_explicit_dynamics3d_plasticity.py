@@ -281,3 +281,17 @@ def test_the_screening_bound_is_above_every_element_and_keeps_the_estimate(nodal
     cheap = body.screening_bounds(u, fields)
     assert np.all(cheap >= exact), float(np.min(cheap/exact))
     assert body.stable_step(u) == 2.0/np.sqrt(float(np.max(exact)))
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+def test_the_plain_element_warns_of_locking_once_it_yields(nodal):
+    # review of the J2 documents (2026-12-23): nodal_volume=False gave a Taylor foot spread of 1.59 mm against
+    # 4.18 mm without a word on locking
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _compressed_cube(nodal)
+    locking = [w for w in caught if issubclass(w.category, ed.PlasticLockingWarning)]
+    assert len(locking) == (0 if nodal else 1), [str(w.message) for w in caught]
+    if not nodal:
+        assert "nodal_volume=True" in str(locking[0].message)
