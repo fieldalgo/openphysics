@@ -8,6 +8,7 @@
 import {STRINGS as WAVE} from './workspace-model3d-wave.mjs';
 import {STRINGS as NONLINEAR} from './workspace-model3d-nonlinear.mjs';
 import {STRINGS as STRUCTURE} from './workspace-model3d-structure.mjs';
+import {reducedKorean} from './workspace-model3d-reduced.mjs';      // its table also has patterns and joined rows
 
 const pairs=new Map();
 for(const table of [WAVE,NONLINEAR,STRUCTURE])
@@ -21,5 +22,6 @@ for(const table of [WAVE,NONLINEAR,STRUCTURE])
 /** The Korean of a 3D page label, or null when the modules have none. */
 export function model3dKorean(text){
  const key=String(text).trim();
- return pairs.has(key)?String(text).replace(key,()=>pairs.get(key)):null;
+ const found=pairs.get(key)??reducedKorean(key);
+ return found===null?null:String(text).replace(key,()=>found);
 }

@@ -17,7 +17,7 @@ const formats=()=>Object.entries(S).filter(([k,v])=>/_RECORD$/.test(k)&&typeof v
 // a record whose field menu depends on its document (explicit dynamics: the contact force only with contact)
 const explicitDoc={physics:{solid:{type:'mechanics.explicit_dynamics3d',contact:{floor:{boundary:'z0'}}}}};
 const recordOf=result=>({result,document:result==='mechanics-explicit-dynamics3d-run-v1'?explicitDoc:{physics:{}}});
-const isTemperature=q=>q.field==='temperature';
+const isTemperature=q=>q.field==='temperature'||q.field==='temperature_change';      // the second: a reduced heat model's, per unit input
 
 test('L1: every field each kind colours by is named with its own title and unit',()=>{
  const seen=formats();assert.ok(seen.length>=24,String(seen.length));   // 24 when written
@@ -29,7 +29,7 @@ test('L1: every field each kind colours by is named with its own title and unit'
 });
 
 test('L2: K is a temperature\'s only; anything a kind does not name is "no unit known"',()=>{
- for(const f of [undefined,...formats()]){const rec=f?recordOf(f):{},hasT=L.quantitiesFor(rec).some(isTemperature);
+ for(const f of [undefined,...formats()]){const rec=f?recordOf(f):{},hasT=L.quantitiesFor(rec).some(q=>q.field==='temperature');
   const bare=L.legendOf(rec,undefined);
   if(hasT)assert.equal(bare.unit,'K',String(f));
   else{assert.equal(bare.unit,L.NO_UNIT,String(f));assert.doesNotMatch(bare.title,/temperature/i,String(f));}
