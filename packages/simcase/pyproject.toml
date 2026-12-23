@@ -36,7 +36,12 @@ Issues = "https://github.com/fieldalgo/openphysics/issues"
 [project.optional-dependencies]
 # The base install is headless on purpose: a batch or an HPC user must not pull
 # a web stack to run a document.
-studio = ["fastapi>=0.109.1", "uvicorn>=0.20"]
+# PyAMG (MIT) through galerkin[amg]: Studio's second-order CAD studies precondition their iteration with it, and without
+# it bending and package models above the factorization's memory guard are refused. PyPI has no PyAMG wheel for Linux
+# aarch64 or Windows ARM64, so there the extra leaves it out rather than building it from source; those servers run the
+# diagonal iteration and say that installing PyAMG may solve such a model.
+studio = ["fastapi>=0.109.1", "uvicorn>=0.20",
+          "galerkin[amg]==0.0.2; not (platform_system == 'Linux' and platform_machine == 'aarch64') and not (platform_system == 'Windows' and platform_machine == 'ARM64')"]
 # VTU export for ParaView (simcase.export); meshio is MIT and pure Python.
 export = ["meshio>=5.3,<6"]
 # MCP server for AI agents (simcase-mcp, simcase.mcp_server): the official Python MCP SDK,
