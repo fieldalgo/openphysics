@@ -109,8 +109,14 @@ def test_the_interface_force_equals_the_transient_flow_wall_force(cavity, monkey
     r = solve_transient_fsi_2d(mesh, **kw)
     monkeypatch.undo()
     fluid, time = r.flow.mesh, np.asarray(r.time)
-    X, xs, ws, e = (np.asarray(fluid.nodes), np.asarray(r.flow.node_coordinates), np.asarray(r.flow.mesh_velocity),
-                    np.asarray(r.flow.edges))
+    X, xs, e = np.asarray(fluid.nodes), np.asarray(r.flow.node_coordinates), np.asarray(r.flow.edges)
+    # the interface velocity in the coupling's difference form (backward Euler first, BDF2 after), exactly zero where
+    # a node does not move: the recorded mesh_velocity is the BDF2 formula on the positions, which leaves about 6e-15
+    # at the clamp corner, a rounding that the flow solver's corner check (1e-12 of the interface speed) need not pass
+    dt = time[1] - time[0]
+    ws = np.zeros_like(xs)
+    ws[1] = (xs[1] - xs[0]) / dt
+    ws[2:] = (3.0 * (xs[2:] - xs[1:-1]) - (xs[1:-1] - xs[:-2])) / (2.0 * dt)
     tables = [(cKDTree(np.concatenate([xs[k], 0.5 * (xs[k][e[:, 0]] + xs[k][e[:, 1]])])),
                np.concatenate([ws[k], 0.5 * (ws[k][e[:, 0]] + ws[k][e[:, 1]])])) for k in range(len(time))]
 
@@ -142,3 +148,60 @@ def test_n_a_solid_sliding_along_a_wall_is_refused_with_step_cause_and_remedy():
                                prescribed_displacement={"clamp": slide}, time=np.arange(3) * 0.5)
     text = str(err.value)
     assert "time step 1" in text and "slides along" in text and "['wall']" in text and "prescribed_displacement" in text
+
+
+def _maps(mesh):
+    import galerkin.fsi as fsi
+    fluid, fmap = fsi.region_submesh(mesh, "fluid")
+    solid, smap = fsi.region_submesh(mesh, "solid")
+    from galerkin import _p2_geometry as p2
+    return fluid, solid, p2.space(fluid).size, p2.space(solid).size, fsi._interface_maps(fluid, fmap, solid, smap)
+
+
+def test_g1_the_interface_transfer_does_no_work(cavity):
+    """F1 G1: the solid's load is the transpose of the velocity transfer T (the fluid gets the solid's vertex values,
+    and their mean at its straight edges' midpoints), so sum F . (T v) over the fluid equals sum (T^T F) . v over the
+    solid for any fields, to 1e-12; the solid's own midpoint values do not enter. The earlier transfer loaded the
+    solid's midpoints with the fluid's midpoint force and did work F_mid . (v_mid - mean)."""
+    import galerkin.fsi as fsi
+    mesh, _u0 = cavity
+    _fluid, _solid, n2f, n2s, (iface_f, iface_s, pairs) = _maps(mesh)
+    rng = np.random.default_rng(7)
+    for _ in range(3):
+        F = rng.standard_normal((n2f, 2))
+        v = rng.standard_normal((n2s, 2))
+        Tv = np.zeros((n2f, 2))
+        Tv[iface_f] = v[iface_s]
+        Tv[pairs[:, 0]] = 0.5 * (v[pairs[:, 2]] + v[pairs[:, 3]])
+        rows = np.concatenate([iface_f, pairs[:, 0]])
+        fluid_work = float(np.sum(F[rows] * Tv[rows]))
+        solid_work = float(np.sum(fsi._to_solid(F, n2s, iface_f, iface_s, pairs) * v))
+        scale = float(np.sum(np.abs(F[rows] * Tv[rows])))
+        assert abs(fluid_work - solid_work) <= 1e-12 * scale
+        earlier = np.zeros((n2s, 2))                      # the earlier transfer: the midpoint force on the midpoint
+        earlier[iface_s] = F[iface_f]
+        earlier[pairs[:, 1]] = F[pairs[:, 0]]
+        assert abs(fluid_work - float(np.sum(earlier * v))) > 1e-3 * scale
+
+
+def test_g1_on_a_step_the_booked_fluid_power_is_the_solids(cavity, monkeypatch):
+    """F1 G1 on a converged step of E: the booked fluid power, the load times the fluid's own interface velocity w,
+    equals the solid's load (T^T F) times w at the matching solid vertices, to 1e-12."""
+    import galerkin.fsi as fsi
+    seen = []
+    original = fsi._to_solid
+
+    def spy(force_f, n2s, iface_f, iface_s, pairs):
+        out = original(force_f, n2s, iface_f, iface_s, pairs)
+        seen.append(out)
+        return out
+    monkeypatch.setattr(fsi, "_to_solid", spy)
+    mesh, kw = _base(cavity, time=np.arange(3) * 0.01)
+    r = solve_transient_fsi_2d(mesh, **kw)
+    _fluid, _solid, _n2f, n2s, (iface_f, iface_s, _pairs) = _maps(mesh)
+    w = np.asarray(r.flow.mesh_velocity)[-1]
+    w_v = np.zeros((n2s, 2))
+    w_v[iface_s] = w[iface_f]
+    booked = float(np.asarray(r.interface_power_fluid)[-1])
+    solid_side = float(np.sum(seen[-1] * w_v))
+    assert abs(booked - solid_side) <= 1e-12 * float(np.sum(np.abs(seen[-1] * w_v)))

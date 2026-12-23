@@ -918,10 +918,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
                          "boundary without data (stress free)")
     solid_space = _p2.space(solid)
     # interface correspondence: parent node -> fluid node, solid node
-    f_of = {int(g): k for k, g in enumerate(fmap.tolist())}
-    s_of = {int(g): k for k, g in enumerate(smap.tolist())}
-    iface_f = np.unique(fluid.boundary_edges["interface"])
-    iface_s = np.array([s_of[int(fmap[k])] for k in iface_f.tolist()], dtype=int)
+    iface_f, iface_s, pairs = _interface_maps(fluid, fmap, solid, smap)
     fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for t, e in fluid.boundary_edges.items()]))
     other_f = np.setdiff1d(fixed_f, iface_f)
     velocity_bc = dict(prescribed_velocity)
@@ -940,15 +937,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         R, _c = _fluid_element_residual(flow.mesh, np.asarray(flow.velocity), np.asarray(flow.pressure), flow.edges,
                                         rho, mu, on.astype(float))
         force_f = -R                                                         # on the body, fluid P2 numbering
-        # to solid P2 dofs
-        n_f = len(fluid.nodes)
-        f_edge = {tuple(e): n_f + k for k, e in enumerate(np.asarray(flow.edges).tolist())}
-        nodal = np.zeros((solid_space.size, 2))
-        for kf, ks in zip(iface_f.tolist(), iface_s.tolist()):
-            nodal[ks] = force_f[kf]
-        for a, b in np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1).tolist():
-            sa, sb = s_of[int(fmap[a])], s_of[int(fmap[b])]
-            nodal[solid_space.edge_dof[(min(sa, sb), max(sa, sb))]] = force_f[f_edge[(a, b)]]
+        nodal = _to_solid(force_f, solid_space.size, iface_f, iface_s, pairs)      # T^T, as in the transient coupling
         iface_force = nodal
         sres = solve_st_venant_kirchhoff_2d(solid, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                             prescribed_displacement=prescribed_displacement, force_per_depth=nodal,
@@ -1023,7 +1012,8 @@ _update_hook = None                 # tests only: a callable (step, attempt, ite
 
 
 def _interface_maps(fluid, fmap, solid, smap):
-    """Fluid interface nodes, their solid nodes, and (fluid edge dof, solid edge dof) pairs of the interface edges."""
+    """Fluid interface nodes, their solid nodes, and for each interface edge a row (fluid edge dof, solid edge dof,
+    solid end vertex a, solid end vertex b)."""
     s_of = {int(g): k for k, g in enumerate(smap.tolist())}
     iface_f = np.unique(fluid.boundary_edges["interface"])
     iface_s = np.array([s_of[int(fmap[k])] for k in iface_f.tolist()], dtype=int)
@@ -1033,8 +1023,23 @@ def _interface_maps(fluid, fmap, solid, smap):
     pairs = []
     for a, b in np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1).tolist():
         sa, sb = s_of[int(fmap[a])], s_of[int(fmap[b])]
-        pairs.append((f_edge[(a, b)], sspace.edge_dof[(min(sa, sb), max(sa, sb))]))
-    return iface_f, iface_s, np.array(pairs, dtype=int).reshape(-1, 2)
+        pairs.append((f_edge[(a, b)], sspace.edge_dof[(min(sa, sb), max(sa, sb))], sa, sb))
+    return iface_f, iface_s, np.array(pairs, dtype=int).reshape(-1, 4)
+
+
+def _to_solid(force_f, n2s, iface_f, iface_s, pairs):
+    """The fluid's interface force (fluid P2 rows) as the solid's load (n2s, 2): the transpose T^T of the velocity
+    transfer T, which gives the fluid the solid's vertex values at its interface vertices and their mean at its
+    straight edges' midpoints. Each fluid midpoint force goes half to each end vertex; the solid's own edge midpoints
+    get none. Then sum F . (T v) over the fluid equals sum (T^T F) . v over the solid for every v: the transfer does
+    no work of its own."""
+    nodal = np.zeros((n2s, 2))
+    nodal[iface_s] = force_f[iface_f]
+    if len(pairs):
+        half = 0.5 * force_f[pairs[:, 0]]
+        np.add.at(nodal, pairs[:, 2], half)
+        np.add.at(nodal, pairs[:, 3], half)
+    return nodal
 
 
 def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, pairs, n2s):
@@ -1052,11 +1057,7 @@ def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, 
     R, _c = _fluid_element_residual(moved, U1, np.asarray(state["pressure"]), edges, rho, mu, on.astype(float),
                                     advecting=U1 - W, rate=rate)
     force_f = -R
-    nodal = np.zeros((n2s, 2))
-    nodal[iface_s] = force_f[iface_f]
-    if len(pairs):
-        nodal[pairs[:, 1]] = force_f[pairs[:, 0]]
-    return nodal
+    return _to_solid(force_f, n2s, iface_f, iface_s, pairs)
 
 
 def _open_kinetic_flux(state, fluid, edges, rho, open_tags):

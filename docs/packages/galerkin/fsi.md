@@ -43,7 +43,8 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
      fluid boundary stays fixed.
   2. The flow is solved on the moved mesh, with no-slip on the interface.
   3. The fluid force on the interface is the discrete momentum residual at its degrees of freedom (consistent nodal
-     forces). It is applied to the solid as nodal loads.
+     forces). It is applied to the solid through the transpose Tᵀ of the velocity transfer T (see
+     [Transient coupling](#transient-coupling)).
   4. The solid is solved, and the interface displacement is relaxed. The iteration stops when its change is at most
      `relative_tolerance` (1e-8) of its size.
 - **Outflow:** a fluid boundary without data is stress free in the symmetric-gradient form,
@@ -235,7 +236,16 @@ nodes:
 1. The fluid mesh follows d by the Laplace extension of the steady coupling (`mesh_stiffness`).
 2. The fluid's velocity on the interface is the mesh velocity there, the scheme's difference of the interface
    positions. Interface nodes that do not move get exactly zero.
-3. The fluid's force on the interface is its step residual, including the scheme's inertia. It loads the solid.
+3. The fluid's force on the interface is its step residual, including the scheme's inertia. It loads the solid
+   through Tᵀ, the transpose of the velocity transfer T.
+   - T gives the fluid the solid's values at the interface vertices and their mean at the midpoints of the fluid's
+     straight interface edges.
+   - Tᵀ sends each fluid midpoint force half to each end vertex. The solid's own P2 edge midpoints get no fluid load.
+   - So Σ F · (T v) over the fluid equals Σ (Tᵀ F) · v over the solid for every v. This is the energy-consistent
+     transfer of the straight-edged fluid, not an approximation: the transfer does no work of its own.
+   - An earlier version loaded the solid's midpoints with the fluid's midpoint force. The work of that force on the
+     bowing of an edge had no counterpart in the fluid, and below a critical Δt it made the energy grow (see
+     [Limits](#limits)).
 4. The solid's new interface displacement closes the loop.
 
 The prediction is d + Δt v in the first step and d + Δt(3vⁿ − vⁿ⁻¹)/2 after, from the solid's velocity.

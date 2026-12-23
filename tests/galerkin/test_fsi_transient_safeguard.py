@@ -5,9 +5,12 @@
 On 3 steps of 0.01 s of the plate cavity of fsi_transient_cases:
 
 - with nothing triggered, restarts=2 and restarts=0 give bit-identical results;
-- an overshooting update injected into one attempt is recovered by a restart: either the residual grows more than
-  tenfold, or the moved mesh inverts a triangle. The step converges, and the final state matches the uninjected
-  run within 1e-5 relative (coupling tolerance 1e-6). The restart is counted in coupling_restarts;
+- an overshooting update injected into one attempt is recovered by a restart: the residual grows more than tenfold
+  (x2), the solid's Newton step fails (x3) or the moved mesh inverts a triangle (x30). The step converges, and the
+  final state matches the uninjected run within 1e-5 relative (coupling tolerance 1e-6). The restart is counted in
+  coupling_restarts. (Post hoc, with the transpose transfer of the interface force, 2026-12-23: the registered x3
+  overshoot now loads the solid's vertices with about 1000 times the step's force and trips its Newton step, the
+  third restart cause, instead of the growth; x2 now exercises the growth. Each cause keeps a case.)
 - an overshoot injected into every attempt exhausts the 2 restarts. The error names the step, the time, the last
   change and the count;
 - a solid failure inside the coupling surfaces as FsiConvergenceError at that step, with the solid's error chained.
@@ -54,7 +57,7 @@ def test_without_a_trigger_the_safeguard_changes_no_bit(cavity, plain):
         assert np.array_equal(a, b)
 
 
-@pytest.mark.parametrize("scale, cause", [(3.0, "growth"), (30.0, "inversion")])
+@pytest.mark.parametrize("scale, cause", [(2.0, "growth"), (3.0, "solid"), (30.0, "inversion")])
 def test_an_injected_overshoot_is_recovered_by_one_restart(cavity, plain, monkeypatch, scale, cause):
     mesh, kw = cavity
 
@@ -68,7 +71,7 @@ def test_an_injected_overshoot_is_recovered_by_one_restart(cavity, plain, monkey
     if cause == "growth":
         assert history[1] > 10 * history[0]           # the grown residual is recorded, then the restart
     else:
-        assert history[1] == history[0]               # the inverted iterate computes no change; the restart repeats k = 0
+        assert history[1] == history[0]               # the failed iterate computes no change; the restart repeats k = 0
     assert history[-1] <= 1e-6
     a = np.asarray(result.solid.displacement[-1])
     b = np.asarray(plain.solid.displacement[-1])
@@ -77,7 +80,7 @@ def test_an_injected_overshoot_is_recovered_by_one_restart(cavity, plain, monkey
 
 def test_an_overshoot_in_every_attempt_exhausts_the_restarts(cavity, monkeypatch):
     mesh, kw = cavity
-    monkeypatch.setattr(fsi, "_update_hook", lambda step, attempt, k, d: d * 3.0 if (step == 2 and k == 0) else d)
+    monkeypatch.setattr(fsi, "_update_hook", lambda step, attempt, k, d: d * 2.0 if (step == 2 and k == 0) else d)
     with pytest.raises(FsiConvergenceError, match=r"time step 2 \(t = 0\.02 s\): the interface residual grew "
                                                   r".*last change .*2 restarts of at most 2") as caught:
         solve_transient_fsi_2d(mesh, **kw)
