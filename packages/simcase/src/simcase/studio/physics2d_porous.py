@@ -186,6 +186,18 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): {type: {array: (role, axis, components)}}
+_MESH = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+         "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None)}
+EXPORT = {DARCY: {**_MESH, "pore_pressure": ("point", None, None), "darcy_velocity": ("cell", None, "vector")},
+          TRANSIENT: {**_MESH, "time": ("axis", None, None), "pore_pressure": ("point", "time", None),
+                      "darcy_velocity": ("cell", "time", "vector")},
+          BIOT: {**_MESH, "time": ("axis", None, None), "pore_pressure": ("point", "time", None),
+                 "darcy_velocity": ("cell", "time", "vector"), "displacement": ("point", "time", "vector"),
+                 "effective_stress": ("cell", "time", "split"), "total_stress": ("cell", "time", "split"),
+                 "volumetric_strain": ("cell", "time", None), "fluid_content": ("cell", "time", None)}}
+
+
 def flow_balance(summary) -> dict:
     """The sum of the outward flow rates (the summary's), with the fluid source when there is one, and the largest
     inflow. The net (the sum less the source) is measured against the largest inflow; with a source and no inflow
