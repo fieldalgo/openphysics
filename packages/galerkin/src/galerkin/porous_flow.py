@@ -269,7 +269,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
     The arguments of solve_darcy, plus:
     storage_coefficient: S in 1/Pa >= 0, a scalar or region table (S = 0 makes every step a steady solve).
     time: increasing nonnegative instants in s (at least two); time_integration "bdf2" (the default: one
-        backward-Euler step, then BDF2; a uniform grid, relative spread <= 1e-12) or "backward_euler" (any grid).
+        backward-Euler step, then BDF2; a uniform grid, to rounding) or "backward_euler" (any grid).
     initial_pore_pressure: Pa, a scalar or (n,) at the pressure dofs (n = N, or N + E with P2).
     Prescribed pressures and fluxes may also be callbacks in time: (t) -> scalar, or (points, t) for pressures
     and (points, outward_normals, t) for fluxes; a source callback is (t) or (points, t). They are sampled at the
@@ -291,7 +291,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         pc.numpy_only(value, name, _MODULE)
     _check_mesh(mesh)
     order = element_order_of(element_order)
-    times = pc.time_grid(time, time_integration)
+    times, nominal = pc.time_grid(time, time_integration)
     mob = pc.mobility(mesh, permeability, dynamic_viscosity)
     S = pc.per_triangle(mesh, storage_coefficient, "storage_coefficient", lower=0.0)
     rho_g = pc.gravity(mesh, fluid_mass_density, gravitational_acceleration)
@@ -323,7 +323,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         # The last steps' storage as a pair: at a small dt its rounding in doubles, over dt, exceeds the flow rates.
         star = a1 * previous + a2 * older
         rhs = dd.add(dd.scale(storage_product((star, np.zeros_like(star))), -1.0 / dt), (src + flux + gravity_rhs, 0.0))
-        p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(dt, a0),
+        p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(nominal or dt, a0),
                                            "solve_transient_darcy",
                                            apply=lambda v, c=a0 / dt: dd.add(dd.scale(storage_product(v), c),
                                                                                    pc.level_free_product(H, v)))
