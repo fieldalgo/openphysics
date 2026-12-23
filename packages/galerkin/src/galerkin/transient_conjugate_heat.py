@@ -120,8 +120,8 @@ class TransientConjugateHeatResult(ResultSurface):
     outward_convective_heat_rate (int h (T - T_amb)) and advective_heat_rate (int rho_c u . grad T, the net enthalpy
     leaving through the flow). Each step closes: storage = generated + reaction - prescribed - convective -
     advective, up to ``balance_closure_per_depth`` (W/m, the solve's own residual). temperature_excursion (K): the
-    largest amount by which T leaves [T_min, T_max] of the initial field, the prescribed temperatures and the
-    ambients over the run. initial_prescribed_mismatch (K): the largest difference between the initial field given and
+    largest amount by which T at the output times leaves [T_min, T_max] of the initial field, the prescribed
+    temperatures and the ambients over the run. initial_prescribed_mismatch (K): the largest difference between the initial field given and
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
     reaction_heat_per_depth, outward_prescribed_heat_per_depth, outward_convective_heat_per_depth,
@@ -971,18 +971,22 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 # land on the target exactly: t + (target - t) can miss it by one unit in the last place
                 t = float(target) if h_step == target - t else t + h_step
                 T = T_new
-                hottest, coldest = max(hottest, float(np.max(T + offset))), min(coldest, float(np.min(T + offset)))
                 # the data's range spans every stage time, not the output times alone
                 stage_low, stage_high = system.data_range(stages, T[:0])
                 low, high = min(low, stage_low), max(high, stage_high)
         out.append(T + offset)
+        # the excursion is judged on the output states: the first steps after an initial field that disagrees with a
+        # prescribed temperature (a quench) overshoot with the Galerkin mass for a few diffusion times of a cell, and
+        # refining does not remove that (the adaptive steps shrink with the cells)
+        hottest, coldest = max(hottest, float(np.max(out[-1]))), min(coldest, float(np.min(out[-1])))
     probe.warn(not adaptive, stacklevel=2)
     rows = np.array(rows).reshape(-1, 7)
     excursion = max(0.0, hottest - high, low - coldest)
     if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.flux_heats:
         warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K by {excursion:.3g} K "
                       f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
-                      "at a sharp front; refine the mesh or use element_order=1 with SUPG", ExcursionWarning,
+                      "at a sharp front, or of steps too long for a sudden start; refine the mesh, use element_order=1 "
+                      "with SUPG, or take shorter steps", ExcursionWarning,
                       stacklevel=2)
 
     def ro(a):
