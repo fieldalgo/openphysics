@@ -37,7 +37,7 @@ from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from ._public import ResultSurface, refuse_text
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 from .navier_stokes import solve_navier_stokes
@@ -398,6 +398,15 @@ def _time_derivatives(value, x, y, t, h, name):
     return vel, acc
 
 
+def _times(time):
+    t = np.asarray(time, dtype=float)
+    if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a finite 1D array of at least two instants (s)")
+    if np.any(np.diff(t) <= 0):
+        raise ValueError("time must be strictly increasing")
+    return t, uniform_step(t)
+
+
 def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
                                          prescribed_displacement, body_force_density=None, force_per_depth=None,
                                          initial_displacement=None, initial_velocity=None):
@@ -430,13 +439,7 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     lam, mu = _lame(youngs_modulus, poisson_ratio)
     rho = _positive(mass_density, "mass_density")
-    t = np.asarray(time, dtype=float)
-    if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
-        raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    steps = np.diff(t)
-    if np.any(steps <= 0) or np.max(np.abs(steps - steps[0])) > 1e-12 * steps[0]:
-        raise ValueError("time must be strictly increasing and uniformly spaced (to 1e-12 relative)")
-    dt = float(steps[0])
+    t, dt = _times(time)
     solid = _Solid(mesh, lam, mu)
     n2, size = solid.n2, 2 * solid.n2
     tags = _held_tags(solid, prescribed_displacement)
