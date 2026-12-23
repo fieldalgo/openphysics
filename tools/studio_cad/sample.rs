@@ -834,6 +834,16 @@ impl Sampler {
                     // where splitting the short side would leave slivers.
                     let mut any = false;
                     for &t in self.sides.get(&key(a, b)).into_iter().flatten() {
+                        // A planar piece's triangle beside such a side (a locked plane beside a fillet that
+                        // samples their shared edge finer: NIST FTC-07 face 730, a strip 2.2 mm wide beside a
+                        // fillet of 0.43 mm) has the side itself split: its longest side runs across the plane,
+                        // which has no deviation to bring within the tolerance, and bisecting it laid rows of
+                        // points across the strip at a half, a quarter and an eighth of its width.
+                        if matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. })) {
+                            todo.push((l, a, b));
+                            any = true;
+                            continue;
+                        }
                         let tri = self.tris[t];
                         let (x, y) = (0..3)
                             .map(|k| (tri[k], tri[(k + 1) % 3]))
