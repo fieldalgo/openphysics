@@ -11,6 +11,7 @@ speed, with centrifugal stress, spin softening and the Coriolis force:
 
 **All results are in the frame that turns with the solid.** A strain gauge on the rotor
 sees these frequencies; a probe on the ground does not (see [below](#fixed-frame-frequencies)).
+The same study runs from a JSON document: [`mechanics.rotating_modes3d`](../simcase/mechanics_rotating_modes3d.md).
 
 ```python
 import numpy as np

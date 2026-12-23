@@ -304,11 +304,13 @@ from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LO
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
                 frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
 from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, PRESTRESSED_MODES_TENSION_BAR,
-                                            RANDOM_VIBRATION_CANTILEVER, RESPONSE_SPECTRUM_CANTILEVER)
+                                            RANDOM_VIBRATION_CANTILEVER, RESPONSE_SPECTRUM_CANTILEVER,
+                                            ROTATING_BLADE_OBLIQUE, ROTATING_OVERHUNG_ROTOR)
 EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
                 random_vibration_cantilever=RANDOM_VIBRATION_CANTILEVER,
                 fatigue_power_cycle=FATIGUE_POWER_CYCLE,
-                prestressed_modes_tension_bar=PRESTRESSED_MODES_TENSION_BAR)
+                prestressed_modes_tension_bar=PRESTRESSED_MODES_TENSION_BAR,
+                rotating_overhung_rotor=ROTATING_OVERHUNG_ROTOR, rotating_blade_oblique=ROTATING_BLADE_OBLIQUE)
 from .homogenization_examples import (HOMOGENIZATION_FIBER_COMPOSITE, HOMOGENIZATION_LAYER_STACK,
                                       HOMOGENIZATION_VIA_SHEET)
 EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
