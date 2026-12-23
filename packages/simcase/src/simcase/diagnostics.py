@@ -96,6 +96,25 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
     return dataclasses.replace(diagnostic, acknowledged=reason)
 
 
+#: the last step of a dotted path: ``.key``, ``[3]`` or ``["a key"]``
+_LAST_STEP = re.compile(r'(?:\.[^.\[\]"]+|\[\d+\]|\["[^"]*"\])$')
+
+
+def found_by_run(doc, diagnostic: Diagnostic) -> Diagnostic:
+    """A diagnostic that a mesh or a solve found, acknowledged when ``accept`` names its code beside the value at its
+    path or in a block that holds it (the physics entry, the geometry component)."""
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    path = diagnostic.path
+    while path and diagnostic.severity != "error":
+        reason = (accepts.get(path) or {}).get(diagnostic.code)
+        if reason is not None:
+            return acknowledge(diagnostic, reason)
+        path, last = _LAST_STEP.subn("", path)
+        if not last:
+            break
+    return diagnostic
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 

@@ -910,6 +910,8 @@ def mesh_diagnostics_03(doc, base, notes):
     piece of a region left out of the mesh (``W-PIECE-DROPPED``) and a raised circle segment
     count (``I-MESH-CONTROL-RAISED``). Each note names its own path before the colon."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import found_by_run
     seen = {(d.code, d.path, d.message) for d in doc.diagnostics}
     for note in notes:
         where, _, _text = note.partition(':')
@@ -917,7 +919,7 @@ def mesh_diagnostics_03(doc, base, notes):
             'W-PIECE-DROPPED' if where == 'geometry.features' else 'W-SHAPE-DROPPED'
         path = f'{base}.features' if where == 'geometry.features' else where
         if (code, path, note) not in seen:
-            doc.diagnostics.append(Diagnostic(code, path, note))
+            doc.diagnostics.append(found_by_run(doc, Diagnostic(code, path, note)))
             seen.add((code, path, note))
 
 

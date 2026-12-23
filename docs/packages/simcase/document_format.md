@@ -161,6 +161,8 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
 - **Element sizes** are quantity strings, never expressions: `element_size` on the
   background, a shape, a feature, `mesh` and a mesh control (today's `mesh_size` and
   `size`).
+- A warning of the mesh or the solve is acknowledged with `accept` beside the value it names, or in a block that holds that
+  value: `"accept": {"W-TRACE-LIMITED": "a first look"}` in the physics entry.
 - A geometry-level warning is acknowledged with `accept` on the flat block or the component
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
 
@@ -229,7 +231,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
-| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0, also under `--strict`, which looks at the document before the solve |
+| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0; under `--strict` it is 3 |
 | `W-FILTER-RADIUS` | `mechanics.topology2d` and `mechanics.topology3d`: fewer than 3 triangles (or one tetrahedron) other than its own lie within `filter_radius` of an element on average, so the filter does little or nothing and the design depends on the mesh. The design is returned; use at least two element sizes |
 | `W-ITERATION-LIMIT` | `mechanics.topology2d` and `mechanics.topology3d`: the updates ended at `iteration_limit` (above 0) before the design changed by at most `relative_tolerance`. The design is returned, but it is not an optimum; give a larger limit |
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve, for a flow rate that is off what `prescribed_velocity` gives because points shared by two names keep the velocity of the one written first. At an inlet more than 1 % off: it has too few elements; refine the mesh near the walls. At a wall that lets through more than 1 % of the largest prescribed flow rate: an inlet is written before it. Write the walls first; write an inlet before them only if they are parallel to its velocity and its flow rate is warned about. The result is returned |
@@ -254,7 +256,8 @@ and a character alias `"1 µm"` → `"1 um"`); a **suggestion** may change the m
 Severities: an error refuses the document; a warning is printed; an info is listed. Exit
 codes of the command line: **0** valid (and the run succeeded), **1** run failure, **2**
 document errors (also unreadable JSON and a missing file), **3** refused only because of
-`--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`).
+`--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`). A warning that only the mesh or the solve can raise counts
+too: the results are then written and the exit code is 3.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly

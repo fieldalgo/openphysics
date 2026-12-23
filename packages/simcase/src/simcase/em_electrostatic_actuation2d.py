@@ -99,6 +99,7 @@ def actuation_slots():
         return [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"], **extra},
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            *names("solid_regions", required=True), *names("ground", required=True), *names("sliding_boundary"),
            {"pattern": f"{p}.{SUPPORTS}", "kind": "structural", "forms": ["OBJECT"], "required": True},
            {"pattern": f"{p}.{SUPPORTS}.*", "kind": "quantity", "quantity": "prescribed_displacement", "forms": ["CO"],
@@ -548,11 +549,13 @@ class ElectrostaticActuation2DRunResult:
     def flag(self):
         """The run's own diagnostics, added to the document's."""
         from physmat.units import Diagnostic
+
+        from .diagnostics import found_by_run
         name, _p, path = common.entry(self.doc)
 
         def add(found):
             if not any(d.code == found.code and d.path == found.path for d in self.doc.diagnostics):
-                self.doc.diagnostics.append(found)
+                self.doc.diagnostics.append(found_by_run(self.doc, found))
         note = self.mesh_note()
         limit, top = self.usable_limit, self.curve.pull_in_electric_potential
         if self.limit_reason == "another_mode_before_the_voltage_maximum":

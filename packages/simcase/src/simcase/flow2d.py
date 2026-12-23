@@ -79,6 +79,7 @@ FLOW_RATE_LIMIT = 0.01
 def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     return [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
+            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
             {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
              "forms": ["SL", "TA"]},
@@ -605,7 +606,9 @@ class FlowRunResult:
 
     def _warn(self, code, path, message):
         from physmat.units import Diagnostic
-        found = Diagnostic(code, path, message)
+
+        from .diagnostics import found_by_run
+        found = found_by_run(self.doc, Diagnostic(code, path, message))
         if found not in list(self.doc.diagnostics):                          # the same document run again
             self.doc.diagnostics.append(found)
 
