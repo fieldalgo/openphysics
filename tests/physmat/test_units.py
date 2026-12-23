@@ -949,9 +949,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 49 until then.
     # W-POTENTIAL-JUMP of the electrostatic and electrochemistry kinds (two potentials that meet without a gap): 121 and
     # 50 until then.
-    assert len(codes) == 122
+    # W-CONCENTRATION-OVERSHOOT of species.transport2d (a species without reactions outside the values given for it): 122
+    # and 51 until then.
+    assert len(codes) == 123
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
