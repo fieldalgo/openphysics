@@ -697,8 +697,8 @@ def pushing(p, solid) -> dict:
 def _cause(state, has_bolts, loaded) -> str:
     """Whether the bolts or the loads pull a plane apart, and what that means for the bolt force."""
     parts = "real parts would separate there, and the bolts would take more of the load than given here"
-    alone = ("Bonded parts are pulled where they reach past the zone that the bolt presses; real ones lift off a little "
-             "there, with little effect on the bolt force")
+    alone = ("Bonded parts are pulled where they reach past the zone that the bolt presses; real ones lift off "
+             "there. The bolt force stays nearly right while the loads are small against it; its change under them does not")
     if not has_bolts:
         return "The two parts are solved as bonded; real ones would separate there"
     before, opened = state["tightened_tensile_area_fraction"], state["opened_area_fraction"]

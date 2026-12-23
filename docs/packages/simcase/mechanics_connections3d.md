@@ -61,13 +61,29 @@ show it.
 
 ### What the warning means
 
+**Where the run warns, the bolt force can be too small.** It is nearly right while the loads are small against the
+tightening. Do not rely on its increase under the loads (`axial_force_change`), and least of all when the load pulls on one
+side.
+
 - **Tightening causes it.** Plates that reach far past the bolt are pulled a little there, even without a load, because they
   are bonded. With plates 36 mm wide instead of 24 mm, 21–32 % of the face is in tension from the 25 kN alone. Real plates
-  lift off there, and the bolt force hardly notices. With the outer part of those plates drawn 0.6 mm apart, a rope of
-  500 N added 54.8 N to the bolt; with the plates bonded all over it added 54.2 N.
+  lift off there.
 - **The loads cause it.** Real parts would separate where the loads open the face, and the bolt would take more of the load
-  than the run says. Do not use the bolt force then: reduce the load, tighten more, or solve the contact.
+  than the run says. Reduce the load, tighten more, or solve the contact.
 - **Both.** The message gives the two parts of the area. The one the loads open counts.
+
+How much too small? One joint was compared with a contact solution without friction: two 12 mm plates and an M10 bolt
+tightened to 25 kN. This is one joint, not a general limit.
+
+| Load / tightening force | Pulled on both sides | Pulled on one side |
+|---:|---:|---:|
+| up to 0.1 (plates 36 and 50 mm wide) | up to 0.15 % | up to 0.15 % |
+| 0.4 | up to about 1 % | 5.6–13 % |
+| 1.0 | 7–10 % | 49–53 % |
+
+The last row on one side is less certain: from 0.6 on, seven of those cases still changed by 1.0–2.6 % of the tightening
+force from mesh to mesh. The increase goes wrong much earlier. With 36 mm plates pulled on one side with 0.2 of the tightening
+force, the bonded run gives −6 N and contact gives +276 N. Before anything opens the two agree.
 
 Loads near the point of opening can warn on one mesh and not on the next: at 700 N the example warned with 6 and 4 mm
 elements and did not with 3 and 2.2 mm. Try a second mesh before you rely on either.
