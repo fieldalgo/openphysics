@@ -18,7 +18,7 @@ from .core.triangles import edge_table
 from .materials import is_per_region, region_property
 
 __all__ = ["METHODS", "AngularQuadrature", "MediumBoundary", "check_method", "medium_boundary",
-           "medium_coefficients"]
+           "medium_coefficients", "refuse_on_symmetry"]
 
 METHODS = ("p1", "discrete-ordinates")
 
@@ -222,3 +222,24 @@ def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature):
     temperature = np.array([conditions[i][1] for i in tag_index[:count]], dtype=float) if with_temperature else None
     return MediumBoundary(tags, edges, owner, normal, length, tag_index, count, emissivity, temperature,
                           np.where(lines[:, 0] == 0, 0, 1))
+
+
+def refuse_on_symmetry(mesh, symmetry, **conditions):
+    """Refuse a thermal condition whose edge tag shares an edge with a symmetry line: no heat crosses the line.
+
+    ``conditions`` are argument name=mapping of edge tags; other keys (nodes) and other values are left to the solver.
+    """
+    def edges(tag):
+        pairs = np.sort(np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2), axis=1)
+        return set(map(tuple, pairs.tolist()))
+
+    lines = [(tag, edges(tag)) for tag in symmetry]
+    for name, condition in conditions.items():
+        for tag in condition if isinstance(condition, Mapping) else ():
+            if not isinstance(tag, str) or tag not in mesh.boundary_edges:
+                continue
+            held = edges(tag)
+            for line, own in lines:
+                if held & own:
+                    where = "is a symmetry line" if tag == line else f"shares an edge with the symmetry line {line!r}"
+                    raise ValueError(f"{name}: {tag!r} {where}, which no heat crosses")

@@ -415,6 +415,20 @@ def test_radiation_carries_the_heat_that_conduction_alone_cannot(k, flux, method
     assert len(r.newton_residuals) <= 15
 
 
+@pytest.mark.parametrize("tag, text", [("top", "is a symmetry line"), ("lid", "shares an edge with the symmetry line 'top'")])
+@pytest.mark.parametrize("name, value", [("convection", (100.0, 300.0)), ("inward_heat_flux", 500.0),
+                                         ("prescribed_temperature", 300.0)])
+def test_a_symmetry_line_takes_no_thermal_condition(tag, text, name, value):
+    mesh = rectangle_mesh(1.0, 0.5, 8, 4)
+    mesh.boundary_edges["lid"] = mesh.boundary_edges["top"][3:5, ::-1]
+    arguments = dict(thermal_conductivity=1.0, absorption_coefficient=1.0, symmetry=("top",), method="p1",
+                     wall_radiation={k: 0.8 for k in ("left", "right", "bottom")}, prescribed_temperature={"left": 900.0})
+    cases.quiet(solve_conduction_radiation, mesh, **arguments)         # "left" ends on the line, which is no conflict
+    arguments[name] = {**arguments.get(name, {}), tag: value}
+    with pytest.raises(ValueError, match=f"{name}: '{tag}' {text}"):
+        cases.quiet(solve_conduction_radiation, mesh, **arguments)
+
+
 def test_warnings_name_the_thin_medium_the_coarse_mesh_and_negative_values():
     mesh = cases.rectangle(4, 4)
     with pytest.warns(ParticipatingRadiationWarning, match="thin medium") as caught:
