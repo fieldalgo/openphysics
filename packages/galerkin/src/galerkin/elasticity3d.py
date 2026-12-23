@@ -92,14 +92,14 @@ class Elasticity3DResult(ResultSurface):
     @property
     def relative_rounding_estimate(self):
         """How far rounding can still have moved the displacement, relative to its largest component: the size of the
-        last correction against the element stresses. None where the solve makes no such estimate (an iterated solve
+        last correction against the element stresses, or of those that would follow it where that is more. None where the solve makes no such estimate (an iterated solve
         on linear tetrahedra, a solve that carries derivatives): rounding was then not checked."""
         return None if self._rounding is None else self._rounding[0]
 
     @property
     def relative_strain_rounding_estimate(self):
         """As ``relative_rounding_estimate`` for the strain: the strain of the last correction relative to the largest
-        strain among similar elements (one region, sizes within a factor of two), the worst of these groups. A small
+        strain among similar elements (one region, one connected body, sizes within a factor of two), the worst of these groups. A small
         part on a large body can have it large while the displacement's is small."""
         return None if self._rounding is None else self._rounding[1]
 

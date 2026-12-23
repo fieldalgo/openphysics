@@ -257,6 +257,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
                f"tetrahedron {int(t)}"]
     if result.fatigue is not None:
         printed.append(result.fatigue.line())
+    printed += m3.rounding_lines(m3.rounding_summary(result.solids))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:

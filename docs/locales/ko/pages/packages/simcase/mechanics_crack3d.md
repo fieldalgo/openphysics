@@ -54,7 +54,7 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 | `j_integral`, `energy_release_rate` | J와, K로 구한 같은 값 |
 | `front_end_condition` | 0 끝이 아님, 1 `symmetry_plane`(대칭면), 2 `free_surface`(자유 표면), 3 `loaded_face`(하중을 받는 면), 4 `unevenly_held_face`(고르지 않게 잡힌 면) |
 
-`summary.json`에는 각각의 최댓값과 자리, 끝마다의 조건 `front_ends`, `published_comparison`, `warnings`가 있습니다.
+`summary.json`에는 각각의 최댓값과 자리, 끝마다의 조건 `front_ends`, `published_comparison`, `rounding`(`checked`와, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지: [가늘고 긴 물체의 반올림](../galerkin/elasticity3d.md#가늘고-긴-물체의-반올림)), `warnings`가 있습니다.
 
 **자유 표면에서 K는 뜻이 없습니다.** 앞면이 자유 표면과 만나는 곳의 특이성은 제곱근 꼴이 아닙니다. 그 꼭짓점의 값은 nan이고, 끝은 `free_surface`로 표시하며, 로그와 요약에 최대 K가 그 끝을 뺀 값이라고 적습니다. 바로 옆 꼭짓점에는 값이 있지만 다른 곳보다 요소 크기에 더 좌우됩니다. 하중을 받는 면의 끝도 같습니다.
 

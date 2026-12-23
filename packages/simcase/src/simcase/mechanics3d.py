@@ -823,6 +823,12 @@ def rounding_summary(solids) -> dict:
     return {"checked": True, "relative_displacement_estimate": displacement, "relative_strain_estimate": strain}
 
 
+def rounding_lines(summary) -> list:
+    """The line of a printed report when ``rounding_summary`` holds no estimate; none when it holds one."""
+    return [] if summary["checked"] else [
+        "rounding: not checked; a body much longer than it is thick can be wrong without a sign of it"]
+
+
 def free_residual_ratio(solid, fixed, scale) -> float:
     """max |residual force| over the free components / the thermal load's scale (0 when nothing is loaded
     and nothing is out of balance)."""
@@ -979,7 +985,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     printed = [doc.summary(),
                f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
-               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
+               *rounding_lines(rounding_summary([solid]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1058,7 +1065,8 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
                f"element_order 2: {quadratic.num_nodes} ten-node dofs",
                f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K",
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
-               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
+               *rounding_lines(rounding_summary([solid]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1802,7 +1810,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
-               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
+               *rounding_lines(rounding_summary([solid]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
