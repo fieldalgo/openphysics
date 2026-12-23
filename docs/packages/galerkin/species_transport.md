@@ -46,8 +46,6 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   - With a velocity callback in time, the inflow is integrated over the output times (trapezoidal rule), and one tag
     is chosen for the whole run. Give output times that resolve the velocity.
   - Equal inflows take the larger concentration. Without inflow at the node, the tag given last sets the value.
-  - Of tags that share an edge at the node (a selection laid over a side), the one given last stands for all of them,
-    with the largest of their inflows.
   - Two inlets that meet cannot both be kept: one node holds one value, and the one with the smaller inflow is off by
     `|Δc| |u·n| h/2` for an end edge of length h. A result's `prescribed_inflow` gives the requested and the actual
     `∫ c max(0, −u·n) ds` of every inlet (what leaves through the same tag is not subtracted), and `shared_nodes` counts these nodes.
