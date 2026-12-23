@@ -48,8 +48,8 @@ The convective term is taken in the convective form `c(w; u, v) = int rho (w . g
 2. Take Picard (Oseen) steps `(A + C(u_k)) u_{k+1} + B^T p = f` until the relative velocity update is
    below `1e-2`, for at most 5 steps.
 3. Take Newton steps with the exact Jacobian `A + C(u) + N(u)`, where `N(u)` has the entries
-   `int rho N_i N_j du_c/dx_d`, until the normalized residual is at most `1e-10`, for at most 25
-   steps.
+   `int rho N_i N_j du_c/dx_d`, until the normalized residual is at most `1e-10` and
+   [the velocity has converged](#convergence-of-the-velocity), for at most 25 steps.
 
 Every linear solve is that of `galerkin.stokes`: sparse LU with two refinement steps. If the limit is
 reached, or the residual stagnates (5 consecutive Newton steps each reducing it by less than 0.9),
@@ -123,6 +123,26 @@ change.
 | GMRES row weight, R3: steady 3D gmres at the five S1 scalings, the GMRES iterations of every linear solve within one of the reference's | met: equal |
 | GMRES row weight, the transient 3D Couette started from its own steady solution | **registered, not met**: refused before and after, at every mu including 1 (GMRES reaches 1,000 iterations at a relative residual of 0.2, target 1e-12): the step's right-hand side is at rounding level, and the forcing floor 1e-12 is relative to it |
 | GMRES row weight removed (c = 1) | caught: R1 and the mass unit times 1e-7 fail (6 failures) |
+
+## Convergence of the velocity
+
+The residual alone can stop too early. When a flow is pushed through a long thin channel, the pressure's terms are far larger than the
+others, and the Stokes velocity met `1e-10` with convection missing. Until 2026-12-23 such answers were returned without
+notice, off by up to `9e-4` of the largest speed at ordinary Reynolds numbers.
+
+A state that meets the residual is therefore asked for its velocity as well. What it leaves of the equations, solved with
+the factors of the last linear solve, estimates the velocity's error. Above `1e-8` of the largest speed another Newton step is
+taken. If a step no longer halves the estimate, it is at the rounding of the system: the answer is accepted up to `1e-4`
+and refused above, as in [Stokes flow](stokes.md#units-and-thin-domains). The 2D, axisymmetric, 3D direct and non-Newtonian steady solves do this. The
+iterative 3D solve (`solver="gmres"`) keeps no factors and stops at the residual alone, and so do the turbulent, transient and two-phase flows.
+
+| Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
+|---|---|---|
+| Three cases found before and 60 fixed random ones: a bulk with a channel of length 1 to 100 and height `1e-3` to `1e-1`, Re 0.1 to 32, pushed through or lid-driven; three in 3D, three with a Carreau fluid | velocity within `1e-7`, or ten times the rounding, of eight more Newton steps | 69 of 69, at most `9e-9`: met. Before: 13 of the 63 in 2D outside, up to `9e-4` |
+| The same | none refused; at most three steps more | none; two: met |
+| The estimate over the error where the error exceeds `1e-11` | 0.05 to 20 | met |
+| The rule switched off | at least two of the three found cases fail | all three: met |
+| Units that differ by powers of two | the same steps and bits | met |
 
 ## Axisymmetric form
 
