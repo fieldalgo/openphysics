@@ -136,5 +136,7 @@ Four injected faults each fail their gate:
 - The source density is constant in time.
 - The initial state is one constant pressure. A displacement initial state is not a document key (the engine's
   `initial_displacement` is API only).
+- Every separate block needs its own pressure level and, in poroelasticity, its own supports. A document with a block that lacks them is refused at
+  `physics.<name>`, which names the block.
 - The engine's limits apply. In particular, a first step much shorter than h²/(4c) next to a drained face
   overshoots the undrained pressure: see the [poroelasticity limits](../galerkin/poroelasticity.md#limits-and-guidance).
