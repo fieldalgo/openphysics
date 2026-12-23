@@ -19,7 +19,9 @@ with ``default_reason`` and ``default_if`` (a sibling key that must be present),
 and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slot that refuses a
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
-refused by name, before its keys are read). ``physics_kind`` marks an entry a physics
+refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
+that slot that only these types read) and ``models`` (a key of a model object that belongs to these
+values of its ``model`` only). ``physics_kind`` marks an entry a physics
 kind brings (``PhysicsKind.slots``); it applies to that kind's documents only. A kind entry
 of kind ``override`` changes ``default``, ``required`` and the material policy fields
 (``reads``, ``library``) of the shared slot with the same pattern, for that kind.
@@ -103,6 +105,7 @@ MATERIAL_PROPERTIES = {
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH,
+    "seebeck_coefficient": ("QS", "AV", "MODEL"),
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -136,6 +139,13 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a porous-media property read by {', '.join(types)} only; give the property "
                              "the physics reads"}
     for name, types in POROUS_TYPES.items()})
+#: the thermoelectric types (``simcase.thermoelectric3d``), the only readers of ``seebeck_coefficient`` and of a
+#: ``temperature_table`` of ``electrical_conductivity``
+THERMOELECTRIC_TYPES = ["thermoelectric.steady3d", "thermoelectric.transient3d"]
+MATERIAL_READERS["seebeck_coefficient"] = {
+    "read_types": THERMOELECTRIC_TYPES,
+    "unread_message": "seebeck_coefficient is read by thermoelectric.steady3d and thermoelectric.transient3d only; give "
+                      "the property the physics reads"}
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
 MATERIAL_READERS["shear_modulus"] = {
@@ -159,7 +169,7 @@ MATERIAL_ARRAYS = {
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
-                                    "thermal.transient3d"]
+                                    "thermal.transient3d", *THERMOELECTRIC_TYPES]
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
     "thermal_conductivity": {
@@ -169,9 +179,15 @@ MATERIAL_MODELS = {
                          + THERMAL_CONDUCTIVITY_TABLE_TYPES[-1]
                          + " (in 2D, region documents); give one constant value such as \"2 W/(m K)\""},
     "electrical_conductivity": {
-        "model_types": ["joule.temperature2d", "joule.steady3d", "joule.transient3d"],
+        "model_types": ["joule.temperature2d", "joule.steady3d", "joule.transient3d", *THERMOELECTRIC_TYPES],
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
-                         "joule.steady3d and joule.transient3d have; give one constant value such as \"2 S/m\""},
+                         "joule.steady3d, joule.transient3d, thermoelectric.steady3d and thermoelectric.transient3d "
+                         "have; give one constant value such as \"2 S/m\"",
+        "model_readers": {"temperature_table": {
+            "types": THERMOELECTRIC_TYPES,
+            "message": "a temperature table of electrical_conductivity is read by thermoelectric.steady3d and "
+                       "thermoelectric.transient3d only; give one constant value such as \"2 S/m\", or the "
+                       "linear_resistivity model where the physics reads it"}}},
 }
 
 
@@ -341,8 +357,9 @@ def _materials() -> list[dict]:
             _leaf(f"{n}.reference_medium", "enum", values=["vacuum"], required=True,
                   object_message="a reference medium other than vacuum (such as {\"air\": ...}) is not implemented "
                                  "in this release")]
-    out += linear_resistivity_slots(f"{m}.electrical_conductivity")
+    out += conductivity_model_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
+    out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
     out += orthotropic_ply_slots(f"{m}.orthotropic")
     return out
@@ -378,13 +395,22 @@ def bh_model_slots(m: str) -> list[dict]:
             _q(f"{m}.magnetic_field", "magnetic_field", ("TA",))]
 
 
-def temperature_table_slots(m: str) -> list[dict]:
-    """The ``temperature_table`` model of ``thermal_conductivity`` at ``m``: two to
-    ``TEMPERATURE_TABLE_POINTS`` strictly increasing temperatures and as many conductivities, linear
+def conductivity_model_slots(m: str) -> list[dict]:
+    """A material's ``electrical_conductivity`` model: ``linear_resistivity`` or a ``temperature_table``. The keys
+    of each form carry ``models``: they are required, and taken, with that ``model`` only."""
+    linear, table = linear_resistivity_slots(m), temperature_table_slots(m, "electrical_conductivity")
+    return [_leaf(f"{m}.model", "enum", values=["linear_resistivity", "temperature_table"], required=True),
+            *({**e, "models": ["linear_resistivity"]} for e in linear[1:]),
+            *({**e, "models": ["temperature_table"]} for e in table[1:])]
+
+
+def temperature_table_slots(m: str, quantity: str = "thermal_conductivity") -> list[dict]:
+    """The ``temperature_table`` model of ``quantity`` at ``m``: two to
+    ``TEMPERATURE_TABLE_POINTS`` strictly increasing temperatures and as many values, linear
     between them (``materials.check_record_model`` checks the counts and the order)."""
     return [_leaf(f"{m}.model", "enum", values=["temperature_table"], required=True),
             _q(f"{m}.temperature", "temperature", ("TA",), required=True),
-            _q(f"{m}.values", "thermal_conductivity", ("TA",), required=True)]
+            _q(f"{m}.values", quantity, ("TA",), required=True)]
 
 
 def linear_resistivity_slots(m: str) -> list[dict]:

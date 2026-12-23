@@ -17,7 +17,8 @@ result.reaction_heat_rate_on("cold")        # W drawn from the cold side
 ```
 
 A runnable case is [`thermoelectric_cooler_3d.py`](../../../examples/galerkin/thermoelectric_cooler_3d.py): one leg
-between copper plates.
+between copper plates. JSON documents of the same solve, without contact resistance: [`thermoelectric.steady3d` and
+`thermoelectric.transient3d`](../simcase/thermoelectric3d.md).
 
 ## Equations
 
@@ -130,7 +131,7 @@ to the event of interest, and halve the step to see what is left.
 
 Isotropic, P1 tetrahedra, NumPy only. Not covered: temperature-dependent heat capacity, automatic step size and
 higher-order time integration, contacts that depend on temperature or
-pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
+pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models
 and Studio.
 
 **Refine where a cooled face meets an electrode.** The heat flux varies sharply there. On a 1.6 × 0.8 × 0.8 mm block

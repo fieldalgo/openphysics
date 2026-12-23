@@ -16,7 +16,8 @@ result.reaction_heat_rate_on("cold")        # 찬 쪽에서 빼내는 열(W)
 ```
 
 실행 예제는 [`thermoelectric_cooler_3d.py`](../../../../../../examples/galerkin/thermoelectric_cooler_3d.py)입니다.
-구리판 사이에 둔 다리 하나를 풉니다.
+구리판 사이에 둔 다리 하나를 풉니다. 같은 풀이의 JSON 문서(접촉 저항 제외)는 [`thermoelectric.steady3d`와
+`thermoelectric.transient3d`](../simcase/thermoelectric3d.md)입니다.
 
 ## 식
 
@@ -121,7 +122,7 @@ c(J/(m³ K), 양의 상수나 `{영역 이름: 상수}`)와 `time`(s, 커지는 
 
 등방, P1 사면체, NumPy 전용입니다. 다루지 않는 것: 온도 의존 열용량, 자동 시간 간격과 고차 시간 적분, 온도나 압력에 따라
 변하거나 자체 제베크 계수를 가진 접촉, 일치하지 않는 메시 사이의 접촉, 복사, 자기장(네른스트·홀), 저항 하나를
-넘는 회로, 2D와 축대칭, simcase 문서, Studio.
+넘는 회로, 2D와 축대칭, Studio.
 
 **식히는 면이 전극과 만나는 곳의 메시를 나누십시오.** 그곳에서는 열유속이 급하게 변합니다. 두 옆면을
 2000 W/(m² K)로 식힌 1.6 × 0.8 × 0.8 mm 덩어리를 0.1 mm 칸으로 풀면 그 모서리 근처의 절점 온도가 최대 1.3 K, 찬

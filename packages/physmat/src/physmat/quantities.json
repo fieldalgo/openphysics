@@ -768,7 +768,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["document", "api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Absolute temperature tolerance (a temperature difference).", "ko": "절대 온도 허용오차(온도차)."}
   },
   "temperature_gradient": {
@@ -3048,7 +3048,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["material", "document", "api", "result"],
    "hint": false,
    "description": {"en": "Seebeck coefficient S in J = -sigma (grad V + S grad T); the Peltier coefficient is S T.", "ko": "J = -sigma (grad V + S grad T)의 제베크 계수 S. 펠티에 계수는 S T."}
   },

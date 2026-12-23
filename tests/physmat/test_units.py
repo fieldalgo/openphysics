@@ -1403,7 +1403,8 @@ PLASTIC_MODELS_MENUS = {
                     ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
     **dict.fromkeys(("back_stress_recovery", "isotropic_saturation_rate"), ("1",)),
     **dict.fromkeys(("friction_angle", "dilation_angle"), ("deg", "rad"))}
-# The registry additions of galerkin.thermoelectric3d, in no document: api inputs, the first a result as well.
+# The registry additions of galerkin.thermoelectric3d: api inputs, the Seebeck coefficient a result and a material
+# property of simcase's thermoelectric documents as well.
 THERMOELECTRIC_MENUS = {"seebeck_coefficient": ("V/K", "mV/K", "uV/K"),
                         "electrical_contact_conductance": ("S/m^2", "S/cm^2")}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
@@ -2193,7 +2194,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("blocking_resistance").places == ("api",)
     # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 606 and
     # 792 until then.
-    assert units.quantity("seebeck_coefficient").places == ("api", "result")
+    assert units.quantity("seebeck_coefficient").places == ("material", "document", "api", "result")
     assert units.quantity("electrical_contact_conductance").places == ("api",)
     assert len(units._ENTRIES) == 608 and len(names) == 794
 

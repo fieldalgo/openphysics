@@ -1,0 +1,206 @@
+# Thermoelectric coolers and generators on a 3D component
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/thermoelectric3d.md)
+
+[Documentation home](../../README.md)
+
+`thermoelectric.steady3d` and `thermoelectric.transient3d` solve DC conduction and heat conduction together on one
+`3d` component of a version 1 geometry block, with the Seebeck, Peltier and Thomson effects. The equations and the
+solver are [galerkin's](../galerkin/thermoelectric3d.md). The geometry, mesh routes and boundary names are those of
+[`joule.steady3d`](joule_steady3d.md). Studio does not open these kinds.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "One cooler leg",
+  "geometry": {"version": 1, "components": {"leg": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 0.4, "ymin": 0, "ymax": 0.4, "zmin": 0, "zmax": 1.6},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "leg", "thickness": 1.6, "material": "p_type"}]}]}}},
+  "materials": {"p_type": {
+    "electrical_conductivity": "1000 S/cm", "thermal_conductivity": "1.5 W/(m K)",
+    "seebeck_coefficient": "200 uV/K"}},
+  "physics": {"cooler": {
+    "type": "thermoelectric.steady3d",
+    "inward_current": {"z0": "0.4 A"},
+    "prescribed_electric_potential": {"z1": "0 V"},
+    "prescribed_temperature": {"z1": "300 K"},
+    "initial_temperature": "300 K",
+    "iteration": {"temperature_tolerance": "1e-6 K"}}},
+  "mesh": {"element_size": "0.1 mm"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("cooler.json"))
+result.temperature, result.electric_potential       # (N,) K and V; a transient temperature is (S, N)
+result.balance()["outward_heat_rate_by_boundary"]   # W per name, positive out of the body
+result.save("out/")
+```
+
+`simcase.solve_thermoelectric3d(doc, mesh)` solves the document on `build_thermal3d_mesh`'s mesh.
+
+Examples (round illustrative material values, not data of a product):
+
+- [`thermoelectric_couple_cooler.json`](../../../examples/simcase/thermoelectric_couple_cooler.json): an n and a p leg
+  between copper pads and a copper bridge, 3 A, 30 K colder on the bridge;
+- [`thermoelectric_generator_leg.json`](../../../examples/simcase/thermoelectric_generator_leg.json): a leg between
+  300 K and 200 °C feeding a 20 mΩ resistor, all three properties as tables;
+- [`thermoelectric_pulse_cooling.json`](../../../examples/simcase/thermoelectric_pulse_cooling.json): a current step
+  that cools the end of a leg below its best steady temperature for a moment.
+
+## Signs
+
+The summary carries these three sentences as `current_sign`, `outward_sign` and `power_sign`.
+
+- **Current:** `inward_current` is positive **into the model**.
+- **Heat:** `outward_heat_rate_by_boundary` and `outward_heat_rate` are positive **out of the body**. The heat a cooler
+  takes from its cold side is therefore **minus** the cold boundary's value. The value at a terminal includes the Peltier
+  heat of its contact with the lead, whose Seebeck coefficient is 0.
+- **Power:** `inward_electric_power` is positive into the model, so it is negative for a generator.
+
+With a positive Seebeck coefficient (p-type), the end where the current **enters** cools and the end where it leaves
+heats up; with a negative one (n-type) it is the other way round.
+
+Heat is **not** divided into Joule, Peltier and Thomson parts: the solver gives only the total heat flux q = −k∇T + S T J.
+No coefficient of performance is given either, because it depends on which side is meant to be cold. For a cooler it is
+the heat taken from the cold side divided by `inward_electric_power`.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `physics.<n>.prescribed_electric_potential` | `{boundary name: V}`, at least one. Every separate body needs one, directly or through the resistor |
+| `physics.<n>.inward_current` | `{boundary name: total A}`, positive into the model. The face is an equipotential whose voltage follows from the solution. In a transient also a stepped current, [below](#transients) |
+| `physics.<n>.external_resistor` | `{"boundaries": [name, name], "resistance": "0.1 Ohm"}`: one resistor outside the body |
+| `physics.<n>.prescribed_temperature` | `{boundary name: temperature}` |
+| `physics.<n>.inward_heat_flux` | `{boundary name: W/m²}`, positive into the body; the **total** heat flux, its Peltier part included |
+| `physics.<n>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `physics.<n>.initial_temperature` | required: where the steady iteration starts, or the uniform start of a transient |
+| `physics.<n>.iteration` | `temperature_tolerance` (required) and `iteration_limit` (50; 1 to 1000) of the Newton iteration |
+| `materials.<m>.seebeck_coefficient` | of either sign, such as `"200 uV/K"`; a constant or a `temperature_table`. A metal contact or an insulator can take `"0 V/K"`; the key is never assumed |
+| `materials.<m>.electrical_conductivity` | a constant, a `temperature_table`, or [`linear_resistivity`](joule_steady3d.md#temperature-dependent-conductivity) |
+| `materials.<m>.thermal_conductivity` | a constant or a `temperature_table` |
+| `materials.<m>.volumetric_heat_capacity` | transient only, required: one constant |
+| `mesh.element_size` | required |
+
+Faces without an electric condition are insulated, and so are faces without a heat condition; each is reported once as
+`I-DEFAULT-BOUNDARY`. Both fields use one mesh, where each face carries one name: give the terminal and the heat
+condition of a face under the same name. Regions that touch are perfectly bonded; contact resistance is not a
+document key yet (the [Python solver](../galerkin/thermoelectric3d.md#contact-resistance) has it).
+
+## Temperature tables
+
+```json
+"seebeck_coefficient": {"model": "temperature_table",
+  "temperature": {"unit": "K", "values": [250, 300, 350, 400]},
+  "values": {"unit": "uV/K", "values": [180, 200, 215, 222]}}
+```
+
+A value is linear between the points ([the table's own rules](thermal_conductivity_table.md#input-checks-before-the-solve)).
+**A temperature outside the table is refused, never extrapolated** (`E-OUTSIDE-VALID`): the initial and fixed
+temperatures before the solve, and any temperature the iteration reaches. The refusal is at the property and names the
+range and the temperature.
+
+The equations need absolute temperatures. Write degrees Celsius with their unit (`"25 degC"`), which the reader
+converts. When a refused temperature would lie inside the table as degrees Celsius, the refusal says so:
+
+> 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
+> be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
+
+With constant properties only, no range exists and `"25 K"` is solved as 25 K.
+
+## Transients
+
+`thermoelectric.transient3d` takes `study`: `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 2 to 1000
+increasing times. The step is backward Euler; the potential follows the temperature without delay. A current may be
+stepped:
+
+```json
+"inward_current": {"z0": {"times": {"unit": "s", "values": [0, 10, 10.5]},
+                          "values": {"unit": "mA", "values": [450, 1100, 450]}}}
+```
+
+Each value holds from its time until the next one. The first time is the first study time and every other one is a study
+time, so that no interval holds two values. Fixed temperatures hold from the first study time on; every other node
+starts at `initial_temperature`. Right after a current step the temperature of
+an insulated end changes as √t, so take short intervals there.
+
+## Results
+
+`summary.json` has `result_format` `thermoelectric.steady3d-result-v1` or `thermoelectric.transient3d-result-v1`, the
+inputs as read, the regions, the sign sentences, `minimum_temperature`, `maximum_temperature` (per study time in a
+transient, with their locations and `stored_heat`) and `balance`. In a transient each entry of `balance` has one value
+per interval.
+
+| `balance` key | Unit | Meaning |
+|---|---|---|
+| `terminal_electric_potential`, `inward_current` | V, A | per terminal |
+| `inward_electric_power` | W | what the terminals supply, ΣVI |
+| `resistor_power` | W | dissipated in the external resistor, when there is one |
+| `outward_heat_rate_by_boundary` | W | per name with a heat condition; fixed temperatures that share an edge are split as in [`thermal.steady3d`](thermal_steady3d.md#heat-rate-per-fixed-temperature-name) |
+| `outward_heat_rate` | W | their total |
+| `heat_storage_rate` | W | transient only |
+| `heat_rate_imbalance`, `relative_conservation_residual` | W, 1 | the energy balance; a result above 1e-6 is refused |
+| `iteration_count` | 1 | Newton steps |
+
+`fields.npz` holds `node_coordinates` (N, 3), `tetrahedra` (T, 4), `tetrahedron_regions` (T,), `temperature` and
+`electric_potential`, and per node in W `reaction_heat_rate`, `outward_convective_heat_rate` and
+`outward_prescribed_heat_rate`. A steady file also holds `current_density` and `heat_flux` (T, 3) and the three
+properties (T,) at the tetrahedra. In a transient file `time` is (S,), `temperature` (S, N), `stored_heat` (S,), and
+`electric_potential`, the heat rates and `heat_storage_rate` (S − 1, N), one row per interval. `simcase export` does not
+take these layouts yet.
+
+## Refusals
+
+By name, with a code and a path. Before meshing: no fixed potential; a potential and a current on one face; a resistor
+that joins a face to itself, two fixed potentials or a current terminal; a steady document without a fixed temperature or
+convection; a missing property; an unknown boundary name; a step time that is no study time. On the mesh, before the
+solve: a separate body without a potential, terminals that touch, a fixed temperature outside a table, and more than
+4,000,000 interval values (intervals × nodes; six such arrays are 0.2 GB).
+
+During the solve: a temperature that leaves a table, and `E-LOOP-DIVERGED` when no state is found. Too large a current
+has no steady state (thermal runaway); the refusal then says to lower the current or voltage, and in a transient it
+names the interval. When the iteration stops at `iteration_limit`, the refusal says that this does not prove that there
+is no solution.
+
+## Validation
+
+`tests/simcase/test_thermoelectric3d_documents.py`. The gates were registered before the kinds were written. The engine had met
+the closed forms of K3 before, so K3 checks the document path (units, names, keys) and the error on the mesh
+generators' irregular meshes, not the physics anew. The physics is checked [with the
+engine](../galerkin/thermoelectric3d.md#validation), whose page also lists the gates it misses.
+
+| Gate | Check | Bound | Measured |
+|---|---|---|---|
+| K1 | document = a direct engine call on the same mesh: a current; a resistor with tables and two materials; a voltage with convection and heat flux; a transient with a stepped current | equal, bit for bit | equal |
+| K2 | the same five problems in SI and in mm, mA, mV, µV/K, °C, S/cm, mΩ, ms; every slot with a unit is written in two | T 1e-12, V and heat rates 1e-10, relative | met |
+| K3a | largest cooling of a leg, 229.669 K, elements 0.05 mm | cold face mean 0.05 K, largest nodal error 0.3 K | 1.1e-5 K, 0.0097 K |
+| K3b | Peltier heat of a junction, ±0.3 A, 0.05 mm | junction mean 0.05 K, nodal 0.3 K, heat rate 1e-3 | 1.4e-7 K, 0.0018 K, 4.3e-7 |
+| K3d | generator with a matched load: 0.2 A, 4 mW, efficiency 1/12 | 1e-3 | met |
+| K3e | constant Thomson coefficient, S(T) as a table every 2 K | nodal 0.3 K | 0.028 K |
+| K3f | a current pulse of 2.5 times the best steady current, lowest 214.212 K, 0.05 mm, 400 steps in the pulse | 0.5 K | 214.275 K |
+| K4 | the refusals above, by code, path and words | all | met |
+| K5 | energy balance of each solve | 1e-10 | met |
+| K6 | two processor kernels of the linear algebra library (AVX-512 and AVX2) | T 1e-9 relative | 2.2e-16 |
+| K7 | two processes | the same summary | the same |
+| K8 | the 90 earlier example documents, before and after this change | the same arrays and summary, timing apart | the same |
+
+The examples are checked as well: the couple against the textbook formula of its legs (the copper left out; 0.1279 W
+against 0.129 W), the generator against a one-dimensional solution of the same equations by SciPy (current and heat
+within 1e-3), and the pulse against the closed form of its steady start.
+
+Each of these faults, put in on purpose, makes a test fail: the current's sign, the resistor's unit, µV/K read as V/K,
+degrees Celsius read as K, the heat rate's sign, and a stepped current read one interval late.
+
+## Limitations
+
+- P1 elements only: gradients are constant in each element. Refine and compare before trusting a hot spot.
+- One resistor, one current history shape (steps), constant heat capacity, no volumetric heat source, no radiation.
+- The properties are isotropic and depend on temperature only.
+- A converged state is one solution. Near the largest current a second, hotter one can exist; `initial_temperature`
+  decides which is found.
+- physmat has no thermoelectric material values. Give your own with their source.

@@ -362,6 +362,10 @@ class _Walker:
                 problem = check_local_name(k, display_path(child))
                 if problem is not None:
                     self.add(problem, child)
+            foreign = self.foreign_model_key(path, k, value)
+            if foreign is not None:
+                self.error("E-KEY-UNKNOWN", child, foreign)
+                continue
             result = self.node(v, child)
             if result is not _MISSING and not (k == "accept" and result is None):
                 out[k] = result
@@ -369,9 +373,19 @@ class _Walker:
         self.defaults(path, value, out)
         return out
 
+    def foreign_model_key(self, path, key, value) -> str | None:
+        """The refusal of a key that belongs to another ``model`` than this object's (``models`` slots)."""
+        for e in self.table.children(path, self.tree):
+            if (e.get("models") and e["kind"] != "refused" and isinstance(value.get("model"), str)
+                    and slots.compile_pattern(e["pattern"])[-1].name == key and value["model"] not in e["models"]):
+                return f'"{key}" is a key of {" and ".join(e["models"])}, not of the model {value["model"]}'
+        return None
+
     def requirements(self, path, value) -> None:
         for e in self.table.children(path, self.tree):
             name = slots.compile_pattern(e["pattern"])[-1].name
+            if e.get("models") and value.get("model") not in e["models"]:
+                continue
             if e.get("required") and name not in value and "default" not in e:
                 self.error("E-KEY-MISSING", path + [name], f"{display_path(path) or 'the document'} needs "
                                                            f"{name}")
@@ -698,6 +712,11 @@ class _Walker:
             if "model" in value and "MODEL" in forms and slot.get("model_types") is not None \
                     and not self._physics_types() & set(slot["model_types"]):
                 self.error("E-CONTRACT", path, slot["model_message"])          # a model this run does not read
+                return None
+            reader_ = (slot.get("model_readers") or {}).get(value["model"]) \
+                if "MODEL" in forms and isinstance(value.get("model"), str) else None
+            if reader_ is not None and not self._physics_types() & set(reader_["types"]):
+                self.error("E-CONTRACT", path, reader_["message"])             # one model this run does not read
                 return None
             if "model" in value and "MODEL" in forms:
                 out = self.obj(slot, value, path)
