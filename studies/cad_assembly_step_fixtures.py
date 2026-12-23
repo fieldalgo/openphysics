@@ -292,6 +292,18 @@ def ia16():
     return assembly(root, "IA16 inch assembly", inch=True)
 
 
+def ia1_replaced():
+    """IA1 as the replacing file of IA18-IA20, made at test time and not stored: the same products and usages, with
+    sub-assembly pin-pair moved to (65, 0, 0) and part block moved to (0, 0, 45)."""
+    pin = Node("pin", [((0, 0, 0), (4, 6, 12))])
+    block = Node("block", [((0, 0, 0), (30, 20, 10))])
+    sub = Node("pin-pair", children=[("pin_a", pin, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                     ("pin_b", pin, (0, 25, 0), (0, 0, 1), (1, 0, 0))])
+    root = Node("ia1", children=[("pair", sub, (65, 0, 0), (0, -1, 0), (1, 0, 0)),
+                                 ("block_1", block, (0, 0, 45), (0, 0, 1), (1, 0, 0))])
+    return assembly(root, "IA1 two levels")
+
+
 CASES = {"ia1_two_levels.step": ia1, "ia2_three_turns.step": ia2, "ia5_65_instances.step": ia5_instances,
          "ia5_33_parts.step": ia5_parts, "ia6_names_colours.step": ia6, "ia7_root_solid.step": ia7,
          "ia3a_mirror.step": ia3_mirror, "ia3b_operator_no_axis2.step": ia3_no_axis2, "ia4_scale.step": ia4_scale,
@@ -317,6 +329,9 @@ def main():
             path.write_bytes(data)
         print(f"{name} {len(data)} {expected[name]['sha256']} products {len(listing['products'])} "
               f"occurrences {len(listing['occurrences'])}")
+    text, listing = ia1_replaced()      # IA18-IA20's replacing file: its expected listing only, the file not stored
+    expected["ia1_replaced (generated, not stored)"] = {"sha256": hashlib.sha256(encode(text)).hexdigest(),
+                                                        "bytes": len(encode(text)), **listing}
     body = json.dumps(expected, indent=1) + "\n"
     target = out_dir / EXPECTED.name
     if args.check:
