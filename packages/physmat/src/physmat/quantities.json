@@ -269,7 +269,7 @@
   "W-TIME-SCALE": {"severity": "warning", "en": "The time scale of a transient looks wrong.", "ko": "과도 해석의 시간 축척이 이상해 보임."},
   "W-BOUNDARY-LAYER-MESH": {"severity": "warning", "en": "The mesh does not resolve the acoustic boundary layers or the wavelength.", "ko": "메시가 음향 경계층이나 파장을 분해하지 못함."},
   "W-BOUNDARY-LAYER-RANGE": {"severity": "warning", "en": "A wall is close to the limits of the acoustic boundary-layer wall condition.", "ko": "벽이 음향 경계층 벽 조건의 적용 한계에 가까움."},
-  "W-TRANSMISSION-END": {"severity": "warning", "en": "A sound transmission loss is asked for with an end that reflects.", "ko": "반사하는 끝에서 음향 투과 손실을 구함."},
+  "W-TRANSMISSION-END": {"severity": "warning", "en": "A sound transmission loss is not the usual one: its end reflects, or more power leaves there than arrives.", "ko": "음향 투과 손실이 보통의 값이 아님: 끝이 반사하거나, 들어온 것보다 큰 파워가 나감."},
   "W-INFLOW-NO-INLET": {"severity": "warning", "en": "The velocity enters a boundary where a species has no inlet value.", "ko": "화학종의 유입 값이 없는 경계로 속도가 들어옴."},
   "W-RADIATION-THIN": {"severity": "warning", "en": "The P1 approximation is used in an optically thin medium.", "ko": "광학적으로 얇은 매질에 P1 근사를 씀.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-RADIATION-LAYER": {"severity": "warning", "en": "The cells are coarse for the boundary layers of the radiation in a medium.", "ko": "셀이 매질 속 복사의 경계층에 비해 거침.", "raised_by": ["simcase.participating_radiation2d"]},

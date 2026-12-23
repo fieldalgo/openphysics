@@ -362,6 +362,17 @@ def test_d12_every_engine_warning_is_in_the_summary():
     assert all(m in "\n".join(result.log) for m in direct)
 
 
+def test_a_transmission_coefficient_above_one_is_reported():
+    tree = coarse(slit(1, transmission={"from": "left", "to": "right"}, frequency="10 kHz"))
+    tree["physics"]["sound"].update(slip_walls=[], prescribed_acoustic_pressure={"left": "0.1 Pa"},
+                                    outward_normal_velocity={"bottom": "-0.048 mm/s"})
+    doc = Document.from_dict(tree)
+    result = run(doc, verbose=False)
+    assert result.transmission()[1][0] > 1
+    found = [d for d in doc.diagnostics if d.path == "physics.sound.transmission"]
+    assert [d.code for d in found] == ["W-TRANSMISSION-END"] and "above 1" in str(found[0].message)
+
+
 def test_shipped_files_are_the_examples():
     root = Path(__file__).resolve().parents[2] / "examples" / "simcase"
     for name in NAMES:

@@ -350,6 +350,29 @@ def test_an_impedance_end_beside_walls_is_the_given_impedance(coordinates):
     assert 0.9 < end.end_coverage(index).max() < 0.98 and np.ptp(end.end_coverage(index)) == 0
 
 
+@pytest.mark.parametrize("cells", [4, 8])
+def test_touching_pressure_boundaries_share_the_flow(cells):
+    """A lossless 20 x 2 mm duct closed by rho c, its driven end cut into two names: |v| rho c = 1 on each, and the parts
+    add to the flow of the uncut end. Both counted the shared corner before: 1.083 and 1.042. And round a right angle."""
+    zc = AIR.rho * AIR.c
+    mesh = grid_mesh(np.linspace(0, 20e-3, 10 * cells + 1), np.linspace(0, 2e-3, cells + 1))
+    edges = np.asarray(mesh.boundary_edges["left"])
+    upper = mesh.nodes[edges].mean(axis=1)[:, 1] > 1e-3
+    cut = Mesh(mesh.nodes, mesh.triangles, {}, {**{k: v for k, v in mesh.boundary_edges.items() if k != "left"},
+                                              "upper": edges[upper], "lower": edges[~upper]})
+    case = dict(**AIR.arguments(True), specific_acoustic_impedance={"right": zc})
+    solve = tv.solve_boundary_layer_acoustics
+    whole = solve(mesh, prescribed_acoustic_pressure={"left": 1.0}, slip_walls=("bottom", "top"), **case)
+    parts = solve(cut, prescribed_acoustic_pressure={"upper": 1.0, "lower": 1.0}, slip_walls=("bottom", "top"), **case)
+    flow, total = parts.acoustic_volume_velocity_per_depth, whole.acoustic_volume_velocity_per_depth["left"]
+    for name in ("upper", "lower"):
+        assert abs(flow[name]) * zc / 1e-3 == pytest.approx(1, abs=1e-6)
+    assert flow["upper"] + flow["lower"] == pytest.approx(total, rel=1e-12)
+    corner = solve(mesh, prescribed_acoustic_pressure={"left": 1.0, "top": 1.0}, slip_walls=("bottom",), **case)
+    into = -sum(corner.acoustic_volume_velocity_per_depth[name] for name in ("left", "top"))
+    assert 0.5 * into.real == pytest.approx(corner.acoustic_input_power_per_depth, rel=1e-12)
+
+
 @pytest.mark.parametrize("offset", [1e-20, -1e-20])
 def test_axis_nodes_are_found_to_rounding(offset):
     """A mesher's r = 1e-20 m on the axis was taken for a no-slip wall of a tiny radius, without a warning."""
