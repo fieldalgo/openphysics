@@ -175,15 +175,22 @@ def check_ripples(result):
 def test_d5_ripples_come_first():
     s = check_ripples(rippling_layer(2.5, 20))
     assert s["gap_element_layers"] < 8 and "unsafe side" in s["mesh_note"]
-    assert 0.8 < s["usable_limit_over_voltage_maximum"] < 0.95
+    assert s["usable_limit_over_voltage_maximum"] == pytest.approx(0.87145, abs=1e-4) and s["limited_by"] == "short_waves"
+    # the limit of all motions of the mesh stays visible next to it (R10), with what is not judged (R11)
+    mesh = s["limit_of_all_mesh_motions"]
+    assert abs(mesh["over_usable_limit"] - 1) > 1e-3 and "mesh error" in mesh["note"]
+    assert s["surface_edges_near_corners"] == 0 and "near corners" in s["ripples_note"]
+    assert "independent reference in uniform states only" in s["ripples_note"]
 
 
 @pytest.mark.slow
 def test_d4_the_registered_layer():
-    """D4 asked for 0.872 +- 0.01 with 8 or more element layers, 4 g wide. **Registered, not met**: 0.8514 on this mesh of
-    8 layers. The number is recorded on the page and not asserted; what is asserted is that the run reports ripples first."""
+    """D4: 0.872 +- 0.01 with 8 or more element layers, 4 g wide. First missed (0.8514) while the limit counted single-element
+    motions of the mesh; that number is still in the summary."""
     s = check_ripples(rippling_layer(1.4, 40))
     assert s["gap_element_layers"] >= 8 and s["mesh_note"] is None
+    assert abs(s["usable_limit_over_voltage_maximum"] - 0.872) <= 0.01
+    assert s["limit_of_all_mesh_motions"]["over_usable_limit"] < 0.99
 
 
 def test_d12_a_fine_gap_needs_no_note():
