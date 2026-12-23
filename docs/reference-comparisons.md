@@ -193,6 +193,22 @@ code-to-code check; the analytical evidence is in `test_electrostatics3d.py` and
 |---|---|---|---|
 | EC5 | the 2 × 2 capacitance matrix: max difference over max \|C\| | 1e-9 | passed (2.1e-16) |
 
+### Electroquasistatics
+
+`tests/galerkin/test_crosscheck_skfem_electroquasistatic.py` compares `galerkin.electroquasistatic` and
+`galerkin.electroquasistatic3d` with scikit-fem P1 matrices on the same mesh: a block of `eps_r` 4 and 1e-14 S/m inside
+2 and 1e-11 S/m, between two plates. scikit-fem classifies the materials by its own cell centroids and solves for nodal
+potentials; the long run is integrated by SciPy's Radau. The thresholds were fixed before measuring. The conductivities
+differ by 1e3 only: at the ratio of copper to an insulator nodal potentials lose the answer
+([electroquasistatics](packages/galerkin/electroquasistatic.md#validation)).
+
+| Check | Comparison | Gate | Result, 2D; 3D |
+|---|---|---|---|
+| C9 | potential at one frequency, 1 V applied | 1e-9 V | passed (1.2e-15; 3.5e-15) |
+| C9 | admittance, relative | 1e-9 | passed (3.7e-15; 9.8e-15) |
+| C9 | potential after one backward-Euler step | 1e-10 V | passed (2.4e-15; 1.9e-15) |
+| C9 | potential after two relaxation times, 320 steps | 1e-5 V | passed (4.0e-8; 2.9e-8) |
+
 ### 3D magnetostatics
 
 `tests/galerkin/test_crosscheck_skfem_magnetostatics3d.py` compares
