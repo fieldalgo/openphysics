@@ -22,7 +22,7 @@ Equation, for the modified vector potential A (E = -dA/dt - sum_k V_k grad phi0_
 - Gauge: the tree-cotree gauge of galerkin.eddy_current3d, with the conducting tetrahedra's edges joined into super
   nodes, so the tree runs through air only and every conductor edge is an unknown (sigma M / dt removes the gradient
   kernel there). The step matrix K + c M_sigma on the cotree is symmetric positive definite; the driven circuits
-  border it with one row and column each. A singular cotree block raises (a domain with a hole).
+  border it with one row and column each. A coil through a hole of the mesh is refused (_mesh_holes3d).
 
 Time integration on a uniform grid from rest (A = 0 at time[0]; sources and wall values act from the first step):
 backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after one backward-Euler step (the default), as
@@ -39,6 +39,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _mesh_holes3d
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -281,7 +282,9 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
 
     K = assemble_curlcurl_3d(space, nu).tocsr()
     M = assemble_edge_mass_3d(space, sigma).tocsr()
-    cot, we = gauge.cotree_edges, gauge.wall_edges
+    cot = _mesh_holes3d.regular_edges(space, gauge, {f"stranded coil {k}": bw[:, k] for k in range(m)},
+                                      conducting=conducting)
+    we = gauge.wall_edges
     vc = [k for k in range(n) if cdrive[k][0] == "voltage"]        # known conductor voltages
     cc = [k for k in range(n) if cdrive[k][0] == "current"]        # unknown conductor voltages
     kc = [k for k in range(m) if kdrive[k][0] == "current"]        # known coil currents
@@ -307,7 +310,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         if not np.all(np.isfinite(system.data)):
             raise ValueError("transient eddy-current step matrix exceeds floating-point range")
         lu = splu(system, permc_spec="MMD_AT_PLUS_A")
-        lus[c] = (S, lu)
+        lus[c] = (S, lu, system)
         return lus[c]
 
     S_steps = len(t)
@@ -320,7 +323,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     Vc = np.zeros((S_steps, m))
     for k, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
         tk = t[k]
-        S, lu = factor(c)
+        S, lu, system = factor(c)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
         if wall_vector_potential is not None and len(we):
@@ -342,9 +345,11 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             rhs.append(r)
         if kv:
             rhs.append(Vc[k, kv] + bw[:, kv].T @ hist - c * (bw[we][:, kv].T @ x[we]))
-        sol = lu.solve(np.concatenate(rhs))
+        rhs = np.concatenate(rhs)
+        sol = lu.solve(rhs)
         if not np.all(np.isfinite(sol)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        _mesh_holes3d.checked(system, sol, rhs)
         x[cot] = sol[:len(cot)]
         if cc:
             V[k, cc] = sol[len(cot):len(cot) + len(cc)]

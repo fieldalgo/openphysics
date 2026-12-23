@@ -26,9 +26,9 @@ per tetrahedron (`region_permeability` builds it from region names).
   symmetric positive definite and is factorised by SuperLU. Chosen over a small mass
   regularisation `eps M` because it has no parameter, so `K a = b` holds on the cotree and the
   energy `a.K a / 2` equals half the source work `b.a` to solver precision (with `eps M` they differ
-  by `O(eps)`), and because its block is smaller and fills less (below). The domain must be
-  topologically trivial (a box or a cylinder; no hole through the mesh); a breadth-first and a
-  depth-first tree give the same B to 1e-10.
+  by `O(eps)`), and because its block is smaller and fills less (below). A breadth-first and a
+  depth-first tree give the same B to 1e-10. A void shaped like a ring needs more: see
+  [holes through the mesh](#holes-through-the-mesh).
 - **Sources.** The load is `b_e = int J . W_e` for a current density J constant per tetrahedron, in
   A/m². It must be discretely compatible: orthogonal to every kernel gradient, i.e. no current out
   of a node's patch, none through a natural face and no net current between two disconnected flux
@@ -74,8 +74,33 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
 Refused: a load above the compatibility limit; `mu_r` not finite or not positive, or given as a
 mapping; complex values; JAX or PyTorch values off the linear path ([derivatives](#derivatives-jax-pytorch)); a conductor with both or neither of terminals and a cut, an
 empty or one-sided cut; an excitation with zero current. Not offered: nonlinear B–H, PEEC partial
-inductance, eddy currents (stage 2), domains with holes, an iterative solve of nonlinear or magnet
-problems.
+inductance, eddy currents (stage 2), an iterative solve of nonlinear or magnet problems.
+
+### Holes through the mesh
+
+A void shaped like a ring, whose surface no flux wall closes, leaves a curl-free field that the gauge does not remove.
+This holds for `solve_magnetostatics_3d` (every path), `inductance_matrix_3d` and the [harmonic](eddy_current_3d.md)
+and [transient](transient_eddy_current_3d.md) eddy-current solves.
+
+- **A current through the hole is refused** before anything is factorized, with its ampere-turns. Such a problem has no
+  solution: the void acts like a core of infinite permeability. Earlier versions returned wrong values without an error,
+  for example -1.6e7 H instead of 1.1e-7 H. Mesh the void with its material. If coils in series cancel in the hole, give
+  them as one coil with the sum of their current densities.
+- **Other loads are solved**: coils beside the hole, magnets and wall potentials. One edge per hole is held at 0, which
+  does not change `B`, the energies or the inductances.
+- **A flux wall around the tube of the void closes the hole**, and a coil through it then has a finite inductance. In an
+  eddy-current solve a conductor around the tube does the same; it carries a current that cancels the ampere-turns.
+  A band that is cut open does not close it.
+- The test reads the faces of the mesh in integers. With the default `tree="bfs"` it took 0.5 s of a 35 s
+  solve at 115,548 edges, and 0.13 s of 1.8 s at 29,904. `"dfs"` is slower: 2.3 s, and on an unstructured mesh of
+  29,904 edges 3.2 s of 5.1 s.
+- With `solver="hx-pcg"` a mesh with a hole may fall back to the direct solve, as before; `solver_info` says so.
+
+As a safety net every direct solve must reach a relative residual of 1e-3. Singular matrices gave 0.3 and more. Sound
+solves stay near 1e-11, but a large ratio of permeabilities costs digits: 2.9e-8 at `mu_r` = 1e6 and 2.9e-5 at 1e9, on
+one mesh with `tree="dfs"`, and about 20 times less with `"bfs"`. A solve between 1e-8 and 1e-3 is returned without a
+notice, and the result has no field for it. To check one, compare `stiffness @ vector_potential` with `load` on
+`gauge.cotree_edges` (linear solves without wall potentials), or compare the two trees.
 
 ## Validation
 

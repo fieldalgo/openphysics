@@ -27,11 +27,11 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
+from . import _mesh_holes3d
 from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
 from ._magnetostatics3d_common import current_load, curls, reluctivity, region_mask, wall_faces
 from ._magnetostatics3d_common import gauge as _gauge
-from ._mesh_holes3d import held_edges, hole_fields, net_currents
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array
 from .core.spaces import EdgeSpace3D
@@ -48,12 +48,6 @@ _FACTORIZATIONS = ("two", "one")
 #: [1, 1.5]) and for the trial step of the interruption rule (spectrum in [1, 100])
 _BDF2 = (1e-12, 60)
 _TRIAL = (1e-10, 500)
-#: every solve of a step must reach this relative residual; sound models stay below 4e-12, a singular matrix gives 0.3
-_RESIDUAL = 1e-8
-#: a coil links a hole when its net current through it exceeds this part of its largest edge load: rounding stays below
-#: 3e-14, one turn through the hole gives about 6 and still 1e-6 beside 1e8 turns elsewhere
-_LINKED = 1e-8
-
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
           "holes": True, "residual": True, "local_scale": False}
@@ -102,16 +96,11 @@ class CircuitEddyCurrent3DResult:
 # -- the field -----------------------------------------------------------------------------------------------------
 
 def _checked(matrix, x, b, c):
-    """x if matrix @ x = b to _RESIDUAL, column by column; a sparse LU of a singular matrix need not fail."""
-    size = np.linalg.norm(b, axis=0)
-    left = np.linalg.norm(matrix @ x - b, axis=0)
-    if INJECT["residual"] and not np.all(left <= _RESIDUAL*size):
-        worst = float(np.max(left/np.where(size > 0, size, 1.0)))
-        raise CircuitFieldSolveError(
-            f"the field system of the step coefficient {c:.6g} 1/s was solved to a relative residual of {worst:.3g} "
-            f"only (needed: {_RESIDUAL:g}): the matrix is singular or nearly so; check the mesh for extreme element "
-            "sizes and the model for a part without a unique solution")
-    return x
+    """x if matrix @ x = b to the residual limit of galerkin._mesh_holes3d."""
+    if not INJECT["residual"]:
+        return x
+    return _mesh_holes3d.checked(matrix, x, b, CircuitFieldSolveError,
+                                 f"the field system of the step coefficient {c:.6g} 1/s")
 
 
 class _Factorized:
@@ -220,22 +209,11 @@ def _coil_loads(space, coils, gauge, conducting):
 
 def _regular_edges(space, gauge, conducting, loads):
     """The cotree edges less one per hole through the mesh; refuses a coil whose current goes through a hole."""
-    edges = gauge.cotree_edges
     if not INJECT["holes"]:
-        return edges
-    metal = np.unique(space.tet_edges[conducting])
-    fields = hole_fields(space, np.concatenate([gauge.wall_edges, gauge.tree_edges, metal]))
-    for name, load in loads.items():
-        net = net_currents(fields, load)
-        size = np.abs(load) @ np.abs(fields) if INJECT["local_scale"] else np.max(np.abs(load))
-        linked = np.flatnonzero(np.abs(net) > _LINKED*size)
-        if len(linked):
-            raise ValueError(
-                f"the coil {name!r} links a hole through the mesh: {abs(net[linked[0]]):.4g} ampere-turns per ampere "
-                "go through a void shaped like a ring, whose surface no flux wall closes. Its inductance would be "
-                "infinite, as around a core of infinite permeability. Mesh the void with its material; or, if coils in "
-                "series cancel there, give them as one coil with the sum of their current densities")
-    return np.setdiff1d(edges, held_edges(fields, edges)) if fields.shape[1] else edges
+        return gauge.cotree_edges
+    local = (lambda load, fields: np.abs(load) @ np.abs(fields)) if INJECT["local_scale"] else None
+    return _mesh_holes3d.regular_edges(space, gauge, {f"the coil {name!r}": load for name, load in loads.items()},
+                                       conducting=conducting, measure=local)
 
 
 def _conductor_potentials(mesh, conductors, sigma, wall_nodes):
