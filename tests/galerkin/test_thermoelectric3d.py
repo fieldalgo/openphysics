@@ -66,9 +66,9 @@ def test_jacobian_matches_central_differences(monkeypatch):
                             result.temperature + 5*rng.standard_normal(n)])
 
     def rates(x):
-        return np.concatenate(system.residual(system.fields(x[:n], x[n:]), x[n:])[:2])
+        return np.concatenate(system.residual(system.fields(x[:n], x[n:]), x[:n], x[n:])[:2])
 
-    jacobian = system.jacobian(system.fields(state[:n], state[n:])).tocsr()
+    jacobian = system.jacobian(system.fields(state[:n], state[n:]), state[:n]).tocsr()
     for block, size in ((slice(0, n), 1e-6), (slice(n, 2*n), 1e-2)):
         direction = np.zeros(2*n)
         direction[block] = size*rng.standard_normal(n)
