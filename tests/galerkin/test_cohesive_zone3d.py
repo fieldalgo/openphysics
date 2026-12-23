@@ -12,7 +12,8 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin._cohesive import warn_of_work_defect
+from galerkin._cohesive import (elements_across_the_zone, softened_fraction, warn_of_coarse_interface,
+                                warn_of_work_defect)
 from galerkin.cohesive_zone2d import CohesiveLaw2D
 from galerkin.cohesive_zone3d import (CohesiveConvergenceError, CohesiveLaw3D, CohesiveZone3DResult,
                                       solve_cohesive_zone_3d)
@@ -235,6 +236,8 @@ def small_dcb(length=1.0, force=1.0, turn=np.eye(3), steps=STEPS, tilt=0.0, **op
 
 #: on this coarse mesh the drop of the force in the 0.02 mm step to 0.36 mm moves the work balance by 10 %
 DROP = "ignore:load step 8"
+#: from an opening of 0.4 mm on the front of the small DCB reaches the 4 mm elements of its clamped end
+COARSE = "ignore:.*interface elements across the zone"
 
 
 @pytest.fixture(scope="module")
@@ -245,6 +248,7 @@ def run():
 
 
 @pytest.mark.filterwarnings("ignore:load step 0")
+@pytest.mark.filterwarnings(COARSE)
 def test_damage_is_irreversible_and_unloading_is_linear(run):                               # I1-I5 on the small mesh
     r = run
     assert isinstance(r, CohesiveZone3DResult) and r.UNITS["force"] == "N"
@@ -310,6 +314,7 @@ def test_solver_refuses_bad_inputs():
         solve_cohesive_zone_3d(mesh.linear_mesh, **good)
 
 
+@pytest.mark.filterwarnings(COARSE)
 def test_later_steps_do_not_silence_the_work_balance_warning():
     """The balance moves in the second step; the energy dissipated afterwards must not hide it."""
     for steps in ([0.1, 0.2, 0.24], [0.1, 0.2, 0.24, 0.3, 0.4, 0.5, 0.6]):
@@ -323,6 +328,7 @@ def test_convergence_error_names_the_step():
     assert info.value.step_index == 1
 
 
+@pytest.mark.filterwarnings(COARSE)
 def test_a_first_step_that_damages_warns_only_when_it_is_large():
     """From the origin the trapezoidal work is the strain energy, so the balance misses all that step dissipates."""
     with warnings.catch_warnings():
@@ -333,6 +339,37 @@ def test_a_first_step_that_damages_warns_only_when_it_is_large():
     assert abs(left) < 0.05 * r.external_work[0]
     with pytest.warns(RuntimeWarning, match=r"load step 0 .* begin with a step that stays elastic"):
         small_dcb(steps=[0.4e-3])
+
+
+def test_the_elements_across_the_zone_are_counted():
+    """A traction that falls linearly to zero over four elements of any width, one of them twice as wide, is four."""
+    law = CohesiveLaw3D(**LAW)
+    onset, final = N / K, 2 * G1 / N
+    _, damage, _ = law.evaluate(interface_separation=np.array([0, 0, 1.0]) * (onset + (final - onset) * np.array(
+        [[0.25], [0.5], [0.99]])), damage=np.zeros(3))
+    params = (K, onset, S / K, final, 2 * G2 / S, 2.0)
+    assert np.allclose(softened_fraction(damage, np.full((3, 2), np.nan), params), [0.25, 0.5, 0.99], rtol=1e-9)
+    assert np.allclose(softened_fraction(damage, np.tile([onset, final], (3, 1)), params), [0.25, 0.5, 0.99], rtol=1e-9)
+    ahead, behind = np.zeros((2, 3)), np.ones((2, 3))
+    corner = np.vstack([ahead, [[k / 4, k / 4, (k + 1) / 4] for k in range(4)], behind])
+    state = np.vstack([ahead, np.full((4, 3), 0.99), behind])
+    assert elements_across_the_zone(corner, state, np.ones(8)) == pytest.approx(4)
+    assert elements_across_the_zone(corner, state, np.array([1, 1, 1, 2, 1, 1, 9, 9.0])) == pytest.approx(4)
+    assert elements_across_the_zone(ahead, ahead, np.ones(2)) == np.inf
+    with pytest.warns(RuntimeWarning, match=r"load step 1 .* about 1\.9 interface elements .* fewer than 2"):
+        warn_of_coarse_interface([1e-4, 2e-4, 3e-4], [np.inf, 1.9, 2.5], 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warn_of_coarse_interface([1e-4, 2e-4], [np.inf, 2.0], 2)
+
+
+def test_a_front_in_coarse_elements_warns():
+    """1 mm elements hold the zone of the small DCB; the 4 mm ones at its clamped end, reached at 0.4 mm, do not."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=COARSE.removeprefix("ignore:"))
+        small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3] * 1e-3)
+    with pytest.warns(RuntimeWarning, match=r"load step 4 .* interface elements across the zone"):
+        small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3, 0.4] * 1e-3)
 
 
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
