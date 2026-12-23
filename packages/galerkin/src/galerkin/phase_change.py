@@ -439,16 +439,19 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
     abs_K1 = abs(K1)
     abs_M = abs(M)
     abs_Hc = abs(Hc) if Hc is not None else None
+    B0 = B - Hc @ np.full(n, T0[0]) if Hc is not None else None
 
     def residual(H, H_old, dt, side=None):
         u, du = law.kirchhoff(H, side)
         T, dT = law.temperature(H, side)
         storage = M @ (H - H_old) / dt
+        # conduction acts on differences by its edges; convection takes a common temperature out first, or it would
+        # round at the size of the absolute temperature
         R = storage + _edge_conduction(edges, u, n) + G - F
         scale = abs_M @ np.abs(H - H_old) / dt + abs_K1 @ np.abs(u) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
-            conv = Hc @ T - B
+            conv = Hc @ (T - T0[0]) - B0
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
         return R, scale, storage, conv, du, dT
@@ -494,10 +497,15 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
                  + np.abs(G).sum() + np.abs(out_c).sum())
         return float(imbalance), float(bound)
 
-    def balanced(R, scale, storage, conv):
+    def rounding(scale, H, H_old, dt):
+        """Each node's rounding scale of the balance: the residual's scale, and the enthalpies themselves (they round,
+        not their difference)."""
+        return scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
+
+    def balanced(R, scale, storage, conv, H, H_old, dt):
         # the rule of the other heat solves: 1e-10 of the rates plus the rounding of the sum (at most 1e-6 of them)
         imbalance, bound = balance(R, scale, storage, conv)
-        return balance_accepted(imbalance, bound, scale.sum(), BALANCE_TOLERANCE)
+        return balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), BALANCE_TOLERANCE)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -519,7 +527,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         # residual vanishes: the scale holds the conduction terms of the temperature itself, so a small source can
         # be below the target at the start
         while len(free) and (r > RESIDUAL_TARGET or (iterations == 0 and r > 0)
-                             or not balanced(R, scale, storage, conv)):
+                             or not balanced(R, scale, storage, conv, H, H_old, dt)):
             if iterations >= cap:
                 raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                                   reason=f"{cap} iterations (normalized residual {float(r):.3g})")
@@ -543,7 +551,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
                 alpha *= 0.5
             if not accepted:
                 if r <= FLOOR_TARGET:
-                    if not balanced(R, scale, storage, conv):
+                    if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = RELAXATION_STEPS    # globalize: a few relaxation steps, then Newton again
@@ -555,7 +563,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             norms.append(r_new)
             stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r
             r = r_new
-            if stalled and balanced(R, scale, storage, conv):
+            if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
         if r > FLOOR_TARGET:
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms, reason="residual above 1e-8")
@@ -576,7 +584,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (gen.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() + np.abs(out_c).sum()
-        if not balance_accepted(imbalance, bound, scale.sum(), BALANCE_TOLERANCE):
+        if not balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), BALANCE_TOLERANCE):
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                               reason=f"heat balance {float(imbalance):.3g} outside "
                                                      f"{BALANCE_TOLERANCE:g} of {float(bound):.6g}")
