@@ -95,3 +95,92 @@ test('the convergence history is drawn on a log axis with every step named',()=>
  assert.match(svg,/>1e-11</);assert.match(svg,/>1e0</);
  assert.equal((svg.match(/<circle /g)||[]).length,3);
 });
+
+test('the adapters of the page are those the server names (test_the_types_route_names_the_flow_adapter)',()=>{
+ assert.deepEqual(P.adapters().filter(a=>a.id!=='scalar-test').map(a=>[a.id,[...a.types]]),[
+  ['flow2d',['flow.stokes2d','flow.navier_stokes2d']],['conjugate2d',['thermal.conjugate2d']],
+  ['porous2d',['flow.darcy2d','flow.darcy_transient2d','mechanics.poroelasticity2d']],['semiconductor2d',['semiconductor.steady2d']],
+  ['topology2d',['mechanics.topology2d']],
+  ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']]]);
+});
+
+test('a key the document leaves out stays out when another value is edited, and its menu says so',()=>{
+ const h={esc:String,refusedAt:()=>'',input:()=>'',form:(a,l,body)=>body,select:(name,label,options,value)=>JSON.stringify([name,options.map(o=>o[0]),value])};
+ const design={physics:{d:{type:'mechanics.topology2d',volume_fraction:0.4}}},cell={physics:{c:{type:'mechanics.homogenization2d'}}};
+ assert.match(Z.topologySettings(design,'design',h),/\["plane",\["","stress","strain"\],""\]/);
+ assert.match(Z.cellSettings(cell,'cell',h),/\["cell",\["","whole","mirrored_quarter"\],""\]\["plane",\["","stress","strain"\],""\]/);
+ assert.deepEqual(Z.setDesign(design,{volume_fraction:'0.5',plane:''}).physics.d,{type:'mechanics.topology2d',volume_fraction:0.5});
+ assert.deepEqual(Z.setCell(cell,{cell:'whole',plane:''}).physics.c,{type:'mechanics.homogenization2d',cell:'whole'});
+ const given={physics:{d:{type:'mechanics.topology2d',plane:'strain'}}};
+ assert.match(Z.topologySettings(given,'design',h),/\["plane",\["stress","strain"\],"strain"\]/);
+});
+
+// -- a run belongs to the document it was started from: the page's own run loop on a server of the test's own
+const until=async(what,limit=4000)=>{for(const end=Date.now()+limit;Date.now()<end;await new Promise(r=>setTimeout(r,5)))if(what())return;throw new Error('the page did not get there');};
+const flow=(name,v='1 m/s')=>({openphysics:'0.3',name,materials:{water:{dynamic_viscosity:'1 Pa s'}},physics:{f:{type:'flow.stokes2d',prescribed_velocity:{left:[v,'0 m/s']}}},mesh:{element_size:'1 mm'}});
+function page(){
+ const server={runs:{},started:[],cancelled:[],notices:[],down:0,hold:null},ctx={$:()=>null,ui:{},render(){},notice:t=>server.notices.push(t),
+  async request(url,body){
+   if(url.endsWith('/check'))return {ok:true};
+   if(url.endsWith('/run')){
+    if(server.hold)await server.hold;
+    if(Object.values(server.runs).some(r=>r.status==='running'))throw new Error('A 2D physics run is running');
+    const id=`p2d-${server.started.length}`;server.started.push(body.doc.name);server.runs[id]={status:'running',doc:body.doc};return {run:id};
+   }
+   const id=url.split('/').at(-2);server.cancelled.push(id);if(server.runs[id].status==='running')server.runs[id].status='cancelled';return {};
+  },
+  async get(url){
+   if(server.down>0){server.down--;throw new TypeError('fetch failed');}
+   const run=server.runs[url.split('/').at(url.endsWith('/record')?-2:-1)];
+   return url.endsWith('/record')?{...scalarRecord(),document:run.doc,...run.extra}:{seconds:1,...run};
+  }};
+ return {server,view:V.createPhysics2dView(ctx)};
+}
+const REFUSED={status:'failed',error:{detail:'left: refused',code:'E-CONTRACT',path:'physics.f.prescribed_velocity.left'}};
+
+test('opening another document cancels the run of the one before; its refusal and its result stay away',async()=>{
+ for(const end of [REFUSED,{status:'done'}]){
+  const {server,view}=page();view.open(flow('A'));const run=view.run();await until(()=>server.started.length===1);
+  server.runs['p2d-0'].status='running';view.open(flow('B'));
+  assert.deepEqual(server.cancelled,['p2d-0']);assert.match(server.notices.at(-1),/document open before was cancelled/);
+  Object.assign(server.runs['p2d-0'],end);await run;                    // it had ended before the cancel reached it
+  assert.equal(view.refusal(),null);assert.deepEqual(view.records(),[]);
+  const second=view.run();await until(()=>server.started.length===2);server.runs['p2d-1'].status='done';await second;
+  assert.deepEqual(view.records().map(r=>r.document.name),['B']);
+ }
+});
+
+test('a document opened before the server has named the run: that run is cancelled too, and the next one waits for it',async()=>{
+ const {server,view}=page();let release;server.hold=new Promise(r=>{release=r;});
+ view.open(flow('A'));const first=view.run();await new Promise(r=>setTimeout(r,10));
+ view.open(flow('B'));const second=view.run();server.hold=null;release();await first;
+ assert.deepEqual(server.cancelled,['p2d-0']);await until(()=>server.started.length===2);
+ assert.deepEqual(server.started,['A','B']);server.runs['p2d-1'].status='done';await second;
+ assert.deepEqual(view.records().map(r=>r.document.name),['B']);
+});
+
+test('a refusal of a run whose values were edited meanwhile is told, and not put at a row of the new values',async()=>{
+ for(const edited of [false,true]){
+  const {server,view}=page();view.open(flow('A'));const run=view.run();await until(()=>server.started.length===1);
+  if(edited)view.edit(d=>({...d,mesh:{element_size:'2 mm'}}));
+  Object.assign(server.runs['p2d-0'],REFUSED);await run;
+  assert.equal(server.notices.at(-1),edited?P.words('run_refused_edited',{detail:'left: refused'}):'left: refused');assert.equal(view.refusal()?.path??null,edited?null:REFUSED.error.path);
+ }
+});
+
+test('Cancel works from the click on, for as long as the run runs; polls without an answer do not end it',async()=>{
+ const {server,view}=page();view.open(flow('A'));const early=view.run();await view.cancel();await early;
+ assert.deepEqual(server.started,[]);assert.match(server.notices.at(-1),/cancelled/);
+ const real=Date.now,late=view.run();await until(()=>server.started.length===1);
+ server.down=1;
+ try{Date.now=()=>real()+3600*1000;await new Promise(r=>setTimeout(r,1500));}finally{Date.now=real;}      // an hour later
+ assert.deepEqual(server.cancelled,[]);await view.cancel();await late;
+ assert.deepEqual(server.cancelled,['p2d-0']);assert.match(server.notices.at(-1),/cancelled/);assert.deepEqual(view.records(),[]);
+});
+
+test('a run that ended with warnings is not called complete',async()=>{
+ for(const [extra,words] of [[{},/^Run 1 complete/],[{warnings:[{code:'W-ITERATION-LIMIT',path:'physics.d.iteration_limit',message:'m',acknowledged:null}]},/^Run 1 ended with 1 warning/]]){
+  const {server,view}=page();view.open(flow('A'));const run=view.run();await until(()=>server.started.length===1);
+  Object.assign(server.runs['p2d-0'],{status:'done',extra});await run;assert.match(server.notices.at(-1),words);
+ }
+});

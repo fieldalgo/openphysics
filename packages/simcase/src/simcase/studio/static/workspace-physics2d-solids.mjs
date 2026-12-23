@@ -13,7 +13,7 @@ export const STRINGS=Object.freeze({
   kind_topology:'Topology optimization',kind_elastic:'Effective stiffness of a cell',kind_heat:'Effective conductivity of a cell',
   type:'Type',materials:'Materials',boundaries:'Boundaries',body_force:'Body force',element_size:'Element size',design:'Optimization',cell:'Cell',
   youngs_modulus:'Young\'s modulus E',poisson_ratio:'Poisson\'s ratio ν',thermal_conductivity:'Thermal conductivity k',
-  plane:'Plane',plane_stress:'Plane stress',plane_strain:'Plane strain',
+  not_given:'not given',plane:'Plane',plane_stress:'Plane stress',plane_strain:'Plane strain',
   volume_fraction:'Volume fraction to keep',filter_radius:'Filter radius',iteration_limit:'Largest number of updates',
   move_limit:'Largest design change per update',relative_tolerance:'Stop when the design changes by at most',
   penalization_exponent:'Penalization exponent',minimum_stiffness_ratio:'Stiffness of empty material, relative',
@@ -25,7 +25,7 @@ export const STRINGS=Object.freeze({
   kind_topology:'위상 최적화',kind_elastic:'셀의 유효 강성',kind_heat:'셀의 유효 열전도도',
   type:'종류',materials:'재료',boundaries:'경계',body_force:'체적력',element_size:'요소 크기',design:'최적화',cell:'셀',
   youngs_modulus:'영률 E',poisson_ratio:'푸아송 비 ν',thermal_conductivity:'열전도도 k',
-  plane:'평면 조건',plane_stress:'평면 응력',plane_strain:'평면 변형률',
+  not_given:'주지 않음',plane:'평면 조건',plane_stress:'평면 응력',plane_strain:'평면 변형률',
   volume_fraction:'남길 부피 비',filter_radius:'필터 반지름',iteration_limit:'최대 갱신 횟수',
   move_limit:'갱신마다 최대 설계 변화',relative_tolerance:'설계 변화가 이 값 이하면 멈춤',
   penalization_exponent:'벌점 지수',minimum_stiffness_ratio:'빈 재료의 상대 강성',
@@ -96,6 +96,9 @@ export function setElementSize(doc,raw){const out=copy(doc),mesh=out.mesh??={};
  mesh.element_size=kept(mesh.element_size,raw,()=>quantity(raw,UNITS.length,'the element size',{positive:true}));return out;
 }
 
+/** A menu's choice; the empty one, offered where the document gives no value, leaves the key out. */
+const setChoice=(e,key,value)=>{if(value)e[key]=value;};
+
 // -- topology
 /** The optimization's numbers and the engine's default of each (null: the document must give it). */
 export const DESIGN=Object.freeze({volume_fraction:null,filter_radius:null,iteration_limit:200,move_limit:0.2,relative_tolerance:0.01,
@@ -107,7 +110,7 @@ export function setDesign(doc,values){
   if(String(values[k]).trim()===''){if(preset===null)fail(`Enter the ${k.replaceAll('_',' ')}.`);delete e[k];continue;}
   e[k]=kept(e[k],values[k],()=>k==='filter_radius'?quantity(values[k],UNITS.length,'the filter radius',{positive:true}):number(values[k],`the ${k.replaceAll('_',' ')}`,{whole:k==='iteration_limit'}));
  }
- if('plane' in values)e.plane=values.plane;
+ setChoice(e,'plane',values.plane);
  return out;
 }
 /** A boundary's support and traction: {held: '' | 'x' | 'y' | 'xy', traction: [x, y] (both empty: none)}. */
@@ -138,8 +141,7 @@ export function conditionOf(doc,name){
 // -- cells
 export function setCell(doc,{cell,plane}){
  const out=copy(doc),{e}=entryOf(out,CELL_TYPES);
- if(cell!==undefined)e.cell=cell;
- if(plane!==undefined&&plane!==null)e.plane=plane;
+ setChoice(e,'cell',cell);setChoice(e,'plane',plane);
  return out;
 }
 
@@ -160,7 +162,7 @@ export function topologyRows(doc,refusal=null){
 }
 export function cellRows(doc,refusal=null){
  const {name,e}=entryOf(doc,CELL_TYPES),mark=marker(refusal);
- return [['type',W.type,kindWords(e.type)],['cell',W.cell,(W[`cell_${e.cell}`]??shownValue(e.cell))+(e.type===ELASTIC?`, ${W[`plane_${e.plane}`]??shownValue(e.plane)}`:'')+
+ return [['type',W.type,kindWords(e.type)],['cell',W.cell,(W[`cell_${e.cell}`]??(shownValue(e.cell)||'—'))+(e.type===ELASTIC?`, ${W[`plane_${e.plane}`]??(shownValue(e.plane)||'—')}`:'')+
   mark(`physics.${name}.cell`)+mark(`physics.${name}.plane`)],...materialRows(doc,e.type,mark),sizeRow(doc,mark)];
 }
 /** The tree row a refusal's path names. */
@@ -180,7 +182,9 @@ export function rowOfPath(doc,path){
 const materialForm=(doc,type,key,h)=>h.form(`data-solid-material="${h.esc(key)}"`,`${W.materials}: ${key}`,
  materialKeys(type).map(k=>h.input(k,W[k],shownValue(doc.materials?.[key]?.[k]))).join(''))+h.refusedAt(`materials.${key}`);
 const sizeForm=(doc,h)=>h.form('data-solid-size',W.element_size,h.input('element_size',W.element_size,shownValue(doc.mesh?.element_size)))+h.refusedAt('element_size');
-const planeSelect=(e,h)=>h.select('plane',W.plane,[['stress',W.plane_stress],['strain',W.plane_strain]],e.plane);
+/** A menu of a key's values, led by the document's own value where it is none of them (absent: an empty choice). */
+const choice=(h,key,label,options,value)=>h.select(key,label,options.some(([v])=>v===value)?options:[['',value===undefined?W.not_given:shownValue(value)],...options],value??'');
+const planeSelect=(e,h)=>choice(h,'plane',W.plane,[['stress',W.plane_stress],['strain',W.plane_strain]],e.plane);
 const typeNote=h=>`<p class="note">${h.esc(W.shape_note)}</p>`+h.refusedAt('type');
 export function topologySettings(doc,selection,h){
  const {e}=entryOf(doc,TOPOLOGY_TYPES),[group,...rest]=selection.split('.'),key=rest.join('.');
@@ -197,7 +201,7 @@ export function topologySettings(doc,selection,h){
 export function cellSettings(doc,selection,h){
  const {e}=entryOf(doc,CELL_TYPES),[group,...rest]=selection.split('.');
  if(group==='materials')return materialForm(doc,e.type,rest.join('.'),h);
- if(group==='cell')return h.form('data-solid-cell',W.cell,h.select('cell',W.cell,[['whole',W.cell_whole],['mirrored_quarter',W.cell_mirrored_quarter]],e.cell)+
+ if(group==='cell')return h.form('data-solid-cell',W.cell,choice(h,'cell',W.cell,[['whole',W.cell_whole],['mirrored_quarter',W.cell_mirrored_quarter]],e.cell)+
   (e.type===ELASTIC?planeSelect(e,h):''))+h.refusedAt('cell');
  return group==='element_size'?sizeForm(doc,h):typeNote(h);
 }
