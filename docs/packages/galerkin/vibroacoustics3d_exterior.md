@@ -101,6 +101,7 @@ those of the last halving. "Finest" is 1,442 wet nodes.
 | change that fluid loading makes, steel in water, ka = 0.3, 1, 3, against the series | ≤ 10 % of the change | 0.04, 0.3, 1.5 %; the loading changes the displacement by 14, 16, 6.6 % (in air by 0.01 to 0.02 %) |
 | L-shaped solid in water against scikit-fem 12.0.2 with Bempp-cl 0.4.2 on the same mesh | finer quadrature ≤ 1e-4; default ≤ 1e-2 | displacement 8.8e-6, pressure 1.3e-5; default 9.4e-5, 1.9e-4 |
 | reciprocity of two solids in water | ≤ 1e-2 | 9.99e-3 (3.2e-2 one mesh coarser) |
+| the solid's mesh warning, P2, damping ratio 0.1, 18 cells of a block (0.03 to 3 GPa) and an L shape (500 to 4,000 Hz): displacement 20 % or more off without a warning; 2 % or less off with one | none; none | **not met**: 3 of 18, all on the block with 3.9 to 7.8 edges per shear wavelength, off by 31 to 70 %; none. The coarse surface shifts a resonance in water: without the fluid's force the same three are off by 0.3 to 4.6 %. A stricter rule would warn on the example above |
 
 The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
 
