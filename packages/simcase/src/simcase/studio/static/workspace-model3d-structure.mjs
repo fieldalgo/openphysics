@@ -14,6 +14,7 @@
 // The words of this module are in STRINGS (English and Korean, the same keys).
 import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
+import {axesNote} from './workspace-model3d-directions.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {unitsOf} from './workspace-units.mjs';
@@ -191,7 +192,7 @@ export function solidRows(doc,check=null){
  const rows=[{key:'solid',label:modes?W.modes:W.structure,level:2,note:supported?'':W.not_set_support,
    problem:marks.has('solid')||!supported},
   {key:'solid:material',label:modes?W.modes_material:W.elastic_material,level:3,
-   note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc),problem:marks.has('solid:material')}];
+   note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc)+axesNote(doc),problem:marks.has('solid:material')}];
  if(modes)rows.push({key:'solid:modes',label:W.mode_count,level:3,note:String(e.mode_count??''),problem:false});
  for(const [key,kind] of Object.entries(e.supports||{})){
   if(!labels[key])continue;const axis=rollerAxis(key);

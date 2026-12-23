@@ -18,6 +18,7 @@
 import {writtenNumber} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
+import {axesNote} from './workspace-model3d-directions.mjs';
 export const STRESS='mechanics.thermoelastic3d';
 export const STEADY='thermal.steady3d';
 export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
@@ -154,7 +155,7 @@ export function stressRows(doc,check=null,failure=null){
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const rows=[{key:'mech',label:'Solid mechanics (3D)',level:2,note:Object.keys(labels).length?'':'not set: add a support',
    problem:marks.has('mech')||!Object.keys(labels).length},
-  {key:'mech:material',label:'Elastic material',level:3,note:(missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)')+orthotropicWords(doc),problem:marks.has('mech:material')}];
+  {key:'mech:material',label:'Elastic material',level:3,note:(missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)')+orthotropicWords(doc)+axesNote(doc),problem:marks.has('mech:material')}];
  for(const [key,kind] of Object.entries(h.supports||{})){
   if(!labels[key])continue;
   const axis=rollerAxis(key);
