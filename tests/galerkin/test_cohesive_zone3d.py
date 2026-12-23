@@ -511,12 +511,12 @@ def test_a_front_in_coarse_elements_warns():
         small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3, 0.4] * 1e-3)
 
 
-def coarse_dcb(steps):
+def coarse_dcb(steps, x=(0, 3.5, 6, 8.5, 11, 14), thickness=1.5e-3, toughness=150.0):
     """2.5 mm elements along the crack and a softening zone of about 1.4 mm."""
-    mesh = two_bodies(np.array([0, 3.5, 6, 8.5, 11, 14]) * 1e-3, np.array([0, 4e-3]), np.array([0, 1.5e-3]))
+    mesh = two_bodies(np.array(x) * 1e-3, np.array([0, 4e-3]), np.array([0, thickness]))
     crack = mesh.nodes[mesh.tagged_faces["lo_z0"][:, :3]].mean(axis=1)[:, 0] < 6e-3
     law = CohesiveLaw3D(cohesive_stiffness=1e15, cohesive_normal_strength=90e6, cohesive_shear_strength=90e6,
-                        mode_i_fracture_energy=150.0, mode_ii_fracture_energy=150.0)
+                        mode_i_fracture_energy=toughness, mode_ii_fracture_energy=toughness)
     ends = {("up_x0", 2): 1.0, ("lo_x0", 2): -1.0}
     return solve_cohesive_zone_3d(
         mesh, youngs_modulus=E, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=law, load_pattern=ends,
@@ -551,6 +551,14 @@ def test_three_snap_backs_end_in_the_same_state_for_any_number_of_steps():
         assert r.force[-1] == pytest.approx(once.force[-1], rel=1e-8)
         assert np.array_equal(r.damage[-1], once.damage[-1])
     assert once.dissipation_control_substep_count[0] > 10
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+def test_an_elastic_stretch_between_two_onsets_is_not_passed_over():
+    """One substep once separated the softening points and the next ones too: 36.7 N. An independent solution of review
+    without Newton's method, on a similar mesh, gives 53.8 N."""
+    r = coarse_dcb([0.3e-3], x=(0, 3.5, 6, 8.5, 11, 13.5, 16, 19), thickness=2e-3, toughness=300.0)
+    assert r.force[0] == pytest.approx(53.85, abs=0.01)
 
 
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
