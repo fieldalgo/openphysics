@@ -92,7 +92,9 @@ class SmallSignalResult(ResultSurface):
     voltage on ``driven_contacts[j]`` (the others held), at ``frequency[f]``; a capacitance is positive when
     ``Im Y_jj < 0``. ``conductance_per_depth`` is ``Re Y`` and ``capacitance_per_depth`` is ``-Im Y / omega``.
     ``admittance_rounding_scale_per_depth`` holds the rounding scale of ``Re Y`` in its real part and of ``Im Y`` in
-    its imaginary part. ``quasi_static_conductance_per_depth`` and ``quasi_static_capacitance_per_depth`` are the
+    its imaginary part. ``weighted_admittance_per_depth`` is the weighted-residual estimate of each entry (harmonic
+    weights for the carriers, eps-weighted Laplace weights for the displacement current), a cross-check read
+    directly at every entry, with its own rounding scale (one number for both parts). ``quasi_static_conductance_per_depth`` and ``quasi_static_capacitance_per_depth`` are the
     omega -> 0 limit from two real solves.
 
     With ``find_corner_frequency``, ``corner_frequencies[j]`` lists every frequency in [1 Hz, 1e13 Hz] where
@@ -106,6 +108,8 @@ class SmallSignalResult(ResultSurface):
     driven_contacts: tuple
     admittance_per_depth: np.ndarray
     admittance_rounding_scale_per_depth: np.ndarray
+    weighted_admittance_per_depth: np.ndarray
+    weighted_admittance_rounding_scale_per_depth: np.ndarray
     conductance_per_depth: np.ndarray
     capacitance_per_depth: np.ndarray
     quasi_static_conductance_per_depth: np.ndarray
@@ -116,7 +120,9 @@ class SmallSignalResult(ResultSurface):
 
     UNITS = MappingProxyType({
         "frequency": "Hz", "angular_frequency": "rad/s", "admittance_per_depth": "S/m",
-        "admittance_rounding_scale_per_depth": "S/m", "conductance_per_depth": "S/m",
+        "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+        "weighted_admittance_rounding_scale_per_depth": "S/m",
+        "conductance_per_depth": "S/m",
         "capacitance_per_depth": "F/m", "quasi_static_conductance_per_depth": "S/m",
         "quasi_static_capacitance_per_depth": "F/m", "corner_frequency": "Hz", "corner_frequencies": "Hz"})
     PER_DEPTH_KIND = "admittances"
@@ -124,9 +130,11 @@ class SmallSignalResult(ResultSurface):
 
 def _small_signal(problem, state, frequencies, driven, corners=False):
     lin = _ss.Linearisation(problem, state, driven)
-    Y, sr, si = [], [], []
+    Y, sr, si, W, WS = [], [], [], [], []
     for f in frequencies:
         y, a, b = lin.admittance(f)
+        W.append(lin.last_weighted[0])
+        WS.append(lin.last_weighted[1])
         Y.append(y)
         sr.append(a)
         si.append(b)
@@ -140,6 +148,8 @@ def _small_signal(problem, state, frequencies, driven, corners=False):
         frequency=tuple(frequencies), angular_frequency=tuple(float(w) for w in omega),
         contacts=tuple(lin.contacts), driven_contacts=tuple(driven), admittance_per_depth=_readonly(Y),
         admittance_rounding_scale_per_depth=_readonly(np.array(sr) + 1j * np.array(si)),
+        weighted_admittance_per_depth=_readonly(np.array(W)),
+        weighted_admittance_rounding_scale_per_depth=_readonly(np.array(WS)),
         conductance_per_depth=_readonly(Y.real.copy()),
         capacitance_per_depth=_readonly(-Y.imag / omega[:, None, None]),
         quasi_static_conductance_per_depth=_readonly(G0), quasi_static_capacitance_per_depth=_readonly(C0))

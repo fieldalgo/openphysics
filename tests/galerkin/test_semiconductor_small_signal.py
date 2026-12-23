@@ -141,6 +141,8 @@ def test_s1_s2_s12_the_bar_is_an_exact_rc(volts):
         for j in range(2):                                                          # S2
             assert rounding_ok(y[:, j].sum(), sc[:, j].sum(), 1e-12 * biggest)
             assert rounding_ok(y[j, :].sum(), sc[j, :].sum(), 1e-12 * biggest)
+    w, w_scale = ss.weighted_admittance_per_depth, ss.weighted_admittance_rounding_scale_per_depth   # S11
+    assert np.all(np.abs(w - Y) <= np.maximum(np.abs(scale), w_scale))
     assert ss.quasi_static_capacitance_per_depth[0, 0] == pytest.approx(eps * height / length, rel=1e-6)
     assert ss.corner_frequency == ss.corner_frequencies == ss.corner_count == ()
     assert ss.quasi_static_conductance_per_depth[0, 0] == pytest.approx(sigma * height / length, rel=1e-10)
@@ -195,6 +197,10 @@ def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
         assert np.all(np.abs(y - y.T)[pair] <= 1e-10 * biggest)
         assert np.linalg.eigvalsh((y + y.conj().T) / 2).min() >= -1e-12 * biggest - np.max(np.abs(sc))
     print("S3 entries below their rounding scale, per frequency:", skipped)
+    worst = np.max(np.abs(ss.weighted_admittance_per_depth - Y)                      # S11
+                   / np.maximum(np.abs(scale), ss.weighted_admittance_rounding_scale_per_depth))
+    print("S11: largest |weighted - Y| / rounding scale:", worst)
+    assert worst <= 1.0
     for k in range(3):
         g, c = Y[:, k, k].real, -Y[:, k, k].imag / omegas
         g_scale, c_scale = scale[:, k, k].real, scale[:, k, k].imag / omegas
