@@ -22,7 +22,8 @@ a spawn child that Cancel ends, with their own bound and estimate (``flow3d_runs
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu. X1:
 ``mechanics.explicit_dynamics3d`` (``simcase.solve_explicit_dynamics3d``) solves in a spawn child
 that Cancel ends, after its cost and Studio's bound on it (``explicit3d_runs``); it answers one output time at a
-time (``TIMES = True``).
+time (``TIMES = True``). ``em.moving_conductor3d`` (``simcase.solve_moving_conductor3d``) solves in a spawn child
+that Cancel ends, after Studio's bound on the kept mesh's edges (``moving_conductor3d_runs``).
 """
 
 from __future__ import annotations
@@ -37,7 +38,8 @@ from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contac
                driven3d_runs, eddy_current3d_runs, elasticity3d_runs, explicit3d_runs, finite_plasticity3d_runs,
                flow3d_runs,
                hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
-               magnetostatics3d_runs, modes3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
+               magnetostatics3d_runs, modes3d_runs, moving_conductor3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs,
+               plasticity3d_runs,
                stress3d_runs, topology3d_runs)
 
 
@@ -112,6 +114,10 @@ RUN_KINDS: dict[str, RunKind] = {
     "flow.navier_stokes3d": RunKind("flow.navier_stokes3d", flow3d_runs.RECORDS["flow.navier_stokes3d"],
                                     simcase.build_thermal3d_mesh, simcase.solve_flow3d, child_solve=True,
                                     answers=flow3d_runs),
+    # steady moving conductors: in a spawn child that Cancel ends, after Studio's bound on the kept mesh's edges
+    "em.moving_conductor3d": RunKind("em.moving_conductor3d", moving_conductor3d_runs.RECORD,
+                                     simcase.build_moving_conductor3d_mesh, simcase.solve_moving_conductor3d,
+                                     child_solve=True, answers=moving_conductor3d_runs),
     # X1: explicit dynamics, in a spawn child that Cancel ends, after its cost and Studio's bound on it
     "mechanics.explicit_dynamics3d": RunKind("mechanics.explicit_dynamics3d", explicit3d_runs.RECORD,
                                              simcase.build_thermal3d_mesh,
