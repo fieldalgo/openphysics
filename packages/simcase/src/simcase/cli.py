@@ -216,7 +216,10 @@ def _run(args, doc) -> int:
 
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
 LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION"})
+                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
+                           # flow.compressible2d's warnings from the engine's counts and words after the run
+                           "W-EXTRAPOLATED-INFLOW", "W-INFLOW-CLIPPED", "W-OUTFLOW-PRESSURE-IGNORED",
+                           "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH", "W-OUTFLOW-SHOCK-HELD"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
