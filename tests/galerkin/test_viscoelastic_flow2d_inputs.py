@@ -230,3 +230,36 @@ def test_inflow_through_a_one_edge_traction_boundary_is_refused():
     with pytest.raises(ValueError, match="traction tag 'feed' has backflow"):
         ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
                                    prescribed_velocity=walls, traction={"feed": (10.0, 0.0), "right": (0.0, 0.0)})
+
+
+def _one_tag_channel():
+    """box_mesh(2, 1, 16, 8) with its whole boundary in one tag 'boundary', held at plane Poiseuille flow
+    u = (6 y (1 - y), 0): the inflow (left), the walls and the outflow (right) share the tag."""
+    from galerkin.mesh import Mesh
+    base = stokes_cases.box_mesh(2.0, 1.0, 16, 8)
+    edges = np.concatenate([np.asarray(v) for v in base.boundary_edges.values()])
+    return Mesh(base.nodes, base.triangles, {"boundary": np.unique(edges)}, {"boundary": edges}, base.regions,
+                base.region_names)
+
+
+def test_inflow_conformation_is_held_on_the_inflow_edges_of_a_shared_tag_only(record_property):
+    """Inflow, walls and outflow in one tag, inflow state c = I: only the 9 vertices of the left side are held,
+    and the polymer stress develops along the wall. At the mid-wall vertex (1, 0) N1 is within 25 % of the fully
+    developed 2 lambda eta_p (6 m/s / m)^2 = 14.76 Pa (measured 16.78 Pa; the bound is post hoc). Holding the tag's
+    every vertex at c = I gave N1 = 0 there."""
+    import galerkin.viscoelastic_flow2d as ve
+    mesh = _one_tag_channel()
+    poiseuille = lambda x, y: np.stack([6 * y * (1 - y), 0 * y], -1)              # noqa: E731
+    kwargs = dict(model_record=MODEL, model_classes=CLASSES, solvent_viscosity=0.59, mass_density=0.0,
+                  prescribed_velocity={"boundary": poiseuille}, traction=None, body_force_density=None,
+                  inflow_conformation={"boundary": np.eye(2)}, element_order=2, coordinate_system="cartesian")
+    vertices, _ = vi.prepare(mesh, **kwargs)[4]["boundary"]
+    assert len(vertices) == 9 and np.all(mesh.nodes[vertices, 0] == 0.0)
+    result = ve.solve_viscoelastic_flow(mesh, model=MODEL, solvent_viscosity=0.59, mass_density=0.0,
+                                        prescribed_velocity={"boundary": poiseuille},
+                                        inflow_conformation={"boundary": np.eye(2)})
+    k = int(np.argmin(np.hypot(mesh.nodes[:, 0] - 1.0, mesh.nodes[:, 1])))
+    exact = 2 * MODEL.relaxation_time * MODEL.polymer_viscosity * 6.0 ** 2
+    n1 = float(result.first_normal_stress_difference[k])
+    record_property("mid_wall_n1_pa", n1)
+    assert abs(n1 - exact) <= 0.25 * exact

@@ -86,7 +86,7 @@ S = I - exp(-Psi)  (Oldroyd-B),   plus alpha (exp(Psi) - 2 I + exp(-Psi))  (Gies
 (`Dlog(c)[c^k] = c^(k-1)` for the commuting powers of `c`), with `Dlog(exp Psi)[H]` written in `Psi` itself
 through the spectral projectors of a symmetric 2x2 matrix: no eigen-decomposition of `grad u`, smooth through
 equal eigenvalues, and `exp(Psi) - I`, `exp(-Psi) - I` without cancellation (series in the squared half-spread of
-the eigenvalues). Natural (traction) boundaries carry the total stress, `-p I + 2 eta_s eps(u) + tau_p` plus the DEVSS-G term. `Psi` is held strongly (Dirichlet) at every P1 vertex of the edges of the inflow tags, the corners shared with walls included; neither the constitutive equation nor SUPG acts on those vertices.
+the eigenvalues). Natural (traction) boundaries carry the total stress, `-p I + 2 eta_s eps(u) + tau_p` plus the DEVSS-G term. `Psi` is held strongly (Dirichlet) at every P1 vertex of the inflow edges (those with net inflow) of the inflow tags, the corners shared with walls included, and nowhere else, also when walls or an outflow share the tag; neither the constitutive equation nor SUPG acts on those vertices.
 
 The coupled system is solved by Newton's method with its exact matrix: analytic blocks for the linear and bilinear
 terms, and complex-step derivatives of the pointwise matrix functions of `Psi` (exact to rounding; the functions are
