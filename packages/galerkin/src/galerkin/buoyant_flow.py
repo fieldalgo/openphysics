@@ -39,6 +39,7 @@ from scipy.sparse.linalg import splu
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rounding_floor import at_rounding, floored_ratio
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import ConjugateHeatResult, region_submesh
@@ -59,10 +60,6 @@ NON_BOUSSINESQ = 0.1              # beta * max|T - T_ref| over the fluid above t
 TURBULENT_RAYLEIGH = 1e8          # a Rayleigh estimate above this: warned
 ONSET_RAYLEIGH = 1708.0           # onset of an unbounded layer between rigid plates (a closed cavity's is higher)
 START = "mean"                    # Newton's start: "mean" (prescribed mean per component) or "conduction"
-#: a row group's scale is at least ROUNDING_FLOOR eps / TOLERANCE times the size of its terms at the absolute
-#: temperature level (|A_T| |T| for the heat rows, the buoyancy with |T| + |T_ref| for the momentum rows), so that
-#: rounding at a Kelvin level is never measured against a difference of 1e-4 K
-ROUNDING_FLOOR = 100.0
 REST_PECLET = 1.0                 # ... with max|u| L / alpha below this is warned (the rest state is usually unstable)
 INTERFACE = "interface"
 
@@ -93,7 +90,7 @@ class BuoyantFlowResult(ResultSurface):
     the midpoints of ``edges``) and ``heat``, the galerkin.conjugate_heat result for the converged velocity, with
     its heat rates per dof and per tag. relative_energy_balance: |heat in - enthalpy out| over the largest term
     (heat in = generated + prescribed-temperature reactions - outward flux - outward convection; the terms include
-    the gross enthalpy flow through the boundary; Taylor–Hood's discrete divergence makes it nonzero). newton_residuals: the normalized residual after every Newton step of
+    the gross enthalpy flow through the boundary and the gross convective heat; Taylor–Hood's discrete divergence makes it nonzero). newton_residuals: the normalized residual after every Newton step of
     the last continuation step; continuation: one entry per step tried, (fraction of g, Newton iterations,
     final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the estimate
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
@@ -499,6 +496,16 @@ class _Coupled:
         return u, np.zeros(self.n_p), 0.0, (self.conduction(temperature) if START == "conduction"
                                             else self.mean_start(temperature))
 
+    @property
+    def anchor(self):
+        """The level the heat rows are measured from: the mean prescribed temperature, else the mean ambient
+        temperature of the convection conditions (a convection-only case), else 0."""
+        if self.fixed_t:
+            return float(np.mean(list(self.fixed_t.values())))
+        if self.ambient:
+            return float(np.mean([ambient for _dofs, ambient in self.ambient]))
+        return 0.0
+
     def mean_start(self, temperature):
         """The prescribed temperatures, and every free temperature at the mean of the prescribed ones in its
         connected component (with none there, the mean ambient temperature of its convection conditions): a start at
@@ -624,28 +631,26 @@ class _Coupled:
         f_b, df_b = self.buoyancy(temperature, s)
         flows = self.flow_residuals(u, pressure, f_b)
         A_T, rhs, dT_du = self.heat_parts(u, temperature)
-        anchor = (float(np.mean(list(self.fixed_t.values()))) if self.fixed_t else 0.0)
+        anchor = self.anchor
         increment = temperature - anchor
         held = self.H @ np.full(self.n_t, anchor)
         r_t = A_T @ increment - (rhs - held)
         s_t = abs(A_T) @ np.abs(increment) + np.abs(rhs - held)
-        # rounding floors: the rows' terms at the absolute level, where T (in K) is stored
-        floor = float(ROUNDING_FLOOR * np.finfo(float).eps / TOLERANCE)
-        absolute_t = abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
+        # the scales never fall below the rows' own rounding at the absolute level, where T (in K) is stored
+        # (galerkin._rounding_floor): the heat rows' terms with |T|, the buoyancy with |T| + |T_ref|; continuity
+        # rows are bounded by their own scale |B| |u|
+        absolute_t = (abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held))[self.free_t]
         absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
-        heat_floor = floor * float(np.max(absolute_t[self.free_t])) if len(self.free_t) else 0.0
-        momentum_floor = [floor * float(np.max(absolute_b[self.velocity_slice(part)][part.free_u]))
-                          if len(part.free_u) else 0.0 for part in self.parts]
-        parts = [r for f in flows for r in (f[0], f[2])] + [r_t[self.free_t]]
-        scales = [sc for f in flows for sc in (f[1], f[3])] + [s_t[self.free_t]]
-        floors = [x for m in momentum_floor for x in (m, 0.0)] + [heat_floor]
-
-        def ratio(r, sc, least):
-            if not len(r):
-                return 0.0
-            return float(np.max(np.abs(r))) / max(float(np.max(sc)), float(least), float(np.finfo(float).tiny))
-        norm = max(ratio(r, sc, least) for r, sc, least in zip(parts, scales, floors))
-        self.part_norms = [max(ratio(f[0], f[1], m), ratio(f[2], f[3], 0.0)) for f, m in zip(flows, momentum_floor)]
+        absolute_u = [absolute_b[self.velocity_slice(part)][part.free_u] for part in self.parts]
+        groups = []
+        for f, a_u in zip(flows, absolute_u):
+            groups += [(f[0], f[1], a_u), (f[2], f[3], np.abs(f[3]))]
+        groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
+        norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
+        self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
+        self.part_norms = [max(floored_ratio(f[0], f[1], a_u, TOLERANCE), floored_ratio(f[2], f[3], np.abs(f[3]),
+                                                                                      TOLERANCE))
+                           for f, a_u in zip(flows, absolute_u)]
         vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
         if not jacobian:
             return norm, vector
@@ -810,7 +815,9 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
             f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
             "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
-            "flow may have no steady solution here", reached, path[-1][2], path)
+            "flow may have no steady solution here"
+            + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
+               if getattr(system, "at_rounding", False) else ""), reached, path[-1][2], path)
     u, pressure, _multiplier, temperature = state
     if system.gauge:                                     # zero mean over each enclosed part, as galerkin.navier_stokes
         pressure = system.zero_mean(pressure)
@@ -841,8 +848,12 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     # the scale also holds the gross enthalpy flow through the boundary (half the sum of |int rho_c T u . n| per tag),
     # so a through-flow whose net enthalpy flow is round-off is not measured against round-off
     gross = sum(abs(float(v)) for v in heat.outward_enthalpy_flow_per_depth.values()) / 2
+    # and the gross convective heat (half the sum of |per dof|): heat in through one convecting wall and out through
+    # another has a net convective term of round-off
+    gross_conv = 0.0 if heat.outward_convective_heat_rate_per_depth is None else float(
+        np.sum(np.abs(heat.outward_convective_heat_rate_per_depth))) / 2
     terms = [gen, reaction, flux, conv, outflow,
-             float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross]
+             float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross, gross_conv]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
