@@ -1,0 +1,3 @@
+{"durations": {"seconds": {"tests/galerkin/test_crosscheck_skfem_phase_field_fracture3d.py": 10.9,
+                           "tests/galerkin/test_phase_field_fracture3d.py": 24.5,
+                           "tests/galerkin/test_phase_field_fracture3d_planes.py": 852.0}}}
