@@ -36,9 +36,11 @@ import copy
 import hashlib
 import importlib
 import json
+import logging
 import multiprocessing
 import threading
 import time
+import traceback
 import uuid
 
 import numpy as np
@@ -46,11 +48,14 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from meshine import MeshSizeLimitError
 from simcase import DocumentError
 
 from .bodies import RequestRefused, exact_json, read_envelope
 
 router = APIRouter()
+_log = logging.getLogger("simcase.studio")
+TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
@@ -148,14 +153,28 @@ def child(module, doc, conn) -> None:
         if isinstance(extra, dict):
             body.update({k: v for k, v in extra.items() if k not in body})
         conn.send(("refused", body))
-    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept
+    except MeshSizeLimitError as exc:  # the mesher's own cap on points, before the triangle bound is reached
+        conn.send(("refused", {"detail": f"meshing stopped at the mesher's limit ({exc}); Studio's 2D page solves at "
+                                         f"most {a.MAX_TRIANGLES} triangles: a larger mesh.element_size",
+                               "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
+    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept, the traceback logged
         conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
-                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500]}))
+                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500],
+                              "traceback": traceback.format_exc()[-TRACEBACK_CHARS:]}))
     finally:
         conn.close()
 
 
 # ----------------------------------------------------------------------------- runs
+
+def logged(run_id, body: dict) -> dict:
+    """A child's answer without its traceback, which goes to the server log (the reply says to look there)."""
+    body = dict(body)
+    trace = body.pop("traceback", None)
+    if trace is not None:
+        _log.error("2D physics run %s failed unexpectedly (%s):\n%s", run_id, body.get("type"), trace)
+    return body
+
 
 class Run:
     def __init__(self, run_id, adapter_id, doc):
@@ -219,7 +238,7 @@ class Physics2DRuns:
                             run.record, run.status = record, "done"
                             run.seconds = body["seconds"]
                     else:
-                        run.status, run.error = "failed", body
+                        run.status, run.error = "failed", logged(run.id, body)
                 return
         finally:
             conn.close()
