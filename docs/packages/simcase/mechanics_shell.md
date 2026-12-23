@@ -243,6 +243,10 @@ Natural frequencies and linear buckling are
 - One section for the whole plate or shell.
 - A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice
   the `subdivision_count` in both directions and compare ([measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)).
+- A plate's grid has all its cell diagonals in one direction, so on a coarse mesh a mirrored load does not give exactly the
+  mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
+  [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
+  cells. A shell on a plane has alternating diagonals.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).

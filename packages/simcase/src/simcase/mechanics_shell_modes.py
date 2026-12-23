@@ -44,7 +44,7 @@ SHELL_LOADS = ("gauge_pressure", "traction", "point_forces", "line_force_density
 ENTRY_KEYS = {PLATE_MODES: frozenset({*PLATE_KEYS, "mass_density"}),
               PLATE_BUCKLING: frozenset({*PLATE_KEYS, "membrane_force_per_width"}),
               SHELL_MODES: frozenset({*SHELL_KEYS, "mass_density"}),
-              SHELL_BUCKLING: frozenset({*SHELL_KEYS, *SHELL_LOADS, "pressure_load", "prestress_held"})}
+              SHELL_BUCKLING: frozenset({*SHELL_KEYS, *SHELL_LOADS, "pressure_load", "prestress_held", "accept"})}
 #: result array -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     **{key: shell.FIELDS[key] for key in ("node_coordinates", "triangles", "edges", "membrane_force_per_width",
@@ -63,6 +63,8 @@ BUCKLING_SCOPE = ("linear buckling of the perfect shape: nothing after the first
                   "factor is another solution of the same linear problem and not a later event, and imperfections can "
                   "make the real structure buckle at a much lower load")
 BUCKLING_SHORT = "linear buckling of the perfect shape; nothing after the first buckling is solved"
+SUPPORT_RELEASED = "W-PRESTRESS-SUPPORT-RELEASED"
+LOAD_ON_SUPPORT = "W-LOAD-ON-SUPPORT"
 PRESSURE_NOTE = ("the pressure keeps its direction as the shell buckles; a pressure that follows the surface can "
                  "buckle it earlier (a long cylinder at 3/4 of the factor found here)")
 
@@ -125,7 +127,8 @@ def _slots(kind):
                 slot("pressure_load", kind="enum", values=["fixed_direction"]),
                 slot("prestress_held", kind="structural", forms=["OBJECT"]),
                 slot("prestress_held.*", kind="structural", forms=["LIST"]),
-                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"])]
+                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"]),
+                slot("accept", kind="accept")]
         out += refused(f"{kind} solves the membrane force from the loads; {PLATE_BUCKLING} takes it",
                        "membrane_force_per_width")
     if kind in PLATES:
@@ -171,6 +174,8 @@ def validate_shell_modes(doc) -> None:
     else:
         _check_shell_loads(doc, p, path)
     shell.check_study(doc, kind)
+    if kind == SHELL_BUCKLING:
+        _warn_holds(doc, p, path)
 
 
 def _check_density(doc, p, path, kind):
@@ -208,6 +213,47 @@ def _check_shell_loads(doc, p, path):
         if len(force) != 3:
             _refuse("give [x, y, z], a force per length of the side", f"{path}.line_force_density.{side}")
     shell.check_held(doc, p, path, "prestress_held")
+
+
+def _held_components(holds):
+    """{side: set of components} of a document's ``held`` or ``prestress_held``."""
+    return {side: set(shell.SHELL_COMPONENTS if list(comps) == ["clamped"] else comps) for side, comps in holds.items()}
+
+
+def _warn(doc, path, code, key, message):
+    """A warning at ``path.key``, once, acknowledged by the entry's ``accept``."""
+    from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
+    if any(d.code == code and d.message == message for d in doc.diagnostics):
+        return
+    found = Diagnostic(code, f"{path}.{key}", message)
+    reason = (doc.data["physics"][_entry(doc)[0]].get("accept") or {}).get(code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def _warn_holds(doc, p, path):
+    """Warn of holds of the static solution that buckling releases, and of edge forces on held components."""
+    held = _held_components(p["held"])
+    static = _held_components(p["prestress_held"]) if "prestress_held" in p else held
+
+    def listed(chosen):
+        return "; ".join(f"{side}: {', '.join(c for c in shell.SHELL_COMPONENTS if c in comps)}"
+                         for side, comps in chosen.items() if comps)
+    released = listed({side: comps - held.get(side, set()) for side, comps in static.items()})
+    if released:
+        _warn(doc, path, SUPPORT_RELEASED, "prestress_held", (
+            f"prestress_held holds {released} and held does not: the reaction of the static solution there is taken to "
+            "stay on as a constant load when that hold is released; without such a load the prestress would change and "
+            "this result does not apply"))
+    loads = p.get("line_force_density") or {}
+    unused = listed({side: {c for c, f in zip(("ux", "uy", "uz"), force) if f != 0} & static.get(side, set())
+                     for side, force in loads.items()})
+    if unused:
+        _warn(doc, path, LOAD_ON_SUPPORT, "line_force_density", (
+            f"line_force_density pushes on components that the static solution holds ({unused}): that part goes "
+            "straight into the support and loads nothing. To load a side that buckles held, give prestress_held "
+            "without that component"))
 
 
 # ----------------------------------------------------------------------------- the solves
@@ -260,6 +306,9 @@ def _engine_refusal(exc, path, kind):
         return DocumentError(f"{path}.mode_count: {text}", path=f"{path}.mode_count", code="E-DOMAIN")
     if "no positive load factor" in text or "the prestress is zero" in text:
         where = f"{path}.membrane_force_per_width" if kind == PLATE_BUCKLING else path
+        if kind == SHELL_BUCKLING and "is zero" in text:
+            text += ("; a load on a component that is held goes straight into the support: give prestress_held, the "
+                     "supports of the static solution, without that component")
         return DocumentError(f"{where}: {text}", path=where, code="E-DOMAIN")
     return DocumentError(f"{path}: the {kind} solve refused the document: {text}", path=path, code="E-CONTRACT")
 

@@ -307,9 +307,15 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
 documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
 documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
-`W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
-`W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
+`W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids,
+`W-MODES-INCOMPLETE` of `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of
+`results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and
+`mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`), `W-LOAD-ON-SUPPORT` of
+`mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `I-DEFAULT-AXES` of the
+orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology
+documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and
+`W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents,
+`W-MESHER-MISSING` of `simcase validate`, `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents,
 `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of

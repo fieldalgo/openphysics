@@ -3479,6 +3479,7 @@
 {"forms": ["SL", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.shell3d}.traction", "physics_kind": "mechanics_shell", "quantity": "traction"},
 {"kind": "enum", "pattern": "physics.*{mechanics.shell3d}.type", "physics_kind": "mechanics_shell", "required": true, "values": ["mechanics.shell3d"]},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{mechanics.shell3d}.youngs_modulus", "physics_kind": "mechanics_shell", "quantity": "youngs_modulus"},
+{"kind": "accept", "pattern": "physics.*{mechanics.shell_buckling3d}.accept", "physics_kind": "mechanics_shell_modes"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.shell_buckling3d takes no body force", "pattern": "physics.*{mechanics.shell_buckling3d}.body_force_density", "physics_kind": "mechanics_shell_modes"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.shell_buckling3d uses galerkin's plate and shell elements; element_order is not taken", "pattern": "physics.*{mechanics.shell_buckling3d}.element_order", "physics_kind": "mechanics_shell_modes"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.shell_buckling3d takes no driving frequency", "pattern": "physics.*{mechanics.shell_buckling3d}.frequency", "physics_kind": "mechanics_shell_modes"},

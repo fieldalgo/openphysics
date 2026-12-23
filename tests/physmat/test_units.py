@@ -1143,9 +1143,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 161 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
-    assert len(codes) == 281
+    # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
+    assert len(codes) == 282
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 184
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 185
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2936,8 +2937,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's laminate documents add the document place of every one of them.
     for name in LAMINATE_FAILURE_MENUS:
         assert units.quantity(name).places == ("document", "api"), name
-    for name in ("membrane_force_per_width", "moment_per_width"):
-        assert units.quantity(name).places == ("api", "result"), name
+    # (the document place of membrane_force_per_width is simcase's mechanics.plate_buckling2d, above)
+    assert units.quantity("moment_per_width").places == ("api", "result")
     # galerkin.laminate_failure.solve_progressive_shell adds load_factor_window (api): 675 and 867 until then.
     # galerkin.thin_film adds eight quantities, pressure's api place and prescribed_ role, and wall_velocity's vector rank: 659 and 851
     for name in ("cavitation_pressure", "film_gap_rate", "mean_free_path", "accommodation_coefficient", "prescribed_film_fraction",

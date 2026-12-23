@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/mechanics_shell_modes.md) | **한국어**
 
-[문서 홈](../../README.md)
+[문서 홈](../../index.md)
 
 [정적인 판과 쉘](mechanics_shell.md)의 직사각형을 쓰는 네 문서 형식입니다. 단면, 층, 곡면, 지지, 하중은 그 문서와 똑같이
 적고 똑같이 검사합니다.
@@ -34,7 +34,8 @@
 }
 ```
 
-`examples/simcase/shell_cylinder_buckling.json`이며, 몇 초 안에 끝나는 거친 격자입니다. 다른 예제는
+`examples/simcase/shell_cylinder_buckling.json`이며, 몇 초 안에 끝나는 거친 격자입니다. 임계 하중계수
+8.92는 16 × 64칸의 9.41보다 5 % 낮습니다. 다른 예제는
 `plate_modes_square.json`(알루미늄 판), `plate_shear_buckling.json`(전단을 받는 탄소 섬유 판. 전단을 뒤집으면 3분의 1
 하중에서 좌굴함), `shell_modes_panel.json`(고정된 직교 적층 패널)입니다.
 
@@ -59,8 +60,17 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 | `line_force_density` | 쉘 좌굴 | `{변: [x, y, z]}`, 그 변 1 m당 N, 전역 축. 축 압축에 씀 |
 | `pressure_load` | 쉘 좌굴, `gauge_pressure`가 있으면 필수 | `"fixed_direction"`만: 압력이 방향을 유지함. 표면을 따라 도는 압력은 쉘을 더 일찍 좌굴시킬 수 있으며, 긴 원통은 여기서 구한 계수의 3/4에서 좌굴함 |
 | `prestress_held` | 쉘 좌굴 | 막력을 구하는 정적 해의 지지. `held`처럼 적고, 없으면 `held`와 같음. 좌굴 지지가 초기 응력을 막을 때, 예를 들어 끝이 아직 팽창할 수 있을 때 적음 |
+| `accept` | 쉘 좌굴 | `{"W-PRESTRESS-SUPPORT-RELEASED": "이유"}`나 `W-LOAD-ON-SUPPORT`: 아래 경고를 인정함 |
 
 쉘 좌굴 문서에는 하중이 하나 이상 있어야 합니다.
+
+쉘 좌굴 문서에는 경고가 둘 있습니다. `simcase validate`에서도 나옵니다.
+
+- `W-PRESTRESS-SUPPORT-RELEASED`: `held`가 잡지 않는 성분을 `prestress_held`가 잡습니다. 정적 해에는 그 자리에 반력이 생기며,
+  지지를 놓을 때 그 반력이 일정한 하중으로 남을 때만 답이 맞습니다.
+- `W-LOAD-ON-SUPPORT`: 정적 해가 잡은 성분에 `line_force_density`가 있습니다. 그 힘은 지지로 바로 가서 아무것도 누르지 않습니다.
+  좌굴할 때 잡히는 변에 하중을 주려면 `prestress_held`를 그 성분 없이 적으십시오. 잡힌 꼭짓점의 점하중도 마찬가지이며, 이것은
+  알리지 않습니다.
 
 풀기 전에 거부하며, 오류는 그 경로에 하나씩 나옵니다: 진동 문서의 하중(진동수는 하중 없는 구조의 것), 판 좌굴 문서의 압력이나
 점하중, 좌굴 문서의 밀도, 온도, 쉘의 `membrane_force_per_width`, 그리고 정적 형식의 다른 거부. 0이거나 압축되는 곳이 없는
@@ -99,7 +109,7 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
   `buckling_scope`에 이 말이 나옵니다.
 - 압력이 있으면 `pressure_load`와 `pressure_load_note`가 방향이 고정된 압력임을 다시 알려 줍니다.
 
-모든 요약에 가장 큰 고유값 잔차 `maximum_relative_residual`과 메시 개수가 있고, 원통과 구면에는 `mesh.closed`, 적층에는 층과
+모든 요약에 가장 큰 고유값 잔차 `maximum_relative_residual`과 메시 개수가 있고, 닫힌 원통과 구면에는 `mesh.closed: true`, 적층에는 층과
 강성이 있습니다.
 
 ## 결과
@@ -139,6 +149,7 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 | S1 | 계수가 있을 때, `null`일 때, 1보다 작을 때, 압력이 있을 때의 요약 문장. 저장한 JSON에 NaN 없음 | 정확히 | 충족 |
 | U | 판과 닫힌 관, 1 nm와 1 km를 1 m와 비교 | ≤ 1e-9 | 충족 |
 | R | 거부의 코드와 경로 | 정확히 | 충족 |
+| 사후 | 두 경고. 독립 검토가 고정했던 끝을 놓은 관을 풀어 아무 말 없이 43.24를 얻은 뒤 더함 | 한 번 나오고 `accept`로 인정됨 | 충족 |
 
 일부러 넣은 오류(첫 층의 밀도를 모두에 씀, `prestress_held` 무시, 막력의 부호, 뒤집은 계수를 늘 `null`로, 점하중 버림, 한 방향
 대각선)는 저마다 시험을 하나 이상 실패하게 합니다.
