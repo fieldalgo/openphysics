@@ -86,6 +86,7 @@ via.z0 is inside".
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`과 `W-P2-THIN-PLATE`)를 인정함 |
 | `physics.<name>.element_order` | `1`(선형 사면체, 없을 때의 기본) 또는 `2`(10절점 사면체): [요소 차수](#요소-차수) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
+| `mesh.element_type` | `"hexahedron"`: 두 단계를 [육면체](mechanics_elasticity3d.md#육면체) 격자에서 풉니다. `element_order` 1이나 2(8절점이나 27절점)가 이때는 필수입니다 |
 
 사용한 재료는 모두 네 상수, 또는 열전도율과 `orthotropic` 기록을 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
 coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없어 이름을 들어 거절합니다.

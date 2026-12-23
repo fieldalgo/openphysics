@@ -991,9 +991,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 160 until then.
-    assert len(codes) == 161
+    # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 161 until then.
+    # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
+    assert len(codes) == 163
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 83
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 85
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
