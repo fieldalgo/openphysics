@@ -75,7 +75,7 @@ export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system
  * section 4.1: each also gives the name the import is filled with (the solid's label, else its part's name, cut to
  * 80 characters at a character boundary; none when that is empty or only spaces) and, when the file colours the
  * solid, its appearance; the operation writes them into a version 16 document only. */
-export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairWith)&&picked.has(r.key)).map(r=>{
+export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairWith||r.acceptWith)&&picked.has(r.key)).map(r=>{
  const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
  // version 16 section 4.4: an open solid the user chose to import with a repair at the listing's estimate
  return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairWith?{repair:{...r.repairWith}}:{}),...(r.acceptWith?{accept:'kernel_check'}:{})};
@@ -266,9 +266,14 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
   // version 16 section 4.4: an open solid the listing estimates sewing closes may be imported with a repair at that gap,
   // as one history entry; the user ticks it, and the replay decides (an estimate, never applied silently)
   const offer=repair?repairOffer(r):null;
+  // a solid offered both (a handed-over solid that is also acceptable, NIST FTC-11): the repair first, since it mends
+  // the shape, then accepting it as read; the two exclude each other, and either one lets the solid be picked
+  const ways={repair:null,accept:null};
+  const chosen=()=>{const on=!!(ways.repair?.checked||ways.accept?.checked);pick.disabled=!on;pick.checked=on;if(on)picked.add(r.key);else picked.delete(r.key);update();};
   if(offer){
-   const box=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
-   box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   const box=ways.repair=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
+   box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;
+    if(box.checked&&ways.accept?.checked){ways.accept.checked=false;r.acceptWith=false;}chosen();};
    const n=offer.holes;
    const checks=(offer.checks??[]).join('; ');
    nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over
@@ -283,8 +288,8 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
   // version 16 section 4.9: the user accepts a solid that fails only the tests the section lets through; the
   // import then carries "accept": "kernel_check" and every result that uses the body says so
   if(accept&&r.acceptable){
-   const box=el('input',{type:'checkbox',className:'cad-step-accept'});box.dataset.solid=r.key;
-   box.onchange=()=>{r.acceptWith=box.checked;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   const box=ways.accept=el('input',{type:'checkbox',className:'cad-step-accept'});box.dataset.solid=r.key;
+   box.onchange=()=>{r.acceptWith=box.checked;if(box.checked&&ways.repair?.checked){ways.repair.checked=false;r.repairWith=null;}chosen();};
    nameCell.append(el('br'),el('label',{className:'cad-step-accept-offer'},box,' ',
     word('Accept it as read: import it although the strict check fails, and say so with every result that uses it',
      '읽은 그대로 받아들이기: 엄격한 검사를 통과하지 못해도 가져오고, 이 솔리드를 쓰는 모든 결과에 그 사실을 알림')));
