@@ -111,6 +111,10 @@ roof.summary()["strain_energy"]
 | `frame_transform` | (T, 3, 3) | — | 쉘: 각 면의 좌표계, 행 e₁, e₂, n |
 | `applied_force`, `reaction_force` | (N,) 또는 (N, 3) | N | 꼭짓점에서 |
 
+`reaction_force_total`은 지지가 가하는 힘의 합입니다. 쉘의 요약에는 고정한 변마다 힘과 원점 기준 모멘트를 주는 `supports`도 있습니다.
+배열 `reaction_force`에는 꼭짓점만 있으므로 쉘에서 그 합은 [이보다 작습니다](../galerkin/shell.md#결과). 지지와 하중이 그 크기의 1e-6보다
+더 어긋나면 `W-FORCE-BALANCE`로 경고합니다.
+
 요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합과, 적층이면 층과 적층의 A, B, D, A_s
 (`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
 

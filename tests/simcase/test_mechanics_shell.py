@@ -485,3 +485,37 @@ def test_s_explain_fix_and_the_saved_files(results, tmp_path, capsys):
                 assert np.array_equal(z[key], array), key
     assert "laminate" in results["shell_cross_ply_panel"].summary()
     assert "laminate" not in results["plate_mindlin_square"].summary()
+
+
+# ----------------------------------------------------------------------------- the supports' total
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_total_reaction_of_a_run_balances_its_loads(results, name):
+    r = results[name]
+    summary = r.summary()
+    applied = np.atleast_1d(np.sum(np.asarray(r.solved.applied_force), axis=0))
+    assert np.abs(np.asarray(summary["reaction_force_total"]) + applied).max() <= 1e-9*np.abs(applied).max()
+    assert "W-FORCE-BALANCE" not in {d["code"] for d in summary["diagnostics"]}
+    if name.startswith("shell"):
+        assert np.allclose(np.sum([s["support_force"]["values"] for s in summary["supports"].values()], axis=0),
+                           summary["reaction_force_total"], rtol=1e-12, atol=1e-9*r.force_size())
+        assert set(summary["supports"]) == set(r.doc.si["physics"][summary["physics_name"]]["held"])
+
+
+@pytest.mark.parametrize("name", ["plate_mindlin_square", "shell_cross_ply_panel"])
+def test_a_run_whose_forces_do_not_balance_warns(name, monkeypatch, capsys):
+    import dataclasses
+    from simcase import mechanics_shell
+    real = mechanics_shell._engine
+
+    def wrong(function):
+        def solve(mesh, **kw):
+            s = real(function)(mesh, **kw)
+            return dataclasses.replace(s, applied_force=s.applied_force*(1+1e-4))
+        return solve
+    monkeypatch.setattr(mechanics_shell, "_engine", wrong)
+    tree = _load(name)
+    tree["mesh"]["subdivision_count"] = [8, 8]
+    r = run(Document.from_dict(tree))
+    (found,) = [d for d in r.summary()["diagnostics"] if d["code"] == "W-FORCE-BALANCE"]
+    assert found["message"] in capsys.readouterr().out and found["message"] in "\n".join(r.log)
