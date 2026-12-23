@@ -993,7 +993,9 @@ def _two_porous_electrodes(u_left, u_right, v_left, v_right):
 
 @pytest.mark.parametrize("u_right, v_right, words", [
     ("3.9 V", "3.6 V", "the Newton matrix is singular to the factorisation (Factor is exactly singular)"),
-    ("1 V", "0.9 V", "The engine: line search found no decrease of the residual"),
+    # 1 V / 0.9 V was here, refused with "line search found no decrease": both electrodes 0.1 V below their U carry no
+    # current, and the solve stalled at round-off; with the current rows' rounding floor it converges to zero current
+    ("2 V", "1.7 V", "The engine: Newton did not reach 1e-10 in 50 iterations"),
 ])
 def test_a_start_far_from_the_solution_is_refused_as_stopped_with_its_overpotential(u_right, v_right, words):
     """Review fix: lithium-ion-like equilibrium potentials (0.1 V and 3.9 V, collector 3.6 V) ended in a raw
