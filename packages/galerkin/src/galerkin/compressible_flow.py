@@ -52,6 +52,7 @@ _PRESSURE_RATIO = 1.5            # carbuncle sensor
 _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
+_LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction over-dissipates
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
 
 
@@ -882,6 +883,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     states = np.stack(out)
     rho, u, v, p = _primitive(states, g)
     c = np.sqrt(g * p / rho)
+    final_mach = np.sqrt(u[-1] ** 2 + v[-1] ** 2) / c[-1]
+    slow = (final_mach > 1e-3) & (final_mach < _LOW_MACH)
+    if slow.sum() > 0.5 * len(final_mach):
+        warnings.warn(f"low Mach number: {slow.mean():.0%} of the cells move at Mach 1e-3 to {_LOW_MACH} at the end; "
+                      "this scheme has no low-Mach correction and its dissipation grows as the Mach number falls "
+                      "(see the page's Limitations)", RuntimeWarning, stacklevel=2)
     arrays = dict(time=times, cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
                   pressure=p, temperature=p / (rho * R), mach_number=np.sqrt(u * u + v * v) / c,
                   density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse)

@@ -97,3 +97,16 @@ def test_subsonic_outflow_backflow_is_counted():
                                             end_time=0.05)
     assert forward.outflow_backflow_edge_stages == 0
 
+
+@pytest.mark.parametrize("mach,warned", [(0.05, True), (0.5, False)])
+def test_low_mach_flow_is_warned(mach, warned):
+    mesh = rectangle_mesh(1.0, 1.0, 4, 4)
+    side = cf.Periodic(tags=("left", "right"), translation=(1.0, 0.0))
+    bc = {"left": side, "right": side, "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                      initial_velocity=(mach * np.sqrt(1.4), 0.0), initial_pressure=1.0,
+                                      boundary_conditions=bc, end_time=0.01)
+    low = [w for w in caught if "Mach" in str(w.message) and issubclass(w.category, RuntimeWarning)]
+    assert bool(low) == warned
