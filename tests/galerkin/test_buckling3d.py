@@ -125,7 +125,7 @@ def test_no_load_is_refused_before_any_solve(monkeypatch):
 def test_a_zero_load_is_refused_before_the_eigensolve(monkeypatch):
     mesh = column(False)
     pinned, pre = supports(mesh)
-    monkeypatch.setattr(buckling3d, "_largest_theta", lambda *a, **k: pytest.fail("the eigensolver ran"))
+    monkeypatch.setattr(buckling3d, "largest_theta", lambda *a, **k: pytest.fail("the eigensolver ran"))
     with pytest.raises(ValueError, match="the prestress is zero: there is no buckling load"):
         solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned,
                                  prestress_displacement=pre, traction={"z1": (0, 0, 0.0)})
@@ -153,7 +153,7 @@ def test_fewer_positive_factors_than_asked_is_refused_by_count():
     free = np.setdiff1d(np.arange(3 * mesh.num_nodes), [3 * n + c for n, c in fixed])
     k = buckling3d.elastic_stiffness(mesh, 1.0, 0.3)[free][:, free]
     ks = buckling3d.geometric_stiffness(mesh, sigma)[free][:, free]
-    theta, _ = buckling3d._largest_theta(-ks, k, free.size)
+    theta, _ = buckling3d.largest_theta(-ks, k, free.size)
     positive = int(np.sum(theta > buckling3d.ZERO_THETA * np.max(np.abs(theta))))
     assert 0 < positive < free.size
     result = solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=fixed,
