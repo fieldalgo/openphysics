@@ -16,6 +16,8 @@
 import {writtenNumber} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
+import {writtenNumber} from './workspace-number.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
 /** Studio's ranges, equal to heat3d_transient.CAPACITY_RANGE and INITIAL_RANGE (a check keeps them so) */
@@ -155,26 +157,28 @@ function setTimes(doc,values){
 }
 
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-function quantityOf(raw,units,label){
+/** A typed quantity: {si, text} in one of `units` (the first for a bare number); `aliases` are other spellings of the first. */
+function quantityOf(raw,units,label,aliases=[]){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${label} as a number or a quantity.`);
- if(m[2]!==undefined&&!units.includes(m[2].trim()))fail(`${m[2].trim()} is not a unit of ${label} (${units[0]}).`);
- return Number(m[1]);
+ const names=Object.keys(units),given=m[2]===undefined||aliases.includes(m[2].trim())?names[0]:m[2].trim();
+ if(!names.includes(given))fail(`${given} is not a unit of ${label} (${names.join(', ')}).`);
+ return {si:inSi(Number(m[1]),given),text:`${writtenNumber(m[1])} ${given}`};
 }
 /** Set the uniform initial temperature: "300" or "300 K", 1 to 2000 K. */
 export function setInitialTemperature(doc,raw){
- const v=quantityOf(raw,['K'],'the initial temperature');
+ const {si:v,text}=quantityOf(raw,unitsOf(['initial_temperature'],['K']),'the initial temperature');
  if(!(v>=INITIAL_RANGE[0]&&v<=INITIAL_RANGE[1]))fail(`Initial temperature ${g6(v)} K is outside ${g6(INITIAL_RANGE[0])} to ${g6(INITIAL_RANGE[1])} K.`);
- const out=copy(doc);out.physics.heat.initial_temperature=`${writtenNumber(QNUM.exec(String(raw))[1])} K`;
+ const out=copy(doc);out.physics.heat.initial_temperature=text;
  return out;
 }
-const C_UNITS=['J/(m^3 K)','J/(m³ K)','J/(m^3*K)','J/m^3/K'];
+const C_UNITS=unitsOf(['volumetric_heat_capacity'],['J/(m^3 K)']),C_SPELLINGS=['J/(m³ K)','J/(m^3*K)','J/m^3/K'];
 /** Set a material's heat capacity: "1.66e6" or "1.66e6 J/(m^3 K)", 1e3 to 1e8 J/(m³ K). */
 export function setHeatCapacity(doc,material,raw){
- const v=quantityOf(raw,C_UNITS,'heat capacity');
+ const {si:v,text}=quantityOf(raw,C_UNITS,'heat capacity',C_SPELLINGS);
  if(!(v>=CAPACITY_RANGE[0]&&v<=CAPACITY_RANGE[1]))fail(`Heat capacity of ${material} is ${g6(v)} J/(m³ K); Studio takes ${e0(CAPACITY_RANGE[0])} to ${e0(CAPACITY_RANGE[1])}.`);
  const out=copy(doc);
  if(!isObject(out.materials?.[material]))fail(`No material ${material}.`);
- out.materials[material].volumetric_heat_capacity=`${writtenNumber(QNUM.exec(String(raw))[1])} J/(m^3 K)`;
+ out.materials[material].volumetric_heat_capacity=text;
  return out;
 }
 /** The materials whose heat capacity is missing, in document order. */

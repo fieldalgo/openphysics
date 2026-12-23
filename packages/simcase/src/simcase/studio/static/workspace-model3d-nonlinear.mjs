@@ -27,6 +27,7 @@ import {writtenNumber} from './workspace-number.mjs';
 import {QUANTITIES as STRESS_QUANTITIES,lengthText,supportLabels} from './workspace-model3d-stress.mjs';
 import {replacePhysics as replaceSolid,SOLID_KEY} from './workspace-model3d-structure.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const CONTACT='mechanics.contact3d';
 export const PLASTIC='mechanics.plasticity3d';
@@ -189,8 +190,8 @@ function withEntry(doc,what,types=NONLINEAR_KINDS){
  const out=copy(doc);return {out,e:out.physics[keyOf(out)]};
 }
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const L_UNITS=['mm','m','um','nm'];
-const P_UNITS=['Pa','kPa','MPa','GPa'];
+const L_UNITS=Object.keys(unitsOf(['prescribed_displacement','position'],['mm','m','um','nm']));
+const P_UNITS=Object.keys(unitsOf(['yield_stress','isotropic_hardening_modulus','kinematic_hardening_modulus'],['Pa','kPa','MPa','GPa']));
 function quantity(raw,units,what,{positive=false,nonnegative=false}={}){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);

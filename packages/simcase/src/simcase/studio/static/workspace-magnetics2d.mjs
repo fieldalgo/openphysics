@@ -9,6 +9,7 @@
 // values only: shapes are edited in the document.
 
 import {writtenNumber} from './workspace-number.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const RECORD='studio-magnetics2d-run-v1';
 export const EDDY='em.transient_eddy2d',MACHINE='em.rotating_machine2d',STATIC='em.rotating_machine_static2d',HARMONIC='em.eddy_current2d',HEATING='em.induction_heating_axisymmetric';
 export const TYPES=Object.freeze([EDDY,MACHINE,STATIC,HARMONIC,HEATING]);
@@ -96,10 +97,10 @@ export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
 export const kindWords=kind=>({[EDDY]:W.kind_eddy,[MACHINE]:W.kind_machine,[STATIC]:W.kind_static,[HARMONIC]:W.kind_harmonic,[HEATING]:W.kind_heating})[kind]??kind;
 
 const UNITS=Object.freeze({
- current:{A:1,mA:1e-3,kA:1e3},electric_potential:{V:1,mV:1e-3,kV:1e3},electric_field:{'V/m':1,'mV/m':1e-3,'V/mm':1e3},
- frequency:{Hz:1,kHz:1e3,MHz:1e6},phase:{deg:Math.PI/180,rad:1},resistance:{Ohm:1,mOhm:1e-3,kOhm:1e3},
- conductivity:{'S/m':1,'MS/m':1e6},remanence:{T:1,mT:1e-3},speed:{'rad/s':1,'deg/s':Math.PI/180,rpm:Math.PI/30},
- time:{s:1,ms:1e-3,us:1e-6,min:60,h:3600,ns:1e-9,ps:1e-12,fs:1e-15},angle:{deg:Math.PI/180,rad:1},potential:{'Wb/m':1},thermal_conductivity:{'W/(m K)':1}});
+ current:unitsOf(['current'],['A','mA','kA']),electric_potential:unitsOf(['electric_potential'],['V','mV','kV']),electric_field:unitsOf(['electric_field'],['V/m','V/mm']),
+ frequency:unitsOf(['frequency'],['Hz','kHz','MHz']),phase:unitsOf(['rotation'],['deg','rad']),resistance:unitsOf(['resistance'],['Ohm','mOhm','kOhm']),
+ conductivity:unitsOf(['electrical_conductivity'],['S/m','MS/m']),remanence:unitsOf(['remanent_flux_density'],['T','mT']),speed:unitsOf(['angular_velocity'],['rad/s','deg/s','rpm']),
+ time:unitsOf(['time'],['s','ms','us','min','h']),potential:unitsOf(['prescribed_magnetic_vector_potential'],['Wb/m']),thermal_conductivity:unitsOf(['thermal_conductivity'],['W/(m K)'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any',unit=null}={}){
