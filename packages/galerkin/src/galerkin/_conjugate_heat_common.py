@@ -173,6 +173,27 @@ def enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local, order, ta
     return divergence, exterior_total, jump, by_tag
 
 
+def advected_regions(mesh, u_local, carries):
+    """The names of the regions where the velocity (T, 6, 2) is not zero and ``carries`` (T,) is true (rho_c > 0):
+    the regions the advection term acts in."""
+    names = getattr(mesh, "region_names", None)
+    if not names or getattr(mesh, "regions", None) is None:
+        return []
+    speed = np.max(np.linalg.norm(u_local, axis=2), axis=1)
+    top = float(speed.max()) if speed.size else 0.0
+    if top == 0.0:
+        return []
+    moving = (speed > 1e-12 * top) & np.asarray(carries, dtype=bool)
+    regions = np.asarray(mesh.regions)
+    return [name for i, name in enumerate(names) if np.any(moving & (regions == i))]
+
+
+def advected_regions_message(names):
+    return (f"one prescribed_velocity moves the regions {names}, every one with rho_c > 0: a solid among them is "
+            "carried with the flow; give {region name: velocity} for the fluid (the others rest), or a velocity that "
+            "is zero in the solid")
+
+
 # -- the velocity at the P2 points (moved unchanged from galerkin.conjugate_heat) ---------------------------------
 
 MATCH = 1e-12                     # coordinate match of a sub-mesh, relative to the mesh extent

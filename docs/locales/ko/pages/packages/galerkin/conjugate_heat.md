@@ -33,6 +33,8 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 | `element_order` | `1`(P1 온도, 기본값) 또는 `2`(P2). |
 | `stabilization` | `"supg"`(기본값) 또는 `"none"`. |
 
+**고체를 움직이는 속도.** 속도는 `rho_c > 0`인 모든 곳에서 작용합니다. 속도 하나가 `rho_c > 0`인 영역을 둘 이상 움직이면 `AdvectedRegionsWarning`이 그 영역들을 알립니다. 그 가운데 고체가 있으면 유동에 실려 갑니다. 고체에는 `rho_c = 0`을 주거나, 고체에서 0인 속도를 주십시오. 속도 하나를 나누는 두 유체 영역도 경고하며, 의도한 것이면 경고를 걸러 내십시오.
+
 태그가 없는 외부 변은 전도 열유속이 0입니다. 단열 벽이고, 출구에서는 흔한 유출 조건(열이 유동으로만 나감)입니다.
 메시의 연결된 부분마다 지정 온도나 양의 대류 계수가 있어야 합니다.
 
