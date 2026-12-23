@@ -243,7 +243,7 @@ def test_v10_a_sheet_needs_gas_on_its_other_side_and_the_options_a_moving_frame(
     with pytest.raises(ValueError, match="is below the gas's"):
         solve(mesh, STIFF, AIR, moving(STIFF, AIR, frame_mass_density=1.0), outward_normal_velocity={"bottom": -1.0}, **SIDES)
     box = box_mesh(0.02, 0.02, 0.02, 2, 2, 2)
-    with pytest.raises(ValueError, match="solve_boundary_layer_acoustics alone"):
+    with pytest.raises(ValueError, match="a MovingFrame needs ten-node tetrahedra"):
         solve_acoustic_pressure_3d(box, frequency=100.0, mass_density=AIR.rho, speed_of_sound=AIR.c, outward_normal_velocity={"x0": -1.0},
                                    porous_regions={box.region_names[0]: moving(STIFF, AIR)})
 

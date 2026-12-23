@@ -13,7 +13,7 @@ regions are all fluid. It has two types:
 - `acoustics.modes3d`: the lowest natural frequencies of the cavity and their pressure shapes, through
   `galerkin.acoustics3d.solve_acoustic_modes_3d`.
 
-Both solve on linear (P1) tetrahedra and share the geometry, mesh routes and boundary names of the other 3D
+Both solve on linear (P1) tetrahedra, a document with a [moving frame](acoustics_porous_regions.md#a-moving-frame-in-3d) on ten-node ones, and share the geometry, mesh routes and boundary names of the other 3D
 types. A vibrating solid beside the fluid is [`mechanics.vibroacoustic3d`](mechanics_vibroacoustic3d.md).
 Studio's
 [3D model](studio_3d.md#electromagnetic-and-acoustic-kinds) builds and runs both.
@@ -200,7 +200,7 @@ by at most 9.9e-14.
 ## Limitations
 
 - P1 only: in A3, 20 elements per wavelength left 2.6 % of ρcv after one wavelength of travel, 40 left
-  0.67 %; the engine's ten-node tetrahedra are not exposed.
+  0.67 %; the engine's ten-node tetrahedra are used only with a moving frame.
 - Real values only: a specific acoustic impedance is real and positive, drives are in phase.
 - No perfectly matched layer (`pml` is refused); close an open domain with `specific_acoustic_impedance`,
   which absorbs only a wave arriving along the normal.
