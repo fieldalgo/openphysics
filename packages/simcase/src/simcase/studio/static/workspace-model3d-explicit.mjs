@@ -17,7 +17,7 @@
 // contact the contact force magnitude) at its kept instants, the last at the top level. The slider runs over the
 // output times; an instant the record does not keep comes from a run the server holds (surface?time=k).
 // The words of this module are in STRINGS (English and Korean, the same keys).
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {parseTime,showTime,displayUnit} from './workspace-model3d-transient.mjs';
 
