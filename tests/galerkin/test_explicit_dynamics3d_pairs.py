@@ -90,3 +90,51 @@ def test_bad_friction_and_initial_penetration_are_refused():
     mesh, off = two_bars(cells=2, gap=-1e-3)
     with pytest.raises(ValueError, match="penetrates a paired surface"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
+
+
+# -- judged cases that fit the fast budget (deformable-contact registration 92b0ee55, amendment 1) -----------------
+
+import explicit_pair_contact_cases as cases  # noqa: E402
+
+
+def test_d3_two_free_cubes_conserve_momentum_and_frictionless_angular_momentum():
+    # D3-a and D3-b on two free cubes meeting off-centre with spin; D3-c with friction: the change of the angular
+    # momentum within the derived residual sum dt sum |g| |F_t| (judged: 6.71e-5 against 6.88e-5)
+    smooth = cases.cubes(friction=0.0)
+    assert smooth["touched"]
+    assert smooth["linear"] <= 1e-12 and smooth["angular"] <= 1e-10
+    rough = cases.cubes(friction=0.3)
+    assert rough["linear"] <= 1e-12
+    assert 0 < rough["angular_change"] <= rough["angular_bound"]
+
+
+def test_d5_the_order_of_the_pair_does_not_change_a_bit():
+    a = cases.bars(40, order=("a_x1", "b_x0"), outputs=101)
+    b = cases.bars(40, order=("b_x0", "a_x1"), outputs=101)
+    assert np.array_equal(a["displacement"], b["displacement"])
+    assert np.array_equal(a["contact_force"], b["contact_force"])
+
+
+def test_d7t_a_plate_one_element_thick():
+    # struck from one side, with its far face also paired: no pair with the far face, no node through; driven
+    # through (200 m/s, kappa 1e-4) the run stops by name
+    hit = cases.thin_plate()
+    assert hit["touched"] and hit["far_pairs"] == 0 and not hit["crossed"] and hit["stopped"] is None
+    through = cases.thin_plate(speed=200.0, kappa=1e-4)
+    assert through["stopped"] is not None and "passed through each other" in through["stopped"]
+    assert through["far_pairs"] == 0
+
+
+def test_d9c_a_hard_static_press_keeps_its_pairs():
+    # p/E = 0.05 on unlike meshes: no pair is dropped while still penetrating, and the total contact force is p A
+    # within 1 % at rest (judged: 0 dropped, -0.031 %)
+    r = cases.press()
+    assert r["dropped"] == 0
+    assert abs(r["force_rel"]) <= 0.01
+
+
+def test_d14_repeated_runs_are_bit_identical():
+    one = cases.cubes(friction=0.3)
+    two = cases.cubes(friction=0.3)
+    for key in ("linear", "angular", "angular_change", "angular_bound", "contact_energy_max", "energy"):
+        assert one[key] == two[key]
