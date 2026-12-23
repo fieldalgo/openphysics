@@ -2492,7 +2492,7 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has nine adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has ten adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
 `flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
@@ -2500,8 +2500,9 @@ flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymme
 semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); electrochemistry,
 `electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); 2D contact,
 `mechanics.contact2d` ([below](#contact-on-the-2d-page)); acoustics with boundary-layer losses,
-`acoustics.thermoviscous2d` ([below](#acoustics-with-boundary-layer-losses-on-the-2d-page)); and species transport,
-`species.transport2d` ([below](#species-transport-on-the-2d-page)). It opens with the channel past a post.
+`acoustics.thermoviscous2d` ([below](#acoustics-with-boundary-layer-losses-on-the-2d-page)); species transport,
+`species.transport2d` ([below](#species-transport-on-the-2d-page)); and phase-field fracture,
+`mechanics.phase_field_fracture2d` ([below](#phase-field-fracture-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -3022,6 +3023,64 @@ kept as written, words). The record fixtures, the steady tube and three instants
 meshes, agree under the SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels with one thread within 2.6e-13
 of each float64 number's scale and exactly in float32; the adaptive steps (41 accepted, none rejected) were the same
 under all five, which is reported, not tested.
+
+### Phase-field fracture on the 2D page
+
+**Problem types → Phase-field brittle fracture (load path)** runs
+[`mechanics.phase_field_fracture2d`](mechanics_phase_field_fracture2d.md) on the kind's own mesh, with the same mesh
+and solve as `simcase.run` (`simcase.phase_field_fracture2d_mesh` and `simcase.solve_phase_field_fracture2d`). **Open
+example** adds the edge-cracked steel plate below cracking (load factors 0.4 and 0.8, about 1 s) and as shipped (0.4,
+0.8 and 1.6: the crack runs through the ligament at 1.6, about 10 s).
+
+- **Edit.** The tree lists:
+  - the material's Young's modulus, Poisson's ratio (above -1, below 0.5) and critical energy release rate Gc;
+  - the plane, the crack density (AT1 or AT2), the energy split and the length scale ℓ. Plane stress takes the
+    split `none` only: the reader refuses another at the split's row;
+  - each boundary: a prescribed displacement x and y (blank: that component free), a traction [tx, ty], or neither
+    (traction-free);
+  - the load factors as a uniform ramp, an end and a count (1 to 500): end/count, 2 end/count, …, end;
+  - the staggered solve: the iteration limit, the damage and energy tolerances and the residual stiffness (blank: the
+    engine's default);
+  - the element size.
+
+  The initial cracks, the mesh controls, the geometry's features and a list of load factors that is not a uniform
+  ramp (uneven, or unloading) are shown and kept as written; they are edited in the document. The units are the
+  reader's spellings (GPa, MPa, kPa, Pa; kJ/m^2, N/m, kN/m; mm, m, um, cm; MPa, kPa, Pa for a traction).
+- **Run.** The check gives the estimated triangles (4 A / h², a lower bound when `mesh.controls` refine) and a range
+  of seconds with one thread, both labelled estimates: one staggered iteration takes the larger of 3.3e-5 T and
+  1.7e-12 T³ seconds on T triangles (measured on the shipped plate's mesh, 3,024 triangles, and on uniform meshes of
+  6,930 and 19,716 triangles), and a load factor takes 5 (the crack stays put) to 40 (a running crack) iterations.
+  **Run** asks first (Run / Not now) when the slow end is above 120 s. Studio solves at most 20,000 triangles: on
+  19,716 two factors took 116 s, and the time grows about as the cube of the triangles there. A run whose record
+  would exceed 8 MB is refused after meshing and before the solve, at `physics.<name>.load_factors`.
+- **The load path.** The **Load step** slider steps through the converged load factors, the last first: "step k of
+  K: load factor f". At most 101 steps keep their fields (evenly spaced, the first and the last included); the page
+  says so beside the slider, and the rows, the values and the curve keep every step. The colour range is over all
+  steps by default, or at this step.
+- **Colour by:** the damage d (0 intact, 1 broken), |u|, u_x and u_y, and the initial damage d₀ (1 on the nodes the
+  initial cracks hold, the same at every step). The arrows draw the displacement. The end-of-path stress is not shown
+  (the kind gives it at the last factor only); it is in `fields.npz` of `simcase run`.
+- **Boundaries.** Per name in `prescribed_displacement`, at the shown step: the displacement it prescribes (λ times
+  the document's value; blank where free) and the reaction x and y per depth, the force it exerts on the body,
+  positive along each axis. A (node, component) that two names hold counts for the first name.
+- **Values.** At each step the load factor, the staggered iterations, the last damage change, the largest damage,
+  the strain and fracture energies and the external work per depth, and whether the path is complete.
+- **Load–displacement.** One curve: the reaction of the first (name, component) in `prescribed_displacement` with a
+  non-zero value, in that component, against its prescribed displacement λ × value; its title names the boundary and
+  the component. In the shipped plate it is `top` in y: a pull in +y gives a positive load, which falls from
+  347 kN/m to 3.4 kN/m when the crack runs at 1.6. The peak load depends on the length scale ℓ, and the page says
+  so. A document loaded by traction only draws the first support's reaction, in the component of the first non-zero
+  traction, against the load factor, and its title says so. The curve does not mark the shown step yet.
+- **A path that stops** after converged steps (`E-PATH-STOPPED`) keeps those steps: the warning names the stop at
+  the load factors' row, the line above the map reads "stopped at load factor x of y", and **Complete** reads no.
+  A stop at the first factor is a refusal at the load factors (nothing converged), and the earlier run stays.
+- **Warnings.** `W-RESOLUTION` at `mesh` (the longest triangle edge above ℓ/2) and at the load factors (a damaged
+  triangle longer than ℓ/2) are shown at their rows.
+
+Checks: `tests/simcase/test_studio_physics2d_fracture.py` (the route against `simcase.run`, the record against the
+result at every kept step, the curve, the kept steps, the record size and bound, the refusals and warnings, a stopped
+path, Cancel), `tests/simcase/test_phase_field_fracture2d_exports.py`, and `studio_physics2d_fracture.cjs` (the setters,
+lists kept, words, sessions).
 
 ## 3D frames
 

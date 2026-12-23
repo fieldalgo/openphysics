@@ -1973,12 +1973,13 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
 어댑터가 값, 장, 경계 행을 주고, 화면은 그것을 같은 방식으로 그립니다. 이번 릴리스의 어댑터는 `/api/physics2d/run`으로
-실행하는 아홉입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
+실행하는 열입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
 축대칭); 시간에 따른 유동 `flow.transient_navier_stokes2d`([아래](#2d-화면의-시간에-따른-유동)); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
 `flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)); 반도체
 `semiconductor.steady2d`([아래](#2d-화면의-반도체)); 전기화학 `electrochemistry.secondary2d`, `electrochemistry.tertiary2d`
 ([아래](#2d-화면의-전기화학)); 2D 접촉 `mechanics.contact2d`([아래](#2d-화면의-접촉)); 경계층 손실 음향
-`acoustics.thermoviscous2d`([아래](#2d-화면의-경계층-손실-음향)); 화학종 수송 `species.transport2d`([아래](#2d-화면의-화학종-수송)). 처음에는 기둥이 있는 채널 예제가 열립니다.
+`acoustics.thermoviscous2d`([아래](#2d-화면의-경계층-손실-음향)); 화학종 수송 `species.transport2d`([아래](#2d-화면의-화학종-수송)); 위상장 파괴
+`mechanics.phase_field_fracture2d`([아래](#2d-화면의-위상장-파괴)). 처음에는 기둥이 있는 채널 예제가 열립니다.
 
 - **열기.** **Open example**에는 배포 유동 문서 셋(기둥이 있는 채널, 축대칭 관 입구, Re 100의 덮개 구동 공동)과 끝
   견인력 ±μU/H를 준 평면 쿠에트 유동이 있습니다. **Open document**는 문서 파일을, **Open session**은 이 화면의 세션
@@ -2422,6 +2423,57 @@ node 시험, `tools/studio_browser/physics2d_acoustics_browser.mjs`(흡음 덕�
 저장된 메시 위의 기록 고정 자료(정상 관과 채워지는 관의 세 순간)는 한 스레드의 SkylakeX, Haswell, Sandybridge,
 Nehalem, Prescott 커널에서 float64 수마다 그 척도의 2.6e-13 안에서, float32에서는 정확히 맞습니다. 적응 걸음(받아들인
 걸음 41, 버린 걸음 0)은 다섯 커널에서 같았으며, 이는 보고할 뿐 시험하지 않습니다.
+
+### 2D 화면의 위상장 파괴
+
+**Problem types → Phase-field brittle fracture (load path)**는
+[`mechanics.phase_field_fracture2d`](mechanics_phase_field_fracture2d.md)를 이 종류의 메시에서 풉니다. 메시와 풀이는
+`simcase.run`과 같습니다(`simcase.phase_field_fracture2d_mesh`, `simcase.solve_phase_field_fracture2d`). **Open
+example**에는 가장자리 균열이 있는 강판이 균열 전(하중 계수 0.4와 0.8, 약 1초)과 배포 그대로(0.4, 0.8, 1.6: 1.6에서
+균열이 남은 단면을 가로질러 진행, 약 10초) 추가됩니다.
+
+- **고치기.** 트리에는 다음이 있습니다:
+  - 재료의 영률, 푸아송 비(-1 초과 0.5 미만), 임계 에너지 해방률 Gc;
+  - 평면, 균열 밀도(AT1 또는 AT2), 에너지 분할, 길이 척도 ℓ. 평면 응력은 분할 `none`만 받으며, 다른 분할은 리더가
+    분할 행에서 거부합니다;
+  - 경계마다 지정 변위 x와 y(비우면 그 성분은 자유), 견인력 [tx, ty], 또는 둘 다 없음(견인력 없음);
+  - 하중 계수는 끝 값과 개수(1–500)로 정하는 고른 증가: end/count, 2 end/count, …, end;
+  - 엇갈림 풀이: 반복 한도, 손상과 에너지 허용 오차, 잔류 강성(비우면 엔진의 기본값);
+  - 요소 크기.
+
+  초기 균열, 메시 제어, 형상의 특징, 고른 증가가 아닌 하중 계수 목록(고르지 않거나 하중을 줄이는 목록)은 보이고 쓰인
+  그대로 남으며 문서에서 고칩니다. 단위는 리더의 철자입니다(GPa, MPa, kPa, Pa; kJ/m^2, N/m, kN/m; mm, m, um, cm; 견인력은
+  MPa, kPa, Pa).
+- **실행.** 검사는 추정 삼각형 수(4 A / h², `mesh.controls`가 더 잘게 나누면 하한)와 한 스레드의 초 범위를 주며, 둘 다
+  추정이라고 밝힙니다. 엇갈림 반복 한 번은 삼각형 T개에서 3.3e-5 T초와 1.7e-12 T³초 중 큰 쪽이 걸리고(배포 강판의 메시
+  3,024개와 고른 메시 6,930개, 19,716개에서 잼), 하중 계수 하나는 5회(균열이 그대로)에서 40회(균열 진행) 반복합니다.
+  느린 쪽이 120초를 넘으면 **Run**이 먼저 묻습니다(Run / Not now). Studio는 삼각형을 20,000개까지 풉니다: 19,716개에서
+  두 계수가 116초 걸렸고, 그 근처에서 시간은 삼각형 수의 세제곱 정도로 늘어납니다. 기록이 8 MB를 넘을 실행은 메시 뒤,
+  풀이 전에 `physics.<name>.load_factors`에서 거부합니다.
+- **하중 경로.** **Load step** 슬라이더는 수렴한 하중 계수를 마지막부터 보여 줍니다: "step k of K: load factor f".
+  장은 최대 101걸음만 남기며(고르게, 처음과 끝 포함) 화면이 슬라이더 옆에 그렇게 적습니다. 행, 값, 곡선은 모든 걸음을
+  가집니다. 색 범위는 기본으로 모든 걸음에 걸치고, 이 걸음만으로 고를 수도 있습니다.
+- **색:** 손상 d(0 온전, 1 파괴), |u|, u_x, u_y, 초기 손상 d₀(초기 균열이 붙잡는 절점에서 1, 모든 걸음에서 같음).
+  화살표는 변위입니다. 경로 끝의 응력은 보이지 않습니다(이 종류는 마지막 계수에서만 줌). `simcase run`의 `fields.npz`에
+  있습니다.
+- **경계.** `prescribed_displacement`의 이름마다 보이는 걸음에서 지정하는 변위(문서 값의 λ배, 자유면 빈칸)와 깊이당
+  반력 x, y(그 경계가 물체에 주는 힘, 각 축 방향이 양)를 보입니다. 두 이름이 잡는 (절점, 성분)은 앞의 이름에 셉니다.
+- **값.** 걸음마다 하중 계수, 엇갈림 반복 수, 마지막 손상 변화, 최대 손상, 깊이당 변형 에너지·파괴 에너지·외부 일, 경로가
+  끝까지 갔는지.
+- **하중–변위.** 곡선 하나: `prescribed_displacement`에서 0이 아닌 값을 가진 첫 (이름, 성분)의 그 성분 반력을 지정
+  변위 λ × 값에 대해 그립니다. 제목이 경계와 성분을 밝힙니다. 배포 강판에서는 y 방향 `top`이며, +y로 당기면 하중이
+  양이고 1.6에서 균열이 진행하면 347 kN/m에서 3.4 kN/m로 떨어집니다. 최대 하중은 길이 척도 ℓ에 따라 달라지며 화면이 그렇게
+  적습니다. 견인력만으로 하중을 주는 문서는 첫 지지 경계의 반력을 첫 0이 아닌 견인력 성분에서 하중 계수에 대해 그리고,
+  제목이 그렇게 밝힙니다. 곡선은 아직 보이는 걸음을 표시하지 않습니다.
+- **멈춘 경로**(`E-PATH-STOPPED`)는 수렴한 걸음을 남깁니다: 경고가 하중 계수 행에서 멈춤을 밝히고, 맵 위의 줄에
+  "stopped at load factor x of y"(하중 계수 y 중 x에서 멈춤)가 나오며, **Complete**는 no입니다. 첫 계수에서 멈추면 하중
+  계수에서의 거부이며(수렴한 것이 없음) 앞선 실행이 남습니다.
+- **경고.** `mesh`의 `W-RESOLUTION`(가장 긴 삼각형 변이 ℓ/2 초과)과 하중 계수의 `W-RESOLUTION`(ℓ/2보다 긴 손상 삼각형)은
+  그 행에 보입니다.
+
+검사: `tests/simcase/test_studio_physics2d_fracture.py`(경로를 `simcase.run`과 비교, 남긴 걸음마다 기록을 결과와 비교,
+곡선, 남긴 걸음, 기록 크기와 한도, 거부와 경고, 멈춘 경로, 취소), `tests/simcase/test_phase_field_fracture2d_exports.py`,
+`studio_physics2d_fracture.cjs`(설정 함수, 남긴 목록, 문구, 세션).
 
 ## 3D 골조
 
