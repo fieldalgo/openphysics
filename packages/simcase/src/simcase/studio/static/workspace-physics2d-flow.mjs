@@ -24,7 +24,7 @@ export const STRINGS=Object.freeze({
   developed:'fully developed, mean',developed_in_time:'fully developed, its mean a table in time',table:'a table of {n} points',
   profile_note:'A velocity profile. Change it in the document; a velocity entered here replaces it.',
   gauge:'Pressure gauge',apply:'Apply',
-  kind_transient:'Navier–Stokes flow in time',
+  kind_transient:'Navier–Stokes flow in time',instant_streamlines:'instantaneous streamlines',
   initial_velocity:'Initial velocity',at_rest:'at rest (0 m/s)',study_times:'Study times',start:'Start',step:'Step',count:'Steps',
   grid_text:'from {start} s, step {step} s, {count} steps (to {end} s)',uneven:'uneven times ({n}), kept as written; edit them in the document',
   time_table:'a time table ({n} points), kept as written; edit it in the document',
@@ -40,7 +40,7 @@ export const STRINGS=Object.freeze({
   developed:'다 발달한 유동, 평균',developed_in_time:'다 발달한 유동, 평균은 시간표',table:'점 {n}개의 표',
   profile_note:'속도 분포입니다. 문서에서 고치세요. 여기에 속도를 넣으면 분포를 대신합니다.',
   gauge:'압력 기준',apply:'적용',
-  kind_transient:'시간에 따른 나비에–스토크스 유동',
+  kind_transient:'시간에 따른 나비에–스토크스 유동',instant_streamlines:'순간 유선',
   initial_velocity:'초기 속도',at_rest:'정지(0 m/s)',study_times:'연구 시각',start:'시작',step:'간격',count:'단계 수',
   grid_text:'{start} s부터 {step} s 간격으로 {count}단계({end} s까지)',uneven:'고르지 않은 시각({n}개), 적힌 그대로 둡니다. 문서에서 고치세요',
   time_table:'시간 표({n}점), 적힌 그대로 둡니다. 문서에서 고치세요',
@@ -276,4 +276,5 @@ export const checkLines=checked=>checked?.reynolds_note?[`${W.reynolds}: ${check
 /** The adapter as the shell registers it. */
 export const FLOW_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
  rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,
- collapsedHistory:h=>h.log===true});   // flow in time: the Newton residual history starts closed
+ collapsedHistory:h=>h.log===true,   // flow in time: the Newton residual history starts closed
+ streamlineLabel:doc=>{try{return entryOf(doc).e.type===TRANSIENT?W.instant_streamlines:null;}catch{return null;}}});   // lines of one instant's velocity
