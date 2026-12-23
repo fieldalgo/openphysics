@@ -92,7 +92,10 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   `rho_c (D_t T + u . grad T) - k lap T - Q`가 되므로 기법이 일관성을 유지합니다. 이는
   `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j`와 그 u 미분을 더합니다. tau는 1/dt 항이 없는 정상 공식입니다.
 - **단계 안의 이어 풀기는 없음.** 수렴하지 않은 단계는 단계 번호(`time_index`), 그 시각(`time`), 잔차(`history`)를
-  담은 `TransientBuoyantFlowConvergenceError`를 내고 더 작은 시간 간격을 권합니다. 결과는 돌려주지 않습니다.
+  담은 `TransientBuoyantFlowConvergenceError`를 내고 더 작은 시간 간격을 권합니다. 그 `partial`은 그 단계 앞까지 계산한
+  수준의 결과(`time[:time_index]`, `field_interval`대로의 필드와 마지막 두 수준; 거기서 멈춘 같은 풀이와 비트 단위로
+  같음)이므로, 같은 시간 간격이면 `initial=`로, 더 작은 간격이면 그 마지막 수준에서 `initial_temperature`와
+  `initial_velocity`로 이어 갈 수 있습니다.
 - **초기 상태.** `initial_temperature`(스칼라, 메시 P2 자유도의 (N + E,) 배열, 또는 호출 가능 객체 (x, y))와
   `initial_velocity`(기본은 정지; 유체 부분 메시 P2 자유도의 (n_f + e_f, 2) 배열, 또는 호출 가능 객체 (x, y))를
   지정 자유도까지 주어진 그대로 씁니다(사영하지 않으므로 초기 압력층이 생길 수 있습니다). 또는 `initial=`에
