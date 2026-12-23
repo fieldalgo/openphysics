@@ -435,6 +435,10 @@ const patterns = [
     ` · ${modelsKorean(models)}.` + (rest ? ' ' + korean(rest) : '')],
   [/^Session open failed: (.+?)(?: (Current inputs and results kept\.|The current model and its runs are kept\.|Current inputs kept\.))?$/, (_, reason, kept) =>
     `세션을 열지 못했습니다: ${korean(reason)}${kept ? ' ' + labels.get(kept) : ''}`],
+  [/^Studio has no page for (.+) documents; run the file with simcase run\.$/, (_, types) =>
+    `Studio에는 ${types} 문서를 보여 주는 화면이 없습니다. simcase run으로 실행하십시오.`],
+  [/^Opened (.+): the document; nothing was run\.$/, (_, name) =>
+    `${name} 문서를 열었습니다. 아무것도 실행하지 않았습니다.`],
   [/^Project not opened: (.+?) The current project is unchanged\.$/, (_, reason) =>
     `프로젝트를 열지 않았습니다: ${korean(reason)} 현재 프로젝트는 그대로입니다.`],
   [/^Browser recovery could not be opened: (.+)$/, (_, reason) => `브라우저 복구본을 열 수 없습니다: ${korean(reason)}`],

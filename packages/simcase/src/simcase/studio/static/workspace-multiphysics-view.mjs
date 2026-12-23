@@ -563,13 +563,13 @@ export function createMultiphysicsView(ctx){
  // ---- graphics ----
  function geometrySvg(){
   const g=geometryOf(doc);if(!g?.domain)return '<p>No geometry.</p>';const D=g.domain,w=D.xmax-D.xmin,h=D.ymax-D.ymin,s=Math.min(540/w,300/h),X=x=>300+(x-(D.xmin+D.xmax)/2)*s,Y=y=>175-(y-(D.ymin+D.ymax)/2)*s;
-  const refs=materialUses(doc).map(u=>u.ref),fill=ref=>FILLS[ref]||OTHER_FILLS[Math.max(0,refs.indexOf(ref))%OTHER_FILLS.length];
+  const refs=materialUses(doc).map(u=>u.ref),fill=ref=>typeof ref!=='string'?'#ffffff':FILLS[ref]||OTHER_FILLS[Math.max(0,refs.indexOf(ref))%OTHER_FILLS.length];
   const shapes=(g.features||[]).map(f=>{const sel=selection==='material:'+f.material,attrs=`fill="${fill(f.material)}" stroke="${sel?'#285db1':'#ffffff'}" stroke-width="${sel?2:1}" data-mp-pick="${esc(f.material)}" role="button" tabindex="0" aria-label="${esc(f.name)}: ${esc(materialLabel(f.material))}"`;
    if(f.type==='rect')return `<rect x="${X(f.x)}" y="${Y(f.y+f.h)}" width="${f.w*s}" height="${f.h*s}" ${attrs}/>`;
    if(f.type==='circle')return `<circle cx="${X(f.cx)}" cy="${Y(f.cy)}" r="${f.r*s}" ${attrs}/>`;
    if(f.type==='polygon')return `<polygon points="${f.points.map(([x,y])=>X(x)+','+Y(y)).join(' ')}" ${attrs}/>`;return '';}).join('');
   const labels=(g.features||[]).filter(f=>f.type==='rect').map(f=>`<text x="${X(f.x+f.w)+4}" y="${Y(f.y+f.h/2)+3}" font-size="10" fill="#34445b">${esc(f.name)}</text>`).join('');
-  return `<svg data-geometry-view="multiphysics" viewBox="0 0 600 350" role="group" aria-label="Geometry 1: ${esc(doc.name||'model')}"><rect x="${X(D.xmin)}" y="${Y(D.ymax)}" width="${w*s}" height="${h*s}" fill="${fill(g.background?.material)}" stroke="#7a939f" data-mp-pick="${esc(g.background?.material)}" role="button" tabindex="0" aria-label="background: ${esc(materialLabel(g.background?.material||''))}"/>${shapes}${labels}<text x="300" y="16" text-anchor="middle" font-size="11" fill="#34445b">${esc(w)} × ${esc(h)} ${esc(unitText(g.length_unit))} · shared by ${esc(physicsNames(doc).map(physicsLabel).join(' and '))}</text></svg>`;
+  return `<svg data-geometry-view="multiphysics" viewBox="0 0 600 350" role="group" aria-label="Geometry 1: ${esc(doc.name||'model')}"><rect x="${X(D.xmin)}" y="${Y(D.ymax)}" width="${w*s}" height="${h*s}" fill="${fill(g.background?.material)}" stroke="#7a939f" data-mp-pick="${esc(g.background?.material)}" role="button" tabindex="0" aria-label="background: ${esc(materialLabel(g.background?.material))}"/>${shapes}${labels}<text x="300" y="16" text-anchor="middle" font-size="11" fill="#34445b">${esc(w)} × ${esc(h)} ${esc(unitText(g.length_unit))} · shared by ${esc(physicsNames(doc).map(physicsLabel).join(' and '))}</text></svg>`;
  }
  function connections(){
   const layout=connectionLayout(doc,catalog,check.solve_order,messages),states={};
