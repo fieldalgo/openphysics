@@ -556,44 +556,22 @@ def _refuse_after_meshing(doc, mesh):
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
 
 
-#: a start overpotential above this (V) is named in a stop refusal: the engine's Newton did not start from it in the
-#: cells tried (0.5 V and more did not converge; 3 V and more ended in a singular factorisation)
-START_OVERPOTENTIAL_NAMED = 0.3
+def _next_step(_kwargs=None) -> str:
+    """The next step of a stop refusal. A far start is no longer one: a steady solve starts each porous solid at its
+    collector's potential (or U), and a transient run's first step is solved from there when it stops from 0 V."""
+    return ("Next step: run it with the electrode potentials nearer equilibrium (or smaller exchange current "
+            "densities), where the Butler-Volmer kinetics are less steep, and approach the wanted value over "
+            "several runs")
 
 
-def _far_starts(kwargs) -> dict:
-    """``{porous region: start overpotential (V)}`` above START_OVERPOTENTIAL_NAMED. The engine starts the solid
-    potential at 0 V away from the fixed collector nodes and the electrolyte at the first bulk potential (else 0 V),
-    so a porous electrode starts at eta = 0 - phi_start - U."""
-    bulk = next(iter((kwargs.get("bulk") or {}).values()), None)
-    try:
-        phi = float(getattr(bulk, "electric_potential", None) or 0.0)
-    except (TypeError, ValueError):       # a potential that varies along the bulk: no single start to name
-        return {}
-    out = {}
-    for region, pe in (kwargs.get("porous_regions") or {}).items():
-        rx = getattr(pe, "reaction", None)
-        if rx is None:
-            continue
-        eta = -phi - float(rx.equilibrium_potential or 0.0)
-        if abs(eta) > START_OVERPOTENTIAL_NAMED:
-            out[region] = eta
-    return out
+#: the words of a refusal whose first step stopped twice: from the initial state, and from the steady start
+RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V) and again from each porous solid "
+             "at its collector's potential, or else U plus the electrolyte's start: the start is not what stops it. ")
 
 
-def _next_step(kwargs) -> str:
-    far = _far_starts(kwargs)
-    if not far:
-        return ("Next step: run it with the electrode potentials nearer equilibrium (or smaller exchange current "
-                "densities), where the Butler-Volmer kinetics are less steep, and approach the wanted value over "
-                "several runs")
-    named = ", ".join(f"{r} {eta:.4g} V" for r, eta in far.items())
-    return (f"The engine starts each porous electrode's solid potential at 0 V away from its collector, so the start "
-            f"overpotential is far from the solution ({named}). Next step: give each such porous electrode an "
-            "equilibrium potential of 0 V and lower its collector potential (prescribed_electrode_potential) by the "
-            "same amount; for an electrode whose solid touches no other, the overpotentials, currents and "
-            "concentrations do not change, and its electrode potential is then measured from its equilibrium "
-            "potential")
+def _advice(exc, _kwargs=None):
+    """The next step of a stop refusal, after the words of the restart when the first step was restarted."""
+    return (RESTARTED if getattr(exc, "first_step_restarted", False) else "") + _next_step()
 
 
 def _stopped(doc, path, exc, kwargs=None):
@@ -603,7 +581,7 @@ def _stopped(doc, path, exc, kwargs=None):
     times = doc.si["study"].get("time") if isinstance(doc.si["study"], dict) else None
     when = (" at one of the study times (the engine does not say which)" if times is not None else "")
     _refuse(f"{path}: the solve did not converge{when}; no result is returned. The engine: {exc}. "
-            f"{_next_step(kwargs or {})}", path, "E-SOLVE-STOPPED")
+            f"{_advice(exc, kwargs)}", path, "E-SOLVE-STOPPED")
 
 
 def _singular(doc, path, exc, kwargs):
@@ -613,7 +591,7 @@ def _singular(doc, path, exc, kwargs):
     times = doc.si["study"].get("time") if isinstance(doc.si["study"], dict) else None
     when = (" at one of the study times (the engine does not say which)" if times is not None else "")
     _refuse(f"{path}: the solve stopped{when}: the Newton matrix is singular to the factorisation ({exc}); no result "
-            f"is returned. {_next_step(kwargs)}", path, "E-SOLVE-STOPPED")
+            f"is returned. {_advice(exc, kwargs)}", path, "E-SOLVE-STOPPED")
 
 
 def electrochemistry2d_mesh(doc):
@@ -665,6 +643,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
     result.flag_negative_concentration()
     result.flag_rounding()
+    result.flag_restart()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -860,6 +839,20 @@ class Electrochemistry2DRunResult:
                                    "or the concentration changes fast")
                 self.doc.diagnostics.append(found)
                 self.diagnostics.append(found)
+
+    def flag_restart(self):
+        """I-FIRST-STEP-RESTARTED when the engine solved the first time step from the steady start after it stopped
+        from the initial state (the potentials are algebraic: the start does not choose the answer)."""
+        from physmat.units import Diagnostic
+        if not (self.transient and getattr(self.solved, "first_step_restarted", False)):
+            return
+        name = common.entry(self.doc)[0]
+        found = Diagnostic("I-FIRST-STEP-RESTARTED", f"physics.{name}",
+                           "the first time step stopped from the initial state (each porous solid at 0 V) and was solved "
+                           "from each porous solid at its collector's potential, or else U plus the electrolyte's start; "
+                           "the potentials are algebraic, so the start does not choose the step's answer")
+        self.doc.diagnostics.append(found)
+        self.diagnostics.append(found)
 
     def flag_rounding(self):
         """W-ROUNDING-RESOLUTION for each engine warning that a current row's rounding floor is above WARN_EXCESS times
@@ -1064,6 +1057,7 @@ class Electrochemistry2DTransientRunResult(Electrochemistry2DRunResult):
                          **self._state_summary(states[k], states[k - 1], float(times[k] - times[k - 1]))}
                         for k in range(1, len(states))]
         out.update(self._state_summary(states[-1], states[-2], float(times[-1] - times[-2])))
+        out["first_step_restarted"] = bool(getattr(self.solved, "first_step_restarted", False))
         out["save_fields"] = self.doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
