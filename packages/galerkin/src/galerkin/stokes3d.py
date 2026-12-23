@@ -60,7 +60,7 @@ class Stokes3DResult(ResultSurface):
     wall_shear_stress {tag: (F_tag, 3) Pa}, the tangential part of the traction -sigma n that the fluid exerts
     on the wall (n the fluid's outward normal) at the centroid of each face of the tag, in the order of
     mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W; pressure_error_estimate
-    (N,) Pa, the estimated error of the pressure, computed minus exact: within a factor of about 10, not a bound; None
+    (N,) Pa, the estimated error of the pressure, computed minus exact: an estimate, not a bound, mostly too large; None
     from the iterative solvers. Arrays are read-only.
     """
 
@@ -138,8 +138,10 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     keep = []
     u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
                                                aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep)
-    estimate = keep.pop().error()
-    error = common.pressure_error("solve_stokes_3d", problem, u, pressure, estimate and estimate[1])
+    factors = keep.pop()
+    estimate = factors.error()
+    errors = [] if estimate is None else [estimate, *factors.samples()]
+    error = common.pressure_error("solve_stokes_3d", problem, u, pressure, errors)
     return _result(problem, mesh, u, pressure, error)
 
 
