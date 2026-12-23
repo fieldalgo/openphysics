@@ -573,7 +573,7 @@ def refusal(doc, mesh, exc) -> DocumentError:
         return DocumentError(
             f"{when}the solution leaves the {lo:g} to {hi:g} K of material {material}'s {prop} (a Newton step reached "
             f"{reached:.4g} K in region {region}); the property is not extrapolated. Give values that cover the "
-            f"temperatures, or lower the current or voltage.{celsius_hint(reached, lo, hi)}",
+            f"temperatures, or lower the current or voltage.",
             path=f"materials.{material}.{prop}", code="E-OUTSIDE-VALID")
     limit = int(p["iteration"]["iteration_limit"])
     if len(exc.history) >= limit:
