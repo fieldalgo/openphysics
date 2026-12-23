@@ -8,11 +8,19 @@
 접촉압, 접촉 면적, 접촉력, 지지 반력, 능동 집합 이력입니다.
 
 ```python
+import numpy as np
 from galerkin.contact3d import (ContactPair3D, ElasticBody3D, RigidSurface3D,
                                 solve_frictionless_contact_3d)
+from galerkin.mesh import rectangle_mesh
+from galerkin.mesh3d import box_mesh
 
-block = ElasticBody3D(mesh3d, youngs_modulus=1e9, poisson_ratio=0.3,
-                      prescribed_displacement={(node, 2): 0.0, ...})
+mesh3d = box_mesh(0.01, 0.01, 0.01, 8, 8, 8)
+held = {(int(node), axis): 0.0 for tag, axis in (("z0", 2), ("x0", 0), ("y0", 1)) for node in mesh3d.boundary[tag]}
+block = ElasticBody3D(mesh3d, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held)
+patch = rectangle_mesh(0.02, 0.02, 16, 16)                              # 모서리 x = y = 0 위의 반지름 50 mm 구
+x, y = patch.nodes.T - 0.005
+nodes = np.column_stack([x, y, 0.01 + (x**2 + y**2) / (2 * 0.05)])
+triangles = patch.triangles[:, ::-1]                                    # 법선은 구에서 아래로 나감
 punch = RigidSurface3D(nodes, triangles, prescribed_displacement=(0.0, 0.0, -1e-4))
 result = solve_frictionless_contact_3d([block], [ContactPair3D((0, "z1"), punch)])
 result.contact[0].contact_pressure      # slave 노드의 Pa, 압축 양수

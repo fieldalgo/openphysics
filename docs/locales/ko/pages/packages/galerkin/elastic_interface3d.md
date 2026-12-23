@@ -8,8 +8,19 @@
 동일하게 접합면 한 쌍당 법선·접선 강성을 하나씩 줍니다.
 
 ```python
+import numpy as np
 from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
 
+bottom = box_mesh(0.01, 0.008, 0.0015, 10, 8, 3)          # 맞닿은 기판과 히터. 절점은 따로 가짐
+top = box_mesh(0.01, 0.008, 0.0005, 10, 8, 1)
+shift = len(bottom.nodes)
+mesh = Mesh3D(np.vstack([bottom.nodes, top.nodes + [0.0, 0.0, 0.0015]]), np.vstack([bottom.tets, top.tets + shift]),
+              tagged_faces={**{f"substrate_{tag}": f for tag, f in bottom.tagged_faces.items()},
+                            **{f"heater_{tag}": f + shift for tag, f in top.tagged_faces.items()}},
+              regions=np.repeat([0, 1], [len(bottom.tets), len(top.tets)]), region_names=["substrate", "heater"])
+young, nu = {"substrate": 130e9, "heater": 70e9}, {"substrate": 0.28, "heater": 0.33}
+clamp = {(int(n), axis): 0.0 for n in mesh.boundary["substrate_x0"] for axis in range(3)}
 pair = ("heater_z0", "substrate_z1")
 elastic_interface = dict(
     interface_normal_stiffness={pair: 4.8e12},      # Pa/m

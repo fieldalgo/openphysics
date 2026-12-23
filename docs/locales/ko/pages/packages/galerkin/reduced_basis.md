@@ -8,20 +8,29 @@
 표에서 성립하는 오차 한계를 함께 낸다.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.reduced_basis import AffineSteadyHeat, reduce_steady_heat
 
+base = rectangle_mesh(0.03, 0.02, 30, 20)                  # 받침 위, 두 껍질 사이의 발열 코어
+x, y = base.nodes[base.triangles].mean(axis=1).T
+regions = np.select([y < 0.005, x < 0.01, x < 0.02], [3, 1, 0], default=2)
+mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions,
+            ["core", "shell_a", "shell_b", "base"])
+cold_nodes = [int(n) for n in base.boundary["bottom"]]
 problem = AffineSteadyHeat(mesh, thermal_conductivity={"core": (0.1, 1.0),
                                                        ("shell_a", "shell_b"): (1.0, 10.0),
                                                        "base": 150.0},
                            prescribed_temperature={node: 300.0 for node in cold_nodes},
                            heat_source_density={"core": 1e6, "shell_a": 0.0, "shell_b": 0.0, "base": 0.0})
+training = [[core, shell] for core in np.geomspace(0.1, 1.0, 8) for shell in np.geomspace(1.0, 10.0, 8)]
 model = reduce_steady_heat(problem, training, method="greedy", relative_tolerance=1e-5, iteration_limit=60)
 solution = model.solve(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})
 solution.temperature             # (N,) K, 전체 결과와 같은 노드 순서
 solution.relative_error_bound    # X 노름 상대 오차의 한계
 check = model.check(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})
 check.relative_error, check.effectivity   # 전체 풀이를 한계와 나란히
-problem.solve(thermal_conductivity=...)    # 공개 전체 풀이. 그 결과를 그대로 돌려준다
+problem.solve(thermal_conductivity={"core": 0.3, ("shell_a", "shell_b"): 4.0})    # 공개 전체 풀이. 그 결과를 그대로 돌려준다
 ```
 
 ## 입력
