@@ -289,7 +289,7 @@ export function createShellView(ctx){
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
+   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
