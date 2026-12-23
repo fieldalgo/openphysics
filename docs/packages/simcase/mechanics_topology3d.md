@@ -54,10 +54,10 @@ refused by name.
 `fields.npz` holds the mesh, `design_density` and `filtered_density` (T,), `displacement` (N, 3) of the last design,
 `compliance` and `volume_fraction` (n + 1,) and `relative_update` (n,). `summary.json` adds the optimizer's settings,
 the iteration count, the `reason`, the initial and final compliance, the final volume fraction, the last relative
-update and the largest |u|. `simcase.solve_topology3d(doc, mesh)` solves on an existing mesh (the build result on
+update, the final `optimality_residual` (0 at an optimum, with a sentence on its meaning) and the largest |u|. `simcase.solve_topology3d(doc, mesh)` solves on an existing mesh (the build result on
 the meshloom route), and `simcase.check_topology3d(doc, mesh)` refuses as `run` does before the solve.
 
-Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray
+`converged` says only that the last update was small. Read the optimality residual, and judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray
 densities while the compliance has settled.
 
 ## Validation
