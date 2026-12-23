@@ -77,6 +77,15 @@ def test_vi1_free_stream_at_an_angle(record_property):
     assert result.velocity_inflow_backflow_edge_stages == 0
 
 
+def test_post_hoc_a_free_stream_across_the_velocity_inlet(record_property):
+    # post hoc, not a registered gate (written after VI8 (c) was found undetected by VI1): a free stream at 30
+    # degrees to the inlet normal, so the given velocity has a part along the inlet; kept as a test so that a later
+    # registration can name it
+    deviation = _free_stream_across_the_inlet()
+    record_property("deviation", deviation)
+    assert deviation <= 1e-12
+
+
 @needs_gmsh
 def test_vi1b_free_stream_through_the_mass_flux_inlet(record_property):
     result, deviation = _free_stream("mass_flux")
