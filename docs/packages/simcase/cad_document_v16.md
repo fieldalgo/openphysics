@@ -162,13 +162,15 @@ From the listing's `tree`, with the user's choice "as an assembly":
   they stay placed because a root's own transform need not be the identity;
 - each instance gets one `fixed` constraint (version 13 section 5), so that every instance stays where the file
   places it and a run finds the assembly determined (a run refuses an instance with no constraint,
-  `CAD_ASSEMBLY_CONSTRAINTS`);
+  `CAD_ASSEMBLY_CONSTRAINTS`), as Studio's "make an assembly" does; it is an ordinary constraint, which the user can
+  delete to place the part by mates instead, and a re-import keeps the document's constraints as they are;
 - the document's `unit` is the file's (section 4.7) where every solid states one unit, else mm.
 
 Refusals, before any part is read, all `CAD_IMPORT` and none a reason to refuse the part import beside it:
 
 - `placement`, `params` `{"occurrence", "determinant", "scale"}`, for the first occurrence in the listing's
-  order whose composed transform mirrors (a determinant below 0) or scales: the kernel's rigidity test fails, an
+  order whose composed transform mirrors (a determinant below 0) or scales (a STEP file can write both, as a
+  CARTESIAN_TRANSFORMATION_OPERATOR_3D, and the kernel applies both; measured on hand-made files, section 12): the kernel's rigidity test fails, an
   entry of RᵀR − I or the determinant less 1 being off by more than 1e-9, the test the worker's move applies too, so
   that the listing and the import cannot disagree. Version 13 has no mirrored or scaled instance. For an IGES 124 on a 186, `occurrence` is
   `null` as before;
@@ -235,8 +237,10 @@ definition that names it:
   then names the product's first occurrence in the new file.
 - **Instances** are matched the same way, through their `source.occurrence`, which is rewritten to the new path, so
   a product inserted earlier in the new file shifts no instance. A kept instance takes the new file's placement
-  where its own is still the old file's, and keeps its own where the user moved it, named in the notice (proposed;
-  question QA1). An instance whose occurrence the new file no longer has is reported in the notice and kept with its
+  where its own equals the old file's, and keeps its own otherwise, named in the notice (the coordinator's decision,
+  QA1). "Equals" compares the instance's placement with the one the old file's text gives, written by section
+  4.2.1's rule, entry for entry, not a stored flag: an instance moved and moved back counts as not moved. An instance
+  whose `fixed` constraint the user removed, to place it by mates, keeps its own placement and is named too. An instance whose occurrence the new file no longer has is reported in the notice and kept with its
   last placement and its old part definition's geometry (the coordinator's decision, Q6).
 - **A vanished product**: its part definition keeps the old text as a file of its own (section 4.2.4), under a new ID
   from the assembly's `next_id`, and its imports' `file` names it, so that its geometry still replays.
@@ -1254,9 +1258,9 @@ area or count from the file's construction, or a closed form for the analysis af
     definition);
   - **IA3** a mirrored placement and **IA4** a scaled one, written as a CARTESIAN_TRANSFORMATION_OPERATOR_3D (an
     axis3 of (0, 0, −1); a `scale` of 2): `CAD_IMPORT` `placement` with the occurrence, the determinant and the scale
-    exact where the kernel reads the transform as written; where it reads a right-handed frame or no scale, the case
-    records that reading instead, and the refusal of a mirror stays covered by IGES's 124 on a 186; the same file
-    imports into a part as before;
+    exact (measured: the kernel keeps both, a mirror with axis2 written or left out, determinant −1, and a scale of
+    2, determinant 8, columns 2, the placed boxes equal to the hand composition); the same file imports into a part as
+    before;
   - **IA5** 65 placements of one box, and 33 products of one box each: `CAD_IMPORT` `assembly_size` with the
     counts, before any part is read;
   - **IA6** names and colours: a usage name of 81 characters cut at 80 at a character boundary (with a Hangul
@@ -1280,7 +1284,10 @@ area or count from the file's construction, or a closed form for the analysis af
   - **IA15** two products of the same geometry and different items stay two part definitions; one product reached
     through two parents stays one;
   - **IA16** an assembly in inches: the document's unit `in`, placements in it exactly (25.4 mm);
-  - **IA17** a `source` 32 deep read, 33 deep refused (the reader; the document can be generated).
+  - **IA17** a `source` 32 deep read, 33 deep refused (the reader; the document can be generated);
+  - **IA18** to **IA20** a replacement (section 4.3, QA1): an instance not moved takes the new file's placement; one
+    moved and moved back counts as not moved; one moved, and one whose `fixed` the user removed, keep theirs and are
+    named in the notice.
 - **IO**: open shells: the listing's `free_edges`, `largest_gap_mm` and `repairable_at_mm` on shells with
   known gaps, and the import after `repair` at that gap;
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
@@ -1360,12 +1367,12 @@ Answered:
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
 
-- **QA1 (open, section 4.3).** On replacing an assembly's file, a kept instance whose placement is still the old
-  file's takes the new file's placement, and one the user moved keeps its own, named in the notice. The file is the
-  only authority on a section 4.2 assembly, which has no constraints but `fixed`; keeping every old placement would
-  show a stale assembly without a word.
+- **QA1 (coordinator, 2026-12-23).** On replacing an assembly's file, a kept instance whose placement equals the
+  old file's takes the new file's placement; one that differs, or whose `fixed` constraint was removed, keeps its own
+  and is named in the notice (section 4.3). The file is the only authority on a section 4.2 assembly; keeping every
+  old placement would show a stale assembly without a word.
 
-Only QA1 is open; section 15.8 holds the questions of second-order elements.
+None of these is open; section 15.8 holds the questions of second-order elements.
 
 ## 15. Second-order elements in structural studies
 
