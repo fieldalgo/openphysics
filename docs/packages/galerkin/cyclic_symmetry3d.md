@@ -21,14 +21,15 @@ nodes = np.column_stack((r * np.cos(angle), r * np.sin(angle), box.nodes[:, 2]))
 sector = QuadraticMesh3D(Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces))
 bore = {(int(n), a): 0.0 for n in sector.boundary["x0"] for a in range(3)}
 wheel = dict(cut_faces=("y0", "y1"), sector_count=12, rotation_axis=(0, 0, 1), position=(0, 0, 0),
-             youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=bore)
+             youngs_modulus=200e9, poisson_ratio=0.3, prescribed_displacement=bore)
 
-spin = solve_cyclic_elasticity_3d(sector, angular_velocity=1000.0,
-                                  wheel_load=WheelLoad3D(body_force_density=(0, -7850 * 9.81, 0)), **wheel)
-print(spin.harmonic_index)                       # [0 1]: spin in index 0, weight across the axis in index 1
-print(spin.displacement.shape)                   # (sector, node, xyz), global axes
+spin = solve_cyclic_elasticity_3d(sector, angular_velocity=1000.0, mass_density=7850.0, **wheel)
+print(spin.harmonic_index)                       # [0]: every sector carries the same
+at_rest = solve_cyclic_elasticity_3d(sector, wheel_load=WheelLoad3D(body_force_density=(0, -7850 * 9.81, 0)), **wheel)
+print(at_rest.harmonic_index)                    # [1]: the weight across the axis of a wheel that does not turn
+print(at_rest.displacement.shape)                # (sector, node, xyz), global axes
 
-modes = solve_cyclic_modes_3d(sector, mode_count=2, **wheel)
+modes = solve_cyclic_modes_3d(sector, mass_density=7850.0, mode_count=2, **wheel)
 for n, copies, frequency in zip(modes.harmonic_index, modes.multiplicity, modes.frequency):
     print(n, copies, frequency)                  # Hz
 whole = modes.wheel()                            # merged mesh of all sectors and its real modes
@@ -63,7 +64,8 @@ On the axis, index 0 leaves only the axial displacement free, index 1 only the t
   [`solve_elasticity_3d`](elasticity3d.md), and turn with every copy. A constant `body_force_density` is therefore **not** gravity across the axis.
 - `angular_velocity` (rad/s) with `mass_density` adds the centrifugal force at the undeformed positions.
 - `wheel_load=WheelLoad3D(...)` adds a load that differs between sectors, in fixed global axes: one vector for all sectors (gravity), one
-  per sector `(N, 3)`, or for tractions a function of the points and outward normals.
+  per sector `(N, 3)`, or for tractions a function of the points and outward normals. **With `angular_velocity` this load turns with the wheel.** Gravity on a
+  spinning wheel is fixed in space and makes it vibrate; this static solve does not cover that.
 - A support on one cut face also acts on the matching node of the other, turned. Contradicting values are refused.
 - Statics refuses supports that leave a rigid motion free in an index that carries load. Modes accept them: rigid motions
   come first, with frequency exactly 0, and count towards `mode_count`.
@@ -93,11 +95,12 @@ accuracy against a closed form.
 ## Limits
 
 - Heat conduction has constant conductivity: no radiation, natural convection or thermal contact.
-- Linear elasticity, small displacements, no damping. Prestress and gyroscopic effects are not included.
+- Linear elasticity, small displacements, no damping. The modes are those of the wheel at rest, without stress stiffening, spin
+  softening or gyroscopic terms. The static solve omits spin softening.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
 - Parts of a sector that share no node are refused in modes, with the number of extra rigid motions. Two parts that share only
   nodes along a straight line form a hinge and are refused too.
-- Rounding limits very slender wheels. `relative_rounding_bound` bounds its effect on each frequency
+- Rounding limits very slender wheels. `relative_rounding_estimate` estimates its effect on each frequency
   ([slender bodies](structural_modes3d.md#slender-bodies)): a warning above 1 %, near a rim thickness of 1/1000 of the radius, and a refusal
   above 10 %. Longer elements do not help.
 
