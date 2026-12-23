@@ -1623,6 +1623,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.homogenization3d takes no loads or supports: the solver applies the unit macroscopic strains itself", "pattern": "physics.*{mechanics.homogenization3d}.traction", "physics_kind": "homogenization"},
 {"kind": "enum", "pattern": "physics.*{mechanics.homogenization3d}.type", "physics_kind": "homogenization", "required": true, "values": ["mechanics.homogenization3d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.homogenization3d takes it from materials.<m>", "pattern": "physics.*{mechanics.homogenization3d}.youngs_modulus", "physics_kind": "homogenization"},
+{"kind": "accept", "pattern": "physics.*{mechanics.hygrothermal3d}.accept", "physics_kind": "moisture3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.hygrothermal3d does not take loads yet; the supports, the swelling and the temperature are its only data", "pattern": "physics.*{mechanics.hygrothermal3d}.body_force_density", "physics_kind": "moisture3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.hygrothermal3d solves no heat; give a uniform temperature", "pattern": "physics.*{mechanics.hygrothermal3d}.convection", "physics_kind": "moisture3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.hygrothermal3d takes it from materials.<m>", "pattern": "physics.*{mechanics.hygrothermal3d}.diffusion_coefficient", "physics_kind": "moisture3d"},
