@@ -69,6 +69,8 @@ def rounded_mesh_hint(flux, swept):
 class Stokes:
     #: whether ``solve`` keeps its factors for ``error``; they are released before the next solve computes its own
     keep_factors = False
+    #: the flow's name in a refusal of its linear solve
+    solver = "Stokes"
 
     def __init__(self, mesh, viscosity, prescribed, traction, force, axisymmetric=False):
         if not isinstance(mesh, Mesh):
@@ -338,7 +340,7 @@ class Stokes:
         u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
                                                             rhs_u, rhs_p, self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
-                                                            keep=self.factors if self.keep_factors else None)
+                                                            keep=self.factors if self.keep_factors else None, solver=self.solver)
         self.last_matrix = A if self.keep_factors else None
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
