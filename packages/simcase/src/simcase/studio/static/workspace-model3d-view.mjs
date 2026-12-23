@@ -75,6 +75,7 @@ const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r);   // W1: answered by their own modules too
 
+import {keptHtml,bindKept} from './workspace-model3d-material.mjs';
 const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
@@ -157,6 +158,7 @@ export function createModel3dView(ctx){
  function canSketch(){return !!check?.domain&&!checking&&!refused&&!!Object.keys(doc.materials||{}).length;}
  function sketchButton(){return `<button type="button" data-start-sketch${canSketch()&&!sketch?'':' disabled'}>Sketch on XY</button>`;}
 
+ let keptProblem='';            // the refusal the last use of a kept material ended with (Materials)
  let lastNotice=null;            // {text, undo}: a deletion's notice with its Undo
  // the mesh job of slice C: the running job, its last status, the mesh answer shown, the pane shown
  const mesh={job:null,timer:null,status:null,view:null,viewer:null,canvas:null,pane:'geometry'};
@@ -1908,7 +1910,10 @@ export function createModel3dView(ctx){
   const steps=$('sequence');if(steps)steps.innerHTML=`<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${isMoistureKind(waveOf(doc)?.type)?esc(waveKindName(waveOf(doc).type)):'Heat transfer (3D)'}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
   followNode();
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);
+  inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);
+  if(!keeps)keptProblem='';
+  else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}
   const host=$('canvas');
   if(page==='Applications')ctx.applications(host);
   else if(page==='Compare')comparePage(host);
