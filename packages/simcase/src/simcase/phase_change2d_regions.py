@@ -321,6 +321,18 @@ _GROUP_NAMES = {"outward_flux_w_m2": "inward_heat_flux", "convection": "convecti
                 "dirichlet_temperature_k": "prescribed_temperature"}
 
 
+def names_on_mesh(doc, mesh) -> None:
+    """Refuse, by name, boundary data on a name without mesh edges: ``outer`` (declared for every version 1 component)
+    in a document without a void border, or an optional selection that selects nothing."""
+    name, p, path = _entry(doc)
+    for group, table in (("prescribed_temperature", mesh.boundary), ("inward_heat_flux", mesh.boundary_edges),
+                         ("convection", mesh.boundary_edges)):
+        for key in (p.get(group) or {}):
+            if key not in table:
+                _refuse(f"{path}.{group}.{key}: no mesh edge lies on {key!r} (a boundary tag without a void border, "
+                        "or a selection without mesh edges)", f"{path}.{group}.{key}")
+
+
 def doubled_edges(doc, mesh) -> None:
     """Refuse, by name and before the solve, two boundary entries of one group on the same mesh edges (a side and a
     selection of it would apply its flux or convection twice) and a flux or convection on edges that another name
@@ -356,6 +368,7 @@ def run_regions(doc, verbose=True):
     for d in doc.diagnostics:
         if d not in given.diagnostics:
             given.diagnostics.append(d)
+    names_on_mesh(doc, mesh)
     doubled_edges(doc, mesh)
     kw = solver_inputs(doc, mesh, region_materials)
     wall_starts(doc, mesh)
