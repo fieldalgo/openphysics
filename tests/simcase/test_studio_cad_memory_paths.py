@@ -34,17 +34,19 @@ def test_an_order_1_structure_above_the_iterative_bound_has_two_paths():
     assert max(both) == cad_limits.advice_mb(["steady_heat", "structural"], t, n, coupled=True)
 
 
-def test_an_order_2_structure_has_two_paths_while_its_factorization_fits():
+def test_an_order_2_structure_has_two_paths():
     t, n = 20_000.0, 5_000.0
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
     assert iterative == cad_limits.memory_mb(["structural_p2"], t, n, path="iterative")
     assert iterative == cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0
     assert direct == cad_limits.advice_mb(["structural_p2"], t, n) == cad_limits.memory_mb(["structural_p2"], t, n)
     assert iterative < direct
-    # past the factorization's guard the solve only iterates: one path
+    # past the factorization's compact model the referee may still let it factor: two paths, the factor's at most
+    # the limit (here the line itself is above it)
     big_t, big_n = 400_000.0, 80_000.0
     assert cad_limits.factor_mb_p2(3 * (big_n + 1.22 * (big_n + big_t))) > cad_limits.limit_mb()
-    assert cad_limits.advice_paths_mb(["structural_p2"], big_t, big_n) is None
+    line = cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * big_t / 1000.0
+    assert cad_limits.advice_paths_mb(["structural_p2"], big_t, big_n) == (line, max(line, cad_limits.limit_mb()))
 
 
 def test_the_refusing_memory_is_unchanged():
@@ -96,10 +98,15 @@ def test_the_estimate_route_answers_both_paths(native, monkeypatch, order):
     kinds = ["structural_p2"] if order else ["structural"]
     iterative, direct = cad_limits.advice_paths_mb(kinds, *cad_limits.before_meshing(expected))
     assert (out["memory_iterative_mb"], out["memory_factor_mb"]) == (math.ceil(iterative), math.ceil(direct))
-    # one path, no new keys: at order 1 a coarse mesh whose structure factors (3 N below 10 000); at order 2 a
-    # fine one whose factorization is over the memory limit (h 0.7: about 26 400 MB), which only iterates
+    # at order 1 a coarse mesh whose structure factors (3 N below 10 000) has one path, no new keys; at order 2 a
+    # fine one whose factorization's model is over the memory limit (h 0.7: about 26 400 MB) keeps both: the
+    # referee may still let it factor, within the limit ("up to the limit")
     single = cad_study.estimate(doc, "study99", 0.7 if order else 2.0, None)
-    assert single["ok"] and "memory_iterative_mb" not in single and "memory_factor_mb" not in single, single
+    if order:
+        assert single["ok"] and single["memory_factor_mb"] == single["limits"]["memory_mb"] == 8192, single
+        assert single["memory_iterative_mb"] < single["memory_factor_mb"] == single["memory_advice_mb"], single
+    else:
+        assert single["ok"] and "memory_iterative_mb" not in single and "memory_factor_mb" not in single, single
 
 
 
