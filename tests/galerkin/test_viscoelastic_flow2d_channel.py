@@ -205,3 +205,49 @@ def test_backflow_through_an_edge_with_no_condition_is_refused():
         ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
                                    prescribed_velocity={"left": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0)},
                                    body_force_density=force, inflow_conformation={"left": c})
+
+
+def _page_texts():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "docs"
+    pages = [root / "packages/galerkin/viscoelastic_flow2d.md",
+             root / "locales/ko/pages/packages/galerkin/viscoelastic_flow2d.md"]
+    return [" ".join(p.read_text(encoding="utf-8").split()) for p in pages]
+
+
+def test_the_documented_channel_measurements(record_property):
+    """The Limitations of the page (EN and KO) quote these measurements: a wrong inflow state (c = I, Wi 0.5,
+    ny = 16) converges silently, N1 100 % wrong at the inlet and 16 % at mid-length, velocity 1.8 %, 16 Newton
+    steps; at wall Wi 6 with the exact inflow N1 is 9.2 % wrong at ny = 2 and 2.1 % at ny = 8. Each is
+    recomputed and must match its quoted value to its quoted digits; the false claim that a wrong inflow state looks
+    like a solver error is gone."""
+    case = vc.Channel(0.5)
+    mesh = vc.channel_mesh(16)
+    prescribed, traction = case.conditions()
+    model = ve.OldroydB(polymer_viscosity=case.eta_p, relaxation_time=case.lam)
+    result = ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=case.eta_s, mass_density=0.0,
+                                        prescribed_velocity=prescribed, traction=traction,
+                                        inflow_conformation={"left": np.eye(2)})
+    x, y = mesh.nodes[:, 0], mesh.nodes[:, 1]
+    exact = case.normal_stresses(y)[0]
+    n1 = np.asarray(result.first_normal_stress_difference)
+
+    def at(X):
+        s = np.isclose(x, X)
+        return float(np.max(np.abs(n1[s] - exact[s])) / np.max(np.abs(exact)))
+
+    wrong = {"inlet": at(0.0), "mid": at(x.max() / 2), "u": vc.profile_errors(mesh, result, case)[0],
+             "newton_steps": result.iteration_count}
+    resolution = {}
+    for ny in (2, 8):
+        mesh, result = _solve(vc.Channel(6.0), ny)
+        resolution[ny] = vc.profile_errors(mesh, result, vc.Channel(6.0))[1]
+    record_property("wrong_inflow", wrong)
+    record_property("wall_wi6_n1", resolution)
+    assert f"{100 * wrong['inlet']:.0f} %" == "100 %" and f"{100 * wrong['mid']:.0f} %" == "16 %"
+    assert f"{100 * wrong['u']:.1f} %" == "1.8 %" and wrong["newton_steps"] == 16
+    assert f"{100 * resolution[2]:.1f} %" == "9.2 %" and f"{100 * resolution[8]:.1f} %" == "2.1 %"
+    for text in _page_texts():
+        assert "looks like a solver error" not in text and "오류처럼 보입니다" not in text
+        for quoted in ("100 %", "16 %", "1.8 %", "16", "9.2 %", "2.1 %", "0.9–1.0", "66, 97", "119 Pa"):
+            assert quoted in text, quoted
