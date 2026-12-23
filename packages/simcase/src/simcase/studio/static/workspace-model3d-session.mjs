@@ -94,6 +94,11 @@ export const MOISTURE_RECORD='moisture-transient3d-run-v1';
 export const MOISTURE_KIND='moisture.transient3d';
 export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
 export const HYGROTHERMAL_KIND='mechanics.hygrothermal3d';
+// a periodic cell's effective stiffness and conductivity
+export const CELL_STIFFNESS_RECORD='mechanics-homogenization3d-run-v1';
+export const CELL_STIFFNESS_KIND='mechanics.homogenization3d';
+export const CELL_CONDUCTIVITY_RECORD='thermal-homogenization3d-run-v1';
+export const CELL_CONDUCTIVITY_KIND='thermal.homogenization3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -137,7 +142,10 @@ const KIND_TABLE=Object.freeze([
  {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false},
  // every kept stored time's fields, per surface node and per surface triangle
  {kind:MOISTURE_KIND,record:MOISTURE_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
- {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false}]);
+ {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
+ // every unit load's fields, per surface node and per surface triangle
+ {kind:CELL_STIFFNESS_KIND,record:CELL_STIFFNESS_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
+ {kind:CELL_CONDUCTIVITY_KIND,record:CELL_CONDUCTIVITY_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

@@ -4,7 +4,7 @@
 
 [문서 홈](../../index.md)
 
-네 문서 유형이 주기 미세구조의 유효 강성이나 유효 열전도도를 단위 셀 하나에서 구합니다. 섬유, 비아, 층, 충전 복합재가 대상입니다. P1 삼각형이나 사면체에서 [`galerkin.homogenization`](../galerkin/homogenization.md)을 부릅니다. Python과 명령줄에서 실행하며 Studio는 열지 않습니다.
+네 문서 유형이 주기 미세구조의 유효 강성이나 유효 열전도도를 단위 셀 하나에서 구합니다. 섬유, 비아, 층, 충전 복합재가 대상입니다. P1 삼각형이나 사면체에서 [`galerkin.homogenization`](../galerkin/homogenization.md)을 부릅니다. Python과 명령줄에서 실행하며, 2D 유형은 Studio의 [2D 물리 화면](workspace.md#2d-물리-위상-최적화와-주기-셀)에서도 엽니다. 3D 유형은 [3D 화면](studio_3d.md#주기-셀)에서 엽니다.
 
 | 유형 | 구성 요소 | 결과 |
 |---|---|---|
@@ -98,7 +98,8 @@ Python에서는 `simcase.homogenized_material("stack")`이나 실행 결과를 �
 - **강성**은 셀의 x, y, z를 축으로 하는 [`orthotropic`](mechanics_thermoelastic3d.md#직교이방성-재료) 기록이 되며 `mechanics.elasticity3d`에서 씁니다. 부품의 축이 다르면 `material_axes`를 주십시오.
 - **열응력.** 셀의 재료가 `linear_expansion_coefficient`와 `thermal_conductivity`를 주었으면 항목에도 들어가고, 그대로 `mechanics.thermoelastic3d`에서 쓸 수 있습니다. 기록에는 전단 열팽창이 없습니다. 그래서 붙잡은 물체의 열응력을 1 % 넘게 잃는 셀은 거부합니다.
 - **열전도도**는 모든 방향에서 1 % 안으로 맞으면 대각합의 3분의 1인 숫자 하나가 됩니다. 그렇지 않으면 층 적층처럼 셀의 x, y, z를 따른 [값 셋](thermal_steady3d.md#재료-축을-따른-열전도율)이 됩니다. `material_axes`가 기록과 함께 돌립니다. 이 축들 사이의 결합도 1 %를 넘는 셀은 열전도도를 주지 않습니다. 열전도도 결과는 거부하고, 강성 결과에서는 열전도도만 빼고 이유를 `source`와 오류 출력에 적습니다.
-- **값을 하나만 읽는 문서.** 값 셋은 `thermal.steady3d`, `thermal.transient3d`, `mechanics.thermoelastic3d`가 읽습니다. 다른 종류의 문서에 넣으면(`--into`) 재료에서 `thermal_conductivity`를 빼고 같은 자리에 이유를 적습니다. 문서에 필요하면 직접 주십시오. 열전도도 결과는 넣을 것이 남지 않으므로 거부합니다. 강성 결과는 `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.hygrothermal3d` 문서에만 넣습니다. 그 기록이 3D 고체의 것이기 때문입니다. 다른 종류는 아무것도 쓰기 전에 거부합니다. 층마다 탄성 계수 둘을 받는 판과 셸도 거부합니다. 열 문서에 쓰려면 셀을 `thermal.homogenization3d`로 푸십시오.
+- **값을 하나만 읽는 문서.** 값 셋은 `thermal.steady3d`, `thermal.transient3d`, `mechanics.thermoelastic3d`가 읽습니다. 다른 종류의 문서에 넣으면(`--into`나 Studio) 재료에서 `thermal_conductivity`를 빼고 같은 자리에 이유를 적습니다. 문서에 필요하면 직접 주십시오. 열전도도 결과는 넣을 것이 남지 않으므로 거부합니다. 강성 결과는 `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.hygrothermal3d` 문서에만 넣습니다. 그 기록이 3D 고체의 것이기 때문입니다. 다른 종류는 아무것도 쓰기 전에 거부합니다. 층마다 탄성 계수 둘을 받는 판과 셸도 거부합니다. 열 문서에 쓰려면 셀을 `thermal.homogenization3d`로 푸십시오.
+- **Studio에서는** 3D 실행을 [재료로 두고](studio_3d.md#주기-셀) 다음에 여는 문서에 넣습니다.
 - **얼마나 맞는지**는 `source`에 적힙니다. 셀의 텐서 대신 기록을 썼을 때 어떤 변형률에서든 생길 수 있는 변형 에너지의 가장 큰 상대 오차입니다(열전도도에서는 ∇T·K∇T의 오차). 1 %를 넘으면 거부합니다. 거부 문장은 가장 큰 결합 성분을 말하고, 축을 돌리면 직교이방인 셀에는 그 축을 `material_axes`가 받는 자릿수로 적습니다. 방향을 탐색해도 찾지 못하면 그렇다고 하고 찾은 가장 작은 어긋남을 적습니다. 그런 축이 없다는 증명은 아닙니다.
 
 부품이 셀보다 훨씬 크고 셀 하나를 지나는 동안 장이 거의 변하지 않을 때만 뜻이 있습니다. 이것은 검사하지 않습니다. 기록은 평균 응력과 변형률을 주며, 섬유나 비아의 국소 응력은 주지 않습니다.

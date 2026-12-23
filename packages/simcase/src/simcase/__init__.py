@@ -29,7 +29,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "need_meshloom", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
-           "build_thermal3d_mesh", "build_hexahedra3d", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_thermoelectric3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "LinearElastic3D", "solve_linear_elastic3d", "quadratic_mesh3d", "curved_mesh3d", "solve_linear_elastic3d_p2", "amg_available", "amg_status", "factor_entries_estimate_p2", "solve_steady_heat3d_p2", "heat_rates_by_name_p2", "FACE_LOAD_P2", "FACE_MASS_P2", "TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
+           "build_thermal3d_mesh", "build_hexahedra3d", "quadratic_hexahedra3d", "estimate_hexahedra3d", "Hexahedra3DEstimate", "von_mises", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_thermoelectric3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "LinearElastic3D", "solve_linear_elastic3d", "quadratic_mesh3d", "curved_mesh3d", "solve_linear_elastic3d_p2", "amg_available", "amg_status", "factor_entries_estimate_p2", "solve_steady_heat3d_p2", "heat_rates_by_name_p2", "FACE_LOAD_P2", "FACE_MASS_P2", "TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "check_moisture3d", "solve_moisture3d", "solve_cohesive3d", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_response_spectrum3d", "check_response_spectrum3d", "solve_random_vibration3d", "check_random_vibration3d", "solve_prestressed_modes3d", "check_prestressed_harmonic3d", "solve_prestressed_harmonic3d", "check_prestressed_modes3d", "solve_rotating_modes3d", "check_rotating_modes3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports", "check_harmonic3d", "solve_vibroacoustic3d", "check_vibroacoustic3d", "solve_transient3d", "transient3d_supports", "check_transient3d", "solve_plasticity3d", "plasticity3d_supports", "check_plasticity3d", "solve_hyperelasticity3d", "hyperelasticity3d_supports", "check_hyperelasticity3d", "solve_contact3d", "contact3d_supports", "check_contact3d", "solve_induction_heating3d", "solve_magnetic3d", "solve_piezoelectric3d", "piezoelectric3d_supports", "check_piezoelectric3d", "solve_piezoelectric_modes3d", "check_piezoelectric_modes3d", "solve_piezoelectric_harmonic3d", "check_piezoelectric_harmonic3d", "solve_acoustics3d", "check_acoustics3d", "solve_em_driven3d", "check_em_driven3d", "solve_topology3d", "check_topology3d", "topology3d_supports", "solve_rotating_machine2d", "machine_meshes", "solve_transient_eddy2d", "transient_eddy2d_mesh", "solve_finite_strain_plasticity3d", "finite_strain_plasticity3d_supports", "check_finite_strain_plasticity3d", "flow2d_mesh", "solve_flow2d", "solve_transient_eddy3d", "build_transient_eddy3d_mesh", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
@@ -46,7 +46,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
-           "limit_blas_threads"]
+           "limit_blas_threads", "preview_mesh2d", "prescribed_velocity_vectors", "check_homogenization3d", "solve_homogenization3d",
+           "eddy_current2d_mesh", "solve_eddy_current2d", "induction_heating_axisymmetric_mesh", "solve_induction_heating_axisymmetric"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 _OPENMP_THREADS = "OMP_NUM_THREADS"
@@ -120,7 +121,8 @@ def _import_runner() -> None:
     from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, need_meshloom, point_cap
     from .geometry_display3d import Display3D, display_shapes3d
     from .mesh3d_estimate import Mesh3DEstimate, estimate_mesh3d, mesh3d_route
-    from .mesh3d_hexahedra import build_hexahedra3d
+    from .mesh3d_hexahedra import build_hexahedra3d, quadratic_hexahedra3d
+    from .mechanics_hexahedra3d import Hexahedra3DEstimate, estimate_hexahedra3d
     from .thermal3d import build_thermal3d_mesh, heat_rates_by_name, mesh3d_from_mesher, solve_fixed_temperature_heat3d
     from .thermal3d import solve_steady_heat3d
     from .thermal3d import solve_thermal3d, thermal3d_mesh_route, thermal3d_takes_selections
@@ -138,7 +140,7 @@ def _import_runner() -> None:
     from .coupled3d import CapacityError, solve_transient_thermoelastic3d_coupled
     from .mechanics3d import check_thermoelastic3d_supports, solve_thermoelastic3d, thermoelastic3d_supports
     from .mechanics3d import check_elasticity3d, elasticity3d_supports, solve_elasticity3d
-    from .mechanics3d import check_modes3d, modes3d_supports, solve_modes3d
+    from .mechanics3d import check_modes3d, modes3d_supports, solve_modes3d, von_mises
     from .mechanics_dynamics3d import check_prestressed_modes3d, solve_prestressed_modes3d
     from .mechanics_prestressed_harmonic3d import check_prestressed_harmonic3d, solve_prestressed_harmonic3d
     from .mechanics_dynamics3d import check_rotating_modes3d, solve_rotating_modes3d
@@ -170,10 +172,16 @@ def _import_runner() -> None:
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
     from .porous2d import porous2d_mesh, solve_porous2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
+    from .homogenization import check_homogenization3d, solve_homogenization3d
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
+    from .em_eddy2d import eddy_current2d_mesh, solve_eddy_current2d
+    from .em_induction_heating_axisymmetric import (induction_heating_axisymmetric_mesh,
+                                                    solve_induction_heating_axisymmetric)
     from .flow2d import flow2d_mesh, solve_flow2d
     from .flow3d import check_flow3d, solve_flow3d
+    from .preview import preview_mesh2d
+    from .velocity_profile import vectors as prescribed_velocity_vectors
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import export, multiphysics, providers, quantities, reader, registry, slots
