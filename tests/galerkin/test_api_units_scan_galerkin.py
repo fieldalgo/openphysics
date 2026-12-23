@@ -907,6 +907,16 @@ _ORTHO = dict(thickness=0.05, youngs_modulus=(25e6, 1e6), poisson_ratio=0.25, sh
               linear_expansion_coefficient=(1e-6, 3e-6), rotation=0.0)
 
 
+_ELASTIC3 = dict(youngs_modulus=(3e9, 2e9, 1e9), poisson_ratio=(0.2, 0.2, 0.2), shear_modulus=(1e9, 1e9, 1e9))
+
+
+def _anisotropic(name, **kwargs):
+    def make():
+        from galerkin import anisotropic_material
+        return getattr(anisotropic_material, name), dict(kwargs)
+    return make
+
+
 def _laminated_plate():
     from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
     from galerkin.mesh import rectangle_mesh
@@ -1872,6 +1882,16 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # Reissner-Mindlin plate (2026-12-15)
                 "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
                 # laminated plate (2026-12-15)
+                "galerkin.anisotropic_material:isotropic_elasticity_tensor": _anisotropic(
+                    "isotropic_elasticity_tensor", youngs_modulus=1e9, poisson_ratio=0.3),
+                "galerkin.anisotropic_material:orthotropic_elasticity_tensor": _anisotropic(
+                    "orthotropic_elasticity_tensor", **_ELASTIC3),
+                "galerkin.anisotropic_material:rotate_elasticity_tensor": _anisotropic(
+                    "rotate_elasticity_tensor", elasticity_tensor=[[float(i == j) for j in range(6)] for i in range(6)],
+                    orientation=[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+                "galerkin.anisotropic_material:rotate_expansion_tensor": _anisotropic(
+                    "rotate_expansion_tensor", linear_expansion_coefficient=[1e-6, 2e-6, 3e-6, 0.0, 0.0, 0.0],
+                    orientation=[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
                 "galerkin.laminated_plate:solve_laminated_plate": _laminated_plate,
                 "galerkin.laminated_plate:laminate_stiffness": _laminate_stiffness,
                 "galerkin.laminated_plate:OrthotropicPly": _orthotropic_ply,

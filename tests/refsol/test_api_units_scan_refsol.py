@@ -549,6 +549,29 @@ STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
 STRING_CASES.update(_LAMINATED)
 
 
+def _anisotropic_case(name, **kwargs):
+    def make():
+        from refsol import anisotropic_elasticity
+        return getattr(anisotropic_elasticity, name), dict(kwargs)
+    return make
+
+
+_STIFF = [[float(i == j) for j in range(6)] for i in range(6)]
+_AT = dict(points=[[1.5, 0.0, 0.0]], elasticity_tensor=_STIFF)
+STRING_CASES.update({
+    "refsol.anisotropic_elasticity:elasticity_tensor": _anisotropic_case(
+        "elasticity_tensor", youngs_modulus=(3.0, 2.0, 1.0), poisson_ratio=(0.2, 0.2, 0.2), shear_modulus=(1.0,) * 3),
+    "refsol.anisotropic_elasticity:uniaxial_tension": _anisotropic_case("uniaxial_tension", **_AT,
+                                                                       direction=(1.0, 0.0, 0.0), stress=1.0),
+    "refsol.anisotropic_elasticity:pure_bending": _anisotropic_case("pure_bending", **_AT, stress=(1.0, 0.0), length=1.0),
+    "refsol.anisotropic_elasticity:stroh_exponential": _anisotropic_case(
+        "stroh_exponential", points=[[0.0, 0.0, 0.0]], length=1.0, displacement=1.0,
+        elasticity_tensor=[[5.0 if i == j else 0.1 * (i + j) for j in range(6)] for i in range(6)]),
+    "refsol.anisotropic_elasticity:orthotropic_tube": _anisotropic_case("orthotropic_tube", **_AT, radius=(1.0, 2.0),
+                                                                       gauge_pressure=(1.0, 0.0)),
+})
+
+
 @pytest.fixture(scope="module")
 def rules():
     return api_scan.load_rules()

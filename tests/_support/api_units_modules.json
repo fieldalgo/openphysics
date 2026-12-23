@@ -46,6 +46,7 @@
       "galerkin.elasticity",
       "galerkin.fracture",
       "galerkin.adaptive",
+      "galerkin.anisotropic_material",
       "galerkin.adaptive3d",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",
@@ -94,6 +95,7 @@
     ],
     "refsol": [
       "refsol",
+      "refsol.anisotropic_elasticity",
       "refsol.axisymmetric_tm0",
       "refsol.benchmarks",
       "refsol.bent_slab",
