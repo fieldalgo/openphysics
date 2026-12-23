@@ -236,6 +236,22 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
         .zip(places)
         .enumerate()
         .map(|(index, (b, (occurrence, names)))| {
+            // cad_document_v16.md section 4.5: the kernel's check fails the part (its import report's
+            // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
+            let measure_reliable = !report.issues.iter()
+                .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
+            // v16 section 4.4: a closed solid the kernel's check fails only for its gap and tolerance tests,
+            // after the import's own repair, can be handed to a `repair`; only such a solid has these keys.
+            // Judged before the measures below, on the body as the import reads it: measuring a body changes
+            // the form the kernel holds it in, which the import's own checks never see.
+            let hand_over = (b.closed && !measure_reliable).then(|| {
+                let (body, face_origin) = settled(imp, index);
+                let known = smlib_passed(imp, index, b.source_item, &body);
+                match read_closed(body, face_origin, known) {
+                    Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } => Some((names, gap)),
+                    _ => None,
+                }
+            }).flatten();
             // The placed solid's measures: exact volume and area, and the exact axis-aligned box of
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
@@ -249,10 +265,6 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
                     Some(json!({"face": face, "color": rgb(f.color), "opacity": short(f.opacity)}))
                 }).collect())
                 .unwrap_or_default();
-            // cad_document_v16.md section 4.5: the kernel's check fails the part (its import report's
-            // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
-            let measure_reliable = !report.issues.iter()
-                .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
             let mut solid = json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
                    "closed": b.closed, "faces": b.body.face_count(), "file_faces": b.file_faces,
                    "measure": measure, "validation": Value::Null,
@@ -262,17 +274,11 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
             if let (Some(out), Value::Object(open)) = (solid.as_object_mut(), open_report(text, b.source_item, b.closed, &b.body)) {
                 out.extend(open);
             }
-            // v16 section 4.4: a closed solid the kernel's check fails only for its tolerance tests, after
-            // the import's own repair, can be handed to a `repair`; only such a solid has these keys
-            if b.closed && !measure_reliable {
-                let (body, face_origin) = settled(imp, index);
-                let known = smlib_passed(imp, index, b.source_item, &body);
-                if let Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } = read_closed(body, face_origin, known) {
-                    solid["hand_over"] = json!("tolerance");
-                    solid["checks"] = json!(names);
-                    // the largest gap the kernel certifies, rounded up to the next 1e-6 mm, as repairable_at_mm
-                    solid["hand_over_gap_mm"] = json!(round_up_gap(gap));
-                }
+            if let Some((names, gap)) = hand_over {
+                solid["hand_over"] = json!("tolerance");
+                solid["checks"] = json!(names);
+                // the largest gap the kernel certifies, rounded up to the next 1e-6 mm, as repairable_at_mm
+                solid["hand_over_gap_mm"] = json!(round_up_gap(gap));
             }
             solid
         })
