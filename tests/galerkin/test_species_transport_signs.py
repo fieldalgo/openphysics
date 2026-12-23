@@ -88,6 +88,34 @@ def test_an_autocatalytic_steady_solve_returns_the_physical_root(nx, bound):
     assert error <= bound, error
 
 
+def test_slow_chemistry_and_a_large_inert_species_still_find_the_physical_root():
+    """A + B -> 2B with k = 5e-7 m^3/(mol s), D = 1e-12 m^2/s on a 10 mm x 2 mm strip (0.5 mm cells; the same
+    Damkoehler number k L^2 / D = 50 as above), inlet A 1, B 0.01, beside an inert N held at 1000 mol/m^3. The restart
+    integrated its batch to a fixed 1e6 s, before slow chemistry converts (about 1e7 s here), and returned B between
+    -0.014 and 0.014; the warning scaled every species by the largest |c| of any (1000), so it stayed silent. The batch
+    now runs to its steady state and each species is judged on its own scale."""
+    import warnings
+    mesh = rectangle_mesh(0.01, 0.002, 20, 4)
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=5e-7,
+                               forward_orders={"A": 1, "B": 1})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", st.NegativeConcentrationWarning)
+        result = st.solve_species_transport(mesh, species=[one("A", 1e-12), one("B", 1e-12), one("N", 1e-12)],
+                                            reactions=[rx], prescribed_concentration={
+                                                "left": {"A": 1.0, "B": 0.01, "N": 1000.0}})
+    assert result.minimum_concentration["B"] >= 0.01 - 1e-12
+    assert abs(float(result.concentration["B"].max()) - 1.00738) <= 3e-3
+
+
+def test_a_large_inert_species_does_not_hide_an_undershoot():
+    """2A -> 0 entering an 8-cell bar from c = 1 (min -0.18 at t = 1) beside an inert N at 1000 mol/m^3: the warning
+    scaled A by N's size and stayed silent."""
+    with pytest.warns(st.NegativeConcentrationWarning, match="'A' to -0.1"):
+        st.solve_species_transport(rectangle_mesh(1.0, 0.1, 8, 1), species=[one(d=1e-3), one("N", 1e-3)],
+                                   reactions=[second_order()], initial_concentration={"A": 0.0, "N": 1000.0},
+                                   prescribed_concentration={"left": {"A": 1.0, "N": 1000.0}}, time=[0.0, 1.0])
+
+
 # ---- a consumption of order 0 holds no level ----------------------------------------------------------------------
 
 ZERO_ORDER_SINK = st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0, forward_orders={})

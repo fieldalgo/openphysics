@@ -88,7 +88,8 @@ of nodes below zero.
 - **Roots below zero:** a nonlinear steady problem can have several roots. When the root found has a species whose
   minimum is below −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' largest |c|, Newton is restarted from
   a uniform state: the composition that the volume reactions reach in a closed, well-mixed batch from the start
-  values (SciPy's BDF to 1e6 s, at the mean temperature). The root whose most negative species is the smaller share
+  values (SciPy's BDF at the mean temperature, run to its steady state: from 1e6 s the horizon doubles until two
+  ends agree to 1e-8; a fixed 1e6 s stopped slow chemistry, k = 5e-7 m³/(mol s), before it converted). The root whose most negative species is the smaller share
   of its own size is returned. For A + B → 2B (k = 50, D = 1, inlet A = 1, B = 0.01, 1 m bar) the first root had B
   between −0.014 and 0.014; the restart gives B from 0.01 to 1.007, within 7e-4 of SciPy's `solve_bvp` at 32 cells
   (independent review, 2026-12-23). The restart is a heuristic: it does not prove that a root is unique.
@@ -245,8 +246,10 @@ the judged runs; that change is post hoc and is reported here.
 - **Rates below zero:** a power `c^a` is continued oddly, `c |c|^(a-1)` (odd integer orders are `c^a` already), so a
   negative concentration is not consumed further. With `c^2`, 2A → 0 from c = −0.1 in a closed box fell to −0.125 at
   t = 1 instead of −0.083 (independent review, 2026-12-23). A result whose concentration falls below
-  −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of its largest |c| warns with `NegativeConcentrationWarning`, naming the
-  species and its minimum (over every output state of a transient run); nothing is clipped.
+  −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' own largest |c| (and beyond round-off of the largest
+  |c| of any species) warns with `NegativeConcentrationWarning`, naming the species and its minimum (over every output
+  state of a transient run); nothing is clipped. Each species is judged on its own scale: one scale for all let an
+  inert species at 1000 mol/m³ hide another's undershoot of −0.18.
 - **Values are not checked for sign:** a negative prescribed, bulk or initial concentration is accepted (for
   manufactured solutions and deviation variables).
 - **Orders:** `forward_orders` (and `reverse_orders`) replace all the default orders of that direction. A species
