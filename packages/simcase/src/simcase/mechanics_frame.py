@@ -493,22 +493,43 @@ def _check_names(doc, block, path_of):
         _refuse(f"node {unused[0]} belongs to no member", f"{BLOCK}.nodes.{unused[0]}")
 
 
-def library_needs(tree, path) -> tuple[str, ...]:
+def _table(value):
+    return value if isinstance(value, dict) else {}
+
+
+def library_context(tree) -> tuple[tuple[bool, frozenset], ...]:
+    """What ``library_needs`` reads of the raw tree, once per tree: per physics entry in order, whether it needs a
+    mass density (a modes entry or gravity) and the members a thermal member load names. A load's ``member`` that
+    is neither text nor missing can equal no member name, so it is left out."""
+    out = []
+    for p in map(_table, _table(tree.get("physics")).values()):
+        mass = p.get("type") == MODES or "gravitational_acceleration" in p
+        loads = p.get("member_loads")
+        thermal = set()
+        for load in map(_table, loads if isinstance(loads, list) else ()):
+            if "temperature_change" in load or "temperature_gradient" in load:
+                member = load.get("member")
+                if member is None or isinstance(member, str):
+                    thermal.add(member)
+        out.append((mass, frozenset(thermal)))
+    return tuple(out)
+
+
+def library_needs(tree, path, context=None) -> tuple[str, ...]:
     """What ``_check_materials`` needs of the material at ``path`` (``geometry.frame.members.<m>.material``), read
-    from the raw tree: the reader asks before the document is known to be valid."""
-    def table(value):
-        return value if isinstance(value, dict) else {}
+    from the raw tree: the reader asks before the document is known to be valid. ``context`` is
+    ``library_context(tree)``; the reader passes it in so that the loads are read once, not once per member."""
+    if context is None:
+        context = library_context(tree)
     member = path[-2] if len(path) > 1 else None
-    record = table(table(table(table(tree.get("geometry")).get("frame")).get("members")).get(member))
+    record = _table(_table(_table(_table(tree.get("geometry")).get("frame")).get("members")).get(member))
     needs = ["youngs_modulus"]
     if record.get("kind", "beam") == "beam":
         needs.append("poisson_ratio")            # the library gives no shear modulus
-    for p in map(table, table(tree.get("physics")).values()):
-        if p.get("type") == MODES or "gravitational_acceleration" in p:
+    for mass, thermal in context:
+        if mass:
             needs.append("mass_density")
-        loads = p.get("member_loads")
-        if any(load.get("member") == member and ("temperature_change" in load or "temperature_gradient" in load)
-               for load in map(table, loads if isinstance(loads, list) else ())):
+        if member in thermal:
             needs.append("linear_expansion_coefficient")
     return tuple(needs)
 
