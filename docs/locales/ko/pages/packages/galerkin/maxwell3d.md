@@ -325,10 +325,10 @@ K + k0² M_|ε|(curl-curl에 |ε_r| 변 질량을 더한 것) 위에 만들고, 
 시간은 다른 실행과 나란히 잰 값입니다. 장은 돌려주지 않고 예외를 냅니다. 0.06 m 정육면체에서는 다음과 같습니다.
 
 ```text
-ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10); the frequency may be near a resonance of the structure: use solver="direct"
+ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 2.6 GiB for a waveguide and 6.1 GiB for a cube
 ```
 
-문구는 닫힌 구조에서 흔한 원인인 공진을 말하지만, 흡수 면이 다섯인 여기서는 그럴 가능성이 낮고 원인은 밝히지 못했습니다. 이런
+닫힌 구조의 공진 근처에서도 반복은 이렇게 멈춥니다. 흡수 면이 다섯인 여기서는 그럴 가능성이 낮고, 원인은 밝히지 못했습니다. 이런
 열린 영역에는 `solver="direct"`를 쓰십시오. 뭉툭한 모양은 같은 크기의 도파관보다 메모리를 더 씁니다(여기서는 자유 변 100,332개에 6.1 GiB).
 작은 정육면체도 실패하므로 파장 수를 줄이는 것은 해결책이 아니며, 재료 손실이 도움이 되는지는 재지 않았습니다.
 

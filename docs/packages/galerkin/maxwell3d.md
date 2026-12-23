@@ -361,11 +361,11 @@ other five faces absorbing, 1.5 f_c, cells of 2.5 mm (10.7 per wavelength).
 Times are from runs side by side with others. No field is returned; the call raises, for the 0.06 m cube:
 
 ```text
-ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10); the frequency may be near a resonance of the structure: use solver="direct"
+ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 2.6 GiB for a waveguide and 6.1 GiB for a cube
 ```
 
-The message names a resonance, the usual cause in a closed structure; with five absorbing faces that is unlikely here, and the
-cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
+Near a resonance of a closed structure the iteration also stops this way; with five absorbing faces that is unlikely here, and
+the cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
 of the same size (6.1 GiB at 100,332 free edges here). The smaller cube fails too, so fewer wavelengths is no remedy; whether material
 loss helps was not measured.
 
