@@ -479,6 +479,9 @@ shapes, the most on a shell around the coil (9.0e-10 at 1e6), and up to 1.1e-14 
 the load that does not close. The correction takes 0.5 to 2.3 % of the time of the factor. The nonlinear, eddy-current and transient
 solves are not corrected.
 
+Above the same ratio the energy, and the energy form of the inductance, are summed from the flux density, `nu |B - B_r|^2 / 2` per
+tetrahedron, not from the assembled matrix: on 39 problems their largest error fell from 6.7e-12 to 2.4e-14.
+
 A direct solve whose correction exceeds 1e-3 of the largest B is refused with a ValueError. From about `mu_r` = 1e9 the factor of
 the `"dfs"` tree, and from 1e11 that of `"bfs"`, can be too inaccurate for one correction, and the field was wrong without a notice, by
 up to 100 % at 1e12. Of 72 solves (four shapes, both trees, `mu_r` 1e2 to 1e12) none was refused up to 1e6; from 1e8 the 19 accepted ones
