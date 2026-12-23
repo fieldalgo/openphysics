@@ -1,0 +1,47 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The warnings of a run, for every Studio page: what a record keeps, and the page's words for the codes.
+
+``of(result)`` lists every warning of the document a result was solved from, the reader's and the solve's, as ``{code, path,
+message, acknowledged}``; ``add(record, found)`` writes them as ``record["warnings"]``, and writes nothing without one, so such a
+record is the one it was before. The page side is ``static/workspace-warnings.mjs``.
+
+A diagnostic's detailed message is English. ``static/workspace-warning-words.mjs`` holds the registry's Korean sentence for each
+warning code. It is generated: ``python tools/studio_warning_words.py --write`` (``--check`` compares).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from physmat.units import DIAGNOSTIC_CODES
+
+WORDS = Path(__file__).resolve().parent / "static" / "workspace-warning-words.mjs"
+KEYS = ("code", "path", "message", "acknowledged")
+
+
+def of(result, document=None) -> list:
+    """Every warning of ``result.doc`` (of ``document`` for a result that does not hold its document), in order;
+    ``acknowledged`` is the document's ``accept`` reason or None."""
+    doc = getattr(result, "doc", document)
+    return of_diagnostics(d.as_dict() for d in getattr(doc, "diagnostics", ()))
+
+
+def of_diagnostics(diagnostics) -> list:
+    """The warnings of diagnostics as a summary writes them."""
+    return [{k: d.get(k) for k in KEYS} for d in diagnostics if d["severity"] == "warning"]
+
+
+def add(record: dict, found: list) -> dict:
+    if found:
+        record["warnings"] = found
+    return record
+
+
+def words() -> str:
+    """The text of ``workspace-warning-words.mjs``."""
+    rows = [f" {json.dumps(code)}:{json.dumps(c['ko'], ensure_ascii=False)},"
+            for code, c in sorted(DIAGNOSTIC_CODES.items()) if c["severity"] == "warning"]
+    return "\n".join(["// Copyright 2026 Yongha Kim (FieldAlgo)", "// SPDX-License-Identifier: Apache-2.0",
+                      "// Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write",
+                      "// The Korean sentence of each warning code.", "export const KOREAN=Object.freeze({", *rows, "});", ""])

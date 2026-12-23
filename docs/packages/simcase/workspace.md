@@ -326,6 +326,21 @@ back the same values with no run started (V-P7, V-P13); Save again under the rem
 the save dialog stubbed at `window.showSaveFilePicker` (V-P10); three damaged files refused with the
 tab unchanged (V-P3). With `--old-python`, it also opens the file in an older Studio (V-P9).
 
+## Warnings of a run
+
+A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
+limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells and 2D physics show **every** warning of the document and
+of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
+accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
+
+The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
+page), the heading and a short Korean sentence for the code come first.
+
+The runs of 3D models, magnetics, plates and shells and 2D physics keep their warnings in `warnings` of the record, so a session file has them
+too. A run without a warning has no such key. The classic page at `/`, the optical results and the multiphysics results do not have this list yet.
+
+Checks: `tests/simcase/test_studio_run_warnings.py` and `studio_run_warnings.cjs`.
+
 ## Dimensioned CAD documents
 
 Choose **Blank CAD sketch** in the 3D model library. Click two opposite corners on the XY grid. The first corner stays fixed and picks snap to 1 mm. Press Esc after the first click to start again. The closed profile shows its solved area and degrees of freedom. Enter exact width and height in the inspector and choose **Apply dimensions** to adjust the outline. Enter a positive **Extrusion depth** and choose **Extrude solid**. The **Dimensioned sketch** example also remains available.
@@ -2418,9 +2433,8 @@ It opens with the two-bar eddy-current example.
   - for a sweep: the co-energy, against the angle.
 
   **Values** gives the values at the end. The torque is Arkkio's band formula; the page says when the
-- **Warnings.** Every warning of the document and of its run stands above the field, with its code and its place in the document. One the
-  document accepts (`accept`) is marked so. They are kept in the session.
   machine's [cell diagonals](em_rotating_machine2d.md#cell-diagonals) give it the mesh-orientation offset.
+- **Warnings.** The [warnings of the run](#warnings-of-a-run) stand above the field.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
   "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
   run a record's kind refuses the session in its own words. These sessions are not part of a project file in this
