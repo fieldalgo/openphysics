@@ -1,0 +1,67 @@
+{
+  "openphysics": "0.3",
+  "name": "Inclined thrust pad",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "pad": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 50,
+          "ymin": 0,
+          "ymax": 50
+        },
+        "background": {
+          "material": "oil"
+        }
+      }
+    }
+  },
+  "materials": {
+    "oil": {
+      "source": "document value: a mineral oil near its working temperature",
+      "dynamic_viscosity": "0.02 Pa s",
+      "mass_density": "860 kg/m^3"
+    }
+  },
+  "physics": {
+    "pad": {
+      "type": "flow.thin_film2d",
+      "film": "liquid",
+      "gap": {
+        "type": "linear",
+        "gap": "40 um",
+        "gradient": [
+          -0.0004,
+          0
+        ]
+      },
+      "wall_velocity": {
+        "lower": [
+          "5 m/s",
+          "0 m/s"
+        ]
+      },
+      "prescribed_pressure": {
+        "left": "0 Pa",
+        "right": "0 Pa",
+        "bottom": "0 Pa",
+        "top": "0 Pa"
+      },
+      "cavitation_pressure": "0 Pa"
+    }
+  },
+  "mesh": {
+    "element_size": "1.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

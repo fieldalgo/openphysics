@@ -44,6 +44,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "mechanics_explicit3d",
                    "species_transport2d",
                    "mechanics_fracture2d",
+                   "thin_film2d",
                    "runner")
 
 

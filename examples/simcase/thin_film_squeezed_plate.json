@@ -1,0 +1,61 @@
+{
+  "openphysics": "0.3",
+  "name": "MEMS plate over an air gap",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "plate": {
+        "dimension": "2d",
+        "length_unit": "um",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 400,
+          "ymin": 0,
+          "ymax": 200
+        },
+        "background": {
+          "material": "air"
+        }
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "source": "document value: air near 20 degC",
+      "dynamic_viscosity": "1.82e-5 Pa s",
+      "mass_density": "1.2 kg/m^3"
+    }
+  },
+  "physics": {
+    "air_gap": {
+      "type": "flow.thin_film2d",
+      "film": "squeeze",
+      "gap": {
+        "type": "uniform",
+        "gap": "2 um"
+      },
+      "absolute_pressure": "101.325 kPa",
+      "displacement": "1 nm",
+      "frequency": "100 kHz",
+      "vented_boundaries": [
+        "left",
+        "right",
+        "bottom",
+        "top"
+      ],
+      "slip_model": "first-order",
+      "mean_free_path": "66 nm"
+    }
+  },
+  "mesh": {
+    "element_size": "5 um"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

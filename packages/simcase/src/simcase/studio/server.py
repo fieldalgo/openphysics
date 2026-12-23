@@ -669,7 +669,8 @@ def _headless_thermal_type(doc):
                                     "thermal.phase_change2d",
                                     "mechanics.explicit_dynamics3d",
                                     "species.transport2d",
-                                    "mechanics.phase_field_fracture2d")), None)
+                                    "mechanics.phase_field_fracture2d",
+                                    "flow.thin_film2d")), None)
 
 
 def _require_studio_physics(doc: Document):

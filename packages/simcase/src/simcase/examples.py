@@ -323,3 +323,6 @@ EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .thin_film2d_examples import THIN_FILM_JOURNAL_BEARING, THIN_FILM_SQUEEZED_PLATE, THIN_FILM_THRUST_PAD
+EXAMPLES.update(thin_film_journal_bearing=THIN_FILM_JOURNAL_BEARING, thin_film_thrust_pad=THIN_FILM_THRUST_PAD,
+                thin_film_squeezed_plate=THIN_FILM_SQUEEZED_PLATE)
