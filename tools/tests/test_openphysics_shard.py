@@ -166,6 +166,21 @@ def test_fast_leaves_out_the_listed_tests_only(small_suite):
     assert sorted(sum(parts, [])) == sorted(set(every) - left_out)
 
 
+def test_files_with_no_time_left_do_not_pile_up_in_one_part(small_suite):
+    # Greedy assignment gives every file of zero seconds to the one part with the least time: on
+    # 2026-12-23 one of thirty-six parts got 162 files that way.
+    plugin = fast_suite(small_suite)
+    names = [f"test_file_{i}.py" for i in range(6)]
+    for name in names:
+        (small_suite / name).write_text("def test_slow():\n    pass\ndef test_rest():\n    pass\n", encoding="utf-8")
+    (plugin / "slow_tests.json").write_text(json.dumps({
+        "source": "test", "limit_seconds": 60, "tests": {f"{name}::test_slow": 90 for name in names},
+        "other_tests_seconds": dict.fromkeys(names, 0.0)}), encoding="utf-8")
+    parts = [node_ids(collect_fast(small_suite, plugin, *names, "--fast", "--shard", f"{k}/3").stdout)
+             for k in (1, 2, 3)]
+    assert [len(part) for part in parts] == [2, 2, 2]
+
+
 def test_a_changed_file_keeps_its_slow_tests(small_suite):
     plugin = fast_suite(small_suite)
     changed = small_suite / "changed.txt"
@@ -232,7 +247,9 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
 def test_the_stored_slow_list_is_long_tests_of_existing_files():
     data = json.loads((PLUGIN_DIR / "slow_tests.json").read_text(encoding="utf-8"))
     tests, rest = shard.load_slow_tests()
-    assert data["source"] and all(value >= data["limit_seconds"] for value in tests.values())
+    grouped = set(data["sharing_a_fixture_with_those"])
+    assert data["source"] and grouped <= set(tests)
+    assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped)
     missing = [name for name in rest if not (ROOT / name).is_file()]
     # A test of a removed or renamed file is listed for nothing; keep the list current when it grows stale.
     assert len(missing) <= len(rest) // 10, missing
@@ -248,6 +265,42 @@ def test_slow_list_takes_the_mean_over_the_runs(small_suite, tmp_path_factory):
     assert table["tests"] == {"test_one.py::TestA::t0": 65.0}
     assert table["other_tests_seconds"] == {"test_one.py": 3.0}
     assert shard.load_slow_tests(output) == (table["tests"], table["other_tests_seconds"])
+    # In the fast tier the next test of the file pays for the solve the left-out one shared.
+    junit(runs / "c" / "part-1.xml", [("test_two", 1.0), ("test_one", 45.0), ("test_one", 65.0)])
+    table = shard.update_slow_tests([runs / "a", runs / "b"], 60.0, "a, b, fast c", output, root=small_suite,
+                                    fast_run_dirs=[runs / "c"])
+    assert table["tests"] == {"test_one.py::TestA::t0": 65.0, "test_one.py::t2": 65.0}
+    assert table["slow_only_in_the_fast_tier"] == ["test_one.py::t2"]
+    assert table["other_tests_seconds"] == {"test_one.py": 45.0}
+
+
+def test_tests_that_share_a_moved_solve_are_listed_together(tmp_path):
+    (tmp_path / "test_plate.py").write_text(
+        "import pytest\n\n@pytest.fixture(scope='module')\ndef solved():\n    pass\n\n"
+        "@pytest.fixture\ndef cheap():\n    pass\n\n"
+        "def test_a(solved):\n    pass\n\ndef test_b(solved, cheap):\n    pass\n\n"
+        "def test_c(solved):\n    pass\n\ndef test_d(cheap):\n    pass\n", encoding="utf-8")
+    assert shard.shared_fixture_tests(tmp_path / "test_plate.py") == {"solved": {"test_a", "test_b", "test_c"}}
+
+    def run(name, times):
+        body = "".join(f'<testcase classname="test_plate" name="{t}" time="{s}"/>' for t, s in times.items())
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "part.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+        return tmp_path / name
+
+    full = run("full", {"test_a": 90.0, "test_b": 0.1, "test_c[1]": 0.1, "test_d": 5.0})
+    fast = run("fast", {"test_b": 95.0, "test_c[1]": 0.1, "test_d": 5.0})
+    output = tmp_path / "slow_tests.json"
+    # Without test_a, test_b pays for the solve; test_c would be next, so it is listed with them.
+    table = shard.update_slow_tests([full], 30.0, "x", output, root=tmp_path, fast_run_dirs=[fast])
+    assert set(table["tests"]) == {"test_plate.py::test_a", "test_plate.py::test_b", "test_plate.py::test_c[1]"}
+    assert table["sharing_a_fixture_with_those"] == ["test_plate.py::test_c[1]"]
+    assert table["other_tests_seconds"] == {"test_plate.py": 5.0}
+    # A test only somewhat slower on another runner does not pull its fixture's tests in.
+    slower = run("slower", {"test_b": 31.0, "test_c[1]": 0.1, "test_d": 5.0})
+    full = run("full2", {"test_a": 90.0, "test_b": 20.0, "test_c[1]": 0.1, "test_d": 5.0})
+    table = shard.update_slow_tests([full], 30.0, "x", output, root=tmp_path, fast_run_dirs=[slower])
+    assert set(table["tests"]) == {"test_plate.py::test_a", "test_plate.py::test_b"}
 
 
 def junit(path, cases):
