@@ -58,7 +58,8 @@ J V를 하중 배수당 일로 가중해 합한 것이 `ratio`이고, J와 V 하
 
 `element_order`가 1인 `mechanics.plasticity3d`와 `mechanics.finite_strain_plasticity3d`는 `ratio`가 0.9보다 작으면
 `physics.<name>.element_order`에 `W-P1-LOCKING`을 냅니다. 부피의 4분의 1 이상이 움직일 절점이 없는 소성 셀이면 0.97보다 작을 때 냅니다.
-`accept`가 이를 인정합니다. 유한 변형 형식은 항복 변형률 10배 규칙도 그대로 두며, 이 규칙은 고른 상태에서도 경고합니다.
+`accept`가 이를 인정합니다. 요약의 `p1_locking`에 수치가 있습니다. 유한 변형 형식에는 힘은 맞고 국부 값이
+틀린 경우를 위한 [두 번째 규칙](../simcase/mechanics_finite_plasticity3d.md#p1-경고)이 있습니다.
 
 ## 한계
 
@@ -67,5 +68,7 @@ J V를 하중 배수당 일로 가중해 합한 것이 `ratio`이고, J와 V 하
 - **거친 두 판 사이의 셀이 하나면** 평균한 문제에서도 움직일 절점이 없습니다. 23 % 틀린 띠가 0.92를 받았습니다. `bound_volume`이 그런
   셀을 알려 줍니다.
 - 더 촘촘한 메시에서는 너무 엄격할 수 있습니다(0.88에 0.83).
-- 변위 미지수가 100,000개를 넘으면 추정하지 않으며(`ratio`는 `None`) 문서가 이를 알립니다.
+- 변위 미지수가 100,000개를 넘으면 추정하지 않으며(`ratio`는 `None`) 문서가 경고와 요약(`p1_locking`의
+  `checked: false`)에서 이를 알립니다.
+- 힘이나 처짐을 판단하며 국부 값은 보지 않습니다. 공동 둘레에서 힘은 2 %, 가장 큰 압력은 60 % 틀렸습니다.
 - von Mises 소성만 됩니다. Drucker–Prager, Chaboche, 크리프, 접촉은 다루지 않습니다.
