@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,isolinesOf,isolineSegments,isolineText,
+ instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,isolinesOf,isolineSegments,isolineText,axisOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -264,7 +264,7 @@ export function createPhysics2dView(ctx){
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(streamlineWords(adapter(),doc).seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(streamlineWords(adapter(),doc).clear)}</button>`:'')+
-   (count?`<label class="p2d-time">${esc(whole.sweep?W.sweep:W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words(whole.sweep?'range_all_points':'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc(whole.sweep?W.range_point:W.range_instant)}</option></select></label>`:'')+
+   (count?`<label class="p2d-time">${esc({sweep:W.sweep,path:W.load_step}[axisOf(whole)]??W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words({sweep:'range_all_points',path:'range_all_steps'}[axisOf(whole)]??'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc({sweep:W.range_point,path:W.range_step}[axisOf(whole)]??W.range_instant)}</option></select></label>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
