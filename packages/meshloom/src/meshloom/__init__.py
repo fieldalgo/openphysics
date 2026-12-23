@@ -160,6 +160,30 @@ def triangulate_facet(points, loops):
     return _triangulate_facet(points, loops)
 
 
+def unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume=0.0):
+    """Cuts anew the triangles of flat faces that turn over by themselves once their edges are curved.
+
+    A thin triangle beside a round hole does where a corner at its arc is narrower than about half the arc's angle. Of its edges inside
+    the face one is flipped, or gets a node moved aside in the face's plane; the tetrahedra round it follow, on both sides of a face
+    between two regions. Of all that leave no triangle they touch folded, the one with the best worst tetrahedron, its edges curved, is
+    taken; where none does, the one that comes nearest, and the next step starts from there.
+
+    ``nodes`` is (N, 3), ``tetrahedra`` (T, 4) of positive volume and ``regions`` (T,) integers from 0. ``facet_faces`` lists every facet's
+    triangles, as ``generate3d`` returns them, and ``free`` tells for each facet whether it is flat and its triangles may change. All
+    others stay, and so do the given nodes and every curved edge. ``curved_edges`` (M, 2) names the edges whose middle node lies at
+    ``middles`` (M, 3); every other edge is straight. ``least_volume`` (one number, or one a region) is the volume no new tetrahedron may
+    go below.
+
+    Returns None when no triangle folds, else ``(nodes, tetrahedra, regions, facet_faces, counts)``: the given nodes first and
+    unchanged; ``counts`` is ``{"flips", "nodes", "left"}``, the edges flipped, the nodes added and the triangles that still fold. The
+    result is the same on every platform.
+    """
+    if _kernel is None:
+        raise KernelUnavailable(f"meshloom's compiled kernel is not available here: {_IMPORT_ERROR}")
+    from ._core import unfold as _unfold
+    return _unfold(nodes, tetrahedra, regions, facet_faces, free, curved_edges, middles, least_volume)
+
+
 def __getattr__(name):  # the typed errors and the result type, without importing _core at package import
     if name in _LAZY:
         from . import _core
@@ -171,4 +195,4 @@ _ERRORS = ("InvalidPLC", "MeshError", "NotClosed", "RecoveryError", "RefineError
 _LAZY = (*_ERRORS, "FacetTriangulation")
 
 __all__ = ["ALPHA", "FacetTriangulation", "GUARANTEED_RATIO", "KernelUnavailable", "PRACTICAL_RATIO", "generate3d",
-           "kernel_available", "kernel_version", "triangulate_facet", "__version__", *_ERRORS]
+           "kernel_available", "kernel_version", "triangulate_facet", "unfold", "__version__", *_ERRORS]
