@@ -46,7 +46,10 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
   of `K + sigma M` on the free edges for a block, a square ring with and without walls, a bar
   joining two walls and a block with one wall. The air around a ring conductor has a loop, but a
   field circulating around the wire's surface cannot be curl-free in the air and zero in the metal,
-  so it is not in the kernel; a domain with a hole through the mesh raises at the factorisation.
+  so it is not in the kernel. A void shaped like a ring is different: a stranded coil through it is refused, unless a
+  flux wall or a conductor closes it all around ([holes through the mesh](magnetostatics_3d.md#holes-through-the-mesh)).
+  With a conductor the real part of the impedance tends to the DC resistance of its loop as `omega` goes to 0. At very
+  small `omega` the reactance is lost in the rounding of the resistance (at 1e-6 rad/s in the test model).
 - **Low frequency.** The conductor block's conditioning grows like `1 / (omega sigma mu h^2)`; the
   DC limit case below holds at `a/delta = 0.05` to `0.01`.
 
