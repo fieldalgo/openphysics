@@ -1511,6 +1511,7 @@
     "tools/tests/test_studio_vendor_three_records.py": 0.4,
     "tools/tests/test_validate_gate.py": 0.3,
     "tools/tests/test_worked_tutorials.py": 2.3,
-    "tools/tests/test_worker_notices.py": 0.0
+    "tools/tests/test_worker_notices.py": 0.0,
+    "tests/simcase/test_mechanics_crack3d.py": 359.5
   }
 }
