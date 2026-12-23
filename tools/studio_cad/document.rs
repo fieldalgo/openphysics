@@ -4908,7 +4908,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Part => PART_KEYS.to_vec(),
-        Place::Instance => vec!["id", "name", "part", "placement", "source"],
+        Place::Instance => vec!["id", "name", "part", "source", "placement"],
         Place::Placement => vec!["translation", "rotation"],
         Place::Rotation => vec!["axis", "angle"],
         Place::Constraint => vec!["id", "kind", "instance", "faces", "offset", "unresolved"],
