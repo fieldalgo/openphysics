@@ -60,6 +60,9 @@ ACTIVE_SET_BAND = 1e-12
 #: a converged step whose largest displacement exceeds this multiple of the body's size has separated: under a
 #: traction the cracked body carries the load by the residual stiffness k alone (displacements of order 1/k)
 SEPARATION_LIMIT = 1.0
+#: a length scale above this multiple of the body's size warns (a unit slip such as mm for m is a factor 1000; a
+#: homogeneous bar of half a length scale, as in the closed-form checks, is a valid body)
+LENGTH_SCALE_WARNING = 10.0
 #: active-set sweeps of one damage subproblem
 ACTIVE_SET_SWEEPS = 100
 #: sweeps from the previous damage before the interior-point start
@@ -255,7 +258,7 @@ def _positive_scalar(name, value, *, upper=None, allow_zero=False):
     v = float(value)
     if not np.isfinite(v) or v < 0 or (v == 0 and not allow_zero) or (upper is not None and v > upper):
         bound = f" and at most {upper:g}" if upper is not None else ""
-        raise ValueError(f"{name}: a finite number {'>= 0' if allow_zero else '> 0'}{bound}, got {value!r}")
+        raise ValueError(f"{name}: a finite number {'>= 0' if allow_zero else '> 0'}{bound}, got {v!r}")
     return v
 
 
@@ -337,6 +340,33 @@ def _damage_field(name, value, mesh, *, per_node):
                 raise ValueError(f"{name}: node {node} is given two damage values")
             fixed[int(node)] = float(v)
     return fixed
+
+
+def _check_supports(mesh, fixed):
+    """Every node in a triangle, and every connected part of the mesh held against its three planar rigid motions
+    by the prescribed displacements (the rank test of galerkin's elasticity)."""
+    from scipy.sparse.csgraph import connected_components
+    t, p = np.asarray(mesh.triangles), np.asarray(mesh.nodes, dtype=float)
+    used = np.zeros(len(p), dtype=bool)
+    used[t.ravel()] = True
+    if not used.all():
+        lonely = np.flatnonzero(~used)
+        raise ValueError(f"mesh: {len(lonely)} node(s) belong to no triangle (first {int(lonely[0])}); remove them")
+    rows, cols = t.ravel(), np.roll(t, -1, axis=1).ravel()
+    graph = sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(len(p), len(p)))
+    count, labels = connected_components(graph, directed=False)
+    node, comp = fixed // 2, fixed % 2
+    for c in range(count):
+        members = np.flatnonzero(labels == c)
+        mine = labels[node] == c
+        n, k = node[mine], comp[mine]
+        centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
+        xy = (p[n] - centre) / scale
+        rigid = np.column_stack([k == 0, k == 1, np.where(k == 0, -xy[:, 1], xy[:, 0])]).astype(float)
+        if len(n) < 3 or np.linalg.matrix_rank(rigid, tol=1e-10) < 3:
+            raise ValueError(f"prescribed_displacement: the part of the body with node {int(members[0])} is free to "
+                             "move rigidly (a translation or the rotation is not held); prescribe displacements "
+                             "that hold x, y and the rotation of every part")
 
 
 def _load_factors(value):
@@ -610,7 +640,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     gc = _positive_scalar("critical_energy_release_rate", critical_energy_release_rate)
     ell = _positive_scalar("length_scale", length_scale)
     k = _positive_scalar("residual_stiffness", residual_stiffness, upper=1e-2, allow_zero=True)
-    dtol = _positive_scalar("damage_tolerance", damage_tolerance)
+    dtol = _positive_scalar("damage_tolerance", damage_tolerance, upper=1.0)
     etol = _positive_scalar("energy_tolerance", energy_tolerance)
     rtol = _positive_scalar("relative_tolerance", relative_tolerance)
     refuse_text("staggered_iteration_limit", staggered_iteration_limit)
@@ -622,8 +652,17 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     load = _traction_load(traction, mesh)
     held = _damage_field("prescribed_damage", prescribed_damage, mesh, per_node=False) or {}
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
+    _check_supports(mesh, fixed)
     body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
     size = float(np.ptp(mesh.nodes, axis=0).max())
+    if ell > LENGTH_SCALE_WARNING * size:
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): check its "
+                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", UserWarning, stacklevel=2)
+    if start is not None:
+        for node, value in held.items():
+            if start[node] > value:
+                raise ValueError(f"prescribed_damage: node {node} is held at {value:g}, below its initial_damage "
+                                 f"{float(start[node]):g}; the damage cannot decrease")
     if body.h.min() > RESOLUTION_LIMIT * ell:
         raise ValueError(f"mesh: too coarse for length_scale {ell:g} m: the shortest longest-edge is "
                          f"{body.h.min() / ell:.3g} l, and the damage band needs triangles of at most "
