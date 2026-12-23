@@ -78,6 +78,8 @@ def validate_region_mechanics(doc):
         _refuse(f'{kind} takes 2d components only; an axisymmetric component is a body of revolution, which this '
                 'plane mechanics does not describe (steady and transient region heat take it)', 'geometry.components')
     region_mesh_settings_03(doc)
+    from . import rectangle_mesh_check
+    rectangle_mesh_check.refuse_regions(doc)
     h = handoff_03(doc)
     names = region_geometry_03(doc, h, 'mechanics')
     mesh_controls_03(doc, h)

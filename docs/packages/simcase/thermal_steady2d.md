@@ -72,6 +72,9 @@ The mixed example's signed net outward heat is QLH=60 W/m of depth. Individual
 boundary heats can have opposite signs. Changing bounds from mm to um while
 representing the same physical rectangle must leave every SI result unchanged.
 
+`"results": {"mesh_check": true}` solves a rectangle on a second grid and says how much the temperature changed ([Is the mesh fine
+enough?](mesh_check.md)).
+
 ## API and raw result
 
 ```python

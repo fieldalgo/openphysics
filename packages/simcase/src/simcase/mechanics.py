@@ -30,7 +30,7 @@ import numpy as np
 from .schema import DocumentError
 from .steady_boundary_contract import SIDES, boundary_kwargs, natural_conditions_03, rect_geometry_03, rectangle_03
 from .thermal import _OwnedOutput, _authored, model_bytes_03, log_lines_03
-from . import results_common, views
+from . import rectangle_mesh_check, results_common, views
 from ._small_strain import note_time
 from .registry import PhysicsKind, register
 
@@ -486,6 +486,7 @@ def validate_rectangle_03(doc):
     default_traction_free_03(doc, name, p, SIDES)
     if not thermal:
         validate_crack_03(doc, path, p)
+        rectangle_mesh_check.validate(doc)
         return
     if not p['thermal_conductivity'] > 0:
         _refuse('thermal_conductivity: expected a positive conductivity', f'{path}.thermal_conductivity', 'E-DOMAIN')
@@ -505,6 +506,7 @@ def validate_rectangle_03(doc):
                 'unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
     from .thermal_regions import default_boundaries_03
     default_boundaries_03(doc, name, p, SIDES)
+    rectangle_mesh_check.validate(doc)
 
 
 def validate_mechanics(doc):
@@ -863,6 +865,23 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
     return {}
 
 
+def _solved_for_check(mesh, arrays, crack_tip):
+    from .rectangle_mesh_check import Solved
+    return Solved(mesh, arrays.get('temperature'), arrays.get('reaction_heat_rate_per_depth'), arrays['displacement'],
+                  arrays['reaction_force_per_depth'], crack_tip)
+
+
+def _solve_for_check(doc):
+    """One more run of a rectangle document, for ``results.mesh_check``."""
+    result = run_mechanics(doc, verbose=False)
+    fields = result.fields
+    crack = crack_geometry(result.doc)
+    mesh = build_rectangle(result.doc)
+    if crack is not None:
+        mesh = cut_edge_crack(mesh, crack)[0]
+    return _solved_for_check(mesh, fields, result.summary().get('crack_tip'))
+
+
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     from .mechanics_regions import is_region_mechanics, run_region_mechanics
     if is_region_mechanics(doc.data):
@@ -892,13 +911,21 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
                            heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     balance = balance_03(arrays, solved, mesh, thermal=thermal, heat=heat,
                          heat_fixed=None if heat_args is None else heat_args['dirichlet'])
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        own = _solved_for_check(mesh, arrays, (extra or {}).get('crack_tip'))
+        check = rectangle_mesh_check.run(doc, own, _solve_for_check, inputs=inputs, kind_limit=MAX_TRIANGLES,
+                                         crack_steps=0 if crack is None else crack['steps'])
+        extra = {**(extra or {}), 'mesh_check': check.summary()}
     metadata = summary_03(doc, result_format=kind+'-result-v2', field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
                           balance=balance, timings={'mesh': mesh_time, 'solve': solve_time, **checked}, mesh=mesh,
                           depth=rect_geometry_03(doc)[2], inputs=inputs, snapshot=snapshot, extra=extra)
     printed = [doc.summary(), solved_line(mesh, balance, thermal)]
     printed += note_time(checked)
-    if extra is not None:
+    if crack is not None:
         printed.append(crack_line(extra['crack_tip']))
+    if check is not None:
+        printed.append('mesh check: ' + check.statement())
     if verbose:
         print('\n'.join(printed))
     return MechanicsRunResult(doc, arrays, metadata, log_lines_03(doc, printed))

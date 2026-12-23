@@ -94,6 +94,9 @@ traction으로 보정하지 않는다. 연계는 단방향이다: 열로 되먹�
 | `heat_source_w_m3` | `heat_source_density` |
 | `mesh.size`, `mesh.min_angle`(영역) | `mesh.element_size`(단위를 쓴 길이), `mesh.minimum_angle`(기본 `"28 deg"`) |
 
+`"results": {"mesh_check": true}`는 직사각형을 두 번째 격자에서 다시 풀어 변위가 얼마나 달라졌는지 알려 준다([메시가 충분히
+고운가?](mesh_check.md)).
+
 ## 실행·저장
 
 ```sh

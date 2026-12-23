@@ -400,6 +400,8 @@ def validate_steady_rectangle_03(doc):
     elif not prescribed and not has_nonlinear(p) and not any(h > 0 for h, _ in convection.values()):
         _refuse(path + ": requires a prescribed-temperature or positive-convection anchor; pure Neumann "
                 "is unsupported")
+    from . import rectangle_mesh_check
+    rectangle_mesh_check.validate(doc)
 
 
 def heat_inputs_03(doc):
