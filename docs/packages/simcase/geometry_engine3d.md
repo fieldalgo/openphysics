@@ -392,7 +392,9 @@ not measured).
   A named selection that selects nothing is refused unless it is `optional`. So is a
   `mesh.controls` entry whose select selects no region, unless it names an `optional`
   selection: a distance grading as before, and an `element_size` control (`E-CONTRACT` at
-  `mesh.controls[i]`; before, it was accepted and sized nothing).
+  `mesh.controls[i]`; before, it was accepted and sized nothing). An `element_size` on a selection that
+  is all void is refused too (`E-CONTRACT` at `mesh.controls[i].element_size`): a void is not meshed. To
+  refine the mesh around it, give `near`, `far` and `refinement_distance`.
   A selection or boundary tag that the build cannot resolve (an unknown name or feature, a
   selection that refers to itself, one that selects nothing) is refused at its own path,
   `geometry.components.<name>.selections.<selection>` or
