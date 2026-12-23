@@ -292,3 +292,21 @@ def test_region_map_refusals(changes, match):
     with pytest.raises(ValueError, match=match):
         solve_steady_heat_adaptive_3d(**_arguments(mesh=_two_region_bar(), prescribed_temperature={"x0": 0.0},
                                                    **changes))
+
+
+def test_the_symmetric_factor_refines_the_same_mesh_as_the_default_one(monkeypatch):
+    """An unsymmetric union of cells, so that no two tetrahedra tie in the marking."""
+    from scipy.sparse.linalg import splu
+
+    from galerkin import adaptive3d
+    mesh = adaptive3d.kuhn_mesh([(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0), (0, 0, 1)], element_size=0.01)
+    run = []
+    for factor in (adaptive3d.spd_splu, splu):
+        monkeypatch.setattr(adaptive3d, "spd_splu", factor)
+        run.append(adaptive3d.solve_steady_heat_adaptive_3d(
+            mesh, thermal_conductivity=3.0, prescribed_temperature={"outer": lambda p: 300.0 + 2e3 * p[:, 0]},
+            heat_source_density=lambda p: 1e8 * np.exp(-((p - [0.004, 0.003, 0.006]) ** 2).sum(axis=1) / 1e-5),
+            relative_tolerance=1e-6, node_count_limit=700))
+    new, old = run
+    assert len(new.history) > 3 and np.array_equal(new.mesh.tets, old.mesh.tets)
+    assert np.max(np.abs(new.temperature - old.temperature)) <= 1e-12 * np.max(old.temperature)
