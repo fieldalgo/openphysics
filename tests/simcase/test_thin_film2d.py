@@ -414,3 +414,16 @@ def test_sealed_boundaries_are_reported():
     d = Document.from_dict(document(gas(), **AIR))
     d.validate()
     assert [x.path for x in d.diagnostics if x.code == "I-DEFAULT-BOUNDARY"] == [f"{P}.prescribed_pressure.bottom"]
+
+
+@pytest.mark.parametrize("selection, sealed", [("left", {"bottom": "it is sealed", "top": "it is sealed"}),
+                                               ("low.left", {"bottom": "it is sealed", "left": "that part is sealed", "top": "it is sealed"})])
+def test_sealed_notes_follow_the_edges_and_not_the_names(selection, sealed):
+    """A selection equal to the left side leaves nothing of it sealed; one that holds its lower half leaves the other half."""
+    low = [{"name": "low", "type": "rect", "x": 0, "y": 0, "w": 4, "h": 3, "material": "thin"}]
+    d = document(liquid(prescribed_pressure={"inlet": "1 bar", "right": "0 Pa"}), features=low, materials=THIN)
+    d["geometry"]["components"]["c"]["selections"] = {"inlet": {"boundary": selection}}
+    d = Document.from_dict(d)
+    d.validate()
+    notes = {x.path.rsplit(".", 1)[1]: x.message for x in d.diagnostics if x.code == "I-DEFAULT-BOUNDARY"}
+    assert set(notes) == set(sealed) and all(words in notes[side] for side, words in sealed.items())
