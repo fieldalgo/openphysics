@@ -2179,7 +2179,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement"
 - **Item** ([Moving asymptotes (third registration)](../packages/galerkin/topology_optimization3d.md#moving-asymptotes-third-registration)): id: M9; what: The KKT residual: small at the convex bar optimum, large at the start, equal to an independent re-implementation; threshold: ≤ 5e-3; ≥ 0.5; 1e-12; measured: bar at M2's stop (design change ≤ 1e-3) 20 × 5 × 5 1.46e-2, 40 × 10 × 10 1.88e-2; start 0.84; equal; verdict: **registered, not met on both bars**; the rest met. With the stop at 3e-4, the 20 × 5 × 5 bar reaches 4.1e-3 after 346 updates
-  - **Cause:** not documented
+  - **Cause:** "Both bars stop because one update changed the design by at most 1e-3, while the residual was still falling"
   - **Next action:** "A stricter stop, 3e-4 instead of 1e-3, brings it to 4.1e-3"
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "20 × 5 × 5 1.46e-2, 40 × 10 × 10 1.88e-2"
 - **Item** ([Limitations](../packages/galerkin/topology_optimization3d.md#limitations)): - **Convergence.** The optimality-criteria update with a fixed move limit converges slowly: a few gray elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300 updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well.

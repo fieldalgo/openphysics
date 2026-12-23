@@ -231,11 +231,12 @@ compliance: MMA 1,213.84 J, OC 1,215.40 J, and NLopt 1,214.19 J, a post hoc refe
 registration. The coarse mesh resolves r = 0.15 m with only 1.2 cells. On the fine mesh the design change
 stays above 1e-2 while the KKT residual is already 2e-3, so `optimality_tolerance` is the better stop there.
 
-**M9 stops on a small step, not at the optimum** (measured after the results). The 40 × 10 × 10 bar stops after 32 updates because
-one update changed the design by less than 1e-3, while its residual was still falling. Run on, the residual first goes below 5e-3 at update 87. It does
-not fall steadily: every 20 to 30 updates it jumps to between 0.1 and 0.7 and recovers; what starts the jumps was not isolated. The
-compliance at update 32 is already within 4.5e-6 of the optimum. With `optimality_tolerance=5e-3`, registered afterwards on two new meshes, the bar stops
-`optimal` after 85 updates (28 × 7 × 7, residual 4.3e-3) and 64 (32 × 8 × 8, 4.9e-3).
+**M9 stops on a small step, not at the optimum** (measured after the results, with the unit-free update). Both bars stop because
+one update changed the design by at most 1e-3, while the residual was still falling: the 20 × 5 × 5 bar after 57 updates and the 40 × 10 × 10 bar after 35. Run on, the
+residual first goes below 5e-3 at update 65 and at update 92. It does not fall steadily: it jumps above 0.1 again and again and recovers; what
+starts the jumps was not isolated. The compliance at the stop is already within 1.6e-5 and 4.6e-6 of the optimum. With `optimality_tolerance=5e-3`, registered
+on two other meshes before their first run, the bar stops `optimal` after 76 updates (28 × 7 × 7, residual 4.6e-3) and 86 (32 × 8 × 8, 4.1e-3); before
+the unit-free update it was 85 and 64.
 
 Fault injections, each caught:
 - **G1**, the asymptote factors swapped: caught by M1, M3 and the `optimal` stop test.
