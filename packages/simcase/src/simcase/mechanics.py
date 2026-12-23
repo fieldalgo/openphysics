@@ -849,12 +849,14 @@ def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None):
     return solved, heat, snapshot
 
 
-def note_stiff_cells(doc, mesh, solved, inputs, snapshot, where):
-    """``W-P1-LOCKING`` when the solution's own stress says that its linear triangles are too stiff."""
-    from . import _stiff_cells
+def note_limits(doc, mesh, solved, inputs, snapshot, where):
+    """``W-P1-LOCKING`` when the solution's own stress says that its linear triangles are too stiff, and ``W-SMALL-STRAIN``."""
+    from . import _small_strain, _stiff_cells
     scale = 0.0 if snapshot is None else _stiff_cells.thermal_stress(inputs, snapshot.temperature)
     _stiff_cells.note(doc, mesh, solved.stress, inputs, where, 'second-order triangles in Python (galerkin, element_order=2)',
                       plane=inputs['plane'], scale=scale)
+    _small_strain.note_cells(doc, mesh.nodes, mesh.triangles, solved.displacement,
+                             instead='a 3D body of mechanics.hyperelasticity3d, which follows large deformation')
 
 
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
@@ -880,7 +882,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
     solve_time = time.perf_counter()-start
-    note_stiff_cells(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
+    note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
     fixed = inputs['prescribed_displacement']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, heat=heat,
                            heat_fixed=None if heat_args is None else heat_args['dirichlet'])

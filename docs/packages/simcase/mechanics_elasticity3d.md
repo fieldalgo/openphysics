@@ -76,7 +76,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives E and ν; a missing one is `E-PROPERTY-MISSING`, for example
@@ -169,6 +169,32 @@ regions, materials and mesh of `mechanics.thermoelastic3d`, the echoed `supports
 `residual_force`) and the held components (`prescribed_node_ids`, `prescribed_components`), as
 `mechanics.thermoelastic3d` names them, without the heat arrays. Export to other formats refuses
 this layout as unsupported; read `fields.npz`.
+
+## Small-strain theory
+
+`W-SMALL-STRAIN` (a warning, at `physics.<name>`) follows the solve when the solution itself turns or strains too much for
+the theory it was solved with. Results do not change.
+
+| Types | Reported when |
+|---|---|
+| `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
+| `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
+| `mechanics.plate2d` | also a deflection above half the thickness |
+
+A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
+deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
+
+**A thin body whose ends cannot move in is not caught in 3D or in shells.** It stretches as it bends, which linear theory leaves out, at
+rotations far below the bound. A 20 × 1 mm strip clamped at both ends, against `mechanics.hyperelasticity3d`:
+
+| Linear deflection / thickness | 0.46 | 0.93 | 1.85 | 3.7 |
+|---|---|---|---|---|
+| Linear deflection too large by | 11 % | 32 % | 74 % | 145 % |
+| Largest rotation, about | 0.07 rad | 0.14 rad | 0.29 rad | 0.57 rad (reported) |
+
+A plate that bends to a cylinder with edges free to move in is right in linear theory at any such deflection, and is reported
+all the same. Modes, buckling, contact and plasticity documents are not judged.
 
 ## Validation
 
