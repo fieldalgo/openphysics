@@ -331,6 +331,7 @@ function withEntry(doc,types,what){
 
 const NUMBER=String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const QNUM=new RegExp(String.raw`^\s*(${NUMBER})\s*(\S.*)?$`);
+// units the document reader takes (tests/simcase/test_studio_model3d_units.py)
 const UNITS=Object.freeze({
  frequency:unitsOf(['frequency'],['Hz','kHz','MHz','GHz']),
  length:unitsOf(['length','position','filter_radius'],['m','mm','um','cm','nm']),
