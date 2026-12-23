@@ -40,6 +40,7 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 | `physics.<n>.applied_flux_density` | 자속 벽에 n × A로 거는 균일 자기장 `[Bx, By, Bz]`(T), A = ½ B × (x − c), c는 메시 경계 상자의 중심; `flux_walls`가 필요합니다 |
 | `physics.<n>.flux_walls` | n × A를 주는 경계 이름(0, 또는 거는 자기장의 값), 각각 한 번만. 나머지 바깥 면은 자연 조건(n × H = 0)입니다 |
 | `physics.<n>.accept_peclet` | `false`(기본) 또는 `true`: 요소 자기 Péclet 수가 1을 넘어도 풂 |
+| `physics.<n>.accept` | `{코드: 이유}`: 실행의 `W-MOVING-*`와 `W-COIL-RESOLUTION` 경고를 인정해 `run --strict`가 통과시키게 합니다 |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 움직이는 영역은 전도해야 하고, 코일 영역은 전도하지 않습니다 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `study` | 없음, 또는 `{"type": "single"}`: 정상 상태 풀이 한 번 |
@@ -75,6 +76,10 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
   `W-MOVING-PECLET`이 붙습니다.
 - 절점을 공유하지 않고 다른 경계면 위에 놓인 경계면(공통 면에 몸마다 제 절점을 둔 메시로, 엔진은 n × H = 0인 틈으로
   봄)은 물리 항목에 엔진의 개수·영역·상자와 함께 `W-MOVING-COINCIDENT-FACES`를 답니다.
+- 실행이 이 경고 가운데 무엇이든 인정 없이 내면 `run --strict`는 종료 코드 3으로 끝납니다(결과는 씀). 모든 종류와
+  같습니다([진단](document_format.md#진단)). `physics.<n>.accept: {"W-MOVING-FLUX-WALL-EXIT": "<이유>"}`로
+  인정합니다. `accept_peclet`은 Péclet 1을 넘는 풀이를 돌게 하는 스위치로 남고, 그 `W-MOVING-PECLET`도 다른 경고처럼
+  `accept`로 인정합니다.
 - 엔진 경고는 첫 단어로 코드에 대응합니다. 다른 문장의 경고는 물리 항목에 엔진 문장 그대로 `W-MOVING-ENGINE`이 되고,
   결과는 남습니다.
 
