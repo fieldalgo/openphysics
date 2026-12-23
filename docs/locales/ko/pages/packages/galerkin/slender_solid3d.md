@@ -22,7 +22,8 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 `solve_structural_modes_3d`, `solve_structural_harmonic_3d`, `solve_structural_transient_3d`, `solve_random_vibration_3d`,
 `solve_response_spectrum_3d`. `ThermoelasticOperator3D`는 만들 때 한 번, `solve_elasticity_adaptive_3d`는 마지막 메시에 대해 냅니다. `solve_linear_buckling_3d`,
 `solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d`는 예응력용으로 따로 준 받침이
-아니라 모드의 받침을 보고 냅니다. 경고는 결과를 바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
+아니라 모드의 받침을 보고 냅니다. `solve_connected_elasticity_3d`와 `solve_connected_modes_3d`도 경고하며
+[연결이 붙드는 곳](#연결이-붙드는-고체)도 받침으로 셉니다. 경고는 결과를 바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
 직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다.
 
 simcase의 3D 구조 문서는 같은 결과를
@@ -66,6 +67,16 @@ S ≥ 2 t이고 다음에 해당하면 알립니다.
 문턱은 이 표들을 보고 정했습니다. 표에 쓰지 않은 판(2:1, 단순 지지, 푸아송비 0, S가 두께의 30배와 80배, 기준은 Navier 급수)에서는
 비 2.5에서 −8 %로 알렸고, 0.5에서 −1 %로 알리지 않았습니다.
 
+## 연결이 붙드는 고체
+
+[링크, 스프링, 볼트](structural_connections3d.md)는 받침이 없는 고체를 붙들 수 있습니다. 두 풀이 함수는 축마다 다음을 받침으로 셉니다.
+
+- 받침이 있는 절점, 그리고 기준점이 그 축으로 고정되었거나 그 축으로 작용하는 스프링으로 바닥에 이어진 링크의 면
+- 이 가운데 어느 것도 그 축으로 붙들지 않는 고체에서는, 링크, 스프링, 접합, 예하중 단면이 붙들린 고체와 잇는 면
+
+하중이나 질량만 싣는 링크는 세지 않습니다. 그래서 끝의 링크에 힘을 준 외팔보는 전체 길이로 읽습니다. `slender_solids`를 직접 부르면
+받은 `prescribed_displacement`만 봅니다.
+
 ## 모델마다 어디까지 되나
 
 두께에 요소가 하나일 때 길이/두께에 따른 오차입니다(기준은 보와 얇은 판 이론). 막대는 한쪽을 고정하고 길이 방향으로 40칸입니다. 판은
@@ -106,4 +117,5 @@ S ≥ 2 t이고 다음에 해당하면 알립니다.
 - 고체마다 외곽 상자만 읽습니다. 두꺼운 고체의 얇은 부분, 관, 껍데기, L자, x, y, z가 아닌 방향으로 얇은 고체는 알리지 않습니다.
 - 두께의 2배보다 짧은 고체는 알리지 않지만, 거친 메시에서는 역시 부정확합니다. 옆으로 민 정육면체는 4절점 요소 2개에서 33 % 덜
   움직입니다.
-- 절점을 따로 가진 고체를 잇는 접합 경계는 보지 않습니다. 양쪽을 저마다의 받침으로 따로 읽습니다.
+- 절점을 따로 가진 고체를 잇는 접합 경계는 보지 않습니다. 양쪽을 저마다의 받침으로 따로 읽습니다. 연결이 있는 두 풀이 함수는
+  한쪽에 받침이 없을 때 이 경계를 봅니다.
