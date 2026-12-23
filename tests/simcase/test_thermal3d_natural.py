@@ -21,6 +21,7 @@ import simcase.thermal_transient3d as tt
 from simcase import Document, DocumentError, build_thermal3d_mesh
 
 import test_thermal_transient3d as kt
+from shared_meshes import shared_meshes  # noqa: F401  (the tests read names and refusals, not meshes)
 
 
 def test_tagged_keeps_a_mesh_whose_names_are_already_its_tags():
