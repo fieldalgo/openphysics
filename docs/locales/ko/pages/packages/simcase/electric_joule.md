@@ -130,7 +130,9 @@ Picard 반복이 **완화 전** 온도·전도도 변화와 전기 재평가를 
 - 필드는 직사각형 필드에 `triangle_regions`를 더한 것이다.
 - 요약에는 `region_names`, `regions.<region>.{material, electrical_conductivity}`, `mesh.minimum_triangle_angle`(rad), `balance.outward_current_per_depth.<name>`이 더해진다.
   - 마지막 값은 고정된 경계마다 도체에서 나가는 전류이며(**몸체 밖으로 나가는 쪽이 양수**: 들어가는 쪽이 양수인 0.2 `diagnostics.terminal_reaction_current_a_per_m`의 부호를 뒤집은 값) 단위는 깊이 1 m당 A다.
-  - 두 경계가 함께 고정한 절점은 이름 순서로 먼저인 경계에 센다.
+  - 두 경계가 함께 고정한 절점의 전류는 그곳에 닿은 변의 길이에 비례해 두 경계에 나눈다. 줄 발열 종류도 같다. 2026-12-23까지는
+    이름 순서로 먼저인 경계에 모두 세어, 평평한 변에 나란한 같은 단자 둘(각 0.5 mm, 요소 0.25 mm)이 99.9와 72.1 A/m로 나왔다.
+    이제는 86.0과 86.0 A/m이다. 둘의 합과, 다른 단자와 만나지 않는 단자의 값은 바뀌지 않았다.
 - 같은 메시 변에 전위 이름 둘을 주거나, 고정 전위가 하나도 없는 도체 부분이 있으면 이름을 밝혀 거부한다.
 - 영역 결과도 직사각형 결과처럼 VTU로 내보내며, 셀 데이터 `triangle_regions`가 더해진다.
 
