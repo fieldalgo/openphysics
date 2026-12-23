@@ -897,6 +897,7 @@
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{em.electrostatics3d}.prescribed_electric_potential.*", "physics_kind": "em.electrostatics3d", "quantity": "prescribed_electric_potential"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "a reference potential is not taken; every body needs a conductor at a prescribed potential", "pattern": "physics.*{em.electrostatics3d}.reference_electric_potential", "physics_kind": "em.electrostatics3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "em.electrostatics3d takes relative_permittivity from materials.<m>", "pattern": "physics.*{em.electrostatics3d}.relative_permittivity", "physics_kind": "em.electrostatics3d"},
+{"kind": "enum", "pattern": "physics.*{em.electrostatics3d}.solver", "physics_kind": "em.electrostatics3d", "values": ["direct", "amg-pcg"]},
 {"kind": "enum", "pattern": "physics.*{em.electrostatics3d}.type", "physics_kind": "em.electrostatics3d", "required": true, "values": ["em.electrostatics3d"]},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{em.induction_heating3d}.coils", "physics_kind": "em_induction_heating3d", "required": true},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{em.induction_heating3d}.coils.*", "physics_kind": "em_induction_heating3d"},
