@@ -346,6 +346,19 @@ def test_n3_the_potentials_at_t0_are_no_value_and_out_of_the_colour_range(client
     assert page({"action": "check", "record": record}) == {"ok": True}
 
 
+def test_r_a_refusal_after_an_edit_marks_nothing_and_run_runs_the_edited_document():
+    """Review item 4 (fixed in the shared view, tests T5-T7 there): on the electrochemistry page, a run refused after
+    an edit marks no row of the edited document, and the next Run runs the edited document."""
+    doc = example("electrochemistry_secondary_cell")
+    got = page({"action": "late_refusal", "doc": doc, "row": "electrode.left",
+                "values": {"Exchange current density": "20 A/m^2"}, "path": "physics.cell.electrodes.left"})
+    assert got["refusal"] is None and got["selectionKept"], got
+    assert not any(text.endswith(" ⚠") for _key, _label, text in got["rows"]), got["rows"]
+    assert got["status"].startswith("The run of this document before your last edit was refused: refused for the earlier"), got
+    assert got["ran"] == 2 and got["records"] == 1, got
+    assert entry(got["second"])["electrodes"]["left"]["exchange_current_density"] == "20 A/m^2"
+
+
 # --------------------------------------------------------------------------- S9
 
 @pytest.mark.parametrize("estimate, confirm, want", [(45.0, False, {"asked": True, "ran": 0, "records": 0}),
