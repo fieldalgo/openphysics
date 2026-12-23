@@ -129,7 +129,8 @@ Studio의 3D 보기는 두 종류를 이 두 함수로, 분할 뒤 사면체 10,
 
 - 마주 보는 점착 벽 사이의 통로를 가로지르는 셀이 1.5개보다 적으면 `mesh.element_size`에 `W-CELLS-ACROSS`로 간격과 위치를
   알립니다. 이 문서의 덕트는 가로지르는 셀이 하나(`element_size` 1 mm)면 압력 강하가 12.5 %, 둘이면 1.6 % 큽니다.
-  `flow.transient_navier_stokes3d`와 `thermal.conjugate3d`도 알립니다. [무엇을 세고 놓치는지](../galerkin/stokes3d.md#한계).
+  `flow.transient_navier_stokes3d`와 `thermal.conjugate3d`도 알립니다. 알림이 없다고 결과가 정확한 것은 아닙니다. 가로지르는
+  셀이 하나인 삼각 덕트는 흐름이 없는데도 알리지 않습니다. [무엇을 세고 놓치는지](../galerkin/stokes3d.md#한계).
 - 정상, 층류, 비압축성, 뉴턴 유체. 경계 자료와 체적력은 상수.
 - 희소 LU만: 크기에 따라 메모리가 빨리 늘어납니다(h = 0.125 mm 덕트, 미지수 165,700개는 11 GiB 넘게 씀). galerkin의
   반복 풀이기는 문서로 닿지 않습니다.

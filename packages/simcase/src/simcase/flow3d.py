@@ -371,9 +371,12 @@ def requested_flow(mesh, prescribed) -> dict:
 @contextmanager
 def cells_across_noted(doc):
     """Around a 3D flow solve: galerkin's ``CellsAcrossWarning`` becomes ``W-CELLS-ACROSS`` at ``mesh.element_size`` in
-    ``doc``'s diagnostics; any other warning goes on as it was."""
+    ``doc``'s diagnostics, in place of one an earlier solve of the same document left; any other warning goes on as it
+    was."""
     from galerkin.stokes3d import CellsAcrossWarning
     from physmat.units import Diagnostic
+    from .diagnostics import DiagnosticList
+    doc.diagnostics = DiagnosticList(d for d in doc.diagnostics if d.code != "W-CELLS-ACROSS")
     caught = []
     try:
         with warnings.catch_warnings(record=True) as caught:
