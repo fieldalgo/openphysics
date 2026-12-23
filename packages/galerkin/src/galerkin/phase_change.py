@@ -762,16 +762,24 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     fixed = np.array(list(dirichlet), dtype=int)
     if len(fixed):
         d0 = _sample(dirichlet, times[0])
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
+        # solve_phase_change_heat compares it)
+        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
+                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
+        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
+        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
+                              *(float(np.max(np.abs(_sample(dirichlet, t)))) for t in times)]))
+        rounding = 32 * np.finfo(float).eps
         if by_region is None:
-            tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
-            if np.any(np.abs(T0[fixed] - d0) > tol):
+            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
+            if np.any(gap > rounding * np.maximum(given, floor)):
                 raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
         else:
             # every region that touches a prescribed node must start at the prescribed value
             for node_id, value in zip(fixed, d0):
                 touching = sorted({names[r] for r in reg[np.any(mesh.triangles == node_id, axis=1)]})
                 starts = {name: by_region[name] for name in touching}
-                tol = 32 * np.finfo(float).eps * max(1.0, abs(value), *(abs(v) for v in starts.values()))
+                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
                 if any(abs(v - value) > tol for v in starts.values()):
                     raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
                                      f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
