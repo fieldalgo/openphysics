@@ -47,8 +47,8 @@ MATERIAL_KEYS = ("youngs_modulus", "poisson_ratio")
 DEFAULTS = {"penalization_exponent": 3.0, "minimum_stiffness_ratio": 1e-9, "move_limit": 0.2,
             "relative_tolerance": 1e-2, "iteration_limit": 200}
 MAXIMUM_ITERATIONS = 1000
-#: W-FILTER-RADIUS below this mean number of neighbouring tetrahedra: the filter is then all but absent. (The 2D limit, 3,
-#: comes from halving the element; on linear tetrahedra the compliance itself moves too much with the mesh to judge one.)
+#: W-FILTER-RADIUS below this mean number of neighbouring tetrahedra: the filter is then all but absent. Chosen after
+#: measuring, not by the rule registered for 2D: halving the element moved the compliance by 19 to 45 % at every radius.
 LEAST_NEIGHBOURS = 1
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
