@@ -586,6 +586,12 @@ def build(doc):
     if not len(shared):
         _refuse(f"{path}.solid_regions: the solid regions share no face with the fluid; there is no interface",
                 f"{path}.solid_regions")
+    fluid_tets = np.asarray(relabelled.tets)[regions == 0]
+    parts = np.unique(_parts(fluid_tets, int(relabelled.num_nodes)))
+    if len(parts) > 1:
+        _refuse(f"{path}.solid_regions: the fluid falls into {len(parts)} separate parts, which the solid regions "
+                "separate; the 3D flow solver solves one connected fluid mesh, so each chamber needs a document of its "
+                "own (or a fluid path that connects them)", f"{path}.solid_regions")
     velocity_tags = [tag_of[b] for b in p.get("prescribed_velocity") or {}]
     solve_mesh, split = split_fluid_corners(relabelled, velocity_tags)
     fluid, fmap = region_submesh_3d(solve_mesh, "fluid")
@@ -600,6 +606,12 @@ def build(doc):
                 _refuse(f"{at}: {bname!r} has no face on the {word} side (a {key} acts on the {word} faces of a name "
                         "only)", at, "E-SELECTION-UNKNOWN")
             used[key][bname] = n_faces
+    for fname, names in (p.get("force_boundaries") or {}).items():
+        for k, bname in enumerate(names):
+            if bname != INTERFACE and not len(_side_faces(fluid, tag_of[bname])):
+                at = f"{path}.force_boundaries.{fname}[{k}]"
+                _refuse(f"{at}: {bname!r} has no face on the fluid side, so the fluid exerts no force there (a force "
+                        "acts on the fluid faces of a name only)", at, "E-SELECTION-UNKNOWN")
     for k, bname in enumerate(p.get("symmetry") or []):
         at = f"{path}.symmetry[{k}]"
         tag = tag_of[bname]
@@ -985,36 +997,54 @@ def _solver_options(p):
     return out
 
 
-def corner_rule(fluid_q, values):
-    """``({tag: value or callback}, {tag: {owner: points}})``: a P2 point two fully prescribed tags hold keeps the
-    value of the tag written first, and a fully prescribed nonzero tag takes the interface's zero at its interface
-    points. Tags with a free component are handed on as written (the engine merges components)."""
+def corner_rule(fluid_q, values, name_of=None, path="physics"):
+    """``({tag: value or callback}, {tag: {owner: points}})``: at a P2 point that two fully prescribed tags hold, a
+    zero value wins over a nonzero one, whichever tag is written first; two different nonzero values there are refused
+    (E-CONTRACT at the later tag's name, ``name_of`` maps a tag to it). A fully prescribed nonzero tag takes the
+    interface's zero at its interface points. Tags with a free component are handed on as written (the engine merges
+    components)."""
     points = np.asarray(fluid_q.nodes, dtype=float)
+    name_of = name_of or {}
 
     def pts(tag):
         return [tuple(x) for x in points[np.unique(np.asarray(fluid_q.tagged_faces[tag]))].tolist()]
     interface = set(pts(INTERFACE))
-    claimed, out, taken = {}, {}, {}
+    full = {tag: value for tag, value in values.items() if not any(c is None for c in value)}
+    mine = {tag: pts(tag) for tag in full}
+    holders = {}
+    for tag in full:
+        for pt in mine[tag]:
+            holders.setdefault(pt, []).append(tag)
+    out, taken = {}, {}
     for tag, value in values.items():
-        if any(c is None for c in value):
+        if tag not in full:
             out[tag] = value
             continue
-        mine = pts(tag)
         override, counts = {}, {}
-        if any(c != 0 for c in value):
-            for pt in mine:
-                if pt in interface:
-                    override[pt] = (0.0, 0.0, 0.0)
-                    counts[INTERFACE] = counts.get(INTERFACE, 0) + 1
-        for pt in mine:
-            if pt in claimed and pt not in override and claimed[pt][1] != value:
-                override[pt] = claimed[pt][1]
-                counts[claimed[pt][0]] = counts.get(claimed[pt][0], 0) + 1
+        nonzero = any(c != 0 for c in value)
+        for pt in mine[tag]:
+            if nonzero and pt in interface:
+                override[pt] = (0.0, 0.0, 0.0)
+                counts[INTERFACE] = counts.get(INTERFACE, 0) + 1
+                continue
+            others = [o for o in holders[pt] if o != tag and tuple(full[o]) != tuple(value)]
+            if not others:
+                continue
+            zeros = sorted(o for o in others if not any(c != 0 for c in full[o]))
+            if nonzero and zeros:
+                override[pt] = (0.0, 0.0, 0.0)
+                counts[zeros[0]] = counts.get(zeros[0], 0) + 1
+            elif nonzero:
+                pair = [tag, others[0]]
+                later = max(pair, key=lambda t: list(values).index(t))
+                earlier = pair[0] if later == pair[1] else pair[1]
+                at = f"{path}.prescribed_velocity.{name_of.get(later, later)}"
+                _refuse(f"{at}: {name_of.get(later, later)!r} and {name_of.get(earlier, earlier)!r} prescribe "
+                        f"different nonzero velocities at the P2 points they share, e.g. at {pt}; neither can hold "
+                        "there. Give one of them zero there, or separate the faces", at)
         out[tag] = _callback(value, override) if override else value
         if counts:
             taken[tag] = counts
-        for pt in mine:
-            claimed.setdefault(pt, (tag, value))
     return out, taken
 
 
@@ -1038,7 +1068,8 @@ def solver_arguments(doc, meshed):
     materials = doc.si["materials"]
     fmat = meshed.region_materials[next(r for r in meshed.region_materials if r not in meshed.solid_regions)]
     smat = meshed.region_materials[meshed.solid_regions[0]]
-    velocity, taken = corner_rule(QuadraticMesh3D(meshed.fluid), fluid_values(doc, meshed))
+    names = {tag: b for b, tag in meshed.tag_of.items()}
+    velocity, taken = corner_rule(QuadraticMesh3D(meshed.fluid), fluid_values(doc, meshed), names, _path)
     traction = {meshed.tag_of[b]: tuple(float(c) for c in v) for b, v in (p.get("traction") or {}).items()}
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),

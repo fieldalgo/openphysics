@@ -72,10 +72,11 @@ block through a fluid layer (about 1 s).
 - **One name, two sides:** a name acts on its own side's faces only. In the example, `y0` is the fluid's floor
   (`prescribed_velocity`) and the plate's clamp (`prescribed_displacement`). The summary gives the faces each key
   received (`boundary_faces_used`).
-- **Where names meet:** a P2 point that two fully prescribed velocity names share takes the value of the name
-  written first. The example writes the walls first, so the inlet's edges are no-slip. The summary counts these
-  points (`corner_points_taken_from`). Two displacement names with different values at a node are refused at the
-  later name.
+- **Where names meet:** at a P2 point that two fully prescribed velocity names share, a zero value wins over a
+  nonzero one, whichever name is written first: the inlet's edges on the walls are no-slip, and the order of the
+  names does not change the run. Two different nonzero velocities at shared points are refused. The summary counts
+  the points a name gave up (`corner_points_taken_from`). Two displacement names with different values at a node
+  are refused at the later name.
 - **`displacement_probes {name: [x, y, z]}`** are points of the solid's reference configuration.
   **`force_boundaries {name: [tags]}`** takes face tags, names that carry a condition, and `interface`.
 - **The study** is `{"type": "single"}`, and `results.plots` must be false.
@@ -209,7 +210,10 @@ Before meshing:
 
 After meshing, before the solve:
 - no interface face;
-- a name with no face on its key's side;
+- a fluid that the solid regions separate into parts (the 3D flow solver solves one connected fluid; each chamber
+  needs a document of its own);
+- a name with no face on its key's side, and a `force_boundaries` name with no fluid face (`E-SELECTION-UNKNOWN`);
+- two different nonzero prescribed velocities at shared P2 points;
 - a symmetry name that is not one axis-aligned plane;
 - a solid part whose rigid motions are not all held;
 - a fluid part that is enclosed (every face holds its normal velocity);
@@ -262,6 +266,9 @@ failed before its fix; the value it gave then is in brackets.
 | L3: a fluid layer at rest between two blocks pressed apart by p = 1000 Pa on the fluid's sides (net interface force zero) | F1 ≤ 1e-10, F2 ≤ 1e-9, F4 ≤ 1e-8, no `W-FSI3D-BALANCE`; interface u_z within 1e-6 of the confined compression | F2 3.5e-16, F4 7.3e-17; u_z 4.5e-14 (before, scaled by the net force: F2 3.91, F4 0.809 and the warning) | met |
 | L5: the layer example with its block 0.05 m thick under 0.5 m cells (measure 8.45) | `W-FSI3D-THIN-SOLID` before the solve, with the measure; the layer (2.65) and plate (3.55) examples do not warn | as registered (before: the info `I-FSI3D-THIN-SOLID` "bending is represented" on the thin block and on the plate example, and the engine's warning as `W-FSI3D-ENGINE` in a run) | met |
 | L4: `simcase run --strict` on the layer example with `W-FSI3D-BALANCE` (F1 raised by a patch) and with `W-FSI3D-SQUEEZED-CELLS` (the engine's threshold patched above the smallest volume ratio) | exit 3; the layer example itself and an accepted warning exit 0 | as registered (before: exit 0 with either warning) | met |
+| L6 (a): two fluid chambers separated by a solid wall layer | refused before the solve with the reason, at `solid_regions` | E-CONTRACT, "the fluid falls into 2 separate parts" (before: the flow solver's bare "the mesh must be connected" from the engine) | met |
+| L6 (b): the plate example with the inlet written before the walls | the same bytes as the example (walls first) | identical (before: F_x +21.8 %, u_x(A) +20.3 %; with the engine before its edge-node fix, F_x +21.8 % as well) | met |
+| L6 (c): a `force_boundaries` name with no fluid face (the layer's base) | refused before the solve | E-SELECTION-UNKNOWN at its path (before: the force was null) | met |
 | L2: the duct of L1 at 0.5 m cells | F4 ≤ 1e-8 and no `W-FSI3D-BALANCE` | 1.0e-15 (before: 0.167, the traction load at the inlet's edges counted twice) | met |
 
 The duct's walls meet along its four edges. There each wall's force leaves out the other wall's discrete traction,
