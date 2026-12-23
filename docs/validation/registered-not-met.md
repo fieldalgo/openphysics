@@ -3150,6 +3150,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
+  - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)

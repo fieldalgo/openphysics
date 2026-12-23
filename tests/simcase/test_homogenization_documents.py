@@ -406,8 +406,6 @@ REFUSALS = {
                                    "geometry.components.c.dimension"),
     "plots": ("e2", ("results",), {"plots": True}, "E-CONTRACT", "results.plots"),
     "format 0.2": ("e2", ("openphysics",), "0.2", None, None),
-    # one corner circle drawn as a whole cell: the right and top sides cross it, the left and bottom do not
-    "unpaired nodes": ("h2", (*C, "features"), [circle(1, 1)], "E-CONTRACT", "physics.p.cell"),
 }
 
 
@@ -433,10 +431,24 @@ def test_c3_study_sweep_is_refused():
         solve(d)
 
 
-def test_unpaired_nodes_refusal_names_the_mirrored_quarter():
+def test_unpaired_nodes_refusal_names_the_mirrored_quarter(monkeypatch):
+    """Until the mesher could pair the sides (test_periodic_cells.py), one corner circle drawn as a whole cell was
+    refused. The refusal is left for a cell that the mesher cannot mesh with paired sides either."""
+    import galerkin.homogenization as engine
+    import meshine
+    generate = meshine.generate
+
+    def no_pairs(*args, periodic=None, **kwargs):
+        if periodic is not None:
+            raise meshine.MeshingError("refinement did not converge in 80 rounds")
+        return generate(*args, **kwargs)
+    monkeypatch.setattr(meshine, "generate", no_pairs)
+    monkeypatch.setattr(engine, "homogenize_conductivity", lambda *_a, **_k: pytest.fail("the engine was called"))
     d = _set(BASE["h2"](), (*C, "features"), [circle(1, 1)])
-    with pytest.raises(DocumentError, match=r"unpaired nodes .*\"mirrored_quarter\""):
+    with pytest.raises(DocumentError, match=r"unpaired nodes .*\"mirrored_quarter\".*paired could not be made either: "
+                                            "refinement did not converge") as caught:
         solve(d)
+    assert (caught.value.code, caught.value.path) == ("E-CONTRACT", "physics.p.cell")
 
 
 def test_a_sphere_cell_is_refused_whole_and_solved_mirrored():

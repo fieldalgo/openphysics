@@ -20,6 +20,9 @@ lower octant (``"mirrored_octant"``, 3d), which is reflected about its upper sid
 the drawing shows changes the microstructure. The entry takes no loads or supports: the solver applies the unit
 macroscopic strains or temperature gradients itself.
 
+A 2d cell drawn whole whose opposite sides came out with different nodes is meshed again with the sides paired
+(``meshine.generate(periodic=...)``); one whose sides match keeps the mesh it always had (``meshed_cell``).
+
 A cell is refused before any solve when it is not filled, when the boundary nodes of opposite sides do not pair up and,
 in 3d, when the boundary triangles of opposite faces do not (the engine ties nodes only; triangles that differ would
 leave the tied field discontinuous between neighbouring cells). See docs/packages/simcase/homogenization.md.
@@ -53,6 +56,8 @@ CELLS = {2: ("whole", "mirrored_quarter"), 3: ("whole", "mirrored_octant")}
 MAXIMUM_UNKNOWNS = {2: 500_000, 3: 110_000}
 #: the mesh spans the domain, and fills it, within this fraction (the engine's own coverage tolerance)
 CELL_TOLERANCE = 1e-9
+#: the opposite sides of a 2d cell
+PAIRED_SIDES = (("left", "right"), ("bottom", "top"))
 #: the component order of the tensors' rows and columns
 ORDER = {ELASTIC_2D: ("xx", "yy", "xy"), ELASTIC_3D: ("xx", "yy", "zz", "yz", "xz", "xy"),
          HEAT_2D: ("x", "y"), HEAT_3D: ("x", "y", "z")}
@@ -64,6 +69,10 @@ _LOADS = ("prescribed_displacement", "supports", "traction", "gauge_pressure", "
 
 def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
+
+
+class _Unpaired(DocumentError):
+    """The refusal of a cell whose opposite sides hold different nodes."""
 
 
 def dimension(kind) -> int:
@@ -305,11 +314,12 @@ def cell_mesh(doc, mesh):
         periodic_node_map(mesh)
     except ValueError as exc:
         text = str(exc).split("; mesh both faces alike")[0]
-        _refuse(f"{path}.cell: {text}. The mesher does not force opposite sides to match. For a "
-                f"microstructure symmetric about the cell's mid {'lines' if dim == 2 else 'planes'} give cell "
-                f"\"{CELLS[dim][1]}\" (the reflection always matches), with the lower "
-                f"{'quarter' if dim == 2 else 'octant'} or the same whole cell as the domain; otherwise change "
-                "mesh.element_size", f"{path}.cell")
+        raise _Unpaired(
+            f"{path}.cell: {text}. The mesher does not force opposite sides to match. For a "
+            f"microstructure symmetric about the cell's mid {'lines' if dim == 2 else 'planes'} give cell "
+            f"\"{CELLS[dim][1]}\" (the reflection always matches), with the lower "
+            f"{'quarter' if dim == 2 else 'octant'} or the same whole cell as the domain; otherwise change "
+            "mesh.element_size", path=f"{path}.cell", code="E-CONTRACT") from exc
     if dim == 3:
         bad = unpaired_triangles(mesh)
         if any(bad):
@@ -335,6 +345,52 @@ def _build(doc):
     return mesh, t3._region_materials(doc, mesh), route, built
 
 
+def meshed_cell(doc):
+    """``(full cell's mesh, {region: material}, route, built, paired)`` of a validated document, after the checks of
+    ``cell_mesh``. ``paired``: the sides came out different and the cell was meshed again with ``PAIRED_SIDES``."""
+    before = doc.diagnostics.copy()
+    mesh, region_materials, route, built = _build(doc)
+    try:
+        return cell_mesh(doc, mesh), region_materials, route, built, False
+    except _Unpaired as refusal:
+        _name, p, _path, kind = _entry(doc)
+        if dimension(kind) == 3 or p["cell"] != "whole":
+            raise
+        from meshine import MeshingError, MeshInputError
+
+        from .thermal_regions import build_region_mesh_03
+        doc.diagnostics = before                                 # they were of the mesh that is not used
+        try:
+            mesh, region_materials, _tri = build_region_mesh_03(doc, periodic=PAIRED_SIDES)
+        except (MeshingError, MeshInputError) as exc:
+            raise DocumentError(f"{refusal}. A mesh with the sides paired could not be made either: {exc}",
+                                path=refusal.path, code=refusal.code) from exc
+    return cell_mesh(doc, mesh), region_materials, route, built, True
+
+
+def material_joins(mesh, region_materials) -> dict:
+    """``{"x": share, "y": share}`` of a 2d cell with paired sides: the share of the length of the sides normal to that
+    axis where the two materials that meet when the cell is repeated differ. 0 for a drawing that continues across."""
+    nodes, tri = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
+    lo, hi = nodes.min(axis=0), nodes.max(axis=0)
+    tol = CELL_TOLERANCE * float(np.linalg.norm(hi - lo))
+    names = sorted(set(region_materials.values()))
+    material = np.array([names.index(region_materials[r]) for r in mesh.region_names])[np.asarray(mesh.regions)]
+    out = {}
+    for axis, label in enumerate("xy"):
+        sides = []
+        for bound in (lo, hi):
+            on = np.abs(nodes[tri][:, :, axis] - bound[axis]) <= tol
+            t = np.flatnonzero(on.sum(axis=1) == 2)             # the triangles with an edge on this side
+            ends = np.sort(nodes[tri[t], 1 - axis][on[t]].reshape(-1, 2), axis=1)
+            order = np.argsort(ends[:, 0])
+            sides.append((ends[order], material[t][order]))
+        (ends, low), (_ends, high) = sides
+        length = ends[:, 1] - ends[:, 0]
+        out[label] = float(length[low != high].sum() / length.sum())
+    return out
+
+
 def solver_arguments(doc, region_materials) -> dict:
     """The keyword arguments of the engine call: SI values by region name (and ``plane`` in 2d elasticity)."""
     _name, p, _path, kind = _entry(doc)
@@ -357,15 +413,19 @@ def thermal_arguments(doc, region_materials) -> dict:
 # ----------------------------------------------------------------------------- the run
 
 def run_homogenization(doc, verbose=True):
-    from galerkin.homogenization import (homogenize_conductivity, homogenize_elasticity,
-                                         homogenize_elasticity_and_expansion)
     doc.validate()
     doc = doc.copy()
     doc.validate()
-    _name, _p, path, kind = _entry(doc)
     t0 = time.perf_counter()
-    mesh, region_materials, route, _built = _build(doc)
-    mesh = cell_mesh(doc, mesh)
+    mesh, region_materials, route, _built, paired = meshed_cell(doc)
+    return _solve(doc, mesh, region_materials, route, t0, verbose, paired)
+
+
+def _solve(doc, mesh, region_materials, route, t0, verbose, paired=False):
+    """The result on ``mesh``, the full cell's after the checks of ``cell_mesh``."""
+    from galerkin.homogenization import (homogenize_conductivity, homogenize_elasticity,
+                                         homogenize_elasticity_and_expansion)
+    _name, _p, path, kind = _entry(doc)
     kwargs, thermal = solver_arguments(doc, region_materials), thermal_arguments(doc, region_materials)
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -381,7 +441,8 @@ def run_homogenization(doc, verbose=True):
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = HomogenizationRunResult(doc, mesh, solution, region_materials, route,
-                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0}, expansion, conductivity)
+                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0}, expansion, conductivity,
+                                     paired)
     if not all(np.isfinite(a).all() for a in result.arrays().values()):
         _refuse(f"{path}: the solution is not finite; check the material values", path, "E-DOMAIN")
     printed = [doc.summary(), *result.result_lines()]
@@ -397,15 +458,19 @@ class HomogenizationRunResult:
     """The result of a homogenization run: ``mesh`` is the full cell's mesh (metres), ``solution`` galerkin's
     ``ElasticityHomogenizationResult``, ``ElasticityHomogenization3DResult`` or ``ConductivityHomogenizationResult``.
     ``expansion`` (``ThermalExpansionHomogenizationResult``) and ``conductivity`` are the thermal parts of a 3D stiffness
-    document whose materials give them, else None."""
+    document whose materials give them, else None. ``paired``: the cell was meshed again with its sides paired."""
 
     save = m3._SolidResult.save
 
-    def __init__(self, doc, mesh, solution, region_materials, route, timings, expansion=None, conductivity=None):
+    def __init__(self, doc, mesh, solution, region_materials, route, timings, expansion=None, conductivity=None,
+                 paired=False):
         self.doc, self.mesh, self.solution, self.route = doc, mesh, solution, route
         self.region_materials, self.timings = region_materials, timings
         self.expansion, self.conductivity = expansion, conductivity
-        self.kind = _entry(doc)[3]
+        self.paired = paired
+        _name, p, _path, self.kind = _entry(doc)
+        self.joins = (material_joins(mesh, region_materials)
+                      if dimension(self.kind) == 2 and p["cell"] == "whole" else None)
         self.log = []
 
     @property
@@ -479,6 +544,7 @@ class HomogenizationRunResult:
         rows = ["  " + "  ".join(f"{v: .9e}" for v in row) for row in np.asarray(self.tensor)]
         cells = "triangles" if dimension(self.kind) == 2 else "tetrahedra"
         return [f"mesh of the full cell: {len(self.mesh.nodes)} nodes, {len(self._cells())} {cells}",
+                *self._side_lines(),
                 f"effective {'stiffness' if self.elastic else 'thermal conductivity'} ({unit}) on "
                 f"[{', '.join(ORDER[self.kind])}]" + (" (engineering shear)" if self.elastic else "") + ":", *rows,
                 *([] if self.expansion is None else
@@ -487,6 +553,17 @@ class HomogenizationRunResult:
                 *([] if self.conductivity is None else
                   ["effective thermal conductivity (W/(m K)) on [x, y, z]:",
                    *("  " + "  ".join(f"{v: .9e}" for v in row) for row in self.conductivity.thermal_conductivity)])]
+
+    def _side_lines(self) -> list:
+        """What the log says of a cell meshed with paired sides."""
+        if not self.paired:
+            return []
+        lines = ["the opposite sides came out with different nodes; the cell was meshed again with paired sides"]
+        lines += [f"the materials that meet across the sides normal to {axis} differ over {100 * share:.3g} % of their "
+                  "length: the repeated cell has a material boundary there. Intended for layers; for an inclusion that "
+                  "crosses a side, draw its other part at the opposite side" for axis, share in self.joins.items()
+                  if share > 0]
+        return lines
 
     def summary(self) -> dict:
         vo, ta = results_common.value_object, results_common.tagged_array
@@ -514,6 +591,8 @@ class HomogenizationRunResult:
                "mesh": {"nodes": len(nodes), cells: len(self._cells())},
                "study": {"type": "single"},
                "cell": p["cell"],
+               **({} if self.joins is None else {"cell_sides": {
+                   "mesh": "paired" if self.paired else "as_meshed", "material_change_share": self.joins}}),
                "cell_size": ta(np.ptp(nodes, axis=0), "length"),
                "component_order": list(ORDER[kind])}
         if kind == ELASTIC_2D:
