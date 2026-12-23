@@ -85,6 +85,10 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
   nodes on a common face, which the engine sees as a gap with n × H = 0) carry `W-MOVING-COINCIDENT-FACES` at the
   physics entry, with the engine's count, regions and box.
+- `run --strict` ends with exit code 3 when the run raised any of these warnings unacknowledged (the results are
+  written), as for every kind ([diagnostics](document_format.md#diagnostics)). Acknowledge one with
+  `physics.<n>.accept: {"W-MOVING-FLUX-WALL-EXIT": "<reason>"}`. `accept_peclet` stays the switch that lets a solve
+  above Péclet 1 run; its `W-MOVING-PECLET` is acknowledged with `accept` like the others.
 - Each engine warning maps to its code by its first words. A warning in other words becomes `W-MOVING-ENGINE` at the
   physics entry, with the engine's text; the result is kept.
 
