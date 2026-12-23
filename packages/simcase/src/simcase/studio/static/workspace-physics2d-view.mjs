@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,keptText,stoppedLines,
+ instantsOf,atInstant,instantText,keptText,stoppedLines,isolinesOf,isolineSegments,isolineText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -242,7 +242,9 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
-   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p>`+
+   isolinesOf(rec).map(s=>`<p class="note" data-p2d-isoline="${esc(s.name)}">${esc(isolineText(rec,s))}</p>`).join('')+   // S21
+   `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
@@ -271,6 +273,10 @@ export function createPhysics2dView(ctx){
   g.strokeStyle='#1f2937';g.lineWidth=1.5*dpr;g.beginPath();
   for(const [i,j] of mesh.segments){const a=tr.toScreen([mesh.xy[2*i],mesh.xy[2*i+1]]),b=tr.toScreen([mesh.xy[2*j],mesh.xy[2*j+1]]);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
   g.stroke();
+  for(const spec of isolinesOf(rec)){const {segments}=isolineSegments(rec,spec);   // S21: white under black, over the field
+   for(const [colour,width] of [['#fefefe',3.5],['#111827',1.5]]){g.strokeStyle=colour;g.lineWidth=width*dpr;g.beginPath();
+    for(const [a,b] of segments){const p=tr.toScreen(a),q=tr.toScreen(b);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);}
+    g.stroke();}}
   if(rec.vector&&showArrows){
    g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=1*dpr;
    for(const a of arrowsOf(rec,tr,ARROW_SPACING_PX*dpr)){
@@ -387,5 +393,7 @@ export function createPhysics2dView(ctx){
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),
+  isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);
+   return isolinesOf(at).map(s=>{const {segments,length}=isolineSegments(at,s);return {name:s.name,segments:segments.length,length,text:isolineText(at,s)};});},
  };
 }
