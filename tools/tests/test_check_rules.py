@@ -15,7 +15,7 @@ import check_rules  # noqa: E402
 def test_every_listed_file_exists_once():
     files = [file for group in check_rules.TESTS.values() for file in group]
     files += [arguments[0] for arguments in check_rules.COMMANDS.values()]
-    assert len(files) == len(set(files)) and all((ROOT / file).is_file() for file in files)
+    assert len(files) == len(set(files)) and all((ROOT / file.split("::")[0]).is_file() for file in files)
     # the two that failed at the end of a source part
     assert {"tests/galerkin/test_layers.py", "tests/simcase/test_galerkin_imports.py"} <= set(files)
 

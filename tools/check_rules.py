@@ -20,7 +20,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
-#: Test files that read the repository's files. Each group is one pytest process; the groups run at the same time.
+#: Test files, or single tests, that read the repository's files. Each group is one pytest process; the groups run at the same time.
 TESTS = {
     "rules inside the packages": [
         "tests/galerkin/test_layers.py",
@@ -44,8 +44,9 @@ TESTS = {
     "reference import zones": [
         "tools/tests/test_reference_zones.py",
     ],
-    "list of slow tests": [
+    "CI's lists of tests": [
         "tools/tests/test_slow_list_sharing.py",
+        "tools/tests/test_openphysics_shard.py::test_every_file_that_can_reach_the_cad_worker_is_classified",
     ],
     "documents, registers and workflows": [
         "tools/tests/test_changelog.py",

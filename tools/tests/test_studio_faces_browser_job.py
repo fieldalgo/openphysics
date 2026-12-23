@@ -72,9 +72,14 @@ def test_the_job_runs_the_script_against_a_local_studio_and_skips_drafts():
 def test_every_action_is_pinned_and_no_step_turns_a_failure_into_a_pass():
     _, job = load_job()
     assert "continue-on-error" not in job
-    for step in job["steps"]:
+    steps = list(job["steps"])
+    for step in job["steps"]:  # an action of this repository comes with the checkout; its own steps count too
+        if step.get("uses", "").startswith("./"):
+            local = yaml.safe_load((ROOT / step["uses"] / "action.yml").read_text(encoding="utf-8"))
+            steps += local["runs"]["steps"]
+    for step in steps:
         assert "continue-on-error" not in step, step.get("name") or step.get("uses")
-        if "uses" in step:
+        if "uses" in step and not step["uses"].startswith("./"):
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
 
 

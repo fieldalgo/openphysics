@@ -517,6 +517,13 @@ in two days of runs no more than 180 jobs of the repository ran at once: those t
 two minutes in the median and up to ten, against two seconds in the median below 180. A main run now has at
 most about 90 jobs at once, which leaves room for two pull request runs of 44.
 
+**Gmsh's system libraries.** The jobs of `validate.yml` that load Gmsh take its system libraries through
+`.github/actions/gmsh-libraries`. Runners usually lack two small packages (185 kB), for which every job used to
+fetch 15 MB of package lists; on 2026-12-23 a slow mirror did not finish that in 150 seconds and failed a run.
+The action installs the package files from the Actions cache, keyed by the runner image. Without them it asks
+apt with the lists already on the image, then with those of `noble` main alone from the runner's mirror, then
+from Ubuntu's own server. Each attempt has a time limit, and a job that still lacks a library fails and names it.
+
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a

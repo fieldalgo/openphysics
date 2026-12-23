@@ -37,14 +37,7 @@ runs:
       with:
         node-version: "24.19.0"
     - name: Install Gmsh system libraries
-      # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
-      # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
-      # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch, and
-      # timeout the whole step (an action's step cannot set timeout-minutes).
-      shell: bash
-      run: |
-        sudo timeout 150 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-        sudo timeout 150 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+      uses: ./.github/actions/gmsh-libraries
     # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
     - name: Install the Rust toolchain
       shell: bash

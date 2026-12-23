@@ -432,6 +432,12 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/28
 180개 아래에서는 중앙값이 2초였습니다. 이제 main 실행은 동시에 많아야 90개쯤의 job을 쓰므로
 job 44개짜리 pull request 실행 둘이 함께 돌 자리가 남습니다.
 
+**Gmsh의 시스템 라이브러리.** `validate.yml`에서 Gmsh를 불러오는 job들은 `.github/actions/gmsh-libraries`로 시스템
+라이브러리를 갖춥니다. 러너에 없는 것은 보통 작은 패키지 둘(185 kB)인데, 전에는 job마다 패키지 목록 15 MB를 받았고,
+2026-12-23에는 느린 미러가 150초 안에 다 보내지 못해 실행 하나가 실패했습니다. 이제는 러너 이미지별로 키를 둔 Actions
+캐시의 패키지 파일로 설치합니다. 캐시가 없으면 이미지에 이미 있는 목록으로 apt를 쓰고, 그다음 러너의 미러에서, 그다음 Ubuntu의
+서버에서 `noble` main의 목록만 받습니다. 시도마다 시간 제한이 있고, 끝내 라이브러리가 없으면 job이 그 이름을 알리며 실패합니다.
+
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이나 빠른 시험 실행에서의 시간이 30초 이상인 시험과, 그 시험과 느린 풀이를 함께 쓰는
 시험입니다(약 32,000개 중 430개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
