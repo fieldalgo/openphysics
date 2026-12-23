@@ -277,7 +277,8 @@ def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.
 def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeability=1.0,
                             flux_walls=(), wall_vector_potential=None, tree="bfs",
                             space: EdgeSpace3D | None = None, magnetic_material=None,
-                            iteration_limit=50, permanent_magnet=None, solver="direct") -> Magnetostatics3DResult:
+                            iteration_limit=50, permanent_magnet=None, solver="direct",
+                            direct_fallback=True) -> Magnetostatics3DResult:
     """curl(nu curl A) = J with n x A = n x A_wall on ``flux_walls`` and n x H = 0 elsewhere.
 
     current_density: (T, 3) A/m^2, or (T, 3, k) for k excitations solved with one factorisation.
@@ -295,9 +296,15 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     problems without magnets: conjugate gradients on the ungauged free edges with an auxiliary-space
     preconditioner, galerkin._curl_iterate; needs the optional PyAMG dependency, galerkin[amg]). An
     iteration that is not accepted falls back to the direct solve; ``solver_info`` says which ran.
+    direct_fallback=False (with "hx-pcg") refuses instead, so that this solve factors nothing (the
+    derivative of a JAX or PyTorch solve does).
     """
     if solver not in ("direct", "hx-pcg"):
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
+    if not isinstance(direct_fallback, (bool, np.bool_)):
+        raise TypeError("direct_fallback must be True or False")
+    if not direct_fallback and solver != "hx-pcg":
+        raise ValueError('direct_fallback=False belongs to solver="hx-pcg": the direct solve is a factorization')
     if solver == "hx-pcg" and (magnetic_material is not None or permanent_magnet is not None):
         raise ValueError('solver="hx-pcg" takes linear problems without magnets (no magnetic_material '
                          'or permanent_magnet)')
@@ -311,7 +318,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         return solve_magnetostatics_3d_live(mesh, solve=solve_magnetostatics_3d, current_density=current_density,
                                             relative_permeability=relative_permeability, flux_walls=flux_walls,
                                             wall_vector_potential=wall_vector_potential, tree=tree, space=space,
-                                            solver=solver)
+                                            solver=solver, direct_fallback=direct_fallback)
     if magnetic_material is not None and permanent_magnet is not None:
         raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:
@@ -352,6 +359,9 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     info = None
     if solver == "hx-pcg":
         a, info = _solve_hx(space, gauge, K, a, b, curls)
+        if info["path"] == "direct-fallback" and not direct_fallback:
+            raise ValueError(f'solver="hx-pcg" did not reach its accuracy on {len(gauge.free_edges):,} unknowns, and '
+                             "direct_fallback is off, so nothing was factored")
     if info is None or info["path"] == "direct-fallback":
         cot = edges
         rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
@@ -549,12 +559,13 @@ def _line_search(a, step, *, slope, current, relative, count, energy, free_resid
 
 
 def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_permeability=1.0,
-                         flux_walls=(), tree="bfs"):
+                         flux_walls=(), tree="bfs", solver="direct", direct_fallback=True):
     """Inductance matrix (k, k) in H from k excitations (each (T, 3) carrying currents[k] A).
 
     Returns (L_linkage, L_energy, result): L_linkage[i, j] = b_i . a_j / (I_i I_j) (flux linkage),
     L_energy from the energies a_k K a_k / 2 and their polarisation. The walls carry zero
-    tangential A (perfect conductors closing the loops).
+    tangential A (perfect conductors closing the loops). solver, direct_fallback: as for
+    solve_magnetostatics_3d.
     """
     refuse_live(current_densities, "current_densities")
     refuse_live(relative_permeability, "relative_permeability")
@@ -563,7 +574,7 @@ def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_
     if I.shape != (J.shape[2],) or not np.all(np.isfinite(I)) or np.any(I == 0):
         raise ValueError("currents: one finite non-zero current per excitation")
     res = solve_magnetostatics_3d(mesh, current_density=J, relative_permeability=relative_permeability,
-                                  flux_walls=flux_walls, tree=tree)
+                                  flux_walls=flux_walls, tree=tree, solver=solver, direct_fallback=direct_fallback)
     a, b, K = res.vector_potential, res.load, res.stiffness
     link = (b.T @ a) / np.outer(I, I)
     E = a.T @ (K @ a)                      # E_ij = a_i K a_j; energy of i+j = (E_ii+E_jj+2E_ij)/2

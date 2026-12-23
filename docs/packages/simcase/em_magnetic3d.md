@@ -73,6 +73,7 @@ In the time domain: [3D transient eddy currents (`em.transient_eddy3d`)](em_tran
 | `physics.<name>.conductors` | both | solid conductors `{name: {"region": r, "terminals": [inflow, outflow], "current": I}}` ([Conductors](#conductors)) |
 | `physics.<name>.flux_walls` | both | boundary names where n × A = 0; every other outer face is natural (n × H = 0) |
 | `physics.<name>.frequency` | eddy | Hz, > 0, required |
+| `physics.<name>.solver` | magnetostatics | `"direct"` (also when absent) or `"hx-pcg"` ([Large models](#large-models)) |
 | `materials.<m>.relative_permeability` | both | real, > 0; absent: 1. In a magnet, the recoil permeability |
 | `materials.<m>.electrical_conductivity` | eddy | S/m, ≥ 0; absent: 0 S/m. A constant only |
 | `materials.<m>.bh_model` | magnetostatics | a nonlinear B-H curve ([B-H curves](#b-h-curves)) |
@@ -107,6 +108,34 @@ conduction current of `galerkin.magnetostatics3d.conduction_current_density` (un
 `em.eddy_current3d` it is a galerkin `Conductor` driven between the same faces, whose current redistributes by the
 skin and proximity effects. Name the region by its feature id, and the terminals by boundary names such as
 `rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
+
+## Large models
+
+The direct solve factors the matrix, and its memory grows faster than the mesh. `"solver": "hx-pcg"` on the physics
+entry solves by [conjugate gradients](../galerkin/magnetostatics_3d.md#iterative-solve-hx-pcg) instead. One run each of a
+solenoid in a 10 mm cube, on one thread:
+
+| `mesh.element_size` | solver | whole run | peak memory |
+|---|---|---|---|
+| 0.45 mm | direct | 70 s | 2.2 GiB |
+| 0.45 mm | `hx-pcg` | 36 s | 0.6 GiB |
+| 0.30 mm | direct | ended by the system for lack of memory (over 13 GiB) | |
+| 0.30 mm | `hx-pcg` | 127 s | 1.6 GiB |
+
+- It is used only when the document asks for it. A size is never a reason to change the solver by itself.
+- It takes linear documents without magnets and needs PyAMG (`pip install "galerkin[amg]"`). A `bh_model`, a
+  `remanent_flux_density` or a missing PyAMG is refused before meshing.
+- The summary's `solver` gives the path taken, the iterations and the last relative correction. An iteration that is
+  not accepted falls back to the direct solve, and the printed lines and the summary (`"path": "direct-fallback"`)
+  say so.
+
+**Before a direct solve** its peak memory is estimated from the edges of the mesh and the flatness of its bounding box,
+and compared with the memory available: the machine's, or what a container's limit leaves. More than 1.5 times that
+is refused, naming `solver` where the document can use it, because the system would end the process without an error.
+Between 0.6 and 1.5 times the solve runs, after a note on the standard error stream. An `hx-pcg` document whose direct
+solve would be refused does not fall back; it is refused if its iteration is not accepted. Where the available
+memory cannot be read, as on macOS, nothing is refused or noted. The estimate was 0.64 to 1.25 times the measured peak on
+eight documents it was not fitted to, so a solve can run out of memory after a note, or rarely without one.
 
 ## B-H curves
 

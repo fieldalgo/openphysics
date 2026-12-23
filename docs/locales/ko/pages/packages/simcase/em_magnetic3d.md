@@ -71,6 +71,7 @@ line.resistance_inductance()     # (R, L)
 | `physics.<name>.coils` | 둘 다 | 다발 솔레노이드 `{이름: 코일}`, [`em.induction_heating3d`](em_induction_heating3d.md#코일)와 같음 |
 | `physics.<name>.conductors` | 둘 다 | 고체 도체 `{이름: {"region": r, "terminals": [유입, 유출], "current": I}}`([도체](#도체)) |
 | `physics.<name>.flux_walls` | 둘 다 | n × A = 0인 경계 이름; 나머지 바깥 면은 자연 조건(n × H = 0) |
+| `physics.<name>.solver` | 정자기 | `"direct"`(없을 때와 같음)나 `"hx-pcg"`([큰 모델](#큰-모델)) |
 | `physics.<name>.frequency` | 와전류 | Hz, > 0, 필수 |
 | `materials.<m>.relative_permeability` | 둘 다 | 실수, > 0; 없으면 1. 자석에서는 반동(recoil) 투자율 |
 | `materials.<m>.electrical_conductivity` | 와전류 | S/m, ≥ 0; 없으면 0 S/m. 상수만 |
@@ -103,6 +104,33 @@ line.resistance_inductance()     # (R, L)
 `em.eddy_current3d`에서는 같은 면 사이로 구동하는 galerkin `Conductor`로, 전류가 표피 효과와 근접 효과로 다시
 분포합니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
 이름으로 씁니다.
+
+## 큰 모델
+
+직접 풀이는 행렬을 분해하므로 메모리가 메시보다 빨리 늘어납니다. 물리 항목에 `"solver": "hx-pcg"`를 적으면
+[켤레 기울기법](../galerkin/magnetostatics_3d.md#반복-풀이-hx-pcg)으로 풉니다. 10 mm 정육면체 속 솔레노이드를 한 스레드로
+한 번씩 잰 값입니다.
+
+| `mesh.element_size` | 풀이 | 전체 시간 | 최대 메모리 |
+|---|---|---|---|
+| 0.45 mm | 직접 | 70초 | 2.2 GiB |
+| 0.45 mm | `hx-pcg` | 36초 | 0.6 GiB |
+| 0.30 mm | 직접 | 메모리 부족으로 시스템이 끝냄(13 GiB 넘음) | |
+| 0.30 mm | `hx-pcg` | 127초 | 1.6 GiB |
+
+- 문서에 적을 때만 씁니다. 크기를 보고 풀이를 바꾸는 일은 없습니다.
+- 자석이 없는 선형 문서만 받으며 PyAMG가 필요합니다(`pip install "galerkin[amg]"`). `bh_model`이나
+  `remanent_flux_density`가 있거나 PyAMG가 없으면 메시를 만들기 전에 거부합니다.
+- 요약의 `solver`에 실제로 간 길, 반복 수, 마지막 상대 보정이 있습니다. 반복이 받아들여지지 않으면 직접 풀이로
+  돌아가고, 출력과 요약(`"path": "direct-fallback"`)이 그렇게 알립니다.
+
+**직접 풀이를 시작하기 전에** 메시의 모서리 수와 경계 상자의 납작한 정도로 최대 메모리를 어림해, 쓸 수 있는 메모리와
+견줍니다. 기계에 남은 양과 컨테이너 한도가 남긴 양 가운데 작은 쪽입니다. 1.5배를 넘으면 거부하고, 쓸 수 있는
+문서에는 `solver`를 알려 줍니다. 그대로 풀면 시스템이 오류 없이 프로세스를 끝내기 때문입니다. 0.6배와 1.5배
+사이면 표준 오류로 알림을 낸 뒤 풉니다. 직접 풀이가 거부될 크기의 `hx-pcg` 문서는 직접 풀이로 돌아가지 않고,
+반복이 받아들여지지 않으면 거부합니다. macOS처럼 쓸 수 있는 메모리를 읽을 수 없으면 거부도 알림도 없습니다. 어림은
+맞추는 데 쓰지 않은 문서 여덟에서 잰 최댓값의 0.64배에서 1.25배였으므로, 알림을 낸
+뒤에, 드물게는 알림 없이도 메모리가 모자랄 수 있습니다.
 
 ## B-H 곡선
 
