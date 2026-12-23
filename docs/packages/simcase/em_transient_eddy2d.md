@@ -76,6 +76,8 @@ lumped elements and
 
 - `nodes` is [positive, negative]. A voltage is v(positive) − v(negative), and a current is positive when it flows through
   the element from the positive to the negative node. A source that supplies power therefore has a negative absorbed power.
+- A positive current in a conductor flows along +z, out of the drawing, and in a winding along the `direction` of each side. In a
+  coil it flows along +φ, into the drawing when r points right and z up, as `current_density` does.
 - Every coil, conductor and winding gives its own `nodes`, and no `current`, `electric_potential`, `electric_field` or
   `resistance`: put the winding's resistance in the circuit. A node that nothing else uses leaves it open; the same node
   twice shorts it.
@@ -84,6 +86,19 @@ lumped elements and
 - `windings` are stranded windings of a planar component, and need a circuit:
   `{name: {"sides": {region: {"turn_count": N, "direction": "+z" | "-z"}}, "nodes": [p, n]}}`. Windings may share a region.
 - Names of elements, coils, conductors and windings are all different.
+
+**A jump that the step does not resolve.** When a capacitor's voltage, or an inductor's current or a winding's flux linkage, changes by more than half
+of its range over the run within one step, `W-CIRCUIT-IMPULSE` names the element. An ideal source stepped onto a capacitor, or through a
+resistance so small that RC is shorter than the step, gives a current of about C ΔV/dt: 10 times the current for a step 10 times
+shorter. A current source that does not start at 0, in series with a coil or inductor, gives such a first voltage. With BDF2 the next step has a false value of half the size
+and opposite sign. These values are also the `largest_*` of the summary, and the energies of the two steps are wrong. Ramp the source, add the
+resistance the real circuit has, or shorten the step below the time constant.
+
+**Part of a symmetric device.** The run knows only what is modelled. For a planar component that holds 1/m of the device, with the parts connected in
+series, give `depth` as m times the real length and leave the turns, resistances and sources of the real device: voltages,
+powers and energies are then those of the whole. This does not fit a solid conductor that the plane cuts, whose halves are in
+parallel. An axisymmetric coil cut at a plane of constant z has no depth to change: give 1/m of the circuit's
+voltages, resistances and inductances and m times its capacitances. The currents are then the real ones, and voltages, powers and energies are 1/m of them.
 
 **Diodes and switches.** A switch with a freewheeling diode:
 
@@ -123,9 +138,13 @@ drive of every source is its voltage, `electric_potential`. More arrays, one col
 | `flux_linkage` | every coil and winding |
 | `stored_energy` | every inductor and capacitor |
 
-With diodes or switches there are also `element_conducting` (0 or 1; one column per diode and switch) and
-`numerical_dissipation`, the energy in J that a step supplies and that neither a loss nor the stored energies account for: check it where a
-switch opens. The summary gives its largest value with its time, and each element's `state_change_count`.
+`numerical_dissipation` is the energy in J, per step, that the sources supply and that neither a loss nor the stored energies account for: what
+the time steps lose. The summary gives its largest value with its time, its sum, and `largest_total_stored_energy` to compare
+them with. The sum can hide a jump, because BDF2's next step takes the energy back; look at the largest value too, and
+where a switch opens. An LC circuit at 20 steps a period loses about half of its energy in ten periods.
+
+With diodes or switches there is also `element_conducting` (0 or 1; one column per diode and switch), and each has its
+`state_change_count` in the summary.
 
 `field_components` in `summary.json` names the columns. Its `circuit` block gives each element's values at the last
 instant and their largest magnitudes. Index 0 is the state before the sources act: only the capacitors have a voltage.
@@ -197,7 +216,7 @@ own tests, whose results were known:
 | C4 | a source and a resistor against the coil's own `electric_potential` and `resistance` | ≤ 1e-10 | 7.7e-15 |
 | C5 | the same document in F, kV, kOhm, nH and ms | ≤ 1e-12 | 0 |
 | C6 | sum of the absorbed powers | ≤ 1e-10 of the largest | 2.2e-14 |
-| R1 | 24 refusals, before meshing | code and path | all |
+| R1 | 25 refusals, before meshing | code and path | all |
 
 **With diodes and switches** (`tests/simcase/test_em_transient_eddy2d_switching.py`), registered before implementation
 (2026-12-23), the same two kernels; K1 to K3 use the engine tests' mesh, steps and thresholds, whose results were known:
@@ -212,6 +231,11 @@ own tests, whose results were known:
 | X1 | a cut without a path; the same with a freewheeling diode | `E-INTERRUPTED-CURRENT` at the switch; solved | met |
 | X2 | a diode that alternates with the step | one `W-DIODE-CHATTER` at the diode, none in K1 to K3 | met |
 | R2 | 13 refusals, before meshing | code and path | all |
+
+After two independent reviews (2026-12-23), with criteria fixed before the changes: `W-CIRCUIT-IMPULSE` for a stepped source on 1 µF, ideal and through 1 mΩ, for a
+current step into a coil and an inductor and for two capacitors joined by a switch, and none in any document above; the peak
+current 10.0 times larger at a step 10 times shorter (gate 1 %); half of the bars with twice the depth against the whole, current 1.5e-5 and loss
+4.9e-5 of the largest (gate 1e-2).
 
 The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
 It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a

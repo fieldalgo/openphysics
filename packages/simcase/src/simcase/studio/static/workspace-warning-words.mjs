@@ -12,6 +12,7 @@ export const KOREAN=Object.freeze({
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
  "W-CELL-MEAN-STRESS":"굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
+ "W-CIRCUIT-IMPULSE":"콘덴서의 전압이나 코일의 자속이 한 시간 단계 안에서 뛰어, 그때의 전류나 전압이 회로가 아니라 단계를 따름.",
  "W-DATUM-FAR":"상수를 기준 온도에서 멀리 떨어진 곳에서 씀.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
  "W-DIODE-CHATTER":"다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름.",
