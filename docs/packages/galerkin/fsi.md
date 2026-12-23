@@ -56,7 +56,7 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
 |---|---|
 | `mesh` | a `galerkin.mesh.Mesh` with the regions `fluid_region` and `solid_region` (default "fluid" and "solid") |
 | `mass_density`, `dynamic_viscosity` | the fluid's constants > 0 |
-| `prescribed_velocity` | `{tag: value}` for the fluid, as in `galerkin.navier_stokes`; the interface is no-slip |
+| `prescribed_velocity` | `{tag: value}` for the fluid, as in `galerkin.navier_stokes`; the interface is no-slip, set by the coupling, and an entry named "interface" is refused |
 | `youngs_modulus`, `poisson_ratio` | the solid's constants: E > 0, ν in (−1, 0.5) |
 | `prescribed_displacement` | `{tag: (u_x, u_y) or callable}` for the solid (at least one tag) |
 | `relative_tolerance`, `iteration_limit` | the coupling's stopping rule (1e-8, 50) |
