@@ -217,26 +217,17 @@ def with_file(spec: dict, path) -> dict:
 
 def pre_check(doc: dict, spec: dict, csv_text: str) -> dict:
     """``fit``'s own checks of the spec and the rows, without a run; ``{rows, parameters}`` or ``Refused``."""
-    from simcase import parameter_fit as pf
-    from simcase.optimization import OptimizationError, _starts
+    from simcase import fit_check
     folder = Path(tempfile.mkdtemp(prefix="studio-fit-check-"))
     try:
         (folder / "data.csv").write_text(csv_text, encoding="utf-8", newline="")
         full = with_file(spec, folder / "data.csv")
         try:
-            full, tree, _function, _nodes, base = pf._load(full, doc)
-            parameters = pf._parameters(full, tree)
-            rows = pf._rows(full, False, base)
-            pf._settings(full, parameters, rows)
-            pf._jacobian(full, tree)
-            try:
-                _starts(full, len(parameters))
-            except OptimizationError as exc:
-                raise pf.FitError(exc.spec_path, pf._words(exc)) from None
+            checked = fit_check(full, doc)
         except DocumentError as exc:
             raise _fit_refusal(exc) from None
-        return {"rows": len(rows), "parameters": [{"name": p.name, "unit": p.unit, "si_unit": si_unit(p.quantity)}
-                                                  for p in parameters]}
+        return {"rows": checked["rows"], "parameters": [{"name": p.name, "unit": p.unit, "si_unit": si_unit(p.quantity)}
+                                                        for p in checked["parameters"]]}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -276,32 +267,23 @@ def _candidates(tree: dict) -> list[str]:
 
 def leaves(tree: dict) -> list[dict]:
     """Each listed leaf, with ``fit``'s verdict on it as a parameter path (its own check, no run)."""
-    from simcase import parameter_fit as pf
-    from simcase.optimization import tree_value
-    from simcase.uncertainty_analysis import _resolve
+    from simcase import FitError, fit_parameter
     out = []
     for path in _candidates(tree):
-        try:
-            value = tree_value(tree, path)
-        except (KeyError, IndexError, TypeError, ValueError):
+        verdict = fit_parameter(tree, path)
+        if verdict is None:
             continue
-        text = value if isinstance(value, str) else repr(value)
-        entry = {"path": path, "value": text, "accepted": True, "refusal": None, "quantity": None, "si_unit": None}
-        try:
-            pf._parameters({"parameters": [{"name": "p", "path": path, "lower": text, "upper": text}]}, tree)
-        except pf.FitError as exc:
-            if exc.spec_path.endswith(".path"):
-                entry["accepted"] = False
-                entry["refusal"] = {"code": exc.code, "path": exc.spec_path, "detail": str(exc)}
-        except DocumentError as exc:
+        entry = {"path": path, "value": verdict["value"], "accepted": True, "refusal": None, "quantity": None,
+                 "si_unit": None}
+        exc = verdict["refusal"]
+        if isinstance(exc, FitError):
+            entry["accepted"] = False
+            entry["refusal"] = {"code": exc.code, "path": exc.spec_path, "detail": str(exc)}
+        elif exc is not None:
             entry["accepted"] = False
             entry["refusal"] = {"code": getattr(exc, "code", None), "path": "parameters[0].path", "detail": str(exc)}
-        if entry["accepted"]:
-            try:
-                _leaf, quantity = _resolve(tree, path, "parameters[0].path")
-                entry["quantity"], entry["si_unit"] = quantity, si_unit(quantity)
-            except Exception:      # noqa: BLE001 - accepted by fit; the quantity is only shown
-                pass
+        elif verdict["quantity"]:
+            entry["quantity"], entry["si_unit"] = verdict["quantity"], si_unit(verdict["quantity"])
         out.append(entry)
     return out
 
@@ -378,11 +360,10 @@ def _band_reason(result) -> str | None:
 def curve_of(doc, spec, result, recorded, run_point) -> dict | None:
     """The curve, the rows' x and the band of a fit with values (``None`` for a fit without)."""
     import numpy as np
-    from simcase import parameter_fit as pf
-    from simcase.sweep import sweep_point
+    from simcase import fit_check, fit_difference_points, fit_read, sweep_point
     if result.status == "run_failed" or any(p["value_si"] is None for p in result.parameters):
         return None
-    parameters = pf._parameters(spec, doc)
+    parameters = fit_check(spec, doc)["parameters"]
     names = [p.name for p in parameters]
     x0 = np.array(_optimum(result, parameters))
     rows = result.residuals
@@ -432,7 +413,7 @@ def curve_of(doc, spec, result, recorded, run_point) -> dict | None:
             if summary is None:
                 curve_runs += 1
                 summary = run_point(point(doc, x))
-            return np.array([pf._read(summary, r["result"], f"data[{i}].result")[0] for i, r in enumerate(rows)])
+            return np.array([fit_read(summary, r["result"])[0] for r in rows])
         model = np.array([r["model"] for r in rows])
         at_rows = None
         f0 = model
@@ -440,14 +421,12 @@ def curve_of(doc, spec, result, recorded, run_point) -> dict | None:
         rows_x = list(range(len(rows)))
     band = None
     if reason is None and free:
-        pts, _combine = pf._difference_points(x0, jac["step"], jac["scheme"])
-        lb, ub = np.zeros(len(x0)), np.ones(len(x0))
+        pts, _combine, one_sided = fit_difference_points(x0, jac["step"], jac["scheme"])
         columns = []
         if jac["scheme"] == "forward":
             for j in free:
                 columns.append((values(pts[j]) - f0) / (pts[j][j] - x0[j]))
         else:
-            _h, one_sided = pf._steps(x0, np.full(len(x0), jac["step"]), 1, "2-sided", lb, ub)
             for j in free:
                 lo_pt, hi_pt = pts[2 * j], pts[2 * j + 1]
                 f1, f2 = values(lo_pt), values(hi_pt)
@@ -482,25 +461,24 @@ def child(doc, spec, csv_text, conn, folder) -> None:
     folder = Path(folder)
     try:
         start = time.monotonic()
-        from simcase import fit, optimization
+        from simcase import fit, run_points
         (folder / "data.csv").write_text(csv_text, encoding="utf-8", newline="")
         full = with_file(spec, folder / "data.csv")
-        real = optimization._run_point
         recorded, count = {}, [0]
 
-        def recording(point, *args):
-            try:
-                summary = real(point, *args)
+        def ran(point, summary):
+            if summary is not None:
                 recorded[text_of(point)] = summary
-                return summary
-            finally:
-                count[0] += 1
-                conn.send(("progress", {"runs": count[0]}))
-        optimization._run_point = recording
-        try:
-            result = fit(full, model=doc)
-        finally:
-            optimization._run_point = real
+            count[0] += 1
+            conn.send(("progress", {"runs": count[0]}))
+
+        def recording(point, nodes):
+            entry = run_points([point], max_nodes=nodes)[0]
+            ran(point, entry.get("summary"))
+            if entry["status"] != "ok":
+                raise RuntimeError(entry["error"])
+            return entry["summary"]
+        result = fit(full, model=doc, on_run=ran)
         fitted = None
         if result.document is not None:
             result.save(folder / "out")
