@@ -31,9 +31,10 @@ BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the curre
 is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
 ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
 coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
-a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU; without
-driven circuits and from a certain mesh size on, in the nested-dissection order of core.dissection), and only the
-current one is held. Displacement current is absent; sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
+a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is
+factorized once (sparse LU; without driven circuits and from a certain mesh size on, in the nested-dissection order
+of core.dissection), and only the current one is held. Displacement current is absent; sigma and mu_r are real,
+linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
 
