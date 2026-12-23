@@ -36,7 +36,7 @@ export const STRINGS=Object.freeze({
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
   scalar_field:'{field} is a scalar field; arrows and streamlines draw the record\'s vector field.',
   saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
-  load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
+  last_step_only:'{field} is given at the last step only',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -62,7 +62,7 @@ export const STRINGS=Object.freeze({
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
   scalar_field:'{field}는 스칼라장입니다. 화살표와 유선은 기록의 벡터장을 그립니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
-  load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
+  last_step_only:'{field}는 마지막 걸음에서만 주어집니다',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -258,6 +258,7 @@ export function fieldModel(record,name,{range='all'}={}){
  const flat=Number.isFinite(min)&&Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // no value at all: not flat
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
+  ...(f.absent?{absent:true,absentNote:words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
   out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
@@ -320,7 +321,7 @@ export function atInstant(record,k){
  // a field may have no value at some instants (no_value_at: a transient potential's start at t = 0): it is drawn grey
  // and probed as no value there, through a mask over everything, and left out of the range over instants
  const none={},fields=record.fields.map(f=>{const g=f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
-  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f;
+  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
   if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
  const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,
@@ -452,6 +453,8 @@ export function probeAt(record,field,p){
 }
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
+ if(fieldSpec(record,field).absent){const c=record.mesh.coordinates||['x','y'];
+  return `${words('last_step_only',{field:r.field})} (at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m)`;}
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
@@ -538,6 +541,7 @@ export function colourOf(v,min,max){
  * sample (a Float64Array of width × height), also the value painted at each pixel. */
 export function paintField(image,record,name,transform,{min=null,max=null,sample=null,range='all'}={}){
  const mesh=meshOf(record),model=fieldModel(record,name,{range}),{xy,tri,nt}=mesh;
+ if(model.absent)return 0;            // S14: a field given at the last step only is not drawn at another step
  const log=!!model.log,map=log?x=>Math.log10(Math.max(x,model.floor)):x=>x;   // a log field: by log10 of max(value, floor)
  const lo=model.flat?-1:map(min??model.min),hi=model.flat?1:map(max??model.max);   // flat: every value is the middle colour
  const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null;let painted=0;
