@@ -15,13 +15,15 @@
 - A transient run's record keeps every solved time on the shell's time axis (state 0 the initial state, which has no
   rows: the summary's ``steps`` start at the first solved time): the rows, values and balance at every time, the fields
   at the kept instants only. When fewer instants hold fields than the run has, ``steps.fields_at`` lists them (at most
-  ``MAX_FIELD_INSTANTS``, and as many as fit the record's size with the rows at every time; evenly spaced, the first
-  and the last included). The history draws each boundary's current against time.
+  ``MAX_FIELD_INSTANTS``, and as many as fit the record's size with the rows at every time; the initial state, the
+  first solved time and the last included, the rest evenly spaced: ``kept_of``). The history draws each boundary's
+  current against time.
 - The first solved state's values add the engine's first-step reports when the summary has them: the restart and why
-  its first attempt stopped (``first_step_restarted``, ``first_attempt``), and whether the step was checked against two
-  half steps (``first_step_halved``). Each state's values add its rounding floor rows (``rounding_floor_excess``), per
-  row and per porous electrode. A diagnostic about the first step (``I-FIRST-STEP-RESTARTED``,
-  ``W-STEP-HALVES-DISAGREE``) names that state (``instant``), so the page lists it there as well.
+  its first attempt stopped (``first_step_restarted``, ``first_attempt``), whether the step was checked against two
+  half steps (``first_step_halved``), the steps that were (``halved_steps``) and the engine's rule of which are.
+  Each state's values add its rounding floor rows (``rounding_floor_excess``), per row and per porous electrode. A
+  diagnostic about the first step (``I-FIRST-STEP-RESTARTED``, ``W-STEP-HALVES-DISAGREE``) names that state
+  (``instant``), so the page lists it there as well.
 
 ``bound`` refuses, after meshing and before the solve, a record that would exceed the shell's size. ``check_extra``
 estimates the triangles (4 A / h²) and the time (a fit of runs on one machine), and the page asks before a run
@@ -62,6 +64,15 @@ RESTARTED_NOTE = ("stopped from the initial state and solved from the steady sta
 #: the first attempt's reason, after RESTARTED_NOTE, in the engine's words
 FIRST_ATTEMPT = "; the first attempt: {words}"
 HALVED_ROW = "First step checked against two half steps"
+#: which steps the engine checks against two half steps (galerkin.electrochemistry, HALVING_FALL = 0.5 and
+#: HALVING_GROWTH = 2), beside the first step's rows
+JUDGED_ROW = "Steps checked against two half steps"
+JUDGING_RULE = ("the first step, when it was restarted or when a species fell at a free node by more than half of its "
+                "largest initial value; a later step, when it is longer than twice the reference step (the first "
+                "step, then the last later step checked; exactly twice is not checked), or when a species fell by the "
+                "same rule measured from the step's start. Other steps are not checked, so a step with more than one "
+                "solution among them is not detected")
+RULE_ROW = "Which steps are checked against two half steps"
 #: the diagnostics about the first step, which the page also lists at the first solved state
 FIRST_STEP_CODES = ("I-FIRST-STEP-RESTARTED", "W-STEP-HALVES-DISAGREE")
 INITIAL_NOTE = "initial state: nothing solved yet"
@@ -147,13 +158,18 @@ def keep_count(nodes, triangles_, fields, states, rows) -> int:
 
 
 def kept_of(count, keep) -> list:
-    """The instants whose fields the record keeps: all when ``keep`` reaches ``count``, else ``keep`` evenly spaced
-    indices, the first and the last included (the last alone when ``keep`` is 1)."""
+    """The instants whose fields the record keeps, ``keep`` of them: all when ``keep`` reaches ``count``. Else the last
+    (alone when ``keep`` is 1), the first solved instant (1; the first step is the one the engine restarts and judges,
+    and a first step much longer than the next can hold a species' extreme there), and from 3 on the initial state (0:
+    a species that only falls or only rises has its extreme there); the rest evenly spaced between 1 and the last."""
     if keep >= count:
         return list(range(count))
     if keep == 1:
         return [count - 1]
-    return sorted({int(round(i * (count - 1) / (keep - 1))) for i in range(keep)})
+    if keep == 2:
+        return [1, count - 1]
+    # keep - 1 points from 1 to count - 1, at a spacing of (count - 2) / (keep - 2) > 1, so distinct after rounding
+    return [0] + [round(1 + i * (count - 2) / (keep - 2)) for i in range(keep - 1)]
 
 
 def _kept(meshed, entry, states) -> list:
@@ -272,15 +288,30 @@ def excess_label(row) -> str:
 
 def first_step_rows(s) -> list:
     """The first step's reports, as the summary gives them (an older summary has none of these keys): the restart,
-    with the first attempt's reason in the engine's words when there is one, and whether the step was checked against
-    two half steps."""
+    with the first attempt's reason in the engine's words when there is one, whether the step was checked against
+    two half steps, and beside it the steps that were (``halved_steps``, when the summary has it) and the engine's
+    rule of which steps are."""
     rows = []
     if s.get("first_step_restarted") is True:
         words = str(s.get("first_attempt") or "")
         rows.append(["First time step", RESTARTED_NOTE + (FIRST_ATTEMPT.format(words=words) if words else ""), None])
     if isinstance(s.get("first_step_halved"), bool):
         rows.append([HALVED_ROW, "yes" if s["first_step_halved"] else "no", None])
+        if isinstance(s.get("halved_steps"), list):
+            rows.append([JUDGED_ROW, judged_text(s), None])
+        rows.append([RULE_ROW, JUDGING_RULE, None])
     return rows
+
+
+def judged_text(s) -> str:
+    """The steps the engine checked against two half steps (the summary's ``halved_steps``, step k ends at the k-th
+    solved time): "step 2 (to t = 0.001 s), …", or "none"."""
+    steps = s.get("steps") or []
+    out = []
+    for k in s["halved_steps"]:
+        t = steps[k - 1]["time"] if 0 < k <= len(steps) else None
+        out.append(f"step {k} (to t = {float(t['value']):.6g} {t['unit']})" if t else f"step {k}")
+    return ", ".join(out) or "none"
 
 
 def _balance(state):
