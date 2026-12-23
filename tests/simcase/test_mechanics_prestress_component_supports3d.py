@@ -16,7 +16,10 @@ before and after the change, was compared once outside this file.
 - P9, P12: one code and one path for each refusal; a misspelt key is answered with the right one.
 - P10: the reactions to the centrifugal force, and a shaft turned by 90 degrees about its axis: 1e-9.
 """
+import json
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -312,3 +315,32 @@ def test_the_text_summary_names_both_sets():
     text = doc.summary()
     assert "supports, turning with the body: {'right': 'roller'}, components held at zero {'left': 'yz'}" in text
     assert "the static solve is held by components held at zero {'left': 'xyz'}" in text
+
+
+def test_strict_sees_a_support_that_only_the_static_solve_has(tmp_path, capsys):
+    from simcase.cli import main
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(block(PRESTRESSED, SMALL, STEEL, entry(
+        PRESTRESSED, supports={"left": "roller"}, prescribed_displacement=held(y0="yz"), prestress_displacement=held(x0="xyz")))), encoding="utf-8")
+    assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / "strict")]) == 3
+    assert RELEASED in capsys.readouterr().err and (tmp_path / "strict" / "summary.json").exists()
+    assert main(["run", str(path), "-q", "-o", str(tmp_path / "plain")]) == 0
+
+
+#: warnings of the document itself: --strict refuses them before the solve
+BEFORE = {"W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-LOAD-ON-SUPPORT", "W-MAGNITUDE", "W-MESHER-MISSING",
+          "W-PM-ROUNDING", "W-STEP-UNBOUNDED", "W-WAVEFORM-SAMPLING"}
+#: warnings of a run that --strict does not see yet: the run ends with 0
+UNSEEN = {"W-ACTUATION-ABOVE-LIMIT", "W-ACTUATION-CORNERS", "W-ACTUATION-EARLY-INSTABILITY", "W-ACTUATION-MESH-MODES", "W-ACTUATION-NEAR-LIMIT",
+          "W-FILTER-RADIUS", "W-ITERATION-LIMIT", "W-LAMINAR-LIMIT", "W-NEGATIVE-CONCENTRATION", "W-PIECE-DROPPED", "W-PRESCRIBED-FLOW",
+          "W-SHAPE-DROPPED", "W-TRACE-LIMITED"}
+
+
+def test_each_warning_is_counted_as_seen_or_not_seen_by_strict():
+    """A new warning must be added to ``simcase.cli.LATE_WARNINGS`` or, knowingly, to one of the two sets above."""
+    import simcase
+    from simcase.cli import LATE_WARNINGS
+    codes = {code for path in Path(simcase.__file__).parent.rglob("*.py")
+             for code in re.findall(r"""["'](W-[A-Z0-9-]+)["']""", path.read_text(encoding="utf-8"))}
+    assert not LATE_WARNINGS & (BEFORE | UNSEEN)
+    assert codes == LATE_WARNINGS | BEFORE | UNSEEN
