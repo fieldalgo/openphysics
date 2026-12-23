@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.richards, two review fixes after amendment 4 (post hoc): the scale floor of the balance residuals, and
-the refusal of a body with no outlet that fills.
+"""galerkin.richards, review fixes after amendment 4 (post hoc): the scale floor of the balance residuals, the
+refusal of a body with no outlet that fills, and a steady outward flux the soil may not supply.
 
 A closed column in hydrostatic equilibrium moves no water: each step's change of stored water and every tag rate are
 round-off, and the residual over that round-off scale read -1.0. BALANCE_SCALE_FLOOR keeps the scale at least that
@@ -70,3 +70,36 @@ def test_bf4_an_outlet_removes_the_closed_body_sentence():
         column(np.linspace(0, 60, 13), inward_volumetric_flux={"top": 1e-3}, free_drainage=("bottom",),
                step_halvings=0, iteration_limit=1)
     assert "outlet" not in str(info.value)
+
+
+DAY = 86400.0
+SILT = VanGenuchtenMualem(residual_water_content=0.034, saturated_water_content=0.46, van_genuchten_alpha=1.6,
+                          van_genuchten_exponent=1.37, saturated_hydraulic_conductivity=0.06 / DAY)
+
+
+def steady_evaporation(rate_mm_per_day, **options):
+    from galerkin.richards import solve_steady_richards
+    mesh = rectangle_mesh(0.1, 1.0, 1, 10)
+    return solve_steady_richards(mesh, soil=SILT, gravity_direction=DOWN, prescribed_pressure_head={"bottom": 0.0},
+                                 inward_volumetric_flux={"top": -rate_mm_per_day * 1e-3 / DAY}, **options)
+
+
+def test_bf5_steady_evaporation_above_the_soil_s_limit_names_the_supply(record_property):
+    """Review 6 (post hoc): 3 mm/day out of a 1 m silt column over a water table is above what the soil can lift
+    (the 1D ODE limit lies between 1 and 1.5 mm/day); the refusal says the soil may not supply it."""
+    with pytest.raises(RichardsConvergenceError) as info:
+        steady_evaporation(3.0)
+    text = str(info.value)
+    report(record_property, "bf5", text)
+    assert "tag 'top' takes water out of the body: the soil may not be able to supply that evaporation" in text
+    r = steady_evaporation(1.0)                                    # below the limit it solves
+    assert float(np.min(r.pressure_head)) < 0
+
+
+def test_bf6_no_supply_sentence_without_an_outward_flux():
+    from galerkin.richards import solve_steady_richards
+    mesh = rectangle_mesh(0.1, 1.0, 1, 10)
+    with pytest.raises(RichardsConvergenceError) as info:
+        solve_steady_richards(mesh, soil=SILT, gravity_direction=DOWN, prescribed_pressure_head={"bottom": 0.0},
+                              inward_volumetric_flux={"top": 1e-7}, iteration_limit=1, continuation_steps=1)
+    assert "supply" not in str(info.value)

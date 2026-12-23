@@ -940,6 +940,22 @@ def _air_entry_hint(problem):
             "head)")
 
 
+def _outward_flux_hint(problem):
+    """The steady refusal's sentence when a flux tag takes water out (review 6, post hoc): a steady soil may not be
+    able to lift that much water to the surface, as the transient run's evaporation refusal says."""
+    if not problem.fluxes:
+        return ""
+    _load, given = problem.flux_load(None)
+    out = sorted(tag for tag, q in given.items() if q < 0)
+    if not out:
+        return ""
+    names = ", ".join(repr(t) for t in out)
+    return (f"; inward_volumetric_flux tag {names} takes water out of the body: the soil may not be able to supply "
+            "that evaporation in a steady state (it can lift only a limited flux from the water table to the "
+            "surface, and a forced flux has no limit); lower the outward flux, or solve it as a transient run, "
+            "which refuses it below EVAPORATION_HEAD_LIMIT")
+
+
 def _closed_body_hint(problem, h, t):
     """The refusal's sentence for a body with no outlet (no prescribed head, seepage face or free drainage): how full
     it is at the start of the failing step, against its water at saturation (h = 0 everywhere; review 4, post hoc)."""
@@ -1247,9 +1263,10 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             total_its += its
             total_passes += npass
     except _Failure as why:
+        problem.fluxes = fluxes
         raise RichardsConvergenceError(
             f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
-            f"{_air_entry_hint(problem)}") from why
+            f"{_air_entry_hint(problem)}{_outward_flux_hint(problem)}") from why
     finally:
         problem.fluxes = fluxes
     rates = problem.rates(R, active, given, drain_rates)
