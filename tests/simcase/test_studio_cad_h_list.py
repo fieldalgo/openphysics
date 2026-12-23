@@ -177,3 +177,14 @@ def test_a_size_without_the_time_for_a_sampling_it_needs_is_refused_on_its_own_l
     # with the server's own limit every size is answered
     monkeypatch.delenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S")
     assert all(json.loads(line)["ok"] for line in lines(ask(worker, doc, ["--plc", listed(sizes)])))
+
+
+def test_the_server_never_passes_the_test_s_sampling_limit_to_the_worker(worker, monkeypatch):
+    """A server whose environment happens to hold the test's sampling limit answers as any other: worker_env leaves
+    it out, so Studio's replay of the cone band at 20.3 mm is answered, not refused for time."""
+    import test_studio_cad_cone_band as band
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    monkeypatch.setenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "0")
+    assert "OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S" not in cad_replay.worker_env(60.0)
+    reply = cad_replay.replay(band.document(), for_mesh=True, h_mm=20.3)
+    assert reply["ok"], {k: reply.get(k) for k in ("code", "params")}
