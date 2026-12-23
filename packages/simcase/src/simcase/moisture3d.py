@@ -165,8 +165,7 @@ def impermeable_regions(doc, table) -> list:
 
 def directional_regions(doc, table) -> list:
     """The regions of ``table`` whose material gives D along its three material axes, in its order."""
-    materials = doc.si["materials"]
-    return [r for r, m in table.items() if isinstance(materials[m].get("diffusion_coefficient"), (list, tuple))]
+    return anisotropic3d.directional_regions(doc, table, "diffusion_coefficient")
 
 
 def _check_materials(doc, plan, kind, thermal):
@@ -190,10 +189,7 @@ def _check_materials(doc, plan, kind, thermal):
                 _refuse(f"{where}.{key}: {mname} gives no {key.replace('_', ' ')}; {kind} needs {key} for every "
                         "material that takes up moisture (a metal or a die gives impermeable: true)",
                         f"{where}.{key}", "E-PROPERTY-MISSING")
-        given = material["diffusion_coefficient"]
-        if isinstance(given, (list, tuple)) and len(given) != 3:
-            _refuse(f"{where}.diffusion_coefficient: one value, or three along the material axes (D1, D2, D3); got "
-                    f"{len(given)}", f"{where}.diffusion_coefficient")
+        anisotropic3d.check_count(mname, material, "diffusion_coefficient", "D1, D2, D3")
         if not float(material["saturated_moisture_concentration"]) > 0:
             _refuse(f"{where}.saturated_moisture_concentration: must be > 0 kg/m^3; a material that takes up no "
                     "moisture gives impermeable: true", f"{where}.saturated_moisture_concentration", "E-DOMAIN")
@@ -372,8 +368,7 @@ def diffusion_inputs(doc, mesh, built) -> dict:
         given = materials[table[region]][key]
         if key != "diffusion_coefficient" or region not in axes:
             return float(given)
-        from galerkin.anisotropic_material import principal_tensor
-        return principal_tensor(principal_values=[float(v) for v in given], orientation=axes[region])
+        return anisotropic3d.along_axes(given, axes[region])
     out = {key: {r: value(r, key) for r in table if r not in sealed} for key in DIFFUSION_KEYS}
     out["initial_relative_humidity"] = float(p["initial_relative_humidity"])
     out["prescribed_relative_humidity"] = humidity_nodes(doc, mesh, built, sealed)
@@ -881,10 +876,8 @@ def summary_moisture3d(doc) -> str:
               "which are also the time steps (no maximum_step)")]
     turned = directional_regions(doc, t3._plan(doc).regions)
     if turned:
-        axes = p.get("material_axes") or {}
-        shown = {r: ({k: list(axes[r][k]) for k in ("axis_1", "axis_2")} if r in axes else "global x, y, z")
-                 for r in turned}
-        out.append(f"  regions with a diffusion coefficient along the material axes: {shown}")
+        out.append("  regions with a diffusion coefficient along the material axes: "
+                   f"{anisotropic3d.shown_axes(doc, turned)}")
     if kind == STRESS:
         if "temperature" in p:
             out.append(f"  temperature {_authored(doc, f'{where}.temperature')}; stress_free_temperature "
