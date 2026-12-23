@@ -7,9 +7,13 @@ Registered before the implementation (2026-12-23), never loosened, with elements
 - D3: end-loaded split: compliance of a first step without damage within 5 %, and the load at 1.95 to 2.1 mm within 5 %.
 The reference is a scikit-fem solution (elements of 0.2 mm at the front) whose crack front was moved until the energy
 release rate is uniform along it: for the mean crack length a, G at unit load and the compliance C.
+The shipped end-loaded split is judged here too (13 s); test_units_closure.py runs and saves it in the default suite.
 """
 
 from __future__ import annotations
+
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,6 +24,7 @@ if not meshloom.kernel_available():
 
 from simcase import Document, run  # noqa: E402
 
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "cohesive3d_end_loaded_split.json"
 #: full width 20 mm: a (mm), G (J/m^2 per N^2), C (m/N)
 DCB = np.array([(20.0, 0.02346615, 6.592288e-06), (21.0, 0.02574833, 7.57283e-06), (24.0, 0.03323846, 1.108898e-05),
                 (27.0, 0.04169585, 1.555865e-05), (30.0, 0.05112119, 2.109759e-05)])
@@ -84,3 +89,16 @@ def test_d3_the_load_of_an_end_loaded_split():
     assert judged.sum() == 4
     error = np.abs(total[judged] / np.interp(s.control_displacement[judged], *critical(ELS, 600.0)) - 1).max()
     assert error <= 0.05, error                                        # measured 0.0072
+
+
+@pytest.mark.slow
+def test_the_end_loaded_split_example_grows_in_shear():
+    r = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
+    s = r.solution
+    assert np.abs(r.relative_energy_imbalance[-1]) <= 0.01 and r.summary()["warnings"] == []
+    assert r.arrays()["delaminated_length_increase"][-1].min() > 2e-3
+    across = r.summary()["softening_zone_element_count"]           # null while nothing softens
+    assert across[0] is None and across[1:] == s.softening_zone_element_count[1:].tolist() and min(across[1:]) >= 2
+    zone = (s.damage[-1] > 0) & (s.damage[-1] < 1)
+    sliding = np.linalg.norm(s.interface_separation[zone][:, :2], axis=1)
+    assert sliding.min() > 20 * np.maximum(s.interface_separation[zone][:, 2], 0).max()
