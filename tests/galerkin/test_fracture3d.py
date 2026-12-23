@@ -219,12 +219,15 @@ def test_the_front_and_its_frame():
     assert np.allclose(front.curvature[1:-1], curvature[1:-1], rtol=0.06)
 
 
-def test_a_closed_front_and_two_fronts(straight):
-    """A whole circular crack gives the quarter's values, and two bodies give two fronts, one row each."""
+@pytest.mark.parametrize("load", ["stretch", "shear"])
+def test_a_whole_crack_gives_the_quarters_values(load):
+    """A closed front, and the ends of the quarter on symmetry planes (both ends in tension, one in shear) and on an
+    antisymmetry plane (the other end in shear)."""
     quarter = quarter_ellipse(0.25, 4, width=2.5, height=2.5, growth=2.0)
     whole = joined(joined(quarter, 0), 1)
-    part = _front(solve_quarter(quarter, "stretch"), quarter, rings=WIDE)
-    strained = whole.nodes * np.array([-NU, -NU, 1.0])
+    part = _front(solve_quarter(quarter, load), quarter, rings=WIDE)
+    x, y, z = whole.nodes.T
+    strained = np.column_stack([-NU * x, -NU * y, z] if load == "stretch" else [0 * z, 2 * (1 + NU) * z, 0 * z])
     held = {(int(n), axis): strained[n, axis] for tag in ("x1", "y1", "z0", "z1")
             for n in np.unique(whole.tagged_faces[tag]) for axis in range(3)}
     result = solve_elasticity_3d(whole, prescribed_displacement=held, **MATERIAL)
@@ -236,9 +239,30 @@ def test_a_closed_front_and_two_fronts(straight):
         # at an end the quarter leaves out mirror images whose quadrature points differ: 1.1e-4 here, 1e-5 with 16^3
         # points in a tetrahedron
         tolerance = 3e-4 if part.front_end[k] else 1e-9
-        assert np.allclose(factors(ring)[:, at], factors(part)[:, k], rtol=0, atol=tolerance * factors(part).max())
+        difference = np.abs(factors(ring)[:, at] - factors(part)[:, k]).max()
+        assert difference <= tolerance * np.abs(factors(part)).max()
         assert ring.j_integral[0, at] == pytest.approx(part.j_integral[0, k], rel=1e-9)
+    zeros = (factors(part)[:, part.front_end] == 0).sum(axis=0)
+    assert sorted(zeros.tolist()) == ([1, 1] if load == "stretch" else [1, 2])
 
+
+@pytest.mark.parametrize("degrees, square", [(0.0, True), (3.0, True), (6.0, False)])
+def test_only_a_front_at_a_right_angle_ends_on_a_symmetry_plane(degrees, square):
+    base = cylinder(0.25, 8, layers=2, growth=1.6)
+    nodes = base.nodes.copy()
+    nodes[:, 0] += np.tan(np.radians(degrees)) * nodes[:, 2]
+    mesh = Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
+    held = {(int(n), axis): 0.0 if axis != 1 else nodes[n, 1] for n in np.unique(mesh.tagged_faces["outer"])
+            for axis in range(3)}
+    held.update({(int(n), 2): 0.0 for tag in ("z0", "z1") for n in np.unique(mesh.tagged_faces[tag])})
+    front = _front(solve_elasticity_3d(mesh, prescribed_displacement=held, **MATERIAL), mesh)
+    assert front.front_end.tolist() == [True, False, True]
+    assert front.on_symmetry_plane.tolist() == [square, False, square]
+    assert np.all((front.tearing_stress_intensity_factor[0, [0, 2]] == 0) == square)
+
+
+def test_two_fronts(straight):
+    """Two bodies give two fronts, one after the other."""
     mesh, one = straight
     shift, n = np.array([5.0, 0.0, 0.0]), mesh.num_nodes
     pair = Mesh3D(np.vstack([mesh.nodes, mesh.nodes + shift]), np.vstack([mesh.tets, mesh.tets + n]),

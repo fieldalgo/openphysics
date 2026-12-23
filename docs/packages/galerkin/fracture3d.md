@@ -30,7 +30,7 @@ front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,
 - `crack_faces` is (upper, lower). The normal e2 points from the lower to the upper side, e1 in the crack plane away from the crack, and e3 = e1 × e2 along the front. K_I > 0 opens the crack. K_II > 0 and K_III > 0 move the upper side along +e1 and +e3.
 - A front may be open or closed, and there may be several. `front_index` numbers them.
 - An open front must end inside one flat exterior face. Those vertices are marked in `front_end`.
-  - **Symmetry plane** (the front meets it at a right angle and it holds only the normal displacement) or **antisymmetry plane** (only the tangential displacement): the end gets the value of the whole body, and the K that is zero by symmetry is exactly 0.
+  - **Symmetry plane** (the front meets it at a right angle, to 4°, and it holds only the normal displacement) or **antisymmetry plane** (only the tangential displacement): the end gets the value of the whole body, and the K that is zero by symmetry is exactly 0.
   - **Any other face**, such as a free surface: the values at that end are not to be used, see [Limits](#limits). `on_symmetry_plane` is True only for ends of the first kind.
 - An element edge inside the crack that joins two front vertices is refused. On quadratic tetrahedra its single midpoint would tie the two faces together.
 
@@ -93,14 +93,26 @@ A straight front in a cylinder of radius R (exact displacement on the surface), 
 | Circular, shear | same | 1.05, 0.67, 0.62 % | 0.35, 0.20, 0.15 % | 7.17, 4.04, 2.56 % | same |
 | Circular, bending | a/20 | 0.29 % | 0.29 % | 2.97 % | K ≤ 3 % |
 | Circular, torsion | a/20 | 0.86 % | 0.62 % | 3.45 % | K ≤ 3 % |
-| Embedded ellipse, a/c = 0.5, tube (0.2, 0.4) a | a/20 | 0.63 % | — | 1.37 % | K ≤ 3 % |
+| Embedded ellipse, a/c = 0.5, tube (0.2, 0.4) a | a/20 | 0.23 % | — | 1.37 % | K ≤ 3 % |
 
 - The last observed orders of the straight front's J error are 1.13, 1.09 and 1.05 (registered ≥ 0.75). Convergence is first order at best, because the singularity limits every element order.
 - On the straight front the other modes stay below 0.04 %, and G from K agrees with J to 0.05 %. On the circular crack G and J differ by up to 1.3 % in tension and 1.96 % in shear (registered 2 %).
 - Circular crack in shear at h = a/10: K within 1.15, 0.67 and 0.96 % at ν = 0, 0.3 and 0.45 (registered 4 %). A body twice as wide changes K by 0.17 % (registered 0.5 %).
 
-- **Three results are met with almost no margin:** the straight front in mode III, K 0.969 % (limit 1 %) and J 1.963 % (limit 2 %), and G against J of the circular crack in shear, 1.964 % (limit 2 %). The meshes of all these tests are built with NumPy from closed formulas, not by a mesher, so no mesher version can move them. A solve repeated in other units changes K by less than 1e-9.
+- **Three results hold only for the meshes of the tests** (front spacing Δs = 0.1 R and 0.098 a): the straight front in mode III, and G against J of the circular crack in shear. See the table below. The meshes are built with NumPy from closed formulas, so no mesher version can move them.
 - The three tubes of the circular crack agree within 0.04 % in K at the finest mesh, in shear too. Without the terms for a curved front K_I would be 4 to 6 % off, K_II 35 to 56 % and K_III 8 to 9 % (h = a/10), and each would change from tube to tube.
+
+**Other arrangements of the elements at the same h.** The registration gave h only. An independent review solved these cases again with the diagonals of the tetrahedra or the front spacing changed; the changed spacing was solved again here.
+
+| Quantity, finest h | Limit | Mesh of the test | Diagonals changed | Δs halved |
+|---|---|---|---|---|
+| Straight, mode III, K | 1 % | 0.97 % (Δs = 0.1 R) | 0.41 and 0.97 % | **1.86 %** (Δs = 0.05 R) |
+| Straight, mode III, J | 2 % | 1.96 % | 0.83 and 1.96 % | **3.87 %** |
+| Circular, shear, G against J | 2 % | 1.96 % (Δs = 0.098 a) | **2.82 to 2.88 %** | not measured |
+
+Registered, not met with other element arrangements: the straight front in mode III with Δs = 0.05 R gives K 1.86 % (limit 1 %) and J 3.87 % (limit 2 %), and G against J of the circular crack in shear with other diagonals gives 2.82 to 2.88 % (limit 2 %). The cause is the scatter of single vertices described under [Limits](#limits). An average along the front is planned.
+
+**What to expect:** with P2 tetrahedra and h about 1/20 to 1/40 of the crack size, count on about 2 % in K and 4 % in J at a single vertex, not on the smaller numbers above.
 
 **Linear tetrahedra**, reported without a criterion, on the same meshes:
 
@@ -136,7 +148,7 @@ Nearer the surface, where nothing is judged, K_I is within 2.7 % of the equation
 - **Curvature terms** against finite differences of the auxiliary fields.
 - Loads add and scale, rigid motion and renumbering change nothing, and lengths from 1e-9 to 1e3 m and stresses from 1e-6 to 1e12 Pa give the same dimensionless values, all to 1e-9.
 
-Each of these faults, put in on purpose, fails a test: the W term of J dropped, the gradient of q along the front dropped, the curvature terms dropped, the end-face integral dropped, K_II and K_III swapped, E' used for K_III, the plane-stress modulus, q not made tangent to the end faces, symmetry planes treated as any face, the front taken as straight, and the hat function's area replaced by the whole front's.
+Each of these faults, put in on purpose, fails a test: the W term of J dropped, the gradient of q along the front dropped, the curvature terms dropped, the end-face integral dropped, K_II and K_III swapped, E' used for K_III, the plane-stress modulus, q not made tangent to the end faces, symmetry planes treated as any face, K_I and K_II not set to 0 on an antisymmetry plane, the front taken as straight, and the hat function's area replaced by the whole front's.
 
 ### Changed after the registration
 

@@ -35,11 +35,13 @@ sigma^a is traction-free on the crack faces, so the last integral, over the exte
 is left only on the flat faces at which a front ends: the auxiliary field does not satisfy their conditions, whether
 they are free or symmetry planes (J has no such term, because the result does).
 
-Symmetry planes. Where a front ends at right angles on a face that holds only the normal displacement (a symmetry
-plane) or only the tangential one (an antisymmetry plane), the whole body's integral is twice the half's: the parts odd
-in the distance from the plane cancel. K_I and K_II are then even on a symmetry plane and need no face integral, and
-K_III is 0; on an antisymmetry plane it is the other way round. The integral over the face would be 0 for the even modes
-in the exact solution, but not for the finite-element stress, so it is left out and the odd modes are set to 0.
+Symmetry planes. A front may end at a right angle on a face that holds only the normal displacement (a symmetry plane)
+or only the tangential one (an antisymmetry plane). The angle is accepted to 4 degrees, because the tangent at the end
+is an estimate from three vertices; the plane's normal is then taken as the tangent. The whole body's integral is twice
+the half's there: the parts odd in the distance from the plane cancel. K_I and K_II are even on a symmetry plane and
+need no face integral, and K_III is 0; on an antisymmetry plane it is the other way round. The integral over the face
+would be 0 for the even modes in the exact solution, but not for the finite-element stress, so it is left out and the
+odd modes are set to 0.
 
 With E' = E / (1 - nu^2) and
 mu = E / (2 (1 + nu)): K_I = E' I / 2, K_II = E' I / 2, K_III = mu I, each divided by the swept area. For a straight
@@ -69,6 +71,7 @@ _LAYERS = 1.0           # r_in must reach this many times the size of the elemen
 _CURVED = 1.0           # factor of the curvature terms; tests inject 0
 _END_FACES = 1.0        # factor of the end-face integral of the interaction integral; tests inject 0
 _HELD = 1e-10           # a face holds a displacement component that varies less than this part of the largest one
+_SQUARE = np.radians(4.0)   # a front within this of the normal of a symmetry plane meets it at a right angle
 _PROJECT = True         # project q onto the end faces; tests inject False
 
 
@@ -494,7 +497,7 @@ def _end_planes(front, other, nodes, size):
 def _mirror_modes(field, vertices, plane, tangent):
     """1 for the modes (K_I, K_II, K_III) that are even about an end face which is a symmetry or antisymmetry plane
     normal to the front, 0 for the odd ones; None for any other face."""
-    if abs(plane @ tangent) < 0.99:
+    if abs(plane @ tangent) < np.cos(_SQUARE):
         return None
     u = field.u[vertices]
     across = u @ plane
@@ -577,6 +580,11 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         planes = [] if front.closed else _end_planes(front, other, nodes, size)
         if not front.closed:
             ends[[start, start + count - 1]] = True
+        for end, (plane, _) in zip((0, -1), planes):
+            at = other[(other == front.nodes[end]).any(axis=1)]
+            if _mirror_modes(field, np.unique(at), plane, front.tangent[end]) is not None:
+                front.tangent[end] = plane * np.sign(plane @ front.tangent[end])
+                front.ahead[end] = np.cross(normal, front.tangent[end])
         # e1 at every vertex: between the values at the ends of its nearest front segment
         i, j = front.segments[segment].T
         ahead = _unit(front.ahead[i] * (1 - along)[:, None] + front.ahead[j] * along[:, None])
