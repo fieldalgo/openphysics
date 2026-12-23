@@ -1,0 +1,39 @@
+{
+  "openphysics": "0.3",
+  "name": "Microperforated absorber in a square tube: a plate with 0.3 mm holes, 50 mm before a rigid wall",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "tube": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 12, "ymin": 0, "ymax": 12, "zmin": 0, "zmax": 80},
+        "background": {"material": null},
+        "features": [
+          {"name": "stack", "type": "layers", "z0": 0,
+           "layers": [{"name": "front", "thickness": 30, "material": "air"},
+                      {"name": "cavity", "thickness": 50, "material": "air_behind"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {"mass_density": "1.2043 kg/m^3", "speed_of_sound": "343.2 m/s", "dynamic_viscosity": "1.814e-5 Pa s",
+            "thermal_conductivity": "0.02587 W/(m K)", "specific_heat_capacity": "1006 J/(kg K)"},
+    "air_behind": {"mass_density": "1.2043 kg/m^3", "speed_of_sound": "343.2 m/s", "dynamic_viscosity": "1.814e-5 Pa s",
+                   "thermal_conductivity": "0.02587 W/(m K)", "specific_heat_capacity": "1006 J/(kg K)"}
+  },
+  "physics": {
+    "sound": {
+      "type": "acoustics.pressure3d",
+      "outward_normal_velocity": {"z0": "-1 mm/s"},
+      "frequency": {"unit": "Hz", "values": [250, 500, 750, 1000, 1500]},
+      "perforated_plates": {"plate": {"between": ["air", "air_behind"], "hole_diameter": "0.3 mm", "plate_thickness": "0.5 mm",
+                                      "open_area_ratio": 0.01, "hole_ends": "computed_sharp_edges"}},
+      "absorption": {"at": "z0"}
+    }
+  },
+  "mesh": {"element_size": "3 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}

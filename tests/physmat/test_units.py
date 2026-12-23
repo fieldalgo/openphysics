@@ -1096,9 +1096,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 164 and 78
     # W-PERFORATED-PLATE-RANGE and W-PERFORATED-PLATE-LEVEL of perforated plates in acoustic documents: 132 and 56 until then.
     # W-POROUS-FRAME of the same documents: 131 and 56 until then.
-    assert len(codes) == 255
+    # W-PERFORATED-PLATE-RIM of perforated plates in 3D acoustic documents: 135 and 59 until then.
+    assert len(codes) == 256
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 161
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 162
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -155,7 +155,7 @@ normal = np.cross(b - a, c - a)                                                #
 ## 한계
 
 강체 판, 둥근 구멍, 정지한 기체, 작은 진폭(제트 없음)이며 판을 따라 흐르는 유동은 없습니다. `PerforatedPlateWarning`은 평균 자유 행로의 열 배(0.7 µm)보다 좁은 구멍, 파장의 10분의 1보다 먼 구멍 간격, 구멍 속 파장의 10분의 1보다 두꺼운 판, 풀이와 다른 점성으로 만든 판을 알립니다. 모델에는 열 손실이 따로 없으며,
-단열 판으로 바꿔도 계산한 마찰은 최대 0.1 % 달라졌습니다. 전체 열점성 모델, 3D 모드, 3D 과도 파동, `vibroacoustics3d`는 안쪽 임피던스를 받지 않습니다. 평면과 축대칭 JSON 문서에서는 [`perforated_plates`](../simcase/acoustics_perforated_plates.md)로 판을 놓으며, 3D 문서는 받지 않습니다.
+단열 판으로 바꿔도 계산한 마찰은 최대 0.1 % 달라졌습니다. 전체 열점성 모델, 3D 모드, 3D 과도 파동, `vibroacoustics3d`는 안쪽 임피던스를 받지 않습니다. JSON 문서에서는 [`perforated_plates`](../simcase/acoustics_perforated_plates.md)로 판을 놓습니다.
 
 ## 검증
 
