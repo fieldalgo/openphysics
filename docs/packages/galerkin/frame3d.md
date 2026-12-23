@@ -230,6 +230,9 @@ ever returned.
 - `negative_eigenvalue_count` and `determinant_sign` (S,), the two critical-point indicators;
   `indicator_disagreement` (S,), True where they changed differently since the previous state;
   `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
+- `stop_reason`, why the path ended: `"load_factors"` (load control, every load factor solved),
+  `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
+  length: the step budget ran out first) or `"error"` (the `path` of a `FrameNonlinearError`);
 - `critical_points`, a tuple of `FrameCriticalPoint` (arc length only), and `warnings`, a tuple of messages. Each
   warning is also issued as a `RuntimeWarning`.
 
@@ -326,7 +329,16 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     at the end. A step that jumps over a limit point and the next one turns the path by about π and is caught.
     *Post hoc:* 0.25 rad was chosen after measuring at most 0.21 on the registered gates' paths (G11 to G13 with
     their explicit steps), which therefore run unchanged.
-  - **Stop.** The path stops at `stop_load_factor`, at `stop_displacement` or after `max_steps`.
+  - **Stop.** The path stops at `stop_load_factor`, at `stop_displacement` or after `max_steps`, and
+    `stop_reason` says which.
+    - **Landing.** The step that passes a stop condition is shortened onto it: regula falsi (Illinois) on the arc
+      length from the step's start, along the step's direction, until a state past the target by at most 1e-12
+      relative. For `stop_load_factor` Newton then solves at exactly that load factor from there, so the last
+      load factor equals it. Before, the 8-element 45° bend asked for 600 with the first default start ended at
+      603.59 with `max_steps` 400, and at 97.95 after the default 100 steps, without saying so.
+    - **Out of steps.** A path that reaches `max_steps` before a given stop condition has `stop_reason`
+      `"max_steps"` and also warns, naming the condition and the load factor reached; it is not an error, and its
+      states are all converged. Without a stop condition `max_steps` is the requested end, without a warning.
 - **The arc-length start value.** When `initial` is not given, the first step is
 
   Δs₀ = 0.01 D ‖v₀‖/‖v₀‖_∞, v₀ = K₀⁻¹ q (scaled),
