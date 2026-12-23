@@ -1,5 +1,6 @@
 """Duct cases of the thermoviscous acoustics tests: meshes, station extraction and segment dissipation."""
 from dataclasses import dataclass
+import warnings
 
 import numpy as np
 
@@ -29,6 +30,7 @@ class Duct:
     wall_refinements: int = 0
     refinements: int = 0
     layer: bool = False
+    adiabatic: bool = False
 
     def __post_init__(self):
         air, a = self.air, self.a
@@ -56,6 +58,8 @@ class Duct:
                     coordinate_system="axisymmetric" if self.shape == "circle" else "cartesian")
         if self.shape == "slit":
             args["slip_walls"] = ("left",)
+        if self.adiabatic:
+            args["adiabatic_walls"] = ("right",)
         self.result = (solve_boundary_layer_acoustics if self.layer else solve_thermoviscous_acoustics)(self.mesh,
                                                                                                          **args)
         return self
@@ -161,3 +165,17 @@ def resonance(frequency, pressure):
     zeros = np.roots(np.polyfit((frequency - middle) / half, 1 / np.asarray(pressure), 2)) * half + middle
     zero = zeros[np.argmin(np.abs(zeros - middle))]
     return zero.real, zero.real / (2 * abs(zero.imag))
+
+
+def slit_wall_loss(end_cell, air, cells=24):
+    """(wall loss in W/m, end ratio, messages) of a 1 x 20 mm slit whose axial cells start ``end_cell`` long at both ends,
+    grow by at most 1.5 and are at most 0.5 mm; graded to both walls."""
+    half = graded(10e-3, end_cell, 1.5, 0.5e-3)
+    x = np.concatenate([10e-3 - half[::-1], 10e-3 + half[1:]])
+    y = 0.5e-3 * (1 - np.cos(np.pi * np.linspace(0, 1, cells + 1)))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_thermoviscous_acoustics(grid_mesh(x, y), **air.arguments(), prescribed_acoustic_pressure={"left": 1.0},
+                                          specific_acoustic_impedance={"right": air.rho * air.c})
+    return (r.viscous_dissipation_per_depth + r.thermal_dissipation_per_depth,
+            max(r.boundary_layer_end_resolution.values()), [str(w.message) for w in caught])

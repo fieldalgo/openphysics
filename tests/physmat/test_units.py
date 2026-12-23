@@ -1335,7 +1335,7 @@ THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_pe
                              "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
                              "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
                              "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
-                             "boundary_layer_resolution": "1"}
+                             "boundary_layer_resolution": "1", "boundary_layer_end_resolution": "1"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2347,11 +2347,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the Boussinesq buoyancy of a fluid adds isobaric_expansion_coefficient (material, api, result): 659 and 851
     # until then.
     assert units.quantity("isobaric_expansion_coefficient").band["range"] == ("-1e-4", "2e-2")
-    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and nine results: 660 and 852 until then.
+    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
     assert units.quantity("bulk_viscosity").places == ("material", "api")
     for name in THERMOVISCOUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 670 and len(names) == 862
+    assert len(units._ENTRIES) == 671 and len(names) == 863
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
