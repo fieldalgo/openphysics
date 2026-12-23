@@ -232,3 +232,30 @@ def test_a_step_whose_velocity_does_not_converge_is_named(monkeypatch):
     monkeypatch.setattr(transient, "_NEWTON_STEPS", 2)
     with pytest.raises(transient.TransientNavierStokesConvergenceError, match="time step 1 .*the velocity is not converged"):
         pushed_in_time()
+
+
+def test_a_weight_does_not_end_a_long_step_early(monkeypatch):
+    """Water in a closed 10 mm box whose lid moves at 1 nm/s, from 1 um/s, in steps of 1e8 s. The weight is balanced by the
+    pressure, but it is in the scale of the residual: the residual alone took the velocity 1.6e-2 of its size off. The bound
+    is that of the rule: 1e-8 of the speed the step starts from, here 1e-5 of the last speed."""
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    from stokes_cases import box_mesh
+    side, lid, still = 0.01, 1e-9, (0.0, 0.0)
+
+    def run(gravity):
+        def start(x, y):
+            a, b = np.pi*x/side, np.pi*y/side
+            return 1e-6*np.stack([np.sin(a)**2*np.sin(2*b), -np.sin(2*a)*np.sin(b)**2], axis=-1)
+        return solve_transient_navier_stokes(
+            box_mesh(side, side, 8, 8), mass_density=1000.0, dynamic_viscosity=1e-3, time=[0.0, 1e8, 2e8],
+            initial_velocity=start, body_force_density=(0.0, -1000*gravity),
+            prescribed_velocity={"top": lambda x, y, t: np.stack([4*lid*x/side*(1 - x/side), 0*x], axis=-1),
+                                 "left": still, "right": still, "bottom": still}).velocity[-1]
+
+    def distance():
+        level = run(0.0)
+        return np.max(np.abs(run(9.81) - level))/np.max(np.abs(level))
+    found = distance()
+    monkeypatch.setattr(_flow_residual.Settled, "__call__", lambda self, velocity: True)
+    early = distance()
+    assert found <= 1e-5 and early > 1e-3
