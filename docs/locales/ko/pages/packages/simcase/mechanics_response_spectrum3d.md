@@ -1,0 +1,143 @@
+# 설계 스펙트럼에 대한 3D 구성 요소의 최대 응답 (`mechanics.response_spectrum3d`)
+
+[English](../../../../../packages/simcase/mechanics_response_spectrum3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.response_spectrum3d`는 지진이나 충격으로 지지가 흔들리는 `3d` 구성 요소 하나의 최대 변위, 응력,
+지지 반력, 밑면 전단력을 추정합니다. 흔들림은 설계 응답 스펙트럼으로 줍니다. 가장 낮은 고유 모드들이 저마다
+자기 주파수의 스펙트럼 값으로 응답하고, 모드별 최댓값을 SRSS나 CQC로 합칩니다. 풀이는
+[`galerkin.response_spectrum3d.solve_response_spectrum_3d`](../galerkin/response_spectrum3d.md)이고, 방법과
+한계는 그 쪽에 있습니다. 기하, 메시 경로, 경계 이름, 지지, 재료는
+[`mechanics.modes3d`](mechanics_modes3d.md)와 같습니다. Studio는 이 유형을 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cantilever, response spectrum",
+  "geometry": {"version": 1, "components": {"beam": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 1000, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 100},
+    "background": {"material": "steel"}}}},
+  "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7800 kg/m^3"}},
+  "physics": {"quake": {
+    "type": "mechanics.response_spectrum3d",
+    "supports": {"x0": "fixed"},
+    "excitation_direction": [0, 1, 0],
+    "design_spectrum": {
+      "modal_damping_ratio": 0.05,
+      "period": {"unit": "s", "values": [0.0001, 0.03, 0.1, 0.5, 4.0]},
+      "spectral_acceleration": {"unit": "m/s^2", "values": [3.0, 3.0, 7.5, 7.5, 0.9]}},
+    "mode_count": 8,
+    "combination": "cqc",
+    "zero_period_acceleration": "3 m/s^2"}},
+  "mesh": {"element_size": "25 mm"}
+}
+```
+
+```sh
+python -m simcase example response_spectrum_cantilever > cantilever.json
+python -m simcase run cantilever.json
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("cantilever.json"))
+result.frequency                          # (8,) Hz
+result.cumulative_effective_mass_ratio    # (8,) 모드들이 나르는 질량의 비
+result.displacement                       # (N, 3) m, 합친 최댓값, 밑면 기준
+result.base_shear                         # (3,) N
+```
+
+스펙트럼 값은 설명용입니다.
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
+| `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}`. 잡힌 성분은 모두 밑면과 함께 움직임 |
+| `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100 |
+| `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
+| `physics.<name>.design_spectrum.modal_damping_ratio` | 필수: 스펙트럼을 만든 감쇠비, 0과 1 사이. 모든 모드에 씀 |
+| `physics.<name>.design_spectrum.frequency` 또는 `.period` | 하나만: 0보다 크고 엄격히 증가하는 꺾은점 둘 이상, `{"unit": "Hz", "values": […]}` 또는 `{"unit": "s", …}` |
+| `physics.<name>.design_spectrum.spectral_acceleration` 또는 `.spectral_displacement` | 하나만: 꺾은점마다 유사 가속도 Sa 또는 변위 Sd, 0보다 큼 |
+| `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
+| `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `mesh.element_size` | 필수 |
+
+꺾은점 사이의 스펙트럼은 로그-로그 축의 직선입니다. 밖으로 늘리지 않습니다. 꺾은점 범위 밖의 모드가 있으면
+고유값을 푼 뒤 모드 번호와 주파수를 알리며 거부합니다(`design_spectrum`에서 `E-DOMAIN`).
+
+키는 풀기 전에 검사합니다. 짝 가운데 둘 다 주거나 하나도 안 줌, 길이가 다른 목록, 영 벡터 방향, 0이나 1인
+감쇠비를 그 경로에서 거부합니다. 하중(`traction`, `gauge_pressure`, `body_force_density` 등)은 이름을 들어
+거부합니다. 이 유형은 지지를 흔들 뿐 물체에 하중을 받지 않습니다. `design_spectrum` 밖에 적은 스펙트럼 키,
+Rayleigh 감쇠, 파워 스펙트럼 밀도, `element_order`도 거부합니다.
+
+**모드가 모자랄 때.** 모드들이 전체 질량의 90 %보다 적게 나르고 `zero_period_acceleration`도 없으면
+`W-MODES-INCOMPLETE`로 경고합니다. 최댓값이 너무 작게 나올 수 있습니다. 모드를 늘리거나 영주기 가속도를
+주십시오. `--strict`에서는 인정하지 않은 이 경고의 종료 코드가 3입니다. 전체 질량에는 어떤 모드도 나르지 못하는
+지지 쪽 질량이 들어 있어, 메시가 성기면 비가 낮아집니다.
+
+## 결과
+
+결과 형식은 `mechanics.response_spectrum3d-result-v1`, 배치는 `response-spectrum3d-p1-node-tet-regions-v1`입니다.
+`fields.npz`에는 메시, 잡힌 성분, 그리고 엔진 결과의 모든 배열이 그대로 들어갑니다. 이름도 엔진과 같고,
+`frequency`(`natural_frequency`)와 `missing_mass_` 배열(`residual_`)만 다릅니다.
+
+- 모드별: `frequency`, `participation_factor`, `effective_mass`, `effective_mass_ratio`,
+  `cumulative_effective_mass_ratio`, `spectral_acceleration`, `modal_coordinate`, `modal_displacement`
+  (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force` (n, N, 3), `modal_base_shear` (n, 3);
+- 합친 값: `displacement` (N, 3), `stress` (T, 3, 3), `reaction_force` (N, 3), `base_shear` (3,);
+- 영주기 가속도가 있으면 누락 질량 몫 `missing_mass_displacement`, `missing_mass_stress`, `missing_mass_reaction_force`,
+  `missing_mass_base_shear`.
+
+`summary.json`에는 3D 역학 유형의 공통 정보, 필드 표, 경로, 영역, 재료, 메시, 지지, 읽은 스펙트럼과 선택, 그리고
+다음이 있습니다.
+
+| 요약 키 | 뜻 |
+|---|---|
+| `modes` | 모드별 주파수, 참여 계수, 유효 질량과 그 비, 누적 비, Sa |
+| `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: 물체, 모든 모드가 함께 나를 질량, 그 가운데 빠진 몫 |
+| `peak_displacement_by_axis` | 축별로 합친 변위의 최댓값, 그 절점과 위치 |
+| `base_shear` | N, 축별 |
+
+합친 값은 성분마다 따로 구한, 부호 없는 최댓값입니다. 같은 때에 일어나지 않으므로 이것으로 변위 크기나
+von Mises 응력을 만들지 않습니다.
+
+같은 메시에서 문서 실행과 엔진 직접 호출은 똑같은 배열을 줍니다. `simcase.solve_response_spectrum3d(doc, mesh)`는
+있는 메시나 되읽은 메시에서 풀고, `simcase.check_response_spectrum3d`는 `run`이 풀기 전에 거부하는 것을
+거부합니다. 다른 형식으로 내보내기는 이 배치를 거부하므로 `fields.npz`를 읽으십시오.
+
+## 검증
+
+`tests/simcase/test_mechanics_response_spectrum3d.py`에 구현 전에 정한 검사가 있습니다(2026-12-23). Linux,
+Python 3.12, OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같습니다. 모두 충족합니다.
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| B1–B3 | 예제를 `simcase.run`, 있는 메시, 되읽은 메시, 저장본으로. 시험에 적은 SI 입력으로 부른 `solve_response_spectrum_3d`와 비교 | dtype·shape까지 모든 배열이 같음 | 같음 |
+| RS1 | `mechanics.modes3d` 문서의 모드를 시험에서 직접 합침: 따로 쓴 일관 질량 행렬, 참여 계수, 로그-로그 스펙트럼, SRSS와 CQC 이중 합 | 최댓값의 1e-9 | ≤ 2.8e-15 |
+| RS2 | 보(ν = 0)의 첫 굽힘 모드 셋의 유효 질량비, 12.5 mm. Euler–Bernoulli 0.6131, 0.1883, 0.0647 | 0.5, 1.5, 2.5 % | 0.06, 0.38, 1.16 % |
+| RS3 | RS2의 모드 1을 50, 25, 12.5 mm로 | 오차의 크기가 줄어듦 | −0.51, −0.20, +0.06 % |
+| U1 | 예제를 m, Pa, ms, mm/s²로 | 1e-9 | 같음 |
+| W1 | 질량의 90 % 미만에서 보정이 있을 때와 없을 때, 90 % 이상 | 90 % 미만이고 보정이 없을 때만 경고 | 통과 |
+
+RS3의 오차는 가장 고운 메시에서 부호가 바뀝니다. 입체는 보와 똑같지 않아(L/h = 20) 극한이 정확히 0이 아닙니다.
+일부러 넣은 잘못 여덟 가지가 저마다 시험을 실패시킵니다. 주기를 주파수로 읽음, Sd를 Sa로 읽음, 합치는 법·영주기
+가속도·방향·감쇠를 무시함, 경고를 늘 내거나 내지 않음입니다.
+
+엔진 자체의 검증과, 등록 기준 가운데 맞추지 못한 하나는
+[응답 스펙트럼 해석](../galerkin/response_spectrum3d.md)에 있습니다.
+
+## 한계
+
+- 문서 하나에 방향 하나입니다. 여러 방향은 직접 합치십시오(SRSS 또는 100-30-30).
+- 감쇠비는 스펙트럼의 것 하나입니다. 건축 기준의 스펙트럼 모양은 없으니 꺾은점을 주십시오.
+- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 지지 근처의
+  응력은 느리게 수렴합니다.
+- 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
+- 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
+- 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.
+- Linux에서 검증했습니다.

@@ -182,6 +182,7 @@ displacement prescribed on every node.
 - No building-code spectrum shapes: give the breakpoints.
 - P1 tetrahedra only. Bending stresses near supports converge slowly.
 - No combined von Mises or principal stress.
-- Not available from simcase documents or Studio.
+- Not available from Studio. In simcase documents it is
+  [`mechanics.response_spectrum3d`](../simcase/mechanics_response_spectrum3d.md).
 - No time-history analysis.
 - Verified on Linux.
