@@ -516,29 +516,29 @@ A change that adds a code adds it to this table in both languages.
 
 ## 12. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-physics.mjs`, `tools/studio_cad/document.rs`, in `cad_replay.py` `check_document` and `conditions`, `workspace-cad-heat-record.mjs` | Version 6 read, validate and save; the upgrade from version 5; sections 2–7 in the document: materials, body entries, interfaces, condition kinds, overlap, the operations of section 7 with their refusals and returned removals; reading `-v3` records |
-| B — worker | a new `tools/studio_cad/plc.rs`, the `for_mesh` branch and the reply of `features.rs`, `faces.rs` `mesh_reason`, the PLC version check in `cad_replay.py` | Protocol 5 `contacts` and `exposed_area_mm2`; `--plc` version 2: sampling of curved edges and faces, facets with holes, several bodies with seeds, contact areas and their imprint, shared vertices and edges, `curved` deviations; the `overlap`, `contact` and `surface` refusals |
-| C — mesh and solve | `cad_mesh.py`, `cad_heat.py`, and the shared helpers of `thermal3d.py` they use | Multi-region meshing with the size field and locked facets; the size-field `CAD_MESH_LIMIT`; the node split; the checks and `CAD_MESH_QUALITY`; materials, sources, convection and flux; `CAD_CONDITION_CONFLICT`; anchors; heat rates; the `-v3` record and the mesh key; runs of version 1–5 documents and recomputing v1 and v2 records |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-materials.mjs` | Materials and body settings with body selection as panel state; interface states for the reported pairs; covered faces; condition kinds, replacement and mesh sizes on faces; results per face, condition, interface and body; current and earlier results; the new refusals and notices in English and Korean. A's operations are injected as `ops`, as for the stage 3 feature tree |
+| Schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-physics.mjs`, `tools/studio_cad/document.rs`, in `cad_replay.py` `check_document` and `conditions`, `workspace-cad-heat-record.mjs` | Version 6 read, validate and save; the upgrade from version 5; sections 2–7 in the document: materials, body entries, interfaces, condition kinds, overlap, the operations of section 7 with their refusals and returned removals; reading `-v3` records |
+| Worker | a new `tools/studio_cad/plc.rs`, the `for_mesh` branch and the reply of `features.rs`, `faces.rs` `mesh_reason`, the PLC version check in `cad_replay.py` | Protocol 5 `contacts` and `exposed_area_mm2`; `--plc` version 2: sampling of curved edges and faces, facets with holes, several bodies with seeds, contact areas and their imprint, shared vertices and edges, `curved` deviations; the `overlap`, `contact` and `surface` refusals |
+| Mesh and solve | `cad_mesh.py`, `cad_heat.py`, and the shared helpers of `thermal3d.py` they use | Multi-region meshing with the size field and locked facets; the size-field `CAD_MESH_LIMIT`; the node split; the checks and `CAD_MESH_QUALITY`; materials, sources, convection and flux; `CAD_CONDITION_CONFLICT`; anchors; heat rates; the `-v3` record and the mesh key; runs of version 1–5 documents and recomputing v1 and v2 records |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-heat.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-materials.mjs` | Materials and body settings with body selection as panel state; interface states for the reported pairs; covered faces; condition kinds, replacement and mesh sizes on faces; results per face, condition, interface and body; current and earlier results; the new refusals and notices in English and Korean. The schema part's operations are injected as `ops`, as for the stage 3 feature tree |
 
-The run material of section 9 is created only on the heat route (C). A provides it as a reference
-function, `assignRunMaterial` in `workspace-cad-physics.mjs`, and C's Python writes the same bytes; an
+The run material of section 9 is created only on the heat route. The schema part provides it as a reference
+function, `assignRunMaterial` in `workspace-cad-physics.mjs`, and the heat route's Python writes the same bytes; an
 acceptance case pins them.
 
 `workspace-cad-changes.mjs`, `workspace-cad-history.mjs` and `workspace-cad-selection.mjs` keep their
-version 5 behaviour; a track that must change one of them coordinates through this page. B and C meet
-at PLC version 2 as this page fixes it; C may start from PLCs it builds itself for its tests, and D from
+version 5 behaviour; a part that must change one of them coordinates through this page. The worker and the mesh and solve part meet
+at PLC version 2 as this page fixes it; the mesh and solve part may start from PLCs it builds itself for its tests, and Studio from
 protocol 5 fixtures. Acceptance cases and their independent expected values are registered separately
-from all four tracks. Tests and pages whose version 5 expectations this page changes (the meshing class
-of version 5 section 10, the refusal order of the heat route) are updated by the track that lands the
+from all four parts. Tests and pages whose version 5 expectations this page changes (the meshing class
+of version 5 section 10, the refusal order of the heat route) are updated by the part that lands the
 change, in a commit of its own that names the reason and the stage 4 cases.
 
 ## 13. Implementation notes
 
 Notes that record how the version 6 implementation reads the rules above are added here by the
-implementing tracks.
+implementing parts.
 
 - **Contact areas (protocol 5).** For each pair of bodies whose exact boxes touch, the worker first
   intersects them: an intersection above 10⁻⁹ of the smaller volume is an overlap, and the pair is
@@ -549,7 +549,7 @@ implementing tracks.
   cuts nothing and returns no body; the worker then classifies the faces of the body itself. A face's
   `exposed_area_mm2` is its exact area minus the areas of its pieces, and reads 0 when that difference
   is within 10⁻⁹ of the face's area.
-- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
   5 file is checked against the version 5 grammar first, with pointers into the file as written, then
@@ -597,7 +597,7 @@ implementing tracks.
   follows from `nodes_m` (it may exceed the mesh's after the node split), `field.boundary_faces` has
   exactly the keys of `outward_w`, and each surface face lies on one body. A record without maps has
   neither `field` nor `surface`.
-- **Editing operations (track A).** `workspace-cad-physics.mjs` holds the operations of section 7:
+- **Editing operations.** `workspace-cad-physics.mjs` holds the operations of section 7:
   `addMaterial`, `renameMaterial`, `setMaterialConductivity`, `deleteMaterial`, `setBodySettings`
   (a field set to `null` is cleared, a value equal to its default is not written, new entries follow
   the existing ones in the order of the bodies' `new` features), `setInterfaceState`, and for
@@ -613,7 +613,7 @@ implementing tracks.
   `{left}`, or null.
 - **Run material.** `assignRunMaterial(doc, conductivity, heatSourceDensity)` is the reference of
   section 9. It takes a document of version 1–5 and refuses version 6 with `CAD_VERSION`.
-**Track C (mesh and solve: `cad_mesh.py`, `cad_heat.py`).**
+**Mesh and solve (`cad_mesh.py`, `cad_heat.py`).**
 
 - The distance `d(x, f)` of the size field is to the facets tagged with the face's reference and to
   the contact facets of every contact whose `faces` include it, so the covered part counts, as
@@ -638,9 +638,9 @@ implementing tracks.
 - `CAD_CONDITION_OVERLAP` is also checked by the heat route itself, with `params`
   `{face, condition, kind}`, before `CAD_UNRESOLVED`.
 - A run of a version 5 document is upgraded to version 6 in Python. Versions 1–4 use the worker's
-  upgrade (`cad_replay.upgrade`, track A), so the bytes are Studio's; without it such a run is refused
+  upgrade (`cad_replay.upgrade`), so the bytes are Studio's; without it such a run is refused
   with `CAD_WORKER`.
-- **Sampling (PLC version 2, track B).** The first samples are the kernel's tessellation of each
+- **Sampling (PLC version 2).** The first samples are the kernel's tessellation of each
   imprinted body: edge polylines on the exact edges and, on each face that is not planar, triangles
   on the exact surface whose boundary runs along those polylines. A segment of a curved edge, or a
   side of such a triangle, that is longer than the size at its midpoint, or farther from its
