@@ -70,6 +70,13 @@ to galerkin as a function that returns the earlier value at those points. The su
 points it took from each earlier name (`corner_points_taken_from`). The shipped ducts write the inlet first:
 the inlet then carries its full flow rate U a², and the walls' edges at the inlet move with it.
 
+**Write the inlet before the walls.** With the walls first, the inlet's edges are at rest, the quadratic velocity falls
+to zero across the faces beside them, and the inlet carries less than you prescribe. In a 1 × 1 mm duct it lost 20.8, 16.7,
+10.4 and 8.3 % at 0.5, 0.333, 0.25 and 0.167 mm, and the pressure gradient fell by as much. The summary's
+`prescribed_flow` gives the `requested` and the `actual` outward flow rate of each name whose velocity has a net flow, and a
+difference above 1 % adds the warning `W-PRESCRIBED-FLOW`. The solution itself is not corrected, unlike in the
+[2D flow documents](flow2d.md#shared-corners-the-order-of-prescribed_velocity-decides).
+
 ## Corner tetrahedra are split
 
 Taylor–Hood loses its inf-sup stability on a tetrahedron whose four vertices all carry a prescribed
@@ -97,7 +104,7 @@ split mesh. The split is deterministic.
 the outward volumetric flow rate through each named boundary (m³/s), the viscous dissipation (W), the range of
 the wall shear stress magnitude on each prescribed-velocity boundary, the pressure range and its gauge (zero
 mean when every face carries a prescribed velocity, otherwise set by the traction boundaries), the corner
-counts, and for Navier–Stokes the residuals and the step count. `save` writes `summary.json`, `model.json`,
+counts, the requested and actual flow rates (`prescribed_flow`), and for Navier–Stokes the residuals and the step count. `save` writes `summary.json`, `model.json`,
 `log.txt` and `fields.npz`, into a fresh directory only.
 
 ## Verification (2026-12-16)

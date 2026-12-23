@@ -20,7 +20,9 @@ face named by neither is stress-free (traction 0), reported as ``I-DEFAULT-BOUND
 Shared points: a P2 point that two ``prescribed_velocity`` names both hold (an edge where an inlet meets a wall) takes
 the value of the name written first in the document. The later name is handed to galerkin as a callback that returns
 the earlier value at those points; the summary counts the points each name took from another
-(``corner_points_taken_from``).
+(``corner_points_taken_from``). With the walls first, an inlet carries less than its prescribed flow, because the P2
+velocity falls to zero across the inlet faces beside them; with the inlet first it carries all of it. The summary gives
+both flow rates (``prescribed_flow``), and a difference above ``flow2d.FLOW_RATE_LIMIT`` adds ``W-PRESCRIBED-FLOW``.
 
 Corner tetrahedra: Taylor–Hood loses its inf-sup stability on a tetrahedron whose four vertices all carry a prescribed
 velocity, and galerkin refuses it; the mesher makes one where prescribed boundaries meet. Each is split at its
@@ -42,6 +44,7 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
+from .flow2d import FLOW_RATE_LIMIT
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -341,6 +344,28 @@ def solver_arguments(doc, quadratic, region_materials, tag_of):
     return kwargs, taken
 
 
+def requested_flow(mesh, prescribed) -> dict:
+    """``{tag: outward m^3/s}`` of the document's constant velocities ``{tag: (u, v, w)}`` over the faces of each tag,
+    a face two tags hold with the velocity of the tag written first. A tag without a net flow is left out."""
+    outward = {tuple(sorted(f)): f for f in np.asarray(mesh.outward_boundary_faces(), dtype=int).tolist()}
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    first, faces_of = {}, {}
+    for tag, value in prescribed.items():
+        faces_of[tag] = [tuple(sorted(f)) for f in np.asarray(mesh.tagged_faces[tag], dtype=int).tolist()]
+        for face in faces_of[tag]:
+            first.setdefault(face, value)
+    out = {}
+    for tag, faces in faces_of.items():
+        a, b, c = nodes[np.array([outward[f] for f in faces])].transpose(1, 0, 2)
+        area = 0.5 * np.cross(b - a, c - a)
+        velocity = np.array([first[f] for f in faces], dtype=float)
+        parts = np.einsum("ij,ij->i", velocity, area)
+        scale = float(np.sum(np.linalg.norm(velocity, axis=1) * np.linalg.norm(area, axis=1)))
+        if abs(parts.sum()) > 1e-12 * scale:                            # not the round-off of a motion along the faces
+            out[tag] = float(parts.sum())
+    return out
+
+
 def solve(doc, quadratic, kwargs):
     """galerkin's solve of the document's type with ``kwargs`` (``solver_arguments``)."""
     if _entry(doc)[1]["type"] == NAVIER_STOKES:
@@ -400,6 +425,7 @@ def run(doc, verbose=True):
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
                              {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of)
+    result.flag_prescribed_flow()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
@@ -468,6 +494,32 @@ class Flow3DRunResult:
         return {b: float(v) for b, v in self._by_name(self.solved.volumetric_flow_rate).items()}
 
     @property
+    def prescribed_flow(self) -> dict:
+        """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
+        flow (``requested_flow``)."""
+        velocities = {self.tag_of[b]: tuple(float(c) for c in v)
+                      for b, v in _entry(self.doc)[1]["prescribed_velocity"].items()}
+        actual = self.volumetric_flow_rate
+        return {b: {"requested": v, "actual": actual[b]}
+                for b, v in self._by_name(requested_flow(self.mesh, velocities)).items()}
+
+    def flag_prescribed_flow(self):
+        """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
+        ``FLOW_RATE_LIMIT``; nothing is refused and the solution is not changed."""
+        from physmat.units import Diagnostic
+        path = _entry(self.doc)[2]
+        for name, flow in self.prescribed_flow.items():
+            off = flow["actual"] / flow["requested"] - 1.0
+            if abs(off) > FLOW_RATE_LIMIT:
+                self.doc.diagnostics.append(Diagnostic(
+                    "W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}",
+                    f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
+                    f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed velocity: "
+                    "the points it shares with a boundary written before it keep that boundary's velocity. Write "
+                    f"{name!r} before the walls in prescribed_velocity (it then keeps its velocity up to the edge), or "
+                    "use a finer mesh near the walls"))
+
+    @property
     def pressure_gauge(self) -> str:
         """"zero mean" when every exterior face carries a prescribed velocity (galerkin then fixes the mean pressure),
         else "set by the traction boundaries" (a stress-free face is one)."""
@@ -530,6 +582,8 @@ class Flow3DRunResult:
                         "edges": int(len(self.edges)), "boundary_tags": sorted(self.mesh.tagged_faces)},
                "pressure_gauge": self.pressure_gauge,
                "corner_points_taken_from": self.corner_points_taken_from,
+               "prescribed_flow": {b: {k: vo(v, "volumetric_flow_rate") for k, v in flow.items()}
+                                   for b, flow in self.prescribed_flow.items()},
                "split_corner_tetrahedra": self.split_corner_tetrahedra,
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
