@@ -124,7 +124,13 @@ estimates again from the state it starts in.
   contact faces. A penalty contact force is low by about the penetration over the motion that drives the contact.
   Double `contact_penalty_factor` and compare.
 
-Both can be acknowledged with `accept`.
+Before the solve, **`W-CONTACT-SPHERE-SIZE`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: a rigid sphere's
+radius is below twice the median edge of its boundary's faces. The contact checks the face nodes only, so such a
+sphere can sit between them and press through the faces with little or no force: a 1 mm sphere pressed 2.5 mm into
+the indentation example's 2.5 mm mesh peaks at 1.3 N, with no other warning. Its words give the element size that
+would fit.
+
+All three can be acknowledged with `accept`.
 
 A run that stops raises `E-SOLVE-STOPPED` at `physics.<e>`, and no result is returned. It stops on an inverted
 element, a fixed step above a later estimate, or a node at a sphere's centre. The words give the time reached, the
@@ -236,5 +242,7 @@ Injected faults, each run against its registered check:
 - **The estimate is at the reference state.** With an initial displacement, or as the body deforms, the engine's
   estimate moves. The step count then exceeds the prediction (the step never increases).
 - **Contact force per contact entry** is not given: the engine returns the nodal sum over every pair.
+- **A rigid sphere needs faces smaller than itself.** Contact is node to surface: a sphere smaller than about two
+  face edges can pass between the face nodes (`W-CONTACT-SPHERE-SIZE`).
 - **Studio:** headless only; Studio refuses the type with its coded headless refusal.
 - **No study loops** over these documents.
