@@ -62,7 +62,8 @@ class RadiativeTransferResult(ResultSurface):
     ``radiative_heat_flux`` (M, 2) W/m^2 is the mean over each triangle. ``radiative_heat_source_density``
     (M,) W/m^3 is the mean heat the medium gives to the radiation, absorption_coefficient (4 sigma T^4 - G).
     ``wall_edges`` (E, 2) nodes with ``wall_tags``, ``wall_edge_length`` (E,) m and
-    ``wall_radiative_heat_flux`` (E, 2) W/m^2 at their two ends, absorbed minus emitted; ``wall_radiative_heat_rate_per_depth`` (N,) W/m is its nodal integral:
+    ``wall_radiative_heat_flux`` (E, 2) W/m^2 at their two ends, absorbed minus emitted;
+    ``wall_radiative_heat_rate_per_depth`` (N,) W/m is its nodal integral:
     **positive into the wall**, the opposite sign of ``outward_radiative_heat_rate_per_depth`` of
     ``galerkin.thermal``. ``minimum_incident_radiation`` is the smallest corner value and
     ``negative_node_count`` the number of nodes that a negative corner value, or in equilibrium a negative
@@ -172,8 +173,9 @@ def _gain(transport, irradiation, power_ends):
     return transport.mesh.emissivity[:, None]*(irradiation-emitted)
 
 
-def _fields(grid, kappa, power_corners, incident_corners, flux_corners, gain, *, unknown):
-    loss = _lost(kappa, power_corners.reshape(-1, 3).mean(axis=1), incident_corners.reshape(-1, 3).mean(axis=1))
+def _fields(grid, kappa, power_corners, incident_corners, flux_corners, gain, *, unknown, loss=None):
+    if loss is None:
+        loss = _lost(kappa, power_corners.reshape(-1, 3).mean(axis=1), incident_corners.reshape(-1, 3).mean(axis=1))
     minimum = float(incident_corners.min())
     touched = np.unique(grid.corner[incident_corners < 0])
     power = grid.nodal(power_corners)
@@ -218,7 +220,8 @@ def solve_radiative_transfer(mesh, *, absorption_coefficient, wall_radiation, me
 
     absorption_coefficient and scattering_coefficient are thermal (total, grey) coefficients in 1/m, >= 0,
     scalars or {region name: value}; no scattering by default. Give exactly one of temperature,
-    in K > 0, a scalar or (N,) nodal values, and radiative_heat_source_density, the heat in W/m^3 that the medium receives from elsewhere and
+    in K > 0, a scalar or (N,) nodal values, and radiative_heat_source_density, the heat in
+    W/m^3 that the medium receives from elsewhere and
     gives to the radiation, a scalar or per region: 0 is radiative equilibrium; the medium temperature is then
     unknown and absorption_coefficient must be > 0. wall_radiation maps exterior edge tags to
     (emissivity, temperature); symmetry lists the tags of symmetry lines, horizontal or vertical for
@@ -309,7 +312,8 @@ def _prescribed(mesh, value, n):
 
 def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coefficient, wall_radiation,
                                prescribed_temperature, method, scattering_coefficient=None,
-                               heat_source_density=None, inward_heat_flux=None, convection=None, symmetry=(), quadrature=None):
+                               heat_source_density=None, inward_heat_flux=None, convection=None, symmetry=(),
+                               quadrature=None):
     """Steady conduction and radiation in the same medium: -div(k grad T) + kappa (4 sigma T^4 - G) = Q.
 
     thermal_conductivity (> 0) in W/(m K) is a scalar or per region; prescribed_temperature maps nodes or edge
@@ -359,11 +363,10 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
     model = (_P1Coupling if method == "p1" else _OrdinatesCoupling)(grid, kappa, sigma, quadrature)
     temperature, x, history, iterations = _newton(model, conduction, applied, start, free)
     power = _power(temperature)
-    corners, flux, gain = model.fields(power, x)
-    fields = _fields(grid, kappa, power[grid.corner], corners, flux, gain, unknown=False)
+    corners, flux, gain, loss = model.fields(power, x)
+    fields = _fields(grid, kappa, power[grid.corner], corners, flux, gain, unknown=False, loss=loss)
     fields.update(temperature=temperature, emissive_power=power)
-    radiated = model.heat(power, x)
-    residual = conduction@temperature-applied+radiated
+    residual = conduction@temperature-applied+model.heat(x)
     reaction = np.zeros(grid.n)
     reaction[fixed] = residual[fixed]
     gradient = np.einsum("eid,ei->ed", grid.gradient, temperature[grid.t])
@@ -375,95 +378,105 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
 
 
 def _newton(model, conduction, applied, temperature, free):
-    """Newton's method on the temperature and the radiation unknowns x together, from x of the first field."""
-    x, history, iterations = model.start(_power(temperature)), [], 0
-    for step in range(MAX_NEWTON+1):
-        power = _power(temperature)
-        heat = model.heat(power, x)
-        r_heat = conduction@temperature-applied+heat
-        r_field = model.defect(power, x)
-        heat_scale = float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(power, x)))
-        field_scale = float(np.max(abs(power)))*model.field_unit
-        norm = max(float(np.max(abs(r_heat[free]), initial=0.0))/heat_scale,
-                   float(np.max(abs(r_field), initial=0.0))/field_scale)
-        if not np.isfinite(norm):
-            raise HeatNewtonError("nonfinite residual in the conduction-radiation solve", [*history, np.inf],
-                                  temperature=temperature)
-        history.append(norm)
-        if norm == 0 or (len(history) > 1 and norm <= 1e-11 and norm > history[-2]/2) or norm <= 1e-15:
-            return temperature, x, history, iterations
-        if step == MAX_NEWTON:
-            break
-        try:
-            change, dx, used = model.correct(conduction, _slope(temperature), r_heat, r_field, free)
-        except GmresError as exc:
-            raise HeatNewtonError(f"conduction-radiation solve: {exc}", history, temperature=temperature) from exc
-        iterations += used
-        size = 1.0
-        for _ in range(MAX_HALVINGS):
-            if np.all(temperature+size*change > 0):
+    """Newton's method on the temperature; the radiation x of each temperature is solved, not updated.
+
+    The unknown x is the deviation from local equilibrium: G - 4 E in the medium, and at the walls of discrete
+    ordinates the irradiation less D E/pi. The medium loses -kappa (G - 4 E), so no large numbers are
+    subtracted in optically thick media. A Newton step gives the temperature and the first guess of x.
+    """
+    history, iterations, x = [], 0, None
+    try:
+        for step in range(MAX_NEWTON+1):
+            power = _power(temperature)
+            x, used = model.field(power, x)
+            iterations += used
+            residual = conduction@temperature-applied+model.heat(x)
+            scale = float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(x)))
+            norm = float(np.max(abs(residual[free]), initial=0.0))/scale
+            if not np.isfinite(norm):
+                raise HeatNewtonError("nonfinite residual in the conduction-radiation solve", [*history, np.inf],
+                                      temperature=temperature)
+            history.append(norm)
+            if norm <= 1e-15 or (len(history) > 1 and norm <= 1e-11 and norm > history[-2]/2):
+                return temperature, x, history, iterations
+            if step == MAX_NEWTON:
                 break
-            size /= 2
-        else:
-            raise HeatNewtonError("a Newton step keeps a node at a nonpositive temperature", history,
-                                  temperature=temperature)
-        temperature, x = temperature+size*change, x+size*dx
+            change, dx, used = model.correct(conduction, _slope(temperature), residual, free)
+            iterations += used
+            size = 1.0
+            for _ in range(MAX_HALVINGS):
+                if np.all(temperature+size*change > 0):
+                    break
+                size /= 2
+            else:
+                raise HeatNewtonError("a Newton step keeps a node at a nonpositive temperature", history,
+                                      temperature=temperature)
+            temperature = temperature+size*change
+            x = x+size*dx-model.equilibrium(_power(temperature)-power)
+    except GmresError as exc:
+        raise HeatNewtonError(f"conduction-radiation solve: {exc}", history, temperature=temperature) from exc
     raise HeatNewtonError(f"the conduction-radiation solve did not converge in {MAX_NEWTON} iterations; last "
                           f"normalized residual {history[-1]:.3e}", history, temperature=temperature)
 
 
+def _emitting(grid, kappa):
+    """(N,) 1 at the nodes of connected parts where something emits, else 0: the others have no radiation."""
+    out = np.ones(grid.n)
+    out[np.unique(grid.t[isolated_cells(grid, kappa)])] = 0.0
+    return out
+
+
 class _P1Coupling:
-    """x is the nodal incident radiation."""
+    """x is the nodal deviation G - 4 E."""
 
     def __init__(self, grid, kappa, sigma, _quadrature):
         self.grid, self.kappa, self.beta = grid, kappa, kappa+sigma
         self.diffusion = Diffusion(grid, kappa, self.beta)
-        silent = isolated_cells(grid, kappa)
-        self.matrix = self.diffusion.matrix+grid.cells(np.where(silent, self.beta, 0.0))
-        self.supply = 4*(self.diffusion.absorption+self.diffusion.walls)
+        self.emitting = _emitting(grid, kappa)
+        self.matrix = self.diffusion.matrix+grid.cells(np.where(isolated_cells(grid, kappa), self.beta, 0.0))
+        self.factor = splu(self.matrix.tocsc())
         self.exchange = self.diffusion.absorption+self.diffusion.walls
-        self.field_unit = float(np.max(abs(self.matrix).sum(axis=1)))
 
-    def start(self, power):
-        return splu(self.matrix.tocsc()).solve(self.supply@power)
+    def equilibrium(self, power):
+        return 4*self.emitting*power
 
-    def heat(self, power, x):
+    def field(self, power, _guess):
+        return -self.factor.solve(self.diffusion.stiffness@self.equilibrium(power)), 0
+
+    def heat(self, x):
         # the medium's net emission less the walls' net gain, which the wall nodes pass to conduction
-        return self.exchange@(4*power-x)
+        return -(self.exchange@x)
 
-    def magnitude(self, power, x):
-        return self.exchange@(4*power+abs(x))
+    def magnitude(self, x):
+        return self.exchange@abs(x)
 
-    def defect(self, power, x):
-        return self.matrix@x-self.supply@power
-
-    def correct(self, conduction, slope, r_heat, r_field, free):
-        change = diags_array(slope)
-        top = (conduction+self.supply@change).tocsr()[free]
-        low = -(self.supply@change).tocsr()[:, free]
+    def correct(self, conduction, slope, residual, free):
+        supply = 4*self.exchange@diags_array(slope)
+        top, low = (conduction+supply).tocsr()[free], -supply.tocsr()[:, free]
         system = block_array([[top[:, free], -self.exchange[free]], [low, self.matrix]])
-        step = splu(system.tocsc()).solve(-np.concatenate([r_heat[free], r_field]))
+        step = splu(system.tocsc()).solve(np.concatenate([-residual[free], np.zeros(self.grid.n)]))
         out = np.zeros(self.grid.n)
         out[free] = step[:len(free)]
         return out, step[len(free):], 0
 
     def fields(self, power, x):
-        gain = _marshak(self.grid, self.diffusion, x, power[self.grid.wall_edges])
-        return x[self.grid.corner], _p1_flux(self.grid, self.beta, x), gain
+        incident = x+self.equilibrium(power)
+        gain = self.diffusion.coefficient[:, None]*x[self.grid.wall_edges]
+        loss = -self.kappa*x[self.grid.t].mean(axis=1)
+        return incident[self.grid.corner], _p1_flux(self.grid, self.beta, incident), gain, loss
 
 
 class _OrdinatesCoupling:
-    """x holds the corner incident radiation (3M,) and the wall irradiation (2 walls,)."""
-
-    field_unit = 4.0
+    """x holds G - 4 E at the corners (3M,) and the walls' irradiation less D E/pi (2 walls,)."""
 
     def __init__(self, grid, kappa, sigma, quadrature):
         self.grid, self.kappa, self.sigma = grid, kappa, sigma
         self.transport = Transport(grid, kappa+sigma, quadrature)
         self.size = 3*grid.m
         self.emit, self.scatter = np.repeat(kappa, 3)*BLACK, np.repeat(sigma, 3)*ISOTROPIC
-        eps = grid.emissivity
-        self.emission = 4*grid.cells(kappa)+grid.walls(eps*self.transport.half_range/np.pi)
+        self.emission = 4*grid.cells(kappa)+grid.walls(grid.emissivity*self.transport.half_range/np.pi)
+        self.emitting = _emitting(grid, kappa)
+        self.precondition = DiffusionPreconditioner(grid, kappa, sigma)
 
     def _parts(self, x):
         return x[:self.size], x[self.size:].reshape(-1, 2)
@@ -472,27 +485,44 @@ class _OrdinatesCoupling:
         volume, wall = self._parts(x)
         return self.grid.corner_load(self.kappa, volume)+self.grid.wall_load(self.grid.emissivity, wall)
 
-    def _sources(self, power, x):
+    def _change(self, power, x):
+        """The radiation (not its deviation) that a change of the emissive power and of the radiation x cause."""
         volume, wall = self._parts(x)
-        return (self.emit*power[self.grid.corner]+self.scatter*volume,
-                self.transport.emitted(power[self.grid.wall_edges])+self.transport.reflected(wall))
+        source = self.emit*power[self.grid.corner]+self.scatter*volume
+        incoming = self.transport.emitted(power[self.grid.wall_edges])+self.transport.reflected(wall)
+        return np.concatenate([a.ravel() for a in self.transport.sweep(source, incoming)])
 
-    def _sweep(self, power, x):
-        return np.concatenate([a.ravel() for a in self.transport.sweep(*self._sources(power, x))])
+    def _deviation(self, power, x, *, vectors=False):
+        """The sweep of the deviation: its source is the streaming of E/pi, and a wall reflects it."""
+        volume, wall = self._parts(x)
+        gradient = np.einsum("eid,ei->ed", self.grid.gradient, (self.emitting*power)[self.grid.t])/np.pi
+        return self.transport.sweep(self.scatter*volume, self.transport.reflected(wall), streaming=gradient,
+                                    vectors=vectors)
 
-    def start(self, power):
-        return self._sweep(power, np.zeros(self.size+2*len(self.grid.wall_edges)))
+    def equilibrium(self, power):
+        power = self.emitting*power
+        wall = (self.transport.half_range/np.pi)[:, None]*power[self.grid.wall_edges]
+        return np.concatenate([4*power[self.grid.corner], wall.ravel()])
 
-    def heat(self, power, x):
-        return self.emission@power-self._absorbed(x)
+    def field(self, power, guess):
+        x = np.zeros(self.size+2*len(self.grid.wall_edges)) if guess is None else guess
+        still, iterations = np.zeros(self.grid.n), 0
+        for _ in range(4):
+            defect = np.concatenate([a.ravel() for a in self._deviation(power, x)])-x
+            if np.max(abs(defect), initial=0.0) <= 1e-14*np.max(abs(x), initial=0.0):
+                break
+            step, used = gmres(lambda v: v-self._change(still, v), defect, self.precondition,
+                               tolerance=NEWTON_TOLERANCE)
+            x, iterations = x+step, iterations+used
+        return x, iterations
 
-    def magnitude(self, power, x):
-        return self.emission@power+self._absorbed(abs(x))
+    def heat(self, x):
+        return -self._absorbed(x)
 
-    def defect(self, power, x):
-        return x-self._sweep(power, x)
+    def magnitude(self, x):
+        return self._absorbed(abs(x))
 
-    def correct(self, conduction, slope, r_heat, r_field, free):
+    def correct(self, conduction, slope, residual, free):
         thermal = (conduction+self.emission@diags_array(slope)).tocsr()
         factor = splu(thermal[free][:, free].tocsc())
 
@@ -502,15 +532,17 @@ class _OrdinatesCoupling:
             return out
 
         def apply(dx):
-            return dx-self._sweep(slope*response(self._absorbed(dx)), dx)
+            return dx-self._change(slope*response(self._absorbed(dx)), dx)
 
-        plain = response(-r_heat)
-        rhs = -r_field+self._sweep(slope*plain, np.zeros_like(r_field))
+        plain = response(-residual)
+        rhs = self._change(slope*plain, np.zeros(self.size+2*len(self.grid.wall_edges)))
         precondition = DiffusionPreconditioner(self.grid, self.kappa, self.sigma, slope=slope, thermal=thermal,
                                                free=free)
         dx, used = gmres(apply, rhs, precondition, tolerance=NEWTON_TOLERANCE)
         return plain+response(self._absorbed(dx)), dx, used
 
     def fields(self, power, x):
-        corners, wall, flux = self.transport.sweep(*self._sources(power, x), vectors=True)
-        return corners, _mean(flux), _gain(self.transport, wall, power[self.grid.wall_edges])
+        volume, wall, flux = self._deviation(power, x, vectors=True)
+        corners = volume+self.equilibrium(power)[:self.size]
+        loss = -self.kappa*volume.reshape(-1, 3).mean(axis=1)
+        return corners, _mean(flux), self.grid.emissivity[:, None]*wall, loss
