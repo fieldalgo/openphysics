@@ -712,6 +712,14 @@ def step_list(name, text):
         return result
     try:
         listed = {key: result[key] for key in ("schema", "system", "warnings", "solids")}
+        # cad_document_v16.md section 4.2.1: a STEP file's product tree, null without an assembly (a worker
+        # before it gives none)
+        if "tree" in result:
+            if result["tree"] is not None and not (isinstance(result["tree"], dict)
+                                                   and isinstance(result["tree"].get("products"), list)
+                                                   and isinstance(result["tree"].get("occurrences"), list)):
+                raise TypeError("tree is null or holds products and occurrences")
+            listed["tree"] = result["tree"]
         if iges:
             listed["format"] = result["format"]
         if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
