@@ -362,6 +362,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                 solver_mesh, times)
         raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
+    from . import convection_corner
+    convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
     shift = {k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",

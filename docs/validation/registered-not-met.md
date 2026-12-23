@@ -3068,6 +3068,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A layer that loses its rise also shortens the temperature span the bend is measured against"
   - **Next action:** "The bend says that the mesh is too coarse, not by how much the temperatures are off."
   - **Impact:** Heat documents with material regions: not established: "the largest errors read far too large"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D, with about two elements across the depth of a bar, two gates are **registered, not met**: at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %). On the finer 3D meshes the estimate is 0.82 to 1.02 times the excess.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %)"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
