@@ -10,8 +10,8 @@ k = 1 field: velocity, nt and p/k.
 Registered:
 - U0: the penalty's u and v rows scale exactly with rho and its nt rows do not depend on rho, so at rho = 1 the
   residual, and every solve, is what it was before the fix.
-- U1: k = 1e-4 and 1e4, and (slow) k = 1e-3, 1e3, 2^-10, 2^10: velocity, nt and p/k within 1e-8.
-- U4: rho = 998 (water) and 1.2 (air) with the same nu, against rho = 1: the same criterion as U1. Slow: on M2 (from
+- U1 (slow): k = 1e-4 and 1e4, and k = 1e-3, 1e3, 2^-10, 2^10: velocity, nt and p/k within 1e-8.
+- U4 (slow): rho = 998 (water) and 1.2 (air) with the same nu, against rho = 1: the same criterion as U1. On M2 (from
   the default start) rho = 998 gives no wall point with c_f < 0, and c_f(0.97) within 1e-6 of the rho = 1 value
   2.72039757e-3, measured on M2 before the fix (the fix leaves every rho = 1 solve bit-identical).
 
@@ -69,6 +69,7 @@ def test_u0_penalty_momentum_rows_scale_with_density():
     assert np.array_equal(b[:, nt], a[:, nt])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("density", [1e-4, 1e4], ids=["k=1e-4", "k=1e4"])
 def test_u1_mass_unit(m1, density, record_property):
     diffs = _relative(m1[density], m1[1.0], density)
@@ -86,6 +87,7 @@ def test_u1_mass_unit_more_scales(m1, density, record_property):
     assert all(v <= REGRESSION for v in diffs.values()), diffs
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("density", [998.0, 1.2], ids=["water", "air"])
 def test_u4_real_density(m1, density, record_property):
     diffs = _relative(m1[density], m1[1.0], density)
