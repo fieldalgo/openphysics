@@ -51,6 +51,10 @@ py -3.12 -m venv "$HOME\op-studio"
 
 If `--help` prints the Studio options, the installation is complete.
 
+This installation has no `meshloom`, the 3D mesher, which is built from source and not on PyPI. The steps
+below do not need it, but both 3D heat cards of the Library do and stop at **Run** without it:
+[which 3D shapes need meshloom](../../capabilities.md#3d-shapes-that-need-meshloom).
+
 ## 3. Start and stop Studio
 
 ```sh
