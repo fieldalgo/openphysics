@@ -118,6 +118,9 @@ so the energy tells nothing, and the drag itself is integrated exactly; with one
 - **`prescribed_electric_potential`**: `{boundary: volts}`, solved exactly as an
   [`em.electrostatics3d`](em_electrostatics3d.md) document with the same boundaries: same shared-node rule, same
   insulated remainder, same `relative_permittivity` from materials (default 1), same 100,000-node limit.
+  Where two boundaries at different potentials share a node, the electric field grows as the inverse of the element
+  size: the largest field, and the path of a particle that passes close to the corner, are values of the mesh.
+  `W-POTENTIAL-JUMP` says so at the boundary written later. Leave a gap between the two.
 - **`electric_field`**: a uniform `[x, y, z]` instead. Not both.
 - **`magnetic_flux_density`**: a uniform `[x, y, z]`.
 - With none of the three the particles fly straight.
