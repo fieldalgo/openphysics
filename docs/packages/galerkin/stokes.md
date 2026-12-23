@@ -220,6 +220,10 @@ These diagnoses were made after results and do not replace the judgement:
   over the gap is far from 1 Pa s/m. The largest accepted velocity errors found were `9e-6` at a length of 1e3 gaps, `8e-4`
   at 1e4, `1.4e-2` at 1e5, and orders of magnitude from 1e6. Scale such a problem as above, or use a lubrication model.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
+- Very flat cells lose pressure digits to rounding. In an enclosed axisymmetric pipe flow (`8 × 8` rectangles split into
+  triangles, radius over length raised) the relative pressure error is `4e-9` at a cell aspect ratio of 100, `8e-5` at
+  1,000 and `1e-2` at 3,000; the velocity stays within `3e-13`. Factorizing the mean-pressure condition with the rest
+  gives errors of the same size (`5e-9`, `5e-5`, `6e-3`).
 - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
   injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
   that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The
