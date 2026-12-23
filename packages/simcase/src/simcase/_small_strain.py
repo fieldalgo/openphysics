@@ -134,11 +134,12 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
 def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:
     """Append the diagnostic when ``galerkin.large_deflection`` takes the deflection more than ``LARGEST_CHANGE`` away from the
     linear one, or when that check needs a second solve too large to make; not when the document has the diagnostic already.
-    ``inputs``: the solver's arguments; a support that moves is not judged. Returns the wall time of a second solve as
+    ``inputs``: the solver's arguments; a support that moves and an elasticity tensor (an orthotropic material) are not judged. Returns the wall time of a second solve as
     ``{"large_deflection_check": s}``, empty without one."""
     from galerkin.large_deflection import UNKNOWNS, estimate_large_deflection
     held = inputs["prescribed_displacement"]
-    if any(d.code == CODE for d in doc.diagnostics) or any(float(value) for value in held.values()):
+    if ("elasticity_tensor" in inputs or any(d.code == CODE for d in doc.diagnostics)
+            or any(float(value) for value in held.values())):
         return {}
     start = time.perf_counter()
     found = estimate_large_deflection(mesh, displacement=displacement, youngs_modulus=inputs["youngs_modulus"],
