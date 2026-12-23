@@ -1,0 +1,436 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.phase_field_fracture3d: the CI gates of the 3D phase-field registration (2026-12-23, amendments 1
+and 2).
+
+T2 homogeneous bar closed forms (AT1, AT2, with unloading and reloading) and the held, reloaded and reversed
+paths of the planar review; T3 the 3D splits (stress and tangent against central differences away from the
+kinks, one-sided limits at them, compression, the plane-strain state against the planar engine); T8 the
+resolution, size and memory refusals and the warnings; the planar review's checks (rigid motion, a node in no
+tetrahedron, tolerances, a prescribed damage below the initial damage, the length-scale warning, separation
+under a traction, the seeded long bar); the strength warning. T1, T6 and T9 are in
+test_phase_field_fracture3d_planes.py; T4 and T5 are studies/phase_field_fracture3d_gates.py.
+"""
+import warnings
+
+import numpy as np
+import pytest
+
+import galerkin.phase_field_fracture3d as pf3
+from galerkin.mesh3d import Mesh3D
+from galerkin.phase_field_fracture2d import energy_density as energy_density_2d
+from galerkin.phase_field_fracture3d import (PhaseFieldConvergenceError, PhaseFieldFracture3DResult,
+                                             PhaseFieldResolutionWarning, PhaseFieldStrengthWarning, _tensor,
+                                             energy_density, solve_phase_field_fracture_3d, uniform_strength)
+from phase_field3d_meshes import E, GC, NU, bar, rollers
+
+ELL = 1e-3
+pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+TIGHT = dict(damage_tolerance=1e-12, energy_tolerance=1e-14)
+
+
+def _solve(mesh, **kw):
+    base = dict(youngs_modulus=E, poisson_ratio=NU, critical_energy_release_rate=GC, length_scale=ELL)
+    base.update(kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PhaseFieldStrengthWarning)
+        return solve_phase_field_fracture_3d(mesh, **base)
+
+
+# ------------------------------------------------------------------------------------------------ T2
+def _critical_strain(model):
+    return np.sqrt(GC / (3 * E * ELL)) if model == "AT2" else np.sqrt(3 * GC / (8 * E * ELL))
+
+
+def _homogeneous_damage(model, eps):
+    if model == "AT2":
+        return E * eps ** 2 * ELL / (E * eps ** 2 * ELL + GC)
+    return max(0.0, 1 - 3 * GC / (8 * E * ELL * eps ** 2)) if eps > 0 else 0.0
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_t2_homogeneous_bar_follows_the_closed_form_with_unloading(model):
+    length = ELL / 2
+    mesh = bar(length, length / 2, 4, 2)
+    ec = _critical_strain(model)
+    path = (list(np.linspace(0, 4 * ec, 41)[1:]) + list(np.linspace(4 * ec, 0, 11)[1:])
+            + list(np.linspace(0, 4.5 * ec, 21)[1:]))
+    r = _solve(mesh, poisson_ratio=0.0, model=model, residual_stiffness=0.0,
+               prescribed_displacement=rollers(mesh, length), load_factors=path, **TIGHT)
+    assert isinstance(r, PhaseFieldFracture3DResult) and np.allclose(r.load_factor, path)
+    envelope = 0.0
+    right = mesh.boundary["x1"]
+    for k, eps in enumerate(path):
+        envelope = max(envelope, _homogeneous_damage(model, eps))
+        sigma = (1 - envelope) ** 2 * E * eps
+        measured = r.reaction_force_history[k][right, 0].sum() / (length / 2) ** 2
+        assert abs(measured - sigma) <= 1e-8 * max(abs(sigma), uniform_strength(E, GC, ELL, "AT2") * 1e-6)
+        assert np.abs(r.damage_history[k] - envelope).max() <= 1e-8
+        assert np.ptp(r.damage_history[k]) <= 1e-10
+        if model == "AT1" and eps < ec * (1 - 1e-12) and k < 40:
+            assert np.all(r.damage_history[k] == 0.0)
+    peak = max(r.reaction_force_history[k][right, 0].sum() / (length / 2) ** 2 for k in range(40))
+    assert peak <= uniform_strength(E, GC, ELL, model) * (1 + 1e-8)
+    assert abs(peak / uniform_strength(E, GC, ELL, model) - 1) <= 2e-2
+
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+@pytest.mark.parametrize("path", [[1, 1], [1, 0.5, 1], [1, 0, 1], [1, -1]])
+def test_t2_a_held_reloaded_or_reversed_uniform_bar_keeps_its_damage(model, path):
+    """Amendment 1, A1: psi+ returns to its earlier maximum; the damage keeps the closed form of the first
+    step (uniaxial stress, e = sqrt(Gc / (E l)): AT2 1/2, AT1 5/8) and no step raises."""
+    length = 2 * ELL
+    mesh = bar(length, ELL, 8, 4)
+    u = length * np.sqrt(GC / (E * ELL))
+    r = _solve(mesh, model=model, prescribed_displacement=rollers(mesh, u), load_factors=path)
+    expected = 0.5 if model == "AT2" else 5 / 8
+    for d in r.damage_history:
+        assert np.abs(d - expected).max() <= 1e-9
+    assert np.all(np.diff(r.damage_history, axis=0) >= 0)
+
+
+# ------------------------------------------------------------------------------------------------ T3
+def _strains(rng, n):
+    """Engineering strains of random principal values (every sign pattern), random orientations."""
+    lam = rng.uniform(-1, 1, (n, 3)) * 10.0 ** rng.uniform(-6, -3, (n, 1))
+    q, _ = np.linalg.qr(rng.normal(size=(n, 3, 3)))
+    eps = np.einsum("tij,tj,tkj->tik", q, lam, q)
+    return np.column_stack([eps[:, 0, 0], eps[:, 1, 1], eps[:, 2, 2], 2 * eps[:, 1, 2], 2 * eps[:, 0, 2],
+                            2 * eps[:, 0, 1]])
+
+
+def _near_kink(strain, h):
+    """True where the central difference step h may cross a kink: an eigenvalue or the trace within ~2 h."""
+    lam = np.linalg.eigvalsh(_tensor(strain))
+    tr = strain[:, :3].sum(axis=1)
+    return (np.abs(lam) <= 4 * h[:, None]).any(axis=1) | (np.abs(tr) <= 6 * h)
+
+
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric", "none"])
+def test_t3a_stress_and_tangent_are_the_derivatives_away_from_the_kinks(split):
+    rng = np.random.default_rng(20261223)
+    strain = _strains(rng, 20_000)
+    for gap in (1e-4, 1e-8, 1e-12):            # nearly equal eigenvalues
+        base = _strains(rng, 2000)
+        t = _tensor(base)
+        lam, q = np.linalg.eigh(t)
+        lam[:, 1] = lam[:, 0] + gap * np.abs(lam).max(axis=1)
+        e = np.einsum("tij,tj,tkj->tik", q, lam, q)
+        strain = np.vstack([strain, np.column_stack([e[:, 0, 0], e[:, 1, 1], e[:, 2, 2], 2 * e[:, 1, 2],
+                                                      2 * e[:, 0, 2], 2 * e[:, 0, 1]])])
+    args = dict(youngs_modulus=E, poisson_ratio=NU, split=split)
+    psi_p, psi_m, sp_, sm_, cp, cm = energy_density(strain, **args)
+    h = 1e-6 * np.abs(strain).max(axis=1)
+    keep = ~_near_kink(strain, h)
+    assert keep.mean() > 0.8
+    scale_s = np.abs(sp_).max() + np.abs(sm_).max()
+    scale_c = np.abs(cp).max() + np.abs(cm).max()
+    for j in range(6):
+        step = np.zeros_like(strain)
+        step[:, j] = h
+        up = energy_density(strain + step, tangent=False, **args)
+        dn = energy_density(strain - step, tangent=False, **args)
+        for k, (field, tangent) in enumerate(((psi_p, sp_), (psi_m, sm_))):
+            fd = (up[k] - dn[k]) / (2 * h)
+            assert np.abs(fd - tangent[:, j])[keep].max() <= 1e-5 * scale_s
+        for k, c in ((2, cp), (3, cm)):
+            fd = (up[k] - dn[k]) / (2 * h)[:, None]
+            assert np.abs(fd - c[:, :, j])[keep].max() <= 1e-5 * scale_c
+
+
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric"])
+def test_t3a_at_the_kinks_the_tangent_is_symmetric_and_between_the_one_sided_limits(split):
+    """Amendment 2, B2: at a sign change of an eigenvalue (or of the trace) and at zero strain there is no
+    derivative; the tangent there is symmetric and, entry by entry, between the two one-sided differences."""
+    rng = np.random.default_rng(7)
+    base = _strains(rng, 3000)
+    t = _tensor(base)
+    lam, q = np.linalg.eigh(t)
+    lam[:, 1] = 0.0                               # an eigenvalue on its kink
+    # the one-sided differences have an error of order h / gap: keep the other eigenvalues 1e-3 away from it
+    apart = np.minimum(np.abs(lam[:, 0]), np.abs(lam[:, 2])) >= 1e-3 * np.abs(lam).max(axis=1)
+    e = np.einsum("tij,tj,tkj->tik", q[apart], lam[apart], q[apart])
+    strain = np.column_stack([e[:, 0, 0], e[:, 1, 1], e[:, 2, 2], 2 * e[:, 1, 2], 2 * e[:, 0, 2], 2 * e[:, 0, 1]])
+    strain = np.vstack([strain, np.zeros((1, 6))])        # zero strain: d eps+ = I / 2
+    args = dict(youngs_modulus=E, poisson_ratio=NU, split=split)
+    _, _, _, _, cp, cm = energy_density(strain, **args)
+    for c in (cp, cm):
+        assert np.abs(c - np.swapaxes(c, 1, 2)).max() <= 1e-9 * np.abs(c).max()
+    h = 1e-8 * np.maximum(np.abs(strain).max(axis=1), 1e-6)
+    sig0 = energy_density(strain, tangent=False, **args)
+    slack = 1e-6 * (np.abs(cp).max() + np.abs(cm).max())
+    for j in range(6):
+        step = np.zeros_like(strain)
+        step[:, j] = h
+        up = energy_density(strain + step, tangent=False, **args)
+        dn = energy_density(strain - step, tangent=False, **args)
+        for k, c in ((2, cp), (3, cm)):
+            right = (up[k] - sig0[k]) / h[:, None]
+            left = (sig0[k] - dn[k]) / h[:, None]
+            lo, hi = np.minimum(left, right), np.maximum(left, right)
+            assert np.all(c[:, :, j] >= lo - slack) and np.all(c[:, :, j] <= hi + slack)
+
+
+def _cube(n=2):
+    return bar(ELL / 2, ELL / 2, n, n)
+
+
+def _all_nodes(mesh, strain):
+    """Every node held at u = strain . x: a homogeneous strain state."""
+    out = {}
+    for i, x in enumerate(mesh.nodes):
+        for c in range(3):
+            out[(i, c)] = float(strain[c] @ x)
+    return out
+
+
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric"])
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_t3b_equitriaxial_compression_does_not_damage(split, model):
+    mesh = _cube()
+    ec = _critical_strain(model)
+    held = _all_nodes(mesh, -10 * ec * np.eye(3))
+    r = _solve(mesh, model=model, split=split, prescribed_displacement=held, load_factors=[0.5, 1.0])
+    assert r.damage.max() <= 1e-12
+
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_t3c_uniaxial_strain_compression_spectral_does_not_damage(model):
+    mesh = _cube()
+    ec = _critical_strain(model)
+    strain = np.zeros((3, 3))
+    strain[0, 0] = -10 * ec
+    r = _solve(mesh, model=model, split="spectral", prescribed_displacement=_all_nodes(mesh, strain),
+               load_factors=[0.5, 1.0])
+    assert r.damage.max() <= 1e-12
+
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_t3d_no_split_damages_compression_as_tension(model):
+    mesh = _cube()
+    ec = _critical_strain(model)
+    out = []
+    for sign in (-1, 1):
+        strain = np.zeros((3, 3))
+        strain[0, 0] = sign * 3 * ec
+        out.append(_solve(mesh, model=model, prescribed_displacement=_all_nodes(mesh, strain),
+                          load_factors=[1.0], **TIGHT).damage)
+    assert out[1].max() > 0.1 and np.abs(out[0] - out[1]).max() <= 1e-10
+
+
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric", "none"])
+def test_t3e_the_plane_strain_state_equals_the_planar_engine(split):
+    rng = np.random.default_rng(11)
+    planar = rng.uniform(-1, 1, (5000, 3)) * 1e-3
+    strain = np.column_stack([planar[:, 0], planar[:, 1], np.zeros(5000), np.zeros(5000), np.zeros(5000),
+                              planar[:, 2]])
+    three = energy_density(strain, youngs_modulus=E, poisson_ratio=NU, split=split, tangent=False)
+    two = energy_density_2d(planar, youngs_modulus=E, poisson_ratio=NU, plane="strain", split=split,
+                            tangent=False)
+    for k in (0, 1):
+        assert np.abs(three[k] - two[k]).max() <= 1e-12 * np.abs(two[0]).max()
+    for k in (2, 3):
+        mine = three[k][:, [0, 1, 5]]
+        assert np.abs(mine - two[k]).max() <= 1e-12 * np.abs(two[2]).max()
+
+
+# ------------------------------------------------------------------------------------------------ T8
+def test_t8a_a_mesh_too_coarse_for_the_length_scale_is_refused():
+    mesh = bar(4 * ELL, 2 * ELL, 4, 2)                       # longest edge sqrt(3) l
+    with pytest.raises(ValueError, match="too coarse for length_scale"):
+        _solve(mesh, prescribed_displacement=rollers(mesh, 1e-6), load_factors=[1.0])
+
+
+def test_t8b_a_crack_grown_into_coarse_tetrahedra_warns():
+    mesh = bar(4 * ELL, ELL, 16, 4)                         # longest edge 0.43 l: fine
+    nodes = mesh.nodes.copy()
+    coarse = nodes[:, 0] > 2 * ELL
+    nodes[coarse, 0] = 2 * ELL + (nodes[coarse, 0] - 2 * ELL) * 2.5   # stretched: longest edge about 0.75 l
+    stretched = Mesh3D(nodes, mesh.tets, mesh.boundary)
+    stretched.tagged_faces = mesh.tagged_faces
+    start = np.where(nodes[:, 0] > 5 * ELL, 0.9, 0.0)
+    with pytest.warns(PhaseFieldResolutionWarning):
+        r = _solve(stretched, initial_damage=start, prescribed_displacement=rollers(stretched, 1e-7),
+                   load_factors=[1.0])
+    assert r.resolution[-1] > 0.5
+
+
+def test_t8d_size_history_and_memory_refusals_come_before_the_solve(monkeypatch):
+    mesh = bar(ELL, ELL / 2, 4, 2)
+    held = rollers(mesh, 1e-7)
+
+    def fail(*a, **k):
+        raise AssertionError("assembled")
+    monkeypatch.setattr(pf3, "_Body", fail)
+    monkeypatch.setattr(pf3, "MAX_TETS", 10)
+    with pytest.raises(ValueError, match="above MAX_TETS"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0])
+    monkeypatch.setattr(pf3, "MAX_TETS", 600_000)
+    monkeypatch.setattr(pf3, "MAX_FREE_DOFS", 10)
+    with pytest.raises(ValueError, match="above MAX_FREE_DOFS"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0])
+    monkeypatch.setattr(pf3, "MAX_FREE_DOFS", 300_000)
+    monkeypatch.setattr(pf3, "HISTORY_LIMIT_BYTES", 1000)
+    with pytest.raises(ValueError, match="saved histories need"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0, 2.0])
+    monkeypatch.setattr(pf3, "HISTORY_LIMIT_BYTES", 2 * 1024 ** 3)
+    monkeypatch.setattr(pf3, "DIRECT_FORCED_LIMIT", 10)
+    with pytest.raises(ValueError, match="'direct' is refused above 10"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0], linear_solver="direct")
+
+
+# ------------------------------------------------------------------ the planar review's checks (amendment 1)
+def test_a_body_free_to_move_rigidly_or_a_node_in_no_tetrahedron_is_refused_by_name():
+    mesh = _cube()
+    one = {(0, 0): 0.0, (0, 1): 0.0, (0, 2): 0.0, ("x1", 0): 1e-7}       # rotation about x is free
+    with pytest.raises(ValueError, match="free to move rigidly"):
+        _solve(mesh, prescribed_displacement=one, load_factors=[1.0])
+    lonely = Mesh3D(np.vstack([mesh.nodes, [[1.0, 1.0, 1.0]]]), mesh.tets, mesh.boundary)
+    with pytest.raises(ValueError, match="belong to no tetrahedron"):
+        _solve(lonely, prescribed_displacement=rollers(mesh, 1e-7), load_factors=[1.0])
+
+
+def test_tolerances_bounds_plain_numbers_and_the_damage_that_cannot_decrease():
+    mesh = _cube()
+    held = rollers(mesh, 1e-7)
+    with pytest.raises(ValueError, match="damage_tolerance: a finite number > 0 and at most 1, got 10.0$"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0], damage_tolerance=10)
+    with pytest.raises(ValueError) as err:
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0], critical_energy_release_rate=np.float64(-1))
+    assert "np.float64" not in str(err.value)
+    start = np.zeros(len(mesh.nodes))
+    start[0] = 0.9
+    with pytest.raises(ValueError, match="below its initial_damage 0.9"):
+        _solve(mesh, prescribed_displacement=held, load_factors=[1.0], initial_damage=start,
+               prescribed_damage={0: 0.2})
+    with pytest.raises(TypeError, match="Mesh3D"):
+        _solve(object(), prescribed_displacement=held, load_factors=[1.0])
+
+
+def test_a_length_scale_far_larger_than_the_body_warns():
+    mesh = _cube()
+    with pytest.warns(UserWarning, match="times the body"):
+        _solve(mesh, prescribed_displacement=rollers(mesh, 1e-7), load_factors=[1.0], length_scale=1.0)
+
+
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+def test_a_traction_past_the_peak_stops_with_the_separation_named(model):
+    mesh = bar(2 * ELL, ELL, 8, 4)
+    held = {("x0", 0): 0.0, ("y0", 1): 0.0, ("z0", 2): 0.0}
+    below = _solve(mesh, model=model, prescribed_displacement=held, traction={"x1": (1e8, 0.0, 0.0)},
+                   load_factors=[0.5, 1.0])
+    assert np.abs(below.displacement).max() <= 1e-3 * 2 * ELL
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction") as err:
+        _solve(mesh, model=model, prescribed_displacement=held, traction={"x1": (2e9, 0.0, 0.0)},
+               load_factors=[0.05, 1.0])
+    assert err.value.step_index == 1 and err.value.load_factor == 0.05
+    assert err.value.displacement.shape == (len(mesh.nodes), 3)
+
+
+def test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one():
+    """Amendment 1, A2: alternate minimisation stops at a stationary point; without a seed a long bar pulled
+    past its peak stays uniform; initial_damage 0.5 on the mid-section localises one crack that breaks it."""
+    mesh = bar(10 * ELL, 0.75 * ELL, 40, 3)
+    e_c = np.sqrt(GC / (E * ELL))
+    out = {}
+    for seed in (False, True):
+        start = np.where(np.isclose(mesh.nodes[:, 0], 5 * ELL), 0.5, 0.0) if seed else None
+        r = _solve(mesh, model="AT2", initial_damage=start, load_factors=list(np.linspace(0.1, 1, 10)),
+                   prescribed_displacement=rollers(mesh, 10 * ELL * 2 * e_c))
+        force = np.array([h[mesh.boundary["x1"], 0].sum() for h in r.reaction_force_history])
+        out[seed] = (abs(force[-1]) / np.abs(force).max(), r.damage, r.strain_energy[-1] + r.fracture_energy[-1])
+    ratio, damage, energy = out[False]
+    assert np.ptp(damage) <= 1e-6 and ratio >= 0.2
+    seeded_ratio, seeded_damage, seeded_energy = out[True]
+    assert seeded_ratio <= 1e-2 and seeded_damage.max() >= 0.99 and seeded_energy < 0.5 * energy
+
+
+# ------------------------------------------------------------------ the strength warning (amendment 2)
+def test_the_uniform_strength_is_reported_and_a_load_near_it_warns():
+    mesh = bar(2 * ELL, ELL, 8, 4)
+    strength = uniform_strength(E, GC, ELL, "AT1")
+    assert strength == pytest.approx(np.sqrt(3 * E * GC / (8 * ELL)))
+    held = {("x0", 0): 0.0, ("y0", 1): 0.0, ("z0", 2): 0.0}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PhaseFieldStrengthWarning)
+        r = solve_phase_field_fracture_3d(mesh, youngs_modulus=E, poisson_ratio=NU, critical_energy_release_rate=GC,
+                                          length_scale=ELL, model="AT1", prescribed_displacement=held,
+                                          traction={"x1": (0.5 * strength, 0.0, 0.0)}, load_factors=[1.0])
+    assert r.uniform_strength == strength
+    with pytest.warns(PhaseFieldStrengthWarning, match="strength may govern"):
+        solve_phase_field_fracture_3d(mesh, youngs_modulus=E, poisson_ratio=NU, critical_energy_release_rate=GC,
+                                      length_scale=ELL, model="AT1", prescribed_displacement=held,
+                                      traction={"x1": (0.85 * strength, 0.0, 0.0)}, load_factors=[1.0])
+
+
+# ------------------------------------------------------------------ the planar re-review: hysteresis and separation
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+@pytest.mark.parametrize("damage_tolerance", [1e-8, 1e-10])
+@pytest.mark.parametrize("path", [[1, 0.5, 1], [1, 0, -1], [0.5, 1, 1]])
+def test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths(model, damage_tolerance, path):
+    """The 3D analogue of the planar plate held on both sides: damage concentrates near the held edges, where
+    bound nodes carry multipliers below the active-set band; with the hysteresis band every path converges and
+    the damage never decreases."""
+    mesh = bar(4 * ELL, 0.75 * ELL, 16, 3)
+    u = 0.8 * 4 * ELL * np.sqrt(GC / (E * ELL))          # 0.55 (the planar case) leaves AT1 elastic here
+    held = {("x0", 0): 0.0, ("x0", 1): 0.0, ("x0", 2): 0.0, ("x1", 1): 0.0, ("x1", 2): 0.0, ("x1", 0): u}
+    r = _solve(mesh, model=model, damage_tolerance=damage_tolerance, load_factors=path, prescribed_displacement=held)
+    assert np.all(np.diff(r.damage_history, axis=0) >= 0)
+    assert r.damage.max() > 0
+
+
+def _through_cracked_block():
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(4 * ELL, 4 * ELL, ELL, 16, 16, 4)
+    ys = np.unique(mesh.nodes[:, 1])
+    rows = np.isclose(mesh.nodes[:, 1], ys[8]) | np.isclose(mesh.nodes[:, 1], ys[9])
+    return mesh, {int(i): 1.0 for i in np.flatnonzero(rows)}, 4 * ELL
+
+
+@pytest.mark.parametrize("traction", [1e5, 1e6])
+def test_a_small_traction_on_a_through_crack_stops_with_the_separation_named(traction):
+    mesh, crack, size = _through_cracked_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0}
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction"):
+        _solve(mesh, prescribed_displacement=held, prescribed_damage=crack, traction={"y1": (0.0, traction, 0.0)},
+               load_factors=[1.0])
+
+
+def test_large_prescribed_and_rigid_motions_are_not_a_separation():
+    """Without a traction nothing is checked: a through crack opened by a prescribed displacement of 1.2 times the
+    block, and a bar moved rigidly by 1.08 times its length, converge."""
+    mesh, crack, size = _through_cracked_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 2): 0.0, ("y1", 1): 1.2 * size}
+    r = _solve(mesh, prescribed_displacement=held, prescribed_damage=crack, load_factors=[1.0])
+    assert np.abs(r.displacement[:, 1]).max() == pytest.approx(1.2 * size)
+    b = bar(4 * ELL, ELL, 16, 4)
+    shift = 1.08 * 4 * ELL
+    moved = _solve(b, load_factors=[1.0], prescribed_displacement={("x0", 0): shift, ("x0", 1): 0.0, ("x0", 2): 0.0,
+                                                                   ("x1", 0): shift})
+    assert np.allclose(moved.displacement[:, 0], shift, rtol=1e-12) and moved.damage.max() == 0
+
+
+@pytest.mark.parametrize("split", ["volumetric-deviatoric", "spectral"])
+def test_a_closed_through_crack_in_compression_carries_the_traction(split):
+    """A laterally confined block with a through crack, compressed by a traction: the closed crack carries the
+    load (the reaction equals it) and the residual stiffness carries almost none of the energy: no separation."""
+    mesh, crack, size = _through_cracked_block()
+    held = {("y0", 1): 0.0, ("x0", 0): 0.0, ("x1", 0): 0.0, ("z0", 2): 0.0, ("z1", 2): 0.0}
+    r = _solve(mesh, split=split, prescribed_displacement=held, prescribed_damage=crack,
+               traction={"y1": (0.0, -7.53e7, 0.0)}, load_factors=[1.0])
+    reaction = r.reaction_force_history[-1][mesh.boundary["y0"], 1].sum()
+    assert reaction == pytest.approx(7.53e7 * size * ELL, rel=1e-9)
+
+
+@pytest.mark.parametrize("traction", [1e5, 1e6])
+def test_a_crack_mouth_on_the_loaded_face_is_not_a_separation(traction):
+    """An edge crack whose mouth nodes lie on the face that carries a small traction: the body is intact around
+    the crack, so the step converges."""
+    mesh, _, size = _through_cracked_block()
+    ys = np.unique(mesh.nodes[:, 1])
+    rows = np.isclose(mesh.nodes[:, 1], ys[8]) | np.isclose(mesh.nodes[:, 1], ys[9])
+    mouth = {int(i): 1.0 for i in np.flatnonzero(rows & (mesh.nodes[:, 0] <= 0.3 * size + 1e-12))}
+    held = {("x1", 0): 0.0, ("x1", 1): 0.0, ("x1", 2): 0.0}
+    r = _solve(mesh, prescribed_damage=mouth, traction={"x0": (-traction, 0.0, 0.0)},
+               prescribed_displacement=held, load_factors=[1.0])
+    assert r.damage.max() == 1.0 and np.abs(r.displacement).max() < 1e-3 * size
