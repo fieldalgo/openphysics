@@ -29,6 +29,7 @@ import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {reload} from './reload.mjs';
 import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, libraryRestore} from './library_restore_checks.mjs';
 import {servedOriginLine} from './served_origin.mjs';
@@ -580,7 +581,7 @@ try {
     assert.deepEqual(abSession.comparison, [jobs[0], jobs[1]], 'the project file keeps the pair Design A, Design B');
     await page.until("/^Browser recovery updated/.test(document.getElementById('notebook-recovery-detail').textContent)", 'R16 recovery updated', 20000); await sleep(1500);
     // S5: after a reload the heated card names the newest project file, although the heated model was not shown when it was saved
-    await page.call('Page.reload');
+    await reload(page);
     // after rounds 26–30: the project file holds both models, so the box offers them as one piece of
     // work (pair: one button) with its detail line; each card only says it has a kept record
     try { await page.until("!!document.getElementById('resume-newest')&&document.querySelectorAll('.card-kept').length===2", 'R16 restore offer', 30000); }
@@ -710,7 +711,7 @@ try {
     await page.until("/^[+−]0\\.\\d{8}$/.test(document.querySelector('[data-neff-shift=\"1\"]')?.textContent||'')", 'two pieces heated run', 240000);
     await page.until("!document.getElementById('run-multiphysics').disabled", 'two pieces heated run done', 60000);
     await recorded('two pieces heated record');
-    await page.call('Page.reload');
+    await reload(page);
     await page.until("!!document.getElementById('resume-newest')&&!!document.getElementById('resume-other')", 'two pieces offers', 30000); await sleep(500);
     const two = await libraryRestore(page); stage('two pieces of work', two);
     assertLibraryRestore(two, {visible: 2, cards: {optical: 1, 'heated-waveguide': 1}}, 'two pieces');
@@ -742,7 +743,7 @@ try {
     const clearRecorded = () => page.eval("document.getElementById('notebook-recovery-detail').textContent=''");
     const restoreOptical = async label => {
       // after rounds 26–30 the optical record is the box's newest offer (only the optical model wrote a record)
-      await page.call('Page.reload'); await page.until("!!document.getElementById('resume-newest')", label + ': restore offer', 30000);
+      await reload(page); await page.until("!!document.getElementById('resume-newest')", label + ': restore offer', 30000);
       const library = await libraryRestore(page); stage(label + ' Library restore', library);
       assert.ok(library.newest.text.startsWith('Restore newest from this browser: Optical waveguide · '), library.newest.text); assert.equal(library.newest.pair, null);
       assertLibraryRestore(library, {visible: 1, cards: {optical: Number(library.newest.text.match(/· (\d+) runs? ·/)[1])}}, label);
@@ -810,7 +811,7 @@ try {
     await page.fill('textbox', 'File name', 'r20-both'); await page.press('button', 'Download');
     assert.equal(await newDownload(before), 'r20-both.json');
     await recorded('R20 records after the save'); await sleep(1500);
-    await page.call('Page.reload');
+    await reload(page);
     await page.until("!!document.getElementById('resume-newest')&&document.querySelectorAll('.card-kept').length===2", 'R20 offers', 30000);
     const offers = await page.eval("({newest:document.getElementById('resume-newest').textContent,detail:document.getElementById('resume-newest-detail').textContent,pair:document.getElementById('resume-newest').dataset.resumePair??null,box:[...document.querySelectorAll('.resume-actions button')].map(b=>b.textContent)})");
     const library = await libraryRestore(page);
@@ -872,7 +873,7 @@ try {
     // until the earlier records are read (before, a click in that window restored one model; macos-15,
     // run 45891974567). The observer records the button as a click could find it, after each task.
     const firstNewest = await page.call('Page.addScriptToEvaluateOnNewDocument', {source: "new MutationObserver(()=>{const b=document.getElementById('resume-newest');if(b&&!window.__firstNewest)window.__firstNewest={pair:b.dataset.resumePair??null,text:b.textContent};}).observe(document,{subtree:true,childList:true,attributes:true});"});
-    await page.call('Page.reload'); await page.until("!!document.getElementById('resume-newest')", 'R20 offers after the edit', 30000);
+    await reload(page); await page.until("!!document.getElementById('resume-newest')", 'R20 offers after the edit', 30000);
     await page.call('Page.removeScriptToEvaluateOnNewDocument', {identifier: firstNewest.identifier});
     const firstSeen = await page.eval('window.__firstNewest ?? null'); stage('R20 first offer after the reload', firstSeen);
     assert.equal(firstSeen?.pair, 'true', `R20: the first newest offer is the pair ${JSON.stringify(firstSeen)}`);
