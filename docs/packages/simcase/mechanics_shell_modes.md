@@ -136,6 +136,8 @@ and `shell-buckling3d-p2-facet-v1`, saved as `summary.json`, `fields.npz`, `mode
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Criteria were registered before the implementation (2026-12-23); *seen* marks a case whose value a prototype had shown.
 Tests: `tests/simcase/test_mechanics_shell_modes.py`, about 30 s on one thread; the 32 × 32 rows of V5 run only with
 `OPENPHYSICS_PLATE_SHELL_FULL=1` (not in CI; last run by hand on Linux, 2026-12-23). The Navier solutions are those of the

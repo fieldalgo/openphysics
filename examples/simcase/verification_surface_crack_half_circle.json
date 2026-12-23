@@ -1,0 +1,66 @@
+{
+  "openphysics": "0.3",
+  "name": "Newman and Raju 1979: surface crack, a/c = 1, a/t = 0.4",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "plate": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 10,
+          "ymin": 0,
+          "ymax": 5,
+          "zmin": -10,
+          "zmax": 10
+        },
+        "background": {
+          "material": "steel"
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "crack": {
+      "type": "mechanics.crack3d",
+      "crack": {
+        "shape": "elliptical",
+        "normal": "z",
+        "position": [
+          "0 mm",
+          "0 mm",
+          "0 mm"
+        ],
+        "semi_axes": {
+          "x": "2 mm",
+          "y": "2 mm"
+        }
+      },
+      "supports": {
+        "x0": "roller"
+      },
+      "traction": {
+        "z1": [
+          "0 MPa",
+          "0 MPa",
+          "100 MPa"
+        ],
+        "z0": [
+          "0 MPa",
+          "0 MPa",
+          "-100 MPa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.333 mm"
+  }
+}

@@ -917,7 +917,7 @@ if (HARNESS / "compare.py").is_file():
     #: 183 until the sixteen published problems,
     #: 212 until the prestressed harmonic one,
     #: 200 until the bolted plates and the motor on its bracket
-    PHASE3_CORPUS_SIZE = 258
+    PHASE3_CORPUS_SIZE = 274
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

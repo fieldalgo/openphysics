@@ -218,6 +218,8 @@ is no solution.
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 `tests/simcase/test_thermoelectric3d_documents.py` and `tests/simcase/test_split_regions.py`. The gates were registered before the kinds were written. The engine had met
 the closed forms of K3 before, so K3 checks the document path (units, names, keys) and the error on the mesh
 generators' irregular meshes, not the physics anew. The physics is checked [with the
