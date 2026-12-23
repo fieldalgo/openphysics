@@ -2609,9 +2609,15 @@
    "fixture": "generated at test time by studies/cad_assembly_step_fixtures.py ia1_replaced(): IA1 with pin-pair moved to (65,0,0) and block to (0,0,45); its SHA-256 and listing are in cad_assembly_step_expected.json under 'ia1_replaced (generated, not stored)'",
    "replaces": "stage10/ia1_two_levels.step",
    "replacing_sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
-   "steps": "build IA1's document; move block_1 by (5,0,0) and then by (-5,0,0) so its placement equals, entry for entry, the one section 4.2.1's rule gives from the old file's text; replace the file",
+   "steps": "build IA1's document; (a) move block_1 by (5,0,0) and then by (-5,0,0); (b) on a second copy, turn block_1 by 30 degrees about (1,1,1)/sqrt(3) through its own origin and then by -30 degrees about the same axis; in each, replace the file",
    "expect": {
-    "block_1": {
+    "compared": "within section 12's tolerances (A, 78f290c356): each translation component within 1e-9 of the model size (diagonal of the placed bounding box), each rotation matrix entry within 1e-12, against the placement section 4.2.1's rule gives from the old file's text",
+    "notice_names_moved_by_user": [],
+    "variants": {
+     "a": "exact in floating point: (5,0,0) then (-5,0,0)",
+     "b": "30 degrees about (1,1,1) and back: may land a few ulp off; still counts as not moved and takes the new placement"
+    },
+    "block_1_in_both": {
      "rotation_matrix": [
       [
        1.0,
@@ -2634,9 +2640,7 @@
       0.0,
       45.0
      ]
-    },
-    "compared": "entry for entry against the old file's placement by section 4.2.1's rule (translation omitted when 0, rotation axis/angle as written)",
-    "notice_names_moved_by_user": []
+    }
    }
   },
   {
