@@ -33,6 +33,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+import warnings
+
 import numpy as np
 
 import scipy.sparse as sp
@@ -211,6 +213,8 @@ class CompressibleFlow2DResult(ResultSurface):
     whose boundary cell's velocity points inward by more than 1e-3 of its sound speed (gas entering through an
     extrapolation, not exact on triangles; 0 in a correct use); clipped_inflow_edge_stages: SubsonicInflow edge-
     stages whose inflow speed or discriminant was clipped at 0 (the gas inside pushing outward);
+    ignored_outflow_pressure_edge_stages: SubsonicOutflow edge-stages left supersonic because the given pressure was
+    not above the normal-shock pressure of the state inside (the pressure has no effect there; warned with the tag);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it). Arrays are read-only.
@@ -231,6 +235,7 @@ class CompressibleFlow2DResult(ResultSurface):
     first_order_cells: int
     extrapolated_inflow_edge_stages: int
     clipped_inflow_edge_stages: int
+    ignored_outflow_pressure_edge_stages: int
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -539,6 +544,7 @@ class _Boundary:
             if len(idx):
                 self.groups.append((idx, cond, tag))
         self.clipped_inflow = 0
+        self.ignored_outflow_pressure = {}
         self.extrapolated = np.zeros(len(geo.b_tag), dtype=bool)
         for idx, cond, _tag in self.groups:
             if isinstance(cond, SupersonicOutflow):
@@ -569,9 +575,20 @@ class _Boundary:
                 unb = un + 2.0 / (g - 1.0) * (c - cb)                             # J+ = un + 2c/(g-1) kept
                 ub, vb = u + (unb - un) * nn[:, 0], v + (unb - un) * nn[:, 1]
                 out = np.column_stack([rb, ub, vb, pb])
+                # a supersonic exit ignores pb unless pb exceeds the normal-shock pressure of the inside state:
+                # then a shock must stand or move upstream, and pb is applied
                 supersonic = un >= c
-                out[supersonic] = q[supersonic]
+                shock = p * (1.0 + 2.0 * g / (g + 1.0) * ((un / c) ** 2 - 1.0))
+                ignored = supersonic & (pb <= shock)
+                out[ignored] = q[ignored]
+                # applied to a supersonic state, the ghost keeps the inside density and velocity with pb: the
+                # edge's Riemann problem then holds the shock (the invariant-based ghost is far from it there)
+                driven = supersonic & ~ignored
+                out[driven] = np.column_stack([rho, u, v, pb])[driven]
                 ghost[idx] = out
+                if count:
+                    self.ignored_outflow_pressure[tag] = self.ignored_outflow_pressure.get(tag, 0) + \
+                        int(ignored.sum())
             elif isinstance(cond, SubsonicInflow):
                 ghost[idx], clipped = _subsonic_inflow_ghost(q, nn, cond, g, self.R)
                 if count:
@@ -830,6 +847,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             step += 1
         t = target
         out.append(U.copy())
+    for tag, ignored in boundary.ignored_outflow_pressure.items():
+        if ignored:
+            warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "
+                          f"the normal-shock pressure at {ignored} edge-stages, so it had no effect there; use "
+                          "SupersonicOutflow for a supersonic exit, or a higher pressure to drive a shock upstream",
+                          RuntimeWarning, stacklevel=2)
     states = np.stack(out)
     rho, u, v, p = _primitive(states, g)
     c = np.sqrt(g * p / rho)
@@ -842,4 +865,5 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     step_count=step, first_order_cell_stages=scheme.first_order_stages,
                                     first_order_cells=int(geo.singular.sum()),
                                     extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
-                                    clipped_inflow_edge_stages=boundary.clipped_inflow)
+                                    clipped_inflow_edge_stages=boundary.clipped_inflow,
+                                    ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()))
