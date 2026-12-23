@@ -88,7 +88,7 @@ def test_bad_friction_and_initial_penetration_are_refused():
     r = _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 0.0, off, 1e-7, outputs=2)
     assert r.minimum_gap[0] < -9e-5 and np.max(r.contact_energy) > 0
     mesh, off = two_bars(cells=2, gap=-1e-3)
-    with pytest.raises(ValueError, match="penetrates a paired surface"):
+    with pytest.raises(ValueError, match="inside the other body of a pair"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
 
 
@@ -236,3 +236,12 @@ def test_flat_matched_bars_raise_no_patch_warning():
     assert np.nanmin(r.minimum_gap) < 0
     assert not [w for w in caught if issubclass(w.category, ed.ContactResolutionWarning)], \
         [str(w.message) for w in caught]
+
+
+def test_an_overlap_deeper_than_a_cell_is_refused():
+    # review of the contact (2026-12-23), point 1: two 0.1 m cubes of 4 x 4 x 4 cells overlapping by 1.5 cells passed
+    # through each other in silence (a rejection deeper than the element was taken as the body's other side)
+    a, b = box_mesh(0.1, 0.1, 0.1, 4, 4, 4), box_mesh(0.1, 0.1, 0.1, 4, 4, 4)
+    mesh, (_, off) = cases.join((a, (0, 0, 0), "a"), (b, (0.1 - 1.5*0.025, 0, 0), "b"))
+    with pytest.raises(ValueError, match="50 node.s. inside the other body of a pair"):
+        _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
