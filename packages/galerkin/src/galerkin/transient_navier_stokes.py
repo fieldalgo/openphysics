@@ -33,6 +33,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from . import _flow_residual
 from . import _stokes_common as _stokes
 from . import _transient_flow as _flow
 from ._transient_flow import TransientNavierStokesConvergenceError
@@ -160,19 +161,24 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
         problem.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
         residuals = []
         pressure, multiplier = None, 0.0
+        settled = _flow_residual.Settled(problem)
         for _ in range(_NEWTON_STEPS):
             C = problem.oseen(u)
             matrix = coefficient * problem.M + problem.A + C + problem.newton_part(u)
             u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + C @ u)
             r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history)
             residuals.append(r)
-            if r <= _TOLERANCE:
+            if r <= _TOLERANCE and settled(u):
                 break
-        else:
+        if r > _TOLERANCE:
             raise TransientNavierStokesConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
                 f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
                 step, residuals)
+        if not settled.usable:
+            raise TransientNavierStokesConvergenceError(
+                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
+                "smaller time step may help", step, residuals)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         for tag, value in problem.flows(u).items():
