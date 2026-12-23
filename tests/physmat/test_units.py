@@ -995,9 +995,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-COIL-RESOLUTION of the 3D coil kinds (a winding the mesh does not resolve): 171 and 85 until then.
     # W-COIL-RESOLUTION of the 3D coil kinds (a winding the mesh does not resolve): 144 and 68 until then.
     # W-MOVING-BODIES of em.moving_conductor3d (one motion region of several bodies): 172 and 86 until then.
-    assert len(codes) == 173
+    # W-MOVING-BODIES of em.moving_conductor3d (one motion region of several bodies): 145 and 69 until then.
+    # W-MOVING-RESOLUTION of em.moving_conductor3d (motion not resolved on the mesh): 173 and 87 until then.
+    assert len(codes) == 174
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 87
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 88
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 29
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
