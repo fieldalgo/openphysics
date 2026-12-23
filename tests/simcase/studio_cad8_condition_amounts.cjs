@@ -53,3 +53,13 @@ test('more than asked: a hole meshed inside its circle leaves a larger face or b
  // no line says "of the" or "only" when more went in
  for(const l of Object.values(lines))assert.doesNotMatch(l.en,/ of the |less|smaller/,l.id);
 });
+
+test('every line ends with the signed difference in per cent and that a smaller curve tolerance makes it smaller',()=>{
+ const both={conditions:{bc5:{quantity:'heat_w',asked:10,applied:9.749,differs:true},bc6:{quantity:'area_mm2',asked:250,applied:285,differs:true}},
+  bodies:{body3:{quantity:'heat_w',asked:2,applied:2.05,differs:true}}};
+ const lines=Object.fromEntries(A.amountLines(both,doc).map(l=>[l.id,l]));
+ assert.match(lines.bc5.en,/: round faces are meshed as polygons\. The difference is −2\.5 %; a smaller curve tolerance for the mesh makes it smaller\.$/);
+ assert.match(lines.bc5.ko,/ 차이는 −2\.5 %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다\.$/);
+ assert.match(lines.bc6.en,/ The difference is \+14\.0 %; a smaller curve tolerance for the mesh makes it smaller\.$/);
+ assert.match(lines.body3.en,/ The difference is \+2\.5 %; a smaller curve tolerance for the mesh makes it smaller\.$/);
+});
