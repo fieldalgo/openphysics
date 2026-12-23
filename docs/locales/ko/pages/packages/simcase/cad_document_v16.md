@@ -973,8 +973,13 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   적분점에서 `σ = C(ε − α (T − T_ref) I)`입니다. 버전 11의 네 절점 온도 평균은 1차에만 씁니다.
 - **강체 운동 규칙**과 풀이 전의 다른 검사는 같은 면에서 1차의 것입니다.
 - **풀이 경로.** 1차와 같습니다. 반복을 먼저 하고, 지지가 멀리 닿는 바디는 곧바로 분해하며, 반복이 받아들여지지
-  않으면 분해합니다. 분해는 그 메모리 모형, 미지수 n에 대해 145 + 6.269 × 10⁻⁷ n² MB(잰 가장 촘촘한 바디)가 실행의
-  메모리 한도 안일 때만 씁니다(8,192 MB에서 미지수 약 113,000). 아니면 반복만 하며, 풀지 못한 계는 거부합니다(15.6절).
+  않으면 분해합니다. 분해는 그 메모리 한계가 실행의 메모리 한도 안일 때만 씁니다. 한계는 촘촘한 모형, 미지수 n에 대해
+  145 + 6.269 × 10⁻⁷ n² MB(잰 가장 촘촘한 바디. 8,192 MB에서 미지수 약 113,000)와, 추정한 분해 항목 하나에 145 + 2.35 ×
+  10⁻⁵ MB인 심판(`simcase.factor_entries_estimate_p2`) 가운데 작은 것입니다. 심판은 촘촘한 모형이 들지 않을 때만, 메모리
+  한도의 0.3으로 묶인 자식에서 돌며, 그 한도에서 멈추거나 달리 실패하면 "들지 않음"입니다([지원 쪽](cad_support.md)).
+  아니면 반복만 하며, 풀지 못한 계는 거부합니다(15.6절). 2차 반복은 실행에 남은 시간에서 5초를 뺀 만큼을 받고
+  (`galerkin.elasticity3d.iteration_time_limit`), 그 풀이가 제때 끝날 수 없음이 증명되는 대로 멈춥니다. 분해가 허락되면
+  그때 분해하고, 아니면 그 계는 풀리지 않은 것입니다(15.6절).
   엔진의 분해 한도 미지수 76,000은 CAD 경로에 적용하지 않습니다. 서버에 PyAMG가 설치되어 있으면(`galerkin[amg]`, `simcase[studio]` 설치가 함께
   가져오며, PyPI에 PyAMG 휠이 없는 Linux aarch64와 Windows ARM64는 예외)
   반복은 대각 대신 평활 집적 AMG V-사이클 하나로 전처리합니다. 어느 계를 반복하는지, 분해와 그 보호, 결과의
@@ -1060,12 +1065,23 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   그대로입니다. 메모리 한도와 그 거부는 버전 12의 것입니다.
 - **풀지 못한 계.** 반복이 받아들여지지 않고 분해가 메모리 한도에 들지 않으면(15.4절) 실행은 `CAD_STRUCTURE`
   `reason` `unsolved`로, `params` `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}`
-  (`factor_mb`는 분해의 모형, `limit_mb`는 실행의 메모리 한도, `preconditioner`는 `"amg"`나 `"diagonal"`)와 함께
-  거부됩니다. 메시지(영어 원문): "The elastic system of {n} second-order unknowns was not solved: its iteration
+  (`factor_mb`는 15.4절의 분해 한계, `limit_mb`는 실행의 메모리 한도, `preconditioner`는 `"amg"`나 `"diagonal"`), 그리고
+  심판이 돌았으면 `factor_check`(`"referee"`, `"referee_capped"`, `"referee_failed"`)와, 실패한 심판이면 `factor_check_reason`과
+  함께 거부됩니다. 메시지(영어 원문): "The elastic system of {n} second-order unknowns was not solved: its iteration
   ({preconditioner} preconditioner) was not accepted, and factoring it would need about {factor_mb} MB, over the
   {limit_mb} MB limit. Use a larger mesh size or element order 1, or remove small features that keep the mesh
   fine; a model whose factorization fits the {limit_mb} MB limit is factored instead." 대각 전처리이면 마지막 문장이
-  "…is factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."으로 끝납니다.
+  "…is factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."으로 끝납니다. 한도에서 멈춘
+  심판의 메시지는 "factoring it would need more than the {limit_mb} MB limit", 실패한 심판의 것은 "the check of its
+  factorization's memory failed ({reason}), so it was not factored"라고 말합니다.
+- **시간 때문에 멈춘 반복.** 2차 반복이 실행의 시간 안에 끝날 수 없어 멈추고(15.4절) 분해가 허락되지 않으면, 거부는 같은
+  `unsolved`이며 그 `params`는 `factor_check` 앞에 `stopped` `"time"`, `elapsed_s`와 `at_least_s`(초, 소수 한 자리: 반복이 돈
+  시간과, 시작부터 센 풀이 전체 시간의 하한), `iterations`를 더합니다. 메시지(영어 원문): "The elastic system of {n}
+  second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) would not finish within the
+  run's time: after {k} iterations in {e} s it needed at least {b} s." 뒤에 위의 권고가 오고, `factor_check`가 없거나
+  `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만 " With a memory limit of at least {factor_mb} MB (the
+  server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead."가 붙습니다. 기록과 1차에서는 바뀌는 것이
+  없습니다.
 - 추정 경로는 2차의 수(`element_order`, `quadratic_nodes`, `unknowns`, `limits.unknowns`)로 답하며, 그때
   `quadratic_nodes`는 max(0, ⌈unknowns / 3 − N⌉)이고 N은 추정 절점 수입니다. 구조의 풀이 경로가 열려 있는
   동안(1차에서는 위에서 잰 자유 미지수가 10,000을 넘을 때; 2차에서는 언제나, 15.4절의 분해가 그 검사가 한도에

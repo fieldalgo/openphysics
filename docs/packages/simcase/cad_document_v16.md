@@ -1105,9 +1105,14 @@ As version 11 section 9 on the ten-node mesh, with these changes:
 - **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
 - **Solver path.** As at order 1: the iteration first, a body whose supports reach far factored at once,
   and a factorization when the iteration is not accepted. A factorization is used only where its memory
-  model, 145 + 6.269 × 10⁻⁷ n² MB for n unknowns (the most compact body measured), is within the run's memory
-  limit (about 113,000 unknowns at 8,192 MB); otherwise the iteration alone, and a system it does not solve is
-  refused (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
+  bound is within the run's memory limit: the smaller of the compact model, 145 + 6.269 × 10⁻⁷ n² MB for n
+  unknowns (the most compact body measured; about 113,000 unknowns at 8,192 MB), and the referee, 145 + 2.35 ×
+  10⁻⁵ MB per estimated factor entry (`simcase.factor_entries_estimate_p2`), which runs only where the compact
+  model does not fit, in a child limited to 0.3 of the memory limit; a referee stopped at that limit, or failing
+  otherwise, means "does not fit" ([support page](cad_support.md)). Otherwise the iteration alone, and a system
+  it does not solve is refused (section 15.6). The order 2 iteration is given the run's time left minus 5 s
+  (`galerkin.elasticity3d.iteration_time_limit`) and stops as soon as its solve provably cannot end in time;
+  where the factorization is allowed it then factors, otherwise the system is unsolved (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
   Where PyAMG is installed on the server (`galerkin[amg]`, which a `simcase[studio]` install brings except on
   Linux aarch64 and Windows ARM64, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
   smoothed-aggregation AMG V-cycle in place of the diagonal; which systems are iterated, the factorization and
@@ -1216,12 +1221,25 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
-  factorization's model, `limit_mb` the run's memory limit, `preconditioner` `"amg"` or `"diagonal"`). The message: "The elastic system
+  factorization's bound of section 15.4, `limit_mb` the run's memory limit, `preconditioner` `"amg"` or
+  `"diagonal"`), then, where the referee ran, `factor_check` (`"referee"`, `"referee_capped"` or
+  `"referee_failed"`) and, for a referee that failed, `factor_check_reason`. The message: "The elastic system
   of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) was not
   accepted, and factoring it would need about {factor_mb} MB, over the {limit_mb} MB limit. Use a larger mesh
   size or element order 1, or remove small features that keep the mesh fine; a model whose factorization fits
   the {limit_mb} MB limit is factored instead." With the diagonal preconditioner its last sentence ends "…is
-  factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."
+  factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it." A capped referee's
+  message says "factoring it would need more than the {limit_mb} MB limit", a failed one's "the check of its
+  factorization's memory failed ({reason}), so it was not factored".
+- **An iteration stopped for time.** Where the order 2 iteration stops because it cannot finish within the run's
+  time (section 15.4) and the factorization is not allowed, the refusal is the same `unsolved`, its `params` adding,
+  before `factor_check`, `stopped` `"time"`, `elapsed_s` and `at_least_s` (seconds to one decimal: the time the
+  iteration ran, and a lower bound on its solve's whole time from its start) and `iterations`. The message: "The
+  elastic system of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner)
+  would not finish within the run's time: after {k} iterations in {e} s it needed at least {b} s." followed by
+  the advice above, and, only where `factor_check` is absent or `"referee"` and the machine's physical memory holds
+  `factor_mb`, " With a memory limit of at least {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it
+  would be factored instead." Nothing changes in records or at order 1.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
   structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000; at order 2
