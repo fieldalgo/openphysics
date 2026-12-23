@@ -10,6 +10,7 @@ the repository root with one BLAS thread:
     OPENBLAS_NUM_THREADS=1 python studies/explicit_plasticity3d.py p5 8      # P5, the Taylor bar at R0/h = 8 (hours)
     OPENBLAS_NUM_THREADS=1 python studies/explicit_plasticity3d.py p5 12     # P5 at R0/h = 12 (many hours)
     OPENBLAS_NUM_THREADS=1 python studies/explicit_plasticity3d.py abaqus 8  # the Abaqus benchmark 1.3.10 variant
+    OPENBLAS_NUM_THREADS=1 python studies/explicit_plasticity3d.py freebar   # the P4 report in uniaxial stress (7 minutes)
 """
 import json
 import sys
@@ -27,8 +28,11 @@ def main(argv):
     elif which in ("p5", "abaqus") and len(argv) > 1:
         case = cases.TAYLOR if which == "p5" else cases.TAYLOR_ABAQUS
         yield dict(case=which, **cases.taylor_bar(int(argv[1]), case))
+    elif which == "freebar":
+        for cells in (200, 400, 800):
+            yield dict(case="freebar", **cases.free_bar_waves(cells))
     else:
-        raise SystemExit("usage: explicit_plasticity3d.py p3 | p5 CELLS | abaqus CELLS")
+        raise SystemExit("usage: explicit_plasticity3d.py p3 | p5 CELLS | abaqus CELLS | freebar")
 
 
 if __name__ == "__main__":
