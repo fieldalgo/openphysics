@@ -30,7 +30,7 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 | `fluid_mass_density`, `gravitational_acceleration` | kg/m³ 단위의 `rho_f`(스칼라 또는 영역 표)와 m/s² 단위의 `(2,)` 벡터 `g`입니다. 둘이 함께 유속의 중력 항을 이룹니다. 둘 다 주거나 둘 다 생략합니다. |
 | `element_order` | `1`(P1, 기본값) 또는 `2`(P2)입니다. |
 | `storage_coefficient` | 과도 해석 전용입니다. 1/Pa 단위의 `S`(`>= 0`)로, 스칼라 또는 영역 표를 받습니다. |
-| `time`, `time_integration` | 과도 해석 전용입니다. s 단위로 증가하는 시각(두 개 이상)입니다. `"bdf2"`(기본값)는 후진 오일러 한 단계 뒤 BDF2로 진행하며, 균일 격자(상대 편차 1e-12 이하)가 필요합니다. `"backward_euler"`는 어떤 격자든 받습니다. 자료는 각 단계의 끝에서 표본화합니다. |
+| `time`, `time_integration` | 과도 해석 전용입니다. s 단위로 증가하는 시각(두 개 이상)입니다. `"bdf2"`(기본값)는 후진 오일러 한 단계 뒤 BDF2로 진행하며, 균일 격자([반올림까지](transient_eddy_current.md#시간-격자))가 필요합니다. `"backward_euler"`는 어떤 격자든 받습니다. 자료는 각 단계의 끝에서 표본화합니다. |
 | `initial_pore_pressure` | 과도 해석 전용입니다. Pa 단위의 스칼라 또는 압력 자유도의 `(n,)`입니다(`n = N`, P2이면 `N + E`). |
 
 **공유 모서리.** 한 절점에서 만나는 두 태그는 두 값 중 큰 값의 1e-12 이내로 같을 때에만 그 절점의 압력을 함께 지정할 수

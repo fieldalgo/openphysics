@@ -30,7 +30,7 @@ As a document: [`mechanics.poroelasticity2d`](../simcase/porous2d.md).
 | `biot_coefficient` | `alpha`, `0 <= alpha <= 1`; a scalar or a region table. `alpha = 0` uncouples the fields. |
 | `storage_coefficient` | `S` in 1/Pa, `>= 0`. `S = 0` means incompressible constituents. |
 | `permeability`, `dynamic_viscosity` | As in `galerkin.porous_flow`: a scalar or SPD `(2, 2)` tensor in m², per region; `mu` in Pa s. |
-| `time`, `time_integration` | Increasing instants in s. `"bdf2"` (the default) takes one backward-Euler step, then BDF2, on a uniform grid. `"backward_euler"` accepts any grid. Data are sampled at the end of every step. |
+| `time`, `time_integration` | Increasing instants in s. `"bdf2"` (the default) takes one backward-Euler step, then BDF2, on a uniform grid ([to rounding](transient_eddy_current.md#time-grid)). `"backward_euler"` accepts any grid. Data are sampled at the end of every step. |
 | `prescribed_displacement` | `{(tag, component 0 or 1): m or callback}`. A callback takes `(points)`, `(points, t)` or `(t)`. The supports must hold both shifts and the rotation, otherwise the solve is refused. |
 | `prescribed_pore_pressure` | `{tag: Pa or callback}`: the drained faces. |
 | `traction` | `{tag: (2,) Pa or callback (points, outward_normals[, t]) or (t)}`. A tag may not prescribe a displacement component and give a traction with that component, unless that traction component is a constant zero. |
