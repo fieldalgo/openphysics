@@ -36,7 +36,8 @@ export const STRINGS=Object.freeze({
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
   scalar_field:'{field} is a scalar field; arrows and streamlines draw the record\'s vector field.',
   saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
-  last_step_only:'{field} is given at the last step only',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
+  last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
+  deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -62,7 +63,8 @@ export const STRINGS=Object.freeze({
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
   scalar_field:'{field}는 스칼라장입니다. 화살표와 유선은 기록의 벡터장을 그립니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
-  last_step_only:'{field}는 마지막 걸음에서만 주어집니다',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
+  last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
+  deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -135,6 +137,9 @@ export function checkRecord(r,what='The record'){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
   if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);
   if(f.no_value_at!==undefined&&!(Array.isArray(f.no_value_at)&&f.no_value_at.every(k=>Number.isInteger(k)&&k>=0&&k<Math.max(1,instantsOf(r)))))fail(`${what}'s field ${f.name} lists the instants it has no value at as whole numbers of its instants.`);}
+ if(r.deformation!==undefined&&r.deformation!==null){const v=f32(r.deformation.values);
+  if(v.length!==2*n)fail(`${what}'s deformation has ${v.length} values, not ${2*n} (x and y at each node).`);
+  if(r.vector)fail(`${what} has a deformation and a vector field: a displacement is not drawn as arrows.`);}
  for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
   if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
  const given=k=>r[k]!==undefined&&r[k]!==null;
@@ -151,7 +156,7 @@ export function checkRecord(r,what='The record'){
   if(!r.sweep&&!r.path&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
   const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
   for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
-  count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
+  count(s.vector,'vector');count(s.deformation,'deformation');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  return r;
@@ -274,6 +279,41 @@ export function fieldAt(record,name,p,hit=null){
  if(f.where==='triangles')return v[h.t];
  const {tri}=mesh;return h.lam[0]*v[tri[3*h.t]]+h.lam[1]*v[tri[3*h.t+1]]+h.lam[2]*v[tri[3*h.t+2]];
 }
+// -- the deformed shape (S10): a record's `deformation` {title, unit, values: x and y at each node} (a displacement at
+// the nodes; per step in steps.deformation) draws the mesh's outline at x + s·u over the undeformed outline. A
+// displacement is not a velocity: such a record has no vector field, so no arrows and no streamlines.
+const DEFORMATIONS=new WeakMap();
+export function deformationOf(record){
+ const d=record?.deformation;if(!d)return null;
+ if(!DEFORMATIONS.has(d))DEFORMATIONS.set(d,f32(d.values));return DEFORMATIONS.get(d);
+}
+export const DEFORMATION_SHARE=0.05;   // the starting scale draws the largest |u| at this share of the domain's size
+/** The starting scale s: the largest |u| over every kept step drawn at 5% of the domain's size (1 when u is 0). */
+export function deformationScale(record){
+ const whole=record.whole??record,n=instantsOf(whole),d=meshOf(whole).domain;
+ const size=Math.max(d.xmax-d.xmin,d.ymax-d.ymin);let big=0;
+ for(const r of n?Array.from({length:n},(_,k)=>atInstant(whole,k)):[whole]){const u=deformationOf(r);if(!u)continue;
+  for(let i=0;i<u.length;i+=2)big=Math.max(big,Math.hypot(u[i],u[i+1]));}
+ return big>0?DEFORMATION_SHARE*size/big:1;
+}
+/** A node's position drawn at scale s: x + s·u. */
+export function deformedAt(record,node,s){
+ const {xy}=meshOf(record),u=deformationOf(record);
+ return u?[xy[2*node]+s*u[2*node],xy[2*node+1]+s*u[2*node+1]]:[xy[2*node],xy[2*node+1]];
+}
+/** The outline: each boundary segment undeformed and at x + s·u, as [[a, b]...] pairs of points. */
+export function outlineOf(record,s){
+ const mesh=meshOf(record),{xy}=mesh;
+ return {undeformed:mesh.segments.map(([i,j])=>[[xy[2*i],xy[2*i+1]],[xy[2*j],xy[2*j+1]]]),
+  deformed:deformationOf(record)?mesh.segments.map(([i,j])=>[deformedAt(record,i,s),deformedAt(record,j,s)]):null};
+}
+/** The displacement at p (linear in its triangle), or null outside. */
+export function deformationAt(record,p,hit=null){
+ const u=deformationOf(record);if(!u)return null;
+ const mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
+ const {tri}=mesh,[a,b,c]=[tri[3*h.t],tri[3*h.t+1],tri[3*h.t+2]];
+ return [h.lam[0]*u[2*a]+h.lam[1]*u[2*b]+h.lam[2]*u[2*c],h.lam[0]*u[2*a+1]+h.lam[1]*u[2*b+1]+h.lam[2]*u[2*c+1]];
+}
 export function requireVector(record){
  if(!record.vector)fail(words('no_vector',{fields:record.fields.map(f=>f.name).join(', ')}));
  return record.vector;
@@ -324,7 +364,8 @@ export function atInstant(record,k){
   s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
   if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
- const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,
+ const deformation=record.deformation&&s.deformation?{...record.deformation,values:s.deformation[k]}:record.deformation;
+ const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,...(deformation?{deformation}:{}),
   ...(Object.keys(none).length?{masks:{...record.masks,...none}}:{})};
  if(s.balance)out.balance=s.balance[k];
  Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
@@ -457,7 +498,8 @@ export function probeText(record,field,p){
   return `${words('last_step_only',{field:r.field})} (at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m)`;}
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
- const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
+ const d=deformationAt(record,p),du=d?`; ${words('deformation_probe',{title:record.deformation.title,x:sig(d[0]),y:sig(d[1]),unit:record.deformation.unit})}`:'';
+ const v=(r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'')+du;
  const c=record.mesh.coordinates||['x','y'];
  return `${r.field} = ${sig(r.value)}${r.unit?` ${r.unit}`:''}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
 }
