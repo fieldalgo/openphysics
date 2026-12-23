@@ -53,6 +53,9 @@ table_chain:'Chain',table_mark:'Mark',step:'Step',below_rounding_short:'below ro
   balance_power:'input {input} {unit} = viscous {viscous} + thermal {thermal} + absorbed at the impedances {absorbed}{porous}{plates}{screens} {unit}; closure {ratio}',balance_power_porous:' + porous {porous}',balance_power_plates:' + perforated plates {plates}',balance_power_screens:' + screens {screens}',balance_power_ok:': balances (at most {bound})',balance_power_off:', above {bound}: it does not balance',
   over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
+  range_kept:'over the {n} kept instants',range_kept_points:'over the {n} kept points',range_kept_steps:'over the {n} kept steps',range_note_kept:'Colour range over the {n} kept instants: {min} to {max} {unit}',range_note_kept_points:'Colour range over the {n} kept points: {min} to {max} {unit}',range_note_kept_steps:'Colour range over the {n} kept steps: {min} to {max} {unit}',
+  range_note_held:'Colour range of {at}, the last shown with fields: {min} to {max} {unit}',held_instant:'instant {k}, t = {t} {unit}',range_note_held_none:'Colour range of {at}, the last shown with fields: none ({field} has no value there)',
+  range_note_none:'Colour range at this instant: none ({field} has no value at this instant)',range_note_none_point:'Colour range at this point: none ({field} has no value at this point)',range_note_none_step:'Colour range at this step: none ({field} has no value at this step)',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
   why_wall:'at a boundary',why_steps:'after the step limit',why_length:'after the length limit',why_stagnation:'where the velocity vanishes'}),
@@ -94,6 +97,9 @@ table_chain:'사슬',table_mark:'표시',step:'걸음',below_rounding_short:'반
   balance_power:'입력 {input} {unit} = 점성 {viscous} + 열 {thermal} + 임피던스에서 흡수 {absorbed}{porous}{plates}{screens} {unit}; 닫힘 {ratio}',balance_power_porous:' + 다공성 {porous}',balance_power_plates:' + 타공판 {plates}',balance_power_screens:' + 스크린 {screens}',balance_power_ok:': 맞음({bound} 이하)',balance_power_off:', {bound}보다 큼: 맞지 않음',
   over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
+  range_kept:'남긴 {n}개 순간 전체',range_kept_points:'남긴 {n}개 점 전체',range_kept_steps:'남긴 {n}걸음 전체',range_note_kept:'남긴 {n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_kept_points:'남긴 {n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_kept_steps:'남긴 {n}걸음 전체의 색 범위: {min}–{max} {unit}',
+  range_note_held:'장이 있는 마지막으로 보인 {at}의 색 범위: {min}–{max} {unit}',held_instant:'{k}번째 순간(t = {t} {unit})',range_note_held_none:'장이 있는 마지막으로 보인 {at}의 색 범위: 없음({field}: 그곳에는 값이 없음)',
+  range_note_none:'이 순간의 색 범위: 없음({field}: 이 순간에는 값이 없음)',range_note_none_point:'이 점의 색 범위: 없음({field}: 이 점에는 값이 없음)',range_note_none_step:'이 걸음의 색 범위: 없음({field}: 이 걸음에는 값이 없음)',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
   why_wall:'경계에서',why_steps:'단계 한도에서',why_length:'길이 한도에서',why_stagnation:'속도가 없는 곳에서'}),
@@ -332,8 +338,15 @@ export function fieldModel(record,name,{range='all'}={}){
   ...(f.absent?{absent:true,absentNote:f.absent_note??words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(fixed){out.range='fixed';out.rangeNote=words('range_note_fixed',{min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
- else if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
-  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
+ else if(record.whole){out.range=range==='all'?'all':'instant';const whole=record.whole,axis=axisOf(whole),at=whole.steps?.fields_at;
+  // over the kept instants when the record lists them (steps.fields_at), else over all; at an instant where the field
+  // has no value (a transient potential at t = 0) there is no range, and the line says so
+  const kept=Array.isArray(at),n=kept?at.length:instantsOf(whole);
+  out.none=!Number.isFinite(min)||!Number.isFinite(max);
+  out.rangeNote=(out.none&&out.range==='instant'?words({sweep:'range_note_none_point',path:'range_note_none_step'}[axis]??'range_note_none',{field:f.title}):
+   words(out.range==='all'?(kept?{sweep:'range_note_kept_points',path:'range_note_kept_steps'}[axis]??'range_note_kept':{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all'):
+    {sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n,min:sig(min),max:sig(max),unit:noteUnit(f.unit)})).trim();
+  if(Number.isInteger(record.instant))out.heldAt=heldAtText(whole,record.instant);}
  if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
@@ -744,8 +757,19 @@ export const warningsAt=record=>Number.isInteger(record?.instant)&&Array.isArray
  * not move the bar; nothing is drawn. Any other model is itself. */
 export function heldModel(model,last){
  if(!model?.absent||!last||last.absent||last.name!==model.name||last.range!==model.range)return model;
- return {...model,min:last.min,max:last.max,flat:last.flat,zero:last.zero,flatNote:'',
-  ...(last.rangeNote!==undefined?{rangeNote:last.rangeNote}:{}),...(last.log?{log:true,floor:last.floor,logNote:last.logNote}:{}),held:true};
+ // a range of one instant names the instant it is held from; the range over the kept instants is the same at every
+ // instant, so its line stays as it was
+ const of=last.range==='instant'&&last.heldAt?words(last.none?'range_note_held_none':'range_note_held',
+  {at:last.heldAt,field:last.title,min:sig(last.min),max:sig(last.max),unit:last.unit}).trim():last.rangeNote;
+ return {...model,min:last.min,max:last.max,flat:last.flat,zero:last.zero,flatNote:'',none:!!last.none,
+  ...(last.rangeNote!==undefined?{rangeNote:of}:{}),...(last.log?{log:true,floor:last.floor,logNote:last.logNote}:{}),held:true};
+}
+/** The words of the instant a held range comes from: "instant k, t = … s" (k as the slider counts, from 1); a sweep's
+ * point and a load path's step as the slider names them. */
+export function heldAtText(record,k){
+ const axis=axisOf(record);
+ if(axis==='time')return words('held_instant',{k:k+1,t:sig(record.time.values[k]),unit:record.time.unit});
+ return instantText(record,k);
 }
 export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against

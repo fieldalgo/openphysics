@@ -44,7 +44,10 @@ for(const range of ['instant','all']){
    else assert.deepEqual([before.min,before.max],[-5,30]);
    view.showInstant(through);const empty=view.map();
    assert.equal(empty.absent,true);
-   assert.deepEqual(kept(empty),kept(before),`${from} -> ${through}`);        // the range, the view and the field
+   // the range, the view and the field; a range of one instant names the instant it is held from (E2)
+   const held=range==='instant'?`Colour range of instant ${from+1}, t = ${from} s, the last shown with fields: ${before.min} to ${before.max} V`:before.rangeNote;
+   assert.deepEqual(kept(empty),{...kept(before),rangeNote:held},`${from} -> ${through}`);
+   if(range==='all')assert.equal(before.rangeNote,'Colour range over the 2 kept instants: -5 to 30 V');   // E1
    view.showInstant(from);assert.deepEqual(kept(view.map()),kept(before),`back to ${from}`);
   }
  });
@@ -69,4 +72,53 @@ test('a warning that names an instant is listed there as well as in the run\'s l
  assert.deepEqual(P.warningsAt({...rec,time:undefined,steps:undefined}),[]);     // a record without time: none
  const bad=record();bad.warnings[0].instant=4;
  assert.throws(()=>P.checkRecord(bad),/The record's warning I-FIRST-STEP-RESTARTED names an instant that is not one of its instants\./);
+});
+
+// review fixes E1-E3 (post hoc, after the review of the electrochemistry page's run in time)
+const ko=(key,vars)=>P.STRINGS.ko[key].replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+
+test('E1: with steps.fields_at the colour range is over the kept instants, and says so; without it, over all',()=>{
+ const rec=record(),m=P.fieldModel(P.atInstant(rec,3),'q');
+ assert.deepEqual([m.min,m.max],[-5,30]);
+ assert.equal(m.rangeNote,'Colour range over the 2 kept instants: -5 to 30 V');
+ assert.equal(ko('range_note_kept',{n:2,min:-5,max:30,unit:'V'}),'남긴 2개 순간 전체의 색 범위: -5–30 V');
+ const all=record();delete all.steps.fields_at;all.time.values=[0,3];all.steps.values=all.steps.values.slice(0,2);
+ assert.equal(P.fieldModel(P.atInstant(all,1),'q').rangeNote,'Colour range over all 2 instants: -5 to 30 V');
+ // a sweep and a load path say points and steps
+ const sweep={...record(),time:undefined,sweep:{points:[0,1,2,3].map(i=>({index:i,voltages:{a:i}}))}};
+ assert.equal(P.fieldModel(P.atInstant(sweep,3),'q').rangeNote,'Colour range over the 2 kept points: -5 to 30 V');
+});
+
+test('E2: the held range of one instant names that instant, in English and Korean',()=>{
+ const rec=record();
+ const last=P.fieldModel(P.atInstant(rec,3),'q',{range:'instant'}),empty=P.fieldModel(P.atInstant(rec,1),'q',{range:'instant'});
+ const held=P.heldModel(empty,last);
+ assert.deepEqual([held.min,held.max,held.held],[-5,5,true]);
+ assert.equal(held.rangeNote,'Colour range of instant 4, t = 3 s, the last shown with fields: -5 to 5 V');
+ assert.equal(ko('range_note_held',{at:ko('held_instant',{k:4,t:3,unit:'s'}),min:-5,max:5,unit:'V'}),
+  '장이 있는 마지막으로 보인 4번째 순간(t = 3 s)의 색 범위: -5–5 V');
+ // over the kept instants the held line is the same line (the range is the same at every instant)
+ const lastAll=P.fieldModel(P.atInstant(rec,3),'q'),heldAll=P.heldModel(P.fieldModel(P.atInstant(rec,1),'q'),lastAll);
+ assert.equal(heldAll.rangeNote,lastAll.rangeNote);
+});
+
+test('E3: a field without a value at the shown instant has no colour range there, and the line says so',()=>{
+ const rec=record();rec.fields[0].no_value_at=[0];rec.fields[0].no_value_note='at t = 0 the potential is the solver\'s start, not a solution';
+ const at0=P.fieldModel(P.atInstant(rec,0),'p',{range:'instant'});
+ assert.equal(at0.none,true);
+ assert.equal(at0.rangeNote,'Colour range at this instant: none (p has no value at this instant)');
+ assert.doesNotMatch(at0.rangeNote,/Infinity/);
+ assert.equal(ko('range_note_none',{field:'p'}),'이 순간의 색 범위: 없음(p: 이 순간에는 값이 없음)');
+ // over the kept instants the instant without a value is left out, as before
+ const all=P.fieldModel(P.atInstant(rec,0),'p');
+ assert.deepEqual([all.min,all.max,all.none],[7,9,false]);
+ assert.equal(all.rangeNote,'Colour range over the 2 kept instants: 7 to 9 V');
+ // a range held from it says there was no value there
+ const held=P.heldModel(P.fieldModel(P.atInstant(rec,1),'p',{range:'instant'}),at0);
+ assert.equal(held.rangeNote,'Colour range of instant 1, t = 0 s, the last shown with fields: none (p has no value there)');
+ // and through the view: at t = 0 at this instant, then at an instant without fields
+ const view=harness(rec);view.open(doc());
+ return tick().then(()=>view.run()).then(()=>{view.showField('p');view.showRange('instant');view.showInstant(0);
+  assert.equal(view.map().rangeNote,'Colour range at this instant: none (p has no value at this instant)');
+  view.showInstant(1);assert.equal(view.map().rangeNote,'Colour range of instant 1, t = 0 s, the last shown with fields: none (p has no value there)');});
 });
