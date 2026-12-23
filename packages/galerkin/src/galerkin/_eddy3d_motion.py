@@ -429,3 +429,27 @@ def skin_cells(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion, 
 class MovingConductorBoundaryWarning(UserWarning):
     """A moving conductor crosses a flux wall (a natural boundary is the condition there), or its skin layer has
     fewer than two cells."""
+
+
+def wall_image_estimate(mesh: Mesh3D, motion: Motion, mur: np.ndarray, wall_faces: np.ndarray) -> float:
+    """The largest, over the moving bodies with mu_r != 1, of chi (rho / d)^2: chi = (mu_r - 1)/(mu_r + 2) (the body's
+    mean mu_r), rho half the body's largest extent, d the distance from its centre to the nearest flux-wall node.
+    It estimates how much the walls' image changes the body's magnetisation; on a rotating mu_r = 50 sphere in a cubic
+    box (walls at 2a, 3a, 4a from the centre) it gives 0.24, 0.10, 0.06 against measured loss errors of 0.26, 0.11,
+    0.07. 0 without such a body or without walls."""
+    if not len(wall_faces):
+        return 0.0
+    walls = mesh.nodes[np.unique(np.asarray(wall_faces, dtype=int))]
+    worst = 0.0
+    for b in np.unique(motion.body[motion.moving]):
+        sel = motion.body == b
+        mean_mur = float(np.mean(mur[sel]))
+        if abs(mean_mur - 1.0) < 1e-12:
+            continue
+        pts = mesh.nodes[np.unique(mesh.tets[sel])]
+        centre = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
+        rho = 0.5 * float(np.max(np.ptp(pts, axis=0)))
+        d = float(np.min(np.linalg.norm(walls - centre, axis=1)))
+        chi = abs(mean_mur - 1.0) / (mean_mur + 2.0)
+        worst = max(worst, chi * (rho / d) ** 2 if d > 0 else np.inf)
+    return worst

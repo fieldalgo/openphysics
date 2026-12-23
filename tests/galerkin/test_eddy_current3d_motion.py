@@ -387,3 +387,15 @@ def test_a_wall_potential_that_is_not_finite_is_refused_by_name():
     with pytest.raises(ValueError, match="wall_vector_potential returned values that are not finite"):
         solve_eddy_current_3d(mesh, angular_frequency=1.0, electrical_conductivity=sigma, flux_walls=WALLS,
                               wall_vector_potential=lambda p: np.full(p.shape, np.nan))
+
+
+def test_a_permeable_moving_body_near_the_walls_warns():
+    """chi (rho/d)^2 for the plate body (mu_r 50): rho = half the box, d = 1/8 to the z walls; mu_r 1 does not warn."""
+    mesh, sigma, coil = plate_and_coil()
+    kw = dict(angular_frequency=0.0, electrical_conductivity=sigma, flux_walls=["z0", "z1"], stranded_coils=[coil],
+              motion=[Translation("body", (0.001, 0.0, 0.0))])
+    with pytest.warns(MovingConductorBoundaryWarning, match="close to the flux walls"):
+        r = solve_eddy_current_3d(mesh, relative_permeability=np.where(mesh.regions == 1, 50.0, 1.0), **kw)
+    assert r.motion_info["wall_image"] > 0.03
+    r = solve_eddy_current_3d(mesh, **kw)
+    assert r.motion_info["wall_image"] == 0.0
