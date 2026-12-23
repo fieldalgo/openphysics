@@ -2072,6 +2072,39 @@ pub fn build(
             }
         }
         // The triangles of every kept piece that is not planar.
+        // A corner of the kernel's triangles that lies off its trimmed face, not on an edge (NIST CTC-04
+        // face 15243: a sphere whose own pole is a vertex of the face, one kernel point 0.16 mm outside
+        // the face across an edge, its triangle folded): moved onto its nearest neighbour in that face
+        // that is on the face, the triangles it leaves without area dropped. Only corners of triangles
+        // that turn against the surface's normal are asked, so a face without such a triangle is seeded
+        // as before.
+        let stray: HashMap<u32, u32> = {
+            let on_line: std::collections::HashSet<u32> = s.lines.iter().flatten().copied().collect();
+            // analytic surfaces only: a free-form face's projection reads the cut bodies, which are not
+            // given yet here (it panicked the worker on the first free-form face)
+            let curved = |f: usize| {
+                pieces.get(f).map(|&p| &s.pieces[p]).filter(|p| p.kept && p.lattice.is_none() && matches!(p.surf, Some(sf) if !matches!(sf, Surf::Other { .. })))
+            };
+            let mut off: std::collections::HashSet<u32> = std::collections::HashSet::new();
+            for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+                let f = f as usize;
+                let Some(piece) = curved(f) else { continue };
+                let [pa, pb, pc] = t.map(|k| mesh.positions[k as usize]);
+                let Some((_, normal)) = piece.surf.and_then(|sf| sf.project(&s.cuts, (pa + pb + pc) / 3.)) else { continue };
+                if dot(cross(pb - pa, pc - pa), normal * piece.sense) > 0. {
+                    continue;
+                }
+                for &k in t {
+                    let q = mesh.positions[k as usize];
+                    let edge = s.pool.find(q).is_some_and(|v| on_line.contains(&v));
+                    if !edge && !matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                        off.insert(k);
+                    }
+                }
+            }
+            let triangles: Vec<[u32; 3]> = mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, f)| curved(**f as usize).is_some()).map(|(t, _)| *t).collect();
+            collapsed(&triangles, &off, &mesh.positions)
+        };
         let mut meshed = vec![false; points.len()];
         for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
             let f = f as usize;
@@ -2080,7 +2113,7 @@ pub fn build(
             if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept || s.pieces[piece].lattice.is_some() {
                 continue;
             }
-            let v = t.map(|k| s.pool.at(mesh.positions[k as usize]));
+            let v = t.map(|k| s.pool.at(mesh.positions[*stray.get(&k).unwrap_or(&k) as usize]));
             if v[0] != v[1] && v[1] != v[2] && v[2] != v[0] {
                 s.add_tri(v, piece);
             }
@@ -2890,6 +2923,25 @@ fn coplanar(loops: &[Vec<u32>], points: &[Vec3]) -> bool {
 }
 
 /// For each edge of the cut body, the first face that uses it.
+/// Where each corner in `off` goes, among `triangles` of the kernel's mesh (corners index `positions`): the
+/// nearest corner of a triangle it shares that is not in `off` (the lower index on a tie). A corner whose
+/// triangles all have their other corners in `off` too goes nowhere and is left as it is.
+fn collapsed(triangles: &[[u32; 3]], off: &std::collections::HashSet<u32>, positions: &[Vec3]) -> HashMap<u32, u32> {
+    let mut to: HashMap<u32, (f64, u32)> = HashMap::new();
+    for t in triangles {
+        for &k in t.iter().filter(|k| off.contains(k)) {
+            for &n in t.iter().filter(|n| !off.contains(n)) {
+                let d = len(positions[n as usize] - positions[k as usize]);
+                let e = to.entry(k).or_insert((f64::INFINITY, n));
+                if d < e.0 || (d == e.0 && n < e.1) {
+                    *e = (d, n);
+                }
+            }
+        }
+    }
+    to.into_iter().map(|(k, (_, n))| (k, n)).collect()
+}
+
 fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
     let mut out = vec![None; topo.edge_count()];
     for f in 0..topo.face_count() {
@@ -2963,6 +3015,36 @@ mod tests {
     use super::{FACE_COPY_FACES, face_alone, face_body, one_face_record};
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    #[test]
+    fn a_kernel_seed_off_its_face_goes_to_its_nearest_neighbour_on_it() {
+        use super::collapsed;
+        use std::collections::HashSet;
+        // a hexagon of boundary corners 0..6 about an interior corner 6, which lies off the face
+        let mut positions: Vec<Vec3> = (0..6).map(|k| {
+            let t = std::f64::consts::PI / 3. * k as f64;
+            Vec3::new(t.cos(), t.sin(), 0.)
+        }).collect();
+        positions.push(Vec3::new(0.9, 0.05, 0.)); // nearest to corner 0
+        let fan: Vec<[u32; 3]> = (0..6).map(|k| [6, k, (k + 1) % 6]).collect();
+        let to = collapsed(&fan, &HashSet::from([6]), &positions);
+        assert_eq!(to.get(&6), Some(&0));
+        // after the move, the triangles that lose their area are dropped: the hexagon is a fan from corner 0
+        let kept: Vec<[u32; 3]> = fan.iter().map(|t| t.map(|k| *to.get(&k).unwrap_or(&k))).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).collect();
+        assert_eq!(kept.len(), 4);
+        // every interior seed off the face (two interior corners 6 and 7, both off): each goes to a boundary
+        // corner, and the face is filled from its boundary alone
+        positions[6] = Vec3::new(0.4, 0.1, 0.);
+        positions.push(Vec3::new(-0.4, -0.1, 0.));
+        let two: Vec<[u32; 3]> = vec![[6, 0, 1], [6, 1, 2], [6, 2, 7], [7, 2, 3], [7, 3, 4], [7, 4, 5], [7, 5, 6], [6, 5, 0]];
+        let to = collapsed(&two, &HashSet::from([6, 7]), &positions);
+        assert!(to.get(&6).is_some_and(|&n| n < 6) && to.get(&7).is_some_and(|&n| n < 6), "{to:?}");
+        let kept: Vec<[u32; 3]> = two.iter().map(|t| t.map(|k| *to.get(&k).unwrap_or(&k))).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).collect();
+        assert!(kept.iter().flatten().all(|&k| k < 6), "{kept:?}");
+        // a corner whose triangles have no corner on the face is left as it is
+        let to = collapsed(&[[6, 7, 6]], &HashSet::from([6, 7]), &positions);
+        assert!(to.is_empty());
+    }
 
     /// U7's box (tests/simcase/data/cad_step/box_vertex_off.step) with its vertex where its edges meet.
     fn u7_box() -> kernel::Body {
