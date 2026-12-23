@@ -47,7 +47,8 @@ state.displacement                                    # (2, N + E, 2) m
     of the elements there: those at the surface on both of its sides and their neighbours) has a negative
     eigenvalue of the solid's tangent stiffness, with field and gap condensed (`resolved_unstable_modes`). They are
     counted, not searched for: the solid's interior by a symmetric factorization, its surface by all eigenvalues of
-    the dense condensed stiffness;
+    the dense condensed stiffness. A motion of the whole body with kinks at corners, such as a plate tilting on its post, counts when at
+    least 90 % of its squared surface motion is of such wavelengths;
   - no shorter wave has lost its stiffness at any point of the surface (`short_wave_stiffness`). Such a wave sees only the
     local strain and field, a half-space without a length, so this needs no mesh size.
 
@@ -118,6 +119,35 @@ The stability flag was corrected after an independent review. It had looked at t
 ripples the negative ones lie farther away, and unstable states were called stable. The count now agrees with dense
 eigenvalues at every state of six columns in the tests (g/H from 0.1 to 1) and of a seventh, 16 cells wide, run once by hand.
 The values in the table did not change.
+
+### Motions of the body
+
+Corrected on 2026-12-23, criteria registered before the change. **The limit had been far too high, on the unsafe side, for structures that tilt.** A tilt has
+kinks at the corners, so the smooth surface motions hold it only up to a remainder that is stiffer than the tilt itself, and it was taken for an error of
+the mesh. The case is a plate 12 × 2 on a post 9 long, 1 above the ground (E = 160 GPa, ν = 0.22, whole model). Columns, beams and layers were not affected.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| G1, limit against that of all motions of the same mesh; posts 2, 1 and 3 wide | 1e-6 | below 1e-6 (before: 1.9 times too high for the post 2 wide) | met |
+| G1, change of the limit when the elements are halved | ≤ 2 % | post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh) | **registered, not met** |
+| G2, post 2 wide, against a slice in the 3D engine, which counts all motions | ≤ 2 % | −0.8, −0.4, −0.2 % on three meshes | met |
+| G3, half of the plate | gives the voltage maximum, and says that tilting is not judged | as registered | met |
+| G4, all earlier rows of this page | each inside its own gate | as registered | met |
+| G5, fault: the added count left out | caught by G1 | caught | met |
+| H1, eight more models on two meshes each (below): no motion with an unresolved share up to 0.5 loses its stiffness at a lower voltage | none | none | met |
+| H2, their limit on the coarse mesh against that with the elements halved | at most 5 % higher | at most 2.7 %, but 5.2 % for a plate between two thin beams (5.0 % in the 3D engine too) | **registered, not met** |
+| H3, comb finger between two walls against a rigid bar on a cantilever | 10 % | −5.6 % (0.355 against 0.376 GV; its voltage maximum is 14.4 GV) | met |
+| H3, two plates over one ground against the weaker one alone | 1 % | +6.5 and +8.4 % | **registered, not met** |
+
+The models of H1: a plate on a post off its middle, on two and on three posts, at the end of a cantilever and between two thin beams; the comb finger; the two
+plates and the weaker one alone. As slices in the 3D engine, those it does not refuse as too soft agree within 2 % (the comb finger was not run there). That engine also gives the two plates 8.9 % more
+than the weaker one alone (1.055 and 0.969 GV; here 1.051 and 0.969): alone, with more air on one side, it leans from the start. So that miss is one of the
+comparison, not of the limit. Twisting has no counterpart in plane strain.
+
+For a structure that leans slightly from the start, `stability_limit_reason` can read `resolved_motions` where the voltage has a maximum: the curve may step
+over the narrow gap to its other branch. The limit is the last stable state all the same.
+
+The unresolved share was 0.0002 to 0.008 for the tilts and above 0.93 for motions of single elements; the bound, 0.1, was taken from the frequencies and not tuned.
 
 ### The ripple limit
 
@@ -222,6 +252,8 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py` and `test_electrostatic_
 
 ## Limits
 
+- **A model cut at planes of symmetry does not see the structure tilt.** With a `sliding_boundary`, `stable` means stable within that symmetry, and the
+  result says so (`symmetry_note`). Half of the plate on a post above gives 5.19 GV, the whole 2.66 GV. Check the voltage on the whole structure.
 - **Large compression.** The solid is geometrically nonlinear, but its material law is linear (St. Venant–Kirchhoff). It is
   wrong at large strain and softens unphysically under strong compression.
 - **Soft, thick layers ripple first.** When the gap is about as deep as the solid is thick, the surface loses its

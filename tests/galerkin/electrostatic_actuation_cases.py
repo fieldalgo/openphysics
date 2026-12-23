@@ -111,6 +111,41 @@ def uneven_layer(scale=1.0):
 
 
 @lru_cache(maxsize=None)
+def plate_on_a_post(half=False, n=1, post=1.0):
+    """A plate (12 x 2, 1 above the ground) hanging from a thin post (2 post x 9), in plane strain: it tilts. half: cut at x = 0."""
+    def refined(points):
+        return np.unique(np.concatenate([np.linspace(a, b, n + 1) for a, b in zip(points, points[1:])]))
+    right, ys = refined([0, post, 3, 6, 8]), refined([0, 0.25, 0.5, 0.75, 1, 2, 3, 6, 9, 12])
+    tags = {"top": (lambda x, y: y > 12 - 1e-9, True), "ground": (lambda x, y: y < 1e-9, False)}
+    held = {"top": (0, 0)}
+    if half:
+        tags.update(cut=(lambda x, y: x < 1e-9, True), below=(lambda x, y: x < 1e-9, False))
+        held["cut"] = (0, None)
+    mesh = tensor(right if half else np.concatenate([-right[:0:-1], right]), ys, lambda x, y: np.where(
+        ((abs(x) < 6) & (y > 1) & (y < 3)) | ((abs(x) < post) & (y > 3)), 0, 1), tags)
+    return mesh, dict(youngs_modulus=1.6e11, poisson_ratio=0.22, ground=mesh.boundary["ground"], prescribed_displacement=held,
+                      sliding_boundary=("below",) if half else ())
+
+
+def _held_and_grounded(xs, ys, solid, held, ground):
+    mesh = tensor(xs, ys, lambda x, y: np.where(solid(x, y), 0, 1), {"held": (held, True), "ground": (ground, False)})
+    return mesh, dict(youngs_modulus=1.6e11, poisson_ratio=0.22, ground=mesh.boundary["ground"], prescribed_displacement={"held": (0, 0)})
+
+
+def comb_finger():
+    """An upright bar (2 x 11) on a thin neck (1 x 6), midway between two grounded walls, each 1 away: it moves sideways."""
+    return _held_and_grounded([-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2], [0, 2, 4, 6, 8, 11, 14, 17, 18], lambda x, y: (
+        (abs(x) < 1) & (y > 6) & (y < 17)) | ((abs(x) < 0.5) & (y <= 6)), lambda x, y: y < 1e-9, lambda x, y: (abs(x) > 2 - 1e-9) & (y > 5.9))
+
+
+def two_plates():
+    """Two plates on posts 2 and 1 wide over one ground: the one on the thin post tilts first."""
+    def plate(x, y, middle, half):
+        return (abs(x - middle) < 6) & (y > 1) & (y < 3) | (abs(x - middle) < half) & (y > 3)
+    return _held_and_grounded([-8, -6, -3, -1, 1, 3, 6, 8, 10, 13, 15.5, 16.5, 19, 22, 24], [0, 0.25, 0.5, 0.75, 1, 2, 3, 6, 9, 12],
+                              lambda x, y: plate(x, y, 0, 1) | plate(x, y, 16, 0.5), lambda x, y: y > 12 - 1e-9, lambda x, y: y < 1e-9)
+
+
 def shared_path(model, *arguments, youngs_modulus=1e6, poisson_ratio=0.3, maximum_travel, options=()):
     """(curve of ``model(*arguments)``, its warnings as text), computed once for all the tests that look at it."""
     from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d
