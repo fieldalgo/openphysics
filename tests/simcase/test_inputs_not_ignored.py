@@ -55,3 +55,31 @@ def test_material_values_that_are_not_read_are_kept_in_the_summary(name, tmp_pat
         assert saved[m]["source"] == "a handbook"
         if name.startswith("thermoelectric"):
             assert saved[m]["relative_permittivity"]["re"] == 3.0
+
+
+# ----------------------------------------------------------------------------- temperatures on plies without an expansion
+
+@pytest.mark.parametrize("load", [{"temperature_change": "50 K"}, {"temperature_gradient": "100 K/m"}])
+@pytest.mark.parametrize("name", ["plate_angle_ply_clamped", "shell_cross_ply_panel"])
+def test_a_temperature_on_a_ply_without_expansion_is_refused(name, load):
+    data = example(name)
+    (entry,) = data["physics"].values()
+    entry.update(load)
+    (record,) = data["materials"].values()
+    record["orthotropic"].pop("linear_expansion_coefficient", None)
+    (material,), (key,) = data["materials"], load
+    code, path, said = refusal(data)
+    assert (code, path) == ("E-PROPERTY-MISSING", f"materials.{material}.orthotropic.linear_expansion_coefficient")
+    assert key in said
+    record["orthotropic"]["linear_expansion_coefficient"] = ["0 1/K", "0 1/K"]             # a ply that does not expand says so
+    Document.from_dict(copy.deepcopy(data)).validate()
+
+
+def test_the_isotropic_ply_that_lacks_it_is_the_one_named():
+    data = example("plate_angle_ply_clamped")
+    entry = data["physics"]["plate"]
+    data["materials"]["m2"] = {"youngs_modulus": "70 GPa", "poisson_ratio": 0.3}
+    entry["layers"].append({"material": "m2", "thickness": "1 mm"})
+    Document.from_dict(copy.deepcopy(data)).validate()                                      # no temperature: not needed
+    entry["temperature_gradient"] = "100 K/m"
+    assert refusal(data)[:2] == ("E-PROPERTY-MISSING", "materials.m2.linear_expansion_coefficient")
