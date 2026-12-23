@@ -80,6 +80,9 @@ The criteria were registered before the code. Measured on Linux, Python 3.12, Nu
 - **B2.** The difference is physical: the beam equation has no shear. Its estimate, −4.8 (h/L)² for ν = 0 and −6.9 (h/L)²
   for ν = 0.3, matches the ν = 0 values to about 10 %. For ν = 0.3 a second, opposite term of first order in h/L appears;
   the likely cause, not verified, is that the clamp also blocks the beam's Poisson contraction.
+- **Meshes chosen after seeing results (post hoc).** The registration fixed neither the meshes nor ν. B7 uses levels 2, 3 and 4
+  of the graded mesh family; on levels 1, 2 and 3 the last change is 3.5e-4, above the 1e-4. B2 uses level 3, because
+  on uniform meshes the clamp-corner error hides the slenderness effect; ν = 0 was added next to 0.3.
 - **B3.** The cantilever's difference is of first order: the real fringe field at the tip, which the beam equation lacks.
 - **Not a gate.** No published static 2D pull-in value could be confirmed at its source, so none is used.
 

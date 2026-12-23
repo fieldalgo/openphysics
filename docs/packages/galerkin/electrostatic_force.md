@@ -66,6 +66,7 @@ scikit-fem probe. Measured on Linux, Python 3.12, NumPy 2.5.4, SciPy 1.18.1.
 |---|---|---|---|
 | A1, parallel plates, P1, P2 and 3D | relative error ≤ 1e-12 | below 1e-12 | met |
 | A2, force against differences of the discrete energy, at fixed voltage and at fixed charge | ≤ 1e-6 | ≤ 6.6e-9 | met |
+| A2, one node moved along each axis, against its nodal force; planar and axisymmetric, P1 and P2 (added after a review) | ≤ 1e-6 of the largest nodal force | ≤ 5.2e-8 | met |
 | A3, eccentric cylinders (radii 1 and 3, offset 0.8), closed form, n = 4, 8, 16 | P1 order ≥ 1.8, ≤ 1e-2; curved P2 order ≥ 3.4, ≤ 1e-4 and 50 times below P1 | P1 4.5e-2, 1.1e-2, 2.7e-3 (order 2.02, 2.01); P2 3.3e-4, 2.4e-5, 1.2e-6 (3.79, 4.32) | met |
 | A4, eccentric spheres, image series, axisymmetric | as A3 | P1 1.5e-1, 3.6e-2, 9.0e-3 (2.06, 2.02); P2 1.0e-3, 3.5e-5, 2.1e-6 (4.90, 4.10) | met |
 | A4, the same in 3D, P1, 1458, 10914 and 74298 nodes | order ≥ 1.5, ≤ 3 % | 5.7 %, 1.4 %, 0.38 % (2.01, 1.89) | met |
@@ -73,7 +74,7 @@ scikit-fem probe. Measured on Linux, Python 3.12, NumPy 2.5.4, SciPy 1.18.1.
 | A6, plate end in a channel (below) | see below | see below | met |
 | A7, square block off centre in a box; scikit-fem on corner-graded meshes | force order 4/3 ± 0.2 | P1 1.22 and 1.26, P2 1.336 and 1.335 at n = 32; finest error 4.3e-3 and 8.1e-4 | met |
 | A8, dielectric slab pulled between plates, ½ε₀(ε_r − 1)V²/g | ≤ 1e-12 | below 1e-12 | met |
-| A9, sum of all nodal forces | ≤ 1e-12 of the magnitudes | below 1e-12 | met |
+| A9, sum of all nodal forces (axisymmetric: the axial sum only) | ≤ 1e-12 of the magnitudes | below 1e-12 | met |
 | A10, lengths 1e-9 to 1e3 m, voltages 1e-3 to 1e3 V | same nondimensional force to 1e-10 | below 1e-10 | met |
 | A11, scikit-fem on the same mesh, P1 and P2, nodal and total | ≤ 1e-10 | ≤ 5.0e-14 | met |
 | A13, one element layer, touching surfaces | refused, never replaced | refused | met |
@@ -81,6 +82,9 @@ scikit-fem probe. Measured on Linux, Python 3.12, NumPy 2.5.4, SciPy 1.18.1.
 
 Fault injections: a reversed sign, a missing ½, a missing permittivity, exchanged field components, a missing 2πr, a
 missing hoop term and an accepted single layer. Each fails at least one test.
+
+A9 was corrected after an independent review. As registered it also covered the radial sum of an axisymmetric model,
+which is not zero: a uniform radial motion stretches the rings and does work.
 
 ### Corners and the one-layer sum
 
