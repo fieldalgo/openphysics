@@ -437,7 +437,7 @@ and `output_times` keep the design menu). `pressure_head` (with `prescribed_`, `
 `head_tolerance` take `cm m`; `volumetric_flux` (with `inward_`) and `saturated_hydraulic_conductivity` take
 `mm/day cm/day m/day m/s`, and `rainfall_rate` `mm/h mm/day cm/day m/day m/s`. The SI symbol `d` of the day is
 refused by name with "write day" (each unit has one accepted spelling, and `d` is also the deci prefix), as are
-`mm/d`, `cm/d` and `m/d`; `km/day` and the other re-prefixed compounds are refused by their reading. So
+`mm/d`, `cm/d` and `m/d`. `d` stays free as the name of a geometry parameter; `day` is now a unit symbol, so it is not; `km/day` and the other re-prefixed compounds are refused by their reading. So
 `"-50 cm"` is exactly -1/2 m and `"240 mm/day"` is exactly 1/360000 m/s, the same double as `"10 mm/h"`.
 
 Selected menus:
