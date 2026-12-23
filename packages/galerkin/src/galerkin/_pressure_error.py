@@ -109,3 +109,26 @@ def warn(solver, found, forces=(), where="", stacklevel=3):
     warnings.warn(text + ". This is an estimate, not a bound; pressure_error_estimate gives "
                   "it at every node. The system is ill-conditioned: a channel much thinner than the rest of the domain "
                   "or viscosities far apart", RuntimeWarning, stacklevel=stacklevel + 1)
+
+
+class Latest:
+    """Of a coupling that solves the flow again and again, only what the last solve said of its pressure."""
+
+    def __init__(self):
+        self.said = []
+
+    def __call__(self, solve, *args, **kwargs):
+        """``solve(*args, **kwargs)``; every other warning is given on."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = solve(*args, **kwargs)
+        ours = [w for w in caught if issubclass(w.category, RuntimeWarning) and " uncertain" in str(w.message)]
+        self.said = [str(w.message) for w in ours]
+        for w in caught:
+            if w not in ours:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        return result
+
+    def warn(self, stacklevel=2):
+        for text in self.said:
+            warnings.warn(text, RuntimeWarning, stacklevel=stacklevel + 1)
