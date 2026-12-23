@@ -26,7 +26,7 @@ from galerkin import _p2_geometry as p2  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
 from galerkin.perforated_plates import (FOK, PerforatedPlate, PerforatedPlateWarning,  # noqa: E402
                                         computed_sharp_edge_end_mass_factor, computed_sharp_edge_end_resistance_factor,
-                                        contact_impedance)
+                                        contact_impedance, hole_wavelength)
 from galerkin.porous_acoustics import JohnsonChampouxAllard  # noqa: E402
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics  # noqa: E402
 
@@ -446,6 +446,22 @@ def test_a_plate_partly_on_an_absorber():
             solve(foams, True)
         assert solve(foams, False) == of(PLATE, AIR)
     assert solve({"c": FOAM, "b": FOAM}, True) == solve({"c": FOAM, "d": FOAM}, True) != of(PLATE, AIR)
+
+
+def test_a_plate_too_thick_for_its_model():
+    """Against the wavelength in the hole: nearly that of the gas in a wide one, far shorter in a narrow one."""
+    k = AIR.omega / AIR.c
+    for d in (3 * MM, 0.02 * MM):
+        plate = PerforatedPlate(**{**SIZES, "hole_diameter": d, "end_resistance_factor": 4.0})
+        wave = hole_wavelength(plate, AIR.omega, AIR.rho, AIR.c)
+        narrow = 2 * np.pi / k * np.sqrt(d ** 2 * AIR.omega * AIR.rho / (32 * AIR.eta))         # Poiseuille: |rho| = 32 eta / (omega d^2)
+        assert wave == pytest.approx(2 * np.pi / k if d > MM else narrow, rel=4e-2 if d > MM else 1e-3)
+        for share, count in ((0.0999, 0), (0.1001, 1)):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                solve_half(half_covered(), PerforatedPlate(**{**SIZES, "hole_diameter": d, "plate_thickness": share * wave, "end_resistance_factor": 4.0}))
+            found = [str(w.message) for w in caught if "times the wavelength" in str(w.message)]
+            assert len(found) == count and all(f"{wave:.3g} m" in m and "0.1 times" in m for m in found)
 
 
 def test_b10_without_interior_impedances_nothing_changes():
