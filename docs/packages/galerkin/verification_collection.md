@@ -20,6 +20,8 @@ python examples/galerkin/verification_radiating_bar.py
 - `--json FILE` also writes the numbers;
 - `python examples/galerkin/verification_common.py` lists the problems.
 
+Problems that are solved from one JSON file without Python are on [Published problems as documents](../simcase/verification_documents.md).
+
 ## All problems by field
 
 "This page" links to a section below; the others are on the [public-reference benchmarks](public_benchmarks.md) page.

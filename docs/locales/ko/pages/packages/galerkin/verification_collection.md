@@ -19,6 +19,8 @@ python examples/galerkin/verification_radiating_bar.py
 - `--json FILE`은 숫자를 파일로도 저장합니다.
 - `python examples/galerkin/verification_common.py`는 문제 목록을 출력합니다.
 
+파이썬 없이 JSON 파일 하나로 푸는 문제는 [공개된 문제를 문서로 풀기](../simcase/verification_documents.md)에 있습니다.
+
 ## 분야별 전체 문제
 
 «이 쪽» 문제는 아래 절로 연결되고, 나머지는 [공개 기준값 벤치마크](public_benchmarks.md)에 있습니다.
