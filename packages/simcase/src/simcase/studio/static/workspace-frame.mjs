@@ -158,7 +158,7 @@ const FAIL_KO=[[/^A frame document has one physics entry\.$/,()=>'골조 문서�
 export const failText=message=>{if(LANGUAGE!=='ko')return message;for(const [pattern,ko] of FAIL_KO){const m=pattern.exec(message);if(m)return ko(...m);}return message;};
 const fail=message=>{throw new Error(failText(message));};
 /** A refusal as the page shows it: in Korean the code's short sentence first, then the kind's own words (English). */
-export const refusalText=r=>!r?'':LANGUAGE==='ko'&&r.korean?`${r.korean} ${r.detail}`:r.detail;
+export const refusalText=r=>!r?'':LANGUAGE==='ko'&&r.korean?`${r.code==='E-CONTRACT'?'이 골조는 이대로 풀 수 없습니다.':r.korean} ${r.detail}`:r.detail;   // E-CONTRACT's own sentence is about the registry
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 /** The document's text as the page saves it: the shipped examples' layout. */
