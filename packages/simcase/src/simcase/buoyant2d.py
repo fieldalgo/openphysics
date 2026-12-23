@@ -463,11 +463,48 @@ class ContinuationStoppedError(DocumentError):
     steps = ()
 
 
-def continuation_refusal(exc, path):
+class _IterateView:
+    """A last iterate (velocity, its edges and pressure on the fluid sub-mesh) under the names
+    ``conjugate_heat2d.flow_boundary_values`` reads."""
+
+    def __init__(self, fluid_mesh, last):
+        self.mesh, self.velocity, self.edges, self.pressure = (fluid_mesh, last["velocity"], last["velocity_edges"],
+                                                               last["pressure"])
+
+
+def inflow_without_temperature(prep, last):
+    """``{tag: share}``: the fluid borders without a prescribed temperature through which fluid enters in ``last``
+    (an engine's iterate on the fluid sub-mesh, with velocity, velocity_edges and pressure), by the rule of
+    W-BACKFLOW-TEMPERATURE: an inflow above BACKFLOW_FLOOR of the largest boundary throughput."""
+    if last is None:
+        return {}
+    flows = heat2d.flow_boundary_values(_IterateView(prep.fluid_mesh, last),
+                                        {r: 1.0 for r in prep.fluid_mesh.region_names})
+    prescribed = set(prep.kwargs["prescribed_temperature"])
+    floor = heat2d.ConjugateRunResult.floor(flows)
+    return {tag: v["inflow"] / (v["inflow"] + v["outflow"]) for tag, v in flows.items()
+            if tag != INTERFACE and tag not in prescribed and v["inflow"] > floor}
+
+
+def inflow_advice(entering):
+    """The likely cause of a failed solve when fluid enters through borders without a temperature, or ''."""
+    if not entering:
+        return ""
+    sides = ", ".join(f"{tag!r} ({share:.3g} of its flow)" for tag, share in entering.items())
+    names = ", ".join(map(repr, entering))
+    return (f"fluid enters through {sides} at the last iterate, and {names} has no prescribed_temperature: the "
+            "temperature of the entering fluid is then only what the outflow condition gives, which is the likely "
+            f"cause. Give {names} a prescribed_temperature (the temperature of the fluid that enters), or reverse the "
+            "flow so that the fluid leaves there")
+
+
+def continuation_refusal(exc, path, prep=None):
     at = f"{path}.load_step_count"
+    advice = inflow_advice(inflow_without_temperature(prep, getattr(exc, "last", None))) if prep is not None else ""
     error = ContinuationStoppedError(
         f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {exc}. In the document: "
-        "raise load_step_count or iteration_limit, or the flow may have no steady laminar solution here",
+        + (advice if advice else "raise load_step_count or iteration_limit, or the flow may have no steady laminar "
+           "solution here"),
         path=at, code="E-CONTINUATION-STOPPED")
     error.fraction, error.residual, error.steps = exc.fraction, exc.residual, exc.path
     raise error from exc
@@ -480,7 +517,7 @@ def _finish(doc, prep, verbose):
     try:
         flow = solve_buoyant_flow(prep.mesh, **prep.kwargs)
     except BuoyantFlowConvergenceError as exc:
-        continuation_refusal(exc, path)
+        continuation_refusal(exc, path, prep)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = BuoyantRunResult(doc, prep, _FlowView(flow), flow.heat,
