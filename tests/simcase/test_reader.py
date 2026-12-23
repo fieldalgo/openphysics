@@ -349,7 +349,7 @@ def test_a_kind_without_slots_refuses_format_0_3():
         registry._KINDS.pop(toy.NAME, None)
     [d] = caught.value.diagnostics
     assert (d.code, d.path) == ("E-CONTRACT", "physics.bar.type")
-    assert "not read in format 0.3 yet" in str(caught.value)
+    assert "not read in format 0.3 yet" in str(caught.value) and "format 0.2" not in str(caught.value)
 
 
 def test_no_example_is_a_format_0_2_document():
@@ -440,6 +440,10 @@ def test_diagnostic_list_only_grows():
      "rectangle (physics.panel.type)"),
     ("tracing_electron_gap", {"length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1}},
      "documents on a flat rectangle are not read; this type reads a version 1 geometry block"),
+    ("shell_modes_panel", {"version": 2, "length_unit": "mm", "components": {}},
+     'documents on a geometry block with "version": 2 are not read; this type reads a flat rectangle'),
+    ("shell_modes_panel", {"version": "1", "length_unit": "mm", "components": {}},
+     'documents on a geometry block with "version": "1" are not read; this type reads a flat rectangle'),
 ])
 def test_a_geometry_form_a_type_does_not_read_names_the_form_it_reads(example, geometry, message):
     """It used to say that the release reads the document in format 0.2, which every built-in type refuses."""
