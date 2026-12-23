@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """flow.mhd_duct2d and flow.mhd2d: refusals, summaries and the registered checks D1 to D15 through documents."""
 import copy
+import importlib
 import json
 import os
 import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -258,7 +260,8 @@ def test_d6_without_a_field_it_is_the_ordinary_flow(inertia, kind):
 
 def test_d7_units_do_not_matter(solved):
     other = run(changed(THICK, {
-        FLOW+"magnetic_flux_density": ["0 mT", "0.004899 T"], "materials.wall_metal.electrical_conductivity": "1.5e4 S/cm", LITHIUM+"electrical_conductivity": "3e4 S/cm",
+        FLOW+"magnetic_flux_density": ["0 mT", "0.004899 T"],
+        "materials.wall_metal.electrical_conductivity": "1.5e4 S/cm", LITHIUM+"electrical_conductivity": "3e4 S/cm",
         LITHIUM+"mass_density": "0.5 g/cm^3", "mesh.element_size": "0.5 cm"}))
     one = solved["mhd_duct_thick_walls"]
     assert np.array_equal(one.mesh.nodes, other.mesh.nodes)
@@ -371,3 +374,41 @@ def test_d8_refusals_that_need_the_mesh_or_the_solve(tree, changes, code, path, 
     with pytest.raises(DocumentError, match=message) as error:
         run(changed(tree, changes))
     assert [(d.code, d.path) for d in error.value.diagnostics if d.severity == "error"] == [(code, path)]
+
+
+# -- every engine warning reaches the document --------------------------------------------------------------------
+
+def test_a_wall_that_conducts_too_well_is_a_diagnostic(recwarn):
+    result = run(changed(PUMP, {**COARSE, FLOW+"prescribed_electric_potential": None,
+                                FLOW+"wall_sheet_conductance": {"bottom": "1e14 S"},
+                                FLOW+"floating_electrodes": [["left"], ["right"]]}))
+    found = [d for d in result.doc.diagnostics if d.code == mhd2d.WALL]
+    assert [d.path for d in found] == ["physics.flow.wall_sheet_conductance.bottom"]
+    assert "rounding spoils its current" in found[0].message
+    assert any(line.startswith(mhd2d.WALL) for line in result.log)
+    assert not len(recwarn)
+
+
+@pytest.mark.parametrize("tree, module, name", [
+    (HUNT, "galerkin.mhd_duct", "solve_mhd_duct"), (PUMP, "galerkin.mhd", "solve_mhd_flow")])
+def test_any_other_engine_warning_is_a_diagnostic(monkeypatch, tree, module, name):
+    engine = importlib.import_module(module)
+    solve = getattr(engine, name)
+
+    def noisy(*args, **kwargs):
+        warnings.warn("a new kind of trouble", RuntimeWarning, stacklevel=2)
+        warnings.warn("an old name", DeprecationWarning, stacklevel=2)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(engine, name, noisy)
+    with pytest.warns(DeprecationWarning, match="an old name"):
+        result = run(changed(tree, COARSE))
+    assert ("a new kind of trouble", "physics.flow") in [
+        (d.message, d.path) for d in result.doc.diagnostics if d.code == mhd2d.ENGINE]
+
+
+def test_a_failed_solve_keeps_its_warnings():
+    doc = Document.from_dict(changed(BRAKE, {"mesh": {"element_size": "5 mm"},
+                                             FLOW+"prescribed_velocity.left": ["900 m/s", "0 m/s"]}))
+    with pytest.raises(DocumentError):
+        simcase.run(doc, verbose=False)
+    assert "W-MHD-HARTMANN-LAYER" in {d.code for d in doc.diagnostics}

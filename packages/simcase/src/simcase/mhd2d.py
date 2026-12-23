@@ -32,6 +32,7 @@ RESULT_FORMATS = {DUCT: f"{DUCT}-result-v1", PLANE: f"{PLANE}-result-v1"}
 FIELD_LAYOUTS = {DUCT: f"{DUCT}-p2-v1", PLANE: f"{PLANE}-taylor-hood-p2p1-v1"}
 LAYER_CODES = {"hartmann": "W-MHD-HARTMANN-LAYER", "side": "W-MHD-SIDE-LAYER"}
 TURBULENT = "W-MHD-TURBULENT"
+WALL, ENGINE = "W-MHD-WALL", "W-MHD-ENGINE"
 #: laminar flow is not certain above the larger of REYNOLDS_LIMIT and this many Ha, both on the hydraulic diameter
 REYNOLDS_PER_HARTMANN_LIMIT = 200.0
 REYNOLDS_LIMIT = 2000.0
@@ -411,16 +412,21 @@ def layer_control(doc, layer, tag, thickness):
             "refinement_distance": f"{max(far-near, near)/CONTROL_SLOPE*1e3:.3g} mm"}
 
 
-def _diagnose(doc, path, caught, warning_type):
+def _diagnose(doc, path, caught, engine):
+    """Every warning of the solve as a diagnostic of the document; only notices to developers are passed on."""
     import json
     for w in caught:
-        if not isinstance(w.message, warning_type):
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
-            continue
         m = w.message
-        text = str(m).split("; make the cells")[0]
-        entry = json.dumps(layer_control(doc, m.layer, m.tag, m.thickness))
-        _note(doc, LAYER_CODES[m.layer], path, f"{text}; add to mesh.controls: {entry}")
+        if isinstance(m, engine.MhdLayerWarning):
+            text = str(m).split("; make the cells")[0]
+            entry = json.dumps(layer_control(doc, m.layer, m.tag, m.thickness))
+            _note(doc, LAYER_CODES[m.layer], path, f"{text}; add to mesh.controls: {entry}")
+        elif isinstance(m, getattr(engine, "MhdWallWarning", ())):
+            _note(doc, WALL, f"{path}.wall_sheet_conductance.{m.tag}", str(m))
+        elif isinstance(m, (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ResourceWarning)):
+            warnings.warn_explicit(m, w.category, w.filename, w.lineno)
+        else:
+            _note(doc, ENGINE, path, str(m))
 
 
 def _caution(doc, path, solved, mesh, kwargs):
@@ -450,18 +456,21 @@ def solve(doc, mesh, region_materials):
         call, failure = engine.solve_mhd_duct, ()
     else:
         from galerkin import mhd as engine
-        call, failure = engine.solve_mhd_flow, engine.MhdConvergenceError
+        call, failure = engine.solve_mhd_flow, (engine.MhdConvergenceError,)
         mesh, split = flow2d.split_corner_triangles(mesh, list(p["prescribed_velocity"]))
     kwargs, taken = solver_arguments(doc, mesh, region_materials)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
+        solved = refused = None
         try:
             solved = call(mesh, **kwargs)
-        except failure as exc:
-            _refuse(f"{path}: {exc} ({len(exc.history)} steps)", path, "E-DOMAIN")
-        except ValueError as exc:
-            common.solver_refusal(exc, path)
-    _diagnose(doc, path, caught, engine.MhdLayerWarning)
+        except (*failure, ValueError) as exc:
+            refused = exc
+    _diagnose(doc, path, caught, engine)                                 # of a failed solve too
+    if isinstance(refused, failure):
+        _refuse(f"{path}: {refused} ({len(refused.history)} steps)", path, "E-DOMAIN")
+    if refused is not None:
+        common.solver_refusal(refused, path)
     if p["type"] == DUCT:
         _caution(doc, path, solved, mesh, kwargs)
     return solved, kwargs, taken, mesh, split

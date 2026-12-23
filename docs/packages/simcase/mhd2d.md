@@ -10,7 +10,8 @@ magnetic field at low magnetic Reynolds number: the currents push the liquid but
 - **`flow.mhd2d`**: plane flow *in* the component, as in [`flow.navier_stokes2d`](flow2d.md)
   ([`galerkin.mhd`](../galerkin/mhd.md)).
 
-Both take one version 1 component of dimension `2d` and `study` `{"type": "single"}`. They run from the command line and
+The `depth` of the component changes no result: the flow rate of a duct is in m³/s, that of plane flow in m²/s, and powers and currents
+are per metre. Both take one version 1 component of dimension `2d` and `study` `{"type": "single"}`. They run from the command line and
 from Python; there is no Studio page and no plot (`results.plots` false).
 
 ```json
@@ -122,6 +123,8 @@ equal.** A longer wall across the field needs proportionally more. For more, use
 | `W-MHD-HARTMANN-LAYER` | less than 1 cell across a Hartmann layer |
 | `W-MHD-SIDE-LAYER` | fewer than 2 cells across a side layer |
 | `W-MHD-TURBULENT` | in a duct with a density, the Reynolds number is above the larger of 2,000 and 200 Ha, both on the hydraulic diameter: laminar flow is not certain. The range Re/Ha from 200 to 500 for transition in insulating ducts is from Smolentsev et al. (2015). Between conducting walls the flow may become unstable far earlier. `flow.mhd2d` gives no such caution |
+| `W-MHD-WALL` | `flow.mhd2d`: a thin wall that joins electrodes, one of them floating, conducts so well (S above 1e8 of the liquid's conductivity times the size of the domain) that rounding spoils its current; at that wall's `wall_sheet_conductance` |
+| `W-MHD-ENGINE` | any other warning of the solver |
 | `I-DEFAULT-BOUNDARY` | `flow.mhd2d`: a boundary without a velocity or traction is stress-free |
 
 Refused before the solve, by code and path: both or neither of the pressure gradient and the flow rate; a field with parts in and

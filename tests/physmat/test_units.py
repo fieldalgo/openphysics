@@ -948,11 +948,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # edge): 100 and 30 until then.
     # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
     # 22 until then.
-    # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER and W-MHD-TURBULENT of flow.mhd_duct2d and flow.mhd2d: 124 and 49 until
+    # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
+    # flow.mhd2d: 124 and 49 until
     # then.
-    assert len(codes) == 127
+    assert len(codes) == 129
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

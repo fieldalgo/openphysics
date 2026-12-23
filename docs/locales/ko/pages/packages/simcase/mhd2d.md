@@ -9,7 +9,7 @@
   ([`galerkin.mhd_duct`](../galerkin/mhd_duct.md)).
 - **`flow.mhd2d`**: [`flow.navier_stokes2d`](flow2d.md)처럼 구성 요소 *안*의 평면 유동입니다([`galerkin.mhd`](../galerkin/mhd.md)).
 
-둘 다 버전 1의 `2d` 구성 요소 하나와 `study` `{"type": "single"}`을 받습니다. 명령줄과 Python에서 실행하며, Studio 화면과 그림은
+구성 요소의 `depth`는 어떤 결과도 바꾸지 않습니다. 관로의 유량은 m³/s, 평면 유동의 유량은 m²/s이고, 전력과 전류는 1 m당 값입니다. 둘 다 버전 1의 `2d` 구성 요소 하나와 `study` `{"type": "single"}`을 받습니다. 명령줄과 Python에서 실행하며, Studio 화면과 그림은
 없습니다(`results.plots`는 false).
 
 ```json
@@ -116,6 +116,8 @@ H는 자기장 방향 폭의 절반이고, 자기장이 면에 수직이면 영�
 | `W-MHD-HARTMANN-LAYER` | Hartmann 층을 가로지르는 칸이 하나보다 적음 |
 | `W-MHD-SIDE-LAYER` | 측벽층을 가로지르는 칸이 둘보다 적음 |
 | `W-MHD-TURBULENT` | 밀도를 준 관로에서 Reynolds 수가 2,000과 200 Ha 가운데 큰 값을 넘음(둘 다 수력 직경 기준). 층류라고 확신할 수 없음. 절연 관로에서 천이가 일어나는 Re/Ha 200~500은 Smolentsev 외(2015)의 값임. 전도 벽 사이의 유동은 훨씬 일찍 불안정해질 수 있음. `flow.mhd2d`는 이 주의를 내지 않음 |
+| `W-MHD-WALL` | `flow.mhd2d`: 떠 있는 전극을 포함해 전극들을 잇는 얇은 벽의 S가 액체의 전도도 × 영역 크기의 1e8배를 넘어, 반올림이 그 전류를 망침. 위치는 그 벽의 `wall_sheet_conductance` |
+| `W-MHD-ENGINE` | 해석기의 그 밖의 경고 |
 | `I-DEFAULT-BOUNDARY` | `flow.mhd2d`: 속도나 표면력이 없는 경계는 표면력이 0 |
 
 풀기 전에 코드와 위치를 들어 거부하는 것: 압력 기울기와 유량을 둘 다 주거나 둘 다 빼기, 면 안과 면에 수직인 성분이 함께 있는 자기장, 자기장의 방향에 맞지
