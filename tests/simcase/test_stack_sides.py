@@ -70,6 +70,27 @@ def test_roller_supports_on_the_symmetry_planes_are_not_reported():
                         "traction": {"z1": ["0 Pa", "0 Pa", "-1 MPa"]}})) == []
 
 
+def test_the_same_rollers_by_component_are_not_reported():
+    held = {"z0": {"z": "0 mm"}, "bottom": {"y": "0 mm"}, "left": {"x": "0 mm"}}
+    faces = stack_sides.side_warnings(parse(plate(HOT)), {"p": {"type": "mechanics.modes3d", "supports": {"z0": "fixed"},
+                                                                "prescribed_displacement": {k: v for k, v in held.items() if k != "z0"}}})
+    assert faces == []
+    data = plate({"type": "mechanics.modes3d", "prescribed_displacement": held, "mode_count": 1})
+    for record in data["materials"].values():
+        record["mass_density"] = "1000 kg/m^3"
+    assert found(data) == []
+    del data["physics"]["p"]["prescribed_displacement"]["z0"]
+    assert found(data) == [("physics.p.prescribed_displacement", None)]           # no end is named at all
+
+
+def test_a_quarter_model_cooled_on_one_side_is_reported_and_accepted():
+    """The documented false alarm: heat into z1 of a quarter of a block, whose other sides are planes of symmetry."""
+    data = plate({"type": "thermal.steady3d", "convection": {k: AIR for k in ("z0", "right", "top")}, "heat_source_density": {"b": "1e6 W/m^3"}})
+    assert found(data) == [("physics.p.convection", None)]
+    component(data)["accept"] = {stack_sides.CODE: "a quarter model: top is the cooled outer side"}
+    assert found(data) == [("physics.p.convection", "a quarter model: top is the cooled outer side")]
+
+
 def test_one_accept_covers_a_key_added_later():
     """The documented limit of an accept on the component."""
     data = plate({"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}, "convection": {"top": AIR}})
@@ -136,7 +157,7 @@ def faces_of_kinds():
             continue
         out.setdefault(kind, set())
         parts = rest.split(".")
-        out[kind] |= {tuple(parts[:i]) for i, x in enumerate(parts) if i and x == "*" and parts[i - 1] not in stack_sides.OWN_NAMES}
+        out[kind] |= {tuple(parts[:i]) for i, x in enumerate(parts) if i and x == "*" and parts[i - 1] not in stack_sides.OWN_NAMES | stack_sides.WALLS}
         if slot["kind"] == "string" and not rest.endswith(".region"):
             out[kind].add((*parts[:-1], parts[-1].removesuffix("[]"), "text"))
     return out
@@ -146,7 +167,7 @@ def faces_of_kinds():
 BOUNDARY_KEYS = {
     "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
     "inward_heat_flux", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
-    "prescribed_electric_potential", "prescribed_temperature", "prescribed_velocity", "radiation", "specific_acoustic_impedance",
+    "prescribed_electric_potential", "prescribed_relative_humidity", "prescribed_temperature", "prescribed_velocity", "prestress_supports", "radiation", "specific_acoustic_impedance",
     "supports", "surface_charge_density", "traction"}
 
 
@@ -154,7 +175,7 @@ def test_every_boundary_key_of_every_3d_kind_is_read():
     model, kinds = parse(plate(HOT)), faces_of_kinds()
     assert {p[-1] for paths in kinds.values() for p in paths} - {"text"} == BOUNDARY_KEYS
     without = {kind for kind, paths in kinds.items() if not paths}
-    assert without == {"thermal.homogenization3d", "mechanics.homogenization3d"}  # a periodic cell: no boundary is named
+    assert without == {"thermal.homogenization3d", "mechanics.homogenization3d", "em.rays3d"}  # periodic cells; walls only
     for kind, paths in kinds.items():
         for path in paths:
             *keys, last = path if path[-1] == "text" else (*path, {"top": "1"})
