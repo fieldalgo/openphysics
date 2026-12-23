@@ -303,6 +303,37 @@ def conditions(doc):
     return fixed, bool(doc.get("pending_temperatures"))
 
 
+#: what to do when the server has no CAD worker, or one of another release (the order worker_path() looks in)
+WORKER_INSTALL = ("Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER "
+                  "to the path of a worker built from these sources (tools/studio_cad/build.py).")
+
+
+def worker_missing():
+    """CAD_WORKER ``missing``: no worker is installed or named; the message says what to install."""
+    return dict(ok=False, code="CAD_WORKER",
+                refused="The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).",
+                params={"reason": "missing"})
+
+
+def worker_mismatch(expected_protocol, result):
+    """CAD_VERSION ``worker``: the installed worker answers another protocol or kernel than this server needs, with
+    both sides' protocol and kernel commit in ``params`` and the message."""
+    found_protocol, found_kernel = result.get("protocol"), result.get("kernel_commit")
+    short = lambda k: str(k)[:12]
+    return dict(ok=False, code="CAD_VERSION",
+                refused=(f"The installed CAD worker does not match this Studio server: it answers protocol {found_protocol} "
+                         f"and kernel {short(found_kernel)}, and this server needs protocol {expected_protocol} and kernel "
+                         f"{short(REVISION)}. " + WORKER_INSTALL),
+                params={"reason": "worker", "protocol": found_protocol, "kernel": found_kernel,
+                        "expected_protocol": expected_protocol, "expected_kernel": REVISION})
+
+
+def worker_lacks(feature, message):
+    """CAD_VERSION ``worker_feature``: the installed worker answers but lacks ``feature`` ("plc" or "edge_points")."""
+    return dict(ok=False, code="CAD_VERSION", refused=message + " " + WORKER_INSTALL,
+                params={"reason": "worker_feature", "feature": feature})
+
+
 def check_document(doc):
     """Refuse a newer document version without starting a worker; the worker validates the rest."""
     version = doc.get("version") if isinstance(doc, dict) else None
@@ -372,7 +403,7 @@ def upgrade(doc):
         return too_large
     worker = worker_path()
     if not worker:
-        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+        return worker_missing()
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
@@ -381,7 +412,7 @@ def upgrade(doc):
         if not result["ok"]:
             return result
         if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return worker_mismatch(PROTOCOL, result)
         if not isinstance(result["document"], dict) or result["document"].get("version") != DOCUMENT_VERSION:
             raise ValueError("The CAD worker did not return a document of the current version")
         return dict(ok=True, document=result["document"])
@@ -427,7 +458,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         return too_large
     worker = worker_path()
     if not worker:
-        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+        return worker_missing()
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
@@ -448,16 +479,16 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         if not result["ok"]:
             return result
         if result["protocol"] != reply_protocol(doc) or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return worker_mismatch(reply_protocol(doc), result)
         if result.get("stage") not in ("empty", "sketch"):
             _check_sources(result)
         if for_mesh:
             if result.get("stage") in ("empty", "sketch"):
                 return refused("CAD_MESH", "Extrude a solid before meshing.")
             if result.get("plc", {}).get("version") != 2:
-                return refused("CAD_VERSION", "The installed CAD worker lacks the planar boundary adapter.")
+                return worker_lacks("plc", "The installed CAD worker lacks the planar boundary adapter.")
             if edge_points and "edge_points" not in result["plc"]:
-                return refused("CAD_VERSION", "The installed CAD worker gives no points for curved edges.")
+                return worker_lacks("edge_points", "The installed CAD worker gives no points for curved edges.")
         elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)
         return result
@@ -542,7 +573,7 @@ def _run_step(request, raw, seconds):
 
     worker = worker_path()
     if not worker:
-        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+        return worker_missing()
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
@@ -553,7 +584,7 @@ def _run_step(request, raw, seconds):
         if not result["ok"]:
             return result
         if result["protocol"] != STEP_PROTOCOL or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return worker_mismatch(STEP_PROTOCOL, result)
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
