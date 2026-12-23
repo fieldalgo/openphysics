@@ -234,6 +234,27 @@ def warn_potential_jump(doc, path, pairs, volts, grows, results,
             doc.diagnostics.append(found)
 
 
+def warn_concentration_jump(doc, given, results):
+    """``W-CONCENTRATION-JUMP`` where two boundaries fix a species at different concentrations and share a node.
+    ``given`` is ``{species: {boundary: (path, nodes, mol/m^3)}}``. Beside the corner the diffusive flux is D x jump /
+    (angle x distance), so what diffuses in through one boundary and out through the other (``results``) is
+    logarithmic in the element size; their sum is not. One warning per pair of boundaries; nothing is refused."""
+    from physmat.units import Diagnostic
+    pairs = {}
+    for species, held in given.items():
+        for a, b in meeting_potentials({t: (nodes, c) for t, (_path, nodes, c) in held.items()}):
+            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {held[a][2]:.6g} and {held[b][2]:.6g} mol/m^3")
+    for (a, b, path), values in pairs.items():
+        found = Diagnostic(
+            "W-CONCENTRATION-JUMP", path,
+            f"{a!r} and {b!r} fix different concentrations ({'; '.join(values)}) and meet with no gap between them: near "
+            f"the corner the diffusive flux grows without bound as the elements shrink, so {results} are values of this "
+            "mesh, not of the problem. Their sum is not affected: use it, or leave a gap between the two boundaries")
+        if not any(d.code == found.code and d.path == found.path and d.message == found.message
+                   for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
 def shown(doc, where):
     """The authored text of a value for the summary (an annotated value's value)."""
     value = doc.authored(where)

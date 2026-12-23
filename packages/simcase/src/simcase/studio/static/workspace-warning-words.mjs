@@ -35,6 +35,7 @@ export const KOREAN=Object.freeze({
  "W-CONTACT-RESOLUTION":"최대 힘에서 형성된 절점이 20개보다 적은 곡면 접촉부(엔진의 검사): 연속체보다 훨씬 뻣뻣함; 닿는 곳의 면을 세분할 것.",
  "W-CONTACT-SPHERE-SIZE":"반지름이 접촉면 변의 중앙값의 두 배보다 작은 강체 구: 면 절점 사이에 앉을 수 있고, 그렇게 성긴 면에서 그 힘은 너무 큼.",
  "W-CONTACT-STEP":"시간 간격이 풀지 못하는 접촉 설정: 기본값보다 훨씬 큰 벌칙 계수, 또는 한 걸음에 접촉면 가장 짧은 변보다 멀리 움직이는 강체 면.",
+ "W-CONCENTRATION-JUMP":"농도가 다른 두 경계가 틈 없이 맞닿아, 그곳의 확산 플럭스가 메시에 따라 달라짐.",
  "W-CONCENTRATION-OVERSHOOT":"풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남.",
  "W-CONVECTION-CORNER":"고정 온도 옆의 대류에 비해 요소가 너무 거칠어 열이 너무 많이 나감.",
  "W-CRACK-FACES-OVERLAP":"2D 균열의 두 면이 끝(K_I이 음수)이나 그 뒤에서 서로 겹침. 두 면의 접촉을 풀지 않음.",
