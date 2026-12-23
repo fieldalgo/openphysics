@@ -134,7 +134,7 @@ fail; an empty `close_pairs` did not, and a check for it was added afterwards.
   cantilever it buckles at 103 MPa. Check the static state with a `mechanics.buckling3d` document whose `supports` are
   the static ones.
 - Undamped, small vibrations about the undeformed shape, with the stress of linear statics: no large static
-  displacements, contact or rotation. A pressure keeps its direction and does not follow the deformation.
+  displacements, contact or rotation ([`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md) spins the body). A pressure keeps its direction and does not follow the deformation.
 - Supports hold whole faces, so a pinned end cannot be written.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`.
 - Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
