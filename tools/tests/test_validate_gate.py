@@ -195,7 +195,7 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
     # The part count is strategy.job-total, so the numbers must be 1..n or some tests would run nowhere. The
     # two jobs share the action and split the suite by --cad-worker: one leaves out exactly what the other runs.
     jobs = load()["jobs"]
-    cases = {"linux-py312-tests": ("without", 30, 16), "linux-py312-cad-tests": ("only", 6, 2)}
+    cases = {"linux-py312-tests": ("without", 30, 25), "linux-py312-cad-tests": ("only", 6, 3)}
     for name, (cad, on_pull_request, elsewhere) in cases.items():
         job = jobs[name]
         for event, parts in ((PULL_REQUEST, on_pull_request), (PUSH, elsewhere), (DISPATCH, elsewhere)):
@@ -215,6 +215,16 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
     for step in steps:
         if "download-artifact" in step.get("uses", "") or "OPENPHYSICS_CAD_WORKER=" in step.get("run", ""):
             assert step["if"] == "inputs.cad-worker == 'only'"
+
+
+def test_the_installed_parts_are_numbered_from_one_to_the_job_count():
+    jobs = load()["jobs"]
+    job = jobs["installed-tests"]
+    assert job["strategy"]["matrix"] == {"shard": list(range(1, 29))} and "max-parallel" not in job["strategy"]
+    steps = " ".join(step.get("run", "") for step in job["steps"])
+    assert "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in steps
+    assert not re.search(r"(/|-of-)\d", str(job["name"]) + steps + str([s.get("with", "") for s in job["steps"]]))
+    assert "installed-tests" in jobs[GATE]["needs"] and "continue-on-error" not in job
 
 
 def test_every_linux_check_runs_in_exactly_one_part():
