@@ -527,6 +527,18 @@ def test_w1_the_count_around_a_cavity(displacement, whole):
     assert result.summary()["p1_locking"]["tetrahedra"] == count
 
 
+def test_w1_a_small_cavity_in_a_long_block():
+    """120 x 40 x 40 mm with a radius of 4 mm, pulled by 2 %: averaged over the volume the jumps of the mean stress are 0.035 yield
+    stresses, below the limit; the largest is 0.52."""
+    data = _cavity_at_order_1("2.4 mm")
+    block = data["geometry"]["components"]["block"]
+    block["domain"]["xmax"] = 120
+    block["features"][0].update(cx=60, r=4)
+    data["mesh"]["element_size"] = "6 mm"
+    (found,) = _locking(run(Document.from_dict(data), verbose=False))
+    assert "(100 %) exceed 10 yield strains" in found.message
+
+
 def test_w1_it_does_not_fire_below_ten_yield_strains_nor_at_order_2(example_p2):
     small = run(Document.from_dict(bar(element_order=1, prescribed_displacement={"right": {"x": "0.1 mm"}})),
                 verbose=False)
