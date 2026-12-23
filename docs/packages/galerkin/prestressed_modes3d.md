@@ -43,7 +43,7 @@ each pair with the nodal forces |K||φ| + |K_σ||φ| from which it cancels.
 
 `relative_rounding_estimate` tells how far rounding can move each frequency
 ([slender bodies](structural_modes3d.md#slender-bodies)): a warning above 1 %, a refusal above 10 %.
-It also grows towards the buckling load, where the frequency vanishes. A pinned bar with a load of
+It does not contain the error of the mesh; a `LockingWarning` tells when linear tetrahedra are much too stiff. It also grows towards the buckling load, where the frequency vanishes, and the refused gap below that load grows with slenderness. A pinned bar with a load of
 (1 − 1e-6) times the buckling load has an estimate of 0.02 % and an error in ω² of 0.001 %. At
 (1 − 1e-10) times that load the solve is refused; **earlier versions returned a value of ω² that was
 40 % wrong there**. The estimate does not include the error of the static stress.
