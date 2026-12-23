@@ -2582,9 +2582,26 @@ three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), 
   `python -m simcase run`, where a static frame of 34,510 members ran in about 2 minutes on one thread. The kind's
   own bound is 200,000.
 - **Model view.** A three.js view (drag to turn, wheel to zoom, arrow keys) draws the nodes (interior split nodes
-  smaller), the members, and the loads as arrows of |load| × a stated scale ("1 kN = x m", "1 kN m = x m",
-  "1 kN/m = x m"); gravity is one arrow at the frame's centroid. **Local axes** draws each member's x̂, ŷ and ẑ at
-  mid-length from `galerkin.frame3d.member_axes`; **Sections** draws each section's outline to scale.
+  smaller), the members, and the point loads as arrows of |load| × one stated scale per kind, written with its unit
+  in the legend ("1 kN = x m", "1 kN m = x m", "1 kN/m = x m"); gravity is one arrow at the frame's centroid. A line
+  load on [from, to] (the whole member when no range is given) is n = max(2, 1 + ⌈8 (to − from)/L⌉) evenly spaced
+  arrows with its linear value, an envelope through their tails and a base line over [from, to] only. A load given
+  in local axes is turned with its member's axes. Glyphs have a fixed size h = 2.5% of the model's extent at every
+  zoom:
+  - a release is drawn inside its member end, one marker per released component: rx, ry or rz is a ring of radius
+    h/2 normal to the member's local x̂, ŷ or ẑ (a hinge about local z is a ring in the local x–y plane); ux is two
+    short strokes along ŷ;
+  - a spring is drawn in global axes at its node: ux, uy or uz is a zigzag of length 2h along −x, −y or −z; rx, ry or
+    rz is a coil of two turns about that axis. Its size does not show its stiffness.
+
+  **Drawn on the model** lists the same facts as text, for the keyboard and screen readers: per member its releases
+  and member loads (position or range, values in SI and global axes, and the axes they were given in), per node its
+  springs with the document's stiffness text. Thermal loads and prescribed displacements are not drawn. Releases and
+  springs are drawn from the document the page holds (after a run, the run's document). **Local axes** draws each
+  member's x̂, ŷ and ẑ at mid-length from `galerkin.frame3d.member_axes`; **Sections** draws each section's outline
+  to scale. `tests/simcase/test_studio_frame_glyphs.py` compares every glyph with the engine's own inputs (the
+  galerkin members' releases, the springs, point and line loads of `solver_inputs`, the nodes and the parts' axes),
+  to 1e-12 of the model's extent.
 - **Results.** **Show** chooses the deformed shape (x + s u at every station, scale "× s") or a diagram of N, Vy, Vz,
   T, My or Mz drawn off each member in its local plane (Vy, Mz, N and T along ŷ; Vz and My along ẑ) at a stated
   scale; each automatic scale draws the largest value at a tenth of the model's size, and **Scale** overrides it.
