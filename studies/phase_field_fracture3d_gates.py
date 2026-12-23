@@ -169,7 +169,8 @@ def _t5_supports(mesh, r, a, top):
     return held, disc
 
 
-#: amendment 5 (post hoc): AT1, l/a = 0.2, a cylinder of radius and height 2 a; Gc_eff from T4 amendment 4 (AT1)
+#: amendments 5 and 6 (post hoc): AT1, l/a = 0.2, a cylinder of radius and height 2 a (4 a with --outer 4); Gc_eff
+#: from T4 amendment 4 (AT1)
 T5 = dict(a=1e-3, ratio=0.2, outer=2.0, gc_eff=1.116)
 
 
@@ -320,6 +321,8 @@ def main():
     parser.add_argument("--reference", help="t5time, t5probes: the file whose first line t5ref wrote")
     parser.add_argument("--state", help="t5probes: the JSON file of finished probes (checkpoints beside it)")
     parser.add_argument("--every", type=int, default=50, help="t5probes: staggered iterations between checkpoints")
+    parser.add_argument("--outer", type=float, default=2.0,
+                        help="t5ref, t5time, t5probes: body radius and height in a (2 amendment 5, 4 amendment 6)")
     parser.add_argument("--out", required=True)
     parser.add_argument("--model", default="AT2")
     parser.add_argument("--steps", type=int, default=60)
@@ -331,6 +334,7 @@ def main():
     parser.add_argument("--split", default="none")
     parser.add_argument("--limit", type=int, default=2000)
     args = parser.parse_args()
+    T5["outer"] = args.outer
     start = time.time()
     numbers = {"t4": t4, "t5mesh": t5mesh, "cost": cost, "t5ref": t5ref, "t5time": t5time,
                "t5probes": t5probes}[args.case](args)
