@@ -37,7 +37,6 @@ from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from ._public import ResultSurface, refuse_text
-from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -286,42 +285,6 @@ def _held_displacement(solid, prescribed):
     return dofs, np.array([held[d] for d in dofs.tolist()])
 
 
-def _refuse_separate_parts(mesh, prescribed):
-    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion."""
-    triangles = np.asarray(mesh.triangles)
-    part = separate_parts_2d(triangles, len(mesh.nodes))
-    held = np.unique(np.concatenate([np.asarray(mesh.boundary_edges[tag], dtype=int).ravel() for tag in prescribed]))
-    loose = np.setdiff1d(part, part[np.isin(triangles, held).any(axis=1)])
-    if len(loose):
-        if not part.any():
-            raise ValueError("prescribed_displacement holds no edge of the mesh, which could be anywhere; hold a tagged edge")
-        x, y = mesh.nodes[np.unique(triangles[part == loose[0]])].mean(axis=0)
-        raise ValueError(f"prescribed_displacement holds no edge of {len(loose)} separate part{'s' if len(loose) > 1 else ''} "
-                         f"of the mesh (one about x = {x:.6g} m, y = {y:.6g} m), which could be anywhere; hold a "
-                         "tagged edge of every separate part")
-
-
-def _hanging_parts(mesh, prescribed, some_load_carried):
-    """Words on the parts that hang on the rest at a point, for a solve that did not converge; "" without one.
-
-    The undeformed body does not resist their turning. A load that pulls straight on the point can hold them, so they are
-    not refused beforehand."""
-    triangles = np.asarray(mesh.triangles)
-    held = np.unique(np.concatenate([np.asarray(mesh.boundary_edges[tag], dtype=int).ravel() for tag in prescribed]))
-    owner = np.empty(len(mesh.nodes), dtype=int)
-    owner[triangles] = np.arange(len(triangles))[:, None]
-    both = np.repeat(held, 2)
-    free, moving = free_motions_2d(mesh.nodes, triangles, separate_parts_2d(triangles, len(mesh.nodes)),
-                                   (mesh.nodes[both], np.tile([0, 1], len(held)), owner[both]))
-    if not free:
-        return ""
-    count = sum(free.values())
-    either = " The load may be too large: a part of it was carried. Or:" if some_load_carried else ""
-    return (f".{either} The supports leave {count} free motion{'s' if count > 1 else ''} of parts that meet the rest only at a point, one of "
-            f"{where_2d(mesh, moving, 'the part')}: join it to the rest by an edge, hold a tagged edge of it, or start from an "
-            "initial_displacement whose stress holds it")
-
-
 def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                                  body_force_density=None, force_per_depth=None, initial_displacement=None,
                                  load_steps=1):
@@ -344,7 +307,6 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
     solid = _Solid(mesh, lam, mu)
     n2 = solid.n2
     held_dofs, held_vals = _held_displacement(solid, prescribed_displacement)
-    _refuse_separate_parts(mesh, prescribed_displacement)
     body = (None if body_force_density is None else
             _vector_values(body_force_density, solid.points[..., 0], solid.points[..., 1], "body_force_density"))
     f_nodal = np.zeros((n2, 2))
@@ -395,13 +357,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             Je = solid.jacobian(trial[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (rows, cols)), (size, size)).tocsc()
             Kff = K[free][:, free]
-            try:
-                trial[free] -= splu(Kff.tocsc()).solve(R[free])
-            except RuntimeError as exc:                                  # exactly singular
-                hanging = _hanging_parts(mesh, prescribed_displacement, increments > 0)
-                if not hanging:
-                    raise
-                raise SolidConvergenceError(f"the St. Venant–Kirchhoff tangent is singular ({exc}){hanging}", history) from exc
+            trial[free] -= splu(Kff.tocsc()).solve(R[free])
         if ok:
             x, done = trial, target
             increments += 1
@@ -409,8 +365,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
         halvings += 1
         if halvings > 8:
             raise SolidConvergenceError("the St. Venant–Kirchhoff Newton iteration did not converge "
-                                        f"(load factor {target:.4g}, last residual {history[-1]:.3e})"
-                                        + _hanging_parts(mesh, prescribed_displacement, increments > 0), history)
+                                        f"(load factor {target:.4g}, last residual {history[-1]:.3e})", history)
         step /= 2.0
     disp = np.stack([x[:n2], x[n2:]], axis=1)
     return StVenantKirchhoff2DResult(mesh=mesh, edges=readonly_copy(solid.space.edges),
