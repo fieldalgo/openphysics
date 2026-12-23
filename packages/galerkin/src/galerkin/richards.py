@@ -1,0 +1,963 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""2D variably saturated flow (the Richards equation) on P1 triangles, per metre of depth.
+
+    dW(h)/dt + div q = 0,    q = -K(h) (grad h - g_hat),    W(h) = theta(h) + S_s max(h, 0)
+
+for the pressure head h (m) on one conforming triangle mesh in metres, with a van Genuchten-Mualem or exponential
+(Gardner) soil per region, the unit gravity direction g_hat and an optional specific storage S_s (1/m) that acts
+where h > 0. Mixed form with backward Euler (Celia, Bouloutas and Zarba 1990), lumped (row-sum) storage by default,
+the element conductivity the mean of its three nodal K, modified Picard or Newton. Prescribed heads, inward fluxes,
+free drainage and seepage faces are given per tag of ``mesh.boundary_edges``; untagged exterior edges carry no
+flow. NumPy and SciPy only. See docs/packages/galerkin/richards.md.
+"""
+import inspect
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from . import _porous_common as pc
+from .core.checks import finite_scalar, readonly_copy
+from .core.materials import is_per_region, region_index
+from .mesh import Mesh
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+
+__all__ = ["ExponentialGardner", "RichardsResult", "SteadyRichardsResult", "VanGenuchtenMualem", "solve_richards",
+           "solve_steady_richards"]
+
+_MODULE = "galerkin.richards"
+_EPS = np.finfo(float).eps
+_HEAD_TOLERANCE = 1e-8                   # m, the default of head_tolerance
+_DRAINAGE_FACING_UP = -1e-12
+
+
+# -- soils -------------------------------------------------------------------------------------------------------
+
+def _soil_scalar(value, name):
+    refuse_text(name, value)
+    pc.numpy_only(value, name, _MODULE)
+    return finite_scalar(value, name)
+
+
+def _water_contents(residual, saturated):
+    if not 0 <= residual < saturated <= 1:
+        raise ValueError("water contents need 0 <= residual_water_content < saturated_water_content <= 1")
+
+
+class VanGenuchtenMualem:
+    """van Genuchten (1980) retention with Mualem's (1976) conductivity, m = 1 - 1/n; saturated for h >= 0:
+
+    Se = [1 + (alpha |h|)^n]^(-m),  theta = theta_r + (theta_s - theta_r) Se,  K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2.
+    """
+
+    def __init__(self, *, residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent,
+                 saturated_hydraulic_conductivity, pore_connectivity=0.5):
+        tr = _soil_scalar(residual_water_content, "residual_water_content")
+        ts = _soil_scalar(saturated_water_content, "saturated_water_content")
+        al = _soil_scalar(van_genuchten_alpha, "van_genuchten_alpha")
+        n = _soil_scalar(van_genuchten_exponent, "van_genuchten_exponent")
+        ks = _soil_scalar(saturated_hydraulic_conductivity, "saturated_hydraulic_conductivity")
+        ell = _soil_scalar(pore_connectivity, "pore_connectivity")
+        _water_contents(tr, ts)
+        if not al > 0:
+            raise ValueError("van_genuchten_alpha must be > 0 (1/m)")
+        if not n > 1:
+            raise ValueError("van_genuchten_exponent must be > 1")
+        if not ks > 0:
+            raise ValueError("saturated_hydraulic_conductivity must be > 0 (m/s)")
+        self.residual_water_content, self.saturated_water_content = tr, ts
+        self.van_genuchten_alpha, self.van_genuchten_exponent = al, n
+        self.saturated_hydraulic_conductivity, self.pore_connectivity = ks, ell
+
+    def __repr__(self):
+        return (f"VanGenuchtenMualem(residual_water_content={self.residual_water_content!r}, saturated_water_content="
+                f"{self.saturated_water_content!r}, van_genuchten_alpha={self.van_genuchten_alpha!r}, "
+                f"van_genuchten_exponent={self.van_genuchten_exponent!r}, saturated_hydraulic_conductivity="
+                f"{self.saturated_hydraulic_conductivity!r}, pore_connectivity={self.pore_connectivity!r})")
+
+    def water_content(self, *, pressure_head):
+        """theta(h) at the pressure head (m)."""
+        return _theta(self, _head_array(pressure_head))
+
+    def conductivity(self, *, pressure_head):
+        """K(h) in m/s."""
+        return _k_and_derivative(self, _head_array(pressure_head))[0]
+
+    def capacity(self, *, pressure_head):
+        """C(h) = d theta/dh in 1/m (0 for h >= 0)."""
+        return _capacity(self, _head_array(pressure_head))
+
+
+class ExponentialGardner:
+    """Exponential (Gardner 1958) conductivity with theta linear in K (the Srivastava-Yeh and Tracy form):
+    K = Ks e^(alpha h), theta = theta_r + (theta_s - theta_r) e^(alpha h) for h < 0; saturated for h >= 0."""
+
+    def __init__(self, *, residual_water_content, saturated_water_content, gardner_alpha,
+                 saturated_hydraulic_conductivity):
+        tr = _soil_scalar(residual_water_content, "residual_water_content")
+        ts = _soil_scalar(saturated_water_content, "saturated_water_content")
+        al = _soil_scalar(gardner_alpha, "gardner_alpha")
+        ks = _soil_scalar(saturated_hydraulic_conductivity, "saturated_hydraulic_conductivity")
+        _water_contents(tr, ts)
+        if not al > 0:
+            raise ValueError("gardner_alpha must be > 0 (1/m)")
+        if not ks > 0:
+            raise ValueError("saturated_hydraulic_conductivity must be > 0 (m/s)")
+        self.residual_water_content, self.saturated_water_content = tr, ts
+        self.gardner_alpha, self.saturated_hydraulic_conductivity = al, ks
+
+    def __repr__(self):
+        return (f"ExponentialGardner(residual_water_content={self.residual_water_content!r}, saturated_water_content="
+                f"{self.saturated_water_content!r}, gardner_alpha={self.gardner_alpha!r}, "
+                f"saturated_hydraulic_conductivity={self.saturated_hydraulic_conductivity!r})")
+
+    def water_content(self, *, pressure_head):
+        """theta(h) at the pressure head (m)."""
+        return _theta(self, _head_array(pressure_head))
+
+    def conductivity(self, *, pressure_head):
+        """K(h) in m/s."""
+        return _k_and_derivative(self, _head_array(pressure_head))[0]
+
+    def capacity(self, *, pressure_head):
+        """C(h) = d theta/dh in 1/m (0 for h >= 0)."""
+        return _capacity(self, _head_array(pressure_head))
+
+
+_SOILS = (VanGenuchtenMualem, ExponentialGardner)
+
+
+# The soil laws, by soil class (module functions, so the solver reads only the soils' public parameters).
+
+def _vg_se(soil, h):
+    m = 1.0 - 1.0 / soil.van_genuchten_exponent
+    a = soil.van_genuchten_alpha * np.abs(np.minimum(h, 0.0))
+    return np.where(h < 0, (1.0 + a ** soil.van_genuchten_exponent) ** (-m), 1.0)
+
+
+def _vg_theta(soil, h):
+    tr, ts = soil.residual_water_content, soil.saturated_water_content
+    return tr + (ts - tr) * _vg_se(soil, h)
+
+
+def _vg_capacity(soil, h):
+    tr, ts, al, n = (soil.residual_water_content, soil.saturated_water_content, soil.van_genuchten_alpha,
+                     soil.van_genuchten_exponent)
+    m = 1.0 - 1.0 / n
+    a = al * np.abs(np.minimum(h, 0.0))
+    return np.where(h < 0, (ts - tr) * m * n * al * a ** (n - 1.0) * (1.0 + a ** n) ** (-m - 1.0), 0.0)
+
+
+def _vg_k(soil, h):
+    m = 1.0 - 1.0 / soil.van_genuchten_exponent
+    ell, ks = soil.pore_connectivity, soil.saturated_hydraulic_conductivity
+    se = _vg_se(soil, h)
+    wet = h < 0
+    s = np.where(wet, se, 0.5)
+    x = s ** (1.0 / m)
+    bracket = -np.expm1(m * np.log1p(-x))                    # 1 - (1 - x)^m without cancellation
+    k = np.where(wet, ks * s ** ell * bracket ** 2, ks)
+    dbracket = (1.0 - x) ** (m - 1.0) * s ** (1.0 / m - 1.0)
+    dk_dse = ks * (ell * s ** (ell - 1.0) * bracket ** 2 + 2.0 * s ** ell * bracket * dbracket)
+    span = soil.saturated_water_content - soil.residual_water_content
+    return k, np.where(wet, dk_dse * _vg_capacity(soil, h) / span, 0.0)
+
+
+def _gardner_kr(soil, h):
+    return np.exp(soil.gardner_alpha * np.minimum(h, 0.0))
+
+
+def _gardner_theta(soil, h):
+    tr, ts = soil.residual_water_content, soil.saturated_water_content
+    return tr + (ts - tr) * _gardner_kr(soil, h)
+
+
+def _gardner_capacity(soil, h):
+    span = soil.saturated_water_content - soil.residual_water_content
+    return np.where(h < 0, soil.gardner_alpha * span * _gardner_kr(soil, h), 0.0)
+
+
+def _gardner_k(soil, h):
+    k = soil.saturated_hydraulic_conductivity * _gardner_kr(soil, h)
+    return k, np.where(h < 0, soil.gardner_alpha * k, 0.0)
+
+
+_LAWS = {VanGenuchtenMualem: (_vg_theta, _vg_capacity, _vg_k),
+         ExponentialGardner: (_gardner_theta, _gardner_capacity, _gardner_k)}
+
+
+def _theta(soil, h):
+    return _LAWS[type(soil)][0](soil, h)
+
+
+def _capacity(soil, h):
+    return _LAWS[type(soil)][1](soil, h)
+
+
+def _k_and_derivative(soil, h):
+    """(K, dK/dh) at h."""
+    return _LAWS[type(soil)][2](soil, h)
+
+
+def _head_array(value):
+    refuse_text("pressure_head", value)
+    pc.numpy_only(value, "pressure_head", _MODULE)
+    a = np.asarray(value)
+    if isinstance(value, (bool, np.bool_)) or a.dtype.kind not in "iuf" or not np.all(np.isfinite(a)):
+        raise ValueError("pressure_head must be finite real numbers (m)")
+    return a.astype(float)
+
+
+# -- results -----------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RichardsResult(ResultSurface):
+    """A transient variably saturated flow, per metre of depth; index 0 is the initial state. Arrays are read-only.
+
+    time (S+1,) s; pressure_head (S+1, N) m; water_content and saturation (S+1, N) (an interface node: the
+    area-weighted mean over its soils); darcy_flux (S+1, M, 2) m/s at the centroids, -K_e (grad h - g_hat);
+    outward_flow_rate_per_depth {tag: (S+1,) m^2/s} (index 0 is 0; a prescribed-head or active seepage row gives
+    minus its residual, shared equally among the tags that prescribe it; a substepped interval gives the dt-weighted
+    mean of its substeps); cumulative_inflow_per_depth {tag: (S+1,) m^2}; stored_water_per_depth (S+1,) m^2;
+    mass_balance_residual (S+1,), (dW - dt x net inflow) of each step over the largest |dW| + dt x sum of |tag rate|
+    of the run; mass_balance_step_residual (S+1,), the same over the step's own sum; iterations, substeps and
+    seepage_passes (S+1,) int; seepage_active {tag: (S+1, n) bool} at seepage_nodes {tag: (n,)};
+    max_flux_tag_head {tag: (S+1,) m}, the largest head on each inward-flux tag (a ponding indicator).
+    """
+    time: np.ndarray
+    pressure_head: np.ndarray
+    water_content: np.ndarray
+    saturation: np.ndarray
+    darcy_flux: np.ndarray
+    outward_flow_rate_per_depth: Mapping
+    cumulative_inflow_per_depth: Mapping
+    stored_water_per_depth: np.ndarray
+    mass_balance_residual: np.ndarray
+    mass_balance_step_residual: np.ndarray
+    iterations: np.ndarray
+    substeps: np.ndarray
+    seepage_passes: np.ndarray
+    seepage_active: Mapping
+    seepage_nodes: Mapping
+    max_flux_tag_head: Mapping
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "flow rates, inflows and stored water"
+    UNITS = MappingProxyType({"time": "s", "pressure_head": "m", "water_content": "1", "saturation": "1",
+                              "darcy_flux": "m/s", "outward_flow_rate_per_depth": "m^2/s",
+                              "cumulative_inflow_per_depth": "m^2", "stored_water_per_depth": "m^2",
+                              "mass_balance_residual": "1", "mass_balance_step_residual": "1",
+                              "max_flux_tag_head": "m"})
+
+
+@dataclass(frozen=True)
+class SteadyRichardsResult(ResultSurface):
+    """A steady variably saturated flow, per metre of depth. Arrays are read-only.
+
+    The fields of RichardsResult without the time axis (no inflows, balances or substeps), with
+    balance_residual = (sum of the tag rates) / (sum of their absolute values) and iterations, the Newton
+    iterations of all continuation steps and seepage passes.
+    """
+    pressure_head: np.ndarray
+    water_content: np.ndarray
+    saturation: np.ndarray
+    darcy_flux: np.ndarray
+    outward_flow_rate_per_depth: Mapping
+    stored_water_per_depth: float
+    balance_residual: float
+    iterations: int
+    seepage_passes: int
+    seepage_active: Mapping
+    seepage_nodes: Mapping
+    max_flux_tag_head: Mapping
+
+    coordinate_system = "cartesian"
+    BASIS = "planar"
+    PER_DEPTH_KIND = "flow rates and stored water"
+    UNITS = MappingProxyType({"pressure_head": "m", "water_content": "1", "saturation": "1", "darcy_flux": "m/s",
+                              "outward_flow_rate_per_depth": "m^2/s", "stored_water_per_depth": "m^2",
+                              "balance_residual": "1", "max_flux_tag_head": "m"})
+
+
+# -- inputs ------------------------------------------------------------------------------------------------------
+
+def _required_positionals(fn):
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return None
+    return sum(1 for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty)
+
+
+def _sampler(value, name, kinds, transient):
+    """(points, normals, t) -> (Q,): a constant, or a callback (points[, t]) for values, (points, normals[, t])
+    for boundary data; without ``transient`` only the form without t."""
+    pc.numpy_only(value, name, _MODULE)
+    spatial = 1 if kinds == "value" else 2
+    if callable(value):
+        count = _required_positionals(value)
+        forms = (spatial, spatial + 1) if transient else (spatial,)
+        if count not in forms:
+            want = " or ".join(str(n) for n in forms)
+            raise ValueError(f"a {name} callback must take {want} positional parameters")
+        if count == spatial + 1:
+            return pc.sampler(value, name, (), kinds, True)
+        inner = pc.sampler(value, name, (), kinds, False)
+        return lambda points, normals, t: inner(points, normals, None)
+    return pc.sampler(value, name, (), kinds, False)
+
+
+def _mapping(value, name):
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{name} must map tags of mesh.boundary_edges to values")
+    for key in value:
+        if not isinstance(key, str):
+            raise ValueError(f"{name} keys must be tags of mesh.boundary_edges (str)")
+    return dict(value)
+
+
+def _tags(value, name):
+    if isinstance(value, str):
+        value = (value,)
+    if isinstance(value, Mapping) or not isinstance(value, (list, tuple, set, frozenset)):
+        raise ValueError(f"{name} must be a sequence of tags of mesh.boundary_edges")
+    out = list(dict.fromkeys(value))
+    for key in out:
+        if not isinstance(key, str):
+            raise ValueError(f"{name} entries must be tags of mesh.boundary_edges (str)")
+    return out
+
+
+def _gravity(value):
+    refuse_text("gravity_direction", value)
+    pc.numpy_only(value, "gravity_direction", _MODULE)
+    g = np.asarray(value)
+    if g.dtype.kind not in "iuf" or g.shape != (2,) or not np.all(np.isfinite(g)):
+        raise ValueError("gravity_direction must be a finite (2,) vector")
+    g = g.astype(float)
+    norm = math.hypot(*g)
+    if norm != 0 and abs(norm - 1.0) > 1e-12:
+        raise ValueError("gravity_direction must have unit length (to 1e-12), or be (0, 0) for no gravity")
+    return g
+
+
+def _soils(mesh, soil):
+    """(list of soils, (M,) index of each triangle's soil)."""
+    if is_per_region(soil):
+        regions, names = region_index(mesh)
+        unknown = [k for k in soil if k not in names]
+        missing = [n for n in names if n not in soil]
+        if unknown or missing:
+            raise ValueError(f"soil regions must match mesh.region_names exactly; missing {missing}, unknown {unknown}")
+        table = [soil[n] for n in names]
+        for n, s in zip(names, table):
+            if not isinstance(s, _SOILS):
+                raise TypeError(f"soil in region {n!r} must be a VanGenuchtenMualem or ExponentialGardner")
+        unique = list(dict.fromkeys(table))
+        index = np.array([unique.index(s) for s in table])[regions]
+        return unique, index
+    if not isinstance(soil, _SOILS):
+        raise TypeError("soil must be a VanGenuchtenMualem or ExponentialGardner, or {region name: one of them}")
+    return [soil], np.zeros(len(mesh.triangles), dtype=int)
+
+
+def _choice(value, name, allowed):
+    if not isinstance(value, str) or value not in allowed:
+        raise ValueError(f"{name} must be one of {allowed}")
+    return value
+
+
+def _count(value, name, lower):
+    refuse_text(name, value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < lower:
+        raise ValueError(f"{name} must be an integer >= {lower}")
+    return int(value)
+
+
+def _positive(value, name, default):
+    if value is None:
+        return default
+    refuse_text(name, value)
+    v = finite_scalar(value, name)
+    if not v > 0:
+        raise ValueError(f"{name} must be > 0")
+    return v
+
+
+def _not_offered(element_order, time_integration):
+    if element_order is not None and (isinstance(element_order, (bool, np.bool_)) or element_order != 1):
+        raise ValueError("element_order: galerkin.richards is P1 only (row-sum lumping of P2 triangles gives zero "
+                         "vertex masses, and the monotonicity of the lumped scheme is a P1 property)")
+    if time_integration is not None:
+        raise ValueError("time_integration: galerkin.richards takes backward Euler only (steps are halved on "
+                         "failure and seepage switches per step); do not pass time_integration")
+
+
+# -- the discrete problem ----------------------------------------------------------------------------------------
+
+class _Problem:
+    """Geometry, soils and boundary data of one mesh; the residual and its matrices."""
+
+    def __init__(self, mesh, soil, gravity, prescribed, flux, drainage, seepage, storage, mass, transient):
+        self.mesh = mesh
+        self.nodes = np.asarray(mesh.nodes, dtype=float)
+        self.tris = np.asarray(mesh.triangles, dtype=int)
+        N, M = len(self.nodes), len(self.tris)
+        self.N, self.M = N, M
+        self.soils, self.soil_index = _soils(mesh, soil)
+        self.groups = [np.nonzero(self.soil_index == k)[0] for k in range(len(self.soils))]
+        self.g = gravity
+        scalar = pc.Scalar(mesh, 1)
+        self.area, grad = scalar.area, scalar.grad                         # (M,), (M, 3, 2)
+        self.grad = grad
+        self.stiff = self.area[:, None, None] * np.einsum("tid,tjd->tij", grad, grad)
+        self.gload = self.area[:, None] * np.einsum("tid,d->ti", grad, gravity)
+        self.mass_kind = mass
+        self.cons = (self.area[:, None, None] / 12.0) * (np.ones((3, 3)) + np.eye(3))
+        self.ss = storage
+        self.rows = np.repeat(self.tris, 3, axis=1).ravel()
+        self.cols = np.tile(self.tris, (1, 3)).ravel()
+        boundary = pc.Boundary(mesh, scalar.space)
+        kinds = {}
+        for kind, tags in (("prescribed_pressure_head", list(prescribed)), ("inward_volumetric_flux", list(flux)),
+                           ("free_drainage", drainage), ("seepage_face", seepage)):
+            for tag in tags:
+                if tag in kinds:
+                    raise ValueError(f"tag {tag!r} is under both {kinds[tag]} and {kind}; a tag takes one kind")
+                kinds[tag] = kind
+                boundary.edges(tag, kind)
+        self.head_rows = pc.Rows()
+        for tag, value in prescribed.items():
+            fn = _sampler(value, "prescribed_pressure_head", "value", transient)
+            for node in boundary.dofs(tag, "prescribed_pressure_head", 1):
+                self.head_rows.put(node, fn, self.nodes[node], f"tag {tag!r}", tag)
+        self.fixed_heads = np.array(sorted(self.head_rows.entries), dtype=int)
+        self.fluxes = {}
+        shapes = pc.edge_shapes(1)
+        for tag, value in flux.items():
+            fn = _sampler(value, "inward_volumetric_flux", "boundary", transient)
+            points, weights, normals, dofs = boundary.edge_rule(tag, "inward_volumetric_flux")
+            nodes = np.unique(dofs[:, :2])
+            self.fluxes[tag] = (fn, points, weights, normals, dofs[:, :2], shapes, nodes)
+        self.drainage = {}
+        tri_of_edge = {}
+        for t, tri in enumerate(self.tris):
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                tri_of_edge[(min(tri[i], tri[j]), max(tri[i], tri[j]))] = t
+        for tag in drainage:
+            edges = boundary.edges(tag, "free_drainage")
+            normals = np.array([boundary.normal(a, b) for a, b in edges.tolist()])
+            gn = normals @ gravity
+            if np.any(gn < _DRAINAGE_FACING_UP):
+                raise ValueError(f"free_drainage tag {tag!r} has an edge facing against gravity (g_hat . n < 0): "
+                                 "free drainage there would be an inflow")
+            length = np.linalg.norm(self.nodes[edges[:, 1]] - self.nodes[edges[:, 0]], axis=1)
+            owner = np.array([tri_of_edge[(min(a, b), max(a, b))] for a, b in edges.tolist()])
+            tri = self.tris[owner]
+            ia = np.argmax(tri == edges[:, :1], axis=1)
+            ib = np.argmax(tri == edges[:, 1:], axis=1)
+            self.drainage[tag] = (edges, gn * length, owner, ia, ib)
+        self.seepage_tags = list(seepage)
+        self.seepage_nodes = {}
+        seep_tags_of = {}
+        for tag in seepage:
+            nodes = [n for n in sorted(set(boundary.edges(tag, "seepage_face").ravel().tolist()))
+                     if n not in self.head_rows.entries]
+            self.seepage_nodes[tag] = np.array(nodes, dtype=int)
+            for n in nodes:
+                seep_tags_of.setdefault(n, []).append(tag)
+        self.seep = np.array(sorted(seep_tags_of), dtype=int)
+        self.seep_tags_of = seep_tags_of
+        self.tags = list(kinds)
+        self.flat = self.tris.ravel()
+        # one sparsity pattern (columns sorted, CSC) for the element and drainage entries
+        rows, cols = [self.rows], [self.cols]
+        for edges, *_ in self.drainage.values():
+            a, b = edges[:, 0], edges[:, 1]
+            rows += [a, a, b, b]
+            cols += [a, b, a, b]
+        keys = np.concatenate(cols) * N + np.concatenate(rows)
+        unique, self.pattern = np.unique(keys, return_inverse=True)
+        self.pattern_col, self.pattern_row = unique // N, unique % N
+        self.indptr = np.concatenate([[0], np.cumsum(np.bincount(self.pattern_col, minlength=N))])
+        self.diagonal = np.searchsorted(unique, np.arange(N) * N + np.arange(N))
+
+    def scatter(self, local):
+        return np.bincount(self.flat, weights=np.asarray(local).ravel(), minlength=self.N)
+
+    def matrix(self, values, fixed):
+        """The CSC matrix of the pattern's summed values, with the rows and columns of ``fixed`` made identity."""
+        data = np.bincount(self.pattern, weights=values, minlength=len(self.pattern_row))
+        if np.any(fixed):
+            data[fixed[self.pattern_row] | fixed[self.pattern_col]] = 0.0
+            data[self.diagonal[fixed]] = 1.0
+        return sp.csc_matrix((data, self.pattern_row, self.indptr), shape=(self.N, self.N))
+
+    # soils at the element nodes
+    def local(self, h, need_derivatives=True):
+        """(W, C, K, dK), each (M, 3): the element's own soil at its three nodes."""
+        H = h[self.tris]
+        W = np.empty_like(H)
+        C = np.empty_like(H)
+        K = np.empty_like(H)
+        dK = np.empty_like(H)
+        for soil, idx in zip(self.soils, self.groups):
+            x = H[idx]
+            W[idx] = _theta(soil, x)
+            K[idx], dK[idx] = _k_and_derivative(soil, x)
+            if need_derivatives:
+                C[idx] = _capacity(soil, x)
+        if self.ss is not None:
+            sat = H > 0
+            W += self.ss[:, None] * np.maximum(H, 0.0)
+            C += np.where(sat, self.ss[:, None], 0.0)
+        return W, C, K, dK
+
+    def stored(self, h=None, W=None):
+        W = self.local(h, need_derivatives=False)[0] if W is None else W
+        return float(np.sum(self.area[:, None] / 3.0 * W))
+
+    def storage_terms(self, W, W_old, dt):
+        """(N,) storage rate and (M, 3) local storage differences."""
+        diff = W - W_old
+        if self.mass_kind == "lumped":
+            local = self.area[:, None] / 3.0 * diff
+        else:
+            local = np.einsum("tij,tj->ti", self.cons, diff)
+        return self.scatter(local) / dt
+
+    def flux_load(self, t):
+        load = np.zeros(self.N)
+        given = {}
+        for tag, (fn, points, weights, normals, dofs, shapes, _) in self.fluxes.items():
+            E, G = weights.shape
+            q = fn(points.reshape(-1, 2), np.repeat(normals, G, axis=0), t).reshape(E, G)
+            np.add.at(load, dofs, np.einsum("eg,eg,gi->ei", q, weights, shapes))
+            given[tag] = float(np.sum(q * weights))
+        return load, given
+
+    def drainage_terms(self, K, dK, h):
+        """(N,) outward drainage, {tag: rate}, and the (rows, cols, values) of its Jacobian."""
+        out = np.zeros(self.N)
+        rates = {}
+        vals = []
+        for tag, (edges, gl, owner, ia, ib) in self.drainage.items():
+            ka, kb = K[owner, ia], K[owner, ib]
+            da, db = dK[owner, ia], dK[owner, ib]
+            ra = gl * (2 * ka + kb) / 6.0
+            rb = gl * (ka + 2 * kb) / 6.0
+            out += np.bincount(edges[:, 0], weights=ra, minlength=self.N)
+            out += np.bincount(edges[:, 1], weights=rb, minlength=self.N)
+            rates[tag] = float(np.sum(ra + rb))
+            vals += [gl * 2 * da / 6.0, gl * db / 6.0, gl * da / 6.0, gl * 2 * db / 6.0]
+        return out, rates, (np.concatenate(vals) if vals else None)
+
+    def residual(self, h, W_old, dt, load, newton=False, fixed=None):
+        """(R, storage rate, drainage rates, sum of |element flux terms|, W, matrix): the full residual (N,) and,
+        with ``fixed`` (an (N,) bool mask), the Picard or Newton matrix with those rows and columns made identity."""
+        W, C, K, dK = self.local(h)
+        Ke = K.mean(axis=1)
+        e = np.einsum("tij,tj->ti", self.stiff, h[self.tris]) - self.gload
+        R = self.scatter(Ke[:, None] * e)
+        flux_abs = float(np.sum(np.abs(Ke[:, None] * e)))
+        drain, drain_rates, drain_jac = self.drainage_terms(K, dK, h) if self.drainage else (0.0, {}, None)
+        R = R + drain - load
+        if dt is not None:
+            store = self.storage_terms(W, W_old, dt)
+            R = R + store
+        else:
+            store = None
+        if fixed is None:
+            return R, store, drain_rates, flux_abs, W, None
+        local = Ke[:, None, None] * self.stiff
+        if newton:
+            local = local + e[:, :, None] * (dK[:, None, :] / 3.0)
+        if dt is not None:
+            if self.mass_kind == "lumped":
+                diag = (self.area[:, None] / 3.0) * C / dt
+                local = local + diag[:, :, None] * np.eye(3)[None]
+            else:
+                local = local + self.cons * (C[:, None, :] / dt)
+        v = local.ravel() if drain_jac is None else np.concatenate([local.ravel(), drain_jac])
+        return R, store, drain_rates, flux_abs, W, self.matrix(v, fixed)
+
+    def rates(self, R, active, given, drain_rates):
+        """{tag: outward flow rate per depth}."""
+        out = {tag: 0.0 for tag in self.tags}
+        for tag, value in pc.share(R, self.head_rows).items():
+            out[tag] = -value
+        for n in self.seep[active]:
+            tags = self.seep_tags_of[int(n)]
+            for tag in tags:
+                out[tag] -= R[n] / len(tags)
+        for tag, value in given.items():
+            out[tag] = -value
+        for tag, value in drain_rates.items():
+            out[tag] = value
+        return out
+
+
+class _Failure(Exception):
+    pass
+
+
+class _Stepper:
+    """Nonlinear solves of one step (or of the steady problem), with the seepage switching rule."""
+
+    def __init__(self, problem, newton, head_tol, res_tol, iteration_limit, passes):
+        self.p = problem
+        self.newton = newton
+        self.head_tol, self.res_tol = head_tol, res_tol
+        self.iteration_limit, self.passes = iteration_limit, passes
+
+    def scale(self, R, store, dt, active, given, drain_rates, W_sum):
+        rates = self.p.rates(R, active, given, drain_rates)
+        exchanged = sum(abs(v) for v in rates.values())
+        if dt is None:
+            return max(exchanged, 64 * _EPS * W_sum), rates
+        dW = abs(math.fsum(store)) * dt
+        return max(dW + dt * exchanged, 64 * _EPS * W_sum), rates
+
+    def iterate(self, h, W_old, dt, t, active, heads):
+        """Converged (h, R, store, active, iterations, given, drainage rates, scale) at fixed boundary data."""
+        p = self.p
+        load, given = p.flux_load(t)
+        fixed = np.zeros(p.N, dtype=bool)
+        fixed[p.fixed_heads] = True
+        h = h.copy()
+        for row, value in heads.items():
+            h[row] = value
+
+        def state(h, active):
+            mask = fixed.copy()
+            mask[p.seep[active]] = True
+            return mask, p.residual(h, W_old, dt, load, newton=self.newton, fixed=mask)
+
+        h[p.seep[active]] = 0.0
+        mask, (R, store, drain_rates, flux_abs, W, A) = state(h, active)
+        for it in range(1, self.iteration_limit + 1):
+            free = ~mask
+            rhs = np.where(free, -R, 0.0)
+            try:
+                delta = splu(A).solve(rhs)
+            except RuntimeError as exc:
+                raise _Failure(f"singular system ({exc})") from exc
+            if not np.all(np.isfinite(delta)):
+                raise _Failure("non-finite update")
+            lam = 1.0
+            if self.newton:
+                r0 = float(np.linalg.norm(R[free]))
+                for _ in range(30):
+                    R2 = p.residual(h + lam * delta, W_old, dt, load)[0]
+                    if r0 == 0 or np.linalg.norm(R2[free]) < (1 - 1e-4 * lam) * r0:
+                        break
+                    lam *= 0.5
+            h = h + lam * delta
+            switched = False
+            if len(p.seep):
+                rising = (~active) & (h[p.seep] > 10 * self.head_tol)
+                if np.any(rising):
+                    active = active | rising
+                    h[p.seep[rising]] = 0.0
+                    switched = True
+            mask, (R, store, drain_rates, flux_abs, W, A) = state(h, active)
+            if switched:
+                continue
+            floor = p.stored(W=W) if dt is not None else flux_abs
+            scale, _ = self.scale(R, store, dt, active, given, drain_rates, abs(floor))
+            factor = 1.0 if dt is None else dt
+            relative = factor * float(np.sum(np.abs(R[~mask]))) / scale if scale > 0 else 0.0
+            update = float(np.max(np.abs(lam * delta)))
+            if update <= self.head_tol and relative <= self.res_tol:
+                return h, R, store, active, it, given, drain_rates, scale
+        raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
+                       f"relative residual {relative:.3g})")
+
+    def solve(self, h, W_old, dt, t, active, heads):
+        """The seepage passes; (h, R, store, active, iterations, passes, given, drain_rates)."""
+        total = 0
+        for passes in range(1, self.passes + 1):
+            h, R, store, active, its, given, drain_rates, scale = self.iterate(h, W_old, dt, t, active, heads)
+            total += its
+            if not len(self.p.seep):
+                return h, R, store, active, total, passes, given, drain_rates
+            rate_scale = scale / (1.0 if dt is None else dt)
+            outflow = -R[self.p.seep]
+            leaving = active & (outflow < -10 * self.res_tol * rate_scale)
+            if not np.any(leaving):
+                return h, R, store, active, total, passes, given, drain_rates
+            active = active & ~leaving
+        raise _Failure(f"the seepage faces did not settle in {self.passes} passes")
+
+
+# -- transient ---------------------------------------------------------------------------------------------------
+
+def _initial_head(value, points):
+    if callable(value):
+        pc.numpy_only(value, "initial_pressure_head", _MODULE)
+        raw = value(readonly_copy(points))
+        pc.numpy_only(raw, "initial_pressure_head", _MODULE)
+        a = np.asarray(raw)
+        if a.dtype.kind not in "iuf" or a.shape != (len(points),) or not np.all(np.isfinite(a)):
+            raise ValueError(f"an initial_pressure_head callback must return a finite ({len(points)},) array")
+        return a.astype(float)
+    a = np.asarray(value)
+    if isinstance(value, (str, bytes, bool, np.bool_)) or a.dtype.kind not in "iuf" or not np.all(np.isfinite(a)):
+        raise ValueError("initial_pressure_head must be finite: a scalar, an (N,) array at the nodes or a callback")
+    if a.shape == ():
+        return np.full(len(points), float(a))
+    if a.shape != (len(points),):
+        raise ValueError(f"initial_pressure_head must be a scalar or an ({len(points)},) array at the nodes")
+    return a.astype(float)
+
+
+def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux, free_drainage,
+            seepage_face, specific_storage, mass, transient):
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    g = _gravity(gravity_direction)
+    prescribed = _mapping(prescribed_pressure_head, "prescribed_pressure_head")
+    flux = _mapping(inward_volumetric_flux, "inward_volumetric_flux")
+    drainage = _tags(free_drainage, "free_drainage")
+    seepage = _tags(seepage_face, "seepage_face")
+    storage = None
+    if specific_storage is not None:
+        pc.numpy_only(specific_storage, "specific_storage", _MODULE)
+        storage = pc.per_triangle(mesh, specific_storage, "specific_storage", lower=0.0)
+        if not np.any(storage > 0):
+            storage = None
+    mass = _choice(mass, "mass", ("lumped", "consistent"))
+    return _Problem(mesh, soil, g, prescribed, flux, drainage, seepage, storage, mass, transient)
+
+
+def _refuse_text_all(**values):
+    for name, value in values.items():
+        if name in ("prescribed_pressure_head", "inward_volumetric_flux"):
+            refuse_tagged_text(name, value)
+        elif name not in ("soil", "free_drainage", "seepage_face", "mass", "nonlinear_solver"):
+            refuse_text(name, value)
+
+
+def _fields(problem, h):
+    """water_content, saturation (area-weighted over the soils at a node) and the Darcy flux."""
+    p = problem
+    H = h[p.tris]
+    theta = np.empty_like(H)
+    sat = np.empty_like(H)
+    K = np.empty_like(H)
+    for soil, idx in zip(p.soils, p.groups):
+        theta[idx] = _theta(soil, H[idx])
+        sat[idx] = theta[idx] / soil.saturated_water_content
+        K[idx] = _k_and_derivative(soil, H[idx])[0]
+    weight = p.scatter(np.repeat(p.area[:, None], 3, axis=1))
+    weight = np.where(weight > 0, weight, 1.0)
+    wc = p.scatter(p.area[:, None] * theta)
+    sa = p.scatter(p.area[:, None] * sat)
+    grad = np.einsum("tid,ti->td", p.grad, H)
+    flux = -K.mean(axis=1)[:, None] * (grad - p.g[None, :])
+    return wc / weight, sa / weight, flux
+
+
+def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head, prescribed_pressure_head=None,
+                   inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
+                   mass="lumped", nonlinear_solver="picard", head_tolerance=None, residual_tolerance=1e-10,
+                   iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
+                   time_integration=None):
+    """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 by backward Euler on ``time``; returns a RichardsResult.
+
+    soil: a VanGenuchtenMualem or ExponentialGardner, or {region name: one of them}.
+    gravity_direction: (2,) unit vector g_hat (to 1e-12), or (0, 0) for no gravity; (0, -1) when y is up.
+    time: increasing instants in s (at least two); each interval is one backward-Euler step, halved recursively
+        (at most step_halvings times) when it does not converge within iteration_limit iterations or its seepage
+        faces do not settle within seepage_passes passes.
+    initial_pressure_head: m, a scalar, (N,) at the nodes or a callback (points) -> (N,).
+    prescribed_pressure_head: {tag: m, or a callback (points[, t]) -> (Q,)}, held at the tag's nodes at the end of
+        every step. inward_volumetric_flux: {tag: m/s entering the body, or (points, outward_normals[, t])}; given
+        whatever h becomes (ponding is not modelled). free_drainage: tags where grad h . n = 0 (outflow
+        K(h) g_hat . n); seepage_face: tags whose nodes are held at h = 0 while they seep and carry no flow
+        otherwise. A tag takes one kind; untagged exterior edges carry no flow.
+    specific_storage: S_s in 1/m >= 0 (scalar or region table), acting where h > 0; None is 0.
+    mass: "lumped" (row sums, the default) or "consistent". nonlinear_solver: "picard" (modified Picard, the
+        default) or "newton" (the exact Jacobian, with backtracking).
+    head_tolerance (m; None is 1e-8) and residual_tolerance: a step has converged when the largest head update is
+        at most head_tolerance and dt x the sum of |residual| over the free rows is at most residual_tolerance x
+        max(|dW| + dt x sum of |tag rate|, 64 eps x the stored water).
+    element_order and time_integration are refused: P1 and backward Euler only.
+    """
+    _refuse_text_all(soil=soil, gravity_direction=gravity_direction, time=time,
+                     initial_pressure_head=initial_pressure_head, prescribed_pressure_head=prescribed_pressure_head,
+                     inward_volumetric_flux=inward_volumetric_flux, specific_storage=specific_storage,
+                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance)
+    for name, value in (("time", time), ("initial_pressure_head", initial_pressure_head),
+                        ("prescribed_pressure_head", prescribed_pressure_head),
+                        ("inward_volumetric_flux", inward_volumetric_flux)):
+        pc.numpy_only(value, name, _MODULE)
+    _not_offered(element_order, time_integration)
+    problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
+                      free_drainage, seepage_face, specific_storage, mass, transient=True)
+    solver = _choice(nonlinear_solver, "nonlinear_solver", ("picard", "newton"))
+    head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
+    res_tol = _positive(residual_tolerance, "residual_tolerance", None)
+    limit = _count(iteration_limit, "iteration_limit", 1)
+    halvings = _count(step_halvings, "step_halvings", 0)
+    passes = _count(seepage_passes, "seepage_passes", 1)
+    times = pc.time_grid(time, "backward_euler")
+    h = _initial_head(initial_pressure_head, problem.nodes)
+    if not len(problem.fixed_heads) and not len(problem.seep) and problem.ss is None and np.all(h >= 0):
+        raise ValueError("the soil starts saturated with specific_storage 0 and no prescribed_pressure_head or "
+                         "seepage_face: the storage has no derivative and the head has no level")
+    stepper = _Stepper(problem, solver == "newton", head_tol, res_tol, limit, passes)
+    active = h[problem.seep] >= 0 if len(problem.seep) else np.zeros(0, dtype=bool)
+
+    def advance(h, t0, t1, active, depth):
+        dt = t1 - t0
+        W_old = problem.local(h, need_derivatives=False)[0]
+        try:
+            heads = problem.head_rows.values(t1)
+            out = stepper.solve(h, W_old, dt, t1, active, heads)
+        except _Failure as why:
+            if depth >= halvings:
+                raise ValueError(f"solve_richards: the step to t = {t1!r} s failed after {depth} halvings: {why}")
+            mid = t0 + 0.5 * dt
+            a = advance(h, t0, mid, active, depth + 1)
+            b = advance(a["h"], mid, t1, a["active"], depth + 1)
+            weight = (mid - t0) / dt
+            return {"h": b["h"], "active": b["active"], "iterations": a["iterations"] + b["iterations"],
+                    "substeps": a["substeps"] + b["substeps"], "passes": a["passes"] + b["passes"],
+                    "rates": {k: weight * a["rates"][k] + (1 - weight) * b["rates"][k] for k in a["rates"]}}
+        h1, R, store, active1, its, npass, given, drain_rates = out
+        return {"h": h1, "active": active1, "iterations": its, "substeps": 1, "passes": npass,
+                "rates": problem.rates(R, active1, given, drain_rates)}
+
+    heads, actives = [h], [active]
+    tags = problem.tags
+    rates = {tag: [0.0] for tag in tags}
+    iterations, substeps, npasses = [0], [0], [0]
+    stored = [problem.stored(h)]
+    for step in range(1, len(times)):
+        r = advance(heads[-1], times[step - 1], times[step], actives[-1], 0)
+        heads.append(r["h"])
+        actives.append(r["active"])
+        for tag in tags:
+            rates[tag].append(r["rates"][tag])
+        iterations.append(r["iterations"])
+        substeps.append(r["substeps"])
+        npasses.append(r["passes"])
+        stored.append(problem.stored(r["h"]))
+    dts = np.diff(times)
+    defects, scales = [0.0], [0.0]
+    for step in range(1, len(times)):
+        dW = stored[step] - stored[step - 1]
+        net_out = math.fsum(rates[tag][step] for tag in tags)
+        defects.append(dW + dts[step - 1] * net_out)
+        scales.append(abs(dW) + dts[step - 1] * sum(abs(rates[tag][step]) for tag in tags))
+    largest = max(scales[1:], default=0.0)
+    balance = [d / largest if largest > 0 else 0.0 for d in defects]
+    step_balance = [0.0] + [d / s if s > 0 else 0.0 for d, s in zip(defects[1:], scales[1:])]
+    pressure = np.array(heads)
+    fields = [_fields(problem, x) for x in pressure]
+    cumulative = {tag: np.concatenate([[0.0], np.cumsum(-dts * np.array(rates[tag][1:]))]) for tag in tags}
+    seep_active = {}
+    for tag, nodes in problem.seepage_nodes.items():
+        pos = np.searchsorted(problem.seep, nodes)
+        seep_active[tag] = _frozen(np.array([a[pos] for a in actives], dtype=bool).reshape(len(times), len(nodes)))
+    ponding = {tag: _frozen(pressure[:, problem.fluxes[tag][6]].max(axis=1)) for tag in problem.fluxes}
+    return RichardsResult(
+        time=_frozen(times), pressure_head=_frozen(pressure), water_content=_frozen([f[0] for f in fields]),
+        saturation=_frozen([f[1] for f in fields]), darcy_flux=_frozen([f[2] for f in fields]),
+        outward_flow_rate_per_depth=MappingProxyType({t: _frozen(v) for t, v in rates.items()}),
+        cumulative_inflow_per_depth=MappingProxyType({t: _frozen(v) for t, v in cumulative.items()}),
+        stored_water_per_depth=_frozen(stored), mass_balance_residual=_frozen(balance),
+        mass_balance_step_residual=_frozen(step_balance), iterations=_frozen(np.array(iterations, dtype=int)),
+        substeps=_frozen(np.array(substeps, dtype=int)), seepage_passes=_frozen(np.array(npasses, dtype=int)),
+        seepage_active=MappingProxyType(seep_active),
+        seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
+        max_flux_tag_head=MappingProxyType(ponding))
+
+
+def _frozen(value):
+    return readonly_copy(np.asarray(value))
+
+
+# -- steady ------------------------------------------------------------------------------------------------------
+
+def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_head=None,
+                          inward_volumetric_flux=None, free_drainage=(), seepage_face=(), initial_pressure_head=None,
+                          head_tolerance=None, residual_tolerance=1e-10, iteration_limit=100, continuation_steps=4,
+                          seepage_passes=20, element_order=None):
+    """Solve -div(K(h)(grad h - g_hat)) = 0 by Newton with backtracking; returns a SteadyRichardsResult.
+
+    The boundary arguments of solve_richards, with callbacks of the forms without t. The solve continues in the
+    boundary data: continuation_steps equal fractions of the inward fluxes and of (h_data - h_guess), each solved
+    by Newton from the last. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
+    the mean of the prescribed heads at their nodes (0 without them; a guess at h >= 0 everywhere leaves Newton no
+    derivative of K, so give one below 0 when only free drainage sets the level). The stopping rule is that of
+    solve_richards with the tag rates alone as its scale. A steady solve needs a prescribed_pressure_head,
+    seepage_face or free_drainage tag (free drainage fixes the level through K(h)).
+    """
+    _refuse_text_all(soil=soil, gravity_direction=gravity_direction, prescribed_pressure_head=prescribed_pressure_head,
+                     inward_volumetric_flux=inward_volumetric_flux, initial_pressure_head=initial_pressure_head,
+                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance)
+    for name, value in (("initial_pressure_head", initial_pressure_head),
+                        ("prescribed_pressure_head", prescribed_pressure_head),
+                        ("inward_volumetric_flux", inward_volumetric_flux)):
+        pc.numpy_only(value, name, _MODULE)
+    _not_offered(element_order, None)
+    problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
+                      free_drainage, seepage_face, None, "lumped", transient=False)
+    if not len(problem.fixed_heads) and not problem.seepage_tags and not problem.drainage:
+        raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "
+                         "without one the head has no level")
+    head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
+    res_tol = _positive(residual_tolerance, "residual_tolerance", None)
+    limit = _count(iteration_limit, "iteration_limit", 1)
+    steps = _count(continuation_steps, "continuation_steps", 1)
+    passes = _count(seepage_passes, "seepage_passes", 1)
+    data = problem.head_rows.values(None)
+    if initial_pressure_head is None:
+        guess = np.full(problem.N, float(np.mean(list(data.values()))) if data else 0.0)
+    else:
+        guess = _initial_head(initial_pressure_head, problem.nodes)
+    stepper = _Stepper(problem, True, head_tol, res_tol, limit, passes)
+    fluxes = problem.fluxes
+    h = guess.copy()
+    active = h[problem.seep] >= 0 if len(problem.seep) else np.zeros(0, dtype=bool)
+    total_its = total_passes = 0
+    try:
+        for k in range(1, steps + 1):
+            s = k / steps
+            problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
+            heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
+            h, R, _, active, its, npass, given, drain_rates = stepper.solve(h, None, None, None, active, heads)
+            total_its += its
+            total_passes += npass
+    except _Failure as why:
+        raise ValueError(f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}")
+    finally:
+        problem.fluxes = fluxes
+    rates = problem.rates(R, active, given, drain_rates)
+    terms = list(rates.values())
+    absolute = sum(abs(v) for v in terms)
+    wc, sat, flux = _fields(problem, h)
+    seep_active = {}
+    for tag, nodes in problem.seepage_nodes.items():
+        seep_active[tag] = _frozen(active[np.searchsorted(problem.seep, nodes)])
+    return SteadyRichardsResult(
+        pressure_head=_frozen(h), water_content=_frozen(wc), saturation=_frozen(sat), darcy_flux=_frozen(flux),
+        outward_flow_rate_per_depth=MappingProxyType(rates), stored_water_per_depth=problem.stored(h),
+        balance_residual=float(math.fsum(terms) / absolute) if absolute > 0 else 0.0, iterations=int(total_its),
+        seepage_passes=int(total_passes), seepage_active=MappingProxyType(seep_active),
+        seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
+        max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}))
+
+
+def _scaled(fn, s):
+    return lambda points, normals, t: s * fn(points, normals, t)
