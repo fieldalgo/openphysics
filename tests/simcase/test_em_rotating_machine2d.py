@@ -351,7 +351,9 @@ def test_every_angular_velocity_of_a_document_takes_rpm():
     from importlib.resources import files
     rows = json.loads(files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
     rows = [r for r in (rows if isinstance(rows, list) else rows["slots"]) if r.get("quantity") == "angular_velocity"]
-    assert {r["pattern"] for r in rows} == {"physics.*{em.rotating_machine2d}.rotor_speed"}, "add the new key here"
+    assert {r["pattern"] for r in rows} == {
+        "physics.*{em.rotating_machine2d}.rotor_speed", "physics.*{mechanics.rotating_modes3d}.angular_velocity",
+        "physics.*{mechanics.rotating_modes3d}.mode_shape_speed"}, "add the new key here"
     speeds = []
     for text in ("9000 deg/s", "1500 rpm"):
         d = m1()
