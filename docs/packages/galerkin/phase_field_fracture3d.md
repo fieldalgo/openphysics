@@ -53,8 +53,13 @@ The displacement systems:
   no tetrahedron; a part of the body free to move rigidly (the six rigid motions of every connected part must be
   held, a rank test); the value checks of the planar engine (l, Gc, k, model, split, damage values, a
   `prescribed_damage` below `initial_damage`, tolerances, `damage_tolerance` ≤ 1, the iteration limit).
-- `PhaseFieldResolutionWarning` after a step that leaves a damaged tetrahedron (d ≥ 0.5 at a node) longer than l/2;
-  `UserWarning` when l is more than 10 times the body (a unit slip), and when ν is above
+- `PhaseFieldResolutionWarning` after a step that leaves a damaged tetrahedron (d ≥ 0.5 at a node) longer than l/2,
+  and after a step in which any tetrahedron whose driving force (1 − d̄) ψ⁺ is at least `DRIVING_SHARE` = 0.5 of the
+  largest is longer than l/2 (the planar rule: a crack starting from a coarse tip carries a larger load, before any
+  damage reaches 0.5; a notched slab warns with tip cells of 2 l and l, not of l/4);
+  `UserWarning` when l is more than `LENGTH_SCALE_WARNING` = 0.25 of the body's largest extent (the planar value:
+  the damage band no longer fits, and a crack's surface energy falls below Gc; also a unit slip; homogeneous bars
+  shorter than 4 l warn), and when ν is above
   `POISSON_LOCKING_WARNING` = 0.49: P1 tetrahedra lock as ν approaches 1/2, so the displacements and the energy
   release rate come out too small.
 - `PhaseFieldStrengthWarning` when the mean largest principal stress of the tetrahedra before their peak (every
@@ -67,8 +72,12 @@ The displacement systems:
   more than half of the strain energy, k Σ vol ψ⁺ / Σ vol (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`, the planar rule),
   so k alone carries the load. A closed through crack in compression with either split (the reaction equals the
   traction to 1e-9) and a crack mouth on the loaded face converge; a through crack under a small tension traction
-  and a uniform bar past its peak stop. With k = 0 a separated body has no solution and the displacement Newton
-  step fails instead. Without a traction nothing is checked (a crack opened by a prescribed displacement and a
+  and a uniform bar past its peak stop. Each piece cut off by broken nodes (d ≥ 0.99, `pieces_held_by_broken_nodes`
+  of the planar module on the tetrahedra) that holds no prescribed component and carries the traction is checked by
+  itself with the same share over the energy of the piece and its band, so a loose piece stops even when a
+  prescribed load stores more energy elsewhere; with k = 0 any such piece stops. With k = 0 an exactly singular
+  displacement matrix (a node whose tetrahedra are all broken) raises `PhaseFieldConvergenceError` naming
+  `residual_stiffness`, with the converged steps kept. Without a traction nothing is checked (a crack opened by a prescribed displacement and a
   large rigid motion converge).
 
 ## Validation
@@ -95,8 +104,8 @@ prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1
 | T8 | resolution and size | (a) refuse every longest edge > l/2; (b) warn on a damaged coarse tetrahedron, `resolution` > 0.5; (c) no warning in the runs of T1–T6; (d) the size, history and memory refusals come before the solve | (a) refused (longest edges √3 l); (b) warned, resolution above 0.5; (c) the test files turn the warning into an error; (d) refused with lowered limits before any assembly | met |
 | T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
 | T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
-| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 63 passed in each | met |
-| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 37–53 s for 63 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
+| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 62 passed in each | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 37–53 s for 62 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
 
 Post hoc notes:
 

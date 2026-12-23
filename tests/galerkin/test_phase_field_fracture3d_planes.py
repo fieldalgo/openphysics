@@ -22,7 +22,9 @@ from galerkin.phase_field_fracture3d import PhaseFieldStrengthWarning, solve_pha
 from phase_field3d_meshes import E, GC, NU, bar, extrude, rollers
 from phase_field_meshes import tensor_mesh
 
-pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+pytestmark = [pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning"),
+              # bodies smaller than 4 l (the homogeneous bars) warn of the length scale; not what these tests check
+              pytest.mark.filterwarnings("ignore:length_scale .* times the body:UserWarning")]
 ELL, U, CELLS = 0.1, 1e-4, 40
 TIGHT = dict(damage_tolerance=1e-9, energy_tolerance=1e-13, staggered_iteration_limit=20000)
 BEFORE, FULL = [0.5, 1.0], [0.5, 1.0, 2.0, 2.5, 3.0]
@@ -46,7 +48,8 @@ def _pair(model, split, factors):
     two = solve_phase_field_fracture_2d(
         m, youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC, length_scale=ELL,
         model=model, split=split, prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): U},
-        load_factors=factors, prescribed_damage={int(n): 1.0 for n in crack}, **TIGHT)
+        load_factors=factors, prescribed_damage={int(n): 1.0 for n in crack}, staggered_scheme="alternate",
+        **TIGHT)                                       # the 3D engine's scheme (the planar default over-relaxes)
     q = m.nodes[m.triangles]
     edges = np.stack([q[:, 1] - q[:, 0], q[:, 2] - q[:, 1], q[:, 0] - q[:, 2]], axis=1)
     thickness = 1e-3 * float(np.linalg.norm(edges, axis=2).max(axis=1).min())

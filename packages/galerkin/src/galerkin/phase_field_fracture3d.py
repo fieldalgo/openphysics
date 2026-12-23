@@ -42,6 +42,7 @@ from .mesh3d import Mesh3D
 from .phase_field_fracture2d import (ACTIVE_SET_BAND, ENERGY_CHECK_ROUNDING, ENERGY_INCREASE, KKT_TOLERANCE,
                                      LENGTH_SCALE_WARNING, MODELS, NEWTON_LIMIT, RESOLUTION_LIMIT, SEPARATION_SHARE,
                                      SPLITS, PhaseFieldConvergenceError, PhaseFieldResolutionWarning)
+from .phase_field_fracture2d import DRIVING_SHARE, PIECE_DAMAGE, pieces_held_by_broken_nodes
 from .phase_field_fracture2d import C_W as _C_W
 from .phase_field_fracture2d import SubproblemFailure as _Failure
 from .phase_field_fracture2d import check_load_factors as _load_factors
@@ -494,8 +495,8 @@ class _Body:
 class _Linear:
     """The displacement solves: SuperLU, or AMG-preconditioned CG accepted at a backward error."""
 
-    def __init__(self, mode, free, held, coordinates):
-        self.mode, self.free, self.held, self.coordinates = mode, free, held, coordinates
+    def __init__(self, mode, free, held, coordinates, k=0.0):
+        self.mode, self.free, self.held, self.coordinates, self.k = mode, free, held, coordinates, k
         self.iterations = 0
         self.residual = 0.0
 
@@ -504,7 +505,12 @@ class _Linear:
         and is accepted only at the backward error ACCEPT_TOLERANCE."""
         k = full[self.free][:, self.free].tocsc()
         if self.mode == "direct":
-            return spla.splu(k, permc_spec="MMD_AT_PLUS_A").solve(rhs)
+            try:
+                return spla.splu(k, permc_spec="MMD_AT_PLUS_A").solve(rhs)
+            except RuntimeError as exc:      # SuperLU: an exactly singular factor
+                raise _Failure(f"the displacement matrix is singular ({exc}): with residual_stiffness "
+                               f"{self.k:g} a fully broken band carries no stiffness; use a residual_stiffness "
+                               "above 0") from None
         from ._amg import elastic_preconditioner
         apply, _ = elastic_preconditioner(full, self.held, self.coordinates)
         k = k.tocsr()
@@ -548,6 +554,26 @@ def _pcg(a, b, apply, target):
         p = z + (rz_new / rz) * p
         rz = rz_new
     return x, CG_LIMIT
+
+
+def _separated_piece(body, d, state, fixed, load):
+    """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
+    than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 any
+    such piece), else None: the planar rule on the tetrahedra."""
+    supported = np.zeros(len(body.p), dtype=bool)
+    supported[np.asarray(fixed, dtype=int) // 3] = True
+    loaded = np.abs(load.reshape(-1, 3)).sum(axis=1) > 0
+    density = body.degradation(d) * state["psi_p"] + state["psi_m"]
+    for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported):
+        if not loaded[nodes].any():
+            continue
+        if body.k == 0:
+            return len(nodes), 1.0
+        energy = float(body.area[cells] @ density[cells] + body.area[band] @ density[band])
+        share = body.k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
+        if share > SEPARATION_SHARE:
+            return len(nodes), share
+    return None
 
 
 def _solve_u(body, linear, u, d, s, load, fixed, values, rtol):
@@ -598,7 +624,7 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     MAX_TETS tetrahedra or MAX_FREE_DOFS free unknowns, histories above HISTORY_LIMIT_BYTES, a mesh with no
     tetrahedron of longest edge at most RESOLUTION_LIMIT * l, a part of the body free to move rigidly, a node in
     no tetrahedron. Warned: a damaged tetrahedron longer than RESOLUTION_LIMIT * l (PhaseFieldResolutionWarning),
-    l above LENGTH_SCALE_WARNING times the body (UserWarning), a mean largest principal stress of the intact
+    l above LENGTH_SCALE_WARNING (0.25) of the body's largest extent (UserWarning), a mean largest principal stress of the intact
     tetrahedra above STRENGTH_WARNING of uniform_strength (PhaseFieldStrengthWarning). The staggered loop and its
     stopping rule, the damage QP and the errors are those of solve_phase_field_fracture_2d; an iterative solve
     that is not accepted and a step that separated under a traction raise PhaseFieldConvergenceError.
@@ -655,8 +681,10 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     body = _Body(mesh, e, nu, split, gc, ell, model, k)
     size = float(np.ptp(mesh.nodes, axis=0).max())
     if ell > LENGTH_SCALE_WARNING * size:
-        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): check its "
-                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", UserWarning, stacklevel=2)
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): the damage "
+                      "band (about 2 to 4 l wide) does not fit, and a crack's surface energy falls to about "
+                      f"size / (2 l) of Gc above l = size / 2; check the unit (lengths are in m); a uniform state "
+                      "that does not localise is not affected", UserWarning, stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -675,7 +703,7 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     u = np.zeros(body.size)
     fixed_mask = np.zeros(body.size, dtype=bool)
     fixed_mask[fixed] = True
-    linear = _Linear(mode, np.flatnonzero(~fixed_mask), fixed_mask, mesh.nodes)
+    linear = _Linear(mode, np.flatnonzero(~fixed_mask), fixed_mask, mesh.nodes, k)
     work, prev_ext = 0.0, np.zeros(body.size)
     hist = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "dd", "res", "lin")}
     s_done = 0.0
@@ -732,7 +760,29 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
                 "crack through the body (prescribe a displacement instead)", step_index=step,
                 load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
                 iterate_damage=d_k.copy())
+        piece = _separated_piece(body, d_k, state, fixed, load) if s != 0 and load.any() else None
+        if piece is not None:
+            nodes, share = piece
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): a piece of {nodes} node(s) separated under the traction: it is "
+                f"held only through broken nodes (d >= {PIECE_DAMAGE:g}), "
+                + (f"whose residual stiffness carries {share:.3g} of the energy of the piece and its band"
+                   if k > 0 else "and residual_stiffness 0 leaves nothing to hold it")
+                + "; a traction cannot follow a crack through the body (prescribe a displacement instead)",
+                step_index=step, load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
+                iterate_damage=d_k.copy())
         u, d, s_done = u_k, d_k, float(s)
+        driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
+        top = float(driving.max()) if driving.size else 0.0
+        if top > 0:
+            tip = driving >= DRIVING_SHARE * top
+            coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
+            if coarse:
+                warnings.warn(f"load factor {s:g}: {coarse} of the {int(tip.sum())} tetrahedra with the largest "
+                              f"damage driving force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale "
+                              f"(largest {float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
+                              "larger load than on a fine mesh; refine the mesh where the crack starts",
+                              PhaseFieldResolutionWarning, stacklevel=2)
         reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
         external = np.where(fixed_mask, state["force"], s * load)
         work += 0.5 * float((external + prev_ext) @ (u - (hist["u"][-1].ravel() if hist["u"] else 0.0)))
