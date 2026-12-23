@@ -49,6 +49,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
 
 결과의 `route`(요약의 `mesh_route`)가 어느 경로였는지 알려 줍니다. 발자국 층이 있는 단독 `layers` 피처는 아직
 받지 않습니다. 압출 경로의 면은 태그만 가지므로 그 경로에서는 `selections`와 `boundary_tags`를 거부합니다.
+그래서 상자를 `layers` 피처 하나로 바꿔 쓰면 옆면 이름도 `x0`, `x1`, `y0`, `y1`에서 `left`, `right`, `bottom`,
+`top`으로 바뀝니다.
 
 ## 이미 있는 메시에서
 
