@@ -674,7 +674,7 @@ def _headless_thermal_type(doc):
                                      "flow.mhd_duct2d", "flow.mhd2d",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d", "flow.richards2d", "flow.compressible2d",
-                                    "mechanics.frame_large_displacement3d")), None)
+                                    "em.electrostatic_actuation2d", "mechanics.frame_large_displacement3d")), None)
 
 
 def _require_studio_physics(doc: Document):
