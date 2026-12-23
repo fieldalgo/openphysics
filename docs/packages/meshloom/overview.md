@@ -108,6 +108,24 @@ mesh["region_names"]           # ['via', 'slab']
   counts the builders use, and `frequency=` or `segments=` (a multiple of 8) sets them
   explicitly. Tested: a cylinder through layer planes at z = 0.4 and z = 0.02 of a slab
   1 thick, and a sphere inside a box, mesh with no node added on the curved surface.
+- **Aligned rings.** `cylinder_side(..., aligned_rings=True)` and
+  `via_in_slab(..., aligned_rings=True)` (default `False`) put every ring at the same
+  directions instead of rotating each by half a step. Each quad between two rings is
+  cut along one diagonal, alternating in a checkerboard. Every side triangle then has
+  one edge in a ring plane and one along z: it is parallel to the axis (|ẑ · n̂| = 0
+  on the tested sets), and the two triangles of a quad are coplanar. Use it for a body
+  that translates along its axis, which a shape check against the side normals would
+  otherwise refuse. The rings, points and `segments` are the same as the default's.
+  - **Quality cost.** The quads are cocircular, so the side is Delaunay but not strictly,
+    and boundary recovery adds points beside it.
+    - Against the default `via_in_slab`, the worst minimum dihedral angle is 0.94 times the
+      default's at h = 0.1.
+    - It is 0.68 at h = 0.05, 0.37 at h = 0.07 and 0.10 with `chord_height=1e-3`, and slivers
+      remain in each of those (5, 9 and 136).
+    - It is 0.93 to 1.16 for a smaller, a tall thin and a flat via.
+    - The median radius ratio stays within 4 %, and meshing takes 1.0 to 1.6 times as long.
+  - **When to use it.** Only when the motion needs it. The default is unchanged bit
+    for bit (node and tetrahedron bytes of the volume mesh included).
 
 A closed triangle surface (an STL-like input: points and triangles, with a tag per
 triangle) goes through `builder.triangle_surface(points, triangles, tags=...,

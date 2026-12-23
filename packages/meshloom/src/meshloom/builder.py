@@ -243,11 +243,25 @@ def _circle(k, half):
     return out
 
 
+def _aligned_side(rings, m):
+    """The outward side triangles between consecutive aligned rings. The quad (i, i+1) x (j, j+1) is cut
+    along the diagonal from ring j's point i to ring j+1's point i+1 when i + j is even, and along the
+    other one when it is odd. A single diagonal everywhere is often not the one the volume's Delaunay
+    tetrahedralization takes on these cocircular quads, so boundary recovery must add points by the side."""
+    side = []
+    for j in range(len(rings) - 1):
+        lo, hi = rings[j], rings[j + 1]
+        for i in range(m):
+            a, b, c, d = lo[i], lo[(i + 1) % m], hi[(i + 1) % m], hi[i]
+            side += [(a, b, c), (d, a, c)] if (i + j) % 2 == 0 else [(a, b, d), (d, b, c)]
+    return side
+
+
 def via_in_slab(h, *, slab=((-1.0, -1.0, 0.0), (1.0, 1.0, 1.0)), radius=0.3, axis=(0.0, 0.0),
-                names=("slab", "via"), chord_height=None):
+                names=("slab", "via"), chord_height=None, aligned_rings=False):
     """A z-axis cylinder via of ``radius`` at ``axis`` through the box ``slab``: two
     regions, the via's side locked (C4: r = 0.3 through [-1,1]^2 x [0,1]).
-    ``chord_height``: see the module."""
+    ``chord_height``: see the module. ``aligned_rings``: as ``cylinder_side``'s."""
     h = _check_size(h)
     (x0, y0, z0), (x1, y1, z1) = slab
     ax, ay = axis
@@ -265,11 +279,11 @@ def via_in_slab(h, *, slab=((-1.0, -1.0, 0.0), (1.0, 1.0, 1.0)), radius=0.3, axi
     rings = []
     for j in range(layers + 1):
         z = z0 + (z1 - z0) * j / layers if j < layers else z1
-        dirs = _circle(k, j % 2 == 1)
+        dirs = _circle(k, (j % 2 == 1) and not aligned_rings)
         rings.append([pts.add(("ring", j, i), lambda d=d, z=z: (ax + radius * d[0], ay + radius * d[1], z))
                       for i, d in enumerate(dirs)])
-    side = []
-    for j in range(layers):
+    side = _aligned_side(rings, m) if aligned_rings else []
+    for j in range(0 if aligned_rings else layers):
         lo, hi = rings[j], rings[j + 1]
         # parameters in halves of a step: even rings at 2i, odd rings at 2i + 1
         plo = [2 * i + (j % 2) for i in range(m)]
@@ -501,7 +515,7 @@ def _sphere_tris(pts, center, radius, n, tag):
 _MIN_INTERVAL = 0.5
 
 
-def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_height=None):
+def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_height=None, aligned_rings=False):
     """The side of a z-axis cylinder with rings at given heights, to combine with other
     facets (request R1 of the geometry engine).
 
@@ -520,6 +534,13 @@ def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_h
     and z is the given height or an even step between two, so the points are the same on
     every platform; consecutive rings are rotated by half a step, so the triangulation is
     strictly Delaunay on the surface. List the triangles in ``locked_facets``.
+
+    ``aligned_rings=True`` (default False) puts every ring at the same directions and cuts the
+    quad between points i, i+1 of rings j, j+1 along one diagonal, alternating in a checkerboard
+    (from point i of ring j to point i+1 of ring j+1 when i + j is even): every side triangle then has one edge in a ring plane and one along z, so it is parallel
+    to the axis (to rounding) and the two triangles of a quad are coplanar. A body meshed so can
+    translate along its axis. The surface is Delaunay but not strictly (each quad is cocircular),
+    so its triangles must be locked facets, as always. The default is unchanged bit for bit.
     """
     cx, cy = (float(c) for c in center_xy)
     if not (math.isfinite(cx) and math.isfinite(cy)):
@@ -552,13 +573,13 @@ def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None, chord_h
             ring_of_level.append(0)
         for s in range(0 if li == 0 else 1, layers + 1):
             z = z0 + (z1 - z0) * s / layers if s < layers else z1
-            dirs = _circle(k, j % 2 == 1)
+            dirs = _circle(k, (j % 2 == 1) and not aligned_rings)
             rings.append([pts.add(("ring", j, i), lambda d=d, z=z: (cx + radius * d[0], cy + radius * d[1], z))
                           for i, d in enumerate(dirs)])
             j += 1
         ring_of_level.append(j - 1)
-    side = []
-    for j in range(len(rings) - 1):
+    side = _aligned_side(rings, m) if aligned_rings else []
+    for j in range(0 if aligned_rings else len(rings) - 1):
         lo, hi = rings[j], rings[j + 1]
         plo = [2 * i + (j % 2) for i in range(m)]
         phi = [2 * i + ((j + 1) % 2) for i in range(m)]
