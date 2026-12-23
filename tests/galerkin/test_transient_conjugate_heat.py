@@ -907,3 +907,72 @@ def test_a_heat_load_given_twice_or_where_it_has_no_effect_is_refused(name, valu
     by_dof = strip_with_selections(prescribed_temperature={i: 300.0 for i in range(len(whole.temperature[0]))},
                                    **{name: {"right": value}})
     assert np.all(by_dof.temperature == 300.0)
+
+
+def test_a_callable_whose_time_argument_is_ambiguous_is_refused():
+    """Review: Q(p, q=1e5, t=0.), Q(p, *, t=0.), Q(p, t_s=0.) and Q(p, *a) were taken as frozen and gave 0 J/m of a
+    source 1e3 t W/m^3 (2.5e-5 m^2, 20 s: 5 J/m); a velocity (x, y, U=1e-3, t=0.) was frozen at t = 0. Only a
+    signature that fixes the place of the time is taken now: the frozen form, or it and one positional time
+    (required, then any defaulted constants, or a default named t or time right after the others)."""
+    mesh = rectangle_mesh(0.01, 0.0025, 8, 2)
+    common = dict(thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_temperature={"left": 300.0},
+                  time=np.linspace(0.0, 20.0, 3), initial_temperature=300.0, time_stepping="fixed")
+
+    def run(velocity=(0.0, 0.0), **more):
+        return solve_transient_conjugate_heat(mesh, prescribed_velocity=velocity, **(common | more))
+
+    def uniform(p, t):
+        return 1e3 * t * np.ones(len(p))
+
+    refused_sources = [lambda p, q=1e5, t=0.0: uniform(p, t), lambda p, *, t=0.0: uniform(p, t),
+                       lambda p, t_s=0.0: uniform(p, t_s), lambda p, *a: uniform(p, a[0] if a else 0.0),
+                       lambda p, **kw: uniform(p, kw.get("t", 0.0)), lambda p, t, *a: uniform(p, t),
+                       lambda p, t, *, scale: scale * uniform(p, t), lambda: 0.0, lambda p, t, u: uniform(p, t)]
+    for source in refused_sources:
+        with pytest.raises(ValueError, match=r"heat_source_density must be f\(points\) or f\(points, t\)"):
+            run(heat_source_density=source)
+    for velocity in (lambda x, y, U=1e-3, t=0.0: np.stack([U * t + 0 * x, 0 * y], -1),
+                     lambda x, y, *, t=0.0: np.stack([1e-5 * t + 0 * x, 0 * y], -1), lambda x, *a: (0.0, 0.0)):
+        with pytest.raises(ValueError, match=r"prescribed_velocity must be f\(x, y\) or f\(x, y, t\)"):
+            run(velocity)
+    for flux in (lambda s, *a: s, lambda *, t=0.0: t, lambda *a: 0.0, lambda q=1.0, t=0.0: q * t):
+        with pytest.raises(ValueError, match=r"inward_heat_flux\['top'\] must be f\(t\)"):
+            run(inward_heat_flux={"top": flux})
+    # the accepted forms: frozen, a required time of any name, a defaulted t or time right after the others
+    timed = run(heat_source_density=uniform)
+    assert timed.generated_heat_per_depth == pytest.approx(1e3 * 20.0 ** 2 / 2 * 2.5e-5, rel=1e-12)
+    for source in (lambda p, s: uniform(p, s), lambda p, t=0.0: uniform(p, t), lambda p, time=0.0: uniform(p, time),
+                   lambda p, t, scale=1.0: scale * uniform(p, t), lambda p, t, *, scale=1.0: scale * uniform(p, t)):
+        assert np.array_equal(run(heat_source_density=source).temperature, timed.temperature)
+    frozen = run(heat_source_density=lambda p: 1e3 * np.ones(len(p)))
+    assert frozen.generated_heat_per_depth == pytest.approx(1e3 * 20.0 * 2.5e-5, rel=1e-12)
+    moving = run(lambda x, y, t: np.stack([1e-5 * t + 0 * x, 0 * y], -1), heat_source_density=1e3)
+    for velocity in (lambda x, y, t=0.0: np.stack([1e-5 * t + 0 * x, 0 * y], -1),
+                     lambda x, y, time=0.0: np.stack([1e-5 * time + 0 * x, 0 * y], -1)):
+        assert np.array_equal(run(velocity, heat_source_density=1e3).temperature, moving.temperature)
+    run(lambda x, y: np.stack([0 * x, 0 * y], -1))
+    flux = run(inward_heat_flux={"top": lambda s: 10.0 * s})
+    for of_time in (lambda t=0.0: 10.0 * t, lambda time=0.0: 10.0 * time, lambda t, c=10.0: c * t):
+        assert np.array_equal(run(inward_heat_flux={"top": of_time}).temperature, flux.temperature)
+
+
+def test_a_callable_without_a_signature_keeps_its_frozen_form():
+    """A callable whose signature cannot be inspected (some builtins) is taken in its frozen form, or as f(t) for a
+    load that is a callable of t alone, as before."""
+    class Opaque:
+        __signature__ = "not inspectable"
+
+        def __init__(self, f):
+            self.f = f
+
+        def __call__(self, *args):
+            return self.f(*args)
+
+    mesh = rectangle_mesh(0.01, 0.0025, 8, 2)
+    common = dict(thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_velocity=(0.0, 0.0),
+                  prescribed_temperature={"left": 300.0}, time=[0.0, 10.0, 20.0], initial_temperature=300.0,
+                  time_stepping="fixed")
+    r = solve_transient_conjugate_heat(mesh, heat_source_density=Opaque(lambda p: 1e3 * np.ones(len(p))),
+                                       inward_heat_flux={"top": Opaque(lambda t: 10.0 * t)}, **common)
+    assert r.generated_heat_per_depth == pytest.approx(1e3 * 20.0 * 2.5e-5, rel=1e-12)
+    assert r.outward_prescribed_heat_per_depth == pytest.approx(-10.0 * 20.0 ** 2 / 2 * 0.01, rel=1e-12)
