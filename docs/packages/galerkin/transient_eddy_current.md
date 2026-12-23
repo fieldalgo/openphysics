@@ -68,7 +68,8 @@ A conductor or coil given neither a current nor a voltage carries 0 A; none may 
 
 The solvers with a fixed step share one test of the grid: this one, the [3D](transient_eddy_current_3d.md),
 [rotating-machine](rotating_machine.md), [circuit](circuit_eddy_current.md), [level-set](level_set.md),
-[solid-dynamics](fsi.md) and transient Navier–Stokes ([2D](transient_navier_stokes.md),
+[solid-dynamics](fsi.md), porous-media ([flow](porous_flow.md) and [poroelasticity](poroelasticity.md) under BDF2)
+and transient Navier–Stokes ([2D](transient_navier_stokes.md),
 [3D](transient_navier_stokes3d.md)) solvers. Steps equal to 1e-12 of the
 first are uniform. A long grid from `numpy.linspace` or `numpy.arange` misses that from about 8,000 steps on, only
 because its instants are rounded. It is accepted when every step is within `4 eps max|t|` of the mean step and within

@@ -7,10 +7,23 @@ import level_set_cases as lc
 import numpy as np
 import pytest
 import rotating_machine_cases as rc
+import scipy.sparse.linalg
 import transient_eddy_current3d_cases as t3
 import transient_eddy_cases as tc
-from galerkin import acoustics3d, circuit_eddy_current, fsi, level_set, rotating_machine, transient_eddy_current
-from galerkin import transient_eddy_current3d, transient_navier_stokes, transient_navier_stokes3d
+from galerkin import (
+    _porous_common,
+    acoustics3d,
+    circuit_eddy_current,
+    fsi,
+    level_set,
+    poroelasticity,
+    porous_flow,
+    rotating_machine,
+    transient_eddy_current,
+    transient_eddy_current3d,
+    transient_navier_stokes,
+    transient_navier_stokes3d,
+)
 from galerkin.core.checks import uniform_step
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
@@ -53,6 +66,20 @@ def test_t2_a_short_grid_keeps_its_step(module):
         assert _former(t)
         back, dt = module._times(t)
         assert np.array_equal(back, t) and dt == np.diff(t)[0]
+
+
+def test_t1_t3_the_grid_of_the_porous_solvers():
+    """BDF2 only; a grid that the former test accepted has no nominal step, so its factor keys are the old ones."""
+    for steps, length in ((8000, 1/60), (10000, 1.0), (100000, 1.0)):
+        t = np.linspace(0, length, steps + 1)
+        back, nominal = _porous_common.time_grid(t, "bdf2")
+        assert np.array_equal(back, t) and nominal == t[1]
+    for t in (np.linspace(0, 0.3, 8), np.arange(41)*1.3e-3):
+        assert _porous_common.time_grid(t, "bdf2")[1] is None
+    for t in _uneven():
+        with pytest.raises(ValueError, match="uniformly spaced .* use 'backward_euler' for a graded grid"):
+            _porous_common.time_grid(t, "bdf2")
+        assert _porous_common.time_grid(t, "backward_euler")[1] is None
 
 
 def _uneven():
@@ -131,7 +158,34 @@ def _beam(t):
         prescribed_displacement={"left": (0.0, 0.0)}, body_force_density=(0.0, 1e-3)).displacement
 
 
-@pytest.mark.parametrize("solve", [_level_set, _machine, _bars, _slab, _channel, _channel3d, _beam])
+def _darcy(t):
+    return porous_flow.solve_transient_darcy(
+        rectangle_mesh(1.0, 1.0, 4, 4), permeability=1.0, dynamic_viscosity=1.0, storage_coefficient=1.0, time=t,
+        initial_pore_pressure=1.0, prescribed_pore_pressure={"left": 0.0}).pore_pressure
+
+
+def _biot(t):
+    return poroelasticity.solve_poroelasticity(
+        rectangle_mesh(1.0, 1.0, 3, 3), youngs_modulus=1.0, poisson_ratio=0.2, biot_coefficient=1.0,
+        storage_coefficient=0.1, permeability=1.0, dynamic_viscosity=1.0, time=t,
+        prescribed_displacement={("left", 0): 0.0, ("right", 0): 0.0, ("bottom", 1): 0.0},
+        traction={"top": (0.0, -1.0)}, prescribed_pore_pressure={"top": 0.0}).pore_pressure
+
+
+@pytest.mark.parametrize("solve", [_darcy, _biot])
+def test_the_factorizations_do_not_grow_with_the_grid(solve, monkeypatch):
+    """The steps of these grids differ by rounding; one factor serves backward Euler and one BDF2."""
+    count, original = [], scipy.sparse.linalg.splu
+    monkeypatch.setattr(scipy.sparse.linalg, "splu", lambda *a, **k: count.append(1) or original(*a, **k))
+    for steps in (20, 80):
+        t = 1000 + np.arange(steps + 1)*1e-3
+        assert len({_porous_common.step_key(dt, 1.5) for dt in np.diff(t)}) == 2      # two factors of BDF2 by their own
+        count.clear()
+        solve(t)
+        assert len(count) == 2
+
+
+@pytest.mark.parametrize("solve", [_level_set, _machine, _bars, _slab, _channel, _channel3d, _beam, _darcy, _biot])
 def test_t1_a_solve_far_from_zero(solve):
     t = np.arange(4)*1e-3
     assert _former(t) and not _former(1000 + t)
