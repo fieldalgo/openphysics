@@ -45,6 +45,16 @@ const labels = new Map(Object.entries({
   'Meshing cancelled; nothing kept.': '메시 생성을 취소했습니다. 메시를 저장하지 않았습니다.',
   'Run cancelled; nothing kept.': '해석을 취소했습니다. 결과를 저장하지 않았습니다.',
   'Fix 1 problem in Messages to mesh': '메시지에 표시된 문제를 해결한 뒤 메시를 생성하세요.',
+  'Fix 1 problem in Messages to run': '메시지에 표시된 문제를 해결한 뒤 실행하세요.',
+  // a 3D model whose mesh step cannot run on this server (model3d_api.MESHER_MISSING and MESHER_NO_KERNEL)
+  'Meshing this model needs meshloom, which is not installed on this Studio server. meshloom is the compiled 3D mesher and is not on PyPI in this version: build it from a checkout with a Rust toolchain (python -m pip install maturin -e packages/meshloom), then restart Studio.': '이 모델의 메시를 만들려면 컴파일된 3D 메시 생성기 meshloom이 필요한데, 이 Studio 서버에 설치되어 있지 않습니다. 이 버전의 meshloom은 PyPI에 없으므로, 저장소를 내려받아 Rust 도구로 빌드한 뒤(python -m pip install maturin -e packages/meshloom) Studio를 다시 시작하세요.',
+  'Meshing this model needs meshloom\'s compiled kernel, which this installation of meshloom lacks. Build it from a checkout with a Rust toolchain (python -m pip install maturin -e packages/meshloom), then restart Studio.': '이 모델의 메시를 만들려면 meshloom의 컴파일된 커널이 필요한데, 설치된 meshloom에 커널이 없습니다. 저장소를 내려받아 Rust 도구로 빌드한 뒤(python -m pip install maturin -e packages/meshloom) Studio를 다시 시작하세요.',
+  'No model chosen · nothing to save yet': '선택한 모델 없음 · 아직 저장할 것 없음',
+  'nothing to save yet': '아직 저장할 것 없음', 'browser recovery unavailable': '브라우저 복구를 쓸 수 없음',
+  'Recent completed sessions can be restored from this browser only. Use File › Save for a file you can keep.':
+   '최근 완료한 세션은 이 브라우저에서만 복원할 수 있습니다. 보관할 파일은 파일 › 저장을 쓰세요.',
+  'No 3D model is kept in this browser.': '이 브라우저에 보관된 3D 모델이 없습니다.',
+  'Optical workflow': '광학 작업 순서', 'Core width slider [nm]': '코어 폭 슬라이더 [nm]',
   'Correct the highlighted field or restore its last valid value first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Correct the highlighted fields or restore their last valid values first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Save As': '다른 이름으로 저장', 'Download again?': '다시 다운로드할까요?', 'Download again': '다시 다운로드',
@@ -398,6 +408,11 @@ const patterns = [
   [/^(.+) · not saved to a file · not in browser recovery yet$/, (_, title) =>
     (title === 'Untitled project' ? '제목 없는 프로젝트' : title) + ' · 파일에 저장되지 않음 · 브라우저 복구본 없음'],
   [/^Component (\d+) · 3D · (.+)$/, (_, n, u) => `구성요소 ${n} · 3D · ${u}`],
+  // a problem in the tree, its component first: "Component 1: <the check's words>"
+  [/^Component (\d+): (.+)$/, (_, n, m) => labels.has(m) ? `구성요소 ${n}: ${labels.get(m)}` : undefined],
+  [/^problem: (.+)$/, (_, m) => labels.has(m) ? `문제: ${labels.get(m)}` : undefined],
+  // the mesh node's element size in the tree ("size 0.1 m")
+  [/^size (\d[\d.e+-]* (?:m|mm|µm|nm))$/, (_, v) => `크기 ${v}`],
   [/^(\d+) (Box|Layers|Cylinder|Sphere|Extrude) (.+)$/, (_, n, type, name) => `${n} ${labels.get(type)} ${name}`],
   [/^(Fixed temperature|Heat source|Fixed potential|Ground|Mesh|Study) (\d+)$/, (_, type, n) => `${labels.get(type)} ${n}`],
   [/^(\d+) regions? · (\d+) faces?(: the faces are listed under the view\.)?$/, (_, r, f, note) =>

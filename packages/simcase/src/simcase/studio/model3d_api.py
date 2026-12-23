@@ -572,6 +572,33 @@ def _stored(value, name: str) -> float:
                             path=where, code="E-DOMAIN") from None
 
 
+#: the words of a 3D model's check when its mesh step cannot run here: meshloom, the compiled 3D mesher, is no
+#: simcase dependency and 0.0.2 does not put it on PyPI (packages/openphysics/README.md)
+MESHER_MISSING = ("Meshing this model needs meshloom, which is not installed on this Studio server. meshloom is the "
+                  "compiled 3D mesher and is not on PyPI in this version: build it from a checkout with a Rust "
+                  "toolchain (python -m pip install maturin -e packages/meshloom), then restart Studio.")
+MESHER_NO_KERNEL = ("Meshing this model needs meshloom's compiled kernel, which this installation of meshloom lacks. "
+                    "Build it from a checkout with a Rust toolchain (python -m pip install maturin -e packages/meshloom), "
+                    "then restart Studio.")
+
+
+def mesher_refusal(component: str) -> dict | None:
+    """The check's ``mesh`` refusal when the mesh step would fail for want of meshloom (not installed, or installed
+    without its compiled kernel), so the model says so before Run rather than after it; None when it can mesh."""
+    try:
+        import meshloom
+    except ModuleNotFoundError as exc:
+        if exc.name != "meshloom":
+            raise
+        message = MESHER_MISSING
+    else:
+        if meshloom.kernel_available():
+            return None
+        message = MESHER_NO_KERNEL
+    return {"ok": False, "refused": message, "code": "E-CONTRACT", "path": f"geometry.components.{component}",
+            "feature_index": None}
+
+
 def check_view(doc: dict, component: str | None = None) -> dict:
     """The builder's check of one ``3d`` component: features with their coverage, parameters,
     selections, the display answer and ``mesh``; raises ``GeometryError`` on a refusal while forming.
@@ -584,8 +611,12 @@ def check_view(doc: dict, component: str | None = None) -> dict:
         return check_view_shapes(doc, component)
     model, comp, cx = complex_of(doc, component)
     display = _display(model, comp, cx)
+    # a missing mesher is said here, before Run and before any estimate (the estimate of prisms does not need it, so
+    # nothing else would say it before the mesh step); the extrude route meshes without meshloom
+    mesh = mesher_refusal(cx.component) if thermal3d_mesh_route(doc, cx.component) != "extrude" else None
     try:
-        mesh = {"ok": True, "estimate": mesh3d_jobs.estimate(doc, cx.component), "key": mesh3d_jobs.reuse_key(doc)}
+        if mesh is None:
+            mesh = {"ok": True, "estimate": mesh3d_jobs.estimate(doc, cx.component), "key": mesh3d_jobs.reuse_key(doc)}
     except GeometryError as exc:
         mesh = _refusal(exc)
         if exc.code == "E-MESH-ESTIMATE" and not getattr(exc, "covered_strips", 0):    # strips: no size helps
@@ -1131,6 +1162,10 @@ def check_view_shapes(doc: dict, component: str | None = None) -> dict:
     ``builder``) with the reuse key, or the refusal that blocks meshing, and ``run`` as ``check_view``
     answers it."""
     model, comp, shapes = shapes_of(doc, component)
+    # a builder shape is drawn through meshloom too: without it the whole check is refused, in the same words
+    missing = mesher_refusal(shapes.component)
+    if missing is not None:
+        raise GeometryError(missing["refused"], path=missing["path"], code=missing["code"])
     display = _display_shapes(model, comp, shapes)
     try:
         mesh = {"ok": True, "estimate": mesh3d_jobs.estimate(doc, shapes.component), "key": mesh3d_jobs.reuse_key(doc)}
