@@ -1006,7 +1006,7 @@ File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일
 `tests/simcase/test_studio_directions.py`(화면의 함수로 만든 문서 셋과 손으로 쓴 문서의 비교, 값 47개를 문서 리더와 비교,
 직교이방성으로 바꾼 재료와 등방 재료의 비교 5.1e-15, 결함 넷의 주입)와 `studio_model3d_directions.cjs`, 그리고 손으로 돌리는
 `tools/studio_browser/model3d_directions_browser.mjs`(빈 모델에서 교차 적층판을 만들어 풀고 이어서 이방성 열전도를 풀어
-`simcase run`과 비교, 거부된 값, 편집 9가지의 Undo와 Redo, 복구. 검사 4개, 약 1분)가 확인합니다.
+`simcase run`과 비교, 거부된 값, 편집 9가지의 Undo와 Redo, 복구, 지운 Structure가 남긴 직교이방성 기록. 검사 5개, 약 1분)가 확인합니다.
 
 ### 하중을 받는 고유진동수
 

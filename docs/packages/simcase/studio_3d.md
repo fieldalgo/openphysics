@@ -1190,7 +1190,7 @@ material axes: `tests/simcase/test_studio_directions.py` (three documents made w
 by hand, 47 values against the document reader, a material made orthotropic against the isotropic one: 5.1e-15, and four
 injected faults), `studio_model3d_directions.cjs` and, by hand, `tools/studio_browser/model3d_directions_browser.mjs` (a cross-ply
 laminate made from the blank model and run, then its anisotropic heat conduction, against `simcase run`; a refused value; Undo and
-Redo of 9 edits, recovery; 4 checks, about a minute).
+Redo of 9 edits, recovery; an orthotropic record left behind by a removed Structure; 5 checks, about a minute).
 
 ### Natural frequencies under load
 
