@@ -5,7 +5,9 @@
 // maps on the same mesh, the map of a surface field's difference b − a (with the same mesh the surfaces
 // have the same vertices in the same order). Records of other kinds, other meshes or without maps are
 // refused with CAD_COMPARE, worded from its code; the summary table still shows for the last two.
-import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {drawCentreMap} from './workspace-cad-result-view.mjs';
+import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
@@ -67,7 +69,7 @@ const g=x=>Number.isFinite(x)?String(Number(x.toPrecision(6))).replaceAll('-','�
  * Mount the comparison of run `r` with an earlier run of the same study in `host`. state keeps the run
  * compared with and the map shown, per run ID. records: every saved run, numbered as Results numbers them.
  */
-export function mountCompare(host,records,r,state,{word}){
+export function mountCompare(host,records,r,state,{word,render=()=>{},title=''}){
  const others=comparableRuns(records,r);if(!others.length)return null;
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const key=r.run??'run';state.with??={};state.map??={};
@@ -93,24 +95,26 @@ export function mountCompare(host,records,r,state,{word}){
   const sel=el('select',{'aria-label':word('Difference map','차이 지도')});
   sel.add(new Option(word('No difference map','차이 지도 없음'),''));
   for(const m of maps)sel.add(new Option(word(`${m.en}: this − run ${n}`,`${m.ko}: 이것 − 결과 ${n}`),m.key));
+  // stage 8 (item 9): the difference map is drawn in the centre Graphics view; only the comparison that holds
+  // it shows its choice
+  const ckey=`${key}|${pick.value}`;
+  if(!ownsCentre('compare',ckey))state.map[key]='';
   sel.value=state.map[key]??'';
-  const legend=el('p',{className:'cad-compare-legend'}),view=el('div',{className:'cad-compare-map'});
   // the comparison's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
-  const show=async()=>{
-   state.map[key]=sel.value;legend.textContent='';
-   const surface=sel.value?differenceSurface(a,r,sel.value):null;if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);return;}
-   const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
-   const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
-    const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-compare-canvas';
-    return {canvas,viewer:new TemperatureView3D(canvas,{})};});
-   canvas.setAttribute('aria-label',word('Difference of the two runs','두 실행의 차이'));
-   if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
-   const lo=surface.temperature_min,hi=surface.temperature_max;
-   cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} (lower here) — Red ${g(hi.value)} ${hi.unit} (higher here)`,ko:`파랑 ${g(lo.value)} ${lo.unit}(여기가 낮음) — 빨강 ${g(hi.value)} ${hi.unit}(여기가 높음)`});
+  const show=()=>{
+   const k=sel.value,surface=k?differenceSurface(a,r,k):null,m=maps.find(x=>x.key===k),mapName=m?word(m.en,m.ko):k;
+   const lo=surface?.temperature_min,hi=surface?.temperature_max;
+   return drawCentreMap({kind:'compare',key:ckey,map:k,title:`${title} − ${word(`run ${n}`,`결과 ${n}`)} · ${mapName}`,word,render,viewers:state.viewers,surface,mapName,
+    legend:surface?{en:`Blue ${g(lo.value)} ${lo.unit} (lower here) — Red ${g(hi.value)} ${hi.unit} (higher here)`,ko:`파랑 ${g(lo.value)} ${lo.unit}(여기가 낮음) — 빨강 ${g(hi.value)} ${hi.unit}(여기가 높음)`}:null,
+    classes:{canvas:'cad-compare-canvas',view:'cad-compare-map',legend:'cad-compare-legend'},aria:word('Difference of the two runs','두 실행의 차이')});
   };
-  sel.onchange=show;
-  out.append(el('p',{},sel),legend,view);
+  sel.onchange=()=>{
+   const k=sel.value;state.map[key]=k;
+   if(k)claimCentre({kind:'compare',key:ckey,map:k});else{releaseCentre('compare',ckey);dropMapViewer(state.viewers,ckey);}
+   render();
+  };
+  out.append(el('p',{},sel));
   if(sel.value)await show();
  };
  pick.onchange=draw;
