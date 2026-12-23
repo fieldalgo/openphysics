@@ -67,9 +67,17 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 다음 검사는 `ValueError`를 내며, 아무것도 고치지 않습니다.
 
 - 유한하지 않은 강성 행렬, 하중, 해
-- `max(abs(K) abs(V) + abs(f))`의 `1e-10`을 넘는 자유 잔차
+- 흐름 자체의 크기 `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`의 `1e-10`을 넘는 자유 잔차
+- 정해 준 전위를 갖지 않는 고정 노드
 - 크기 합의 `1e-10`을 넘는 성분별 전하 균형 오차
 - 특이 시스템
+
+`K V`는 전위 차로, 곧 `sum_j K_ij (V_j - V_i)`로 구합니다. `K`의 모든 행 합이 0이기 때문입니다. 곱 `K V`를
+그대로 구하면 `eps V` 크기의 수끼리 빼게 되어 유전율 비의 자릿수만큼 정밀도를 잃습니다. 풀이는 자기 분해로
+한 번 보정하고, 전기장·전하·에너지를 구할 때까지 전위를 두 배열의 합으로 들고 있습니다. 유전율 비가 `1e6`인
+층상 평행판은 유전율이 큰 층이 어느 도체에 닿아도 정확한 정전용량을 `1e-15`까지 냅니다. 곱으로 구하면 이때
+`7e-9`까지 틀려 위 검사가 거부했습니다. [2D 정전기](electrostatics.md)와
+[열린 경계](electrostatics_3d_open.md)는 아직 곱으로 구합니다.
 
 `capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)`는 도체 `{이름: 노드 id}`의
 사전 순서대로, 반드시 비어 있지 않아야 하는 `ground`에 대한 F 단위 Maxwell 정전용량 행렬을 반환합니다.
