@@ -26,6 +26,10 @@ Registered before the code (2026-12-23; amendments 1 and 1b; thresholds never lo
   and threshold in the record's spelling.
 - G15 (amendment 1c): the fit's sentence that an interval with an estimate at a bound is not at its level, beside
   the interval, from the record; none for F1-doc.
+- G16 (amendment 1d): the fit's flag ``interval reaches the upper bound`` beside q's interval when its bound lies
+  1.5 standard errors above an interior estimate; none for F1-doc.
+- G17 (amendment 1e): "q ended at its bound; the other intervals hold only if that bound is right." beside k's
+  interval when q is at its bound, built from the record's flags; none for F1-doc.
 - G12b (amendment 1c): the record's goodness of fit as given; the misfit sentence from the record's report for the
   slab fitted without its source, none for F1-doc.
 G6 and G13 are in ``studio_fit.cjs``; G9 and G10 in ``tools/studio_browser/fit_browser.mjs``.
@@ -114,6 +118,12 @@ def _no_source():
     return doc, c.SLAB_SPEC, c.SLAB_CSV
 
 
+def _reaches():
+    """q's upper bound 1.5 standard errors above its F1-doc estimate (19949.45 W/m^2, SE 67.88; amendment 1d)."""
+    q = {**c.Q_FLUX, "upper": "2.0051e4 W/m^2", "start": "1e4 W/m^2"}
+    return c.SLAB, {"parameters": [c.K, q], "data": {"result": "derived.T"}}, c.SLAB_CSV
+
+
 def _off_segment():
     doc = copy.deepcopy(c.SLAB)
     doc["results"]["derived"][0]["points"][2] = ["10 mm", "1.5 mm"]
@@ -139,7 +149,7 @@ CASES = {"slab": _slab, "no_sigma": _slab_no_sigma, "bound": _slab_bound, "fine"
          "bar": lambda: (c.BAR, c.BAR_SPEC, c.BAR_CSV),
          "not_converged": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_evaluations": 3}, c.SLAB_CSV),
          "run_failed": lambda: (c.SLAB, {**c.SLAB_SPEC, "max_nodes": 10}, c.SLAB_CSV),
-         "withheld": _withheld_and_conditional, "no_source": _no_source, "off_segment": _off_segment, "same_place": _same_place, "units": _units}
+         "withheld": _withheld_and_conditional, "no_source": _no_source, "reaches": _reaches, "off_segment": _off_segment, "same_place": _same_place, "units": _units}
 
 
 # -- G1 ----------------------------------------------------------------------------------------------
@@ -515,3 +525,34 @@ def test_g15_the_fit_says_an_interval_with_an_estimate_at_a_bound_is_not_at_its_
     plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
     assert routed(client, "slab")[4]["fit"]["interval_warning"] is None
     assert all(r["warning"] is None for r in plain["rows"])
+
+
+# -- G16: an interval that reaches a bound -------------------------------------------------------------
+
+def test_g16_an_interval_that_reaches_a_bound_is_flagged_beside_it(client):
+    record = routed(client, "reaches")[4]
+    q = next(p for p in record["fit"]["parameters"] if p["name"] == "q")
+    upper = 2.0051e4
+    print(f"G16: q = {q['value']!r} W/m^2, SE {q['standard_error']!r}, interval {q['interval']}, flags {q['flags']}, "
+          f"interval_reaches {q.get('interval_reaches')}, ({upper} - q) / SE = {(upper - q['value']) / q['standard_error']:.3f}")
+    assert record["fit"]["status"] == "converged" and q["at_bound"] is None and q["interval"][1] > upper
+    assert "interval reaches the upper bound" in q["flags"]
+    rows = {r["name"]: r for r in c.page({"action": "view", "record": record})["rows"]}
+    assert [f["flag"] for f in rows["q"]["reach"]] == ["interval reaches the upper bound"]
+    assert rows["q"]["reach"][0]["text"] == "interval reaches the upper bound"
+    assert "interval reaches the upper bound" not in [f["flag"] for f in rows["q"]["flags"]]
+    assert rows["q"]["interval"] is not None
+    plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
+    assert all(r["reach"] == [] for r in plain["rows"])
+
+
+# -- G17: a parameter that ended at its bound, in words ------------------------------------------------
+
+def test_g17_a_parameter_at_its_bound_is_named_beside_the_other_intervals(client):
+    bound = routed(client, "bound")[4]
+    assert next(p for p in bound["fit"]["parameters"] if p["name"] == "q")["flags"][0] == "at the upper bound"
+    rows = {r["name"]: r for r in c.page({"action": "view", "record": bound})["rows"]}
+    assert rows["k"]["boundNotes"] == ["q ended at its bound; the other intervals hold only if that bound is right."]
+    assert rows["q"]["boundNotes"] == []
+    plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
+    assert all(r["boundNotes"] == [] for r in plain["rows"])
