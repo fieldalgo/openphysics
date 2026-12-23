@@ -299,7 +299,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
-                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, faces)
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
@@ -318,10 +318,11 @@ class Electrostatics3DRunResult:
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
-    def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings):
+    def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings, conductor_faces):
         self.doc, self.mesh, self.route, self.built = doc, mesh, route, built
         self.solver_arguments, self.corner_nodes_taken_from = solver_arguments, taken
         self.solved, self.capacitance_matrix, self.timings = solved, matrix, timings
+        self.conductor_faces = conductor_faces       # {name: (F, 3) faces}
         self.log = []
 
     @property
@@ -347,7 +348,14 @@ class Electrostatics3DRunResult:
     @property
     def charge(self) -> dict:
         """{conductor: C}."""
-        return {k: float(v) for k, v in self.solved.charge.items()}
+        from . import shared_nodes
+        out = {k: float(v) for k, v in self.solved.charge.items()}
+        if self.corner_nodes_taken_from:         # names at one potential that meet divide their nodes between them
+            volts = {t: v for t, (_nodes, v) in self.solver_arguments["conductors"].items()}
+            faces = {t: np.asarray(self.conductor_faces[t], dtype=int).reshape(-1, 3) for t in volts}
+            sizes = {t: shared_nodes.measures(self.mesh.nodes, f) for t, f in faces.items()}
+            out.update(shared_nodes.divided(faces, sizes, self.solved.reaction_charge, volts))
+        return out
 
     @property
     def stored_energy(self) -> float:
