@@ -37,7 +37,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from simcase import reader
 from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
-from . import heat3d_runs, mesh3d_jobs
+from . import heat3d_runs, mesh3d_jobs, run_warnings
 
 STATIC = Path(__file__).parent / "static"
 PM = 10 ** 12
@@ -810,12 +810,21 @@ def _run_part(doc: dict) -> dict:
     try:
         heat3d_runs.read_document(doc)
         estimate = _on_kept_mesh(doc)
-        return {"ok": True} if estimate is None else {"ok": True, "solve_estimate": estimate}
+        return run_warnings.add({"ok": True} if estimate is None else {"ok": True, "solve_estimate": estimate},
+                                _reading_warnings(doc))
     except heat3d_runs.Refused as exc:
         out = {"ok": False, "refused": exc.message, "code": exc.extra.get("code")}
         if exc.extra.get("path") is not None:       # J1: a Joule reader refusal names its path (the tree's mark)
             out["path"] = exc.extra["path"]
         return out
+
+
+def _reading_warnings(doc: dict) -> list:
+    """The reader's warnings of a kind whose settings page shows them before a run (``answers.reading_warnings``)."""
+    from . import run_kinds
+    row = run_kinds.for_document(doc)
+    found = getattr(row.answers, "reading_warnings", None) if row is not None else None
+    return found(doc) if found is not None else []
 
 
 def _on_kept_mesh(doc: dict) -> dict | None:
