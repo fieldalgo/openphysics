@@ -225,7 +225,7 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 
 **기록.** 구조 실행은 버전 10의 기록처럼 `{"result": "cad-structural-v1", "run", "document", "study",
 "settings", "mesh_key", "mesh", "versions", "values", "maps", "field", "surface"}`를 저장하며,
-`versions`에는 `analysis_adapter`(이 버전부터 2)가 있습니다.
+`versions`에는 `analysis_adapter`(이 버전부터 2. 표면이 실제로 절점을 바디마다 정점 하나로 나눈 기록은 3이고, 표면이 없는 기록을 포함해 다른 모든 기록은 2이며, 읽는 쪽은 2와 3을 받음)가 있습니다.
 
 **값.** `structural` 스터디의 `values`는 아래 구조 부분이고, `thermo_structural`은 `{"heat", "structure"}`이며
 열 부분은 버전 10이 기록하는 대로 그 열 풀이의 값입니다(정상은 `-v3` 값, 과도는 과도 값).
@@ -262,9 +262,12 @@ C가 이 서명을 확인했습니다(최종 꼴은 15절에 적을 수 있음).
 `principal_stress_pa`(사면체마다 수 하나와 셋, 주응력은 내림차순), `thermo_structural`이면
 `temperature_k`(하중, 절점 배열 하나)를 더합니다. `surface`는 `displacement`(정점마다 m 단위 수
 셋, 표면 온도처럼 32비트 부동소수로 묶음. 변형 보기는 `positions`에 배율 × `displacement`를 더해 그림),
-`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레 사면체의 부피 가중 평균)과 이 정점 값의 범위
+`von_mises`, `principal_max`, `principal_min`(정점마다 Pa, 절점 둘레에서 그 바디의 사면체의 부피 가중 평균)과 이 정점 값의 범위
 `von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`(`{"value", "unit": "Pa"}`)를
-더하고, `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
+더합니다. 응력은 접합된 접촉을 건너며 뛰므로, 구조 기록에서 여러 바디의 드러난 면이 함께 쓰는 절점(접촉의 테두리)은
+각 바디의 표면 정점 하나씩입니다. 위치, 변위, 온도는 같고 응력은 저마다 제 바디의 것이며, 각 삼각형은 제 바디의 정점을
+가집니다. 그래서 표면의 정점은 메시의 절점보다 많을 수 있습니다(그런 기록에서만). `analysis_adapter` 2인 기록은 거기에 정점 하나를
+가지며 그 둘레 모든 바디의 사면체 평균을 씁니다. 그리고 `thermo_structural`이면 `temperature`(배열 하나: `load_time_s`의 하중)와 그 `temperature_min`,
 `temperature_max`도 더합니다.
 
 **검사.** `force_balance_n`의 어느 성분이 힘 척도의 10⁻⁹를 넘거나, `stress_work_j`와 `load_work_j`가 일
