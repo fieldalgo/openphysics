@@ -115,13 +115,32 @@ class Prism:
         return z0 <= p[2] <= z1 and _in_polygon(p[0], p[1], poly)
 
 
+_NEAREST: dict = {}
+
+
+def _nearest(poly):
+    """The nearest doubles of a polygon's exact points, kept with the polygon. Rounding keeps order: where two
+    doubles differ, the exact numbers differ the same way, so only equal doubles need the exact comparison."""
+    if id(poly) not in _NEAREST:
+        _NEAREST[id(poly)] = poly, [(float(x), float(y)) for x, y in poly]
+    return _NEAREST[id(poly)][1]
+
+
 def _in_polygon(x, y, poly) -> bool:
     inside = False
-    n = len(poly)
+    n, near = len(poly), _nearest(poly)
+    fx, fy = float(x), float(y)
+    above = [q[1] > fy if q[1] != fy else p[1] > y for p, q in zip(poly, near)]
     for i in range(n):
-        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
-        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+        j = (i + 1) % n
+        if above[i] == above[j]:
+            continue
+        if fx < min(near[i][0], near[j][0]):         # left of both ends, so left of the crossing
             inside = not inside
+        elif fx <= max(near[i][0], near[j][0]):
+            (x0, y0), (x1, y1) = poly[i], poly[j]
+            if x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                inside = not inside
     return inside
 
 
@@ -272,6 +291,10 @@ def surfaces(comp, prisms) -> dict:
 
 
 def _on_segment(x, y, P, Q, tol=0):
+    if tol == 0 and P != Q and not all(min(p, q) <= v <= max(p, q)      # outside its box, decided in doubles (_nearest)
+                                       for v, p, q in ((float(x), float(P[0]), float(Q[0])),
+                                                       (float(y), float(P[1]), float(Q[1])))):
+        return False
     dx, dy = Q[0] - P[0], Q[1] - P[1]
     cross = dx * (y - P[1]) - dy * (x - P[0])
     dot = dx * (x - P[0]) + dy * (y - P[1])
@@ -831,7 +854,7 @@ def _inside(p, loops):
     for lp in loops:
         for i in range(len(lp)):
             (x0, y0), (x1, y1) = lp[i], lp[(i + 1) % len(lp)]
-            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * Fraction(x1 - x0) / (y1 - y0):
+            if (y0 > y) != (y1 > y) and ((x - x0) * (y1 - y0) < (y - y0) * (x1 - x0)) == (y1 > y0):
                 n_cross += 1
     return n_cross % 2 == 1
 
@@ -842,24 +865,27 @@ def _area2(lp):
 
 def _cell_polygons(loops):
     """The cell (outer counter-clockwise, holes clockwise) as weakly simple polygons: itself without a hole;
-    with one hole, one polygon per valid bridge (every triangulation holds some hole-to-outer edge)."""
-    loops = [[tuple(Fraction(c) for c in p) for p in lp] for lp in loops]
+    with one hole, one polygon per valid bridge (every triangulation holds some hole-to-outer edge). The points
+    come back as integers, multiplied by the third value: 6 times their common denominator, so that the middle of
+    two points and the centroid of three are integers too."""
+    scale = 6 * math.lcm(*(Fraction(c).denominator for lp in loops for p in lp for c in p))
+    loops = [[tuple(int(Fraction(c) * scale) for c in p) for p in lp] for lp in loops]
     outer = loops[0] if _area2(loops[0]) > 0 else loops[0][::-1]
     holes = [h if _area2(h) < 0 else h[::-1] for h in loops[1:]]
     assert len(holes) <= 1, "these sets have pinched cells with at most one hole"
     rings = [outer] + holes
     edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in rings for i in range(len(lp))]
     if not holes:
-        return [(outer, edges)], rings
+        return [(outer, edges)], rings, scale
     out = []
     for hi, m in enumerate(holes[0]):
         for pi, q in enumerate(outer):
             if m != q and not any(_seg_meet(m, q, a, b) for a, b in edges) and \
-                    _inside(((m[0] + q[0]) / 2, (m[1] + q[1]) / 2), rings):
+                    _inside(((m[0] + q[0]) // 2, (m[1] + q[1]) // 2), rings):
                 h = holes[0]
                 out.append((outer[:pi + 1] + h[hi:] + h[:hi + 1] + outer[pi:pi + 1] + outer[pi + 1:],
                             edges + [(m, q)]))
-    return out, rings
+    return out, rings, scale
 
 
 def _chords(poly, edges, rings):
@@ -871,7 +897,7 @@ def _chords(poly, edges, rings):
                 continue
             a, b = poly[i], poly[j]
             if a != b and not any(_seg_meet(a, b, c, d) for c, d in edges) and \
-                    _inside(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rings):
+                    _inside(((a[0] + b[0]) // 2, (a[1] + b[1]) // 2), rings):
                 ok.add((i, j))
     return ok
 
@@ -879,7 +905,7 @@ def _chords(poly, edges, rings):
 def independent_optimum(loops):
     """The largest smallest squared altitude over all triangulations of the cell (DP, no engine code)."""
     best = None
-    polys, rings = _cell_polygons(loops)
+    polys, rings, scale = _cell_polygons(loops)
     for poly, edges in polys:
         n = len(poly)
         ch = _chords(poly, edges, rings)
@@ -896,7 +922,7 @@ def independent_optimum(loops):
                     f[(i, j)] = max(vals)
         if (0, n - 1) in f and (best is None or f[(0, n - 1)] > best):
             best = f[(0, n - 1)]
-    return best
+    return None if best is None else best / scale ** 2
 
 
 def brute_force_optimum(loops):
@@ -904,7 +930,7 @@ def brute_force_optimum(loops):
     counter-clockwise triangles on its distinct points, each inside the cell with no other point in or on
     it, pairwise without overlap, that covers the cell exactly (each boundary side once, each inner edge
     twice). The enumeration grows from the first uncovered side or open edge."""
-    rings = _cell_polygons(loops)[1]
+    _, rings, scale = _cell_polygons(loops)
     pts = sorted({p for lp in rings for p in lp})
     sides = {frozenset((lp[i], lp[(i + 1) % len(lp)])) for lp in rings for i in range(len(lp))}
     edges = [tuple(e) for e in sides]
@@ -912,7 +938,7 @@ def brute_force_optimum(loops):
 
     def edge_ok(a, b):
         return frozenset((a, b)) in sides or (not any(_seg_meet(a, b, c, d) for c, d in edges)
-                                               and _inside(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rings))
+                                               and _inside(((a[0] + b[0]) // 2, (a[1] + b[1]) // 2), rings))
 
     def strictly_in(p, t):
         a, b, c = t
@@ -929,7 +955,7 @@ def brute_force_optimum(loops):
         t = (a, b, c)
         if _o(*t) == 0 or not all(edge_ok(p, q) for p, q in ((a, b), (b, c), (c, a))):
             continue
-        g = ((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3)
+        g = ((a[0] + b[0] + c[0]) // 3, (a[1] + b[1] + c[1]) // 3)
         if not _inside(g, rings) or any(p not in t and in_or_on(p, t) for p in pts):
             continue
         cands.append(t)
@@ -969,7 +995,7 @@ def brute_force_optimum(loops):
 
     grow([], {}, 0)
     assert count > 0
-    return best
+    return best / scale ** 2
 
 
 def _pinched(d):
