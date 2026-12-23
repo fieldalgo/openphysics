@@ -105,12 +105,16 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 
 | Key | Study | Engine default |
 |---|---|---|
-| `nonlinear_solver` (`picard`, `newton`) | transient | `picard` |
+| `nonlinear_solver` (`picard`, `newton`) | transient | `newton` (from the engine's amendment 3) |
 | `head_tolerance` (m), `residual_tolerance` | both | `null` (1e-8 m), 1e-10 |
 | `iteration_limit` | both | 100 |
 | `step_halvings` | transient | 8 |
 | `seepage_passes` | both | 20 |
 | `continuation_steps` | steady | 4 |
+
+`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-FRONT` and
+`W-RICHARDS-HEAD-NOT-LEVEL`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
+unacknowledged. The results are still written.
 
 `element_order` (P1 only), `time_integration` (backward Euler only), `mass` (lumped storage only) and
 `fluid_source_density` (no source term) are refused (`E-CONTRACT`); so is `results.plots: true`.
@@ -128,7 +132,7 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `fluid_balance_residual`, `fluid_balance_step_residual` | each step's `(ΔW − dt × net inflow)` over the run's largest step scale, and over its own |
 | `maximum_pressure_head` | `{name: series}` the largest nodal head on each flux and rain name |
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
-| `ponding`, `front_resolution`, `engine_warnings` | the warnings below and their numbers |
+| `ponding`, `front_resolution`, `front_conductivity_ratio`, `engine_warnings` | the warnings below and their numbers |
 | `engine_options` | the options as used |
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
@@ -144,7 +148,8 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
-| `W-RICHARDS-FRONT` | `front_resolution` above 0.5: an element spans more than half of a soil's water-content range | `physics.<n>` |
+| `W-RICHARDS-FRONT` | `front_conductivity_ratio` above 10^2.5: K changes by more than that factor across one element (the engine's rule, calibrated, not derived; it misses on some soils) | `physics.<n>` |
+| `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 
 The ponding warning says plainly that the flux is still forced in, so the head there is not physical (it is not a
@@ -153,6 +158,7 @@ head condition on the surface.
 
 A solve that does not converge (`RichardsConvergenceError`) is `E-DOMAIN` at the physics entry, with the engine's words
 (under Picard they add that `nonlinear_solver "newton"` may converge); any other engine refusal is `E-CONTRACT` there.
+An outward flux that drives its edges below −150 m (evaporation the soil cannot supply) is `E-DOMAIN` at that flux name.
 A failed run writes nothing.
 
 ## Validation
@@ -189,7 +195,14 @@ The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `rig
 from 25 min on; the largest `|fluid_balance_residual|` is 6.8e-12. **K9c, post hoc:** its front case first took 24
 steps of 1 h, the setup the engine's WF gate dropped after its own first run (the column fills within the first hour
 and leaves no front: `front_resolution` measured 0.0 and the note did not fire). It now is the engine's WF case,
-15 steps of 60 s, and measures 0.572; the threshold 0.5 is unchanged.
+15 steps of 60 s, and measures 0.572; the threshold 0.5 is unchanged. From the engine's amendment 3 the note follows
+`front_conductivity_ratio` (3.9e6 on this case). The gates of that amendment that go through the document are:
+- ST: `--strict` exits 3 on the ponding column, and 0 with `accept`, whose reason is carried;
+- `W-RICHARDS-HEAD-NOT-LEVEL`: fires on a side that spans a height (1 m, and 0.5 m with gravity along −x), and is
+  silent on a level side and without gravity;
+- EV: 5 mm/day out of a silt column is `E-DOMAIN` at its flux name.
+
+VG2D-D now names Picard, which the engine's default was when it was registered.
 
 ### Fault injections (K10)
 
@@ -213,4 +226,6 @@ Each fault was applied in a scratch copy of the kind and its target gates were r
 The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
 elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
-dry soil. The type's own: rain is a prescribed flux; no evaporation and no sources; per metre of depth; headless.
+dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
+a prescribed flux; an outward flux is refused below −150 m (no switching atmospheric boundary); no sources; a
+prescribed head is one value along its name (no water-level form); per metre of depth; headless.
