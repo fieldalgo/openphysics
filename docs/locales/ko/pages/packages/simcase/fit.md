@@ -71,7 +71,9 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
   가집니다. `data.result`는 행들이 차례로 그 항목인 목록 경로입니다. 파일은 UTF-8 텍스트여야 하고(앞의
   바이트 순서 표시는 받습니다), 다른 인코딩은 `data.csv`에서 `FitError`로 거부합니다. 다른 열(`units`, ` unit`,
   `Sigma`, `std`)도 JSON 행의 모르는 키처럼 그곳에서 거부하므로, 잘못 쓴 단위나 σ 열을 없는 것으로 읽지 않습니다. 두 번 쓴 열도 거부합니다. 수는 소수점으로 씁니다. 소수 쉼표(0,5)는
-  필드를 둘로 나누고, 밑줄이 있는 수(Python이 3339로 읽을 3_339)는 거부합니다.
+  필드를 둘로 나누고, 밑줄이 있는 수(Python이 3339로 읽을 3_339)는 거부합니다. 나뉜 필드가 늘 거부되지는
+  않습니다. 머리글이 `name,value,sigma`이면 행 `T0,338,99`(338,99를 뜻함)는 σ 99인 338로 읽힙니다. 그러면 맞춤은
+  χ² 확률이 0.9999를 넘는다고 표시합니다(`goodness_of_fit.sigma_check`, 아래).
   머리글보다 필드가 적은 행은 `data.csv[i]`에서 거부하고, CSV 행의 모든 거부는 파일 안의 그 행 줄 번호를
   가집니다(`FitError.line`, 빈 줄 포함).
 
@@ -171,7 +173,9 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
   - σ가 주어지면 `chi_square` = Σ r_i²(2 비용), `reduced_chi_square` = chi_square / dof, `probability`는
     자유도 dof의 카이제곱 생존함수의 chi_square에서의 값(`scipy.stats.chi2.sf`)입니다. 확률이 0.01 미만이면
     보고서에 "the residuals are larger than sigma explains; the intervals assume that the model is right"를
-    덧붙입니다.
+    덧붙입니다. 0.9999를 넘으면 `sigma_check`와 보고가 "the residuals are far smaller than sigma says (probability
+    …): check sigma; a decimal comma in a CSV field splits a number into value and sigma"라고 합니다(아니면
+    `sigma_check`는 `None`).
   - σ가 없으면 `residual_standard_deviation` s = √(Σ r_i² / dof), 곧 구간이 쓰는 s입니다.
   - σ가 있든 없든, s만으로는 보이지 않는 어긋남을 두 가지로 검사합니다(행은 주어진 순서; 곡선이 여럿이면 곡선마다
     `curves[c].goodness_of_fit`에). `runs`는 잔차 부호의 연 검정입니다(행 10개 이상, 두 부호 모두 있을 때; 양쪽,

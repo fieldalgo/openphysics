@@ -90,6 +90,10 @@ CONVERGED_STEP = 0.1
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
 MISFIT_PROBABILITY = 0.01
 MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
+#: with sigma given, a chi-square probability above this puts TOO_GOOD_WORDS in the report
+TOO_GOOD_PROBABILITY = 0.9999
+TOO_GOOD_WORDS = ("the residuals are far smaller than sigma says (probability {p:.6g}): check sigma; a decimal comma "
+                  "in a CSV field splits a number into value and sigma")
 #: the fewest rows a curve needs for the runs test on its residual signs, and for the explained fraction
 RUNS_ROWS = 10
 EXPLAINED_ROWS = 3
@@ -2292,6 +2296,8 @@ class FitResult:
                          f"with {gof['dof']} degrees of freedom")
         for words in (gof or {}).get("misfit") or []:
             lines.append(f"  {words}")
+        if (gof or {}).get("sigma_check"):
+            lines.append(f"  {gof['sigma_check']}")
         if self.format == FORMAT_V2:
             lines.append(f"  {left_out_line(self.left_out, len(self.residuals), len(self.curves) > 1)}")
         idf = self.identifiability
@@ -2340,6 +2346,8 @@ class FitResult:
                 lines.append(f"  {pooled_words(cv['name'], gof['dof'])}")
             for words in gof.get("misfit") or []:
                 lines.append(f"    curve {cv['name']}: {words}")
+            if gof.get("sigma_check"):
+                lines.append(f"    curve {cv['name']}: {gof['sigma_check']}")
             for d in cv.get("not_determined") or []:
                 combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
                 lines.append(f"    curve {cv['name']} alone does not determine {combo}")
@@ -2654,6 +2662,9 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
             elif c < len(blocks) and blocks[c].get("goodness_of_fit") is not None:
                 blocks[c]["goodness_of_fit"].update(runs=found["runs"], explained=found["explained"],
                                                     misfit=found["words"])
+        for gof in [unc["goodness_of_fit"]] + [b["goodness_of_fit"] for b in blocks if b.get("goodness_of_fit")]:
+            p = gof.get("probability")
+            gof["sigma_check"] = TOO_GOOD_WORDS.format(p=p) if p is not None and p > TOO_GOOD_PROBABILITY else None
     starts = [{"start": s["start"], "point": s["point"], "status": s["status"], "message": s["message"],
                "cost": s["cost"], "runs": s["runs"], "scipy": s["scipy"]} for s in searches]
     total = time.perf_counter() - began
