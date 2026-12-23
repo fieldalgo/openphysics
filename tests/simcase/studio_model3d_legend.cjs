@@ -3,7 +3,7 @@
 // The colour bar's title and unit (workspace-model3d-legend.mjs), walked over every run record format of the 3D page.
 // Checks:
 //  L1  every field each kind colours by is named with its own title and unit;
-//  L2  a unit of K is a temperature's only: a surface without a field is the temperature only for a kind that has
+//  L2  a unit of K is a temperature's (or a cell's temperature fluctuation's) only: a surface without a field is the temperature only for a kind that has
 //      one, and every other kind's surface without a field, any field its list does not name, and any field of a
 //      record format with no list are "no unit known", never a temperature in K;
 //  L3  a cut answer keeps the server's unit; one without a unit takes its field's, else "no unit known".
@@ -24,7 +24,7 @@ test('L1: every field each kind colours by is named with its own title and unit'
  for(const f of [undefined,...seen]){const rec=f?recordOf(f):{};
   for(const q of L.quantitiesFor(rec)){const l=L.legendOf(rec,q.field);
    assert.equal(l.title,q.title,`${f}: ${q.field}`);assert.ok(l.unit&&l.unit!==L.NO_UNIT,`${f}: ${q.field}`);
-   if(l.unit==='K')assert.ok(isTemperature(q),`${f}: ${q.field} in K`);}}
+   if(l.unit==='K')assert.ok(isTemperature(q)||q.field==='temperature_fluctuation',`${f}: ${q.field} in K`);}}
  assert.equal(L.legendOf(recordOf('mechanics-explicit-dynamics3d-run-v1'),'contact_force_magnitude').unit,'N');
 });
 
