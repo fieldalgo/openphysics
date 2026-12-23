@@ -121,6 +121,15 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 - The weighted gaps are enforced at the multiplier nodes, so between nodes the
   pointwise gap can be slightly negative. A mesh whose slave triangles are larger
   than the contact patch resolves it with one or a few nodes.
+- **A contact patch smaller than the slave triangles can be missed altogether**, and the force is then exactly 0. A rigid sphere of
+  R = 50 mm pressed 5 µm into a 4 mm block off a node gives 0 N at an element size of 2 mm, against 3.66 N of Hertz. A pair without an
+  active node whose surfaces overlap between the nodes is therefore checked:
+  - `MissedContactError` (a ValueError) when the load made the overlap: it is at least half of the approach there, and the approach at least half of it.
+  - `MissedContactWarning` otherwise, with the overlap and the approach: an overlap drawn into the geometry, or one small against the approach.
+  - With friction a pair is refused only when no load step finds contact; otherwise the warning names the steps.
+
+  Refine the slave surface until several nodes lie inside the patch. **A patch of one or a few nodes is not reported, and its force can be far
+  off either way**: the same sphere at 1 mm gave 0.89 N on a box mesh and 4.61 N on a Gmsh mesh. Compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a
