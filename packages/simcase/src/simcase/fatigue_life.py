@@ -26,6 +26,8 @@ TYPES = ("mechanics.transient_thermoelastic3d", "mechanics.transient3d")
 MEASURES = ("signed_von_mises", "maximum_principal")
 #: the document's names of the corrections; "none" is the engine's None
 CORRECTIONS = ("none", "goodman", "gerber", "swt")
+#: the corrections that read ultimate_tensile_strength
+STRENGTH_CORRECTIONS = ("goodman", "gerber")
 CURVE_KEYS = ("fatigue_strength_coefficient", "fatigue_strength_exponent")
 STRENGTH_KEY = "ultimate_tensile_strength"
 MATERIAL_KEYS = CURVE_KEYS + (STRENGTH_KEY,)
@@ -69,7 +71,7 @@ def validate(doc, plan) -> None:
                     _refuse(f"read by {WHERE} only, which this document does not ask for", f"materials.{name}.{key}")
         return
     correction = spec["mean_stress_correction"]
-    needs_strength = correction in ("goodman", "gerber")
+    needs_strength = correction in STRENGTH_CORRECTIONS
     for name in dict.fromkeys(plan.regions.values()):
         record = materials[name]
         for key in CURVE_KEYS + ((STRENGTH_KEY,) if needs_strength else ()):
@@ -114,7 +116,8 @@ class FatigueLife:
 
     @property
     def unbounded(self) -> int:
-        """How many tetrahedra have an infinite sum: a mean stress at or above the ultimate tensile strength."""
+        """How many tetrahedra have an infinite sum: a mean stress at or above the ultimate tensile strength, or a sum
+        beyond the largest floating-point number."""
         return int(np.count_nonzero(np.isinf(self.miner_sum)))
 
     def arrays(self) -> dict:
@@ -164,6 +167,7 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
     correction = None if spec["mean_stress_correction"] == "none" else spec["mean_stress_correction"]
     history = equivalent_stress(stress=np.asarray(stress, dtype=float), measure=spec["equivalent_stress_measure"])
     total, repeats, per_region = np.zeros(len(regions)), np.full(len(regions), np.inf), {}
+    static = 0                                      # the infinite sums that come from the mean stress
     for j, region in enumerate(mesh.region_names):
         columns = np.flatnonzero(regions == j)
         if not columns.size:
@@ -175,12 +179,21 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
             **{key: float(record[key]) for key in CURVE_KEYS})
         total[columns], repeats[columns] = damage.miner_sum, damage.repeats_to_failure
         k = int(np.argmax(damage.miner_sum))
+        if correction in STRENGTH_CORRECTIONS:
+            strength = float(record[STRENGTH_KEY])
+            static += sum(bool(np.any(damage.cycles[i].mean >= strength))
+                          for i in np.flatnonzero(np.isinf(damage.miner_sum)))
         per_region[j] = (int(columns[k]), damage.cycles[k], damage.cycle_damage[k])
     worst = int(np.argmax(total))
     _t, cycles, cycle_damage = per_region[int(regions[worst])]
     life = FatigueLife(dict(spec), total, repeats, worst, cycles, np.asarray(cycle_damage))
-    if life.unbounded:
+    if static:
         doc.diagnostics.append(Diagnostic(UNBOUNDED, WHERE, (
-            f"the mean stress of a cycle reaches the ultimate tensile strength in {life.unbounded} of {len(regions)} "
+            f"the mean stress of a cycle reaches the ultimate tensile strength in {static} of {len(regions)} "
             "tetrahedra: their Miner sum is infinite (null in the summary), a static failure rather than fatigue")))
+    if life.unbounded > static:
+        doc.diagnostics.append(Diagnostic(UNBOUNDED, WHERE, (
+            f"the Miner sum exceeds the largest floating-point number in {life.unbounded - static} of {len(regions)} "
+            "tetrahedra and is infinite there (null in the summary): the stress is far above the S-N curve; check "
+            "fatigue_strength_coefficient, fatigue_strength_exponent and the loads")))
     return life

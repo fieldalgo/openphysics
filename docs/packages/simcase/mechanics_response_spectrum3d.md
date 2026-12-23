@@ -78,8 +78,8 @@ direction and a damping ratio of 0 or 1 are refused at their path. Loads (`tract
 are the spectrum's keys written outside `design_spectrum`, Rayleigh damping, a power spectral density and
 `element_order`.
 
-**Too few modes.** When the modes carry less than 90 % of the total mass and there is no
-`zero_period_acceleration`, the run warns with `W-MODES-INCOMPLETE`: the peaks can be too small. Ask more
+**Too few modes.** When the modes carry less than 90 % of the total mass and
+`zero_period_acceleration` is absent or 0, the run warns with `W-MODES-INCOMPLETE`: the peaks can be too small. Ask more
 modes or give the zero-period acceleration. With `--strict` the unacknowledged warning gives exit code 3.
 The total mass includes the mass at the supports, which no mode carries, so a coarse mesh lowers the share.
 
