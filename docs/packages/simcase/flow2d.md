@@ -117,7 +117,8 @@ the whole inlet by one factor instead.
 - **Materials**: `dynamic_viscosity` (Pa s, > 0), per region.
 - **`prescribed_velocity`** (at least one name): `{boundary: vector}`, a constant `[x, y]` (on an
   axisymmetric component `[r, z]`) in the mechanics vector form, `["1 mm/s", "0 mm/s"]` or
-  `{"unit": "mm/s", "values": [1, 0]}`. A wall is `[0, 0]`.
+  `{"unit": "mm/s", "values": [1, 0]}`. A wall is `[0, 0]`. An inlet may give a [velocity profile](#velocity-profiles)
+  instead of a constant.
 - **`traction`**: `{boundary: vector}` in Pa, `sigma n` with `n` outward, constant. A pressure outlet
   on a straight boundary is `-p n` written out (for `p = 2 Pa` on `right`, `["-2 Pa", "0 Pa"]`). Boundaries that share mesh
   edges, such as a side and a selection on it, may not both have one.
@@ -134,6 +135,66 @@ the whole inlet by one factor instead.
 - The pressure has a zero mean (in the 2πr measure on an axisymmetric component) when every
   exterior boundary but the axis has a prescribed velocity; otherwise the stress-free and traction
   boundaries set it. The summary says which (`pressure_gauge`).
+
+## Velocity profiles
+
+A name in `prescribed_velocity` may hold a profile along its boundary instead of a constant vector. The documents that take
+it are `flow.stokes2d`, `flow.navier_stokes2d`, [`flow.transient_navier_stokes2d`](transient_flow.md),
+[`fsi.steady2d` and `fsi.transient2d`](fsi2d.md), and the `flow` block of [`thermal.conjugate2d`](conjugate_heat.md),
+[`thermal.buoyant2d`](buoyant_flow.md) and [`species.transport2d`](species_transport2d.md). The 3D documents take constants
+only.
+
+```json
+"left": {"profile": "fully_developed", "mean_velocity": ["0.2 m/s", "0 m/s"]}
+```
+
+```json
+"left": {"profile": "table",
+         "position": [["0 m", "0 m"], ["0 m", "0.1 m"], ["0 m", "0.41 m"]],
+         "values": [["0 m/s", "0 m/s"], ["0.2 m/s", "0 m/s"], ["0 m/s", "0 m/s"]]}
+```
+
+- **`fully_developed`** is the laminar flow developed between two walls. `mean_velocity` is its mean over the section, not
+  its largest value:
+
+  | Section | Velocity | Largest |
+  |---|---|---|
+  | plane channel | 6 V s (1 − s), s from 0 to 1 across it | 1.5 V |
+  | pipe (axisymmetric, reaching the axis) | 2 V (1 − (r/R)²) | 2 V |
+  | annulus (axisymmetric) | the exact logarithmic profile | about 1.5 V |
+
+  In a transient document `mean_velocity` may have time tables, like any velocity there; the shape stays.
+- **`table`** gives velocities at points of the boundary, linear in between and constant in time. The points include both
+  ends of the boundary and run along it in one direction, either one.
+- **The boundary is one straight unbroken run of edges** of the fluid. Name each piece of a bent or interrupted inlet on its
+  own.
+- **The ends of a developed flow are walls:** each end lies on a boundary with the velocity `[0, 0]`, on a solid, or on the
+  symmetry axis. An end at an open boundary, a moving wall or another inlet is refused: the developed flow is zero there, and
+  the real one is not. Give such an inlet by a table. A planar document has no symmetry side or slip wall, so half a channel
+  cannot be written with this profile either.
+- **Flow rate:** in the summary of the `flow` and `fsi` documents, `prescribed_flow` gives the exact flow rate of the profile as `requested`. A channel's and a pipe's profile
+  is carried exactly on any mesh; an annulus or a table is interpolated between the mesh's points, and a difference above 1 %
+  adds `W-PRESCRIBED-FLOW`.
+- A profile that is zero at the walls does not depend on the order of the names. A table with another value at a wall follows
+  the [shared-corner rule](#shared-corners-the-order-of-prescribed_velocity-decides).
+- Not offered: formulas, tables that change in time, curved inlets. [Studio](workspace.md#2d-physics) opens, shows and runs
+  such documents; it has no fields to edit a profile.
+
+What it measured (registered before the code, 2026-12-23; `tests/simcase/test_velocity_profile.py`):
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Plane channel and pipe between two developed ends, Stokes and Re 100, even and uneven meshes | velocity within 1e-9 of the largest, pressure gradient within 1e-8 of 12 μV/H² and 8 μV/R² | met (3e-15 on the channel) |
+| Annulus, radii 0.5 and 1, three meshes | order ≥ 2.7 in L2, at most 1e-4 on the third; gradient within 1e-3 | met: 3.10 and 2.96, 1.2e-5 |
+| Flow rates: `requested` against the integral, `actual` against `requested` | 1e-12; 1e-9 (annulus 1e-4) | met |
+| A table of the developed flow at the inlet's points, in either direction | the developed answer within 1e-12; the same bytes | met |
+| A mean in time; a constant mean held | the flow rate at every time within 1e-9; the steady answer within 1e-6 | met |
+| FSI1 written [as a document](fsi2d.md#validation) | inside the published values' bounds | met |
+| Other units; a similar channel at the same Reynolds number | the same bytes; 1e-12 | met |
+| The shipped examples of the eight kinds | the same bytes as before | met |
+| The flow of `thermal.conjugate2d`, `thermal.buoyant2d` without gravity and `species.transport2d` | that of `flow.navier_stokes2d` within 1e-9 | met |
+| A species inlet beside a wall of another concentration | the inflow c V H and the balance within 1e-9, either order the same bytes | met |
+| Five injected faults | each fails a test | four at first; reading a table by its nearest point passed, and a test was added (post hoc) |
 
 ## Example: pressure loss in a pipe
 
@@ -205,9 +266,10 @@ it: the document's region mesh, which other kinds read, is not changed.
 Before the solve: no `prescribed_velocity` (`E-KEY-MISSING`); an unknown boundary name
 (`E-SELECTION-UNKNOWN`); the axis; a vector without exactly two entries (`E-VALUE-FORM`); one name in
 both keys; a viscosity ≤ 0 (`E-DOMAIN`) or missing (`E-PROPERTY-MISSING`); no background material; a
-flat geometry block; a study other than `{"type": "single"}`; `results.plots`. After meshing,
+flat geometry block; a [velocity profile](#velocity-profiles) with missing, unknown or unequal entries, at its key; a study other than `{"type": "single"}`; `results.plots`. After meshing,
 galerkin's own refusals at `physics.<n>` (`E-CONTRACT`) in its words: a nonzero net flux through a
-boundary that is prescribed everywhere, a disconnected mesh.
+boundary that is prescribed everywhere, a disconnected mesh. A profile whose boundary is bent or in pieces, whose ends are
+not walls, that does not cross its boundary, or whose points miss it is refused at its name (`E-CONTRACT`).
 
 ## Mesh once, solve on it (Python)
 
@@ -270,7 +332,7 @@ The inlet flow correction (2026-12-23, registered before the implementation; `te
 | Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes | **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8 |
 | Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 % | **registered, not met** at the first halving since the mesher keeps its triangles Delaunay while it smooths: 21.452, 21.327, 21.140, 21.081 Pa/m at 1, 0.5, 0.25, 0.125 mm, changes 0.125, 0.187, 0.059. The 1 mm mesh is now nearer the limit, so its change is small; from 0.5 mm on the criterion holds. On the earlier meshes it was met: 21.804, 21.329, 21.139, 21.080 Pa/m |
 | Q4: a driven lid is bit for bit the solution of the corner rule alone, whichever name is first | met |
-| Q5: a parabola that is zero at the wall is changed by exactly zero (function `boundary_values`; a document takes constants only) | met |
+| Q5: a parabola that is zero at the wall is changed by exactly zero (function `boundary_values`) | met |
 | Q6: one element across the inlet, or a change above one half, leaves the prescribed values and warns above 1 % | met |
 
 Also checked: a JSON round trip (and `model.json`) keeps the key order, the corner counts and the
@@ -278,8 +340,8 @@ result bit for bit; the split leaves the region mesh unsplit; two runs give the 
 
 ## Limits
 
-- Steady flow only (no transient flow documents); no inlet profiles or
-  position-dependent values (constants only); no outlet backflow treatment.
+- Steady flow only ([transient](transient_flow.md) flow has its own kinds). Only a velocity may vary along a boundary
+  ([profiles](#velocity-profiles)); tractions and body forces are constant. No outlet backflow treatment.
 - P2 velocity on straight-sided triangles: a curved boundary is its polygon.
 - The wall shear is galerkin's value at the edge midpoints; the summary gives its range, not a force.
 - Not in multiphysics documents, the shape derivative or VTU export. Studio runs them on its

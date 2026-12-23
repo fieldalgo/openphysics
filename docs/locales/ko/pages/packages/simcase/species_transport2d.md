@@ -81,7 +81,7 @@ physics.s.reactions[0].forward_rate_constant: the forward rate of reactions[0] h
 그대로 받습니다:
 
 - `model`: `"flow.navier_stokes2d"`(기본값) 또는 `"flow.stokes2d"`;
-- `prescribed_velocity`(경계 하나 이상, 벽은 `[0, 0] m/s`), `traction`, `body_force_density`. 두 이름이 공유하는 점은 먼저
+- `prescribed_velocity`(경계 하나 이상, 벽은 `[0, 0] m/s`, 입구는 [발달한 분포나 표](flow2d.md#속도-분포)도 됨), `traction`, `body_force_density`. 두 이름이 공유하는 점은 먼저
   쓴 이름의 값을 가지므로, 입구보다 벽을 먼저 씁니다;
 - 흐름 키가 이름을 대지 않은 경계는 응력이 없습니다(`physics.<이름>.flow.traction.<변>`에 `I-DEFAULT-BOUNDARY`).
 
