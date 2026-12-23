@@ -7,6 +7,10 @@ and a consistent mass: rho h on every displacement component (the normal one P1 
 ones P2) and the rotary inertia rho h^3/12 on beta. A shell's drilling rotation carries no mass, so a soft
 drilling stiffness cannot put a mode among the low ones.
 
+A held point is a real support here. In statics, holding one point against a rigid motion takes no force when the
+loads balance; in dynamics the inertia forces act on it, so it changes every mode that would move that point. Hold a
+rigid motion where the wanted modes do not move.
+
 SI units, keyword-only registry names. docs/packages/galerkin/plate_shell_modes.md holds the contract.
 """
 from __future__ import annotations
@@ -101,7 +105,8 @@ def solve_laminated_plate_modes(mesh, *, layers, mass_density, shear_correction_
 
     mass_density (kg/m^3): one number, or one per ply. The in-plane displacement is an unknown, and must then be
     supported, when the stack couples it to bending (B, or a density that is not symmetric about the middle) or
-    when ``membrane_supports`` or ``held`` name it; otherwise only bending modes are returned."""
+    when ``membrane_supports`` or ``held`` name it; otherwise only bending modes are returned. A vertex in ``held`` is
+    a real support in dynamics: it changes every mode that would move it."""
     _p.refuse("solve_laminated_plate_modes", mass_density=mass_density,
               shear_correction_factor=shear_correction_factor, mode_count=mode_count)
     count = positive_integer(mode_count, "mode_count")
@@ -119,7 +124,8 @@ def solve_shell_modes(mesh, *, youngs_modulus, poisson_ratio, thickness, mass_de
                       shear_correction_factor=5.0 / 6.0, held=None, held_vertices=None,
                       mode_count=1) -> ShellModesResult:
     """The lowest frequencies of an isotropic shell on a galerkin.mesh.ShellMesh (m); the scalars and ``held``,
-    ``held_vertices`` as in galerkin.shell.solve_shell, mass_density in kg/m^3."""
+    ``held_vertices`` as in galerkin.shell.solve_shell, mass_density in kg/m^3. A held vertex is a real support in
+    dynamics, not only a stop for a rigid motion: it changes every mode that would move it."""
     _p.refuse("solve_shell_modes", youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, thickness=thickness,
               mass_density=mass_density, shear_correction_factor=shear_correction_factor, mode_count=mode_count)
     count = positive_integer(mode_count, "mode_count")
@@ -134,7 +140,8 @@ def solve_shell_modes(mesh, *, youngs_modulus, poisson_ratio, thickness, mass_de
 def solve_laminated_shell_modes(mesh, *, layers, material_axis, mass_density, shear_correction_factor=5.0 / 6.0,
                                 held=None, held_vertices=None, mode_count=1) -> ShellModesResult:
     """The lowest frequencies of a laminated shell (``layers``, ``material_axis`` and holds of
-    galerkin.shell.solve_laminated_shell); mass_density (kg/m^3) is one number, or one per ply."""
+    galerkin.shell.solve_laminated_shell); mass_density (kg/m^3) is one number, or one per ply. A held vertex is a
+    real support in dynamics: it changes every mode that would move it."""
     _p.refuse("solve_laminated_shell_modes", material_axis=material_axis, mass_density=mass_density,
               shear_correction_factor=shear_correction_factor, mode_count=mode_count)
     count = positive_integer(mode_count, "mode_count")
