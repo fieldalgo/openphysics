@@ -7,7 +7,7 @@
   - `W-EXPLICIT-PLASTIC-SHOCK`, before the solve: a velocity step (faster than 18 h_min/c_L, from a measured ramp ladder) above the Hugoniot elastic limit's particle velocity v_HEL = σ_HEL/(ρ c_L). The engine has no artificial viscosity, so the ringing behind a plastic shock is locked into the plastic strain.
   - Results: `equivalent_plastic_strain` and `pressure` per tetrahedron in `fields.npz`, `plastic_dissipated_energy_J` in `history.csv`, a `plasticity` block in the summary; the energy scale includes the plastic work. Elastic documents give the same bytes as before.
   - New example `explicit_taylor_bar.json`: the engine page's copper Taylor bar on 304 tetrahedra, about 4 s; its foot radius is not converged and it is not a validation (the engine page's P5 is). [3D explicit dynamics documents](docs/packages/simcase/mechanics_explicit3d.md#j2-plasticity-xp1xp9).
-  - **Registered, not met:** XP9's aluminium cases (400 m/s and 150 m/s steps, the ramp and 0.9 v_HEL) were not run, because the review case's aluminium parameters are not in the engine's tests or page; post hoc checks on the example's copper stand in.
+  - XP9 on this study's own aluminium case (E 70 GPa, ν 0.33, ρ 2700 kg/m³, σ_y 300 MPa, H 700 MPa; a 3 × 3 × 60 mm bar in uniaxial strain): the 400 and 150 m/s steps warn, the same ramped over 18 h_min/c_L do not and stay within 6.2 % of the two-shock solution, a step at 0.9 v_HEL does not warn.
 
 ## 한국어
 
@@ -16,4 +16,4 @@
   - 풀기 전의 `W-EXPLICIT-PLASTIC-SHOCK`: 위고니오 탄성 한계의 입자 속도 v_HEL = σ_HEL/(ρ c_L)를 넘는 속도 계단(18 h_min/c_L보다 빠른 변화, 잰 경사 사다리에서). 엔진에 인공 점성이 없어 소성 충격파 뒤의 떨림이 소성 변형률에 고정됩니다.
   - 결과: `fields.npz`에 사면체마다 `equivalent_plastic_strain`과 `pressure`, `history.csv`에 `plastic_dissipated_energy_J`, 요약에 `plasticity` 블록; 에너지 척도에 소성 일이 들어갑니다. 탄성 문서는 전과 같은 바이트를 줍니다.
   - 새 예제 `explicit_taylor_bar.json`: 엔진 페이지의 구리 Taylor 막대를 사면체 304개로, 약 4 s; 발 반지름은 수렴하지 않았고 검증이 아닙니다(검증은 엔진 페이지의 P5). [3D 양해법 동역학 문서](packages/simcase/mechanics_explicit3d.md#j2-소성-xp1xp9).
-  - **등록했으나 미충족:** XP9의 알루미늄 경우(400 m/s와 150 m/s 계단, 경사, 0.9 v_HEL)는 실행하지 않았습니다. 검토 사례의 알루미늄 매개변수가 엔진의 테스트나 페이지에 없기 때문입니다. 예제의 구리로 한 사후 검사가 대신합니다.
+  - 이 스터디의 알루미늄 경우(E 70 GPa, ν 0.33, ρ 2700 kg/m³, σ_y 300 MPa, H 700 MPa; 단축 변형의 3 × 3 × 60 mm 막대)로 한 XP9: 400과 150 m/s 계단은 경고하고, 같은 속도를 18 h_min/c_L 경사로 주면 경고하지 않으며 두 충격파 해의 6.2 % 안에 있고, 0.9 v_HEL 계단은 경고하지 않습니다.
