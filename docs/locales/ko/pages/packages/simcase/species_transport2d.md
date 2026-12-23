@@ -130,6 +130,15 @@ Newton 잔차와 반복 수.
 이름은 두 번째 이름의 경로에서 거부하고(전에는 공유한 점에서 먼저 쓴 이름이 이기거나 traction이 버려졌습니다), 순 체적
 유량은 바깥 변마다 한 번만 셉니다.
 
+## 격자를 한 번 만들고 그 위에서 풀기(Python)
+
+`simcase.species_transport2d_mesh(doc)`는 `run`이 만드는 영역 격자(`flow` 블록의 모서리 분할 전)와 영역 재료를
+`(mesh, {region: material})`로 돌려주고, `simcase.solve_species_transport2d(doc, meshed)`는 그 위에서 풉니다.
+`flow` 블록이 있으면 그 모서리 분할과 흐름 풀이, galerkin의 화학종 풀이, 결과까지이며 배열은 `run`과 비트 단위로 같습니다
+(`tests/simcase/test_species_transport2d_exports.py`: `flow` 블록이 있는 정상 상태와 없는 정상 상태, 과도 상태).
+요약은 진단을 포함해 벽시계 시간만 다릅니다. 격자 변이 없는 경계 이름은 `run`처럼 둘 다 거부하고, 다른 종류는 그 type에서
+거부합니다.
+
 ## 결과
 
 `species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`(`flow` 블록이 있으면
