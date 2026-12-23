@@ -62,7 +62,8 @@ _QW = np.array([_W1] * 3 + [_W2] * 3)
 
 
 class ThinFilmWarning(UserWarning):
-    """A number of the solution is outside the range in which the thin-film model holds."""
+    """A number of the solution is outside the range in which the thin-film model holds. ``code`` names the number, as ``validity`` does."""
+    code = None
 
 
 class ThinFilmConvergenceError(RuntimeError):
@@ -629,8 +630,10 @@ def film_resultant(mesh, *, pressure, direction):
     return out if d.ndim == 2 else out[0].item()
 
 
-def _warn(message):
-    warnings.warn(message, ThinFilmWarning, stacklevel=4)
+def _warn(code, message, stacklevel=4):
+    warning = ThinFilmWarning(message)
+    warning.code = code
+    warnings.warn(warning, stacklevel=stacklevel)
 
 
 def _gap_slope(film, corner):
@@ -644,10 +647,10 @@ def _validity(film, corner, mu, walls, density, *, slope=None, frequency=None, k
     speed = max(float(np.linalg.norm(w)) for w in walls)
     out = {"gap_slope": slope, "gap_to_width_ratio": aspect, "film_inertia_number": None, "reynolds_number": None}
     if slope > SLOPE_LIMIT:
-        _warn(f"the gap slope reaches {slope:.3g}, above {SLOPE_LIMIT:g}: the Reynolds equation misses about 3 % of the flow resistance "
+        _warn("gap_slope", f"the gap slope reaches {slope:.3g}, above {SLOPE_LIMIT:g}: the Reynolds equation misses about 3 % of the flow resistance "
               "of a wedge at 0.3 and 27 % at 1")
     if aspect > ASPECT_LIMIT:
-        _warn(f"the gap is {aspect:.3g} of the film's width (2 area / open edge length), above {ASPECT_LIMIT:g}: the pressure outside the "
+        _warn("gap_to_width_ratio", f"the gap is {aspect:.3g} of the film's width (2 area / open edge length), above {ASPECT_LIMIT:g}: the pressure outside the "
               "open edges, which the model sets to the prescribed value, matters")
     if density is not None:
         rho = _positive(density, "mass_density")
@@ -657,13 +660,13 @@ def _validity(film, corner, mu, walls, density, *, slope=None, frequency=None, k
         reynolds = rho * speed * float(np.max(hmu))
         out.update(film_inertia_number=inertia, reynolds_number=reynolds)
         if inertia > INERTIA_LIMIT:
-            _warn(f"the film inertia number reaches {inertia:.3g}, above {INERTIA_LIMIT:g}: the Reynolds equation leaves inertia out")
+            _warn("film_inertia_number", f"the film inertia number reaches {inertia:.3g}, above {INERTIA_LIMIT:g}: the Reynolds equation leaves inertia out")
         if reynolds > TURBULENCE_LIMIT:
-            _warn(f"the film Reynolds number reaches {reynolds:.3g}, above {TURBULENCE_LIMIT:g}: the film may be turbulent")
+            _warn("reynolds_number", f"the film Reynolds number reaches {reynolds:.3g}, above {TURBULENCE_LIMIT:g}: the film may be turbulent")
     if knudsen is not None:
         out["knudsen_number"] = knudsen
         if knudsen > KNUDSEN_LIMITS[slip_model]:
-            _warn(f"the Knudsen number reaches {knudsen:.3g}, above {KNUDSEN_LIMITS[slip_model]:g}, the limit of slip_model={slip_model!r}")
+            _warn("knudsen_number", f"the Knudsen number reaches {knudsen:.3g}, above {KNUDSEN_LIMITS[slip_model]:g}, the limit of slip_model={slip_model!r}")
     out.update(extra or {})
     return MappingProxyType(out)
 
@@ -740,8 +743,8 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     size = max(size, float(np.max(abs(K) @ np.abs(p - pc) + abs(couette.matrix) @ theta)))    # one open edge: its flow is only rounding
     lowest = float(np.min(p))
     if cavitation == "none" and lowest < LOWEST_PRESSURE:
-        warnings.warn(f"the lowest pressure is {lowest:.4g} Pa, below zero absolute if the pressures are relative to one atmosphere: a "
-                      "liquid film breaks up there; use a cavitation model", ThinFilmWarning, stacklevel=2)
+        _warn("lowest_pressure", f"the lowest pressure is {lowest:.4g} Pa, below zero absolute if the pressures are relative to one atmosphere: a "
+                      "liquid film breaks up there; use a cavitation model", stacklevel=3)
     force, moment = _resultant(film, p)
     validity = _validity(film, h, mu, walls, mass_density)
     return LiquidFilmResult(
@@ -969,8 +972,8 @@ def solve_gas_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, prescribe
         along = np.ptp(film.corners @ (velocity / np.linalg.norm(velocity)), axis=1)
     peclet = float(np.max(12.0 * mu * np.linalg.norm(velocity) * along / (centre_p * centre_h**2 * slip.factor(centre_p, centre_h)[0])))
     if peclet > PECLET_LIMIT:
-        warnings.warn(f"the cell Peclet number reaches {peclet:.3g}, above {PECLET_LIMIT:g}: the pressure may oscillate; refine the mesh along "
-                      "the wall motion, near the trailing edge first", ThinFilmWarning, stacklevel=2)
+        _warn("cell_peclet_number", f"the cell Peclet number reaches {peclet:.3g}, above {PECLET_LIMIT:g}: the pressure may oscillate; refine the mesh along "
+                      "the wall motion, near the trailing edge first", stacklevel=3)
     force, moment = _resultant(film, p - ambient)
     validity = _validity(film, h, mu, walls, mass_density, knudsen=slip.largest(p, h, film.tri), slip_model=slip_model,
                          extra={"cell_peclet_number": peclet})
@@ -1024,8 +1027,8 @@ def solve_squeeze_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, displ
     kn = slip.largest(np.full(film.size, ambient), h, film.tri)
     ratio = float(np.max(np.abs(w) / h))
     if ratio > AMPLITUDE_LIMIT:
-        warnings.warn(f"the displacement reaches {ratio:.3g} of the gap, above {AMPLITUDE_LIMIT:g}: the pressure of this linear solution holds "
-                      "for small motion only", ThinFilmWarning, stacklevel=2)
+        _warn("displacement_to_gap_ratio", f"the displacement reaches {ratio:.3g} of the gap, above {AMPLITUDE_LIMIT:g}: the pressure of this linear solution holds "
+                      "for small motion only", stacklevel=3)
     zero = [np.zeros(2), np.zeros(2)]
     validity = _validity(film, h, mu, zero, mass_density, frequency=f, knudsen=kn, slip_model=slip_model,
                          extra={"displacement_to_gap_ratio": ratio})

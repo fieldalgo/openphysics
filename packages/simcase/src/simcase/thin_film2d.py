@@ -457,14 +457,14 @@ def run(doc, verbose=True):
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     _check_edges(mesh, p, path)
     function, kwargs = solver_arguments(doc, mesh, region_materials)
-    messages = [m for m in (nearly_closed(doc),) if m]
+    found = [("nearly_closed", m) for m in (nearly_closed(doc),) if m]
     if function == "solve_squeeze_film":
         share, layer = edge_layer(mesh, region_materials, doc, kwargs)
         if share > EDGE_LAYER_SHARE:
-            messages.append(f"{path}.vented_boundaries: a mesh edge there is {share:.2g} times the pressure's edge layer ({layer:.3g} m), "
+            found.append(("edge_layer", f"{path}.vented_boundaries: a mesh edge there is {share:.2g} times the pressure's edge layer ({layer:.3g} m), "
                             f"above {EDGE_LAYER_SHARE:g}: the damping comes out low, by up to about 2 % at 0.5; give a rim region along the "
-                            "vented edges a smaller element_size in mesh.controls")
-    for message in messages:
+                            "vented edges a smaller element_size in mesh.controls"))
+    for _code, message in found:
         warnings.warn(message, tf.ThinFilmWarning, stacklevel=2)
     start = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
@@ -478,9 +478,10 @@ def run(doc, verbose=True):
     seconds = time.perf_counter() - start
     for w in caught:
         if issubclass(w.category, tf.ThinFilmWarning):
-            messages.append(str(w.message))
+            found.append((w.message.code, str(w.message)))
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
-    result = FilmRunResult(doc, mesh, region_materials, kwargs, solved, {"mesh": mesh_seconds, "solve": seconds}, expected, messages)
+    result = FilmRunResult(doc, mesh, region_materials, kwargs, solved, {"mesh": mesh_seconds, "solve": seconds}, expected, [m for _code, m in found],
+                           [code for code, _m in found])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -492,7 +493,8 @@ def run(doc, verbose=True):
 @dataclass
 class FilmRunResult:
     """A ``flow.thin_film2d`` result in SI: ``solved`` is galerkin's ``LiquidFilmResult``, ``GasFilmResult`` or
-    ``SqueezeFilmResult``; ``film_warnings`` the warnings of the run, the engine's included."""
+    ``SqueezeFilmResult``; ``film_warnings`` the warnings of the run, the engine's included, and ``film_warning_codes``
+    the code of each."""
     doc: object
     mesh: object
     region_materials: dict
@@ -501,6 +503,7 @@ class FilmRunResult:
     timings: dict
     expected: dict
     film_warnings: list
+    film_warning_codes: list
     log: list = field(default_factory=list)
 
     result_format = RESULT_FORMAT
@@ -645,7 +648,7 @@ class FilmRunResult:
                                "(the sign of the walls' summed x velocity); S = mu N D L/W (R/C)^2 with N in rev/s, D = 2 R, L the "
                                "component's extent in y and W its load; a torque is positive towards larger x"}
         out["validity"] = {k: None if v is None else float(v) for k, v in s.validity.items()}
-        out["film_warnings"] = list(self.film_warnings)
+        out["film_warnings"] = [{"code": c, "message": m} for c, m in zip(self.film_warning_codes, self.film_warnings)]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
