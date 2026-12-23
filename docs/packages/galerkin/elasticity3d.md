@@ -414,6 +414,14 @@ agrees with it to rounding (within 1e-14 of the largest entry, `tests/galerkin/t
 entries are added in tetrahedron order, while SciPy's order is unspecified, so the two are not equal
 bit for bit. Up to 131,072 tetrahedra the COO route runs, and the matrix is the one of before, bit for bit.
 
+### Solve and stress memory
+
+Beside the stiffness matrix, the iteration holds its free block and one scaled copy of the block's values;
+the scaled copy and the absolute values of the residual check share the block's index arrays. The free block
+is selected from the stiffness in one pass, without an intermediate row block. Strain and stress are computed
+65,536 tetrahedra at a time. None of this changes a result: every field is the one of the plain expressions,
+bit for bit (`tests/galerkin/test_elasticity3d_memory.py`).
+
 ## Limits
 
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular

@@ -164,12 +164,39 @@ def first_solve_limit(cap: int) -> int:
     return max(3 * int(cap) // 5, 1)
 
 
+def _with_values(K, data):
+    """A matrix of K's class, shape and pattern with ``data``; it shares K's index arrays, so neither may be
+    changed in place. (The SciPy constructors copy their arrays, hence the assignment.)"""
+    out = type(K)(K.shape, dtype=data.dtype)
+    out.data, out.indices, out.indptr = data, K.indices, K.indptr
+    return out
+
+
+def _absolute(K):
+    """``abs(K)``; of a CSR or CSC matrix without a copy of its index arrays."""
+    if K.format not in ("csr", "csc"):
+        return abs(K)
+    K.sum_duplicates()                            # as abs(K) does; nothing to do on an assembled matrix
+    return _with_values(K, np.abs(K.data))
+
+
+def _scaled(A, matrix_exponent, own):
+    """The CSR matrix ``2^-matrix_exponent A``. It shares A's index arrays unless ``own`` (a caller that hands
+    it to code that may change it in place) or A is not in canonical format."""
+    data = np.ldexp(A.data, -matrix_exponent)
+    if own or not A.has_canonical_format:
+        A = A.copy()
+        A.data = data
+        return A
+    return _with_values(A, data)
+
+
 def residual_measure(K, V, f, free) -> float:
     """max |K V - f| on the free rows over max(|K| |V| + |f|) on all rows (the heat solve's gate)."""
     residual = (K @ V - f)[free]
     if not len(free):
         return 0.0
-    scale = max(float(np.linalg.norm(abs(K) @ np.abs(V) + np.abs(f), np.inf)), np.finfo(float).tiny)
+    scale = max(float(np.linalg.norm(_absolute(K) @ np.abs(V) + np.abs(f), np.inf)), np.finfo(float).tiny)
     return float(np.linalg.norm(residual, np.inf)) / scale
 
 
@@ -299,8 +326,7 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         return None
     matrix_exponent, load_exponent = exponent(float(diagonal.max())), exponent(largest_load)
     back = load_exponent - matrix_exponent
-    A = A.copy()
-    A.data = np.ldexp(A.data, -matrix_exponent)
+    A = _scaled(A, matrix_exponent, own=preconditioner != "diagonal")
     diagonal = np.ldexp(diagonal, -matrix_exponent)
     b = np.ldexp(b, -load_exponent)
     apply = None
