@@ -138,6 +138,12 @@ time axis (state 0 is the initial state).
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual.
 
+**A solve that does not converge.** When the engine's Newton iteration does not reach its tolerance, or its line
+search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.<entry>`, keeping the engine's words
+(its iteration and relative residual). No result is returned. The refusal gives one next step: run with the electrode
+potentials nearer equilibrium (or smaller exchange current densities) and approach the wanted value over several runs. For a transient run the refusal says only that one of the study times failed: the engine
+does not name the step.
+
 The currents, rates and Faradaic currents are the engine's own numbers, so the balances check what the engine
 reports. A `prescribed_concentration` boundary that meets a bulk boundary at a corner is one of the checked cases
 (`test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances`).
