@@ -129,9 +129,18 @@ class Boundary:
             self.kind[index], self.adiabatic[index] = "wall", True
             self.groups["adiabatic_walls", tag] = index
         self.wall = np.flatnonzero(self.kind == "wall")
+        self.surface = np.zeros((0, 2), dtype=int)       # edges between a porous region and the gas
 
     def back_with(self, cells):
-        """Make the walls beside the triangles ``cells`` (a porous region) plain rigid ones: no air layer there."""
+        """Make the walls beside the triangles ``cells`` (a porous region) plain rigid ones: no air layer there. The region's
+        surface stands opposite the other walls as a slip wall does (``wall_distances``)."""
+        inside = np.zeros(len(self.t), dtype=bool)
+        inside[cells] = True
+        edges = np.sort(np.concatenate([self.t[:, [0, 1]], self.t[:, [1, 2]], self.t[:, [2, 0]]]), axis=1)
+        order = np.lexsort(edges.T)
+        edges, inside = edges[order], np.tile(inside, 3)[order]
+        between = np.all(edges[1:] == edges[:-1], axis=1) & (inside[1:] != inside[:-1])
+        self.surface = np.concatenate([self.surface, edges[1:][between]])
         beside = self.wall[np.isin(self.owner[self.wall], cells)]
         self.kind[beside] = "porous wall"
         self.wall = np.flatnonzero(self.kind == "wall")
@@ -291,17 +300,20 @@ class Boundary:
         return float(np.min(self.wall_distances()[0], initial=np.inf))
 
     def wall_distances(self):
-        """Per edge of ``wall``: the distance along the inward normal from its midpoint to another wall, a slip wall or
-        the axis in between counting as a mirror (twice the distance), inf without one; and whether it is the axis."""
+        """Per edge of ``wall``: the distance along the inward normal from its midpoint to another wall, a slip wall, the
+        surface of a porous region or the axis in between counting as a mirror (twice the distance), inf without one; and whether it is the axis."""
         mid = self.points[:, 2]
         out, round_axis = np.full(len(self.wall), np.inf), np.zeros(len(self.wall), dtype=bool)
-        a, d = self.p[self.edges[:, 0]], self.p[self.edges[:, 1]] - self.p[self.edges[:, 0]]
+        ends, more = np.concatenate([self.edges, self.surface]), np.zeros(len(self.surface), dtype=bool)
+        a, d = self.p[ends[:, 0]], self.p[ends[:, 1]] - self.p[ends[:, 0]]
+        length, axis = np.linalg.norm(d, axis=1), np.concatenate([self.axis, more])
         factor = np.where(np.isin(self.kind, ("wall", "porous wall")), 1.0,
                           np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
+        factor = np.concatenate([factor, np.full(len(self.surface), 2.0)])
         for k, i in enumerate(self.wall.tolist()):
             ray = -self.normal[i]
             det = ray[0] * d[:, 1] - ray[1] * d[:, 0]
-            ok = np.abs(det) > 1e-9 * self.length
+            ok = np.abs(det) > 1e-9 * length
             rel = a[ok] - mid[i]
             t = (rel[:, 0] * d[ok, 1] - rel[:, 1] * d[ok, 0]) / det[ok]
             s = (rel[:, 0] * ray[1] - rel[:, 1] * ray[0]) / det[ok]
@@ -309,7 +321,7 @@ class Boundary:
             if np.any(hit):
                 first = np.argmin(np.where(hit, t, np.inf))
                 out[k] = t[first] * factor[ok][first]
-                round_axis[k] = self.axis[ok][first]
+                round_axis[k] = axis[ok][first]
         return out, round_axis
 
     def channel_steps(self, gas):

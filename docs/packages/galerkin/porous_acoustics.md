@@ -66,13 +66,14 @@ own boundary layer is left out. The power lost is ½ω Im(1/K)∫|p|² − Im(1/
 ## What the models leave out
 
 - **A model is not the material.** The Johnson–Champoux–Allard–Lafarge form is exact for slow and for fast oscillation and interpolates between. For a single round pore the engine compares it with the exact
-  solution: |K| is up to 3 % off and the attenuation **up to 10 %**, worst where the pore is about ten viscous layers in radius. That is the model's error, and no mesh reduces it.
+  solution: the attenuation is **up to 11.5 % off**, worst where the pore is 6.5 viscous layers in radius, the wavenumber up to 3 %, the bulk modulus 1.3 % and the density 5 %. That is the model's error, and no mesh reduces it.
 - **Delany–Bazley–Miki** is a fit. Its density has a negative real part, which no material has, below f/σ = 0.0065 m³/kg (refused); it warns below 0.01 and above 1.
 - **The limp frame** holds when the frame's stiffness does not matter: its own resonance far away, no bond to a vibrating plate, no carried load. Otherwise a full Biot model is needed, which is not here. Nothing checks this.
   ρ₁ is the bulk density of the dry frame, not that of the solid it is made of.
 - Isotropic, linear, at rest. No perforated facings and no document kind; `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
 
-`PorousMaterialWarning` also says when Λ > Λ′, which no pore geometry gives but published fits have, and when a region's longest edge times |k| **of the material** is above 1 (quadratic elements) or 0.3
+`PorousMaterialWarning` also says when Λ > Λ′, which no pore geometry gives but published fits have; when 8ηα∞/(σφΛ²) is outside 0.03 to 30, which is 1 for round pores and 0.05 to 2.8 in the 25 published parameter sets
+checked, so that a wrong unit shows; when the frame is lighter than the gas; when a 2D material was made with another gas than the solve's; and when a region's longest edge times |k| **of the material** is above 1 (quadratic elements) or 0.3
 (linear ones), with the size to use. Sound is slower in the material than in air, so a mesh made for air can be too coarse in it.
 
 ## Validation
