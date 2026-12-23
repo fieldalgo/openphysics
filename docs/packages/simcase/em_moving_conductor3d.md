@@ -82,6 +82,9 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
   natural.
 - A skin layer of fewer than two cells carries `W-MOVING-SKIN-CELLS` at `mesh.element_size`; an accepted Péclet
   number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
+- Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
+  nodes on a common face, which the engine sees as a gap with n × H = 0) carry `W-MOVING-COINCIDENT-FACES` at the
+  physics entry, with the engine's count, regions and box.
 - Each engine warning maps to its code by its first words. A warning in other words becomes `W-MOVING-ENGINE` at the
   physics entry, with the engine's text; the result is kept.
 
