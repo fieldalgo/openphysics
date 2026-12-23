@@ -57,10 +57,10 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
-    "em.eddy_current2d": {"em.eddy_current2d"},
-    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
                               "mechanics.shell_buckling3d"},
+    "em.eddy_current2d": {"em.eddy_current2d"},
+    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -146,7 +146,7 @@ def test_stage_refusals_keep_their_messages():
         "frame3d", "structural_dynamics3d", "tracing3d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d",
         "cohesive2d",
         "em.electrostatic_actuation2d",
-        "em.eddy_current2d", "em.induction_heating_axisymmetric", "mechanics_shell_modes"]
+        "mechanics_shell_modes", "em.eddy_current2d", "em.induction_heating_axisymmetric"]
 
 
 @pytest.mark.parametrize("types, kind", [
