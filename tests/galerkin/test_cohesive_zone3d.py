@@ -532,6 +532,17 @@ def test_three_snap_backs_end_in_the_same_state_in_one_two_and_five_steps():
     assert once.dissipation_control_substep_count[0] > 10
 
 
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+def test_three_snap_backs_end_in_the_same_state_for_any_number_of_steps():
+    """Each jump starts from a state in which no point softens yet, and leaves one in which none does any more."""
+    once = coarse_dcb([0.42e-3])
+    for count in (2, 5):
+        r = coarse_dcb(np.linspace(0, 0.42e-3, count + 1)[1:])
+        assert r.force[-1] == pytest.approx(once.force[-1], rel=1e-8)
+        assert np.array_equal(r.damage[-1], once.damage[-1])
+    assert once.dissipation_control_substep_count[0] > 10
+
+
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
 def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
     """The second of three steps moves the balance by ``moved`` of the work so far, always over 10 % of the energy
