@@ -96,5 +96,8 @@ def test_the_energy_route_sees_what_every_balance_keeps(fault, monkeypatch):
             out[sphere] *= 1.001
             return out
         monkeypatch.setattr(eo, "flux", wrong)
+    with pytest.raises(ValueError, match="electrostatic solve failed the charge (balance|check)"):
+        eo.solve_electrostatics_3d_open(mesh, **{**problem_, "conductors": {"s": (sphere, 1.0)}})
+    monkeypatch.setattr(eo.common, "check_charges", lambda *args: None)
     with pytest.raises(ValueError, match="electrostatic solve failed the charge balance|routes disagree"):
         eo.capacitance_matrix_3d_open(mesh, **problem_)
