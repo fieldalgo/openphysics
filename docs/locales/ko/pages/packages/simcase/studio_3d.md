@@ -920,11 +920,12 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)가 있는 `mechanics.elasticity3d`와
 `mechanics.thermoelastic3d` 문서도 받습니다. **File › Open**으로 열며, 수분 모델은
 화면에서 만들 수도 있습니다. 직교이방성 기록과 재료 축에는 편집란이 없습니다. 파일에 적힌 대로 보이고, 다른 값을 고쳐도
-그대로 남습니다.
+그대로 남습니다. 영역의 축은 지울 수 있습니다.
 
 - **입력.** Heat transfer 화면의 **Add Moisture diffusion**과 **Add Swelling stress**는 모델의 물리를 그 형식으로 바꿉니다.
   초기 습도 0 %만 넣고, 빠진 것은 트리에 표시합니다. 초기 습도, 이름을 준 면마다 유지하는 습도(그 면에서 흡습인지 건조인지
-  알립니다), 재료마다 D와 C_sat 또는 *수분을 흡수하지 않음*, 저장 시각(범위나 목록, 일은 시간으로 저장), 풀이의 가장 긴
+  알립니다), 재료마다 D(값 하나, 또는 `8e-12, 8e-12, 1e-12 m^2/s`처럼 재료 축을
+  따른 값 셋)와 C_sat 또는 *수분을 흡수하지 않음*, 저장 시각(범위나 목록, 일은 시간으로 저장), 풀이의 가장 긴
   시간 간격을 고칩니다. 가장 긴 간격이 없으면 리더의 권고(`W-STEP-UNBOUNDED`)가 시각 옆에 보입니다. 팽윤 응력에는 지지,
   팽윤이 없는 습도, 온도와 무응력 온도의 짝, 요소 차수, 재료마다 β·E·ν·α가 더 있습니다. 두 형식을 서로 바꿔도 습도 조건은
   남습니다. 편집 하나는 Undo 한 단계이고 자기 키만 바꿉니다.
@@ -950,9 +951,9 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 `studio_model3d_moisture.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_moisture_browser.mjs`는 문서 셋을
 File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일의 `simcase run`과 비교하며, 풀이 중 취소를 확인합니다(검사
 4개, 약 25초). 입력은 `tests/simcase/test_studio_moisture_editing.py`(화면의 함수로 만든 문서와 손으로 쓴 문서의 비교, 값
-63개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
-`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 편집 20가지의 Undo와
-Redo, 복구를 봅니다. 검사 5개, 약 2분)가 확인합니다.
+69개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
+`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 확산 계수 셋,
+편집 20가지의 Undo와 Redo, 복구를 봅니다. 검사 6개, 약 2분)가 확인합니다.
 
 ### 하중을 받는 고유진동수
 

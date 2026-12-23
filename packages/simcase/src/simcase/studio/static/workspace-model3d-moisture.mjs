@@ -90,10 +90,12 @@ export function markedMoistureRows(path){
 }
 function materialWords(m,stress){
  if(!isObject(m))return '—';
- const words=m.impermeable?[W.impermeable]:[`D ${m.diffusion_coefficient??'—'}`,`C_sat ${m.saturated_moisture_concentration??'—'}`,...(stress?[`β ${m.hygroscopic_expansion_coefficient??'—'}`]:[])];
+ const words=m.impermeable?[W.impermeable]:[`D ${Array.isArray(m.diffusion_coefficient)?`(${m.diffusion_coefficient.join(', ')})`:m.diffusion_coefficient??'—'}`,`C_sat ${m.saturated_moisture_concentration??'—'}`,...(stress?[`β ${m.hygroscopic_expansion_coefficient??'—'}`]:[])];
  if(stress)words.push(isObject(m.orthotropic)?W.orthotropic:`E ${m.youngs_modulus??'—'}, ν ${m.poisson_ratio??'—'}`);
  return words.join(', ');
 }
+/** The material axes 1 and 2 of a region, in words. */
+export const axesWords=a=>`1 (${(a?.axis_1||[]).join(', ')}), 2 (${(a?.axis_2||[]).join(', ')})`;
 /** The stored times and the longest step of a moisture document's study, in words. */
 export function storedTimesWords(study){
  const t=study?.time;if(!isObject(t))return '—';
@@ -119,9 +121,9 @@ export function moistureRows(doc,e,row,used=[]){
   for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
   if(e.stress_free_relative_humidity!==undefined)row('wave:stress_free_relative_humidity',W.stress_free_humidity,3,String(e.stress_free_relative_humidity));
   if(e.temperature!==undefined)row('wave:temperature',W.temperature,3,`${e.temperature} · ${W.stress_free} ${e.stress_free_temperature??'—'}`);
-  for(const [r,a] of Object.entries(e.material_axes||{}))row(`wave:axes:${r}`,W.axes,3,`${r} · 1 (${(a?.axis_1||[]).join(', ')}), 2 (${(a?.axis_2||[]).join(', ')})`);
   row('wave:element_order',W.element_order,3,String(e.element_order??1));
  }
+ for(const [r,a] of Object.entries(e.material_axes||{}))row(`wave:axes:${r}`,W.axes,3,`${r} · ${axesWords(a)}`);
  row('wave:material',W.materials,3,[...new Set([...Object.keys(doc.materials||{}),...used])].map(n=>`${n} ${materialWords(doc.materials?.[n],stress)}`).join(' · ')||'—',used.some(n=>lacksValues(doc.materials?.[n],stress)));
  row('wave:study',W.study,3,storedTimesWords(doc.study),!((doc.study?.time?.values||[]).length));
 }

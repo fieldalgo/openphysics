@@ -284,10 +284,12 @@ export function addWave(doc,type){
  if(entryOf(doc)?.type===type)return {doc,notice:null};
  const out=copy(doc),old=entryOf(doc);
  if(isMoistureKind(type)&&isMoistureKind(old?.type)){
-  const entry={type},lost=Object.keys(old).some(k=>k!=='type'&&!MOISTURE_SHARED.includes(k));
-  for(const k of MOISTURE_SHARED)if(old[k]!==undefined)entry[k]=copy(old[k]);
+  const entry={type},lost=k=>k!=='type'&&entry[k]===undefined;
+  // the axes also turn a D of three values: dropping them would change the diffusion without a word
+  const turned=type===HYGROTHERMAL||Object.values(doc.materials||{}).some(m=>Array.isArray(m?.diffusion_coefficient));
+  for(const k of [...MOISTURE_SHARED,...(turned?['material_axes']:[])])if(old[k]!==undefined)entry[k]=copy(old[k]);
   out.physics={[keyOf(doc)]:entry};
-  return {doc:out,notice:lost?W.removed:null};
+  return {doc:out,notice:Object.keys(old).some(lost)?W.removed:null};
  }
  out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
  return {doc:out,notice:old!==null?W.removed:null};
