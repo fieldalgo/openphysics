@@ -1975,6 +1975,13 @@ DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
 # force on the electrode (a result).
 ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
 
+# The registry addition of the 2D semiconductor small-signal AC analysis (all outputs).
+SMALL_SIGNAL_MENUS = {"corner_frequency": ("Hz", "kHz", "MHz", "GHz", "THz")}
+SMALL_SIGNAL_OUTPUT_ONLY = {"admittance_per_depth": "S/m", "small_signal_conductance_per_depth": "S/m",
+                            "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+                            "weighted_admittance_rounding_scale_per_depth": "S/m",
+                            "quasi_static_conductance_per_depth": "S/m", "quasi_static_capacitance_per_depth": "F/m"}
+
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
@@ -2021,7 +2028,8 @@ def test_r11_every_menu_equals_the_design_table():
               FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
               EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
-              ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS)
+              ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
+              SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2065,7 +2073,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
                        **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
-                       **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS}.items():
+                       **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
+                       **SMALL_SIGNAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2093,14 +2102,10 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_FIELD_OUTPUT_ONLY,
                        **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **CRACK_BAND_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY,
-                       **SHELL_SUPPORT_OUTPUT_ONLY,
-                       **RICHARDS_DOCUMENT_OUTPUT_ONLY,
-                       **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY,
-                       **FLOW3D_LINEAR_OUTPUT_ONLY,
-                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
-                       **ROTATING_MODES_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY, **RICHARDS_DOCUMENT_OUTPUT_ONLY,
+                       **COMPRESSIBLE_FLOW_OUTPUT_ONLY, **MOVING_CONDUCTOR3D_OUTPUT_ONLY,
+                       **FLOW3D_LINEAR_OUTPUT_ONLY, **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
+                       **ROTATING_MODES_OUTPUT_ONLY, **SMALL_SIGNAL_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2939,7 +2944,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # mean_velocity and wall_coordinate: 827 and 1087 until then.
     for name in VISCOELASTIC_FLOW_MENUS:
         assert "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 852 and len(names) == 9999
+    # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 799 and 1055 until then.
+    assert units.quantity("corner_frequency").places == ("result",)
+    assert len(units._ENTRIES) == 860 and len(names) == 9999
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
