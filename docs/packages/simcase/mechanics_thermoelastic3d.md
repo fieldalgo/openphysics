@@ -453,9 +453,16 @@ over the five sizes.
 | TQ6: the run against galerkin called directly, and on the mesh and its read-back | identical bytes | identical |
 | TQ7: element_order 0, 3, 1.5, "2", true; a mesh over the ten-node bound | refused at the path before meshing; `E-MESH-COUNT` before any solve | met |
 | TQ8 (study): TS5's strip | P2 curvature error at 0.4 mm ≤ 10.05 % (half P1's) | 1.23 % (P1 20.07 %); 1.07 % at 0.2 mm |
+| TQ9, registered 2026-12-23 before its runs: L1 on meshloom at 0.85, 0.6, 0.42, 0.3 and 0.21 mm, slopes against the mean tetrahedron size (cube root of the mean volume) | P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5 | P1 0.95, **1.65 (e_u, not met)**; P2 1.82, 2.56 |
+| TQ10, registered with TQ9: L3 extrude at P1, sizes that divide the 1 mm layers (0.5, 0.25, 0.125 mm) | slope e_σ ≥ 0.8 | 0.83 |
+| TQ11, registered with TQ9: L3 at P2, 0.18 mm | e_u ≤ 1e-3 | 4.1e-4 (extrude), 8.3e-4 (meshloom) |
 
 - The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over
   the five), so its slopes rest on an irregular ladder; the errors at the finest size meet their gates in L1.
+- The slopes in bold above compare errors with `element_size`, which the meshes do not follow exactly (measured 2026-12-23). On meshloom's L1 the mean
+  tetrahedron size falls 3.4 times while `element_size` falls 4 times. On L3 extrude a 1 mm layer has two elements at both 0.7 and 0.5 mm, so e_σ rises
+  between those levels. TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above. TQ9's P1 e_u stays below its
+  threshold; it is the largest nodal error on irregular meshes, and why it falls short was not isolated. TQ9 to TQ11 are study runs, not tests.
 - In L3 the stiff copper and silicon sit on a soft middle layer: the displacement error at 0.25 mm is 1.5e-3 and
   2.0e-3 of the largest |u_z|, above the registered 1e-3, while it falls at the registered rate (slopes 2.94 and
   2.76).

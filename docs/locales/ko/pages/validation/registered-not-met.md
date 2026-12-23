@@ -1892,24 +1892,28 @@
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
   - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
-  - **다음 조치:** 문서에 없음
+  - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_σ 기울기 ≥ 1.7"
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u(0.25 mm) ≤ 1e-3; 측정: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3(미충족)**
   - **원인:** "L3에서는 단단한 구리와 규소가 무른 가운데 층 위에 있습니다."
-  - **다음 조치:** 문서에 없음
+  - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u(0.25 mm) ≤ 1e-3"
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u 기울기 ≥ 2.5; 측정: L1 2.91, **2.26(meshloom, 미충족)**; L3 2.94, 2.76
   - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
-  - **다음 조치:** 문서에 없음
+  - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u 기울기 ≥ 2.5"
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: TQ2, TQ3, P1; 기준: e_σ 기울기 ≥ 0.8; 측정: L1 0.97, **0.72(meshloom, 미충족)**; L3 **0.75(extrude, 미충족)**, 0.98
-  - **원인:** 문서에 없음
-  - **다음 조치:** 문서에 없음
+  - **원인:** "1 mm 층의 요소가 0.7 mm와 0.5 mm에서 모두 두 개라 두 단계 사이에서 e_σ가 커집니다"
+  - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "TQ2, TQ3, P1; 기준: e_σ 기울기 ≥ 0.8"
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_u 기울기 ≥ 1.7; 측정: L1 2.02, **1.62(meshloom, 미충족)**; L3 1.78, 1.84
   - **원인:** "meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다"
-  - **다음 조치:** 문서에 없음
+  - **다음 조치:** "TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다."
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "e_u 기울기 ≥ 1.7"
+- **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: TQ9, 실행 전 2026-12-23에 등록: L1 meshloom, 0.85, 0.6, 0.42, 0.3, 0.21 mm, 평균 사면체 크기(평균 부피의 세제곱근)에 대한 기울기; 기준: P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5; 측정: P1 0.95, **1.65(e_u, 미충족)**; P2 1.82, 2.56
+  - **원인:** "불규칙한 메시의 최대 절점 오차이며, 모자라는 까닭은 가려내지 못했습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 
