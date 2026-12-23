@@ -200,6 +200,19 @@ def test_electric_conditions_that_contradict_the_symmetry_are_refused(change, me
         quiet(part, **ACROSS, **{**arguments, **change})
 
 
+def test_two_electrodes_at_one_potential_may_cover_a_plane_together():
+    part, arguments = quarter_section()
+    given = quiet(part, **ACROSS, **arguments)
+    rows = np.asarray(part.tagged_faces["z0"])
+    halves = {**part.tagged_faces, "z0": rows[::2], "rest": rows[1::2]}
+    mesh = Mesh3D(part.nodes, part.tets, tagged_faces=halves)
+    arguments.update(velocity_symmetry=("y0", "z0", "rest"))
+    found = quiet(mesh, **ACROSS, **{**arguments, "prescribed_electric_potential": {"z0": 0.0, "rest": 0.0}})
+    np.testing.assert_allclose(found.velocity, given.velocity, atol=1e-12)
+    with pytest.raises(ValueError, match="one uniform potential"):
+        quiet(mesh, **ACROSS, **{**arguments, "prescribed_electric_potential": {"z0": 0.0, "rest": 1.0}})
+
+
 def test_no_field_at_all_needs_no_condition():
     part, arguments = quarter_section()
     arguments.update(magnetic_flux_density=STILL, prescribed_electric_potential=None)
