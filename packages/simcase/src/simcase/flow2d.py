@@ -510,12 +510,17 @@ def print_run(doc, printed) -> None:
     doc.told = told
 
 
+def engine_words(exc) -> str:
+    """galerkin's words of a Navier–Stokes failure without its advice to pass ``initial_velocity``, which no document takes."""
+    return str(exc).replace("; a Reynolds-number continuation through initial_velocity may help", "")
+
+
 def convergence_refusal(exc, path):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
     from .diagnostics import DocumentError
     history = getattr(exc, "history", ())
     last = f"; last normalized residual {history[-1]:.3g}" if history else ""
-    raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps{last}); "
+    raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
                         "the Reynolds number may be too high for a start from the Stokes flow: lower the velocity or "
                         "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
 
