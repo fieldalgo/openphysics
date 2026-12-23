@@ -47,7 +47,10 @@ not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below th
 the correction test not met; a solution that is zero after a correction; the max-norm residual of
 the returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
 """
+import contextlib
 import math
+import threading
+import time
 
 import numpy as np
 from .core import threads as _parallel
@@ -83,6 +86,72 @@ def amg_iteration_cap(n: int) -> int:
     return min(iteration_cap(n), AMG_ITERATION_CAP)
 
 
+#: The time budget of an iteration started inside ``deadline`` (``TimeBudget``): each conjugate-gradient call
+#: after the first is taken to need at least DEADLINE_SHARE of the first call's time, and the solve at least
+#: DEADLINE_CALLS calls. Measured on order 2 CAD solves with AMG (12 models, 18,759 to 514,227 unknowns): every
+#: later call took at least 0.89 of the first call's iterations, and with 0.6 the bound never exceeded the actual end
+#: of any accepted solve at any checkpoint (0.85: 1.10 on small, fast solves). Order 2 solves two right-hand sides,
+#: each a solve and at least one correction: four calls.
+DEADLINE_SHARE = 0.6
+DEADLINE_CALLS = 4
+#: iterations between two checks of the budget
+DEADLINE_CHECK_EVERY = 10
+_deadline = threading.local()
+
+
+@contextlib.contextmanager
+def deadline(at):
+    """Within it, an iteration of ``RepeatedSolve`` built in this thread stops once the earliest end of its solve,
+    bounded from below by ``TimeBudget``, passes ``at`` (``time.monotonic()``): the iteration is then not accepted
+    (the factorization follows where the caller allows one; otherwise the caller's refusal says why). ``at`` None:
+    no deadline. Nothing changes outside it."""
+    previous = getattr(_deadline, "at", None)
+    _deadline.at = None if at is None else float(at)
+    try:
+        yield
+    finally:
+        _deadline.at = previous
+
+
+class TimeBudget:
+    """A lower bound on the end of an iterated solve against ``deadline`` (``time.monotonic()``): with D the time of
+    the first conjugate-gradient call (so far, while it runs), the end is at least now, plus the rest of the current
+    call (at least ``share`` D), plus ``share`` D for each call still owed of ``calls``. ``over()`` is True, and
+    ``stopped`` holds ``{elapsed_s, at_least_s}`` (from the budget's start), once that bound passes the deadline."""
+
+    def __init__(self, deadline, calls=DEADLINE_CALLS, share=DEADLINE_SHARE):
+        self.deadline, self.calls, self.share = float(deadline), int(calls), float(share)
+        self.started = time.monotonic()
+        self.first = self.current = None
+        self.done = 0
+        self.stopped = None
+
+    def begin(self):
+        self.current = time.monotonic()
+
+    def end(self):
+        if self.current is not None:
+            if self.first is None:
+                self.first = time.monotonic() - self.current
+            self.done += 1
+            self.current = None
+
+    def over(self):
+        now = time.monotonic()
+        running = 0.0 if self.current is None else now - self.current
+        if self.first is None:
+            first = running
+            bound = now + (self.calls - 1) * self.share * first
+        else:
+            first = self.first
+            owed = max(0, self.calls - self.done - (1 if self.current is not None else 0))
+            bound = now + max(0.0, self.share * first - running) + owed * self.share * first
+        if bound > self.deadline:
+            self.stopped = dict(elapsed_s=now - self.started, at_least_s=bound - self.started)
+            return True
+        return False
+
+
 def first_solve_limit(cap: int) -> int:
     """The iterations the first solve may take under ``stop_early``: three fifths of the cap, at least 1."""
     return max(3 * int(cap) // 5, 1)
@@ -108,14 +177,15 @@ def enterable(diagonal) -> bool:
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def pcg(A, diagonal, b, maxiter, apply=None):
+def pcg(A, diagonal, b, maxiter, apply=None, budget=None):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
 
     ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
 
     Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
     when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
-    positive (the matrix is then not positive definite to working precision)."""
+    positive (the matrix is then not positive definite to working precision). With ``budget`` (``TimeBudget``),
+    also not converged once ``budget.over()``, checked every ``DEADLINE_CHECK_EVERY`` iterations."""
     x = np.zeros(len(b))
     target = CG_RTOL * float(np.linalg.norm(b))
     r = b.copy()
@@ -124,10 +194,16 @@ def pcg(A, diagonal, b, maxiter, apply=None):
     if float(np.linalg.norm(r)) <= target:
         return x, True, 0
     with _parallel.RowSplitMatvec(A) as matvec:
-        return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target)
+        if budget is None:
+            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target)
+        budget.begin()
+        try:
+            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget)
+        finally:
+            budget.end()
 
 
-def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
+def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None):
     """The iterations of ``pcg``; ``matvec(p)`` is ``A @ p`` (row blocks on threads, the same bits)."""
     z = r / diagonal if apply is None else apply(r)
     p = z.copy()
@@ -147,6 +223,8 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
             return x, False, iteration
         if norm <= target:
             return x, True, iteration
+        if budget is not None and iteration % DEADLINE_CHECK_EVERY == 0 and budget.over():
+            return x, False, iteration
         z = r / diagonal if apply is None else apply(r)
         rz_next = float(r @ z)
         p *= rz_next / rz
@@ -155,9 +233,10 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None):
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
-    iterations of the call, ``iteration_cap(n)`` when None."""
+    iterations of the call, ``iteration_cap(n)`` when None. ``budget`` (``TimeBudget``): stopped when it is over
+    (``counts["stopped"]`` "time")."""
     n = A.shape[0]
     cap = iteration_cap(n) if cap is None else int(cap)
     first = first_solve_limit(cap) if stop_early else cap
@@ -181,9 +260,14 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
     elif callable(preconditioner):
         apply, counts["levels"] = preconditioner(matrix_exponent)
     # the default calls keep the exact form of earlier releases (no preconditioner argument)
-    x, converged, used = pcg(A, diagonal, b, first) if apply is None else pcg(A, diagonal, b, first, apply)
+    if budget is not None:
+        x, converged, used = pcg(A, diagonal, b, first, apply, budget=budget)
+    else:
+        x, converged, used = pcg(A, diagonal, b, first) if apply is None else pcg(A, diagonal, b, first, apply)
     counts["iterations"] = used
     if not converged:
+        if budget is not None and budget.stopped is not None:
+            counts["stopped"] = "time"
         return None
     for _ in range(CORRECTION_ROUNDS):
         residual = b - A @ x
@@ -193,11 +277,16 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
             x = np.ldexp(x, back)                 # the residual is exactly zero: nothing to correct
             return x if np.all(np.isfinite(x)) else None
         left = cap - counts["iterations"]
-        correction, converged, used = (pcg(A, diagonal, residual, left) if apply is None
-                                       else pcg(A, diagonal, residual, left, apply))
+        if budget is not None:
+            correction, converged, used = pcg(A, diagonal, residual, left, apply, budget=budget)
+        else:
+            correction, converged, used = (pcg(A, diagonal, residual, left) if apply is None
+                                           else pcg(A, diagonal, residual, left, apply))
         counts["iterations"] += used
         counts["corrections"] += 1
         if not converged:
+            if budget is not None and budget.stopped is not None:
+                counts["stopped"] = "time"
             return None
         x = x + correction
         largest = float(np.max(np.abs(x)))
@@ -274,6 +363,9 @@ class RepeatedSolve:
     """
 
     def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None):
+        # a solve built inside deadline: one time budget for all its right-hand sides
+        at = getattr(_deadline, "at", None)
+        self.time_budget = None if at is None else TimeBudget(at)
         self._build, self._built = preconditioner, None
         self.setups = 0
         self.matrix = matrix.tocsr()
@@ -294,6 +386,14 @@ class RepeatedSolve:
             self._built = self._build(matrix_exponent)
             self.setups += 1
         return self._built
+
+    @property
+    def stopped(self):
+        """``{elapsed_s, at_least_s, iterations}`` when the time budget stopped the iteration, else None."""
+        budget = self.time_budget
+        if budget is None or budget.stopped is None:
+            return None
+        return dict(budget.stopped, iterations=self.iterations)
 
     def use_direct(self):
         """Build the direct factorization now, unless it exists; every later solve uses it.
@@ -334,8 +434,10 @@ class RepeatedSolve:
             options = () if self._build is None else (self._setup,)
             if self.stop_early:
                 options = (options or ("diagonal",)) + (True,)
-            x = (_iterate(self.matrix, b, self.correction_limit, self.last, *options) if self.cap is None
-                 else _iterate(self.matrix, b, self.correction_limit, self.last, *options, cap=self.cap))
+            extra = {} if self.cap is None else dict(cap=self.cap)
+            if self.time_budget is not None:
+                extra["budget"] = self.time_budget
+            x = _iterate(self.matrix, b, self.correction_limit, self.last, *options, **extra)
             self.iterations += self.last.get("iterations", 0)
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1

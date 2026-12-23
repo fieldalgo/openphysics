@@ -223,7 +223,12 @@ class CadRuns:
             return _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
         built, inputs = meshed["built"], meshed["inputs"]
         plan = cad_reuse.plan(inputs, meshed, enabled=run.reuse)
-        payload = json.dumps([meshed["volume"], cad_study.plain(inputs), plan.child()]).encode()
+        def payload_of(given):
+            # with the run's time left when the child starts, which bounds its order 2 iteration
+            left = max(0.0, TIME_LIMIT_S - (time.monotonic() - run.started))
+            given = dict(given, **{cad_structure_p2.TIME_LEFT_KEY: left})
+            return json.dumps([meshed["volume"], cad_study.plain(given), plan.child()]).encode()
+        payload = payload_of(inputs)
         if not slot.claim_slot(run.id):
             return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
         try:
@@ -239,8 +244,7 @@ class CadRuns:
                     answer.pop("measured", None)
                     return cad_structure_p2.without_retry(answer, remaining)
                 first = answer
-                forbidden = dict(inputs, **{cad_structure_p2.RETRY_KEY: True})
-                retry = json.dumps([meshed["volume"], cad_study.plain(forbidden), plan.child()]).encode()
+                retry = payload_of(dict(inputs, **{cad_structure_p2.RETRY_KEY: True}))
                 answer, stop = self._attempt(run, retry)
                 if stop is not None:
                     return stop
@@ -442,6 +446,7 @@ def _child():
     limit = cad_memory.enter_child(cad_memory.emit_refusal_line(int(os.environ.get(cad_memory.CAP_ENV) or 0),
                                                                measured=lambda: cad_measured.child_measured(clock)))
     volume_mesh, inputs, *share = json.load(sys.stdin)
+    cad_structure_p2.take_time_left(inputs)
 
     def say(message):
         sys.stdout.write(json.dumps(message, separators=(",", ":"), allow_nan=False) + "\n")
