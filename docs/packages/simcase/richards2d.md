@@ -183,8 +183,12 @@ take water in (steady: their inward rates). It reports `resolution_check: {coars
 - These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
   itself, and a wetting bulb under a flux compared its prescribed inflow. A change above 5 %
 raises `W-RICHARDS-RESOLUTION` at `physics.<n>.resolution_check` (a late warning; `accept` acknowledges it). The summary
-text then says "front resolution checked" or "not resolved", with the change.
-- The 5 % is stated, not tuned: with first-order convergence the coarse run's error is about twice the change.
+text says "the change stayed below 5 %" or "the change exceeds 5 %", with the change, and both say "the run on this
+mesh may be off by about 2 to 3 times this change" (`resolution_check.meaning` in the summary). The check never
+says that a front is resolved.
+- The 5 % is stated, not tuned. Post hoc (review 5): on the loam columns the change was only 0.38 to 0.51 of the true
+  error (loam from −3 m: errors +10 % and +8.5 % at a change of 3.8 %, below the limit and silent), so a change
+  below 5 % can still mean an error of 10 %.
 - Measured on the review's silt column from −5 m, which the earlier warning left silent at +78, +37, +44 and +19 %,
   the changes are 26, 16, 19 and 11 % at 10/4, 20/4, 20/20 and 40/20 cells/steps, so all four are warned.
 - On held-out columns (480 steps, 12 h), silt from −1 m is warned at 5–20 cells (errors +57 to +14 %) and silent at

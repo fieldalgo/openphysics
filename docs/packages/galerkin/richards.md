@@ -40,6 +40,8 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 - It removes the unbounded `dK/dh` at saturation for `n < 2`.
 - **It changes the soil, not only the numerics.** On `h < h_s`, K is the law above times `S_c^(-l) N(S_c)^(-2)`:
   10.3 for the clay with `n = 1.09` at `h_s` = −2 cm, and 1.15 for the Celia soil.
+- **It is meant for `n` near 1, not as a general cure** (post hoc, review 5): at `h_s` = −2 cm the infiltration of
+  the review's silt from −3 m grows by 23 % (77.0 to 94.9 mm), and that of the clay by 15 %.
 - **Sources:** the two source papers were not read (paywalled). The law is taken from four open papers and a manual
   that restate it; the registration lists them and what each confirms.
 - **Refusals:** a value below −0.1 m is refused, since larger air-entry heads are a different soil model, not a

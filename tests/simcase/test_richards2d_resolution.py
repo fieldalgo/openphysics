@@ -222,7 +222,9 @@ def test_rc7_strict_and_accept(accepted, tmp_path):
     assert code == (0 if accepted else 3), err
     summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     assert summary["resolution_check"]["applicable"] is True and summary["front_resolution_judged"] is True
-    assert "not resolved" in summary["front_resolution_note"]
+    note = summary["front_resolution_note"]
+    assert "the change exceeds 5 % (W-RICHARDS-RESOLUTION)" in note and "2 to 3 times this change" in note
+    assert "resolved" not in note and summary["resolution_check"]["meaning"] == richards2d.RESOLUTION_ERROR_NOTE
 
 
 def test_rc8_refusals(monkeypatch):
@@ -288,3 +290,12 @@ def test_rc3_layered_column_and_wetting_bulb(record_property):
         assert result.resolution["applicable"] is False and not warned(result)
     print("RC3 wrong:", wrong)
     assert not wrong, wrong
+
+
+def test_rc11_the_note_below_the_limit_never_says_resolved():
+    """Review 5 (post hoc): below the limit the note says that the change stayed below 5 % and what it means."""
+    result = solved(column("silt", -5, 10, 4))
+    result.resolution = dict(result.resolution, relative_change=0.038)
+    note = result.front_note()
+    assert note.startswith("front resolution check: the change stayed below 5 %: ")
+    assert note.endswith(richards2d.RESOLUTION_ERROR_NOTE) and "resolved" not in note
