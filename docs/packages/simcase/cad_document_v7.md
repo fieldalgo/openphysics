@@ -424,37 +424,37 @@ with the run material of version 6 section 9. Section 3 keeps one copy of each t
 
 ## 12. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, in `cad_replay.py` `check_document`, `workspace-cad-heat-record.mjs` | Version 7 read, validate and save; the upgrade from version 6; files with their encoding, hash and size checks (a synchronous SHA-256 in JavaScript and in Rust, no new dependency); the new commands and edge entries with their schema refusals and `edgeEntry`; body renames in references; adding an import with its file in one entry, reusing and removing files; `CAD_FEATURE_IN_USE` through named faces; one copy of each text in the undo history; `-v3` records of version 7 documents |
-| B — worker | a new `tools/studio_cad/step.rs`, a new `tools/studio_cad/blend.rs` (edge lookup and the feature steps; the kernel's own fillet, chamfer, offset and delete), the new steps of the `replay.rs` command loop and of `features.rs`, `faces.rs`, `sample.rs` and `plc.rs` | Protocol 6: `--step-list`, `--step-export`, the import step with selection, placement, healing, validity, repair and the import cache; face groups; edge lookup by face pairs and chains; fillet, chamfer, offset and delete steps with exact face history; `bspline` surface kind; the lattice sampling of section 8 (also the stage 4 open item: curved walls sampled several times finer than the size, the cause of the tetrahedron counts above the independent mesher's), with the per-face triangle counts; the refusals of sections 4, 6 and 7 |
-| C — mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py` (protocol check, the new worker requests and their size and time limits), `model3d_api.py`, the two new routes | Imported and edited bodies through mesh and heat; protocol 6 in Python; the routes with the limits of section 10 and the cache directory; `-v3` records of version 7 documents in `cad_heat.py`; the display mesh's `edge_faces` pairs and `edge_first`; checking B's lattice against the registered tetrahedron criterion |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-import.mjs` and `workspace-cad-edges.mjs` | File menu import and export of STEP, with the strict decoding of section 3; the solid list with measures and warnings (a validation mismatch among them) before import, and what repair did after it replays; edge picking in the 3D view (an edge shows its two faces); fillet, chamfer, offset and delete editing in the feature tree; the drags of section 7; one copy of each text in session files and recovery; the new refusals in English and Korean |
+| Schema and editing | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, in `cad_replay.py` `check_document`, `workspace-cad-heat-record.mjs` | Version 7 read, validate and save; the upgrade from version 6; files with their encoding, hash and size checks (a synchronous SHA-256 in JavaScript and in Rust, no new dependency); the new commands and edge entries with their schema refusals and `edgeEntry`; body renames in references; adding an import with its file in one entry, reusing and removing files; `CAD_FEATURE_IN_USE` through named faces; one copy of each text in the undo history; `-v3` records of version 7 documents |
+| Worker | a new `tools/studio_cad/step.rs`, a new `tools/studio_cad/blend.rs` (edge lookup and the feature steps; the kernel's own fillet, chamfer, offset and delete), the new steps of the `replay.rs` command loop and of `features.rs`, `faces.rs`, `sample.rs` and `plc.rs` | Protocol 6: `--step-list`, `--step-export`, the import step with selection, placement, healing, validity, repair and the import cache; face groups; edge lookup by face pairs and chains; fillet, chamfer, offset and delete steps with exact face history; `bspline` surface kind; the lattice sampling of section 8 (also the stage 4 open item: curved walls sampled several times finer than the size, the cause of the tetrahedron counts above the independent mesher's), with the per-face triangle counts; the refusals of sections 4, 6 and 7 |
+| Mesh, solve and server | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py` (protocol check, the new worker requests and their size and time limits), `model3d_api.py`, the two new routes | Imported and edited bodies through mesh and heat; protocol 6 in Python; the routes with the limits of section 10 and the cache directory; `-v3` records of version 7 documents in `cad_heat.py`; the display mesh's `edge_faces` pairs and `edge_first`; checking the worker's lattice against the registered tetrahedron criterion |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, the CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-import.mjs` and `workspace-cad-edges.mjs` | File menu import and export of STEP, with the strict decoding of section 3; the solid list with measures and warnings (a validation mismatch among them) before import, and what repair did after it replays; edge picking in the 3D view (an edge shows its two faces); fillet, chamfer, offset and delete editing in the feature tree; the drags of section 7; one copy of each text in session files and recovery; the new refusals in English and Korean |
 
 `workspace-cad-changes.mjs`, `workspace-cad-selection.mjs` and `workspace-cad-physics.mjs` keep their
-version 6 behaviour; a track that must change one of them coordinates through this page. The transfer
-of conditions keeps one path, `changeRecord → applyChangeRecord`. B and A meet at the edge lookup as
-section 6 fixes it; C may start from STEP files and protocol 6 replies it builds for its tests, and D
+version 6 behaviour; a part that must change one of them coordinates through this page. The transfer
+of conditions keeps one path, `changeRecord → applyChangeRecord`. The worker and the schema part meet at the edge lookup as
+section 6 fixes it; the server may start from STEP files and protocol 6 replies it builds for its tests, and Studio
 from protocol 6 fixtures. Acceptance cases and their independent expected values are registered
-separately from all four tracks, the tetrahedron criterion before B's lattice change. Tests and pages
+separately from all four parts, the tetrahedron criterion before the worker's lattice change. Tests and pages
 whose version 6 expectations this page changes (the `surface` refusal of inclined planar faces, for
 example the skew box of `tests/simcase/test_studio_cad_heat.py`; mesh keys and counts that the lattice
-changes) are updated by the track that lands the change, in a commit of its own that names the reason
+changes) are updated by the part that lands the change, in a commit of its own that names the reason
 and the stage 5 cases.
 
 ## 13. Implementation notes
 
 Notes that record how the version 7 implementation reads the rules above are added here by the
-implementing tracks.
+implementing parts.
 
-- **Request limits (track C).** `cad_replay` measures the 131 072 bytes on the document as it sends it to
+- **Request limits.** `cad_replay` measures the 131 072 bytes on the document as it sends it to
   the worker (compact JSON, non-ASCII characters unescaped), with every file entry written without
   `text`; a larger document is refused with the server refusal `CAD_SIZE` before a worker starts. The
   time limit counts the UTF-8 bytes of the files' `text` in the request. A worker past its limit gives
   `CAD_WORKER` with `params.reason` `timeout` for every document version, in place of the earlier
   `CAD_TIMEOUT`. The server checks neither `sha256` nor the 10 MiB total of section 3: the document
   readers do.
-- **STEP routes and the import cache (track C).** `step-list` takes exactly `{"name", "text"}` (`name`
+- **STEP routes and the import cache.** `step-list` takes exactly `{"name", "text"}` (`name`
   1–255 code points; it does not reach the worker) and refuses, before a worker starts, a text with a
   C0 control character (U+0000–U+001F) other than TAB, LF and CR, or with an unpaired surrogate
   (`CAD_IMPORT` `encoding`; DEL and the C1 characters are allowed), and a text over 10 MiB
@@ -474,7 +474,7 @@ implementing tracks.
   request the server stops at its limit, or one that only a longer limit let finish, leaves the cache as it
   was, and the next request on the text reads as it did (stage 8 found a replay that timed out with an
   empty cache and was refused `invalid` once a stopped replay had filled it).
-- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
   6 file is checked against the version 6 grammar first (a `files` key or a version 7 command is
@@ -501,7 +501,7 @@ implementing tracks.
   the file entries' keys. JavaScript, Rust and Python may spell a number differently (`1e-05`,
   `1e-5`, `0.00001`), so near the limit the counts can differ by a few bytes; the server's count
   (`cad_replay`) has the last word, and Studio's is an early warning.
-- **Editing (track A).** `addImport(doc, {name, text, solids})` in `workspace-cad-features.mjs` adds the
+- **Editing.** `addImport(doc, {name, text, solids})` in `workspace-cad-features.mjs` adds the
   file (or reuses the entry with the same `sha256` and `bytes`) and one import per solid, with IDs from
   `next_id` (file, then import and body per solid), in one operation. A feature edit removes a file
   that an import named before the edit and none names after it; a file that no import named before is
@@ -515,7 +515,7 @@ implementing tracks.
   reader. `offsetFaceDrag(doc, face, distance)` is the document side of the drag of section 7: it edits
   or deletes the last command when it is an `offset_faces` of that face alone, and adds one otherwise.
   `blankCadDocument(name, unit)` makes a new empty document.
-- **Face list (track A).** The condition editor (`workspace-cad-boundaries.mjs`) offers one button per
+- **Face list.** The condition editor (`workspace-cad-boundaries.mjs`) offers one button per
   reference. A face group is that one button; choosing it lights every face of the group in the 3D view,
   and the selection's face count and area count all of them. `cadFaceLabel` words a face by the feature
   that made it: an imported face by its STEP entity number ("Face 102"), a round or bevel by its edge
@@ -527,7 +527,7 @@ implementing tracks.
   `sha256` and length, keeps each text once while an entry names it, and returns the full JSON text of
   an entry, byte for byte (`items`, `text`, `undo`, `redo`).
 - **Worker.** The worker reads the version 7 commands; its import, fillet, chamfer and face-edit steps
-  are track B's (below).
+  are described below.
   `--upgrade` writes `files` after `next_id` and an edge entry's keys as `id`, `faces`.
 - **Faces on the lattice (section 8).** The worker samples on the lattice the faces on a cylinder
   whose edge loops close in its parameters, enclose no pole and agree with the face's area within
@@ -575,7 +575,7 @@ implementing tracks.
   The wall faces have 1.76, 1.31 and 1.08 times area / (0.433 size²) triangles at sizes 1, 0.5 and
   0.25 mm: the wall is 2 mm high, and an even number of rows at most size·√3/2 apart puts them 0.5,
   0.33 and 0.2 mm apart.
-- **STEP list and export (track B).** `--step-list` reads the whole file with healing on and lists
+- **STEP list and export.** `--step-list` reads the whole file with healing on and lists
   the solids in the reader's order. Each solid's `measure` is the kernel's measure object, the same
   as a body's `measure` in the model reply (`volume`, `area`, `centroid`, `bbox` with `min` and `max`,
   and the topology counts), and `file_faces` is the number of faces the file gives the solid. The
@@ -589,19 +589,19 @@ implementing tracks.
   `params.reason` `empty` (section 9). The worker reads at most 131 072 + 2 × 10 485 760 bytes of input; the
   131 072-byte limit of a document without its files' text is checked where the document is read.
   SHA-256 comes from the `sha2` crate that the pinned kernel already builds (0.10.9).
-- **Imports (track B).** An import reads its solid as section 4 says and names each face
+- **Imports.** An import reads its solid as section 4 says and names each face
   `<import>/face/<n>` from the STEP face the reader reports for it. When the reader gives one STEP
   face several faces, they are one group (section 5). The model reply's `import` is
   `{"file", "item", "occurrence", "repaired"}`, `repaired` `null` when the solid was valid as read,
   else `{"rebuilt", "refused", "sewn", "healed", "moved_vertices", "grown_vertices", "grown_edges",
   "largest_gap_mm"}`. A repair that changes the number of faces is refused as `invalid`, since the
   face references would no longer hold.
-- **Face groups (track B).** The step that creates a source records how many faces it gave it (k).
+- **Face groups.** The step that creates a source records how many faces it gave it (k).
   The source keeps its reference while exactly k faces of the model carry it, each as its only
   source; every face of the group then has the group's reference, and a condition on it applies to
   all of them. Contact areas between bodies are cut only in the PLC (version 6 section 8), never in
   the model's faces, so they do not touch a group.
-- **Edges and blends (track B).** An edge entry's two references stand for all their faces (a group's
+- **Edges and blends.** An edge entry's two references stand for all their faces (a group's
   too). The edges with one face on each side, never a seam, are joined at shared vertices; one piece
   is the chain, several are `several`. The kernel takes each chain edge by the middle of its own
   curve, all entries' edges in one call; an edge in two entries' chains belongs to the first. A blend
@@ -612,10 +612,10 @@ implementing tracks.
   a face. A fillet that does not fit is `too_large`, with `max_mm` found by halving the interval
   from 0 to the radius 20 times, rounded down to 3 significant figures and built once more (`null`
   when nothing fits); a chamfer that does not fit is `CAD_CHAMFER` `kernel`.
-- **Face edits (track B).** `offset_faces` gives the kernel a point inside each named face and the
+- **Face edits.** `offset_faces` gives the kernel a point inside each named face and the
   distance with its sign; `delete_faces` gives it the faces. The faces of the result keep the sources
   of the faces they come from.
 
-**Studio (track D).** A face that a `delete_faces` names is gone, so it is not dragged. A neighbouring
+**Studio.** A face that a `delete_faces` names is gone, so it is not dragged. A neighbouring
 face that the delete extends keeps its own source, so the feature that made it decides its drag: an
 offset when it is a face of an imported body, its version 5 drag otherwise.

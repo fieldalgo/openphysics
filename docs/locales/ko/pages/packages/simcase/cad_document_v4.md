@@ -278,19 +278,19 @@ Studio는 **편집 작업**과 **문서 명령**을 나눕니다. 편집 작업�
 
 ## 10. 누가 무엇을 바꾸는가
 
-이 계약을 구현하는 단계는 병렬 갈래로 진행합니다. 각 갈래는 아래 파일을 맡습니다. 다른
-갈래의 파일을 바꿔야 하면 그 파일을 직접 고치지 않고 이 문서로 조정합니다.
+이 계약을 구현하는 단계는 병렬 부분으로 진행합니다. 각 부분은 아래 파일을 맡습니다. 다른
+부분의 파일을 바꿔야 하면 그 파일을 직접 고치지 않고 이 문서로 조정합니다.
 
-| 갈래 | 맡는 파일 | 내놓는 것 |
+| 부분 | 맡는 파일 | 내놓는 것 |
 |---|---|---|
 | 스키마·변환 | `workspace-cad-document.mjs`, 새 `workspace-cad-schema.mjs`, `tools/studio_cad/replay.rs`의 `Document`/`Command` 해석, `cad_replay.py` 입력 검사, `workspace-cad-heat-record.mjs` | 버전 4 읽기·검사·저장; 버전 1–3 올리기; 단위 변경; 작업면 기록; 문서 오류의 거부 코드 |
 | 명령·실행 취소 | `Model3dHistory`와 `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-history.mjs` | 사용자 동작마다 항목 하나, 이름, 리비전이 붙은 응답, 바이트까지 같은 실행 취소·다시 실행 |
 | 커널 면 추적 | `tools/studio_cad/faces.rs`와 새 작업기 모듈, 프로토콜 3 응답, `cad_mesh.py` 어댑터, 새 `workspace-cad-changes.mjs` | `sources`·`unresolved_sources`; 옆면 분할·병합과, 꼭짓점을 더하거나 빼는 윤곽 편집의 변경 기록; 커널 오류의 거부 코드 |
 | 선택·조건 | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-selection.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs`, `cad_heat.py` 조건 입력과 `cad_mesh.generate` 첫머리의 미해결 확인 | 여러 면 선택, 6절의 이전 규칙, 겹침 규칙, 영어·한국어 재선택, 메시·계산 전 차단 |
 
-작업기 `replay.rs`에는 주인이 둘입니다. 스키마 갈래가 입력 형식과 명령 반복을 맡고, 면 추적
-갈래가 면 이름과 응답을 맡습니다. 나중에 착지하는 갈래가 먼저 착지한 갈래 위로 rebase합니다.
-인수 사례와 그 독립 기대값은 네 갈래와 따로 사전 등록합니다.
+작업기 `replay.rs`에는 주인이 둘입니다. 스키마 부분이 입력 형식과 명령 반복을 맡고, 면 추적
+부분이 면 이름과 응답을 맡습니다. 나중에 착지하는 부분이 먼저 착지한 부분 위로 rebase합니다.
+인수 사례와 그 독립 기대값은 네 부분과 따로 사전 등록합니다.
 
 ## 11. 구현 메모
 

@@ -383,32 +383,32 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
 
 ## 12. 누가 무엇을 바꾸나
 
-| 갈래 | 맡는 것 | 내놓는 것 |
+| 부분 | 맡는 것 | 내놓는 것 |
 |---|---|---|
-| A — 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`, `workspace-cad-heat-record.mjs` | 버전 7 읽기·검증·저장; 버전 6에서 올리기; 인코딩·해시·크기 검사가 있는 파일(JavaScript와 Rust의 동기 SHA-256, 새 의존성 없음); 새 명령과 모서리 항목, 그 스키마 거부와 `edgeEntry`; 참조의 바디 이름 바꾸기; 파일과 가져오기를 한 항목으로 추가, 파일 재사용과 지우기; 가리키는 면을 통한 `CAD_FEATURE_IN_USE`; 실행 취소 기록에서 텍스트 사본 하나; 버전 7 문서의 `-v3` 기록 |
-| B — 작업기 | 새 `tools/studio_cad/step.rs`, 새 `tools/studio_cad/blend.rs`(모서리 찾기와 피처 단계; 필렛·모따기·오프셋·삭제는 커널 자체의 것), `replay.rs` 명령 반복과 `features.rs`, `faces.rs`, `sample.rs`, `plc.rs`의 새 단계 | 프로토콜 6: `--step-list`, `--step-export`, 선택·배치·치유·유효성·복구·가져오기 캐시가 있는 가져오기 단계; 면 묶음; 면 쌍과 사슬로 모서리 찾기; 정확한 면 이력을 가진 필렛·모따기·오프셋·삭제 단계; `bspline` 곡면 종류; 면별 삼각형 수를 알리는 8절 격자 표본(4단계 열린 항목, 곧 곡면 벽을 크기보다 몇 배 잘게 표본해 독립 메셔보다 사면체가 많던 원인도 여기서); 4·6·7절 거부 |
-| C — 메시, 풀이, 서버 | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`(프로토콜 검사, 새 작업기 요청과 그 크기·시간 한도), `model3d_api.py`, 새 경로 둘 | 가져오고 편집한 바디의 메시·열해석; Python의 프로토콜 6; 10절 한도와 캐시 디렉터리를 가진 경로; `cad_heat.py`의 버전 7 문서 `-v3` 기록; 표시 메시의 `edge_faces` 쌍과 `edge_first`; B의 격자를 등록된 사면체 기준으로 확인 |
-| D — Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-import.mjs`와 `workspace-cad-edges.mjs` | 3절의 엄격한 디코딩을 거친 파일 메뉴의 STEP 가져오기·내보내기; 가져오기 전 측정값과 경고(검증 속성 불일치 포함)가 보이는 솔리드 목록과 재생 뒤 복구가 한 일; 3D 보기에서 모서리 고르기(모서리는 두 면을 보여 줌); 피처 트리의 필렛·모따기·오프셋·삭제 편집; 7절의 끌기; 세션 파일과 복구에서 텍스트 사본 하나; 새 거부의 영어·한국어 문구 |
+| 스키마와 편집 | `workspace-cad-schema.mjs`, `workspace-cad-document.mjs`, `workspace-cad-features.mjs`, `workspace-model3d-history.mjs`, `tools/studio_cad/document.rs`, `cad_replay.py`의 `check_document`, `workspace-cad-heat-record.mjs` | 버전 7 읽기·검증·저장; 버전 6에서 올리기; 인코딩·해시·크기 검사가 있는 파일(JavaScript와 Rust의 동기 SHA-256, 새 의존성 없음); 새 명령과 모서리 항목, 그 스키마 거부와 `edgeEntry`; 참조의 바디 이름 바꾸기; 파일과 가져오기를 한 항목으로 추가, 파일 재사용과 지우기; 가리키는 면을 통한 `CAD_FEATURE_IN_USE`; 실행 취소 기록에서 텍스트 사본 하나; 버전 7 문서의 `-v3` 기록 |
+| 작업기 | 새 `tools/studio_cad/step.rs`, 새 `tools/studio_cad/blend.rs`(모서리 찾기와 피처 단계; 필렛·모따기·오프셋·삭제는 커널 자체의 것), `replay.rs` 명령 반복과 `features.rs`, `faces.rs`, `sample.rs`, `plc.rs`의 새 단계 | 프로토콜 6: `--step-list`, `--step-export`, 선택·배치·치유·유효성·복구·가져오기 캐시가 있는 가져오기 단계; 면 묶음; 면 쌍과 사슬로 모서리 찾기; 정확한 면 이력을 가진 필렛·모따기·오프셋·삭제 단계; `bspline` 곡면 종류; 면별 삼각형 수를 알리는 8절 격자 표본(4단계 열린 항목, 곧 곡면 벽을 크기보다 몇 배 잘게 표본해 독립 메셔보다 사면체가 많던 원인도 여기서); 4·6·7절 거부 |
+| 메시, 풀이, 서버 | `cad_mesh.py`, `cad_heat.py`, `cad_replay.py`(프로토콜 검사, 새 작업기 요청과 그 크기·시간 한도), `model3d_api.py`, 새 경로 둘 | 가져오고 편집한 바디의 메시·열해석; Python의 프로토콜 6; 10절 한도와 캐시 디렉터리를 가진 경로; `cad_heat.py`의 버전 7 문서 `-v3` 기록; 표시 메시의 `edge_faces` 쌍과 `edge_first`; 작업기의 격자를 등록된 사면체 기준으로 확인 |
+| Studio | `workspace-cad-panel.mjs`, `workspace-cad-tree.mjs`, `workspace-cad-drag.mjs`, `workspace-cad-language.mjs`, `workspace-cad-ko.mjs`, `workspace-model3d-session.mjs`, `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-import.mjs`와 `workspace-cad-edges.mjs` | 3절의 엄격한 디코딩을 거친 파일 메뉴의 STEP 가져오기·내보내기; 가져오기 전 측정값과 경고(검증 속성 불일치 포함)가 보이는 솔리드 목록과 재생 뒤 복구가 한 일; 3D 보기에서 모서리 고르기(모서리는 두 면을 보여 줌); 피처 트리의 필렛·모따기·오프셋·삭제 편집; 7절의 끌기; 세션 파일과 복구에서 텍스트 사본 하나; 새 거부의 영어·한국어 문구 |
 
 `workspace-cad-changes.mjs`, `workspace-cad-selection.mjs`, `workspace-cad-physics.mjs`는 버전 6 동작을
-유지합니다. 이 중 하나를 바꿔야 하는 갈래는 이 문서를 통해 조율합니다. 조건 이전은 한 경로
-`changeRecord → applyChangeRecord`를 유지합니다. B와 A는 6절이 정한 모서리 찾기에서 만납니다. C는 시험용으로
-직접 만든 STEP 파일과 프로토콜 6 응답으로, D는 프로토콜 6 fixture로 먼저 시작할 수 있습니다. 인수 사례와 그
-독립 기대값은 네 갈래와 따로 등록하며, 사면체 기준은 B의 격자 변경 전에 등록합니다. 이 문서가 버전 6 기대를
+유지합니다. 이 중 하나를 바꿔야 하는 부분은 이 문서를 통해 조율합니다. 조건 이전은 한 경로
+`changeRecord → applyChangeRecord`를 유지합니다. 작업기와 스키마 부분은 6절이 정한 모서리 찾기에서 만납니다. 서버는 시험용으로
+직접 만든 STEP 파일과 프로토콜 6 응답으로, Studio는 프로토콜 6 fixture로 먼저 시작할 수 있습니다. 인수 사례와 그
+독립 기대값은 네 부분과 따로 등록하며, 사면체 기준은 작업기의 격자 변경 전에 등록합니다. 이 문서가 버전 6 기대를
 바꾸는 시험과 문서(기울어진 평면 면의 `surface` 거부, 예를 들어 `tests/simcase/test_studio_cad_heat.py`의
-기울어진 상자; 격자가 바꾸는 메시 키와 개수)는 그 변경을 착지시키는 갈래가 이유와 5단계 사례를 적은 별도
+기울어진 상자; 격자가 바꾸는 메시 키와 개수)는 그 변경을 착지시키는 부분이 이유와 5단계 사례를 적은 별도
 커밋에서 고칩니다.
 
 ## 13. 구현 노트
 
-위 규칙을 버전 7 구현이 어떻게 읽는지 적는 노트는 구현 갈래가 여기에 더합니다.
+위 규칙을 버전 7 구현이 어떻게 읽는지 적는 노트는 구현 부분이 여기에 더합니다.
 
-- **요청 한도(C 갈래).** `cad_replay`는 131 072바이트를 작업기에 보내는 문서 그대로(압축 JSON, 비ASCII 문자는
+- **요청 한도.** `cad_replay`는 131 072바이트를 작업기에 보내는 문서 그대로(압축 JSON, 비ASCII 문자는
   이스케이프하지 않음) 재되, 파일 항목마다 `text`를 빼고 잽니다. 그보다 큰 문서는 작업기를 띄우기 전에 서버
   거부 `CAD_SIZE`로 거부합니다. 시간 한도는 요청에 든 파일 `text`의 UTF-8 바이트로 셉니다. 한도를 넘긴 작업기는
   문서 버전과 상관없이 예전 `CAD_TIMEOUT` 대신 `CAD_WORKER`와 `params.reason` `timeout`을 줍니다. 서버는
   3절의 `sha256`과 합계 10 MiB를 검사하지 않습니다. 그 검사는 문서 판독기가 합니다.
-- **STEP 경로와 가져오기 캐시(C 갈래).** `step-list`는 정확히 `{"name", "text"}`만 받습니다(`name`은 1–255 코드
+- **STEP 경로와 가져오기 캐시.** `step-list`는 정확히 `{"name", "text"}`만 받습니다(`name`은 1–255 코드
   포인트이고 작업기에 가지 않습니다). TAB·LF·CR을 뺀 C0 제어 문자(U+0000–U+001F)나 짝 없는 서로게이트가
   든 텍스트(`CAD_IMPORT` `encoding`; DEL과 C1 문자는 받습니다)와 10 MiB를 넘는 텍스트(`CAD_IMPORT` `size`)는 Studio 화면처럼 작업기를 띄우기 전에 거부합니다.
   시간 한도는 20 s + 텍스트 MiB당 3 s입니다. `step-export`는 작업기가 준 `sha256`과 `bytes`가 그 `text`와 맞는지
@@ -424,7 +424,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   요청이 이 예산 안에 끝났을 때만 캐시에 씁니다. 그래서 서버가 한도에서 멈춘 요청이나 더 긴 한도 덕에만 끝난
   요청은 캐시를 그대로 두고, 같은 텍스트의 다음 요청은 그 요청과 똑같이 읽습니다(8단계에서, 빈 캐시로는 시간을
   넘긴 재생이, 멈춘 재생이 캐시를 채운 뒤에는 `invalid`로 거부된 일이 있었습니다).
-- **읽기와 쓰기(A 갈래).** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
+- **읽기와 쓰기.** `workspace-cad-schema.mjs`(Studio)와 `tools/studio_cad/document.rs`(작업기)는
   같은 검사와 같은 올리기를 하고, 문서 오류마다 같은 코드, 포인터, `params`를 줍니다
   (`tests/simcase/studio_cad_schema.cjs`). 버전 6 파일은 먼저 버전 6 문법으로 검사하고(`files` 키나 버전 7
   명령은 `CAD_SCHEMA`), 올린 뒤 버전 7로 검사합니다.
@@ -447,7 +447,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   131 072를 넘으면 파일 항목의 키를 본 바로 뒤에 `CAD_SIZE`(경로 없음)로 거부합니다. JavaScript, Rust,
   Python은 숫자를 다르게 쓸 수 있어(`1e-05`, `1e-5`, `0.00001`) 한도 근처에서 몇 바이트 어긋날 수 있습니다.
   서버(`cad_replay`)의 셈이 최종이고, Studio의 셈은 미리 알리는 용도입니다.
-- **편집(A 갈래).** `workspace-cad-features.mjs`의 `addImport(doc, {name, text, solids})`는 파일을
+- **편집.** `workspace-cad-features.mjs`의 `addImport(doc, {name, text, solids})`는 파일을
   더하거나(같은 `sha256`과 `bytes`의 항목이 있으면 재사용) 고체마다 가져오기 하나를 `next_id`의 ID(파일, 그다음
   고체마다 가져오기와 바디)로 한 연산에 더합니다. 피처 편집은 편집 전에는 가져오기가 가리켰고 편집 뒤에는
   아무도 가리키지 않는 파일을 지웁니다. 편집 전에도 아무 가져오기가 가리키지 않던 파일은 둡니다.
@@ -460,7 +460,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   읽기가 거부합니다. `offsetFaceDrag(doc, face, distance)`는 7절 끌기의 문서 쪽입니다. 마지막 명령이 그 면
   하나의 `offset_faces`이면 고치거나 지우고, 아니면 하나를 더합니다. `blankCadDocument(name, unit)`은 새 빈
   문서를 만듭니다.
-- **면 목록(A 갈래).** 조건 편집기(`workspace-cad-boundaries.mjs`)는 참조마다 버튼 하나를 둡니다. 면 묶음도
+- **면 목록.** 조건 편집기(`workspace-cad-boundaries.mjs`)는 참조마다 버튼 하나를 둡니다. 면 묶음도
   버튼 하나이고, 고르면 3D 보기에서 묶음의 모든 면이 강조되며 선택의 면 수와 넓이도 그 면을 모두 셉니다.
   `cadFaceLabel`은 면을 만든 피처로 이름 붙입니다. 가져온 면은 STEP 엔티티 번호("면 102"), 라운드와 모따기는
   모서리 항목("라운드 e5", "모따기 e7"), 그리고 돌출·회전의 시작면과 끝면, 옆면, 구멍의 벽면과 바닥면입니다.
@@ -469,8 +469,8 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   다시 내보냄). 항목마다 파일 텍스트를 그 `sha256`과 길이를 가리키는 표시로 바꿔 저장하고, 어느 항목이
   가리키는 동안 텍스트를 한 벌만 두며, 항목의 전체 JSON 텍스트를 바이트 그대로 돌려줍니다(`items`, `text`,
   `undo`, `redo`).
-- **작업기.** 작업기는 버전 7 명령을 읽습니다. 가져오기, 필렛, 모따기, 면 편집 단계는 B 갈래의 것입니다
-  (아래). `--upgrade`는 `files`를
+- **작업기.** 작업기는 버전 7 명령을 읽습니다. 가져오기, 필렛, 모따기, 면 편집 단계는 아래에서
+  다룹니다. `--upgrade`는 `files`를
   `next_id` 뒤에, 모서리 항목의 키를 `id`, `faces` 순서로 씁니다.
 - **격자로 표본하는 면(8절).** 작업기는 원통 위의 면 가운데 모서리 고리가 매개변수 안에서 닫히고
   극을 둘러싸지 않으며 면 넓이와 5% 안에서 맞는 면과, 아래에 적은 평면 면을 격자로 표본합니다.
@@ -508,7 +508,7 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   3.65e-4, 열량은 기준값과 3.9e-4와 1.6e-4 안에서 맞습니다. 벽 면의 삼각형 수는 크기 1, 0.5,
   0.25 mm에서 넓이 / (0.433 크기²)의 1.76, 1.31, 1.08배입니다. 벽 높이가 2 mm이고, 간격이
   크기·√3/2 이하인 짝수 줄은 0.5, 0.33, 0.2 mm 간격이 되기 때문입니다.
-- **STEP 목록과 내보내기(B 갈래).** `--step-list`는 치유를 켠 채 파일 전체를 읽고 솔리드를 읽기 순서대로
+- **STEP 목록과 내보내기.** `--step-list`는 치유를 켠 채 파일 전체를 읽고 솔리드를 읽기 순서대로
   나열합니다. 솔리드마다 `measure`는 커널의 측정 개체로, 모델 응답에서 바디의 `measure`와 같습니다
   (`volume`, `area`, `centroid`, `min`과 `max`를 가진 `bbox`, 위상 개수). `file_faces`는 파일이 그 솔리드에
   주는 면의 수입니다. 읽기는 어느 제품에도 속하지 않은 솔리드를 스스로 만든 루트 아래에 둡니다. 그런
@@ -519,17 +519,17 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   쓰며, 바디가 없는 모델은 `CAD_EXPORT`, `params.reason` `empty`로 거부합니다(9절). 작업기는 입력을 최대
   131 072 + 2 × 10 485 760바이트 읽습니다. 파일 텍스트를 뺀 문서의 131 072바이트 한도는 문서를 읽는 곳에서
   검사합니다. SHA-256은 고정된 커널이 이미 빌드하는 `sha2` 크레이트(0.10.9)를 씁니다.
-- **가져오기(B 갈래).** 가져오기는 4절대로 솔리드를 읽고, 각 면을 읽기가 알려 주는 STEP 면으로
+- **가져오기.** 가져오기는 4절대로 솔리드를 읽고, 각 면을 읽기가 알려 주는 STEP 면으로
   `<import>/face/<n>`이라 이름 짓습니다. 읽기가 STEP 면 하나를 여러 면으로 주면 그 면들은 묶음 하나입니다
   (5절). 모델 응답의 `import`는 `{"file", "item", "occurrence", "repaired"}`입니다. `repaired`는 읽은 그대로
   유효하면 `null`, 아니면 `{"rebuilt", "refused", "sewn", "healed", "moved_vertices", "grown_vertices",
   "grown_edges", "largest_gap_mm"}`입니다. 면 수를 바꾸는 복구는 면 참조가 더는 맞지 않으므로 `invalid`로
   거부합니다.
-- **면 묶음(B 갈래).** 출처를 만드는 단계는 그 출처를 준 면의 수(k)를 적어 둡니다. 모델에서 정확히 k개 면이
+- **면 묶음.** 출처를 만드는 단계는 그 출처를 준 면의 수(k)를 적어 둡니다. 모델에서 정확히 k개 면이
   그 출처를 유일한 출처로 가지는 동안 출처는 참조를 유지합니다. 그때 묶음의 모든 면이 묶음의 참조를 가지며,
   그 참조에 건 조건은 모든 면에 적용됩니다. 바디 사이 접촉 영역은 PLC에서만 자르고(버전 6 8절) 모델의 면은
   자르지 않으므로 묶음에 닿지 않습니다.
-- **모서리와 블렌드(B 갈래).** 모서리 항목의 두 참조는 그 모든 면(묶음의 면도)을 뜻합니다. 양쪽에 면이 하나씩
+- **모서리와 블렌드.** 모서리 항목의 두 참조는 그 모든 면(묶음의 면도)을 뜻합니다. 양쪽에 면이 하나씩
   있는 모서리(이음매는 제외)를 공유 꼭짓점으로 잇고, 한 조각이면 사슬, 여러 조각이면 `several`입니다. 커널은
   사슬의 각 모서리를 그 곡선의 가운데 점으로 받으며, 모든 항목의 모서리를 한 번에 호출합니다. 두 항목의
   사슬에 든 모서리는 앞 항목의 것입니다. 한 항목의 모서리를 따라 생긴 블렌드 면은 `<feature>/round/<edge
@@ -539,9 +539,9 @@ HTTP 413으로 거부합니다. Studio는 작업기를 최대 20초 + 요청의 
   봅니다. 맞지 않는 필렛은 `too_large`이고, `max_mm`은 0부터 반지름까지 구간을 20번 반으로 나눠 찾은 값을
   유효숫자 3자리로 내리고 한 번 더 만들어 확인한 것입니다(맞는 것이 없으면 `null`). 맞지 않는 모따기는
   `CAD_CHAMFER` `kernel`입니다.
-- **면 편집(B 갈래).** `offset_faces`는 커널에 부른 면마다 안쪽 점 하나와 부호를 지닌 거리를 주고,
+- **면 편집.** `offset_faces`는 커널에 부른 면마다 안쪽 점 하나와 부호를 지닌 거리를 주고,
   `delete_faces`는 면을 줍니다. 결과의 면은 자기가 온 면의 출처를 지닙니다.
 
-**Studio(D 갈래).** `delete_faces`가 이름한 면은 사라졌으므로 끌 대상이 아닙니다. 삭제가 늘린 이웃 면은 자기
+**Studio.** `delete_faces`가 이름한 면은 사라졌으므로 끌 대상이 아닙니다. 삭제가 늘린 이웃 면은 자기
 출처를 유지하므로, 그 면을 만든 피처가 끌기를 정합니다. 가져온 바디의 면이면 오프셋이고, 아니면 버전 5
 끌기입니다.
