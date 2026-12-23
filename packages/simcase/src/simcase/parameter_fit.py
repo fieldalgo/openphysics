@@ -368,6 +368,8 @@ def _csv_rows(entry: dict, base) -> list[dict]:
             raise FitError(where, "a CSV row has the columns name,value,unit,sigma (and result when data.result is "
                                   "not given)", line=lines[i])
         try:
+            if "_" in line["value"] or "_" in (line.get("sigma") or ""):
+                raise ValueError("an underscore")                # float() would read "3_339" as 3339
             value = float(line["value"])
             sigma = float(line["sigma"]) if (line.get("sigma") or "").strip() else None
         except ValueError:
