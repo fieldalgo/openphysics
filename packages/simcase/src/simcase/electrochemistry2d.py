@@ -1107,6 +1107,8 @@ class Electrochemistry2DTransientRunResult(Electrochemistry2DRunResult):
         # and whether the first step was also taken as two half steps to judge it
         out["first_attempt"] = str(getattr(self.solved, "first_attempt", "") or "")
         out["first_step_halved"] = bool(getattr(self.solved, "first_step_halved", False))
+        # the indices of the steps taken again as two half steps to judge them (the engine's halved_steps)
+        out["halved_steps"] = [int(k) for k in getattr(self.solved, "halved_steps", ())]
         out["save_fields"] = self.doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
