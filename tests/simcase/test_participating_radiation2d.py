@@ -161,8 +161,8 @@ def test_k11_a_wall_held_by_convection():
 
 # --- K3, K4, K6 --------------------------------------------------------------------------------------
 
-def test_k3_other_units_give_the_same_result():
-    tree = regions("discrete-ordinates")
+def in_other_units(tree):
+    """``regions`` written in cm, degC, W/(cm K) and 1/cm."""
     other = copy.deepcopy(tree)
     p = heat(other)
     p["heat_source_density"] = {"block": "0.02 W/cm^3"}
@@ -173,7 +173,12 @@ def test_k3_other_units_give_the_same_result():
                           "b": {"thermal_conductivity": "0.01 W/(cm K)", "absorption_coefficient": "0.08 1/cm",
                                 "scattering_coefficient": "0.06 1/cm"}}
     other["mesh"] = {"element_size": "4 cm"}
-    a, b = ran(tree), ran(other)
+    return other
+
+
+def test_k3_other_units_give_the_same_result():
+    tree = regions("discrete-ordinates")
+    a, b = ran(tree), ran(in_other_units(tree))
     assert np.array_equal(a.mesh.nodes, b.mesh.nodes)
     for field in FIELDS:
         x, y = a.arrays()[field], b.arrays()[field]
@@ -422,3 +427,25 @@ def test_symmetry_read_as_black_walls_is_caught(monkeypatch):
         **kw["wall_radiation"], **{tag: 1.0 for tag in kw["symmetry"]}}})
     assert slab_error(run(Document.from_dict(example("participating_gas_slab", angular_quadrature=COARSE)),
                           verbose=False)) > 5e-2
+
+
+def test_a_coefficient_read_in_the_wrong_unit_is_caught(monkeypatch):
+    """K3 fails when 1/cm is read as 1/m."""
+    tree = regions("discrete-ordinates")
+    sound = ran(tree).arrays()["temperature"]
+    _faulty(monkeypatch, lambda kw: {**kw, **{key: {r: v/100 for r, v in kw[key].items()} for key in (
+        "absorption_coefficient", "scattering_coefficient")}})
+    wrong = run(Document.from_dict(in_other_units(tree)), verbose=False).arrays()["temperature"]
+    assert np.max(abs(wrong-sound)) > 1e-11*np.max(sound)
+
+
+def test_a_reversed_wall_sign_is_caught(monkeypatch):
+    """K1 compares each wall's rate with the engine's, so rates given out of the wall fail it."""
+    result = ran(regions())
+    direct = by_hand("regions-p1", result.mesh)
+    engine_rates = {tag: direct.wall_rate(tag) for tag in ("left", "right", "bottom")}
+    assert result.wall_rates() == engine_rates
+    monkeypatch.setattr(engine.RadiativeTransferResult, "wall_rate", lambda self, tag, rate=(
+        engine.RadiativeTransferResult.wall_rate): -rate(self, tag))
+    assert result.wall_rates() != engine_rates
+    assert result.summary()["wall_radiative_heat_rate_per_depth"]["left"]["value"] == -engine_rates["left"]
