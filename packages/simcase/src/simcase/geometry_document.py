@@ -927,7 +927,30 @@ def _component(r: _Reader, cname: str, c: dict) -> Component:
     for name in set(comp.selections) & {e["tag"] for e in comp.boundary_tags}:
         raise GeometryError(f"{path}.selections.{name}: a selection may not share a mesh tag's name")
     _check_small_features(comp, path)
+    if dim == "3d" and len(features) == 1 and features[0].type == "layers":
+        r.diagnostics.extend(_clipped_notes(comp, path))
     return comp
+
+
+def _clipped_notes(comp: "Component", path: str) -> list:
+    """I-LAYER-CLIPPED: each layer of a lone stack that the domain cuts or leaves out."""
+    f, d = comp.features[0], comp.domain
+    kept = {id(lay): b - a for a, b, lay in clipped_layers(comp)[0]}
+    out, z = [], f.data["z0"]
+    for i, lay in enumerate(f.data["layers"]):
+        top, left = z + lay["thickness"], kept.get(id(lay), 0)
+        if left < lay["thickness"]:
+            did = f"is cut to {_in_unit(comp, left)}" if left else "is left out"
+            out.append(Diagnostic("I-LAYER-CLIPPED", f"{path}.features[0].layers[{i}]",
+                                  f"layer {lay.get('name') or i!r} (z = {_in_unit(comp, z, top)}) {did}: the domain is z = "
+                                  f"{_in_unit(comp, d['zmin'], d['zmax'])}."))
+        z = top
+    return out
+
+
+def _in_unit(comp: "Component", *lengths) -> str:
+    """Lengths in pm as a sentence shows them, in the component's unit: ``0 to 10 mm``."""
+    return " to ".join(f"{comp.to_unit(k):.6g}" for k in lengths) + f" {comp.length_unit}"
 
 
 def _depth(raw, path: str):
@@ -1594,7 +1617,10 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
         regions, own = [None], {None: None}
     kept, below, above = clipped_layers(comp)
     if not kept and not below:
-        raise GeometryError(f"feature {f.name!r}: every layer lies outside the domain (zmin, zmax), and the background is void")
+        top = f.data["z0"] + sum(lay["thickness"] for lay in layers)
+        raise GeometryError(f"feature {f.name!r}: every layer lies outside the domain, and the background is void: the layers "
+                            f"are z = {_in_unit(comp, f.data['z0'], top)}, the domain is z = "
+                            f"{_in_unit(comp, comp.domain['zmin'], comp.domain['zmax'])}")
     levels = [a for a, _b, _lay in kept] + ([kept[-1][1]] if kept else [])
     levels = ([below[0]] if below else []) + levels + ([(above or below)[1]] if above or not kept else [])
     table = {r: [] for r in regions}
@@ -1604,14 +1630,20 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
         if material is None:
             return None
         name = region or material
+        if name == "background" and (below or above):
+            raise GeometryError(f"feature {f.name!r}: a layer's cell is named 'background', the region of the background that "
+                                "fills the height the layers leave: give the layer another region")
         if materials.setdefault(name, material) != material:
             raise GeometryError(f"feature {f.name!r}: cell name {name!r} is given two materials")
         return name
 
-    fill = {"material": comp.background.get("material"), "region": "background"}
-    for lay in [fill] * bool(below) + [lay for _a, _b, lay in kept] + [fill] * bool(above):
+    fill = comp.background.get("material")
+    for lay in [None] * bool(below) + [lay for _a, _b, lay in kept] + [None] * bool(above):
         for r in regions:
-            if "material" in lay:
+            if lay is None:
+                materials["background"] = fill
+                table[r].append("background")
+            elif "material" in lay:
                 table[r].append(cell(lay["material"], lay.get("region")))
             else:
                 mapped = (lay["map"] or {}).get(r, (own[r], None))

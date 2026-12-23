@@ -131,6 +131,54 @@ def test_a_source_on_the_feature_is_in_its_layers_only():
     assert solve(data).summary()["generated_heat_rate"]["value"] == pytest.approx(1e6 * 2e-6, rel=1e-12)
 
 
+@pytest.mark.parametrize("name", [{"region": "background"}, {}])
+def test_a_layer_may_not_take_the_name_of_the_background_that_fills_the_rest(name):
+    """Both would be one region, and a source on the feature heated the background too: 4 W where 2 W were asked."""
+    material = "a" if name else "background"
+    data = document((0, 20), [(10, material)], material)
+    data["materials"]["background"] = data["materials"]["a"]
+    component(data)["features"][0]["layers"][0].update(name)
+    data["physics"]["p"].update(prescribed_temperature={"z0": "300 K"}, heat_source_density={"s": "1e6 W/m^3"})
+    with pytest.raises((GeometryError, DocumentError), match="give the layer another region"):
+        solve(data)
+    component(data)["domain"]["zmax"] = 10                                        # nothing to fill: the name is the layer's own
+    assert solve(data).summary()["generated_heat_rate"]["value"] == pytest.approx(1e6 * 2e-6, rel=1e-12)
+
+
+def test_a_source_on_the_feature_is_not_in_the_background_when_its_layer_of_that_name_is_left_out():
+    data = document((0, 20), [(10, "a"), (5, "b")], "b", z0=5)
+    component(data)["features"][0]["layers"][1]["region"] = "background"
+    component(data)["domain"].update(zmin=0, zmax=15)
+    data["physics"]["p"].update(prescribed_temperature={"z0": "300 K"}, heat_source_density={"s": "1e6 W/m^3"})
+    assert solve(data).summary()["generated_heat_rate"]["value"] == pytest.approx(1e6 * 2e-6, rel=1e-12)
+
+
+def notes(data):
+    document = Document.from_dict(copy.deepcopy(data))
+    document.validate()
+    return [(d.path.rsplit(".", 1)[1], d.severity, d.message) for d in document.diagnostics if d.code == "I-LAYER-CLIPPED"]
+
+
+def test_a_layer_that_the_domain_cuts_or_leaves_out_is_named():
+    assert notes(document((0, 3), [(5, "a"), (5, "b")])) == [
+        ("layers[0]", "info", "layer 'l0' (z = 0 to 5 mm) is cut to 3 mm: the domain is z = 0 to 3 mm."),
+        ("layers[1]", "info", "layer 'l1' (z = 5 to 10 mm) is left out: the domain is z = 0 to 3 mm.")]
+    assert notes(document((0, 10), [(5, "a"), (5, "b")])) == notes(document((-2, 12), [(5, "a"), (5, "b")], "c")) == []
+
+
+def test_a_message_names_the_layers_that_are_meshed():
+    """A floating body is named by its layers: with one left out below, or a background below, the names were one off."""
+    from simcase import thermal3d as t3
+    for data, names in ((document((3, 10), [(3, "a"), (3, "b"), (4, "c")]), ["l1", "l2"]),
+                        (document((-5, 6), [(3, "a"), (3, "b")], "c"), ["background", "l0", "l1"])):
+        doc = Document.from_dict(data)
+        doc.validate()
+        mesh = build_thermal3d_mesh(data)
+        z = np.asarray(mesh.nodes)[np.asarray(mesh.tets)][:, :, 2].mean(axis=1)
+        cuts = {"l0": (0, 3e-3), "l1": (3e-3, 6e-3), "l2": (6e-3, 1e-2), "background": (-5e-3, 0)}
+        assert [t3.body_label(doc, mesh, "extrude", (z > a) & (z < b)) for a, b in map(cuts.get, names)] == names
+
+
 def test_the_smaller_size_of_layers_and_background_is_used_and_counted():
     data = document((0, 20), [(10, "a")], "b", size="5 mm")
     coarse = build_thermal3d_mesh(data).num_tets

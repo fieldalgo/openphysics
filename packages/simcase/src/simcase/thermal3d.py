@@ -351,7 +351,9 @@ def source_keys(comp, route, regions, cx, source, path) -> dict:
                     "the meshloom route", where, "E-SELECTION-UNKNOWN")
         elif feature is not None:
             if route == "extrude":                  # the layers, not a background that fills the rest of the height
-                out[key] = frozenset({lay.get("region") or lay.get("material") for lay in feature.data["layers"]}) & regions
+                from .geometry_document import clipped_layers
+                kept = clipped_layers(comp)[0]
+                out[key] = frozenset({lay.get("region") or lay.get("material") for _a, _b, lay in kept}) & regions
                 if not out[key]:
                     _covered(key, where)
                 continue
@@ -1043,10 +1045,11 @@ def body_label(doc, mesh, route, which) -> str:
     and two bodies can share it, the names of the layers its tetrahedra lie in; "the body of a, b and c"
     for several."""
     if route == "extrude":
-        from .geometry_document import layer_stack
+        from .geometry_document import clipped_layers, layer_stack
         stack = layer_stack(doc.geometry_model, doc.component.name)
-        layers = [lay.get("name") or lay.get("region") or lay.get("material") for f in doc.component.features
-                  if f.type == "layers" for lay in f.data["layers"]]
+        kept, below, above = clipped_layers(doc.component)
+        layers = [lay.get("name") or lay.get("region") or lay.get("material") for _a, _b, lay in kept]
+        layers = ["background"] * bool(below) + layers + ["background"] * bool(above)
         levels = np.asarray(stack.levels, dtype=float) * 1e-12          # pm -> m, as the mesh
         z = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[which]][:, :, 2].mean(axis=1)
         index = np.clip(np.searchsorted(levels, z) - 1, 0, len(layers) - 1)

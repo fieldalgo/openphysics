@@ -53,7 +53,8 @@ The layers are clipped to the domain's `zmin` and `zmax`. Where the domain is hi
 layers, a background with a material fills the rest as the region `background`; a void one leaves it
 empty, and `z0` and `z1` are then the lowest and the highest face of the layers. The mesh has one size: the smaller of the layers'
 and, where it is meshed, the background's. A `heat_source_density` on the feature's id is in its
-layers only.
+layers only; for that reason no layer may be named `background` beside a background that is meshed. A layer that
+the domain cuts or leaves out is reported (`I-LAYER-CLIPPED`, info).
 
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
 feature with footprint layers is not taken yet. On the extrude route the faces carry their
