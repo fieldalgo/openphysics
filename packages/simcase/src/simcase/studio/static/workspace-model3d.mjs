@@ -361,6 +361,15 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  return rows;
 }
 
+/** What Run solves, in the model tree's words: its physics rows between Materials and Mesh 1 ("Heat transfer (3D)",
+ * "Stokes flow (3D)", "Heat transfer (3D) and Electric currents (3D)"). */
+export function solvedPhysics(doc){
+ let rows;try{rows=treeRows(doc);}catch{return 'Heat transfer (3D)';}   // a document whose tree this module does not draw
+ const from=rows.findIndex(r=>r.key==='materials'),to=rows.findIndex(r=>r.key==='mesh');
+ const names=rows.slice(from+1,to).filter(r=>r.level===2).map(r=>r.label);
+ return names.length?names.join(' and '):'Heat transfer (3D)';
+}
+
 // ---- feature operations (each a new document) ---------------------------------------------------
 
 function uniqueName(comp,base){
