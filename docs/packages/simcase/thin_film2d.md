@@ -60,7 +60,7 @@ taken. `smallest_gap_at` is the x at which the shaft comes closest.
 turns. The load is the film's push on the bearing: `load_along_line_of_centres` towards the smallest gap, `load_across_line_of_centres` towards larger x.
 
 **The Sommerfeld number** is `S = mu N D L/W (R/C)^2`, or `(mu N/P)(R/C)^2` with the pressure `P = W/(L D)`. N is in **revolutions per second**, the summed x velocity over 2πR: the shaft's speed when one
-wall is at rest. D is 2R, L the component's extent in y, W its load. Half a bearing (one side sealed at mid-length) gives the same S. It is `null` when the viscosity differs between regions.
+wall is at rest. D is 2R, L the component's extent in y, W its load. Half a bearing (one side sealed at mid-length) gives the same S. It is `null` when the viscosity differs between regions. A load within rounding of zero, as of a centred shaft, is given as 0, and its attitude angle and Sommerfeld number are `null`.
 
 **A full bearing needs a groove line.** Both ends of the rectangle carry the groove's pressure. A film that runs through 360° without a groove cannot be written as a document; the engine solves it with
 `periodic_tags`. A component longer than 2πR is refused; one shorter by less than 1 % warns, because it leaves a narrow groove that was probably not meant.
