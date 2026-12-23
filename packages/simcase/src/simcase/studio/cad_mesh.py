@@ -113,6 +113,7 @@ class Plc:
         self.inward = {}  # what near_contact_gap leaves of _inward_surface for thin_wall_excess, by body
         self.measures = {b["id"]: b["measure"] for b in solid["bodies"]}
         self.contacts = {c["tag"]: c for c in solid.get("contacts", [])}
+        self.facet_pairs = plc.get("facet_pairs")  # cad_document_v16.md section 18.2.1, with --contact-pairs
         if self.version == 1:
             if len(set(self.tags)) != len(self.tags):
                 raise ValueError("Each CAD facet needs a unique boundary name.")
