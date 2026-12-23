@@ -3,7 +3,8 @@
 // The bodies a study map shows (workspace-cad-body-surface.mjs bodyFieldSurface): with every body of a one-body
 // record, the surface built from the kept field is the server's own surface, value for value (track C's records of
 // structural, thermo-structural, transient heat, electric and Joule runs); with some bodies of two, each stress is the
-// volume-weighted mean over the shown bodies' tetrahedra only, and the ranges are the shown surface's.
+// volume-weighted mean over its own body's tetrahedra, with a vertex per body where bodies meet, and the ranges are the
+// shown surface's.
 const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
@@ -62,13 +63,17 @@ test('one body of two: its own vertices and stress; the ranges are its surface\'
  assert.equal(M.bodyFieldSurface(record,['body6']).potential_max.value,1,'the insulating apex (NaN) is no part of the range');
 });
 
-test('both bodies: a shared vertex takes the volume-weighted mean of both, as the server does',()=>{
- const s=M.bodyFieldSurface(record,['body3','body6']),at=byNode(s),vm=read(Float32Array,s.von_mises),hi=read(Float32Array,s.principal_max);
- // volumes 1/6·1 and 1/6·2 (in mm³): at the shared vertices (100·1 + 400·2) / 3 = 300
- for(const n of [0,1,2])assert.ok(Math.abs(vm[at.get(n)]-300)<1e-4,`vertex ${n}`);
- assert.equal(vm[at.get(3)],100);assert.equal(vm[at.get(4)],400);
- assert.ok(Math.abs(hi[at.get(0)]-30)<1e-5);
+test('both bodies: a shared node has a vertex in each body, each with its own body\'s stress',()=>{
+ const s=M.bodyFieldSurface(record,['body3','body6']),vm=read(Float32Array,s.von_mises),hi=read(Float32Array,s.principal_max);
+ const P=read(Float32Array,s.positions);
+ const at=n=>[...Array(P.length/3).keys()].filter(v=>[0,1,2].every(c=>Math.abs(P[3*v+c]-X[3*n+c])<1e-9));
+ // the three nodes of the shared face: one vertex in body3 (its stress 100) and one in body6 (400), not their mean
+ for(const n of [0,1,2]){assert.deepEqual(at(n).map(v=>vm[v]).sort((a,b)=>a-b),[100,400],`node ${n}`);
+  assert.deepEqual(at(n).map(v=>hi[v]).sort((a,b)=>a-b),[10,40]);}
+ assert.deepEqual(at(3).map(v=>vm[v]),[100]);assert.deepEqual(at(4).map(v=>vm[v]),[400]);
+ assert.equal(s.counts.vertices,8,'five nodes, three of them in both bodies');
  assert.equal(s.counts.triangles,6,'the shared face is inside');
+ assert.deepEqual([s.von_mises_min.value,s.von_mises_max.value],[100,400]);
 });
 
 test('which bodies are shown, and when the map is partial',()=>{
