@@ -425,3 +425,22 @@ def test_modes_outside_the_spectrum_are_refused_by_name():
 def test_text_and_positional_quantities_are_type_errors(call):
     with pytest.raises(TypeError):
         call()
+
+
+# ---- size of the part (2026-12-23) -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("exponent", [-30, -20, 10])
+def test_the_size_of_the_part_does_not_change_the_response(exponent):
+    """The same cantilever 2^exponent times as large, base displacement in proportion: the same stresses (registered
+    1e-9). With 40 modes the 1 um and 1 nm parts used to be refused; with 10 or 20, stresses could be 2e-8 off."""
+    def solve(size):
+        mesh = box_mesh(size, .1 * size, .13 * size, 16, 2, 2)
+        fixed = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
+        sd = FLAT_SD * size
+        return _solve(mesh, fixed, mode_count=40, spectrum=DesignSpectrum(
+            modal_damping_ratio=0.05, frequency=[1e-6, 1e18], spectral_displacement=[sd, sd]))
+
+    size = 2.0**exponent
+    a, b = solve(1.0), solve(size)
+    assert np.max(np.abs(b.stress - a.stress)) <= 1e-9 * np.max(a.stress)
+    assert np.max(np.abs(b.displacement / size - a.displacement)) <= 1e-9 * np.max(a.displacement)
