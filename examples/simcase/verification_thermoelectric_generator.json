@@ -308,8 +308,18 @@
       }
     },
     "conductor": {
-      "electrical_conductivity": "1e12 S/m",
-      "thermal_conductivity": "1e6 W/(m K)",
+      "electrical_conductivity": {
+        "value": "1e12 S/m",
+        "accept": {
+          "W-MAGNITUDE": "an ideal strap, as in the reference"
+        }
+      },
+      "thermal_conductivity": {
+        "value": "1e6 W/(m K)",
+        "accept": {
+          "W-MAGNITUDE": "an ideal strap, as in the reference"
+        }
+      },
       "seebeck_coefficient": "0 V/K"
     }
   },
