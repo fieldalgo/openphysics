@@ -9,13 +9,22 @@ of depth. It gives the deflection at a voltage, the voltage–displacement curve
 the electrode has no equilibrium and snaps to the ground.
 
 ```python
+import numpy as np
 from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d
+from galerkin.mesh import Mesh, rectangle_mesh
 
-# mesh: regions "solid" (the beam) and "gap"; boundary_edges "clamps" on the beam and "ground" on the gap
+length, beam, gap = 100e-6, 2e-6, 1e-6                        # a beam 2 um thick, held at both ends, 1 um above ground
+grid = rectangle_mesh(length, gap + beam, 50, 6)              # 2 elements across the gap, 4 through the beam
+solid = grid.nodes[grid.triangles].mean(axis=1)[:, 1] > gap
+ends = np.concatenate([grid.boundary_edges["left"], grid.boundary_edges["right"]])
+clamps, ground = ends[grid.nodes[ends].mean(axis=1)[:, 1] > gap], grid.boundary_edges["bottom"]
+mesh = Mesh(grid.nodes, grid.triangles, {"clamps": np.unique(clamps), "ground": np.unique(ground)},
+            {"clamps": clamps, "ground": ground}, solid.astype(int), ["gap", "solid"])
+
 model = dict(youngs_modulus=169e9, poisson_ratio=0.06, ground=mesh.boundary["ground"],
              prescribed_displacement={"clamps": (0, 0)})
 curve = electrostatic_actuation_path_2d(mesh, **model)
-curve.pull_in_electric_potential                      # the voltage maximum, V, or None
+curve.pull_in_electric_potential                      # the voltage maximum, V, or None: 135.5 here (about 8 s)
 curve.stability_limit_electric_potential              # where stability is first lost: the usable limit
 curve.travel, curve.electric_potential, curve.stable  # the curve, also past pull-in
 state = solve_electrostatic_actuation_2d(mesh, electric_potential=[5.0, 10.0], **model)
