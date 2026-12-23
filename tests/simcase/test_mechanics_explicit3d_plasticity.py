@@ -412,6 +412,8 @@ M = ["materials", "steel"]
 REFUSALS = {
     "no_yield_stress": (lambda: plastic_block(yield_stress=None), "E-PROPERTY-MISSING", "materials.steel.yield_stress"),
     "zero_yield_stress": (lambda: plastic_block(yield_stress="0 MPa"), "E-DOMAIN", "materials.steel.yield_stress"),
+    # amendment 2: a yield stress above Young's modulus (a yield strain above 1; most likely a unit slip)
+    "yield_stress_above_e": (lambda: plastic_block(yield_stress="250 GPa"), "E-DOMAIN", "materials.steel.yield_stress"),
     "negative_hardening": (lambda: plastic_block(isotropic_hardening_modulus="-1 MPa"), "E-DOMAIN",
                            "materials.steel.isotropic_hardening_modulus"),
     "voce_without_rate": (lambda: with_model(plastic_block(saturation_stress="100 MPa"), hardening="voce"),
