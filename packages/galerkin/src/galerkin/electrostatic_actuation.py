@@ -36,6 +36,7 @@ docs/packages/galerkin/electrostatic_actuation.md.
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -204,6 +205,16 @@ def _derivative(function, q):
     return out
 
 
+@lru_cache(maxsize=256)
+def _contraction(subscripts, shapes):
+    return np.einsum_path(subscripts, *(np.empty(shape) for shape in shapes), optimize=True)[0]
+
+
+def _einsum(subscripts, *operands):
+    """``np.einsum(.., optimize=True)`` with its order of contraction, the same for the same shapes, looked up once."""
+    return np.einsum(subscripts, *operands, optimize=_contraction(subscripts, tuple(a.shape for a in operands)))
+
+
 class _Block:
     """The P2 elements of one region: gradient operator, weights and scatter indices."""
 
@@ -230,12 +241,12 @@ class _Block:
         return np.moveaxis(np.einsum("tqij,tj->tqi", self.B, z[self.dofs]), -1, 0)
 
     def vector(self, p, size):
-        local = np.einsum("tq,itq,tqij->tj", self.w, p, self.B, optimize=True)
+        local = _einsum("tq,itq,tqij->tj", self.w, p, self.B)
         return np.bincount(self.dofs.ravel(), weights=local.ravel(), minlength=size)
 
     def matrix(self, D, size):
-        DB = np.einsum("tq,iktq,tqkj->tqij", self.w, D, self.B, optimize=True)
-        local = np.einsum("tqia,tqib->tab", self.B, DB, optimize=True)
+        DB = _einsum("tq,iktq,tqkj->tqij", self.w, D, self.B)
+        local = _einsum("tqia,tqib->tab", self.B, DB)
         return sp.csr_matrix((local.ravel(), (self.rows, self.cols)), (size, size))
 
 
@@ -352,7 +363,7 @@ class _Model:
             raise ValueError('mesh_stiffness must be "area" or "uniform"')
         f = self.field
         weight = f.w/f.area[:, None] if mesh_stiffness == "area" else f.w/np.mean(f.area)
-        local = np.einsum("tq,tqid,tqjd->tij", weight, f.G, f.G, optimize=True)
+        local = _einsum("tq,tqid,tqjd->tij", weight, f.G, f.G)
         K = sp.coo_matrix((local.ravel(), (np.repeat(f.cells, 6, axis=1).ravel(), np.tile(f.cells, (1, 6)).ravel())),
                           (n, n)).tocsr()
         rows = []
