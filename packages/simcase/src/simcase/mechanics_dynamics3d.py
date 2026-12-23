@@ -1174,8 +1174,10 @@ class _ModalResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
-                  **m3.supports_echo(p), "mode_count": int(p["mode_count"])}
-        if kind in (PRESTRESSED, ROTATING):
+                  **m3.supports_echo(p)}
+        if "mode_count" in p:
+            result["mode_count"] = int(p["mode_count"])
+        if "excitation_direction" not in p:
             return result, p
         result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
         if "element_order" in p:
@@ -1306,7 +1308,35 @@ class _PrestressResult(_ModalResult):
         held = sorted(pair for pairs in self.prestress_supports.values() for pair in pairs)
         out["prestress_prescribed_node_ids"] = np.array([n for n, _ in held], dtype=np.int64)
         out["prestress_prescribed_components"] = np.array([c for _, c in held], dtype=np.int64)
+        if self.heat is not None:
+            out["temperature"] = np.asarray(self.temperature, dtype=float)
         return out
+
+    @property
+    def temperature(self):
+        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
+        if self.heat is None:
+            return None
+        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
+
+    @property
+    def static_von_mises_stress(self):
+        """(T,) Pa: the von Mises stress of the static solution in each tetrahedron."""
+        s = np.asarray(self.response.static_stress)
+        deviator = s - np.trace(s, axis1=1, axis2=2)[:, None, None] / 3 * np.eye(3)
+        return np.sqrt(1.5 * np.sum(deviator ** 2, axis=(1, 2)))
+
+    def static_state(self) -> dict:
+        """The summary's ``static_state``: where the static displacement and von Mises stress are largest."""
+        from .results_common import tagged_array as ta, value_object as vo
+        size, stress = np.linalg.norm(self.response.static_displacement, axis=1), self.static_von_mises_stress
+        n, t = int(size.argmax()), int(stress.argmax())
+        nodes = np.asarray(self.mesh.nodes)
+        return {"maximum_displacement": vo(size[n], "maximum_displacement"), "node": n,
+                "position": ta(np.asarray(self.nodal_mesh.nodes)[n], "position"),
+                "maximum_von_mises_stress": vo(stress[t], "maximum_von_mises_stress"), "tetrahedron": t,
+                "region": self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])],
+                "centroid": ta(nodes[np.asarray(self.mesh.tets)[t]].mean(axis=0), "position")}
 
     def _static_echo(self, result, p):
         """The summary's static supports, loads and element order."""
@@ -1328,21 +1358,8 @@ class PrestressedModes3DRunResult(_PrestressResult):
     result_format = RESULT_FORMAT_PRESTRESSED
     layouts = (FIELD_LAYOUT_PRESTRESSED, FIELD_LAYOUT_PRESTRESSED_P2)
 
-    @property
-    def temperature(self):
-        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
-        if self.heat is None:
-            return None
-        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
-
     def engine_fields(self) -> dict:
         return PRESTRESSED_FIELDS
-
-    def arrays(self) -> dict:
-        out = super().arrays()
-        if self.heat is not None:
-            out["temperature"] = np.asarray(self.temperature, dtype=float)
-        return out
 
     def close_pairs(self) -> list:
         """1-based indices of consecutive modes whose frequencies agree within ``mechanics3d.CLOSE_PAIR``."""

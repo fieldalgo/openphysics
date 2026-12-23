@@ -204,14 +204,17 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 
 ## Limitations
 
-- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` resonances of slender
-  parts come out high. On linear tetrahedra the example's first natural frequency is 559 Hz at 2.5 mm (45 % too stiff),
+- **The body carries no static stress.** Under a preload the resonances move: use
+  [`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md).
+- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` resonances of slender parts come
+  out high. On linear tetrahedra the example's first natural frequency is 559 Hz at 2.5 mm (45 % too stiff),
   458.6 Hz at 1.25 mm and 445 Hz at 1 mm (about 1 min), against 415.7 Hz on ten-node tetrahedra of 2.5 mm. Use
-  `element_order: 2` where a part bends. The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
+  `element_order: 2` where a part bends. The run warns
+  ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every
-  interface. No prestress.
+  interface.
 - The size bound is 100,000 displacement unknowns (the solve factorizes once per frequency), and the
   returned arrays are bounded as above.
 - Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse

@@ -9,7 +9,8 @@
 내리며, 좌굴 하중에서 가장 낮은 진동수가 0이 됩니다.
 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)에 방법과 한계가 있습니다.
 기하, 메시 경로, 경계 이름, 하중, 열응력은 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 같습니다. Studio는 이 유형을
-열지 않습니다.
+열지 않습니다. 같은 물체가 조화 하중에 답하는 응답은
+[`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md)가 구합니다.
 
 예제 [`prestressed_modes_tension_bar.json`](../../../../../../examples/simcase/prestressed_modes_tension_bar.json)은
 10 × 10 × 200 mm 강철 봉을 100 MPa로 당긴 뒤 양 끝을 고정한 것입니다.
