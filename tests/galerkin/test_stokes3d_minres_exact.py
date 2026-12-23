@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from process_memory import child_env
+
 N1_N16 = ("be786a150171a997dc0072ff7bd3d0e8be2861fcebde13b6b65263eb599201a0",
           "4a331f285716df76850bac60cbd75ee0e48d8be29ddf5bc81e1af2176909ac02",
           "67fef725844422c3fc543e52e588ed3668f4fea4e7b8f995cff9f21840f75fd6")
@@ -73,8 +75,8 @@ print(json.dumps({"returncode": done.returncode, "peak_rss_gib": rss, "stdout": 
 
 
 def run(case, n, factor):
-    here = str(Path(__file__).parent)
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([here, os.environ.get("PYTHONPATH", "")]),
+    env = child_env()  # process_memory's folder, which test_stokes3d imports
+    env.update(PYTHONPATH=os.pathsep.join([str(Path(__file__).parent), env["PYTHONPATH"]]),
                OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
     done = subprocess.run([sys.executable, "-c", _WRAPPER, _CHILD, case, str(n), repr(factor[0]), str(factor[1])],
                           capture_output=True, text=True, env=env, check=True)
