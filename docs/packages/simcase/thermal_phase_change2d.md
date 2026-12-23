@@ -21,8 +21,8 @@
  "geometry": {"length_unit": "m", "depth": null, "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 0.01}},
  "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
    "phase_change": {
-     "solid":  {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "1.5 J/(m^3 K)"},
-     "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": "1 J/(m^3 K)"},
+     "solid":  {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": {"value": "1.5 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
+     "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
      "volumetric_latent_heat": "10 J/m^3", "melting_temperature": "273.15 K"}}},
  "physics": {"pc": {"type": "thermal.phase_change2d", "material": "pcm", "initial_temperature": "263.15 K",
    "prescribed_temperature": {"left": {"unit": "K", "values": [263.15, 283.15, 283.15, "..."]}}}},
