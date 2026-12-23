@@ -257,6 +257,12 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
     let acute: Vec<bool> = (0..n).map(|v| is_acute(points, segments, &incident[v], v)).collect();
     let mut centres = vec![false; n];
     let mut hub_radius = vec![0.0f64; n];
+    // two hubs joined by a segment are not protected (see below)
+    let joined = |c: u32| incident[c as usize].iter()
+        .any(|&j| segments[j as usize].iter().any(|&o| o != c && incident[o as usize].len() > HUB));
+    let protect = |c: u32| !joined(c) || incident[c as usize].len() > JOINED
+        || least_angle(points, segments, &incident[c as usize], c as usize) < THIN;
+    let mut checked: HashMap<u32, bool> = HashMap::default();
     // each acute vertex's shell window: points of one shell on two of its segments at
     // angle θ must lie within about θ² of one radius (else each encroaches the other's
     // pieces), and the window is as wide as that allows, so that exact double points
@@ -336,13 +342,18 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
         // piece is missing is protected first, Shewchuk-style: every segment at it gets a
         // point at one distance rc from it (rc = min of 2/3 of the distance to its
         // nearest neighbour, a third of each segment, half of each segment's first
-        // piece), so that the thin wedges between its segments get common shells
+        // piece), so that the thin wedges between its segments get common shells. Not so
+        // two hubs joined by a segment (the corners of a strip whose sides are divided
+        // differently): the shells of one encroach the pieces at the other, whose shells
+        // encroach back, 88,753 nodes from 168 points; the lazy rules need 4,168. They
+        // are protected all the same when they are large or their wedges very thin,
+        // where the lazy rules are slow or do not end
         let mut hubs_now: Vec<u32> = Vec::new();
         for &(k, i) in &missing {
             let p = pieces[k][i];
             for c in [p.u, p.v] {
                 if (c as usize) < n && incident[c as usize].len() > HUB && hub_radius[c as usize] == 0.0
-                    && !hubs_now.contains(&c) {
+                    && !hubs_now.contains(&c) && *checked.entry(c).or_insert_with(|| protect(c)) {
                     hubs_now.push(c);
                 }
             }
@@ -683,6 +694,12 @@ impl StageClock {
 /// More segments than this at an input vertex make it a hub (a fan's centre): its star is
 /// not walked for every piece at it.
 const HUB: usize = 32;
+/// Two hubs joined by a segment are left to the lazy rules up to this many segments at one:
+/// with 5,000 they took 13 s where protection takes 1.6.
+const JOINED: usize = 1024;
+/// ... and down to this smallest angle between its segments: at 3.5e-4, where the angle's
+/// square is a rounding of float32 coordinates, a fan of 18,000 did not end.
+const THIN: f64 = 1.0 / 2048.0;
 
 #[derive(Clone, Copy, Debug)]
 enum Rule {
@@ -883,6 +900,12 @@ fn grid_floor(rc: f64, d: f64, lo: f64) -> Option<f64> {
 /// between them): a hash grid of cell 1/sqrt(n) and the 27 cells about each; 0 for fewer
 /// than two.
 fn shell_exponent(points: &[P3], segments: &[[u32; 2]], inc: &[u32], v: usize) -> i32 {
+    let th = least_angle(points, segments, inc, v);
+    if th > 0.0 { ((-(th * th).log2()).ceil() as i32 + 1).clamp(24, 30) } else { 30 }
+}
+
+/// The smallest angle between the segments `inc` at vertex v, as the chord of their directions.
+fn least_angle(points: &[P3], segments: &[[u32; 2]], inc: &[u32], v: usize) -> f64 {
     let xv = &points[v];
     let dirs: Vec<P3> = inc.iter().map(|&j| {
         let s = segments[j as usize];
@@ -890,8 +913,7 @@ fn shell_exponent(points: &[P3], segments: &[[u32; 2]], inc: &[u32], v: usize) -
         let l = dot(&d, &d).sqrt();
         [d[0] / l, d[1] / l, d[2] / l]
     }).collect();
-    let th = min_chord(&dirs);
-    if th > 0.0 { ((-(th * th).log2()).ceil() as i32 + 1).clamp(24, 30) } else { 30 }
+    min_chord(&dirs)
 }
 
 fn min_chord(u: &[P3]) -> f64 {

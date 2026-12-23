@@ -25,7 +25,8 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from meshloom._core import check_plc, mixed_predicate_signs, recover_segments  # noqa: E402
+from meshloom._core import check_plc, mesh_plc, mixed_predicate_signs, recover_segments  # noqa: E402
+from recovery_cases import fanned_plate  # noqa: E402
 
 TILT = np.array([[2, 1, 0], [-1, 2, 1], [0, 1, 3]], dtype=float)
 
@@ -541,3 +542,45 @@ def test_parity_refuses_surfaces_that_are_not_closed():
         assert u in loop and v in loop
     with pytest.raises(ValueError, match="domain"):
         mesh_plc(pts, facets, domain="inside")
+
+
+def disc_stack(sectors, angle, height, single):
+    """Two equal sectors of a disc, one above the other, their centres joined by an edge; every face as triangles."""
+    turn = 0.3 + angle * np.arange(sectors + 1) / sectors
+    flat = np.vstack(([[0.0, 0.0]], np.column_stack((np.cos(turn), np.sin(turn)))))
+    n = len(flat)
+    points = np.vstack([np.column_stack((flat, np.full(n, z))) for z in (0.0, height)])
+    facets = [[[k * n, k * n + i, k * n + i + 1]] for k in (0, 1) for i in range(1, sectors + 1)]
+    for i in range(n):
+        j = (i + 1) % n
+        facets += [[[i, j, n + j]], [[i, n + j, n + i]]]
+    return points.astype(np.float32).astype(float) if single else points, facets
+
+
+def recovered(points, facets):
+    segments = check_plc(points, np.zeros((0, 2)), facets)["subsegments"]
+    return recover_segments(points, segments)["stats"]
+
+
+def test_two_fan_centres_joined_by_a_segment_do_not_split_each_other():
+    """A plate of 40 x 2 x 0.5, 168 points, its long edges in 80 and 2 pieces: 44 segments meet at the middle of the
+    coarse edge, above and below. Protected both, each split the other's segments in turn: 88,753 nodes."""
+    points, facets = fanned_plate(40.0, 2.0, 0.5, 80, 2)
+    m = mesh_plc(points, facets)
+    x = m["nodes"][m["tetrahedra"]]
+    volume = np.linalg.det(x[:, 1:] - x[:, :1]) / 6
+    assert volume.min() > 0 and volume.sum() == pytest.approx(40.0, rel=1e-12)
+    assert len(m["nodes"]) < 6000
+
+
+@pytest.mark.parametrize("sectors, angle", [(100, 0.01), (2000, 2.0)])
+def test_joined_fan_centres_stay_protected_where_the_other_rules_are_slow(sectors, angle):
+    """Very thin wedges with float32 points (1e-4 between segments), which do not end without protection, and more than
+    1024 segments: each segment still gets the shells of its centre."""
+    stats = recovered(*disc_stack(sectors, angle, 0.5, True))
+    assert stats["protection_points"] > 4 * sectors
+
+
+def test_joined_fan_centres_of_ordinary_angles_are_left_alone():
+    stats = recovered(*disc_stack(100, 0.1, 0.5, True))
+    assert stats["protection_points"] + stats["bisection_points"] < 200

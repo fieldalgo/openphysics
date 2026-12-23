@@ -379,7 +379,12 @@ names may change before the mesher's public API.
   segments are rounded down to that grid too. The points of a thin fan's segments then
   lie on common spheres, so float32 rim points, whose radii differ by a rounding, do
   not make the segments encroach each other without end (a 36,000-segment fan
-  converges in 90 rounds, with e = 26). A round's split points are put in order by their
+  converges in 90 rounds, with e = 26). Two such vertices joined by a segment, as on a
+  strip whose long sides are divided differently, are not protected: the shells of each
+  would split the segments of the other in turn (a plate given by 168 points got 88,753
+  nodes, and gets 4,168 without). They are protected all the same with more than 1024
+  segments, or with an angle below 2^-11 (0.028 degrees) between two of them, where the rules
+  above are slow or, with float32 points, may not end. A round's split points are put in order by their
   segment's ends (by coordinates) and parameter before the BRIO order of insertion, so the
   round does not depend on how the input numbers its points and segments; the perturbation
   below still does. The result is the Delaunay tetrahedralization of the input
