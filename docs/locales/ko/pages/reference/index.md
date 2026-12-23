@@ -110,6 +110,7 @@
 - [2D 계면의 박리(`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md)
 - [3D 계면의 박리(`mechanics.cohesive3d`)](../packages/simcase/mechanics_cohesive3d.md)
 - [상자 안 균열의 응력 확대 계수(`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md)
+- [상자 안 균열의 피로 수명(`results.crack_growth`)](../packages/simcase/crack_life.md)
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md)
 - [판과 쉘의 적층과 파손](../packages/simcase/mechanics_laminate.md)
