@@ -852,16 +852,25 @@ def _pattern(template):
     return ".+?".join(re.escape(part) for part in parts)
 
 
+#: the code of an engine warning that has no code of its own
+ENGINE_WARNING = "W-ENGINE-WARNING"
+
+
+def engine_warning_message(text, count):
+    """The W-ENGINE-WARNING message: the engine's text verbatim, then how many times it was warned."""
+    return f"galerkin.level_set warned {count} time(s): {text}"
+
+
 def engine_warning_code(text):
     """The code of one warning of galerkin.level_set, matched against the engine's own templates; an engine warning
-    with no code is an internal error, never dropped."""
+    that matches none is ``W-ENGINE-WARNING``, kept with its text verbatim, never dropped and never fatal."""
     from galerkin import level_set
     if re.match(_pattern(level_set.CAPILLARY_TIME_STEP_WARNING) + "(" + re.escape(level_set.SEMI_IMPLICIT_NOTE)
                 + ")?$", text):
         return "W-CAPILLARY-TIME-STEP"
     if re.match(_pattern(level_set.BAND_RADIUS_WARNING) + "$", text):
         return "W-INTERFACE-BAND"
-    raise RuntimeError(f"{TYPE}: galerkin.level_set warned {text!r}, which has no diagnostic code here")
+    return ENGINE_WARNING
 
 
 def _failure(exc, path, t):
@@ -933,6 +942,7 @@ class TwoPhaseRunResult:
         from physmat.units import Diagnostic
         _name, _p, path = common.entry(self.doc)
         notes = []
+        other = {}                                    # an uncoded engine text -> how many times it was warned
         for w in caught:
             if not issubclass(w.category, RuntimeWarning) or Path(w.filename).name not in (
                     "two_phase2d.py", "level_set.py"):
@@ -940,8 +950,13 @@ class TwoPhaseRunResult:
                 continue
             text = str(w.message)
             code = engine_warning_code(text)
+            if code == ENGINE_WARNING:
+                other[text] = other.get(text, 0) + 1
+                continue
             where = "mesh.element_size" if code == "W-INTERFACE-BAND" else path
             notes.append(Diagnostic(code, where, text))
+        for text, count in other.items():
+            notes.append(Diagnostic(ENGINE_WARNING, path, engine_warning_message(text, count)))
         s = self.solved
         _e, warns, _note = mass_check(s.area, self.prepared.options["area_correction"])
         if warns:
@@ -957,7 +972,8 @@ class TwoPhaseRunResult:
                                     f"instant {kept[step]}), {before} at the output instant before: pieces merged or "
                                     "vanished"))
         for d in notes:
-            if not any(x.code == d.code and x.path == d.path for x in self.doc.diagnostics):
+            if not any(x.code == d.code and x.path == d.path and (d.code != ENGINE_WARNING or x.message == d.message)
+                       for x in self.doc.diagnostics):
                 self.doc.diagnostics.append(d)
         self.warnings = notes
 

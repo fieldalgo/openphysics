@@ -21,6 +21,7 @@ the engine is called on purpose up to its capillary check and stopped there (the
 
 import copy
 import warnings
+from types import SimpleNamespace
 
 import galerkin.level_set as engine
 import numpy as np
@@ -350,8 +351,41 @@ def test_engine_warnings_map_to_one_code_each():
     assert tp.engine_warning_code(text) == "W-CAPILLARY-TIME-STEP"
     assert tp.engine_warning_code(text + engine.SEMI_IMPLICIT_NOTE) == "W-CAPILLARY-TIME-STEP"
     assert tp.engine_warning_code(engine.BAND_RADIUS_WARNING.format(band=0.3, radius=0.2)) == "W-INTERFACE-BAND"
-    with pytest.raises(RuntimeError, match="no diagnostic code"):
-        tp.engine_warning_code("something new")
+    assert tp.engine_warning_code("something new") == "W-ENGINE-WARNING"
+
+
+def _warned(texts, filename=engine.__file__):
+    return [warnings.WarningMessage(t, RuntimeWarning, filename, 1) for t in texts]
+
+
+def test_k8_an_uncoded_engine_warning_is_kept_verbatim():
+    doc, prep = prepared(document())
+    kept = np.asarray(prep.kept)
+    t = np.asarray(prep.kwargs["time"], dtype=float)
+    solved = SimpleNamespace(time=t, area=np.ones(len(t)),
+                             level_set=np.repeat(np.asarray(prep.level_set)[None, :], len(t), axis=0))
+    result = tp.TwoPhaseRunResult(doc, prep, solved, {}, [])
+    new, other = "a new engine text, step 3", "another text"
+    band = engine.BAND_RADIUS_WARNING.format(band=0.3, radius=0.2)
+    result.add_warnings(_warned([new, other, new, band]))
+    found = [(d.code, d.path, d.message) for d in result.warnings]
+    assert found == [("W-INTERFACE-BAND", "mesh.element_size", band),
+                     ("W-ENGINE-WARNING", "physics.tp", tp.engine_warning_message(new, 2)),
+                     ("W-ENGINE-WARNING", "physics.tp", tp.engine_warning_message(other, 1))]
+    assert tp.engine_warning_message(new, 2).endswith(": " + new)               # the text verbatim, at the end
+    assert [d for d in doc.diagnostics if d.code == "W-ENGINE-WARNING"] == result.warnings[1:]
+    assert len(kept) >= 2
+
+
+def test_k8_other_modules_warnings_pass_through():
+    doc, prep = prepared(document())
+    t = np.asarray(prep.kwargs["time"], dtype=float)
+    solved = SimpleNamespace(time=t, area=np.ones(len(t)),
+                             level_set=np.repeat(np.asarray(prep.level_set)[None, :], len(t), axis=0))
+    result = tp.TwoPhaseRunResult(doc, prep, solved, {}, [])
+    with pytest.warns(RuntimeWarning, match="elsewhere"):
+        result.add_warnings(_warned(["elsewhere"], filename="numpy_thing.py"))
+    assert result.warnings == []
 
 
 def test_no_surface_tension_has_no_bound():
