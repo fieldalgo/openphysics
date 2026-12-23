@@ -253,7 +253,8 @@ def _slots_contact():
                 {"pattern": f"{p}.{c}.master", "kind": "string"},
                 q("friction_coefficient", "friction_coefficient", ("BD", "AV")),
                 q(f"{c}.friction_coefficient", "friction_coefficient", ("BD", "AV")),
-                q("load_factors", "load_path_factor", ("SL", "TA"))] + rigid
+                q("load_factors", "load_path_factor", ("SL", "TA")),
+                {"pattern": f"{p}.accept", "kind": "accept"}] + rigid
     return _rows(CONTACT, extra, {key: f"{CONTACT} takes it from materials.<m>" for key in ELASTIC_KEYS}
                  | {"element_order": f"{CONTACT} solves on linear tetrahedra; element_order 2 is not taken",
                     "load_steps": f"{CONTACT} takes no load path as load_steps; with friction, give load_factors",
@@ -1146,11 +1147,14 @@ def check_contact3d(document, mesh) -> None:
 def _contact_solve(doc, path, solve):
     """``solve()``, with what galerkin says about the contact patches in the document's diagnostics."""
     from ._contact_checks import solve_contact
-    from .diagnostics import forget
+    from .diagnostics import acknowledge, forget
     from physmat.units import Diagnostic
     forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE")                 # of an earlier run of this document
     solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
-    doc.diagnostics.extend(Diagnostic(*note) for note in notes)
+    accepted = (doc.data["physics"][path.split(".", 1)[1]].get("accept")) or {}
+    for note in notes:
+        found = Diagnostic(*note)
+        doc.diagnostics.append(found if accepted.get(found.code) is None else acknowledge(found, accepted[found.code]))
     return solved
 
 
