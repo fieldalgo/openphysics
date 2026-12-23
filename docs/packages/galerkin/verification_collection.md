@@ -50,6 +50,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [Buckling of a laminated panel with a hole](#buckling-of-a-laminated-panel-with-a-hole) (this page) | [`verification_panel_with_hole.py`](../../../examples/galerkin/verification_panel_with_hole.py) |
 | Structure | [Buckling of a long cylinder under axial compression](#buckling-of-a-long-cylinder-under-axial-compression) (this page) | [`verification_long_cylinder_buckling.py`](../../../examples/galerkin/verification_long_cylinder_buckling.py) |
 | Structure | [Peeling of a 3D double cantilever beam](#peeling-of-a-3d-double-cantilever-beam) (this page) | [`verification_cohesive_beam.py`](../../../examples/galerkin/verification_cohesive_beam.py) |
+| Structure | [A square pad on a large block](#a-square-pad-on-a-large-block) (this page) | [`verification_square_pad.py`](../../../examples/galerkin/verification_square_pad.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -70,6 +71,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Electromagnetics | [TEAM problem 30: a three-phase induction motor](#team-problem-30-a-three-phase-induction-motor) (this page) | [`verification_induction_motor.py`](../../../examples/galerkin/verification_induction_motor.py) |
 | Electromagnetics | [TEAM problem 6 as posed: a hollow sphere in an applied field](#team-problem-6-as-posed-a-hollow-sphere-in-an-applied-field) (this page) | [`verification_sphere_applied_field.py`](../../../examples/galerkin/verification_sphere_applied_field.py) |
 | Electromagnetics | [TEAM problem 30 fed by voltage through a circuit](#team-problem-30-fed-by-voltage-through-a-circuit) (this page) | [`verification_motor_circuit.py`](../../../examples/galerkin/verification_motor_circuit.py) |
+| Electromagnetics | [Stability of a quadrupole mass filter](#stability-of-a-quadrupole-mass-filter) (this page) | [`verification_quadrupole_filter.py`](../../../examples/galerkin/verification_quadrupole_filter.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Acoustics | [End correction of a flanged pipe](#end-correction-of-a-flanged-pipe) (this page) | [`verification_flanged_pipe.py`](../../../examples/galerkin/verification_flanged_pipe.py) |
@@ -82,9 +84,12 @@ python examples/galerkin/verification_radiating_bar.py
 | Coupled | [A thermoelectric leg between copper electrodes](#a-thermoelectric-leg-between-copper-electrodes) (this page) | [`verification_thermoelectric_leg.py`](../../../examples/galerkin/verification_thermoelectric_leg.py) |
 | Coupled | [A thermoelectric generator with temperature-dependent properties](#a-thermoelectric-generator-with-temperature-dependent-properties) (this page) | [`verification_thermoelectric_generator.py`](../../../examples/galerkin/verification_thermoelectric_generator.py) |
 | Coupled | [Supercooling of a Peltier couple by a current pulse](#supercooling-of-a-peltier-couple-by-a-current-pulse) (this page) | [`verification_peltier_pulse.py`](../../../examples/galerkin/verification_peltier_pulse.py) |
+| Coupled | [A microresonator pulled by an electrode](#a-microresonator-pulled-by-an-electrode) (this page) | [`verification_biased_resonator.py`](../../../examples/galerkin/verification_biased_resonator.py) |
+| Coupled | [Thermal expansion of an alloy filled with ceramic spheres](#thermal-expansion-of-an-alloy-filled-with-ceramic-spheres) (this page) | [`verification_filled_alloy.py`](../../../examples/galerkin/verification_filled_alloy.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 | Optics | [Focal length of a Cooke triplet](#focal-length-of-a-cooke-triplet) (this page) | [`verification_cooke_triplet.py`](../../../examples/galerkin/verification_cooke_triplet.py) |
+| Optics | [Focal lengths of an achromatic doublet](#focal-lengths-of-an-achromatic-doublet) (this page) | [`verification_achromatic_doublet.py`](../../../examples/galerkin/verification_achromatic_doublet.py) |
 
 ## How to read the results
 
@@ -700,6 +705,27 @@ solutions, not measurements.** The table gives the force on an arm in N.
 Elements of 1 mm are too long for this interface: the force rises and falls a little each time the crack passes a row of elements. Between 0.5 and 1/3 mm, solved afterwards, the largest change is 0.7 %. No change is planned: the full ladder stays at 1 and 0.5 mm. The manual says that half a beam needs half the
 fracture energy, but its input gives the half model the full 0.9 N/mm; the whole interface therefore has 1.8 N/mm here. The test runs elements of 1 mm and allows 4 %.
 
+### A square pad on a large block
+
+A uniform pressure acts on a square of side 2a on the flat top of an elastic block (ν = 0.3). **Compared with Steinbrenner's factors for a half-space as tabulated by Bowles, *Foundation Analysis and Design*, table 5-2.** The table was read in a copy of
+its pages, not in the book. The adaptive solver starts from cells of 4a, so the first meshes do not even resolve the pad. Settlements are in units of a p (1 − ν²)/E.
+
+| Difference of settlement | Published | 5,592 nodes | 18,071 | 60,337 | Difference |
+|---|---|---|---|---|---|
+| centre minus the point a below it | 0.7577 | 0.7592 | 0.7582 | 0.7585 | +0.10 % |
+| centre minus the point 2a below it | 1.2863 | 1.2819 | 1.2858 | 1.2867 | +0.03 % |
+| centre minus corner | 1.120 | 1.1190 | 1.1210 | 1.1218 | +0.16 % |
+
+| Criterion, fixed before the run | Measured on the finest | Verdict |
+|---|---|---|
+| S1-a: centre minus 2a below within 2 % | 0.03 % | met |
+| S1-b: centre minus a below within 3 % | 0.10 % | met |
+| S1-c: centre minus corner within 2 % | 0.16 % | met |
+| S1-d: the change of each falls | 0.0010 to 0.0003; 0.0039 to 0.0009; 0.0020 to 0.0009 | met |
+
+The block is 32a in each direction and held at its base, so it is not a half-space. Differences between nearby points hardly feel that; a settlement itself would be about 2 % too small, by an estimate. The factors have three digits, which is up to 0.4 % of the
+smallest. The full ladder takes 100 s. The test stops at 5,000 nodes and allows 1 %.
+
 ## Heat
 
 ### NAFEMS T2: a bar that radiates from its end
@@ -1034,6 +1060,28 @@ with a voltage source (`solve_circuit_rotating_machine`). **Compared with Table 
 
 The test runs n = 96 with the bounds of the criteria.
 
+### Stability of a quadrupole mass filter
+
+Ions of 40 u fly between four rods with a constant and a 4 MHz voltage. **Compared with Syed et al., J. Am. Soc. Mass Spectrom. 24 (2013) 1493:** the first stability region ends at a = 0.23699, q = 0.70600. The field is that of ideal rods, a
+function of place and time. Two ions traced over one period tell whether the motion stays bounded.
+
+| Quantity | Reference | 50 steps per period | 100 | 200 | Difference |
+|---|---|---|---|---|---|
+| a at the tip | 0.23699 | 0.237001 | 0.236996 | 0.236994 | +0.002 % |
+| q at the tip | 0.70600 | 0.705556 | 0.705886 | 0.705969 | −0.004 % |
+| lower end of the window on a/q = 0.2/0.7 | 0.59251 (our own) | 0.591717 | 0.592311 | 0.592460 | −0.008 % |
+| upper end | 0.73046 (our own) | 0.730102 | 0.730368 | 0.730434 | −0.003 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| Q1-a: a and q of the tip within 0.05 % | 0.002 and 0.004 % | met |
+| Q1-b: order in the step 2 ± 0.1 | 2.00 for both, against 0.236994, 0.705996 | met |
+| Q1-c: ends of the window within 0.1 % of Mathieu's equation | 0.008 and 0.003 % | met |
+| Q1-d: of 100 ions, none left after 40 periods at q = 0.5 and 0.8, all at 0.66 | 0, 0 and 100, at every step size | met |
+
+The values marked "our own", and the more precise tip used for the order, are an integration of Mathieu's equation without `galerkin`. The COMSOL application library reads a window "between q = 0.6 and q = 0.75" on the same line from its plot, for round rods
+and a finite flight. The test runs 50 and 100 steps.
+
 ## Acoustics
 
 ### A rigid cavity with a half-height wall
@@ -1306,6 +1354,56 @@ measurement of Snyder et al. (2002), as printed in the listing of the Ansys Coup
 
 The guide adjusted the Seebeck coefficient so that the steady temperature fits, so the first row checks only the set-up. The pulse was not fitted. The measured numbers are whole degrees at whole seconds. The test runs the first two meshes with the bounds of the criteria.
 
+### A microresonator pulled by an electrode
+
+A polysilicon beam, 45 µm long and 2 µm thick, is held at both ends 0.1985 µm above an electrode under its middle 20 µm. **Compared with another program's solution:** the COMSOL application library 6.4, "biased resonator 2D", the same plane-strain problem.
+
+| Quantity | COMSOL | Mesh 1 | Mesh 2 | Mesh 4 | Difference |
+|---|---|---|---|---|---|
+| pull-in voltage, V | 63.3 | 63.360 | 63.396 | 63.413 | +0.18 % |
+| travel at pull-in, share of the gap | 0.37 | 0.3713 | 0.3712 | 0.3712 | +0.001 |
+| deflection at 35 V, nm | 11 | 11.159 | 11.141 | 11.134 | +1.2 % |
+| mode 1, MHz | 8.5 | 8.549 | 8.539 | 8.538 | +0.4 % |
+| mode 1 at 45 V, MHz | 7.7 | 7.666 | 7.658 | 7.658 | −0.5 % |
+| mode 2, MHz | 23 | 23.254 | 23.159 | 23.149 | +0.6 % |
+| mode 3, MHz | 44 | 44.667 | 44.447 | 44.425 | +1.0 % |
+
+| Criterion, fixed before the run | Measured on mesh 4 | Verdict |
+|---|---|---|
+| R1-a: pull-in within 1 %, at 0.37 ± 0.01 of the gap | 0.18 %, 0.371 | met |
+| R1-b: deflection within 5 % | 1.2 % | met |
+| R1-c: 8.5 and 7.7 MHz within 1 %, 23 MHz within 2.5 %, 44 MHz within 1.5 % | 0.4, 0.5, 0.6, 1.0 % | met |
+| R1-d: the change of the pull-in voltage falls, the last below 0.2 % | 0.036, then 0.017 V (0.03 %) | met |
+
+- **The bounds were written after a calculation by hand had been seen.** Beam elements with shear gave 63.30 V, 11.17 nm and 8.54 MHz.
+- **The material is our reading.** The reference names polysilicon without its constants. 160 GPa, 0.22 and 2320 kg/m³ come from another paper that uses the program and lists them for polysilicon.
+- The reference prints two or three digits, so most of the differences are within its rounding. The full ladder takes three minutes. The test runs the first two meshes with the bounds of the criteria.
+
+### Thermal expansion of an alloy filled with ceramic spheres
+
+The aluminium alloy AlSi12 holds stiff spheres that expand less. **Compared with another program's solution:** arXiv:2605.10957, tables 2 and 3, finite elements on cells with 50 spheres at random, the most even packing. **The arrangements differ:** here one sphere
+sits in the middle of a cube.
+
+| Filler | Expansion there, 10⁻⁶/K | 8 elements per side | 16 | 24 | Extrapolated | Difference | Bulk modulus there, GPa | Extrapolated | Difference |
+|---|---|---|---|---|---|---|---|---|---|
+| Al₂O₃, 10 % | 21.592 | 21.305 | 21.502 | 21.551 | 21.591 | −0.01 % | 84.580 | 84.584 | +0.01 % |
+| Al₂O₃, 20 % | 19.586 | 19.322 | 19.513 | 19.556 | 19.589 | +0.02 % | 92.259 | 92.242 | −0.02 % |
+| Al₂O₃, 30 % | 17.664 | 17.419 | 17.595 | 17.632 | 17.662 | −0.01 % | 101.044 | 101.055 | +0.01 % |
+| SiC, 30 % | 16.883 | 16.630 | 16.810 | 16.849 | 16.879 | −0.02 % | 98.228 | 98.242 | +0.01 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| T1-a: extrapolated expansion within 0.5 % | 0.02 % at most | met |
+| T1-b: extrapolated bulk modulus within 0.5 % | 0.02 % at most | met |
+| T1-c: expansion on 24 elements within 1.5 % | 0.20 % at most | met |
+| T1-d: bulk modulus of every mesh at or above the Hashin–Shtrikman lower bound | in all twelve | met |
+| T1-e: the changes fall | in all eight rows of values | met |
+
+**How much the arrangement matters.** A second regular array, face-centred cubic, was solved for comparison only: 21.588, 19.591, 17.683 and 16.903 · 10⁻⁶/K. The two arrays differ by 0.01 % at 10 and 20 % and by 0.12 and 0.14 % at 30 %. In the paper,
+evenly and closely packed random cells differ by up to 0.8 %. So the agreement above is closer than the arrangement allows one to claim; it supports about 0.1 % at 30 %, not 0.02 %.
+
+The expansion and the bulk modulus are not independent: Levin's exact relation ties them. The full ladder takes 14 minutes, nearly all of it on 24 elements. The test runs Al₂O₃ at 30 % on 8 and 16 elements and allows 1.5 % on the expansion.
+
 ## Optics
 
 ### Focal length of a Cooke triplet
@@ -1328,3 +1426,24 @@ follows the same ray from sphere to sphere without a mesh.
 
 The last two rows show what flat faces cost: the normal is exact, but the ray meets the flat face and not the sphere. The refractive indices, 1.6226085614 and 1.6236551229, follow from
 the glass data that the documentation names. The test runs 16 cells and allows 5·10⁻⁴ for the crossings.
+
+### Focal lengths of an achromatic doublet
+
+Newport's lens PAC052 joins an N-BK7 and an N-SF5 lens. **Compared with the manufacturer's design data:** focal length 100 mm, back focal length 96.5 mm, front focal length 98.8 mm. The indices follow from Schott's coefficients as listed by
+refractiveindex.info. Rays 0.5 mm from the axis pass a mesh whose layers follow the three spheres.
+
+| Length at 589 nm, mm | Design data | Paraxial (our own) | 4 cells | 8 | 16 |
+|---|---|---|---|---|---|
+| focal length | 100 | 100.0244 | 100.0217 | 100.0230 | 100.0229 |
+| back focal length | 96.5 | 96.5548 | 96.5545 | 96.5546 | 96.5546 |
+| front focal length | 98.8 | 98.8442 | 98.8343 | 98.8375 | 98.8375 |
+
+| Criterion, fixed before the run | Measured with 16 cells | Verdict |
+|---|---|---|
+| O1-a: within 0.1 % of the design data | 0.023, 0.057, 0.038 % | met |
+| O1-b: within 0.03 % of our own paraxial trace | 0.0015, 0.0003, 0.0067 % | met |
+| O1-c: back focal length, 656.3 minus 486.1 nm, within 0.01 mm of 0.064 mm | 0.06396 mm | met |
+| O1-d: the errors against the paraxial trace fall | focal length 0.00146 mm with 8 cells, 0.00148 with 16 | **registered, not met** |
+
+The errors stop falling because the rays run 0.5 mm from the axis, not along it: that distance alone shortens the lengths by up to 0.007 mm. No change is planned: against an exact trace of the same rays, made afterwards, the errors fall at every
+refinement, to 0.00002 mm. The catalogue rounds the back focal length by more than any of our errors. The test runs 4 and 8 cells with the bounds of a to c.
