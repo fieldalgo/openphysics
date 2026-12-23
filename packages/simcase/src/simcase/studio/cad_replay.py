@@ -494,12 +494,13 @@ _SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
 def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False, defeature_survey=None,
-           face_geometry=None):
+           face_geometry=None, contact_pairs=False):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
     curved faces; both go to the worker's ``--plc`` request, which checks them. ``edge_points`` asks for the exact
-    middle points of the curved faces' edges as well (cad_document_v16.md section 17.2).
+    middle points of the curved faces' edges as well (cad_document_v16.md section 17.2). ``contact_pairs`` asks for each
+    contact facet's pair of faces and each pair's area (the worker's ``--contact-pairs``, section 18.2.1).
 
     ``defeature_survey`` (version 16 section 5.2, "The sizes a body has") names a body whose holes, fillets and
     chamfers the replay lists without removing any (the worker's ``--defeature-survey``). A value that is not of a
@@ -543,6 +544,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
             if edge_points:
                 args.append("--edge-points")
+            if contact_pairs:
+                args.append("--contact-pairs")
         job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
                           env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
@@ -559,6 +562,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
                 return worker_lacks("plc", "The installed CAD worker lacks the planar boundary adapter.")
             if edge_points and "edge_points" not in result["plc"]:
                 return worker_lacks("edge_points", "The installed CAD worker gives no points for curved edges.")
+            if contact_pairs and "facet_pairs" not in result["plc"]:
+                return worker_lacks("contact_pairs", "The installed CAD worker gives no pairs of faces in its contacts.")
         elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)
         return result
