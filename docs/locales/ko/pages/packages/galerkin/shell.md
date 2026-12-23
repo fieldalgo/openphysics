@@ -228,4 +228,6 @@ clamped 곡면 쉘의 온도 사례는 판정하지 않습니다: 정확해가 �
   변위의 1.4e-3); 세분하면 약 3차로 사라집니다.
 - 거의 자유로운 얇은 쉘은 반올림에 민감합니다(R/h = 100에서 약 1e-9).
 - 반올림 오차는 Mindlin 판처럼 (폭/두께)²에 비례해 커집니다.
+- `rectangle_mesh`로 만든 `planar_shell_mesh`는 대각선이 한 방향입니다. 전단 좌굴에는 대각선이 번갈아 있는 평면
+  `parametric_shell_mesh`를 쓰십시오([이유](plate_shell_buckling.md#한계)).
 - 정적입니다. [고유진동수](plate_shell_modes.md)와 [선형 좌굴](plate_shell_buckling.md)이 같은 요소를 씁니다.
