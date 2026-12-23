@@ -38,6 +38,7 @@ from . import _transient_flow as _flow
 from ._buoyant_flow_common import CoupledSystem, flow_warnings, refuse_two_conditions, vector2
 from ._conjugate_heat_common import exterior_mask, local_edges, source_values, tag_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rounding_floor import STOP_ROUNDING, rounding_stop
 from .buoyant_flow import BuoyantFlowResult
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -100,7 +101,9 @@ class TransientBuoyantFlowResult(ResultSurface):
     step whose free rows leave a gross residual (half the sum of |residual|) above 1e-3 of it. probe_points {name: (2,)} m; probe_velocity {name: (S+1, 2)}, probe_temperature
     {name: (S+1,)}, probe_pressure {name: (S,)} (at time[1:]), evaluated in the P2/P1 fields (velocity zero and
     pressure NaN at a probe outside the fluid). newton_residuals: per step, the normalized residual at its start and
-    after each Newton solve; newton_solves (S,). rayleigh_number and warnings as BuoyantFlowResult: the Rayleigh
+    after each Newton solve; newton_solves (S,); stopped_at_rounding (S,): whether the step stopped at the rounding
+    level of its terms (its residual in the rows' own scale above newton_tolerance, the floored one at or below it,
+    and stalled or out of solves) rather than at the tolerance itself. rayleigh_number and warnings as BuoyantFlowResult: the Rayleigh
     estimates and the temperature warnings (non-Boussinesq, turbulence likely) at the step where each is largest,
     the rest at the last level; then the warnings of this engine (jumps, the heat balance, Newton's residual).
     """
@@ -137,6 +140,7 @@ class TransientBuoyantFlowResult(ResultSurface):
     probe_pressure: Mapping
     newton_residuals: tuple
     newton_solves: np.ndarray
+    stopped_at_rounding: np.ndarray
     stabilization: str
     rayleigh_number: Mapping
     warnings: tuple
@@ -820,7 +824,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
     energy = [system.kinetic_energy(levels_u[-1])]
     keep(0, levels_u[-1], np.full(n_p_fluid, np.nan) if pressure0 is None else pressure0, levels_t[-1])
     sample(levels_u[-1], levels_t[-1])
-    histories, solves = [], []
+    histories, solves, rounding_stops = [], [], []
     fixed_u, fixed_t = system.fixed_u, system.fixed_tt
     extremes = _Extremes(system)
     initial_speed = max(float(np.max(np.abs(level))) if len(level) else 0.0 for level in levels_u)
@@ -843,13 +847,14 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         if len(fixed_t):
             temperature[fixed_t] = [system.fixed_t[d] for d in fixed_t.tolist()]
         try:
-            u, pressure, temperature, history = _newton(system, u, pressure, temperature, tolerance, n, tn,
-                                                        solves[-1] if solves else 1)
+            u, pressure, temperature, history, done = _newton(system, u, pressure, temperature, tolerance, n, tn,
+                                                              solves[-1] if solves else 1)
+            rounding_stops.append(done == STOP_ROUNDING)
         except TransientBuoyantFlowConvergenceError as error:
             # the levels computed so far, as a result: the fields stored as asked and the last two levels
             error.partial = _result(system, t[:n], dt, {**stored, **recent}, series, tags, heat, energy, probe,
                                     probe_u, probe_t, probe_p, histories, solves, levels_u[-1], levels_t[-1],
-                                    () if watch is None else watch.found, extremes)
+                                    () if watch is None else watch.found, extremes, rounding_stops)
             raise
         if system.gauge:                                  # zero mean over each enclosed part, as the steady engine
             pressure = system.zero_mean(pressure)
@@ -890,7 +895,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         keep(n, u, p_fluid, temperature)
         sample(u, temperature, p_fluid)
     return _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories,
-                   solves, levels_u[-1], levels_t[-1], () if watch is None else watch.found, extremes)
+                   solves, levels_u[-1], levels_t[-1], () if watch is None else watch.found, extremes, rounding_stops)
 
 
 def _free_fall(system, spread):
@@ -968,7 +973,12 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
     only decides whether the residual after a solve is evaluated with its Jacobian (when another solve is likely)
     or without it first; the iterates are the same either way."""
     norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
-    history = [norm]
+    history, own = [norm], [system.own_norm]     # own: the residuals in the rows' own scale (no rounding floor)
+
+    def stop():
+        """rounding_stop after a solve: the floor accepts a stalled iteration only, never a falling one."""
+        own.append(system.own_norm)
+        return rounding_stop(own, tolerance, norm <= tolerance, last=len(history) - 1 >= NEWTON_STEPS)
     for _ in range(NEWTON_STEPS):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
@@ -982,13 +992,15 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         if len(history) < expected:
             norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
             history.append(norm)
-            if norm <= tolerance:
-                return u, pressure, temperature, history
+            done = stop()
+            if done is not None:
+                return u, pressure, temperature, history, done
             continue
         norm, vector = system.residual(u, pressure, 0.0, temperature, 1.0)
         history.append(norm)
-        if norm <= tolerance:
-            return u, pressure, temperature, history
+        done = stop()
+        if done is not None:
+            return u, pressure, temperature, history, done
         norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
     raise TransientBuoyantFlowConvergenceError(
         f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual {tolerance:g} in "
@@ -999,7 +1011,7 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
 
 
 def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories, solves,
-            u_last, t_last, jumps=(), extremes=None):
+            u_last, t_last, jumps=(), extremes=None, stops=()):
     steps = np.array(sorted(stored), dtype=int)
     whole = system.P @ u_last
     warnings, rayleigh = flow_warnings(system, t_last, np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1))
@@ -1062,5 +1074,6 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
         probe_points=MappingProxyType(points),
         probe_velocity=MappingProxyType(velocity_p), probe_temperature=MappingProxyType(temperature_p),
         probe_pressure=MappingProxyType(pressure_p), newton_residuals=tuple(histories),
-        newton_solves=ro(np.array(solves, dtype=int)), stabilization=system.stabilization,
+        newton_solves=ro(np.array(solves, dtype=int)), stopped_at_rounding=ro(np.array(stops, dtype=bool)),
+        stabilization=system.stabilization,
         rayleigh_number=MappingProxyType(rayleigh), warnings=tuple(warnings))
