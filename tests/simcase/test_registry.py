@@ -61,6 +61,10 @@ BUILTIN = {
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
+    "thermal_phase_change2d": {"thermal.phase_change2d"},
+    "species_transport2d": {"species.transport2d"},
+    "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
+    "thin_film2d": {"flow.thin_film2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -131,6 +135,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
+        "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -143,7 +148,8 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "homogenization", "topology2d", "thermoelectric3d",
-        "mechanics.explicit_dynamics3d", "mechanics_contact2d"]
+        "mechanics.explicit_dynamics3d", "mechanics_contact2d",
+        "thin_film2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -216,7 +222,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 74 until mechanics.explicit_dynamics3d
     # 75 until species.transport2d
     # 76 until mechanics.phase_field_fracture2d
-    assert len(listed) == 77
+    # 77 until flow.thin_film2d
+    assert len(listed) == 78
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

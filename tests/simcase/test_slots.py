@@ -87,6 +87,7 @@ def test_the_frozen_table_equals_its_generator():
                               "mechanics_contact2d": ["mechanics.contact2d"],
                               "mechanics.explicit_dynamics3d": ["mechanics.explicit_dynamics3d"],
                               "phase_field_fracture2d": ["mechanics.phase_field_fracture2d"],
+                              "thin_film2d": ["flow.thin_film2d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],
