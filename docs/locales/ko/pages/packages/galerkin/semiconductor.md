@@ -4,7 +4,7 @@
 
 `galerkin.semiconductor`는 반도체 소자의 정상 drift–diffusion 방정식을 SI 단위, 깊이 1 m당으로 conforming P1 삼각형
 위에서 풉니다. 정전 전위의 Poisson 방정식과 전자·정공 연속식, box 방법 위의 Scharfetter–Gummel 흐름, SRH와 Auger
-재결합, ohmic 접촉, 절연된 옆면, 절연체 위 게이트를 다룹니다.
+재결합, 충돌 이온화(선택), ohmic 접촉, 절연된 옆면, 절연체 위 게이트를 다룹니다.
 
 ```python
 from galerkin.semiconductor import solve_drift_diffusion
@@ -34,11 +34,18 @@ from galerkin.semiconductor import solve_drift_diffusion
   메시에 Delaunay가 아닌 변이 몇 개 남아 있어 지금은 거부되며, 오류가 그 변을 밝힙니다.
 - **Gummel**은 전류가 크면 느리게 수렴합니다. 10 um 저항에서 1 V이면 500회 안에 허용오차에 닿지 않습니다.
   기본값은 Newton입니다.
+- **충돌 이온화는 Chynoweth의 국소 전기장 모형입니다.** `alpha`는 변 위의 전기장을 따르며, dead space도 전기장의
+  이력도 온도 의존성도 없습니다. 폭이 약 0.1 µm보다 좁은 접합에서는 운반자가 이온화 에너지를 얻는 데 필요한 거리가
+  공핍 폭에 비해 작지 않아, 이 모형은 증배를 크게 잡습니다. 항복을 넘어서도 해석기는 수렴할 수 있고, 그 상태의 전류는
+  직렬 저항과 공간 전하가 정합니다. 검증 다이오드의 -52 V에서 `I/I_0`은 Newton 약 27,000–54,000회 끝에 1.9e8이었습니다.
+  그곳에서 오류로 멈춘다는 등록 기준은 충족하지 못했습니다(아래 "충돌 이온화"의 A5). 대신 어떤 점의
+  `multiplication_estimate`가 1e3을 넘으면 스윕마다 한 번 경고하고, 바이어스 점마다 `iteration_limit`(기본 11,000) Newton
+  반복 뒤에는 그 전까지 푼 점을 담은 `DriftDiffusionIterationLimitError`로 멈춥니다.
 - **비용.** 준페르미 미지수는 Newton 반복이 더 듭니다. 20,301절점 다이오드를 12단계로 0.6 V까지 올리면 코어 하나에서
   185 s, 93회이고, 같은 부하에서 이전 해석기는 145 s, 69회입니다(28 % 느림).
 
 다루지 않는 것: Fermi–Dirac 통계, 불완전 이온화, 전기장에 따른 이동도와 속도 포화, 밴드갭 축소, 이종 접합,
-Schottky 접촉, 계면 트랩과 고정 산화막 전하, 터널링, 충돌 이온화, 광 생성, 과도 응답, 자기 가열,
+Schottky 접촉, 계면 트랩과 고정 산화막 전하, 터널링, 비국소 충돌 이온화(dead space, 에너지 균형), 광 생성, 과도 응답, 자기 가열,
 축대칭과 3D 소자, JAX와 PyTorch 미분. 물질값은 싣지 않습니다. 모든 수는 입력입니다.
 
 ## 방정식
@@ -46,9 +53,10 @@ Schottky 접촉, 계면 트랩과 고정 산화막 전하, 터널링, 충돌 이
 `V_T = k T / e`, `N = N_D - N_A`(절연체에서 0)일 때:
 
     -div(eps0 eps_r grad psi) = e (p - n + N)
-    div J_n =  e R,   J_n = e mu_n (n E + V_T grad n)
-    div J_p = -e R,   J_p = e mu_p (p E - V_T grad p),   E = -grad psi
+    div J_n =  e (R - G),   J_n = e mu_n (n E + V_T grad n)
+    div J_p = -e (R - G),   J_p = e mu_p (p E - V_T grad p),   E = -grad psi
     R = (n p - ni^2) / (tau_p (n + ni) + tau_n (p + ni)) + (C_n n + C_p p)(n p - ni^2)
+    G = (alpha_n |J_n| + alpha_p |J_p|) / e,   alpha = a exp(-b / E_par)   (impact_ionisation이 있을 때; 없으면 G = 0)
 
 SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`와 준페르미 전위 `phi_n`, `phi_p`이고,
 `n = ni exp((psi - phi_n)/V_T)`, `p = ni exp((phi_p - psi)/V_T)`입니다. 출력에는 두 전위도 있습니다.
@@ -66,6 +74,13 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
   합니다. `dphi`는 변을 따른 준페르미 차이(`V_T` 단위)입니다. 순 재결합은 `n p - ni^2 = ni^2 expm1((phi_p - phi_n)/V_T)`를
   씁니다.
   변의 이동도는 그 반도체 요소들의 결합 계수 가중 평균입니다.
+- **충돌 이온화.** 각 변에서 `E_par = |psi_j - psi_i| / h_ij`이고, 그 전기장이 운반자를 변의 전류 방향으로 밀 때만
+  그 운반자에 셉니다(전류와 반대이거나 전류가 0이면 `alpha = 0`). 변의 생성 `h_ij (alpha_n |J_n,ij| + alpha_p |J_p,ij|) / e`는
+  양 끝에 반씩 갑니다. 변의 `alpha`는 두 쪽(각 쪽의 반도체 요소) `alpha`의 평균이라, `a = 0`인 영역은 더하지 않습니다.
+  ohmic 접촉에 닿은 변은 더하지 않습니다. 그렇지 않으면 바이어스 단계에서 접촉 전위가 뛰어, Newton의 첫 반복값들에서
+  그 변에 가짜 전기장이 생깁니다. 이로써 각 접촉 옆의 중성 셀의 이온화를 무시하며, 검증 띠에서 그 셀을 반으로
+  나누면 `M`이 많아야 2.5e-6 움직입니다. Jacobian(과 소신호 행렬)에는 생성의 도함수가 들어가고, `J = 0`에서
+  `d|J|/dJ = 0`으로 둡니다. Newton 호출마다 먼저 이온화 없이 수렴한 뒤, 거기서 이온화를 넣고 이어 갑니다.
 - **물질.** 운반자는 반도체 요소만 쓰고, Poisson은 모든 요소를 각자의 유전율로 씁니다. 도핑은 box 부피로
   들어가며, 영역 표나 절점에서 계산하는 callable로 줍니다.
 - **Delaunay가 아닌 메시는 거부합니다.** 더한 결합 계수가 음수이면 M-행렬 성질이 깨져 이산 운반자 밀도가 음수가 될
@@ -139,6 +154,8 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 | `donor_concentration`, `acceptor_concentration` | m^-3; 스칼라, 표, 또는 절점에서 계산하는 callable `(x, y) -> values`; None은 0 |
 | `electron_lifetime`, `hole_lifetime` | s; 둘 다 주거나 둘 다 생략; 표는 영역을 뺄 수 있음(그곳은 SRH 없음) |
 | `electron_auger_coefficient`, `hole_auger_coefficient` | m^6/s; None은 0 |
+| `impact_ionisation` | None(끔), 또는 `{"electron_a", "electron_b", "hole_a", "hole_b"}`: 운반자별 Chynoweth의 `a`(1/m, 없으면 0)와 `b`(V/m, 양수), 각각 스칼라나 반도체 표; 기본값 없음 |
+| `iteration_limit` | `impact_ionisation`이 있을 때 바이어스 점 하나의 최대 Newton 반복; None은 11,000(`IONISATION_ITERATION_LIMIT`) |
 | `insulator_regions` | Poisson만 푸는 영역 이름 |
 | `ohmic_contacts`, `gate_contacts` | `{경계 절점 tag: 전압 또는 전압 시퀀스}`; 시퀀스 길이는 하나 |
 | `work_function_difference` | `{게이트 tag: phi}` V, 진성 준위에서 잰 게이트 일함수(접촉 참조) |
@@ -146,7 +163,8 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 
 이름 있는 오류로 거부하는 것: Delaunay가 아닌 메시; ohmic 접촉 없음; 모르는 tag; 반도체 밖의 ohmic 접촉이나
 반도체 위의 게이트; 절점을 공유하는 접촉; 절연체 없는 게이트; 길이가 다른 바이어스 시퀀스; 0 이하의 온도, ni,
-이동도, 수명, 유전율; 음수 도핑이나 Auger 계수; 영역이 빠진 표; 공유 절점에서 다른 `ni`; 텍스트, live(JAX/PyTorch)
+이동도, 수명, 유전율; 음수 도핑이나 Auger 계수; 키가 빠지거나 모르는 키가 있는 `impact_ionisation` 표, 음수 `a`, 0 이하의
+`b`; 양의 정수가 아니거나 `impact_ionisation` 없이 준 `iteration_limit`; 영역이 빠진 표; 공유 절점에서 다른 `ni`; 텍스트, live(JAX/PyTorch)
 값(TypeError).
 
 ## 결과
@@ -165,7 +183,7 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 | `semiconductor_nodes` | — | bool 마스크 |
 | `inward_electron_current_per_depth`, `inward_hole_current_per_depth`, `inward_current_per_depth` | A/m | 접촉마다; 양수는 소자로 들어감 |
 | `current_imbalance_per_depth` | A/m | 접촉에 걸친 합 |
-| `solver` | — | 반복 수, `debye_cell_ratio`, `debye_cell_node`, `debye_length_min`(해상도 검사, 아래), `elimination_fallbacks`(기본 소거 순서로 다시 푼 Newton 호출, 아래), 갱신 노름, `rounding_floor`, 잔차 비, 전류 반올림 크기와 그 두 부분, 가중 잔차 전류, `equal_ohmic_voltages`, `e integral(R)` |
+| `solver` | — | 반복 수, `debye_cell_ratio`, `debye_cell_node`, `debye_length_min`(해상도 검사, 아래), `elimination_fallbacks`(기본 소거 순서로 다시 푼 Newton 호출, 아래), 갱신 노름, `rounding_floor`, 잔차 비, 전류 반올림 크기와 그 두 부분, 가중 잔차 전류, `equal_ohmic_voltages`, `e integral(R)`; `impact_ionisation`이 있으면 `avalanche_current_per_depth`, `multiplication_estimate`, `ionisation_phase_iterations`(아래) |
 
 ## 검증
 
@@ -268,6 +286,82 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 | D3 | 경고된 점이 여럿인 스윕 | 경고 하나, 첫 점, 가장 작은 `L` | 충족 |
 | D4 | 주입: `n + p` 대신 도핑의 Debye 길이 | D1에서 실패해야 함 | H3에서 실패: 충족 |
 | D5 | 20,301 절점 다이오드의 비용; 모든 반도체 시험, 두 커널 | 2 % 미만; 통과 | 0.07 %; 충족 |
+
+### 충돌 이온화
+
+코드 전에 등록했습니다(sha256 `d1e7f6ba…`, 변경을 넣어 승인). 개정 1과 사후 추가도 실행 전에 등록했고(sha256 `55bd531f…`),
+예측 P1–P4와 P4′도 그렇습니다.
+
+기준은 해석기와 독립입니다: 1D 계단형 p+n 접합(N_A 1e25, N_D 1e22 m^-3, ni 1e16 m^-3, tau 1e-7 s, 시험의 이동도).
+그 전기장은 각 운반자가 자기 쪽 준위에 있다고 두고 scipy의 `solve_bvp`로 구합니다. 그 전기장에서 `x`에서 생긴 쌍(전자는
++x로 이동)은 `M(x) = e^(phi(W) - phi(x)) / D`배로 늘어나며, `phi(x) = int_0^x (alpha_n - alpha_p)`,
+`D = 1 - e^phi(W) int_0^W alpha_p e^-phi`입니다. `I/I_0`은 공핍 영역의 SRH 생성과 두 긴 다이오드 전류로 `M`을 가중합니다.
+항복은 `D = 0`(Sze의 `int alpha_n e^-phi = 1`)인 -51.6962 V입니다.
+
+계수는 시험 입력입니다: van Overstraeten과 de Man(1970), 실리콘, 정공은 낮은 전기장 구간. 해석기는 셀 한 줄짜리 띠와
+그 두 배, 네 배 메시에서 돕니다. 띠는 p+ 0.5 µm(1 nm 셀), n 4 µm(10 nm 셀), 16 µm(100 nm 셀)입니다.
+`M = I / I_0`이고, `I_0`은 `impact_ionisation=None`의 전류입니다.
+
+| Id | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| A1 | 기준 `M`이 1.1, 2, 5, 10(과 20)인 바이어스의 `M` | 가장 고운 메시에서 1e-2 이내, 줄어듦 | 가장 고운 메시: -3.5e-5, -1.0e-4, -3.5e-4, -7.6e-4(-1.5e-3); M = 2부터 세분마다 약 절반(×1: -1.6e-3 ~ -6.5e-3): 충족 |
+| A2 | M = 5, 10, 20의 `1/M` 직선을 0까지 늘인 `V_BR` | 근에서 1e-2 이내 | -51.7725 V, 1.48e-3: 충족. 같은 맞춤을 기준 `M`에 쓰면 1.45e-3: 맞춤 자체의 오차 |
+| A3 | `impact_ionisation=None` | 지금의 결과 | 모든 반도체 시험이 두 커널에서 통과; MOS와 p+n 스윕(소신호 포함)이 바이트까지 같음: 충족 |
+| A4 | M = 10까지 스윕의 Newton 반복, 켬 대 끔 | 3배 이하, 두 커널 | 2.2배(×1에서 2,772 대 1,244; 두 커널에서 같은 횟수): 충족. 처음에는 1.7배로 보고: 수렴하지 않은 첫 단계를 세지 않았음 |
+| A5 | 항복 너머 | 램프가 오류로 멈춤 | **등록했으나 충족하지 못함.** -52 V와 -53 V에서 해석기는 수렴하고, `I/I_0`은 1.9e8과 8.1e8입니다(53,645회와 24,209회, 그때는 실패한 첫 단계를 세지 않음). n 쪽 직렬 저항(약 1.1e-7 Ω m², 그 전류에서 0.3 V)과 공간 전하가 항복 너머의 정상 상태를 줍니다. 대신(사후): 아래의 경고와 반복 한계 |
+| 보류 시험 | 접합에서 10 nm 안의 p+ 쪽에 더한 생성을 `M(0)`과 비교(보고) | — | M = 2, 5, 10에서 -4.0e-4, -1.2e-3, -2.5e-3; 두 배 메시에서 -2.7e-4, -6.6e-4, -1.3e-3 |
+| 보류 시험 | 경사 접합: `N_A = 1e25 exp(-(x/0.1 um)^2)`를 1e22에(접합 0.263 µm), 세 메시 | M = 2, 5, 10에서 `M` 1e-2 이내; `V_BR` 1e-2 이내 | 모든 메시에서 M = 2–20의 `M`이 3.4e-5 이내; `V_BR` -53.0578 V, 근 -52.9809 V에서 1.45e-3: 충족 |
+| 주입 | 정공에 전자 계수; M = 2 점에서 생성의 도함수 없이 Newton 한 번 | A1을 어겨야 함; A4를 어겨야 함 | -35 V에서 1.5 벗어남(M = 10 점은 없음); 도함수가 있을 때 13회 대 47회(M = 5에서는 50회 안에 수렴하지 않음): 충족 |
+
+경사 접합 기준은 1D Poisson 방정식을 0.2 nm 격자에서 세 점 차분과 감쇠 Newton으로 풉니다. 격자를 반으로 줄이면 이온화
+적분이 7e-7 움직입니다. 같은 `M`과 SRH 생성을 쓰고 확산은 뺍니다. 근은 -52.9809 V입니다.
+
+확산 전류를 넣었을 때와 뺐을 때 기준 `I/I_0`:
+
+| 기준 M | 확산 포함 | 제외 | `I_0`에서 확산 몫 |
+|---|---|---|---|
+| 1.1 | 1.100000 | 1.100001 | 1.3e-5 |
+| 2 | 2.000000 | 2.000003 | 9.9e-6 |
+| 5 | 4.999973 | 4.999984 | 9.3e-6 |
+| 10 | 9.999795 | 9.999820 | 9.2e-6 |
+| 20 | 20.000416 | 20.000467 | 9.1e-6 |
+
+**개정 1(2026-12-23, 사후): 기준의 증배.**
+- 등록한 식: `M(x) = exp(-int_x^W (alpha_n - alpha_p)) / (1 - int_0^W alpha_n exp(-int_u^W (alpha_n - alpha_p)) du)`.
+- 고친 식: 위의 식이며, `dJ_n/dx = (alpha_n - alpha_p) J_n + alpha_p J + G`에서 나옵니다.
+- 둘 다 같은 계수에서 `1/(1 - alpha W)`가 됩니다. 정공이 없을 때 `e^(int_x^W alpha_n)`이 되는 것은 고친 식뿐이며, 두
+  극한 모두 시험입니다.
+- 등록한 식으로는 A1 바이어스의 기준 `I/I_0`이 1.378, 3.360, 6.633, 8.788, 10.32이고, 근은 -55.33 V입니다. ×4 해석기는
+  그와 -20 %, -40 %, -25 %, +14 %, +94 % 다르므로 A1을 어겼을 것입니다.
+
+**사후 추가(실행 전에 등록).**
+- **결과**(이온화가 있을 때): `avalanche_current_per_depth`(`e int G`)와
+  `multiplication_estimate = 1 / (1 - e int G / I)`(`I`는 가장 큰 단자 전류). 추정은 반올림을 넘는 전류가 없으면(평형)
+  NaN, `e int G >= I`부터는 inf입니다. 세 메시에서 M 1.1–20의 `I/I_0`과 7e-5까지 같습니다.
+  `ionisation_phase_iterations`는 이온화 없이·있이 쓴 반복 수입니다.
+- **항복 경고.** 추정이 `BREAKDOWN_MULTIPLICATION = 1e3`을 넘는 점이 있으면 스윕마다 `RuntimeWarning` 한 번. 띠에서는
+  기준으로 -51.6828 V의 `I/I_0 = 1e3`입니다. 첫 그런 점과 그 아래 마지막 점을 밝힙니다.
+- **반복 한계.** `iteration_limit`(기본 `IONISATION_ITERATION_LIMIT = 11,000`, 바이어스 점마다의 Newton 반복이며, 항복 아래에서
+  잰 가장 큰 1,068의 열 배). 넘으면 `DriftDiffusionIterationLimitError`이고, 그 `points`에 그때까지 푼 결과가 있습니다.
+- **이온화가 있을 때 실패한 램프**는 이온화와 마지막으로 수렴한 추정을 밝힙니다. 예측자 없는 재실행이 한계에서 멈추면,
+  더 멀리 간 첫 실행의 오류를 내고 재실행은 note로 붙입니다(아래 P4, 사후).
+- **접촉 변.** 생성에서 빼면 각 ohmic 접촉 옆 셀의 이온화를 무시합니다. 그 셀은 중성이고 전기장은 옴 강하 정도입니다.
+  두 접촉의 첫 셀을 반으로 나누면 M = 2, 5, 10의 `M`이 많아야 2.5e-6 움직입니다(등록: 1e-3 미만).
+
+| 예측 | 경우(×1 띠) | 측정 |
+|---|---|---|
+| P1 | -51.0138 V(M 20)까지 스윕: 경고 없음 | 없음; 추정 1.1–19.87: 충족 |
+| P2 | -52 V를 더하고 `iteration_limit=1_000_000`: 수렴, -52 V와 -51.0138 V를 밝히는 경고 한 번 | 27,220회; 경고 한 번(추정 inf): 충족 |
+| P3 | 같은 것을 기본 한계로: -52 V에서 한계 오류, 평형과 다섯 점을 담음 | 예측대로; 마지막 수렴 -51.80 V: 충족 |
+| P4 | 정공에 전자 계수, -43.1612 V까지: 그 전에 오류, 이온화와 100 이상의 추정을 밝힘 | **오류는 냈으나 한계 오류였고, -10.1 V의 추정 1.013: 충족하지 못함.** 예측자 없는 재실행이 첫 실행의 실패 지점보다 먼저 한계에 닿았음 |
+| P4′ | 고친 뒤 같은 것(실행 전에 씀): -40.34 ~ -40.35 V의 수렴 오류, 추정 100 이상 | -40.3477 V, 추정 5,275: 충족 |
+
+그 밖의 사후 변경:
+- 전기장 풀이는 `solve_bvp`의 tol 1e-6입니다. 1e-8에서는 절점 한도에 닿고, 1e-4와 1e-6은 이온화 적분에서 1e-6까지 같습니다.
+- `I_0`에서 확산 몫은 등록 때 추정한 2 %가 아니라 약 1e-5입니다(위 표).
+- Newton 호출마다 먼저 이온화 없이 수렴합니다(위). 이것이 없으면 더 고운 메시가 수렴하지 않았습니다.
+- 부분 접촉 2D 다이오드에서 등록한 `|grad psi|` 주입은 돌리지 않았습니다. 2D에서 두 전기장을 가려 줄 기준이 없고,
+  1D 기준으로는 가릴 수 없습니다.
 
 **참조 도구.**
 - scipy의 `solve_bvp`는 G8 시험에서 직접 실행합니다.
