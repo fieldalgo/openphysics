@@ -203,6 +203,16 @@ decides it. The ratio criterion has no rounding floor, and none is added here.
 
 - Steady, planar 2D, one-way coupling: no buoyancy (Boussinesq), no axisymmetric form, no time dependence,
   radiation or `k(T)`; NumPy only, no derivatives; straight-sided triangles.
+- **A cell Péclet number `rho_c |u| h / (2 k)` above 1 needs smaller cells or quadratic elements.** The linear default does not
+  resolve a thin layer there, with or without SUPG. A 300 K stream over a 400 K plate falls to 282, 284, 288 and 298 K at
+  cell Péclet numbers 50, 25, 12.5 and 4 and does not fall below 300 K at 2 or less; the chip's temperature rise (V6) is 24 %, 6 % and
+  1.5 % too small at 32, 16 and 8. Quadratic elements give 286, 289, 294.5 and 299.9 K for the stream, so they reduce the
+  undershoot but do not remove it, and 2.2 %, 0.4 % and 0.1 % for the chip. For the chip, `element_order=2` on cells twice as
+  large was three times as accurate in half the time.
+- `ConjugateHeatResolutionWarning`, issued once per solve, says so in two cases; the result is not changed. (1) Linear elements, a cell
+  Péclet number above 1 and a temperature that changes by at least a tenth of its range inside such a cell: it names the number and
+  the cell size to use. (2) A temperature more than 1 % of the range below every prescribed and ambient temperature without a heat sink, or above
+  them without a heat source. A flow almost along its isotherms is not reported. No warning does not mean a converged result.
 - Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer
   (V2c-3: `-1.80` at cell Pe 12.5).
 - SUPG adds streamline diffusion only. It does not remove crosswind over- and undershoot at sharp layers, P2 SUPG
