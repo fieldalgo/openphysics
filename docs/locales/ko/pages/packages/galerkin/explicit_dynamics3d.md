@@ -254,8 +254,8 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
       f"energy balance {abs(result.energy_balance_error).max():.1e} J")
 ```
 
-출력은 `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e-02 J`입니다. 정확한 접촉 시간은 2 L/c이고 정확한
-반발 속도는 1 m/s입니다. 에너지 수지 오차는 20칸의 성긴 막대에서 충돌 에너지(9.75 J)의 4e-3입니다.
+출력은 `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e-02 J`입니다. 정확한 접촉 시간은 2 L/c이고 정확한
+반발 속도는 1 m/s입니다. 에너지 수지 오차는 20칸의 성긴 막대에서 충돌 에너지(9.75 J)의 1.4e-3입니다.
 
 ### 면과 접촉
 
