@@ -69,7 +69,7 @@ def test_t1_t3_acoustics_has_its_own_test_of_the_grid():
 def test_t2_a_short_grid_keeps_its_step(module):
     for t in (np.linspace(0, 0.3, 8), 0.7 + np.arange(5)*1.3e-3, [0.0, 0.1, 0.2]):
         assert _former(t)
-        back, dt = module._times(t)
+        back, dt = _checked(module)(t)
         assert np.array_equal(back, t) and dt == np.diff(t)[0]
 
 
