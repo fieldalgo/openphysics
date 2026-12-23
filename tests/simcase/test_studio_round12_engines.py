@@ -129,6 +129,8 @@ def test_n1_t1_s2_p_the_route_is_simcase_and_its_record_the_direct_one(client, n
     doc = document(name)
     run_id = done(client, copy.deepcopy(doc))
     route = held(run_id)
+    if name == "topology" and not _TOPOLOGY:
+        _TOPOLOGY.append(route)                    # the tests of its fields read this run
     mesh = mesh3d_from_arrays(route.kept.mesh_arrays, copy.deepcopy(doc), route.component)
     on_mesh = SOLVERS[name](Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
     whole = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
