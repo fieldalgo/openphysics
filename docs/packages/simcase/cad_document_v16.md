@@ -1619,10 +1619,19 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   symmetry, pressure and force may be placed there. A face shared by two listed bodies is a contact as before,
   bonded or separated as the document's `interfaces` say. This needs the worker: today a contact is one PLC tag
   per pair of bodies, its triangles and its one area for the whole pair (version 6 section 8), so the server cannot
-  tell which covered triangles belong to which face. The worker's PLC therefore gives each contact triangle its
-  pair of faces and each pair of faces its area (protocol words to be fixed with the worker). Every check that
+  tell which covered triangles belong to which face. The worker therefore gives, on request, each contact facet its
+  pair of faces and each pair of faces its area (section 18.2.1). Every check that
   reads a face's exposed area (the interface refusal, the anchor groups, the symmetry check and the area a total
   force is spread over) then reads, for the study, the area exposed or covered only by unlisted bodies.
+- **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (protocol 11,
+  as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
+  today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` right after `faces`: a list as long as
+  `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the list
+  summing to `area_mm2` within its precision (`null` entries where `area_mm2` is `null`). The PLC gains
+  `facet_pairs` right after `tags`: a list as long as `facets`, `null` for a facet in no contact, else the index in
+  its contact's `faces` of the pair it lies on; every contact facet lies on one pair. The server asks for the option
+  for a study with `bodies` only. The keys do not change the mesh and do not enter the mesh key: the server keeps
+  them beside the mesh, and carries each contact triangle's pair from its facet.
 - **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
   elastic solve: the unlisted body neither holds nor pushes. A contact between two unlisted bodies plays no part.
 - **Rigid motion.** The listed bodies must be held as today: `CAD_STRUCTURE_ANCHOR` names a group of listed bodies,
@@ -1700,7 +1709,7 @@ conductivity.
 | Part | Changes |
 |---|---|
 | Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 18.1) |
-| Worker | each contact triangle's pair of faces and each pair of faces' area in the PLC (section 18.2) |
+| Worker | `--contact-pairs`: `pair_areas_mm2` and `facet_pairs` (section 18.2.1) |
 | Server | the elastic solve on the listed tetrahedra (its own numbering of their nodes, at order 1 and 2, curved included), the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
 | Studio | the study panel's list of bodies, the conditions a study leaves out (before the run and with the result), the record reader, the estimate |
 | Acceptance | the cases of section 18.6 |
