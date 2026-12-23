@@ -852,6 +852,33 @@ def run_contact2d(doc, verbose=True, *, mesh_limits=None):
                   minimum_angle=math.radians(float(tri.min_angle())))
 
 
+def contact2d_mesh(document, *, mesh_limits=None):
+    """The mesh step ``run`` takes for a ``mechanics.contact2d`` document: ``meshed`` = (region mesh, region materials,
+    minimum triangle angle in rad, mesh seconds, the handoff's notes) for ``solve_contact2d_meshed``."""
+    from .schema import Document
+    doc = document.copy() if isinstance(document, Document) else Document.from_dict(document)
+    doc.validate()
+    if next(iter(doc.si["physics"].values())).get("type") != CONTACT:
+        _refuse(f"contact2d_mesh takes a {CONTACT} document")
+    t0 = time.perf_counter()
+    h = handoff_03(doc)
+    mesh, region_materials, tri = build_region_mesh(h, mesh_limits)
+    return (mesh, region_materials, math.radians(float(tri.min_angle())), time.perf_counter() - t0, h.notes)
+
+
+def solve_contact2d_meshed(document, meshed, verbose=False):
+    """Solve a ``mechanics.contact2d`` document on ``meshed`` = ``contact2d_mesh(document)``: what ``run`` returns on the
+    same mesh (equal fields, diagnostics and summary but for the timing)."""
+    from .schema import Document
+    doc = document.copy() if isinstance(document, Document) else Document.from_dict(document)
+    doc.validate()
+    if next(iter(doc.si["physics"].values())).get("type") != CONTACT:
+        _refuse(f"solve_contact2d_meshed takes a {CONTACT} document")
+    mesh, region_materials, minimum_angle, mesh_seconds, notes = meshed
+    mesh_diagnostics_03(doc, component_03(doc)[0], notes)
+    return _solve(doc, mesh, region_materials, verbose, mesh_time=mesh_seconds, minimum_angle=minimum_angle)
+
+
 def solve_contact2d(document, mesh, region_materials, verbose=True):
     """Solve a ``mechanics.contact2d`` document (a ``Document`` or its dict) on its region mesh and region materials
     (``thermal_regions.build_region_mesh``'s first two results); the fields are ``simcase.run``'s, bit for bit, with no

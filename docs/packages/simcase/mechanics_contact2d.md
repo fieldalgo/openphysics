@@ -94,6 +94,10 @@ Contract rules:
 
 `simcase.solve_contact2d(document, mesh, region_materials)` solves on the region mesh that
 `simcase.thermal_regions.build_region_mesh` returns; its fields equal `run`'s bit for bit.
+`simcase.contact2d_mesh(document)` is the mesh step `run` takes (the region mesh, its materials, its minimum triangle
+angle, the mesh time and the handoff's notes), and `simcase.solve_contact2d_meshed(document, meshed)` solves on it:
+its fields, diagnostics and summary equal `run`'s but for the timing. A caller (Studio's 2D page) bounds the mesh
+between the two.
 
 ## Bodies and surfaces
 
