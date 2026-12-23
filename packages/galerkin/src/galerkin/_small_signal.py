@@ -71,7 +71,7 @@ class Linearisation:
         self.driven = tuple(contacts)
         size = N + 2 * Ns
         self.boundary = {}
-        for name in self.driven:
+        for name in self.contacts:
             nodes, kind = self.contacts[name]
             b = np.zeros(size)
             b[nodes] = 1.0 / problem.vt
@@ -118,28 +118,51 @@ class Linearisation:
                          ROUNDING_FACTOR * EPS * (c_im + omega * q_re))
         return out
 
+    def _shares(self, residual):
+        """Per contact: the linear solve's residual carried to it, unit * sum_i w_i (|r_n,i| + |r_p,i|) with the
+        contact's harmonic weight (as the steady currents' residual share)."""
+        N, Ns, s_index = self.N, self.Ns, self.problem.d.semi_index
+        weights = self.problem.contact_weights()
+        left = np.zeros(N)
+        left[self.problem.s] = np.abs(residual[N:N + Ns]) + np.abs(residual[N + Ns:])
+        left[self.problem.carrier_fixed] = 0.0
+        return {name: self.unit * float(np.sum(weights[name] * left)) if name in weights else 0.0
+                for name in self.contacts}
+
     def admittance(self, frequency):
-        """(Y, real rounding scale, imaginary rounding scale), each (contacts, driven) at ``frequency`` (Hz)."""
+        """(Y, real rounding scale, imaginary rounding scale), each (contacts, driven) at ``frequency`` (Hz).
+
+        Every contact is driven internally. A rigid shift of every unknown is an exact null vector of ``J`` and
+        ``M``, so each row of the full matrix sums to zero. An ohmic contact's diagonal entry is taken as minus the
+        sum of its row's other entries: that reads its current where the solution is small and avoids the
+        cancellation of its own linearised carrier fluxes (each near ``v / V_T`` across its edges). A gate carries
+        no carrier flux, and its diagonal is read directly."""
         s = -2j * np.pi * frequency
         names = list(self.contacts)
-        Y = np.zeros((len(names), len(self.driven)), dtype=complex)
-        sr, si = np.zeros(Y.shape), np.zeros(Y.shape)
-        for j, name in enumerate(self.driven):
+        n = len(names)
+        Y = np.zeros((n, n), dtype=complex)
+        sr, si = np.zeros((n, n)), np.zeros((n, n))
+        for j, name in enumerate(names):
             x, residual = self.solve(s, self.boundary[name].astype(complex))
-            # the linear solve's own residual, carried to each contact through the scales below
             terms = self.terminal(x, s)
-            left = self.unit * float(np.sum(np.abs(residual[N_carrier_rows(self)])))
+            shares = self._shares(residual)
             for i, other in enumerate(names):
                 Y[i, j], sr[i, j], si[i, j] = terms[other]
-                sr[i, j] += left
-                si[i, j] += left
-        return Y, sr, si
+                sr[i, j] += shares[other]
+                si[i, j] += shares[other]
+        if n > 1:
+            off = ~np.eye(n, dtype=bool)
+            for i, name in enumerate(names):
+                if self.contacts[name][1] == "ohmic":
+                    Y[i, i] = -np.sum(Y[i, off[i]])
+                    sr[i, i], si[i, i] = np.sum(sr[i, off[i]]), np.sum(si[i, off[i]])
+        cols = [names.index(name) for name in self.driven]
+        return Y[:, cols], sr[:, cols], si[:, cols]
 
     def diagonal(self, name, frequency):
         """Y_kk of a driven contact at ``frequency`` (Hz)."""
-        s = -2j * np.pi * frequency
-        x, _ = self.solve(s, self.boundary[name].astype(complex))
-        return self.terminal(x, s)[name][0]
+        Y, _, _ = self.admittance(frequency)
+        return Y[list(self.contacts).index(name), list(self.driven).index(name)]
 
     def corners(self, name):
         """Every frequency in CORNER_BRACKET where -Im Y_kk = Re Y_kk, found on a logarithmic grid of
@@ -169,13 +192,15 @@ class Linearisation:
         return tuple(found)
 
     def quasi_static(self):
-        """(G, C) at omega -> 0 by the two real solves ``J x0 = b``, ``J x1 = -M x0``: Y = G - i omega C + O(omega^2)."""
+        """(G, C) at omega -> 0 by the two real solves ``J x0 = b``, ``J x1 = -M x0``: Y = G - i omega C + O(omega^2).
+        The diagonal is minus the sum of its row's other entries, as in ``admittance``."""
         names = list(self.contacts)
-        G = np.zeros((len(names), len(self.driven)))
-        C = np.zeros(G.shape)
-        for j, name in enumerate(self.driven):
-            x0 = _sparse_solve(self.jac, self.boundary[name])
-            x1 = _sparse_solve(self.jac, -_matvec(self.M_free, x0))
+        n = len(names)
+        G = np.zeros((n, n))
+        C = np.zeros((n, n))
+        for j, name in enumerate(names):
+            x0 = self.solve(0.0, self.boundary[name].astype(complex))[0].real
+            x1 = self.solve(0.0, -_matvec(self.M_free, x0).astype(complex))[0].real
             j0, j1 = _matvec(self.raw, x0), _matvec(self.raw, x1)
             for i, other in enumerate(names):
                 nodes, kind = self.contacts[other]
@@ -189,8 +214,12 @@ class Linearisation:
                     c1 = 0.0
                 # I = I(x0) + s (I_cond(x1) + Q(x0)) with s = -i omega, so C = I_cond(x1) + Q(x0)
                 C[i, j] = c1 + q0
-        return G, C
+        if n > 1:
+            off = ~np.eye(n, dtype=bool)
+            for i, name in enumerate(names):
+                if self.contacts[name][1] == "ohmic":
+                    G[i, i], C[i, i] = -np.sum(G[i, off[i]]), -np.sum(C[i, off[i]])
+        cols = [names.index(name) for name in self.driven]
+        return G[:, cols], C[:, cols]
 
 
-def N_carrier_rows(lin):
-    return np.arange(lin.N, lin.N + 2 * lin.Ns)
