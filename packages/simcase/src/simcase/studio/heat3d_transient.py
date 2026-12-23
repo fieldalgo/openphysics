@@ -9,7 +9,8 @@
 - Size (``size_refusal``): study times × mesh nodes is at most ``MAXIMUM_VALUES`` (the values a run
   keeps). With the component's mesh kept the check comes before any process; otherwise after the
   mesh step and before the solve child.
-- Solving (``child``): ``simcase.solve_transient_thermal3d`` in a spawn child, on the kept mesh read
+- Solving (``child``, which the moisture kinds use too, with their own ``write`` and ``held_from``):
+  ``simcase.solve_transient_thermal3d`` in a spawn child, on the kept mesh read
   back with ``simcase.mesh3d_from_arrays``, so Cancel ends it (galerkin's solve has no step
   callback). The child writes the time, the temperature history (S × N), the stored heat and the
   engine summary under fixed names in a directory the parent made; the parent reads them back
@@ -23,6 +24,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import sys
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -227,19 +229,31 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
         conn.send(("step", "solving"))
         result = run_kinds.for_document(doc).solver(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
         conn.send(("step", "writing"))
-        for name, value in (("time", result.time), ("temperature", result.temperature),
-                            ("stored_heat", result.stored_heat)):
-            np.save(out / f"{name}.npy", np.asarray(value, dtype=np.float64), allow_pickle=False)
-        (out / SUMMARY).write_text(reader.dumps(result.summary(), ensure_ascii=True, allow_nan=False), encoding="utf-8")
+        (run_kinds.for_document(doc).answers or _THIS).write(out, result)
         conn.send(("done", None))
     except (DocumentError, GeometryError) as exc:
-        conn.send(("error", {"message": str(exc), "code": getattr(exc, "code", None)}))
+        conn.send(("error", {"message": str(exc), "code": getattr(exc, "code", None),
+                             "path": getattr(exc, "path", None)}))
     except ValueError as exc:
         conn.send(("error", {"message": str(exc), "code": None, "value_error": True}))
     except Exception as exc:  # the parent logs it; the page gets the fixed message
         conn.send(("error", {"message": None, "detail": f"{type(exc).__name__}: {exc}"}))
     finally:
         conn.close()
+
+
+def write(out: Path, result) -> None:
+    """The files of a finished solve, under the names ``held_from`` reads."""
+    write_arrays(out, {name: getattr(result, name) for name in ARRAYS}, result.summary())
+
+
+def write_arrays(out: Path, arrays: dict, summary: dict) -> None:
+    for name, value in arrays.items():
+        np.save(out / f"{name}.npy", np.asarray(value, dtype=np.float64), allow_pickle=False)
+    (out / SUMMARY).write_text(reader.dumps(summary, ensure_ascii=True, allow_nan=False), encoding="utf-8")
+
+
+_THIS = sys.modules[__name__]
 
 
 @dataclass
