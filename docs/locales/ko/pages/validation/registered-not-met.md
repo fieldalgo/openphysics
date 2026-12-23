@@ -1004,6 +1004,21 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D J2(von Mises) 소성: 확립되지 않음: "소성 항 없는 제한은 못 잡음"
 
+### [plate_shell_buckling.md](../packages/galerkin/plate_shell_buckling.md)
+
+- **항목** ([검증](../packages/galerkin/plate_shell_buckling.md#검증)): 경우: B3 전단의 두 부호; 기준값: 서로; 기준: 1e-9; 결과: **등록, 미충족: n = 16에서 0.12–0.15.** `rectangle_mesh`의 대각선이 한 방향이라 둘은 서로 다른 이산 문제입니다(n = 64에서 0.9 %). 사후, 대각선을 번갈아 두면: 2e-12
+  - **원인:** "`rectangle_mesh`의 대각선이 한 방향이라 둘은 서로 다른 이산 문제입니다(n = 64에서 0.9 %)."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 판과 쉘의 선형 좌굴: 확립되지 않음: "B3 전단의 두 부호; 기준값: 서로; 기준: 1e-9"
+- **항목** ([검증](../packages/galerkin/plate_shell_buckling.md#검증)): 경우: B7 같음, h/a = 0.01; 기준값: 같음; 기준: 같음; 결과: **등록, 미충족: 4.2e-3**, 차수 1.93. 사후: n = 128에서 1e-3이므로 원인은 메시입니다
+  - **원인:** "사후: n = 128에서 1e-3이므로 원인은 메시입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 판과 쉘의 선형 좌굴: 확립되지 않음: "B7 같음, h/a = 0.01"
+- **항목** ([검증](../packages/galerkin/plate_shell_buckling.md#검증)): 경우: B8 스스로 평형인 초기 응력에서 강체 회전; 기준값: K_σ r = 0; 기준: 1e-10; 결과: **등록, 미충족: 5e-4**, 비대칭 적층이라 초기 응력에 모멘트가 있고 그 항은 K_σ에 없습니다. 사후, 모멘트 없는 평면 판: n = 8, 16, 32에서 7e-5, 5e-6, 3e-7이고 drilling 벌칙에 비례합니다(1e-6배에서 8e-11). 정적 해가 N₀를 그 벌칙과 함께 평형시키기 때문입니다
+  - **원인:** "정적 해가 N₀를 그 벌칙과 함께 평형시키기 때문입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 판과 쉘의 선형 좌굴: 확립되지 않음: "B8 스스로 평형인 초기 응력에서 강체 회전; 기준값: K_σ r = 0; 기준: 1e-10"
+
 ### [plate_shell_modes.md](../packages/galerkin/plate_shell_modes.md)
 
 - **항목** ([검증](../packages/galerkin/plate_shell_modes.md#검증)): 경우: M4 [0/90/90/0], h/a = 0.01; 기준값: 같음; 기준: 같음; 결과: **등록, 미충족: 8.4e-3**, 차수 1.85: 바깥 섬유 방향으로 반파 둘인 모드. 사후: n = 128에서 2e-3이므로 원인은 메시입니다
@@ -1896,6 +1911,8 @@
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([검증](../packages/galerkin/piezoelectric3d.md#검증)): **등록했으나 미충족.** 두 건 모두 시험이 값을 보고하고 단언하지 않습니다. 문턱은 그대로입니다.
   - **항목이 아닌 이유:** 개별 항목으로 기록된 미달 결과들을 소개하는 문장입니다.
+- **줄** ([검증](../packages/galerkin/plate_shell_buckling.md#검증)): [고유진동수](../packages/galerkin/plate_shell_modes.md#검증)와 같습니다. 기준은 제품의 첫 실행 전에 정했고, *본 것*은 시제품으로 값을 본 행입니다. "등록, 미충족"은 보고만 하고 단언하지 않으며, "사후"는 첫 결과 뒤의 것입니다. ν = 0.3, k = 5/6. Navier와 Ritz 해는 같은 저자의 것입니다(원통 식은 독립 검토에서 다시 유도). 시험(등록한 메시는 `OPENPHYSICS_PLATE_SHELL_FULL=1`): `tests/galerkin/test_plate_shell_buckling.py`, 표: `studies/plate_shell_buckling.py`. "고전값"은 폭당 E h²/(R √(3(1 − ν²)))입니다.
+  - **항목이 아닌 이유:** 충족하지 못한 기준을 적는 이 페이지의 관례를 말합니다. 결과는 각자 항목으로 나열합니다.
 - **줄** ([검증](../packages/galerkin/plate_shell_modes.md#검증)): 기준은 제품의 첫 실행 전에 정했습니다. *본 것*이라고 적은 행은 그 전에 같은 요소의 시제품으로 값을 보았고, 나머지 행은 계산한 적이 없었습니다. "등록, 미충족"은 재어서 보고하고 단언하지 않으며 등록한 그대로 남긴 기준이고, "사후"는 첫 결과 뒤에 바꾸거나 더한 것입니다. 판정은 첫 실행의 것입니다. ν = 0.3, k = 5/6이고 오차는 진동수의 상대 오차입니다. Navier, Ritz, 구의 해는 같은 저자가 이 작업에서 유도했습니다. 원통 식은 독립 검토에서 다시 유도해 3D 탄성론과 비교했습니다. 시험은 기본으로 성긴 메시를, `OPENPHYSICS_PLATE_SHELL_FULL=1`이면 등록한 메시를 돌립니다: `tests/galerkin/test_plate_shell_modes.py`, `tests/galerkin/test_reference_plate_shell_modes.py`, 표: `studies/plate_shell_modes.py`.
   - **항목이 아닌 이유:** 충족하지 못한 기준을 적는 이 페이지의 관례를 말합니다. 결과는 각자 항목으로 나열합니다.
 - **줄** ([공개 값: NAFEMS LE1, NAFEMS LE10, Schäfer–Turek 2D-1, 측정 휨](../packages/galerkin/public_benchmarks.md#공개-값-nafems-le1-nafems-le10-schäferturek-2d-1-측정-휨)): 2026-12-18에 네 사례를 더했습니다. 기준값, 양, 메시 사다리, 허용 오차, 기대 수렴 차수는 어느 값도 계산하기 전에 등록했고, 아래 판정은 등록한 기준에 따른 것입니다. 충족하지 못한 기준은 숫자와 함께 적고, 시험은 그것을 단언하지 않습니다. 사례, 메시, 점 값 복원은 `tests/galerkin/published_benchmark_cases.py`에, 기준은 `tests/galerkin/test_public_benchmarks_published.py`에 있습니다. 엔진 코드는 바뀌지 않았습니다. 공개된 숫자만 인용하며, 문서의 그림·표·문장은 옮기지 않습니다.

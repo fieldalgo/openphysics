@@ -80,6 +80,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 ## Python contracts and formulations
 
 - [Natural frequencies of plates and shells](../packages/galerkin/plate_shell_modes.md)
+- [Linear buckling of plates and shells](../packages/galerkin/plate_shell_buckling.md)
 - [Two-dimensional small-strain elasticity](../packages/galerkin/elasticity2d.md)
 - [Cartesian boundary traction for 2D elasticity](../packages/galerkin/elasticity_traction.md)
 - [Prescribed-temperature thermoelasticity (2D mechanical stage)](../packages/galerkin/prescribed_temperature_thermoelasticity.md)

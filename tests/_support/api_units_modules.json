@@ -34,6 +34,7 @@
       "galerkin.laminated_plate",
       "galerkin.shell",
       "galerkin.plate_shell_modes",
+      "galerkin.plate_shell_buckling",
       "galerkin.frame3d",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_eddy_current",
