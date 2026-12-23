@@ -174,7 +174,11 @@ def test_st2_st4_the_shown_texts(runs, name):
     assert found and [w["code"] for w in record["warnings"]] == [d.code for d in found]
     assert len(shown["warnings"]) == len(found)
     for d, line in zip(found, shown["warnings"], strict=True):
-        assert line.startswith(f"{d.code} at {d.path}: {d.message}")
+        said = d.message                                # an accepted warning is shown without how to accept it
+        if d.acknowledged is not None:
+            said, how, _ = d.message.partition(" If the value is right, acknowledge it")
+            assert how and how not in line
+        assert line.startswith(f"{d.code} at {d.path}: {said}")
         assert ("a soft gel" in line) == (d.acknowledged is not None) == (name == "stiffness")
 
 
