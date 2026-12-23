@@ -465,7 +465,7 @@ def _direct_factor(matrix, points=None):
     in SciPy's default ordering with partial pivoting, when that factor fails its checks."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
     if points is not None:
-        lu = dissected_factor(splu, matrix, points)
+        lu = dissected_factor(splu, matrix, points, refine=True)
         if lu is not None:
             return lu
     try:
