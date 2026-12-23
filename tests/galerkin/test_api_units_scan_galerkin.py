@@ -191,6 +191,24 @@ def _electrostatics_3d_open():
                                               conductors={"hot": (inner, 1.)}, free_charge_density=1e-9)
 
 
+def _electrostatic_force():
+    from galerkin.electrostatic_force import solve_electrostatic_force
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    return solve_electrostatic_force, dict(mesh=mesh, relative_permittivity=2.0, ground=mesh.boundary["bottom"],
+                                           conductors={"top": (mesh.boundary["top"], 1.0)})
+
+
+def _electrostatic_force_3d():
+    import numpy as np
+    from galerkin import box_mesh
+    from galerkin.electrostatic_force import solve_electrostatic_force_3d
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 2)
+    z = mesh.nodes[:, 2]
+    return solve_electrostatic_force_3d, dict(mesh=mesh, relative_permittivity=2.0, ground=np.flatnonzero(z == z.min()),
+                                              conductors={"top": (np.flatnonzero(z == z.max()), 1.0)})
+
+
 def _capacitance_matrix_3d_open():
     from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
     mesh, inner = _open_shell_inputs()
@@ -2243,6 +2261,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatics3d:solve_electrostatics_3d": _electrostatics_3d,
                 "galerkin.electrostatics3d:capacitance_matrix_3d": _capacitance_matrix_3d,
                 "galerkin.electrostatics3d_open:solve_electrostatics_3d_open": _electrostatics_3d_open,
+                "galerkin.electrostatic_force:solve_electrostatic_force": _electrostatic_force,
+                "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
                 "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
