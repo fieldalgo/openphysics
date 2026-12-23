@@ -50,6 +50,10 @@ def results():
     return {name: run(Document.from_dict(_load(name)), verbose=False) for name in NAMES}
 
 
+def _digest(array):
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+
 def _sha(arrays):
     h = hashlib.sha256()
     for key in sorted(arrays):
@@ -376,6 +380,56 @@ def test_seam_a_real_slit_and_an_open_panel_stay_open():
         assert len(done.mesh.nodes) == 5 * 13 and "closed" not in done.summary()["mesh"]
 
 
+@pytest.mark.parametrize("surface,domain", [("cylinder", {}), ("sphere", {"xmin": 1})])
+def test_closed_takes_rounded_ends_as_the_full_circumference(surface, domain):
+    """K1, K2: 3.14, 3.1416, 3.142 and the circumference to the picometre are one closed shell, the engine's."""
+    def solve(ymax, closed, ymin=None):
+        data = tube("1 m", "m", ymax, surface=surface, ymin=ymin, **domain)
+        if closed is not None:
+            data["physics"]["tube"]["surface"]["closed"] = closed
+        return run(Document.from_dict(data), verbose=False)
+    exact = solve(3.14159265359, None)
+    shape = ((lambda q: np.stack([q[:, 0], np.sin(q[:, 1]), np.cos(q[:, 1])], 1)) if surface == "cylinder" else
+             (lambda q: np.stack([np.sin(q[:, 0]) * np.cos(q[:, 1]), np.sin(q[:, 0]) * np.sin(q[:, 1]),
+                                  np.cos(q[:, 0])], 1)))
+    mesh = galerkin.mesh.parametric_shell_mesh(shape, u_range=(domain.get("xmin", 0.0), 2.0), v_range=(-np.pi, np.pi),
+                                               nx=4, ny=12)
+    engine = galerkin.shell.solve_shell(mesh, youngs_modulus=70e9, poisson_ratio=0.3, thickness=0.02,
+                                        traction=(0.0, 0.0, -1000.0), held={"left": "clamped"})
+    assert _digest(exact.solved.displacement) == _digest(engine.displacement)
+    for ymax, ymin in ((3.14, None), (3.1416, None), (3.142, -3.14), (3.14159265359, None)):
+        done = solve(ymax, True, ymin)
+        assert done.summary()["mesh"]["closed"] is True and done.summary()["surface"]["closed"] is True
+        for key, value in exact.arrays().items():
+            assert _digest(done.arrays()[key]) == _digest(value), (ymax, key)
+
+
+@pytest.mark.parametrize("radius,unit,ymax,extent", [("1 nm", "nm", 3.14, 2), ("1 mm", "mm", 3.14, 2),
+                                                     ("1 km", "m", 3140, 2000)])
+def test_closed_at_any_size(radius, unit, ymax, extent):
+    """K3."""
+    data = tube(radius, unit, ymax, xmax=extent)
+    data["physics"]["tube"]["surface"]["closed"] = True
+    one = run(Document.from_dict(tube("1 m", "m", 3.14159265359)), verbose=False).solved.displacement
+    metres = {"1 nm": 1e-9, "1 mm": 1e-3, "1 km": 1e3}[radius]
+    done = run(Document.from_dict(data), verbose=False).solved.displacement / metres
+    assert np.abs(done - one).max() <= 1e-9 * np.abs(one).max()
+
+
+@pytest.mark.parametrize("ymin,ymax,closed,surface,path", [
+    (-3.14, 3.1, True, "cylinder", "geometry.domain.ymax"), (-3.18, 3.14, True, "cylinder", "geometry.domain.ymin"),
+    (0, 3.14, True, "sphere", "geometry.domain.ymin"), (-3.1415, 3.1415, False, "cylinder", "geometry.domain.ymax"),
+    (-1, 1, True, "plane", "physics.tube.surface.closed")])
+def test_closed_refusals(ymin, ymax, closed, surface, path):
+    """K5: ends too far from pi R, one closed end, a seam mistyped with closed false, and a plane."""
+    data = tube("1 m", "m", ymax, ymin=ymin, surface=surface)
+    data["physics"]["tube"]["surface"]["closed"] = closed
+    if surface == "plane":
+        del data["physics"]["tube"]["surface"]["radius"]
+    err = _refusal(lambda: Document.from_dict(data).validate())
+    assert (err.code, err.path) == ("E-KEY-UNKNOWN" if surface == "plane" else "E-DOMAIN", path)
+    if closed is False:                                                                                          # K6
+        assert str(err).index('"closed": true') < str(err).index("3.14159265359")
 def ball(xmin, xmax, *, radius="1 m", unit="m", half=3.14159265359, held="left"):
     data = tube(radius, unit, half, surface="sphere", xmin=xmin, xmax=xmax)
     data["mesh"]["subdivision_count"] = [8, 12]
