@@ -635,7 +635,7 @@ def _prepare(doc, mesh, built, route, bound_p1, bound_p2, allow_p2=True):
         m3.check_size(mesh, bound_p1)
     fixed, by_key, axes = displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     if quadratic is not None:
         fixed, by_key, axes = displacement_inputs(doc, mesh, built, quadratic)
     return fixed, by_key, axes, traction, load_mesh, quadratic
@@ -984,7 +984,7 @@ def contact_inputs(doc, mesh, built, route, factors=None):
     m3.check_size(mesh, MAXIMUM_CONTACT_UNKNOWNS)
     fixed, by_key, axes = displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     loaded = set()
     for tag in traction:
         loaded |= thermal3d_natural.face_keys(load_mesh.tagged_faces[tag])
@@ -1972,7 +1972,7 @@ def _prepare_finite(doc, mesh, built, route):
         m3.check_size(mesh, m3.MAXIMUM_FACTORED_UNKNOWNS)
     fixed, by_key, axes = displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     if quadratic is not None:
         fixed, by_key, axes = displacement_inputs(doc, mesh, built, quadratic)
     return fixed, by_key, axes, traction, load_mesh, quadratic

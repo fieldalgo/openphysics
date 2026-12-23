@@ -119,9 +119,10 @@ once. The summary's `boundary_tags` list only the mesh's own tags.
 Refused on the mesh before the solve, each `E-CONTRACT`:
 - two load names sharing a mesh triangle: "'x1' and 'domain.x1' share mesh faces and both carry a
   traction or gauge pressure; give that face one entry";
-- a load with a nonzero component on a triangle whose three nodes hold that component: "…:
-  loads the z component of a face whose z displacement support 'z1' holds". The support named is
-  the one whose faces include the triangle, or else the one holding most of its nodes.
+- a load with a nonzero component on faces of a support that holds that component: "…:
+  loads the z component of a face whose z displacement support 'z1' holds". A corner triangle
+  between two held sides is no face of a support: a plate clamped all round takes its pressure on
+  a coarse mesh too.
 
 ## Run
 
