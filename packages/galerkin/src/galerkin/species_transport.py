@@ -1656,11 +1656,16 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     states = [_state(problem, c, {}, 0, 0.0, 0.0, float(times[0]))]
     totals = None
     sizes, accepted, rejected = [], 0, 0
-    t = float(times[0])
+    # the steps count the time from the start of the run: a short run that starts late would be lost in the rounding of t
+    origin = float(times[0])
+    marks = times - origin
+    clock = {float(b - origin): float(b) for b in breaks}         # the breakpoints as given, by the time since the start
+    breaks = np.array(list(clock))
+    t = 0.0
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
-    span = float(times[-1] - times[0])
-    small = min(1.0, span)                          # with |t|, what the smallest step is measured by: never above the run
-    for start, output in zip(times[:-1], times[1:]):
+    span = float(marks[-1])
+    small = min(1.0, span)                          # with t, what the smallest step is measured by: never above the run
+    for start, output in zip(marks[:-1], marks[1:]):
         # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed
         # run takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one
         # without time_step_limit)
@@ -1672,37 +1677,37 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             at_break = target in inside
             if time_stepping == "fixed" and limit is not None:
                 pieces = max(1, int(np.ceil((target - t) / limit * (1 - 1e-12))))
-            # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-            # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-            while target - t > 1e-14 * max(abs(target), span):
+            while target - t > 1e-14 * span:
                 if time_stepping == "fixed":
                     taken = int(round((t - first) * pieces / (target - first)))
                     h_step = target - t if taken >= pieces - 1 else (target - first) / pieces
                 else:
                     h_step = min(h, target - t, limit)
-                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it
-                ends = (t + 1e-9 * h_step if t in breaks else None,
-                        t + h_step - 1e-9 * h_step if at_break and h_step >= target - t else None)
+                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it, and at least at the next
+                # number: late in time 1e-9 of a step is lost in rounding, and the data would be those of the other side
+                ends = (max(origin + (t + 1e-9 * h_step), np.nextafter(clock[t], np.inf)) if t in clock else None,
+                        min(origin + (t + h_step - 1e-9 * h_step), np.nextafter(clock[target], -np.inf))
+                        if at_break and h_step >= target - t else None)
                 try:
-                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
+                    c_new, info = _tr_bdf2(problem, c, origin + t, h_step, *ends)
                 except SpeciesTransportConvergenceError:
                     if time_stepping == "fixed":
                         raise
                     rejected += 1
                     h = h_step / 2
-                    if h < 1e-14 * max(abs(target), small):
+                    if h < 1e-14 * max(target, small):
                         raise
                     continue
                 if time_stepping == "adaptive":
                     err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
                     if not np.isfinite(err):
-                        raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
+                        raise SpeciesTransportConvergenceError(f"the step from t = {origin + t:g} s has a non-finite error "
                                                                "estimate", [err])
                     factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
                     if err > 1.0:
                         rejected += 1
                         h = h_step * factor
-                        if h < 1e-14 * max(abs(target), small):
+                        if h < 1e-14 * max(target, small):
                             raise SpeciesTransportConvergenceError("the step size fell below its floor", [err])
                         continue
                     clipped = h_step < h
@@ -1713,8 +1718,9 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 c = c_new
                 totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
                 last = info
-        pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
-        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, t))
+        now = float(times[len(states)])
+        pe = _peclet(problem, c, now) if problem.velocity.kind != "none" else 0.0
+        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, now))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),

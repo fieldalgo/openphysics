@@ -118,6 +118,8 @@ of nodes below zero.
   - `breakpoint_times` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
     of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load
     switched there). The pulse above with breakpoints [5, 6] adds 1 to 1e-12, adaptive or fixed.
+  - The steps count the time from the start of the run, so a run may start late: 1e-10 s from 1 s, or 1 s from 1e8 s, gives
+    the run that starts at 0 up to the rounding of the output times. Your functions of time still receive the time itself.
   - **What can still be missed:** a load that changes within a step and not at a breakpoint is seen only at the
     step's three stage times, so a pulse shorter than the step it falls in can be missed or counted in full (with
     `time_step_limit=2` the pulse above adds 0). Give its switching times as `breakpoint_times`.
