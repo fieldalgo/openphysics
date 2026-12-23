@@ -82,7 +82,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   onsets and end in another equilibrium. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gives 36.7 N at an
   opening of 0.3 mm in 1, 2, 3, 4, 6 and 10 load steps; the state on the path carries 53.9 N. The warning about the number of elements appears: do not use such a result.
 - A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
-  of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Newton can
+  of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Contact holds along the normal only: a
+  part that is cracked off completely and pressed on the other one needs supports against sliding. Newton can
   reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
   separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining

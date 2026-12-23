@@ -294,15 +294,16 @@ class LoadPath:
         """No rigid motion of the parts leaves every row at zero."""
         return np.linalg.matrix_rank(rows, tol=1e-9 * max(np.linalg.norm(rows), 1e-300)) == rows.shape[1]
 
-    def leaves_a_loose_part(self, state):
+    def leaves_a_loose_part(self, state, contact=True):
         """The supports, the points that still hold and the faces in contact leave a part a rigid motion.
 
         Such a state is no solution: any position of that part balances, with forces of rounding errors. Newton can
-        reach one from far below the separation, by turning the part away, so it halves the step like a divergence."""
+        reach one from far below the separation, by turning the part away, so it halves the step like a divergence.
+        Contact holds along the normal only; contact=False leaves it out."""
         apart = state[2] >= 1.0
         if not self.needs_interface or not apart.any():
             return False
-        touching = apart & (state[0][:, -1] < CONTACT_BAND * self.params[1])
+        touching = apart & (state[0][:, -1] < CONTACT_BAND * self.params[1]) & contact
         motions = self.point_rows.shape[2]
         return not self.restrained(np.vstack([self.support_rows, self.point_rows[~apart].reshape(-1, motions),
                                               self.point_rows[touching][:, -1]]))
@@ -519,7 +520,8 @@ class LoadPath:
             if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
                     or direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
-                if tau < tau_min and (self.loose or loose):
+                # or the part was loose, or rested on the other one, before this step
+                if tau < tau_min and (self.loose or loose or self.leaves_a_loose_part(self.state, contact=False)):
                     error = CohesiveConvergenceError(
                         f"load step {index} (control_displacement {float(target)!r} m) separates a part of the body "
                         "that no support holds: its position is undetermined from there on", index)
