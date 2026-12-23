@@ -131,29 +131,56 @@ the outward normals).
     two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
     a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
     restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
-    take smaller first steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
+    take smaller steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
     smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
     step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
     The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
     current with P only at −0.008 mol/m³, above the threshold.
-  - **The first step against two half steps.** Where the first step was restarted, or a species fell below its start
-    by more than half of it at a free node (`HALVING_FALL`), the same interval is also taken as two half steps from
-    the same initial state, and each electrode's current is compared. Porous electrodes are compared by their faradaic
-    current, boundary electrodes by their inward current. A second solution of the full step is in general not one of
-    the halves.
-    - They disagree where an electrode's currents have opposite signs or differ by more than half of the larger
-      (`HALVING_TOLERANCE`, a factor of two); electrodes within 1e-9 of the largest current are skipped.
-    - A disagreement on a restarted step is a stop (`reason = "step-halving"`); on an ordinary step it is a
-      `UserWarning` and a state warning.
-    - The halves only judge: the run keeps the full step's states. `first_step_halved` says whether they were
-      computed. Other runs solve nothing extra.
+  - **A step against two half steps.** Where a step is judged, the same interval is also taken as two half steps
+    from the same start, and each electrode is compared. A second solution of the full step is in general not one of
+    the halves, and a step too coarse for the current is not reproduced by them either.
+    - **Which steps.** The first step where it was restarted, or where a species fell below its start by more than
+      half of it at a free node (`HALVING_FALL`). A later step where it is longer than twice the reference step
+      (`HALVING_GROWTH`; strict, so exact doubling is not judged), or where a species fell by more than half of its
+      start of step at a free node. The reference step is the first step, then each later judged step: a judged step
+      vouches for steps down to half its length. `halved_steps` lists the judged steps; `first_step_halved` says
+      whether the first was one. Other steps solve nothing extra.
+    - **The halves.** The first step's first half is solved as the first step is, with its restart rule; a later
+      step's halves by plain Newton from the accepted state before it.
+    - **The comparison.** Porous electrodes are compared by their faradaic current, boundary electrodes by their
+      inward current. They disagree where the currents have opposite signs or differ by more than half of the larger
+      (`HALVING_TOLERANCE`, a factor of two). An electrode is skipped when its larger current is within 1e-9 of the
+      largest current of any electrode, or within `HALVING_FLOOR` (1e-9) of its own scale: the larger of its exchange
+      current (i0 a times its area, or i0 times its edge length) and the step's storage current (n F / dt times the
+      largest ∫ε |c_j(t₁) − c_j(t₀)| dA / |ν_j| of its reacting species). 1e-9 of the exchange current is an
+      overpotential of about 2.6e-11 V; the measured round-off of a zero current was at most 1.7e-14 of it, and every
+      genuine current judged in the tests at least 0.035 of it.
+    - **A porous electrode whose current is set** (none of its solid nodes has a prescribed potential: floating, or
+      driven by `current_source_density`) is compared by its area-mean solid potential instead, since the problem fixes
+      its faradaic current. They disagree when the two are more than ln 2/(max(α_a, α_c) f) apart (35.6 mV at α 0.5
+      and 298.15 K): the overpotential change that changes a Tafel current by a factor of two. Measured margins are
+      thin: a set current of −0.06 and −0.02 A/m over one 10 s step is flagged at 63.2 and 41.5 mV, and open-circuit
+      steps differ by at most 12.4 mV.
+    - **The outcome.** A disagreement, or halves that stop, on a restarted first step is a stop (`reason =
+      "step-halving"`: "the step does not resolve the current; it may be too coarse, or have more than one
+      solution"). On any other judged step it is a `UserWarning` and a state warning ("the step to t = … s and the
+      same interval in two half steps disagree at …: … take smaller steps throughout, or refine the steps where the
+      current changes"). The halves only judge: the run keeps its own states.
+    - **A coarse step and a second solution are not told apart.** A unique step that is merely coarse also disagrees
+      with its halves: a thin cell whose current decays over 100 s gives −0.01238 against −0.005777 A/m, and its
+      equal steps converge monotonically to −0.002955 A/m. At U = 3.9 V that step is restarted and refused; the same
+      physics at U = 0 V warns. The words and the advice are the same for both causes.
     - In the accelerating cell, with the collector 0.4 V below U and one step of 1 to 100 s, every step was refused
       or warned. At 5 s the full step gave +0.0021 A/m and its halves −0.107 A/m; at 10 s +0.0011 against
       +0.00011 A/m. The check doubled to tripled those runs' time (1 s: 5.1 s against 0.7 s, its halves not
-      converging).
+      converging). Over [0, 0.001, T] the 1 ms first step is not judged and the long second step converged to the
+      anodic state; that step is judged as longer than twice the first, and warned for every T from 1 to 50 s.
     - There is no single safe step size. Over 4 to 64 equal steps, the cathodic answer (−0.06 to −0.12 A/m, P ≥ 0.25)
       was reached at 2.5 s steps over 10 and 20 s, and at most steps of 0.16 s or less, but not at every one of them;
       other step sizes were refused or warned.
+    - Cost, measured: over the tests and shipped examples, 2 later steps were judged in 8818 steps, their halves
+      0.1 % of the transient time; 400 log-spaced steps of the accelerating cell judged 7 later steps, their halves
+      4 % of the run.
   - **Line search.** A line-search trial whose porous kinetics are not finite (the
     Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
     makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did
