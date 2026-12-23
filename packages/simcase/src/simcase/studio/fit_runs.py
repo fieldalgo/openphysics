@@ -473,9 +473,11 @@ def curve_of(doc, spec, result, recorded, run_point) -> dict | None:
             "si_units": {p.name: si_unit(p.quantity) for p in parameters}, "runs": curve_runs}
 
 
-def child(doc, spec, csv_text, conn) -> None:
-    """In a spawn child: the fit, the fitted document, the curve; ``progress`` messages, then one result."""
-    folder = Path(tempfile.mkdtemp(prefix="studio-fit-"))
+def child(doc, spec, csv_text, conn, folder) -> None:
+    """In a spawn child: the fit, the fitted document, the curve; ``progress`` messages, then one result. ``folder``
+    is the parent's: it creates it before the child starts and deletes it when the child has ended, a Cancel
+    included, so a terminated child leaves nothing behind."""
+    folder = Path(folder)
     try:
         start = time.monotonic()
         from simcase import fit, optimization
@@ -512,7 +514,6 @@ def child(doc, spec, csv_text, conn) -> None:
                               "message": str(exc)[:500]}))
     finally:
         conn.close()
-        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ----------------------------------------------------------------------------- runs
@@ -521,6 +522,7 @@ class Run:
     def __init__(self, run_id, doc, spec, csv_text, csv_sha256):
         self.id, self.doc, self.spec, self.csv_text, self.csv_sha256 = run_id, doc, spec, csv_text, csv_sha256
         self.status, self.error, self.record, self.process = "running", None, None, None
+        self.folder = None                    # the child's working folder, owned and deleted by the parent
         self.started, self.seconds, self.runs = time.monotonic(), None, 0
 
 
@@ -546,8 +548,14 @@ class FitRuns:
             self._prune()
             self.runs[run_id] = run
             parent, child_end = self.context.Pipe(duplex=False)
-            run.process = self.context.Process(target=child, args=(doc, spec, csv_text, child_end), daemon=True)
-            run.process.start()
+            run.folder = tempfile.mkdtemp(prefix="studio-fit-")
+            run.process = self.context.Process(target=child, args=(doc, spec, csv_text, child_end, run.folder),
+                                               daemon=True)
+            try:
+                run.process.start()
+            except BaseException:
+                shutil.rmtree(run.folder, ignore_errors=True)
+                raise
             child_end.close()
         threading.Thread(target=self._wait, args=(run, parent), daemon=True).start()
         return {"run": run_id, "status": "running"}
@@ -587,6 +595,11 @@ class FitRuns:
             conn.close()
             if run.process is not None:
                 run.process.join(timeout=5)
+                if run.process.is_alive():
+                    run.process.kill()
+                    run.process.join(timeout=5)
+            if run.folder is not None:
+                shutil.rmtree(run.folder, ignore_errors=True)
 
     def _record(self, run, body):
         spec = with_file(run.spec, "data.csv")
