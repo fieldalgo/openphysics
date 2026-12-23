@@ -739,8 +739,11 @@ def inputs_of(checked):
     study = checked["study"]
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
-        return cad_structure.solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"],
-                                           checked["heat"], checked["axes"])
+        inputs = cad_structure.solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"],
+                                             checked["heat"], checked["axes"])
+        if checked.get("unused_conditions"):
+            inputs["unused_conditions"] = list(checked["unused_conditions"])   # cad_document_v16.md section 18.5
+        return inputs
     return solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"])
 
 
@@ -1510,9 +1513,14 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
         adapter = SPLIT_SURFACE_ADAPTER_VERSION
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
+    stats = built["stats"]
+    if "solved_tetrahedra" in solved:                    # cad_document_v16.md section 18.5: right after tetrahedra
+        stats = {k: v for key, value in stats.items()
+                 for k, v in ([(key, value), ("solved_tetrahedra", solved["solved_tetrahedra"])]
+                              if key == "tetrahedra" else [(key, value)])}
     out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
                settings=settings, mesh_key=built["key"],
-               mesh=dict(built["stats"], **solved["mesh"]) if "mesh" in solved else built["stats"])
+               mesh=dict(stats, **solved["mesh"]) if "mesh" in solved else stats)
     if "solver" in solved:
         out["solver"] = solved["solver"]                 # cad_document_v16.md section 15.5, order 2 only
     if meshes:
