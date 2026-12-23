@@ -11,6 +11,9 @@ CPU 수를 뜻하는 `auto`입니다. 두지 않으면 1이고, 이것이 기본
 OPENPHYSICS_GALERKIN_THREADS=4 python my_heat_model.py
 ```
 
+NumPy와 SciPy가 쓰는 BLAS 라이브러리의 스레드는 다른 변수로 정합니다.
+[BLAS 스레드 수](../../guide/execution-paths.md#blas-스레드-수)를 보세요.
+
 ## 스레드로 도는 것
 
 - **큰 메시의 3D P1 조립.** 사면체 131,072개를 넘으면 3D 열 강성·질량 행렬과 3D 탄성 강성 행렬을 사면체 청크 단위로 CSR에

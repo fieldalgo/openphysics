@@ -300,7 +300,8 @@ if __name__ == "__main__":                    # workers를 쓰는 스크립트�
     4개로 돌리면 상대 1.2e-10 달랐습니다. [최적화 안내](optimization.md#작업자-프로세스)를 봅니다.
     바이트 동일성은 작업자 수 사이, 그리고 스레드 하나로 돈 직렬 실행(`OPENBLAS_NUM_THREADS=1`,
     `OMP_NUM_THREADS=1`)과의 사이에서만 주장하고, 여러 스레드로 돈 직렬 실행과는 주장하지 않습니다.
-    다른 BLAS 라이브러리나 기계에서도 주장하지 않습니다.
+    `simcase` 명령은 [스레드 하나](../../guide/execution-paths.md#blas-스레드-수)로 시작하고, 직접 쓴 Python
+    프로그램은 그렇지 않습니다. 다른 BLAS 라이브러리나 기계에서도 주장하지 않습니다.
 - **모든 OS에서 spawn.** 작업자는 `spawn` 시작 방식으로 띄우므로 Linux도 macOS, Windows와 같게
   동작합니다. 작업자는 자신을 띄운 프로그램의 main 모듈을 import하므로, 스크립트는 작업을
   `if __name__ == "__main__":` 아래에서 실행해야 합니다. 그렇지 않으면 그 import가 작업을 다시

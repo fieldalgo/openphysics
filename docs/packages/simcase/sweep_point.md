@@ -327,7 +327,8 @@ An exception it raises stops the run, and every worker is ended before it propag
     differed by 1.2e-10 relative; see the
     [optimization guide](optimization.md#worker-processes). Byte identity is claimed between worker
     counts, and against a serial run at one thread (`OPENBLAS_NUM_THREADS=1`,
-    `OMP_NUM_THREADS=1`), not against a threaded one. It is not claimed for other BLAS libraries or
+    `OMP_NUM_THREADS=1`), not against a threaded one. The `simcase` command starts with
+    [one thread](../../guide/execution-paths.md#blas-threads); your own Python program does not. It is not claimed for other BLAS libraries or
     machines.
 - **Spawn on every OS.** Workers are started with the `spawn` start method, so Linux behaves as
   macOS and Windows do. A worker imports the main module of the program that started it, so a
