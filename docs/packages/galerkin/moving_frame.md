@@ -22,7 +22,7 @@ gas = dict(dynamic_viscosity=1.814e-5, thermal_conductivity=0.02587, specific_he
 air = dict(mass_density=1.2043, speed_of_sound=343.2)
 pores = JohnsonChampouxAllard(porosity=0.97, airflow_resistivity=57e3, tortuosity=1.54, viscous_characteristic_length=24.6e-6,
                               thermal_characteristic_length=73.8e-6, **gas)
-foam = MovingFrame(absorber=pores, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
+foam = MovingFrame(absorber=pores, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
 
 mesh = rectangle_mesh(60e-3, 6e-3, 24, 2)
 centre = mesh.nodes[mesh.triangles].mean(axis=1)
@@ -49,7 +49,7 @@ for name, material, mounting in (
 
 | Argument | Meaning |
 |---|---|
-| `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: the `JohnsonChampouxAllard` of the pores, without a `frame_mass_density` of its own; then the bulk density of the dry frame (kg/m³), E (Pa), ν (0 to 0.45) and η (0 to 1; the moduli are E(1 − iη)). No defaults |
+| `MovingFrame(*, absorber, frame_mass_density, frame_youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: the `JohnsonChampouxAllard` of the pores, without a `frame_mass_density` of its own; then the bulk density of the dry frame (kg/m³), E (Pa), ν (0 to 0.45) and η (0 to 1; the moduli are E(1 − iη)). No defaults |
 | `bonded_walls` (tags) | walls the frame is glued to. It follows their `outward_normal_velocity`, and does not slide |
 | `sliding_walls` (tags) | the frame follows along the normal only; parallel to an axis. A symmetry line slides |
 | `surface_mass_density` {tag of edges inside the mesh: kg/m²} | an airtight limp sheet glued to the face towards the gas: film, foil, thin heavy layer |

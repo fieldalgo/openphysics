@@ -1414,7 +1414,7 @@ POROUS_MENUS = {"airflow_resistivity": ("Pa s/m^2", "kPa s/m^2"), "tortuosity": 
 POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m",
                       "sound_absorption_coefficient": "1"}
 # The registry addition of the moving frame of galerkin.porous_acoustics.
-MOVING_FRAME_MENUS = {"surface_mass_density": ("kg/m^2", "g/m^2")}
+MOVING_FRAME_MENUS = {"frame_youngs_modulus": ("Pa", "kPa", "MPa"), "surface_mass_density": ("kg/m^2", "g/m^2")}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
@@ -2696,9 +2696,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
             name, ("document", "api", "result")), name
     for name in (*PLATE_HOLE_OUTPUT_ONLY, *MOVING_FRAME_OUTPUT_ONLY):
         assert units.quantity(name).places == ("result",), name
-    # the moving frame of a porous absorber adds three results and the mass per area of a sheet: 815 and 1070 until then.
+    # the moving frame of a porous absorber adds three results, the mass per area of a sheet and its own Young's modulus: 816 and 1071 until then.
     assert units.quantity("surface_mass_density").places == ("document", "api", "result")
-    assert len(units._ENTRIES) == 816 and len(names) == 1071
+    assert units.quantity("frame_youngs_modulus").places == ("material", "api", "result")
+    assert len(units._ENTRIES) == 817 and len(names) == 1072
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

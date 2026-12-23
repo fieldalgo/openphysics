@@ -118,6 +118,7 @@ MATERIAL_PROPERTIES = {
     "porosity": ("BD", "AV"), "airflow_resistivity": LENGTH, "tortuosity": ("BD", "AV"),
     "viscous_characteristic_length": LENGTH, "thermal_characteristic_length": LENGTH,
     "static_thermal_permeability": LENGTH, "frame_mass_density": LENGTH,
+    "frame_youngs_modulus": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -200,7 +201,7 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} as a material property belongs to a porous sound absorber, read by acoustics.pressure3d "
                              "and acoustics.thermoviscous2d only; give the property the physics reads"}
     for name in ("porosity", "airflow_resistivity", "tortuosity", "viscous_characteristic_length",
-                 "thermal_characteristic_length", "static_thermal_permeability", "frame_mass_density")})
+                 "thermal_characteristic_length", "static_thermal_permeability", "frame_mass_density", "frame_youngs_modulus")})
 #: the semiconductor properties (``simcase.semiconductor2d``), read by semiconductor.steady2d only
 SEMICONDUCTOR_PROPERTIES = ("intrinsic_carrier_concentration", "electron_mobility", "hole_mobility", "electron_lifetime",
                             "hole_lifetime", "electron_auger_coefficient", "hole_auger_coefficient")
