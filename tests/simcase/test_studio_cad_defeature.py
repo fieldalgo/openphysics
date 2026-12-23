@@ -261,3 +261,43 @@ def test_more_than_500_faces_are_refused():
     assert reply == {"ok": False, "code": "CAD_DEFEATURE", "path": f"/commands/{len(doc['commands'])}",
                      "refused": "The defeature would remove 504 faces, more than the 500 one defeature removes.",
                      "params": {"reason": "too_many", "count": 504, "limit": 500}}
+
+
+def chamfered_hole_plate():
+    """Plain through holes of 2, 2.5 and 3 mm and a 4 mm one with a 0.5 mm chamfer at its mouth, whose wall alone
+    the kernel cannot delete (the plate of the test above)."""
+    doc, n = plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through"), (35, 10, 2.5, "through"), (45, 30, 3, "through")],
+                   fillets=[], chamfers=[], extra=[
+        {"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5,
+         "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])
+    doc["next_id"] = 60
+    return doc
+
+
+@pytest.mark.parametrize("calls", [0, 1, 2])
+def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, monkeypatch, calls):
+    # The removal stopped after `calls` kernel calls of its halving, as if its time had run out
+    # (OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS, for tests only). The groups it neither removed nor found failing are
+    # `undecided`; keeping them and those in `failed` lets the rest go.
+    doc = chamfered_hole_plate()
+    monkeypatch.setenv("OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", str(calls))
+    reply = defeature(doc, 50, holes_mm=5)
+    assert (reply["ok"], reply["code"]) == (False, "CAD_DEFEATURE"), reply
+    params = reply["params"]
+    assert (params["reason"], params["complete"]) == ("kernel", False)
+    assert "0 of" not in reply["refused"] and "time ran out" in reply["refused"]
+    undecided, failed = params["undecided"], params["failed"]
+    assert all(sorted(g) == ["faces", "group", "kind", "size_mm"] for g in undecided)
+    assert undecided and len(undecided) + len(failed) <= 4
+    if calls == 0:
+        assert (len(undecided), failed) == (4, [])
+    monkeypatch.delenv("OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS")
+    keep = [f for g in undecided + failed for f in g["faces"]]
+    b = body(defeature(doc, 50, holes_mm=5, keep=keep))
+    (done,) = b["defeatures"]
+    assert sum(g["kept"] for g in done["groups"]) == len(undecided) + len(failed)
+
+
+def test_a_refusal_with_time_to_spare_has_no_undecided_groups(built):
+    reply = defeature(chamfered_hole_plate(), 50, holes_mm=5)
+    assert reply["params"]["complete"] is True and "undecided" not in reply["params"]

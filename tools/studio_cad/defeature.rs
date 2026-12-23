@@ -650,6 +650,11 @@ pub(crate) struct Run<'a> {
     started: std::time::Instant,
     budget: std::time::Duration,
     pub out_of_time: bool,
+    /// When the time ran out: the groups to remove that were neither removed nor found failing.
+    pub undecided: Vec<usize>,
+    /// Kernel calls after which the removal stops as if its time had run out
+    /// (`OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS`, for tests only; unset: none).
+    calls_limit: Option<usize>,
 }
 
 fn no_history() -> Error {
@@ -658,7 +663,7 @@ fn no_history() -> Error {
 
 impl Run<'_> {
     fn timed_out(&mut self) -> bool {
-        if self.started.elapsed() > self.budget {
+        if !self.out_of_time && (self.started.elapsed() > self.budget || self.calls_limit.is_some_and(|n| self.calls >= n)) {
             self.out_of_time = true;
         }
         self.out_of_time
@@ -741,6 +746,8 @@ pub(crate) fn run_plan<'a>(target: &Solid, groups: &'a [Group], todo: &[usize], 
         started: std::time::Instant::now(),
         budget,
         out_of_time: false,
+        undecided: Vec::new(),
+        calls_limit: std::env::var("OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS").ok().and_then(|n| n.parse().ok()),
     };
     if todo.len() > 1 {
         // the whole set was refused already: its halves first
@@ -750,6 +757,9 @@ pub(crate) fn run_plan<'a>(target: &Solid, groups: &'a [Group], todo: &[usize], 
         run.halving(todo)?;
     }
     run.failed.sort_by_key(|(i, _)| *i);
+    if run.out_of_time {
+        run.undecided = todo.iter().copied().filter(|g| !run.removed.contains(g) && !run.failed.iter().any(|(f, _)| f == g)).collect();
+    }
     Ok(run)
 }
 
@@ -805,10 +815,33 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
         })
         .collect();
     let n = failed.len();
+    if complete {
+        return Err(refuse(
+            "kernel",
+            format!("The CAD kernel cannot remove {n} of the defeature's groups: {first}"),
+            json!({"message": first, "failed": failed, "complete": true}),
+        ));
+    }
+    // Out of time: the groups found failing so far, and those the removal had not decided (neither
+    // removed nor found failing). Keeping both lets the groups that went go again.
+    let undecided: Vec<Value> = run
+        .undecided
+        .iter()
+        .map(|&i| {
+            let g = &groups[i];
+            json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": names(g)})
+        })
+        .collect();
+    let m = undecided.len();
+    let found = match (n, m) {
+        (0, _) => format!("The CAD kernel cannot remove the defeature's groups together, and the time ran out with {m} of them not yet tried"),
+        (_, 0) => format!("The CAD kernel cannot remove {n} of the defeature's groups found before the time ran out"),
+        _ => format!("The CAD kernel cannot remove {n} of the defeature's groups found before the time ran out, with {m} more not yet tried"),
+    };
     Err(refuse(
         "kernel",
-        format!("The CAD kernel cannot remove {n} of the defeature's groups{}: {first}", if complete { "" } else { " found before the time ran out" }),
-        json!({"message": first, "failed": failed, "complete": complete}),
+        format!("{found}: {first}"),
+        json!({"message": first, "failed": failed, "complete": false, "undecided": undecided}),
     ))
 }
 
