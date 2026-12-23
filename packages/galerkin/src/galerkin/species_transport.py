@@ -65,7 +65,8 @@ NEWTON_TOLERANCE = 1e-10
 #: leaves that room
 STEADY_CLOSURE_LIMIT = 1e-2
 NEWTON_MAX_ITERATIONS = 50
-#: a solved concentration below -this share of the largest |c| of the result warns (``NegativeConcentrationWarning``)
+#: a solved concentration below -this share of its own species' largest |c| in the result warns
+#: (``NegativeConcentrationWarning``); a deficit within round-off of the largest |c| of any species does not
 NEGATIVE_CONCENTRATION_TOLERANCE = 1e-3
 LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
@@ -113,16 +114,18 @@ class NegativeConcentrationWarning(UserWarning):
 
 def _warn_negative(problem, states):
     """``NegativeConcentrationWarning`` naming each species whose minimum over ``states`` (``(S N,)`` arrays) is
-    below ``-NEGATIVE_CONCENTRATION_TOLERANCE`` times the largest |c| of any species and state."""
+    below ``-NEGATIVE_CONCENTRATION_TOLERANCE`` times that species' own largest |c|, and beyond round-off (64 ulp) of
+    the largest |c| of any species. One scale for all let a large inert species hide another's undershoot (an inert
+    N at 1000 mol/m^3 silenced A's -0.18; review, 2026-12-23)."""
     C = np.stack([np.asarray(c).reshape(problem.S, problem.N) for c in states])
-    scale = float(np.abs(C).max(initial=0.0))
+    own = np.abs(C).max(axis=(0, 2), initial=0.0)                                   # (S,)
+    floor = 64 * np.finfo(float).eps * float(own.max(initial=0.0))
     low = C.min(axis=(0, 2))
-    named = [f"{n!r} to {low[i]:.3g} mol/m^3" for i, n in enumerate(problem.names)
-             if low[i] < -NEGATIVE_CONCENTRATION_TOLERANCE * scale]
+    named = [f"{n!r} to {low[i]:.3g} mol/m^3 (its largest |c| {own[i]:.3g})" for i, n in enumerate(problem.names)
+             if low[i] < -max(NEGATIVE_CONCENTRATION_TOLERANCE * own[i], floor)]
     if named:
-        warnings.warn("the solved concentration falls below zero: " + ", ".join(named) + f" (the largest |c| is "
-                      f"{scale:.3g} mol/m^3); refine the mesh where it changes fast, or check the root",
-                      NegativeConcentrationWarning, stacklevel=3)
+        warnings.warn("the solved concentration falls below zero: " + ", ".join(named) + "; refine the mesh where it "
+                      "changes fast, or check the root", NegativeConcentrationWarning, stacklevel=3)
 
 
 def _warn_peclet(problem, pe):
@@ -1380,9 +1383,11 @@ def _negativity(problem, c):
 
 def _batch_start(problem, start):
     """The restart of a steady solve whose root is clearly negative: every species uniform at the composition that
-    the volume reactions reach in a closed, well-mixed batch from the start state's values (SciPy's BDF to 1e6 s at
-    the mean temperature; sources, fluxes and transport left out), prescribed nodes held. ``None`` without volume
-    reactions or when the batch integration fails."""
+    the volume reactions reach in a closed, well-mixed batch from the start state's values (SciPy's BDF at the mean
+    temperature; sources, fluxes and transport left out), prescribed nodes held. The batch runs to its steady state:
+    from 1e6 s, the horizon doubles until two ends agree to 1e-8 of the largest value (a fixed 1e6 s stopped slow
+    chemistry, k = 5e-7 m^3/(mol s), before it converted; review, 2026-12-23). ``None`` without volume reactions, when
+    the integration fails, or when no steady state is reached by 1e30 s."""
     if not problem.reactions:
         return None
     from scipy.integrate import solve_ivp
@@ -1394,13 +1399,20 @@ def _batch_start(problem, start):
 
     def jacobian(_t, y):
         return _einsum("js,jk->sk", nu, _rates(problem.reactions, y[:, None], temp)[1][:, :, 0])
-    y0 = start.reshape(problem.S, problem.N).mean(axis=1)
-    with np.errstate(all="ignore"):
-        batch = solve_ivp(rate, (0.0, 1e6), y0, method="BDF", jac=jacobian, rtol=1e-6,
-                          atol=1e-12 * max(1.0, float(np.abs(y0).max())))
-    if not batch.success or not np.all(np.isfinite(batch.y[:, -1])):
-        return None
-    return np.repeat(batch.y[:, -1], problem.N)
+    y = start.reshape(problem.S, problem.N).mean(axis=1)
+    atol = 1e-12 * max(1.0, float(np.abs(y).max()))
+    t, horizon = 0.0, 1e6
+    while t < 1e30:
+        with np.errstate(all="ignore"):
+            batch = solve_ivp(rate, (t, t + horizon), y, method="BDF", jac=jacobian, rtol=1e-6, atol=atol)
+        if not batch.success or not np.all(np.isfinite(batch.y[:, -1])):
+            return None
+        end = batch.y[:, -1]
+        settled = np.max(np.abs(end - y)) <= 1e-8 * max(float(np.abs(end).max()), atol)
+        t, y, horizon = t + horizon, end, 2.0 * horizon
+        if settled:
+            return np.repeat(y, problem.N)
+    return None
 
 
 def _peclet(problem, c, time):

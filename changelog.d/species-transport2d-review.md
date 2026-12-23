@@ -8,6 +8,7 @@
 - `galerkin`: **a 2D species flux, mass transfer or surface reaction on a boundary whose concentration is prescribed is refused by name, the same tag included.** It was ignored: a flux 5 on a prescribed side left the field unchanged. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`: **a 2D steady species fed only by a source or by the volume reactions starts at its well-mixed level, not at zero.** 2A → 0 with a source and A → B, 2B → 0 were refused with "the line search found no decrease"; they now converge to the reference. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`: **a 2D transient species run bounds its adaptive steps and takes `breakpoint_times`.** `time_step_limit` defaults to `MAX_STEP_SHARE` (1/8) of each output interval, and no step crosses a breakpoint; a 1 s source pulse in outputs [0, 10] added nothing and is now added (exactly with its breakpoints). [2D species transport](docs/packages/galerkin/species_transport.md).
+- `galerkin`: **a large inert species no longer hides a 2D species undershoot, and slow chemistry finds the physical steady root.** `NegativeConcentrationWarning` judged every species against the largest |c| of any, so an inert species at 1000 mol/m³ silenced an undershoot of −0.18; each species is now judged on its own scale. The steady restart integrated its batch to a fixed 1e6 s and stopped slow chemistry (k = 5e-7 m³/(mol s)) before it converted, returning B between −0.014 and 0.014; it now runs to the batch's steady state.
 
 ## 한국어
 
@@ -17,3 +18,4 @@
 - `galerkin`: **농도를 지정한 경계에 준 2D 화학종의 플럭스, 물질 전달, 표면 반응은 같은 태그라도 이름을 대며 거부합니다.** 전에는 무시되어, 지정한 변에 준 플럭스 5가 장을 바꾸지 않았습니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`: **원천이나 체적 반응으로만 공급되는 2D 정상 화학종은 0이 아니라 완전 혼합 수준에서 시작합니다.** 원천이 있는 2A → 0과 A → B, 2B → 0은 "the line search found no decrease"로 거부되었으나, 이제 기준해로 수렴합니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`: **2D 과도 화학종 해석은 적응 스텝에 한도를 두고 `breakpoint_times`를 받습니다.** `time_step_limit`의 기본값은 출력 구간마다 `MAX_STEP_SHARE`(1/8)이고, 어떤 스텝도 중단점을 넘지 않습니다. 출력 [0, 10] 안의 1 s 원천 펄스는 아무것도 더하지 않았으나 이제 더해집니다(중단점을 주면 정확히). [2D 화학종 수송](packages/galerkin/species_transport.md).
+- `galerkin`: **큰 불활성 화학종이 2D 화학종의 아래 넘침을 더 이상 가리지 않고, 느린 화학도 물리적 정상 근을 찾습니다.** `NegativeConcentrationWarning`은 모든 화학종을 가장 큰 |c|로 판단했으므로, 1000 mol/m³의 불활성 화학종이 −0.18의 아래 넘침을 감췄습니다. 이제 화학종마다 자신의 크기로 판단합니다. 정상 재시작은 회분 적분을 고정된 1e6 s까지만 해서 느린 화학(k = 5e-7 m³/(mol s))이 바뀌기 전에 멈췄고, B를 −0.014에서 0.014 사이로 돌려주었습니다. 이제 회분의 정상 상태까지 적분합니다.
