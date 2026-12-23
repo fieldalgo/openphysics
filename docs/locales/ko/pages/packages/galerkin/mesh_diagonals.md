@@ -60,6 +60,8 @@ mesh = rectangle_mesh(1.0, 1.0, 16, 16, diagonals="alternating")
 [`substructured_frame_3d.py`](../../../../../../examples/galerkin/substructured_frame_3d.py)의 첫 탄성 진동수는 2694 Hz에서
 2462 Hz가 되었습니다. 칸을 두 배로 늘리면 2202와 2105 Hz이므로, 이 예제의 메시는 어느 쪽이든 성깁니다.
 
+문서: [`mechanics.elasticity2d`](../simcase/mechanics2d.md#칸의-대각선) 직사각형은 `mesh.cell_diagonals`로 고릅니다.
+
 재지 않은 것: 돌출로 만든 메시와 열린 경계 솔버의 상(像) 공. 둘 다 각기둥을 절점 순서에 따라 나눕니다.
 
 [시험](../../../../../../tests/galerkin/test_mesh_diagonals.py)

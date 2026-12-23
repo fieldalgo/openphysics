@@ -462,6 +462,7 @@
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "materials.*.yield_stress", "quantity": "yield_stress", "read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d", "mechanics.explicit_dynamics3d"], "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and mechanics.explicit_dynamics3d (model j2_plasticity) only; give the property the physics reads"},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "materials.*.youngs_modulus", "quantity": "youngs_modulus"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh"},
+{"kind": "enum", "pattern": "mesh.cell_diagonals", "read_types": ["mechanics.elasticity2d"], "unread_message": "read by mechanics.elasticity2d rectangles only; remove it", "values": ["alternating", "one_direction"]},
 {"forms": ["LIST"], "kind": "structural", "pattern": "mesh.controls"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh.controls[]"},
 {"forms": ["BC"], "kind": "quantity", "pattern": "mesh.controls[].circle_segment_count", "quantity": "circle_segment_count"},
