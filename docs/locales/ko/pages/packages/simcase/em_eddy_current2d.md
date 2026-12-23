@@ -6,8 +6,8 @@
 
 `em.eddy_current2d`는 버전 1 `2d` 구성 요소 하나의 재료 영역에서 긴 고체 도체의 시간 조화 와전류를 깊이 1 m당으로
 풉니다. 주파수마다 문서에 적은 전류와 외부장에 대한 장과 손실, 그리고 도체들의 직렬 임피던스 행렬을 냅니다. 열 문서의 영역
-메시에서 [`galerkin.eddy_current`](../galerkin/eddy_current.md)(`solve_eddy_current`, `impedance_matrix`)를 부릅니다. 명령줄과
-Python에서 쓰며, Studio는 실행하지 않습니다.
+메시에서 [`galerkin.eddy_current`](../galerkin/eddy_current.md)(`solve_eddy_current`, `impedance_matrix`)를 부릅니다. Studio의
+[2D 자기](workspace.md#2d-자기) 페이지가 이 종류를 열고 값을 고쳐 실행합니다.
 
 **전류와 장은 모두 최댓값(peak)이며 실효값(rms)이 아닙니다.** 문서의 1 A는 1 m당 R′/2를 잃습니다. 실효값 1 A라면
 1.414 A로 적으십시오. `em.eddy_current3d`와 `em.induction_heating3d`도 같은 규칙입니다.

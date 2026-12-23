@@ -8,7 +8,8 @@
 regions of one version 1 `2d` component. At each frequency it gives the fields and the loss for the document's currents and
 applied field, and the series impedance matrix of the conductors. It calls
 [`galerkin.eddy_current`](../galerkin/eddy_current.md) (`solve_eddy_current`, `impedance_matrix`) on the region mesh of
-the heat documents. Command line and Python; Studio does not run it.
+the heat documents. Studio's [2D magnetics](workspace.md#2d-magnetics) page opens,
+edits values of and runs it.
 
 **Every current and field is a peak value, not rms.** 1 A in the document loses R′/2 per metre; for 1 A rms write
 1.414 A. `em.eddy_current3d` and `em.induction_heating3d` use the same rule.
