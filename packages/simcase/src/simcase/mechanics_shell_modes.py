@@ -381,7 +381,8 @@ class ShellModesRunResult(shell.ShellRunResult):
         from .results_common import tagged_array as ta
         from .results_common import value_object as vo
         s = self.solved
-        residual = {"maximum_relative_residual": float(np.max(s.relative_residual))}
+        residual = {"maximum_relative_residual": float(np.max(s.relative_residual)),
+                    "rounding_error_estimate": float(np.max(s.rounding_error_estimate))}
         if self.physics_type in MODES:
             return {"frequency": ta(s.frequency, "frequency"), "modal_mass": ta(s.modal_mass, "modal_mass"), **residual}
         out = {"critical_load_factor": vo(float(s.load_factor[0]), "load_factor"),

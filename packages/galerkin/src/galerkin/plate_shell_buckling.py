@@ -41,10 +41,13 @@ class PlateBucklingResult(ResultSurface):
     buckling_displacement (mode, N + E, 3) [u_x, u_y, w] at the vertices, then the midpoints of ``edges``;
     buckling_rotation (mode, N + E, 2) beta (1/m). reversed_load_factor: the negative factor of smallest magnitude
     when that is no larger than load_factor[0] (the reversed load buckles the plate at least as early), else nan.
-    membrane_force_per_width (T, 3) [N_xx, N_yy, N_xy] is the prestress averaged over each triangle (N/m)."""
+    membrane_force_per_width (T, 3) [N_xx, N_yy, N_xy] is the prestress averaged over each triangle (N/m).
+    relative_residual: |K x + f K_sigma x| / (|K x| + |f K_sigma x|), f the factor; it can be large for a very thin
+    structure, whose forces are small differences, while the factor is right. rounding_error_estimate: what rounding
+    leaves in each load factor, relative; it says nothing about the mesh."""
     UNITS = MappingProxyType({"load_factor": "1", "reversed_load_factor": "1", "buckling_displacement": "1",
                               "buckling_rotation": "1/m", "membrane_force_per_width": "N/m",
-                              "relative_residual": "1"})
+                              "relative_residual": "1", "rounding_error_estimate": "1"})
     BASIS = "3d"
 
     load_factor: np.ndarray
@@ -54,6 +57,7 @@ class PlateBucklingResult(ResultSurface):
     membrane_force_per_width: np.ndarray
     edges: np.ndarray
     relative_residual: np.ndarray
+    rounding_error_estimate: np.ndarray
 
 
 @dataclass(frozen=True, eq=False)
@@ -73,6 +77,7 @@ class ShellBucklingResult(ResultSurface):
     frame: np.ndarray
     edges: np.ndarray
     relative_residual: np.ndarray
+    rounding_error_estimate: np.ndarray
     pressure_load: str | None
 
 
@@ -121,13 +126,13 @@ def _solve(model, force, count, **extra):
     if np.min(mean - np.hypot(half, force[..., 2])) >= -TENSION * size:
         raise ValueError("no positive load factor: the prestress is nowhere compressive")
     unit = force / size
-    factor, x, residual, reverse = _p.lowest_load_factors(model, _p.geometric_matrix(model, unit), count)
+    factor, x, residual, reverse, estimate = _p.load_factors(model, _p.geometric_matrix(model, unit), count)
     displacement, rotation, _ = model.fields(x)
     average = np.einsum("q,tqa->ta", SEVEN_RULE[1], force) * (model.modulus * model.length)
     kind = ShellBucklingResult if model.kind == "shell" else PlateBucklingResult
     return kind(load_factor=factor / size, reversed_load_factor=reverse / size, buckling_displacement=displacement,
                 buckling_rotation=rotation, membrane_force_per_width=average, edges=model.geo.edges.copy(),
-                relative_residual=residual, **extra)
+                relative_residual=residual, rounding_error_estimate=estimate, **extra)
 
 
 def solve_plate_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, membrane_force_per_width,

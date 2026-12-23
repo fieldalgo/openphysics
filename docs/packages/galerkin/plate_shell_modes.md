@@ -47,7 +47,8 @@ has both kinds.
 `PlateModesResult` and `ShellModesResult` hold `frequency` (Hz, ascending), `mode_displacement`
 (mode, N + E, 3) with its largest component +1, `mode_rotation` on that scale (1/m; β for a
 plate, a rotation vector for a shell), `modal_mass` (kg) on that scale, `edges` (the midpoints
-follow the N vertices in this order) and `relative_residual`. Divide a mode by √`modal_mass`
+follow the N vertices in this order), `relative_residual` and `rounding_error_estimate`
+([very thin structures](#very-thin-structures)). Divide a mode by √`modal_mass`
 for unit generalized mass. The sign of a mode, and the basis of a repeated frequency, mean
 nothing.
 
@@ -75,7 +76,31 @@ with inertia are refused.
 
 The model is scaled by its size, its largest modulus and its largest density before the solve,
 so that the answer does not depend on the units: from 10⁻⁹ m to 10³ m it changes by less than
-1e-9. Unconnected parts are solved one by one. A residual above 1e-6 is refused.
+1e-9. Unconnected parts are solved one by one. A residual above 1e-6 is refused, or solved again as follows.
+
+### Very thin structures
+
+The entries of the stored stiffness are rounded before the small strains of large deflections are formed. From a
+thickness/span of about 1e-4 this left residuals above 1e-6, and plates and shells were refused; no wrong value was returned.
+Since 2026-12-23 such a structure is solved again, with the stiffness applied through the strains (displacements → strains →
+forces → nodal forces), as the [static solvers](mindlin_plate.md#solving-and-rounding) do. A foil of 100 mm × 100 mm × 10 µm is
+solved, and so is everything checked down to a thickness/span of 1e-6. Structures that the plain solve accepts keep their answers
+to the last digit. The [buckling solvers](plate_shell_buckling.md) do the same.
+
+- A block of modes starts from random vectors and is improved by Rayleigh–Ritz steps on itself, on S (K x − λ M x) and on its
+  last change, with S the inverse of the stored stiffness.
+- **`rounding_error_estimate`** is, for each mode, the size of the last S (K x − λ M x) relative to x in the energy norm. It bounds
+  the relative error that rounding leaves in the squared frequency or the load factor, and must be 1e-7 or less. When the plain solve was
+  accepted, it is the relative distance of its value from the one computed through the strains. It says nothing about the mesh.
+- `relative_residual` means what it did, but **it can be as large as 0.1 here while the value is right**: the nodal forces of a very
+  thin plate are small differences of large terms. Judge by `rounding_error_estimate`.
+- No mode may be missing: the negative pivots of the stored K − μM, with μ in a gap above the last mode, must be as many as the modes
+  found. The difference of the two stiffnesses must be small beside K − μM; it is measured on the modes found and not proven for
+  all others. When the count cannot be trusted or does not agree, more modes are computed, up to 256; then the structure is refused.
+- Some structures are still refused. Around a thickness/span of 1e-7 that is common. Above it, it was seen for load factors when the
+  reversed load buckles the structure at a load more than 10⁴ times smaller, as for a twisted strip in shear at 1e-6.
+
+The rows T1 to T4 of the [validation](#validation) are about this.
 
 ## Choosing the mesh
 
@@ -151,6 +176,10 @@ OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_she
 | M11 one-ply laminate, flat shell and turned flat shell against the plate, h/a = 0.1 and 0.001 | each other | 1e-9 and 1e-6 | laminate and all of h/a = 0.001 met (1.7e-8); **registered, not met: 0.15 for the shells at h/a = 0.1**, whose in-plane modes shifted the order. Post hoc, bending modes only: 3.2e-12 |
 | N1 modes with inertia on small meshes | rank of the dense M | equal; one more is refused | met |
 | U1 lengths 1e-9 to 1e3 m, E = 1 Pa and 200 GPa, ρ = 1 and 7800 kg/m³ | 1 m, 1 Pa, 1 kg/m³ | 1e-9 | met |
+| T1 very thin: 48 plates, tilted flat shells and curved shells (skewed, notched, with holes; 20 laminates, 10 on points), 1 nm to 1 km, thickness/span 1e-4 to 1e-6; six frequencies, and four load factors under each of three prestresses: 768 solves | the same equations in 80-bit arithmetic | none refused; every value within 1e-6; none missing, none spurious | met: 9.8e-7 where the plain solve is accepted, 4.9e-10 through the strains |
+| T2 the same with 48 other shapes and an earlier version of the method | same | same | **registered, not met: 30 of 768 solves refused**, four of them by an unnamed error, now a named one; no wrong value (three could not be judged, their reference had not settled). The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1. Two of the refusals remain, those of the twisted strip above |
+| T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space | same | 1e-5 | **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains |
+| T4 wrong counts: one mode left out, and the stiffness that is counted with disturbed at random until its pivots agree with the short list | accepted or not | 0 accepted, with at least 20 such cases both at ordinary gaps and beside an eigenvalue | met: 0 of 75 and 0 of 126. A disturbance that touches only the missing mode would not be seen; it was not part of the test |
 
 ## Limits
 
@@ -160,5 +189,6 @@ OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_she
 - Every connected part must be supported against all rigid motions; free structures are refused.
 - Undamped, unloaded and linear: no prestress, damping, forced response or added fluid mass.
 - The limits of the static elements hold: flat facets, one section for a whole shell or
-  laminate, no branched surfaces, rounding that grows like (span/thickness)².
+  laminate, no branched surfaces. Rounding grows like (span/thickness)²: thinner than about 1e-6 of the span, some
+  structures are [refused](#very-thin-structures).
 - No derivatives; JAX and PyTorch values are refused.
