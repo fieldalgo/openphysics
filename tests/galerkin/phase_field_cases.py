@@ -18,9 +18,13 @@ MU = E / (2 * (1 + NU))
 KAPPA = 3 - 4 * NU
 
 
+#: the scheme and damage tolerance the documented gates were run with (the defaults before over-relaxation)
+GATE_SCHEME = dict(staggered_scheme="alternate", damage_tolerance=1e-4)
+
+
 def _solve(mesh, ell, **kw):
     base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
-                length_scale=ell)
+                length_scale=ell, **GATE_SCHEME)
     base.update(kw)
     return solve_phase_field_fracture_2d(mesh, **base)
 

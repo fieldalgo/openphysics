@@ -57,7 +57,7 @@ Lorenzis 2019).
 
 ## Algorithm
 
-Per load factor, from the previous converged (u, d), alternate minimisation:
+Per load factor, from the previous converged (u, d), alternate minimisation, over-relaxed by default:
 
 1. u at fixed d: Newton's method on the convex, piecewise quadratic energy with an energy backtracking line
    search (one linear solve for `split="none"`); it stops at a free-residual norm of `relative_tolerance`
@@ -67,8 +67,13 @@ Per load factor, from the previous converged (u, d), alternate minimisation:
    active set of the whole field and the sweeps restart from there (at most 100 sweeps in all). The KKT residual
    max |min(d − d_lower, max(d − 1, g/A_ii))| must be at most 1e-10 (`KKT_TOLERANCE`); a repeated active set
    (a cycle), the sweep limit or a larger residual raises `PhaseFieldConvergenceError`, never an accepted step.
-3. Stop when the largest nodal damage change of the iteration is at most `damage_tolerance` (1e-4) and the
-   energy decrease of the iteration is at most `energy_tolerance` (1e-8) of |E|. An energy increase between
+3. Over-relaxation (`staggered_scheme="over-relaxed"`, the default): the damage moves past the update of step 2,
+   d ← clip(d_k + ω (d̂ − d_k)) within the bounds, ω starting at 1.5, up to 1.9 in steps of 0.1. The move is kept
+   only when the energy after the next displacement solve is not above that of d̂ (within 64 eps of the energy
+   terms); otherwise the iteration returns to d̂ and ω − 1 is halved. `staggered_scheme="alternate"` is plain
+   alternate minimisation (the default before 2026-12-23).
+4. Stop when the largest nodal damage change of the update of step 2 is at most `damage_tolerance` (1e-5) and
+   the energy decrease of the iteration is at most `energy_tolerance` (1e-8) of |E|. An energy increase between
    half-steps beyond 1e-12 of |E| is an internal error. `staggered_iteration_limit` (2000) iterations raise
    `PhaseFieldConvergenceError` with the last converged step (`load_factor`, `displacement`, `damage`).
 
@@ -76,7 +81,8 @@ Near a crack's onset or a brutal jump, alternate minimisation can need many iter
 20000); raise `staggered_iteration_limit` for such steps.
 
 Outputs per step: the strain energy ∫ g ψ⁺ + ψ⁻, the fracture energy (Gc/c_w)∫(w/l + l|∇d|²), the external
-work by the trapezoidal rule from the unloaded state, the staggered iteration count and the largest damage change of the last iteration (`staggered_damage_change`), the histories, the
+work by the trapezoidal rule from the unloaded state, the staggered iteration count and the largest damage change of the last iteration (`staggered_damage_change`), the
+scheme (`staggered_scheme`) and the over-relaxed moves rejected in each step (`staggered_rejected_moves`), the histories, the
 reactions on the prescribed components, and `resolution`: the largest h_e / l among triangles with d ≥ 0.5 at a
 node (h_e the longest edge).
 
@@ -121,7 +127,11 @@ splits, refusals), `tests/galerkin/test_phase_field_fracture2d_cracks.py` (G2b a
 and `tests/galerkin/test_crosscheck_skfem_phase_field_fracture2d.py` (G9). The registered runs too long for CI (G2
 to c = l/64, G2b at l/8 and l/16, G3, G4 at l/a = 0.05, G6) were run by hand on 2026-12-22 with
 `OPENBLAS_NUM_THREADS=1 python studies/phase_field_fracture2d_gates.py CASE --out FILE` (CASE g2, g2b, g3, g4,
-g6; the options are in the script). "Post hoc" marks what was decided after registration.
+g6; the options are in the script). "Post hoc" marks what was decided after registration. The gates were run
+with plain alternate minimisation at `damage_tolerance` 1e-4, the defaults of the time; the gate studies and the
+crack tests keep that scheme and tolerance (`GATE_SCHEME` in `tests/galerkin/phase_field_cases.py`), so their
+numbers below are reproducible as written. The other tests run with the current default; for the agreement of
+the two schemes see [Staggered scheme and tolerance](#staggered-scheme-and-tolerance).
 
 | | Check | Criterion | Measured | |
 |---|---|---|---|---|
@@ -183,9 +193,39 @@ hours at 200,000 with the spectral split. **A practical size today is about 50,0
 spend them in the band where the crack runs (h ≤ l/2 there) and keep the rest of the body coarse.
 
 The tests follow the same budget: the pull-request selection (`-m "not slow"`) of the phase-field engine and
-document tests runs 85 tests in about 45 s on one thread; `tests/galerkin/test_phase_field_fracture2d_cracks.py`
+document tests (with the closed-form split and cross-check files) runs 133 tests in about 85 s on one thread
+(2026-12-23, beside three other runs); `tests/galerkin/test_phase_field_fracture2d_cracks.py`
 (G2b at c = l/4 and the Griffith bracket; its module fixture alone takes about 40 s) and the document read-back
 test are marked `slow` (5 tests, about 70 s) and run with the full suite on main.
+
+## Staggered scheme and tolerance
+
+The default scheme (`staggered_scheme="over-relaxed"`) and tolerance (`damage_tolerance` 1e-5) were adopted on
+2026-12-23 under a condition registered before the measurements: on the stable cases, the over-relaxed scheme
+must give the answer of plain alternate minimisation at the same tolerance. The measurements, one thread, against
+a reference of alternate minimisation at `damage_tolerance` 1e-7 and `energy_tolerance` 1e-12 (the largest relative
+reaction difference along the path, R, and the damage L2 difference, both against the reference; iterations summed
+over the steps; `python studies/phase_field_fracture2d_speed.py defaults --target CASE`):
+
+| Case | Previous default: alternate, 1e-4 | Alternate, 1e-5 | Over-relaxed, 1e-5 (default) | Same answer |
+|---|---|---|---|---|
+| G2b, c = l/4, AT2, 200 steps (5,120 triangles) | R 6.59e-3, L2 3.67e-3, 379 iterations | R 6.59e-3, L2 3.52e-3, 393 | R 6.59e-3, L2 3.41e-3, 368 (110 moves rejected) | yes |
+| edge-cracked plate at 0.9 U_c, l/a = 0.1 (22,876) | R 1.96e-5, L2 9.24e-5, 22 | R 1.97e-6, L2 9.28e-6, 30 | R 1.73e-6, L2 8.12e-6, 17 (2) | yes |
+| the same at 0.96 U_c | R 3.16e-3, L2 4.31e-3, 1321 | R 3.49e-4, L2 4.76e-4, 1780 | R 3.48e-4, L2 4.74e-4, 935 (1) | yes; the same crack tip, 21.5 l |
+| one step of a growing crack, 50,176 triangles (top 4e-4) | R 2.61e-7, L2 4.92e-9, 39 | R 2.61e-7, L2 4.92e-9, 39 | R 2.87e-3, L2 0.119, 25 (4) | **no**: another branch (see Limits) |
+
+At 0.96 U_c the default took 305 s against 431 s for the previous default and 584 s for alternate minimisation
+at the same tolerance (a loaded four-core machine; the ratios held in a quieter run). On G2b, where most
+over-relaxed moves are rejected, it is about as fast as alternate minimisation at 1e-5 (21.7 s against 20.0 s).
+`staggered_rejected_moves` gives the rejected moves of each step.
+
+The energy tolerance sets a floor of its own. On G2b the reaction difference stays at 6.59e-3 for every damage
+tolerance from 1e-4 to 1e-6 while `energy_tolerance` is 1e-8 or 1e-10; `energy_tolerance` 1e-12 with
+`damage_tolerance` 1e-6 brings it to 2.5e-6 (608 iterations against 379, about 35 % more time). Where the reaction
+after a crack has grown matters, set `energy_tolerance` 1e-12; it is not the default. A stop on the estimated
+remaining error (the damage change times q/(1 − q), q the ratio of the last two changes) was studied and not
+adopted: at 0.96 U_c it reached R 1.3e-5 in 2455 iterations, more than `damage_tolerance` 1e-6 needs for 3.2e-5,
+and it did not lower the G2b floor.
 
 ## Limits
 
@@ -205,6 +245,11 @@ test are marked `slow` (5 tests, about 70 s) and run with the full suite on main
 - The broken element row costs about Gc c / (c_w l) per unit crack length beyond Gc (G2b): the effective
   toughness of a structured band at c = l/4 is 1.14 Gc (AT2) and 1.11 Gc (AT1). Compare loads with Gc_eff, or
   refine the band.
+- Where a step is unstable (a crack runs and the energy drops at once), the over-relaxed default and plain
+  alternate minimisation can stop on different branches, both stationary points: one step of a growing crack at
+  50,176 triangles ended with the crack 3.7 l further and the energy 1.8e-4 lower under the default (see
+  [Staggered scheme and tolerance](#staggered-scheme-and-tolerance)). Neither is the better solution; compare
+  such steps with `staggered_scheme="alternate"`, or load them in smaller steps.
 - Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
   displacement matrix. The registered shear case took hours on one thread; see
   [Cost and practical size](#cost-and-practical-size).
