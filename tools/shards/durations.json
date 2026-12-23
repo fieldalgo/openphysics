@@ -1427,6 +1427,7 @@
     "tests/galerkin/test_fsi_transient_start.py": 11.8,
     "tests/simcase/test_species_transport2d.py": 20.0,
     "tests/simcase/test_mechanics_phase_field_fracture2d.py": 55.0,
+    "tests/simcase/test_mechanics_laminate_damage2d.py": 36.0,
     "tests/galerkin/test_rans_unit_invariance.py": 532.4,
     "tests/galerkin/test_crosscheck_compressible_flow_clawpack.py": 55.2,
     "tests/galerkin/test_compressible_flow_clawpack.py": 55.2,

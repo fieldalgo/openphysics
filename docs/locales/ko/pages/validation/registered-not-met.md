@@ -963,6 +963,61 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "`mu_r = 100`의 A(b)는 registered, not met**이다. `4.4 %` 차이다: `1.044e-3 > 1e-3`"
 
+### [laminate_crack_band.md](../packages/galerkin/laminate_crack_band.md)
+
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 양 끝을 고정한 띠의 전단, 약한 줄이 메시 선과 나란함, 0.5, 0.25 mm; 기준: D/(G w t)가 1과 2 % 이내; 결과: **registered, not met: 1.009, 1.756**, 고정된 모서리에서 균열이 벌어짐
+  - **원인:** "고정된 모서리에서 균열이 벌어짐"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "양 끝을 고정한 띠의 전단, 약한 줄이 메시 선과 나란함"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 띠의 순수 전단(가로 변위를 막음), 약한 줄이 메시 선과 나란함, 0.5, 0.25 mm; 기준: D/(G w t)가 1과 2 % 이내; 결과: **registered, not met: 1.000, 1.023**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "띠의 순수 전단(가로 변위를 막음), 약한 줄이 메시 선과 나란함"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 약한 줄이 메시 선과 45°인 띠, 기지 인장, 0.5, 0.25 mm; 기준: D/(G w t)가 1과 10 % 이내; 결과: **registered, not met: 1.119, 1.043**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "약한 줄이 메시 선과 45°인 띠, 기지 인장"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 양 끝을 고정한 띠의 전단, 약한 줄이 메시 선과 45°, 0.5, 0.25 mm; 기준: D/(G w t)가 1과 10 % 이내; 결과: **registered, not met: 1.92, 2.00**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "양 끝을 고정한 띠의 전단, 약한 줄이 메시 선과 45°"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 띠의 순수 전단, 약한 줄이 메시 선과 45°, 0.5, 0.25 mm; 기준: D/(G w t)가 1과 10 % 이내; 결과: **registered, not met: 6.37, 7.26**, 지그재그 균열이 섬유를 늘려 메시가 잠김
+  - **원인:** "지그재그 균열이 섬유를 늘려 메시가 잠김"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "띠의 순수 전단, 약한 줄이 메시 선과 45°"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 구멍 뚫린 띠, 톱니 수를 늘릴 때마다 최대 하중의 변화; 기준: 감소; 결과: **registered, not met: 2.5, 1.0, 1.2 %**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "구멍 뚫린 띠, 톱니 수를 늘릴 때마다 최대 하중의 변화"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 구멍 뚫린 띠, 0.25 mm와 0.125 mm 사이 소산 에너지의 변화; 기준: 5 %; 결과: **registered, not met: 5.8 %**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "구멍 뚫린 띠, 0.25 mm와 0.125 mm 사이 소산 에너지의 변화"
+- **항목** ([방법 자체](../packages/galerkin/laminate_crack_band.md#방법-자체)): 사례: 중앙 균열, 0.125 mm의 최대 하중; 기준: 선형 탄성 파괴역학과 10 % 이내; 결과: **registered, not met: 1.106배**, 메시를 줄이면 감소: 1.262, 1.128, 1.106
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "중앙 균열, 0.125 mm의 최대 하중"
+- **항목** ([구멍 뚫린 시편, 시험과 비교](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)): 구멍: 6 mm; 요소: 0.4 mm; 계산, 톱니 10개: 534.6 MPa; 시험과의 차이: **registered, not met: +21.9 %**; 톱니가 충분할 때: 계산 안 함
+  - **원인:** "원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "구멍: 6 mm; 요소: 0.4 mm"
+- **항목** ([구멍 뚫린 시편, 시험과 비교](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)): 구멍: 6 mm; 요소: 0.2 mm; 계산, 톱니 10개: 521.9 MPa; 시험과의 차이: **registered, not met: +19.0 %**; 톱니가 충분할 때: 계산 안 함
+  - **원인:** "원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "구멍: 6 mm; 요소: 0.2 mm"
+- **항목** ([구멍 뚫린 시편, 시험과 비교](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)): 구멍: 10 mm; 요소: 0.4 mm; 계산, 톱니 10개: 476.8 MPa; 시험과의 차이: **registered, not met: +27.6 %**; 톱니가 충분할 때: 계산 안 함
+  - **원인:** "원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "구멍: 10 mm; 요소: 0.4 mm"
+- **항목** ([구멍 뚫린 시편, 시험과 비교](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)): - **크기 효과가 너무 약합니다.** 구멍이 커지면 강도가 떨어지는 것은 맞지만, 10 mm 시편의 강도는 2 mm의 0.818배로 시험의 0.672배보다 높습니다: **registered, not met: 0.818(0.672 ± 0.05)**. 오차는 구멍이 클수록 커지며 위험한 쪽입니다. 직접 한 시험 없이 이 방법으로 큰 구멍이 있는 적층판의 강도를 정하지 마십시오. 원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다.
+  - **원인:** "원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "10 mm 시편의 강도는 2 mm의 0.818배로 시험의 0.672배보다 높습니다"
+- **항목** ([구멍 뚫린 시편, 시험과 비교](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)): - **모두 등록한 톱니 10개로 계산했으며, 그 때문에 너무 낮습니다.** 판정은 등록한 대로 둡니다. 같은 2 mm 시편을 [문서](../packages/simcase/mechanics_laminate_damage2d.md#톱니)로 계산하면 592 MPa에서 톱니 80개의 656 MPa로, 끝내 약 668 MPa로 13 % 커집니다. 마지막 열의 추정은 이 비율을 2 mm 줄에 곱한 것이며 다시 계산한 값이 아닙니다. 추정대로라면 2 mm 줄들은 시험보다 18~24 % 높아 역시 미충족입니다.
+  - **원인:** "원인은 밝히지 못했으며, 층간 분리는 다루지 않습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 파괴 에너지를 쓰는 적층판 손상: 확립되지 않음: "2 mm 줄들은 시험보다 18~24 % 높아"
+
 ### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
 
 - **항목** ([검증](../packages/galerkin/laminate_failure.md#검증)): 사례: 고정된 열응력이 있을 때의 여유 계수, 무작위 상태 20 000개; 기준: 그곳에서 지수가 1이고 그 아래에서는 1에 이르지 않음; 결과: 네 기준에서 1e-10 이내, **registered, not met(Hashin): 14 173개 가운데 7개**, 지수가 s11 = 0에서 뛰며 1을 지나가 1과 같아지는 곳이 없기 때문
@@ -2337,6 +2392,29 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 적층: 이름 붙인 적층, 강도, 파손: 확립되지 않음: "Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)"
 
+### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D9; 확인: `symmetry`를 쓴 절반과 전체 시편: 첫 손상 때의 힘, 메시 다섯; 기준: 2 %; 측정: **registered, not met: −7~+6 %**
+  - **원인:** "D9가 어긋난 까닭은 대칭이 아니라 메시입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "첫 손상 때의 힘, 메시 다섯"
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D9; 확인: `symmetry`를 쓴 절반과 전체 시편: 최대 힘; 기준: 5 %; 측정: **registered, not met: 8.7 %**(2 × 2346 N과 5100 N)
+  - **원인:** "D9가 어긋난 까닭은 대칭이 아니라 메시입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "전체 시편: 최대 힘"
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D12; 확인: 2 mm 구멍 시편을 문서로 계산, 구멍에서 0.4 mm, 시험 555.7 MPa와 비교; 기준: 15 %; 측정: 등록한 톱니 10개로는 충족: 592.4 MPa, +6.6 %. **수렴한 값으로는 미충족(사후): 톱니 40개에서 645 MPa, +16.0 %, 80개에서 656 MPa, +18.1 %**
+  - **원인:** "D12가 어긋난 것은 엔진에서 오며"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "2 mm 구멍 시편을 문서로 계산"
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D12; 확인: 같은 계산, 6 mm 구멍, 438.7 MPa; 기준: 15 %; 측정: **registered, not met: 510.1 MPa, +16.3 %**, 예측한 대로, 톱니 10개
+  - **원인:** "D12가 어긋난 것은 엔진에서 오며"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 6 mm 구멍"
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D12; 확인: 같은 계산, 10 mm 구멍, 373.7 MPa; 기준: 15 %; 측정: **registered, not met: 475.5 MPa, +27.2 %**, 예측한 대로, 톱니 10개
+  - **원인:** "D12가 어긋난 것은 엔진에서 오며"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
@@ -2598,6 +2676,8 @@
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([검증](../packages/galerkin/fracture2d.md#검증)): 두 번째 등록도 결과 전에 정했고 `tests/galerkin/test_fracture2d_thermal_retry.py`가 확인합니다. 위의 두 미달 항목을 대신하지 않습니다.
   - **항목이 아닌 이유:** 두 번째 등록과 그 시험 위치를 소개하고 앞의 미달 항목을 대신하지 않는다고 밝힐 뿐, 판정 결과를 기록하지 않습니다.
+- **줄** ([검증](../packages/galerkin/laminate_crack_band.md#검증)): 사후라고 적은 줄을 빼면 기준은 결과를 보기 전에 정했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은 `tests/galerkin/test_laminate_crack_band.py`입니다. 재료는 IM7/8552이며 탄성률, 강도, 에너지는 P. P. Camanho, P. Maimí, C. G. Dávila, NASA 20070035071의 값입니다. 이 보고서에는 기지 압축 에너지가 없습니다. 1.309 kJ/m²는 **가정**이며, 보고서의 전단 에너지를 cos 53°로 나눈 값, 곧 Maimí 외, NASA 20060008658 식 43의 첫 항입니다. D는 소산된 에너지, G는 준 에너지, w t는 곧은 균열의 넓이입니다.
+  - **항목이 아닌 이유:** 이 문서에서 "registered, not met"이 가리키는 것을 정의합니다. 충족하지 못한 기준은 위에 있습니다.
 - **줄** ([검증](../packages/galerkin/laminate_failure.md#검증)): 기준은 결과를 보기 전에 정했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은 `tests/galerkin/test_laminate_failure*.py`입니다. 흑연/에폭시는 E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa입니다.
   - **항목이 아닌 이유:** 표에서 "registered, not met"이 무엇을 뜻하는지 정의하는 줄. 못 미친 기준은 위에 있음.
 - **줄** ([검증](../packages/galerkin/laminated_plate.md#검증)): 판정 기준은 결과 전에 정했습니다. "registered, not met"는 측정해 보고하되 단언하지 않고 기준을 그대로 둔 항목, "not applicable"은 퇴화로 드러난 등록 사례, "post hoc"는 첫 결과 뒤 바꾼 것입니다. 재료 M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, 같은 두께 층, k = 5/6; 단위 정사각. 오차는 7점 규칙의 상대 L2(w, u)와 H1 반노름(β); 차수는 `rectangle_mesh` n = 32 → 64. 정확장: `refsol.laminated_plate`. 시험: `tests/galerkin/test_laminated_plate*.py`(수렴 행은 `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
@@ -2656,6 +2736,8 @@
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): **Newton**(위 Picard 결과를 본 뒤 2026-12-07 사전 등록; `tests/simcase/test_joule_steady3d_newton.py`와 [엔진 시험](../packages/galerkin/steady_joule_heat3d.md#검증)). Newton은 같은 이산 방정식을 풀므로 정확도는 일치 관문을 통해 Picard 결과를 물려받습니다. 위 판정도 그대로이며, Picard에서 미달인 관문은 Newton에서도 미달입니다.
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
+- **줄** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): 기준은 첫 실행 전에 등록했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은 `tests/simcase/test_mechanics_laminate_damage2d.py`입니다.
+  - **항목이 아닌 이유:** 이 문서에서 "registered, not met"이 가리키는 것을 정의합니다. 충족하지 못한 기준은 위에 있습니다.
 - **줄** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 구현 전에 등록했습니다(2026-12-15). `tests/simcase/test_mechanics_thermoelastic3d_p2.py`와 `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py`가 이를 담고, 시험 파일에 넣기에 큰 셋은 `studies/thermoelastic3d_p2.py`가 담습니다. 충족하지 못한 등록 기준은 시험이 값을 출력만 하고 단언하지 않으며, 아래에 숫자와 함께 적었습니다.
   - **항목이 아닌 이유:** 미충족 기준을 시험이 출력만 하고 아래에 숫자와 함께 적는다는 방침을 말하는 머리말이며, 각 결과는 표 행에 따로 있습니다.
 - **줄** ([대류(2026-12-07)](../packages/simcase/thermal_steady3d.md#대류2026-12-07)): `tests/simcase/test_thermal3d_convection.py`. 결과 전에 등록했습니다(C4도 함께 등록했으나 미달이라 시험으로 단언하지 않습니다). 10 × 10 × 1 mm 판이고 옆면은 단열이라 답은 z의 1D입니다. `z0`에 T0 = 300 K, `z1`에 대류 h = 5000 W/(m² K), T∞ = 350 K입니다.

@@ -961,6 +961,61 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D induction heating: eddy-current loss density to 3D heat: not established: "**A(b) for `mu_r = 100` is registered, not met** by `4.4 %`: `1.044e-3 > 1e-3`"
 
+### [laminate_crack_band.md](../packages/galerkin/laminate_crack_band.md)
+
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in shear with clamped ends, weak row along the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 2 % of 1; Result: **registered, not met: 1.009, 1.756**; cracks open at the clamped corners
+  - **Cause:** "cracks open at the clamped corners"
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in shear with clamped ends, weak row along the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in pure shear (movement across it held), weak row along the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 2 % of 1; Result: **registered, not met: 1.000, 1.023**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in pure shear (movement across it held), weak row along the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip, weak row at 45° to the mesh lines, tension on matrix, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 1.119, 1.043**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip, weak row at 45° to the mesh lines, tension on matrix"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in shear with clamped ends, weak row at 45° to the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 1.92, 2.00**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in shear with clamped ends, weak row at 45° to the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in pure shear, weak row at 45° to the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 6.37, 7.26**; the zigzag crack stretches the fibres, and the mesh locks
+  - **Cause:** "the zigzag crack stretches the fibres, and the mesh locks"
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in pure shear, weak row at 45° to the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Notched strip, changes of the peak load from one tooth count to the next; Criterion: falling; Result: **registered, not met: 2.5, 1.0, 1.2 %**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Notched strip, changes of the peak load from one tooth count to the next"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Notched strip, dissipated energy, change between 0.25 and 0.125 mm; Criterion: 5 %; Result: **registered, not met: 5.8 %**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Notched strip, dissipated energy, change between 0.25 and 0.125 mm"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Centre crack, peak load at 0.125 mm; Criterion: linear elastic fracture mechanics within 10 %; Result: **registered, not met: 1.106 times it**; falling with the mesh: 1.262, 1.128, 1.106
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Centre crack, peak load at 0.125 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 6 mm; Element: 0.4 mm; Calculated, 10 teeth: 534.6 MPa; Against the test: **registered, not met: +21.9 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 6 mm; Element: 0.4 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 6 mm; Element: 0.2 mm; Calculated, 10 teeth: 521.9 MPa; Against the test: **registered, not met: +19.0 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 6 mm; Element: 0.2 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 10 mm; Element: 0.4 mm; Calculated, 10 teeth: 476.8 MPa; Against the test: **registered, not met: +27.6 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 10 mm; Element: 0.4 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): - **The size effect is too weak.** The strength falls with the hole, as it should, but the 10 mm coupon keeps 0.818 of the 2 mm strength where the tests keep 0.672: **registered, not met: 0.818 (0.672 ± 0.05)**. The error grows with the hole and is on the unsafe side. Do not use this method for the strength of a laminate with larger holes without tests of your own. The cause is not established; delamination is not modelled.
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "the 10 mm coupon keeps 0.818 of the 2 mm strength where the tests keep 0.672"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): - **All of these were run with the registered 10 teeth and are too low because of it.** The verdicts stand as registered. The same 2 mm coupon as a [document](../packages/simcase/mechanics_laminate_damage2d.md#teeth) rises from 592 to 656 MPa with 80 teeth and to about 668 in the end, 13 % more. The estimates in the last column apply that factor to the 2 mm rows; none of them was rerun, and by them the 2 mm rows would be 18 to 24 % above the test and not met either.
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "rows would be 18 to 24 % above the test"
+
 ### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
 
 - **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Reserve factor beside a held thermal stress, 20 000 random states; Reference: the index is 1 there and nowhere below; Result: within 1e-10 for four criteria; **registered, not met for Hashin: 7 of 14 173 states**, because the index passes 1 in the jump at s11 = 0 and never equals it
@@ -2271,6 +2326,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Laminates: named stacks, strengths and failure: not established: "Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989"
 
+### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: force at the first damage, five meshes; Criterion: 2 %; Measured: **registered, not met: −7 to +6 %**
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "force at the first damage, five meshes"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: largest force; Criterion: 5 %; Measured: **registered, not met: 8.7 %** (2 × 2346 N against 5100 N)
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "against the whole one: largest force"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa; Criterion: 15 %; Measured: met with the registered 10 teeth: 592.4 MPa, +6.6 %. **Not met when converged (post hoc): 645 MPa, +16.0 %, with 40 teeth; 656 MPa, +18.1 %, with 80**
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "coupon with a 2 mm hole as a document"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 6 mm hole, 438.7 MPa; Criterion: 15 %; Measured: **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 6 mm hole"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 10 mm hole, 373.7 MPa; Criterion: 15 %; Measured: **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
@@ -2511,6 +2589,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/fracture2d.md#validation)): A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows:
   - **Why not an item:** Introduces a second registration and records no new outcome; the two unmet rows it mentions are covered by the entry for the list introduction above.
+- **Line** ([Validation](../packages/galerkin/laminate_crack_band.md#validation)): The criteria were fixed before results, except where a row says post hoc; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_crack_band.py`. The material is IM7/8552 with the moduli, strengths and energies of P. P. Camanho, P. Maimí and C. G. Dávila, NASA 20070035071. That report gives no energy for matrix compression; 1.309 kJ/m² is an **assumption**, its shear energy over cos 53°, the first term of eq. 43 of Maimí et al., NASA 20060008658. D is the dissipated energy, G the given one, w t the area of a straight crack.
+  - **Why not an item:** Defines what "registered, not met" marks on the page; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminate_failure.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_failure*.py`. Graphite/epoxy is E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
   - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminated_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "not applicable" marks a registered case found degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies, k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`. Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
@@ -2559,6 +2639,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Records K6(a) as met with 0 undecidable points; no criterion here is unmet or undecidable.
 - **Line** ([Keys](../packages/simcase/joule_steady3d.md#keys)): - a balance was not met (`the joule.steady3d solve does not balance within its tolerance with these values (electric solve failed discrete power balance); check the material and boundary values for numbers far apart in size.`).
   - **Why not an item:** Quotes the refusal message for a solve whose power balance fails; it records no registered criterion's outcome.
+- **Line** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): The criteria were registered before the first run; "registered, not met" marks one that was measured and is reported, not asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
+  - **Why not an item:** Defines what "registered, not met" marks on the page; the unmet criteria are listed above.
 - **Line** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Registered before the implementation (2026-12-15); `tests/simcase/test_mechanics_thermoelastic3d_p2.py` and `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py` hold them, and `studies/thermoelastic3d_p2.py` the three too large for a test file. A registered gate that was not met is printed by the test with its value, not asserted, and listed below with its number.
   - **Why not an item:** States the convention that an unmet registered gate is printed by the test, not asserted, and listed with its number; the outcomes are their own items.
 - **Line** ([Keys](../packages/simcase/thermal_steady3d.md#keys)): - a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin's sentence says the heat balance was not met (`the thermal.steady3d solve does not balance within its tolerance with these values (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's sentence>).`).
