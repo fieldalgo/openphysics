@@ -398,7 +398,8 @@ def test_concurrent_calls_return_their_own_matrices(monkeypatch):
 
 def test_reordered_conductors_reuse_the_panel_blocks_bit_for_bit(monkeypatch):
     # Another order of the conductors is another matrix made of the same panel pairs. It is assembled from the kept
-    # blocks without an integration, and equals the assembly that keeps nothing.
+    # blocks without an integration, and equals the assembly with reuse off, which starts from no kept block and
+    # integrates each distinct pair itself.
     from galerkin import laplace_corner_harmonic_interactions as interactions
     pair = [[(.4, .2), (.48, .2), (.48, .24), (.4, .24)], [(.52, .2), (.6, .2), (.6, .24), (.52, .24)]]
     one = pair[:1]

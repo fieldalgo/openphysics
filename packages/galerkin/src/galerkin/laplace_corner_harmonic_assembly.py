@@ -10,7 +10,8 @@ then copied from a small bounded cache; ``set_harmonic_assembly_cache_limits``,
 ``clear_harmonic_assembly_cache`` and ``harmonic_assembly_cache_info`` bound,
 empty and report it. While it is on, the blocks of single panel pairs are kept
 too, so conductors in another order, or in the mirrored place, are not
-integrated again; the matrices are bit-identical either way.
+integrated again. While it is off, that holds within one assembly only. The
+matrices are bit-identical either way.
 """
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -67,7 +68,7 @@ def _block(g,i,j,p,q,image=False):
 HARMONIC_ASSEMBLY_CACHE_ENTRIES = 4
 HARMONIC_ASSEMBLY_CACHE_BYTES = 4 * (2 * (2 * 512) ** 2 * 8 + 72 * 512)
 _cache = OrderedDict()
-# The panel-pair blocks of laplace_corner_harmonic_interactions.kept_blocks: at most 2**16 of about 860 bytes, 54 MB
+# The panel-pair blocks of laplace_corner_harmonic_interactions.kept_blocks: at most 2**16 of about 890 bytes, 58 MB
 # (measured), beside the matrices and not in ``nbytes``. Between assemblies they stay only below the byte limit.
 _pair_blocks = {}
 PAIR_BLOCK_BYTES = 900
@@ -129,7 +130,8 @@ def set_harmonic_assembly_cache_limits(*, entries=None, max_bytes=None):
     ``entries`` and ``max_bytes`` are non-negative integers; None leaves a limit
     as it is. The defaults are ``HARMONIC_ASSEMBLY_CACHE_ENTRIES`` (4) and
     ``HARMONIC_ASSEMBLY_CACHE_BYTES`` (67 256 320, four 512-panel assemblies). Zero for either turns reuse off:
-    nothing is kept or looked up, the panel-pair blocks are dropped too, and every call assembles. Lowering a limit
+    nothing is kept from one call to the next, the panel-pair blocks are dropped too, and every call assembles. Within
+    one call equal and mirrored panel pairs are still integrated once. Lowering a limit
     drops the least recently used entries at once. An assembly larger than
     ``max_bytes`` is never kept. Returns the resulting
     ``HarmonicAssemblyCacheInfo``.
