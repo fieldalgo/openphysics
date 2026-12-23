@@ -397,6 +397,20 @@ def test_b11_no_pull_in_is_reported_as_none():
     assert short.pull_in_index is None and short.travel[-1] == pytest.approx(0.2, rel=1e-12)
 
 
+def test_a_maximum_just_past_the_end_of_the_curve_is_its_last_state():
+    """Found in the step that passes maximum_travel, the maximum is kept after the state at maximum_travel, not before it."""
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
+    whole = electrostatic_actuation_path_2d(m, **material)
+    top = float(whole.travel[whole.pull_in_index])
+    r = electrostatic_actuation_path_2d(m, maximum_travel=0.999*top, **material)
+    assert np.all(np.diff(r.travel) > 0) and np.all(np.diff(r.electric_potential) > 0)
+    assert r.pull_in_index == r.stability_limit_index == len(r.travel) - 1
+    assert r.travel[-2] == pytest.approx(0.999*top, rel=1e-9)
+    assert r.stability_limit_electric_potential == pytest.approx(whole.stability_limit_electric_potential, rel=1e-12)
+    assert np.all(r.stable[:-1]) and not r.stable[-1]
+
+
 def test_inputs_are_checked():
     m, conditions = column(1e-2, 1e-3, width=1e-3)
     good = dict(youngs_modulus=E, poisson_ratio=NU, electric_potential=1.0, **conditions)
