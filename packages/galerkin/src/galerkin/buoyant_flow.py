@@ -373,6 +373,8 @@ class _Coupled:
             # mean over the part. A mean-value multiplier gives the same solution but a dense row that multiplies
             # the LU fill.
             part.gauge = fl.enclosed()
+            if part.gauge:
+                self._check_zero_net_flux(part, len(self.parts))
             part.free_p = self._free_pressure(part)
         self.n_u, self.n_p = u_offset, p_offset
         self.P = _stacked([sp.csr_matrix((np.ones(2 * part.flow.n2),
@@ -387,6 +389,23 @@ class _Coupled:
         self.gauge = any(part.gauge for part in self.parts)
         self.fixed_tt = np.array(sorted(self.fixed_t), dtype=int)
         self.free_t = np.setdiff1d(np.arange(self.n_t), self.fixed_tt)
+
+    @staticmethod
+    def _check_zero_net_flux(part, count):
+        """An enclosed part's prescribed velocity must carry zero net flux, as galerkin.navier_stokes requires: its
+        continuity rows then sum to zero, which is what lets one of them be dropped for the held pressure node."""
+        fl = part.flow
+        u = np.zeros(2 * fl.n2)
+        if len(fl.fixed):
+            values = np.array([fl.held[d] for d in fl.fixed.tolist()])
+            u[fl.fixed], u[fl.fixed + fl.n2] = values[:, 0], values[:, 1]
+        flux = fl.boundary_flux(u)
+        scale = fl.boundary_flux(u, absolute=True)
+        if abs(flux) > 1e-12 * max(scale, np.finfo(float).tiny):
+            which = "" if count == 1 else f" of the fluid part with regions {', '.join(map(repr, part.region_names))}"
+            raise ValueError(f"with velocity prescribed on the whole boundary{which} it must carry zero net flux (it "
+                             f"carries {flux:.3e} m^2/s per metre of depth): incompressible flow has nowhere to go; "
+                             "open a boundary (a traction or no condition) or balance the inflow and outflow")
 
     @staticmethod
     def _free_pressure(part):
