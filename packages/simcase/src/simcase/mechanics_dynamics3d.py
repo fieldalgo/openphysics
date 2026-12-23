@@ -8,6 +8,10 @@
 to a design spectrum along one base direction, the modal peaks combined by SRSS or CQC, with an optional missing-mass
 correction at the zero-period acceleration.
 
+``mechanics.random_vibration3d`` calls ``galerkin.random_vibration3d.solve_random_vibration_3d``: the RMS response to
+one random base acceleration given by its one-sided power spectral density, and the response densities at named points.
+A point is a mesh node: any other place is refused with the nearest node, not moved there.
+
 Geometry, mesh routes, supports, materials (``youngs_modulus``, ``poisson_ratio``, ``mass_density``) and the size bound
 are those of ``mechanics.modes3d``. Every supported component moves with the base. The engine's arrays are saved
 unchanged: a run and the direct engine call on the same mesh agree bit for bit.
@@ -28,7 +32,15 @@ KIND_NAME = "structural_dynamics3d"
 SPECTRUM = "mechanics.response_spectrum3d"
 RESULT_FORMAT_SPECTRUM = "mechanics.response_spectrum3d-result-v1"
 FIELD_LAYOUT_SPECTRUM = "response-spectrum3d-p1-node-tet-regions-v1"
+RANDOM = "mechanics.random_vibration3d"
+RESULT_FORMAT_RANDOM = "mechanics.random_vibration3d-result-v1"
+FIELD_LAYOUT_RANDOM = "random-vibration3d-p1-node-tet-regions-v1"
 MATERIAL_KEYS = m3.MODES_KEYS
+RAYLEIGH_KEYS = m3.DAMPING_KEYS
+#: galerkin's default number of integration points across the half-power bandwidth of the least damped mode
+POINTS_PER_BANDWIDTH = 8
+#: a response point must agree with a mesh node within this fraction of the mesh's largest extent
+POINT_TOLERANCE = 1e-9
 COMBINATIONS = ("srss", "cqc")
 #: the doubles the per-mode arrays may hold: about 400 MB at 8 bytes each
 MAXIMUM_MODAL_VALUES = 50_000_000
@@ -75,6 +87,27 @@ MISSING_MASS_FIELDS = {
     "missing_mass_stress": ("residual_stress", "missing_mass_stress", "tetrahedra", [f"stress_{c}" for c in _T]),
     "missing_mass_reaction_force": ("residual_reaction_force", "missing_mass_reaction_force", "nodes", _XYZ),
     "missing_mass_base_shear": ("residual_base_shear", "missing_mass_base_shear", "global", _XYZ),
+}
+#: the engine's arrays of a random vibration, in the same form; ``frequency`` is the integration grid
+RANDOM_FIELDS = {
+    "frequency": ("frequency", "frequency", "frequencies", None),
+    "base_acceleration_spectral_density": ("base_acceleration_spectral_density", "base_acceleration_spectral_density",
+                                           "frequencies", None),
+    "modal_frequency": ("natural_frequency", "modal_frequency", "modes", None),
+    "modal_damping_ratio": ("modal_damping_ratio", "modal_damping_ratio", "modes", None),
+    "participation_factor": ("participation_factor", "participation_factor", "modes", None),
+    "effective_mass": ("effective_mass", "effective_mass", "modes", None),
+    "rms_displacement": ("rms_displacement", "rms_displacement", "nodes", _XYZ),
+    "rms_acceleration": ("rms_acceleration", "rms_acceleration", "nodes", _XYZ),
+    "rms_stress": ("rms_stress", "rms_stress", "tetrahedra", [f"stress_{c}" for c in _T]),
+}
+#: and those at the response points, saved when the document names points
+POINT_FIELDS = {
+    "response_node_ids": ("response_nodes", None, "response_points", None),
+    "displacement_spectral_density": ("displacement_spectral_density", "displacement_spectral_density",
+                                      "frequencies_response_points", _XYZ),
+    "acceleration_spectral_density": ("acceleration_spectral_density", "acceleration_spectral_density",
+                                      "frequencies_response_points", _XYZ),
 }
 
 
@@ -144,6 +177,22 @@ def _slots_spectrum():
                                               "spectral density"})
 
 
+def _slots_random():
+    def extra(p, q, obj, refused):
+        return [q("frequency", "frequency", ("TA",), required=True),
+                q("base_acceleration_spectral_density", "base_acceleration_spectral_density", ("TA",), required=True),
+                q("modal_damping_ratio", "modal_damping_ratio", ("BD", "AV", "SL", "TA")),
+                *[q(key, key) for key in RAYLEIGH_KEYS],
+                obj("response_points"), q("response_points.*", "position", ("SL", "TA"))]
+    words = f"{RANDOM} takes a power spectral density of the base acceleration"
+    return _rows(RANDOM, extra, {
+        **{key: f"{words}; a design spectrum belongs to {SPECTRUM}" for key in (
+            "design_spectrum", "period", "spectral_acceleration", "spectral_displacement", "combination",
+            "zero_period_acceleration")},
+        **{key: f"{RANDOM} takes response_points: {{name: [x, y, z]}}, not mesh numbers" for key in (
+            "response_nodes", "response_elements")}})
+
+
 def _overrides(reads):
     results = {"save_fields": True, "plots": False}
     return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -160,10 +209,11 @@ def _overrides(reads):
 
 
 def _slots():
-    return tuple(_slots_spectrum() + _overrides({SPECTRUM: list(MATERIAL_KEYS)}))
+    return tuple(_slots_spectrum() + _slots_random()
+                 + _overrides({SPECTRUM: list(MATERIAL_KEYS), RANDOM: list(MATERIAL_KEYS)}))
 
 
-TYPES = (SPECTRUM,)
+TYPES = (SPECTRUM, RANDOM)
 
 
 def _refuse_03(tree):
@@ -261,6 +311,38 @@ def validate_response_spectrum3d(doc) -> None:
         _refuse(f"{path}.zero_period_acceleration: at least 0", f"{path}.zero_period_acceleration", "E-DOMAIN")
 
 
+def damping_ratios(p):
+    """The entry's modal damping ratio as the engine takes it: a float, a list per mode, or None."""
+    ratio = p.get("modal_damping_ratio")
+    if ratio is None:
+        return None
+    return [float(v) for v in ratio] if isinstance(ratio, (list, tuple)) else float(ratio)
+
+
+def validate_random_vibration3d(doc) -> None:
+    p, path = _validate_common(doc, RANDOM)
+    _breakpoints(p["frequency"], f"{path}.frequency", "frequency")
+    _ordinates(p["base_acceleration_spectral_density"], len(p["frequency"]),
+               f"{path}.base_acceleration_spectral_density", "frequency")
+    ratio, where = damping_ratios(p), f"{path}.modal_damping_ratio"
+    rayleigh = [key for key in RAYLEIGH_KEYS if p.get(key) is not None]
+    if ratio is not None and rayleigh:
+        _refuse(f"{where}: {rayleigh[0]} is also given; give modal_damping_ratio or the Rayleigh coefficients", where)
+    for key in rayleigh:
+        if not (p[key] >= 0 and math.isfinite(p[key])):
+            _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
+    if ratio is None and not any(p[key] > 0 for key in rayleigh):
+        _refuse(f"{path}: give modal_damping_ratio or a positive Rayleigh coefficient; an undamped random response is "
+                "unbounded", path, "E-KEY-MISSING")
+    if isinstance(ratio, list) and len(ratio) != p["mode_count"]:
+        _refuse(f"{where}: {len(ratio)} values for {p['mode_count']} modes; give one number, or one per mode", where,
+                "E-VALUE-FORM")
+    if ratio is not None and any(not (math.isfinite(z) and z > 0) for z in np.atleast_1d(ratio)):
+        _refuse(f"{where}: a damping ratio is finite and above 0", where, "E-DOMAIN")
+    for point, position in (p.get("response_points") or {}).items():
+        m3._vector3(position, f"{path}.response_points.{point}", "a response point")
+
+
 # ----------------------------------------------------------------------------- solver inputs
 
 def _solid_inputs(doc, mesh, fixed):
@@ -280,6 +362,35 @@ def spectrum_inputs(doc, mesh, fixed):
     return {**_solid_inputs(doc, mesh, fixed),
             "spectrum": DesignSpectrum(modal_damping_ratio=float(spec["modal_damping_ratio"]), **arrays),
             "combination": p["combination"], "zero_period_acceleration": None if a0 is None else float(a0)}
+
+
+def response_point_nodes(doc, mesh) -> dict:
+    """``{point name: node}`` in document order: the mesh node at each response point, within ``POINT_TOLERANCE`` of
+    the mesh's largest extent. A point that is no node is refused with the nearest node's position."""
+    name, p = next(iter(doc.si["physics"].items()))
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tolerance = POINT_TOLERANCE * float(np.ptp(nodes, axis=0).max())
+    out = {}
+    for point, position in (p.get("response_points") or {}).items():
+        distance = np.linalg.norm(nodes - np.asarray(position, dtype=float), axis=1)
+        k = int(distance.argmin())
+        if distance[k] > tolerance:
+            where = f"physics.{name}.response_points.{point}"
+            near = ", ".join(f"{v:.9g}" for v in nodes[k])
+            _refuse(f"{where}: no mesh node is at this point; the nearest is at [{near}] m, {distance[k]:.3g} m away. "
+                    "Give a node's position: the corners of the geometry are nodes", where, "E-DOMAIN")
+        out[point] = k
+    return out
+
+
+def random_inputs(doc, mesh, fixed, points):
+    """The keyword arguments of ``galerkin.random_vibration3d.solve_random_vibration_3d``."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    return {**_solid_inputs(doc, mesh, fixed), "frequency": [float(v) for v in p["frequency"]],
+            "base_acceleration_spectral_density": [float(v) for v in p["base_acceleration_spectral_density"]],
+            "modal_damping_ratio": damping_ratios(p),
+            **{key: None if p.get(key) is None else float(p[key]) for key in RAYLEIGH_KEYS},
+            "points_per_half_power_bandwidth": POINTS_PER_BANDWIDTH, "response_nodes": list(points.values())}
 
 
 def _check_modal_size(doc, mesh, per_mode):
@@ -305,6 +416,9 @@ def _prepared(doc, mesh, route, built):
 
 def _engine_refusal(path, exc, what):
     text = str(exc)
+    if "automatic frequency grid would need" in text:
+        _refuse(f"{path}.frequency: {text.split(';')[0]}, above the engine's limit; give more damping or a narrower "
+                "band", f"{path}.frequency", "E-DOMAIN")
     if "lies outside the spectrum breakpoints" in text:
         where = f"{path}.design_spectrum"
         _refuse(f"{where}: {text}", where, "E-DOMAIN")
@@ -355,6 +469,21 @@ def check_response_spectrum3d(document, mesh) -> None:
     _prepared(doc, mesh, route, built)
 
 
+def solve_random_vibration3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.random_vibration3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or
+    its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_random_vibration3d", RANDOM)
+    return _solve_random(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_random_vibration3d(document, mesh) -> None:
+    """Refuse a ``mechanics.random_vibration3d`` document on a mesh as ``run`` refuses it before the solve, the
+    response points included. The integration grid's limit needs the modes' damping, so ``run`` alone refuses it."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_random_vibration3d", RANDOM)
+    _prepared(doc, mesh, route, built)
+    response_point_nodes(doc, mesh)
+
+
 def _finish(doc, result, lines, verbose):
     printed = [doc.summary(), *lines]
     from .thermal import log_lines_03
@@ -396,6 +525,39 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                                  f"largest combined displacement (relative to the base): {peak}"], verbose)
 
 
+def _solve_random(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.random_vibration3d import solve_random_vibration_3d
+    name, p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    fixed, supports, axes = _prepared(doc, mesh, route, built)
+    points = response_point_nodes(doc, mesh)
+    kwargs = random_inputs(doc, mesh, fixed, points)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        response = solve_random_vibration_3d(mesh, **kwargs)
+    except ValueError as exc:
+        _engine_refusal(path, exc, "random vibration solve")
+    t_solve = time.perf_counter() - t0
+    highest, end = float(response.natural_frequency[-1]), kwargs["frequency"][-1]
+    if highest < end:
+        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {highest:.6g} Hz, below "
+                              f"the end of the excitation at {end:.6g} Hz; modes inside the band may be missing. Ask "
+                              "more modes")
+    result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
+                                        built, axes, points)
+    rows = [f"  {i + 1}: {f:.10g} Hz, damping ratio {z:.4g}, effective mass {100 * m / response.total_mass:.3f} %"
+            for i, (f, z, m) in enumerate(zip(response.natural_frequency, response.modal_damping_ratio,
+                                              response.effective_mass))]
+    u = ", ".join(f"{axis} {v:.6g} m" for axis, (v, _n) in result.largest_by_axis("rms_displacement").items())
+    a = ", ".join(f"{axis} {v:.6g} m/s^2" for axis, (v, _n) in result.largest_by_axis("rms_acceleration").items())
+    return _finish(doc, result, ["modes:", *rows, f"input RMS acceleration {response.input_rms_acceleration:.6g} m/s^2",
+                                 f"largest RMS displacement (relative to the base): {u}",
+                                 f"largest RMS acceleration: {a}"], verbose)
+
+
 # ----------------------------------------------------------------------------- results
 
 class _ModalResult:
@@ -429,6 +591,18 @@ class _ModalResult:
         out["prescribed_node_ids"] = np.array([n for n, _ in dofs], dtype=np.int64)
         out["prescribed_components"] = np.array([c for _, c in dofs], dtype=np.int64)
         return out
+
+    def largest_by_axis(self, name) -> dict:
+        """``{axis: (value, node)}``: the largest value of each component of the nodal array ``name``."""
+        a = np.asarray(getattr(self, name))
+        return {axis: (float(a[:, c].max()), int(a[:, c].argmax())) for c, axis in enumerate(AXES)}
+
+    def _by_axis(self, name) -> dict:
+        """``largest_by_axis`` as the summary writes it."""
+        from .results_common import tagged_array, value_object
+        return {axis: {"value": value_object(v, name), "node": n,
+                       "position": tagged_array(np.asarray(self.mesh.nodes)[n], "position")}
+                for axis, (v, n) in self.largest_by_axis(name).items()}
 
     def _common_summary(self, kind):
         from . import results_common
@@ -478,8 +652,7 @@ class ResponseSpectrum3DRunResult(_ModalResult):
     def peak_displacement_by_axis(self) -> dict:
         """``{axis: (m, node)}``: the largest combined displacement of each component. The three do not happen
         together, so no norm is formed."""
-        u = np.asarray(self.response.displacement)
-        return {axis: (float(u[:, c].max()), int(u[:, c].argmax())) for c, axis in enumerate(AXES)}
+        return self.largest_by_axis("displacement")
 
     def summary(self) -> dict:
         from . import results_common
@@ -504,11 +677,54 @@ class ResponseSpectrum3DRunResult(_ModalResult):
                                                    "cumulative_effective_mass_ratio"),
              "spectral_acceleration": vo(r.spectral_acceleration[i], "spectral_acceleration")}
             for i in range(len(r.natural_frequency))]
-        result["peak_displacement_by_axis"] = {
-            axis: {"value": vo(v, "displacement"), "node": n,
-                   "position": ta(np.asarray(self.mesh.nodes)[n], "position")}
-            for axis, (v, n) in self.peak_displacement_by_axis().items()}
+        result["peak_displacement_by_axis"] = self._by_axis("displacement")
         result["base_shear"] = ta(r.base_shear, "base_shear")
+        results_common.dumps_summary(result)
+        return result
+
+
+class RandomVibration3DRunResult(_ModalResult):
+    """The result of a ``mechanics.random_vibration3d`` run: the mesh, galerkin's ``RandomVibration3DResult``
+    (``response``; its arrays are also attributes of this result), the node of each response point (``points``) and
+    the route."""
+
+    result_format = RESULT_FORMAT_RANDOM
+    field_layout = FIELD_LAYOUT_RANDOM
+
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None, points=None):
+        super().__init__(doc, mesh, response, route, supports, timings, built, axes)
+        self.points = dict(points or {})
+
+    def engine_fields(self) -> dict:
+        return {**RANDOM_FIELDS, **(POINT_FIELDS if self.points else {})}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        result, p = self._common_summary(RANDOM)
+        r = self.response
+        nodes = np.asarray(self.mesh.nodes)
+        result["base_excitation"] = {
+            "frequency": ta(p["frequency"], "frequency"),
+            "base_acceleration_spectral_density": ta(p["base_acceleration_spectral_density"],
+                                                     "base_acceleration_spectral_density"),
+            "rms_acceleration": vo(r.input_rms_acceleration, "rms_acceleration")}
+        result["integration"] = {"rule": "trapezoid", "points": int(len(r.frequency)),
+                                 "points_per_half_power_bandwidth": POINTS_PER_BANDWIDTH}
+        result["modes"] = [
+            {"index": i + 1, "frequency": vo(r.natural_frequency[i], "frequency"),
+             "modal_damping_ratio": vo(r.modal_damping_ratio[i], "modal_damping_ratio"),
+             "participation_factor": vo(r.participation_factor[i], "participation_factor"),
+             "effective_mass": vo(r.effective_mass[i], "effective_mass"),
+             "effective_mass_ratio": vo(r.effective_mass[i] / r.total_mass, "effective_mass_ratio")}
+            for i in range(len(r.natural_frequency))]
+        result["largest_rms_displacement_by_axis"] = self._by_axis("rms_displacement")
+        result["largest_rms_acceleration_by_axis"] = self._by_axis("rms_acceleration")
+        result["response_points"] = {
+            point: {"node": node, "position": ta(nodes[node], "position"),
+                    "rms_displacement": ta(r.rms_displacement[node], "rms_displacement"),
+                    "rms_acceleration": ta(r.rms_acceleration[node], "rms_acceleration")}
+            for point, node in self.points.items()}
         results_common.dumps_summary(result)
         return result
 
@@ -544,6 +760,24 @@ def summary_response_spectrum3d(doc) -> str:
     return "\n".join(out)
 
 
+def summary_random_vibration3d(doc) -> str:
+    doc.validate()
+    out, p = _summary_head(doc, RANDOM, "the RMS response to a random base acceleration")
+    f, ratio = p["frequency"], damping_ratios(p)
+    if ratio is None:
+        damping = ", ".join(f"{key} {p[key]:.6g}" for key in RAYLEIGH_KEYS if p.get(key) is not None)
+    elif isinstance(ratio, float):
+        damping = f"damping ratio {ratio:.6g}"
+    else:
+        damping = "damping ratios " + ", ".join(f"{z:.6g}" for z in ratio)
+    points = p.get("response_points") or {}
+    out += [f"  base acceleration density at {len(f)} breakpoints from {f[0]:.6g} to {f[-1]:.6g} Hz, log-log between "
+            f"them; {damping}",
+            "  response densities at " + ", ".join(points) if points else "  no response points: RMS fields only",
+            f"  result: {RESULT_FORMAT_RANDOM}; layout: {FIELD_LAYOUT_RANDOM}"]
+    return "\n".join(out)
+
+
 # ============================================================================= the kind
 
 def _by_type(functions):
@@ -554,10 +788,10 @@ def _by_type(functions):
 
 KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset(TYPES), precedence=65,
-    validate=_by_type({SPECTRUM: validate_response_spectrum3d}),
-    run=_by_type({SPECTRUM: _run(_solve_spectrum)}),
-    summary=_by_type({SPECTRUM: summary_response_spectrum3d}),
-    result_types=(ResponseSpectrum3DRunResult,), fresh_output=True,
+    validate=_by_type({SPECTRUM: validate_response_spectrum3d, RANDOM: validate_random_vibration3d}),
+    run=_by_type({SPECTRUM: _run(_solve_spectrum), RANDOM: _run(_solve_random)}),
+    summary=_by_type({SPECTRUM: summary_response_spectrum3d, RANDOM: summary_random_vibration3d}),
+    result_types=(ResponseSpectrum3DRunResult, RandomVibration3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for the base-excitation types",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
 KINDS = (KIND,)

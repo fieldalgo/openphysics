@@ -1,0 +1,135 @@
+# 랜덤 기저 진동에 대한 3D 구성 요소의 RMS 응답 (`mechanics.random_vibration3d`)
+
+[English](../../../../../packages/simcase/mechanics_random_vibration3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.random_vibration3d`는 가진대 위에서처럼 지지가 랜덤 가속도로 흔들리는 `3d` 구성 요소 하나의 RMS 변위,
+가속도, 응력과, 이름을 준 점에서의 응답 밀도를 구합니다. 풀이는 가장 낮은 고유 모드들을 겹칩니다.
+[`galerkin.random_vibration3d.solve_random_vibration_3d`](../galerkin/random_vibration3d.md)에 방법과 한계가
+있습니다. 기하, 메시 경로, 경계 이름, 지지, 재료는 [`mechanics.modes3d`](mechanics_modes3d.md)와 같습니다. Studio는 이
+유형을 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cantilever on a shaker",
+  "geometry": {"version": 1, "components": {"beam": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 120, "ymin": 0, "ymax": 18, "zmin": 0, "zmax": 12},
+    "background": {"material": "aluminium"}}}},
+  "materials": {"aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3"}},
+  "physics": {"shaker": {
+    "type": "mechanics.random_vibration3d",
+    "supports": {"x0": "fixed"},
+    "excitation_direction": [0, 0, 1],
+    "frequency": {"unit": "Hz", "values": [20, 80, 350, 2000]},
+    "base_acceleration_spectral_density": {"unit": "m^2/s^3", "values": [0.9617, 3.847, 3.847, 0.6732]},
+    "modal_damping_ratio": 0.02,
+    "mode_count": 6,
+    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
+  "mesh": {"element_size": "4 mm"}
+}
+```
+
+```sh
+python -m simcase example random_vibration_cantilever > shaker.json
+python -m simcase run shaker.json
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("shaker.json"))
+result.rms_displacement                       # (N, 3) m, 밑면 기준
+result.rms_acceleration                       # (N, 3) m/s^2, 절대 가속도
+result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점의 z 방향 m^2/Hz
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
+| `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}`. 잡힌 성분은 모두 밑면과 함께 움직임 |
+| `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100 |
+| `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
+| `physics.<name>.frequency` | 필수: 밀도의 꺾은점 둘 이상, 0보다 크고 엄격히 증가 |
+| `physics.<name>.base_acceleration_spectral_density` | 필수: 꺾은점마다 단측 밀도, 0보다 큼. 단위 `m^2/s^3`은 (m/s²)²/Hz와 같음 |
+| `physics.<name>.modal_damping_ratio` | 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
+| `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
+| `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `mesh.element_size` | 필수 |
+
+g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 그램이므로 `g^2/Hz`라고 쓰면 거부합니다. 꺾은점
+사이의 밀도는 로그-로그 축의 직선이고, 그 밖에서는 0입니다.
+
+감쇠는 꼭 주어야 합니다. 감쇠비나 0보다 큰 Rayleigh 계수를 주되, 둘을 함께 주지 않습니다.
+
+**응답 점은 메시 절점입니다.** 기하의 꼭짓점은 늘 절점입니다. 메시 최대 크기의 1e-9 안에서 절점과 맞지 않는 점은
+가장 가까운 절점의 위치를 알리며 풀기 전에 거부합니다. 그 절점으로 옮기지 않습니다.
+
+**모드가 모자랄 때.** 가장 높은 모드가 마지막 꺾은점보다 낮으면 `W-MODES-INCOMPLETE`로 경고합니다. 대역 안의 모드가
+빠졌을 수 있습니다. 모드를 늘리십시오. `--strict`에서는 인정하지 않은 이 경고의 종료 코드가 3입니다. 경고가 없다고
+수렴한 것은 아닙니다. 유효 질량을 `all_mode_effective_mass`와 견주고, 모드를 늘려 다시 풀어 보십시오.
+
+하중, 설계 스펙트럼, `response_nodes`, `element_order`는 이름을 들어 거부합니다.
+
+## 결과
+
+결과 형식은 `mechanics.random_vibration3d-result-v1`, 배치는 `random-vibration3d-p1-node-tet-regions-v1`입니다.
+`fields.npz`에는 메시, 잡힌 성분, 엔진의 배열이 그대로 들어갑니다.
+
+- 적분 격자 `frequency` (F,)와 그 위의 `base_acceleration_spectral_density` (F,);
+- 모드별: `modal_frequency`(엔진의 `natural_frequency`), `modal_damping_ratio`, `participation_factor`,
+  `effective_mass`;
+- `rms_displacement` (N, 3), `rms_acceleration` (N, 3), `rms_stress` (T, 3, 3);
+- 응답 점이 있으면 문서의 순서대로 `response_node_ids` (P,), `displacement_spectral_density` (F, P, 3),
+  `acceleration_spectral_density` (F, P, 3).
+
+격자는 가장 덜 감쇠된 모드의 반파워 대역폭에 점 8개(galerkin의 기본값)를 두고 꺾은점을 더한 것입니다. 이백만 점이
+넘는 격자는 `frequency`에서 거부합니다. 요소 응력의 밀도는 저장하지 않고 RMS 응력만 저장합니다.
+
+`summary.json`에는 3D 역학 유형의 공통 정보, 필드 표, 경로, 영역, 재료, 메시, 지지와 다음이 있습니다.
+
+| 요약 키 | 뜻 |
+|---|---|
+| `base_excitation` | 읽은 꺾은점과 대역 전체의 입력 RMS |
+| `modes` | 모드별 주파수, 감쇠비, 참여 계수, 유효 질량과 그 비 |
+| `total_mass`, `all_mode_effective_mass` | kg: 물체, 그리고 모든 모드가 함께 나를 질량 |
+| `largest_rms_displacement_by_axis`, `largest_rms_acceleration_by_axis` | 축별 값, 그 절점과 위치 |
+| `response_points` | 점별 절점, 위치, RMS 변위와 가속도 |
+
+변위는 밑면 기준이고 가속도는 절대값(절대 좌표 기준)입니다. RMS는 표준편차 하나이지 최댓값이 아닙니다. 같은
+메시에서 문서 실행과 엔진 직접 호출은 똑같은 배열을 줍니다. `simcase.solve_random_vibration3d(doc, mesh)`는 있는
+메시나 되읽은 메시에서 풀고, `simcase.check_random_vibration3d`는 `run`이 풀기 전에 거부하는 것을 거부합니다. 다른
+형식으로 내보내기는 이 배치를 거부하므로 `fields.npz`를 읽으십시오.
+
+## 검증
+
+`tests/simcase/test_mechanics_random_vibration3d.py`에 구현 전에 정한 검사가 있습니다(2026-12-23). Linux, Python 3.12,
+OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같습니다. 모두 충족합니다.
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| B1–B3 | 예제를 `simcase.run`, 있는 메시, 되읽은 메시, 저장본으로. 시험에 적은 SI 입력으로 부른 `solve_random_vibration_3d`와 비교 | dtype·shape까지 모든 배열이 같음 | 같음 |
+| RV1 | 모드 하나, [f₁/100, 100 f₁]의 평평한 밀도. 끝점의 RMS 변위를 Miles 식과 적응 구적으로. 모드는 `mechanics.modes3d` 문서에서, 질량 행렬은 시험에서 따로 씀 | 1e-3, 1e-5 | 1.3e-4, 2.1e-6 |
+| RV2 | 예제 입력의 RMS를 멱법칙의 닫힌 식과 비교 | 1e-4 | 1.4e-6 |
+| U1 | 예제를 m, Pa, kHz로 | 1e-9 | 같음 |
+| W2 | 가장 높은 모드가 대역 끝보다 낮을 때와 높을 때 | 낮을 때만 경고 | 통과 |
+| 점의 밀도(재기 전에 더함) | 끝점의 변위·절대 가속도 밀도를 시험에 따로 쓴 중첩과 비교. 모드별 감쇠비와 Rayleigh 감쇠 | 최댓값의 1e-9 | ≤ 8.1e-15 |
+
+일부러 넣은 잘못 여덟 가지가 저마다 시험을 실패시킵니다. 방향이나 감쇠를 무시함, Rayleigh 계수를 바꿔 넣음, 다른
+절점을 씀, 점을 가장 가까운 절점으로 옮김, 성긴 격자, 경고를 늘 내거나 내지 않음입니다.
+
+## 한계
+
+- 한 방향의 병진 입력 하나입니다. 회전, 서로 상관된 여러 축, 여러 입력은 없습니다.
+- 요청한 모드만 응답하고 나머지는 보정하지 않습니다. 지지 근처의 절대 가속도와 응력은 `mode_count`에 대해 느리게
+  수렴합니다.
+- von Mises RMS, 피크 계수, 밀도에서 구하는 피로는 없습니다.
+- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오.
+- 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
+- 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
+- 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.
+- Linux에서 검증했습니다.

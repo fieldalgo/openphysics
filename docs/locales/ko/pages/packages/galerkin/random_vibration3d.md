@@ -121,4 +121,4 @@ R4c·R5 메시는 합쳐 약 7초 걸려 그 시험은 `slow`로 표시했다. R
 - 응력 PSD는 성분별로 준다. von Mises RMS는 선형 응답이 아니라서 주지 않는다. 첨두 계수, 영점 교차율, 피로는 제공하지 않는다.
 - 응력이 없는 형상에 대한 선형 소변형 탄성 모델이다. RMS를 표준편차로 해석할 때만 가우스 통계를 가정한다.
 
-[고유진동수와 모드 형상](structural_modes3d.md) · [조화 응답](structural_harmonic3d.md)
+[고유진동수와 모드 형상](structural_modes3d.md) · [조화 응답](structural_harmonic3d.md) · [simcase 문서로 풀기](../simcase/mechanics_random_vibration3d.md)
