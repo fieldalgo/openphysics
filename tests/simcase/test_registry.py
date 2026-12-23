@@ -61,6 +61,8 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "mhd_duct2d": {"flow.mhd_duct2d"},
+    "mhd2d": {"flow.mhd2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -133,6 +135,8 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
+        "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -150,7 +154,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "fsi2d",
         "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -218,8 +222,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 63 until mechanics.contact2d, 64 until thermal.phase_change2d, 65 until mechanics.explicit_dynamics3d,
     # 66 until species.transport2d, 67 until mechanics.phase_field_fracture2d,
     # 68 until flow.thin_film2d, 69 until thermal.participating_radiation2d,
-    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types
-    assert len(listed) == 74
+    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types,
+    # 74 until the two MHD types
+    assert len(listed) == 76
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
