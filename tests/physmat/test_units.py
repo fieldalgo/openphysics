@@ -1520,7 +1520,7 @@ ACOUSTICS_PML_MENUS = {"pml_absorption_rate": ("1/s",)}
 
 # The registry addition of galerkin.buckling3d: the prestress supports (input) and the load factor and mode (outputs).
 GALERKIN_BUCKLING_MENUS = {"prestress_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil")}
-GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "buckling_displacement": "1"}
+GALERKIN_BUCKLING_OUTPUT_ONLY = {"load_factor": "1", "reversed_load_factor": "1", "buckling_displacement": "1"}
 
 
 # The registry addition of galerkin.coupling.transfer3d (CAD stage 7d): the outside distance limit of a field
@@ -2207,7 +2207,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # relative_humidity, now also a result: 606 and 792 until then.
     assert units.quantity("saturated_moisture_concentration").unit == "kg/m^3"
     assert "result" in units.quantity("relative_humidity").places
-    assert len(units._ENTRIES) == 613 and len(names) == 804
+    # galerkin.plate_shell_buckling adds reversed_load_factor (a result) and the api place of membrane_force_per_width:
+    # 606 and 792 until then.
+    assert units.quantity("reversed_load_factor").places == ("result",)
+    assert units.quantity("membrane_force_per_width").places == ("api", "result")
+    assert len(units._ENTRIES) == 614 and len(names) == 805
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

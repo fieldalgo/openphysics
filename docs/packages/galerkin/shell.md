@@ -262,4 +262,5 @@ SkylakeX give identical digits).
   vanishes at order about 3 with refinement.
 - Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
 - Rounding grows like (span/thickness)², as in the Mindlin plate.
-- Static. No buckling. [Natural frequencies](plate_shell_modes.md) use the same elements.
+- Static. [Natural frequencies](plate_shell_modes.md) and [linear buckling](plate_shell_buckling.md) use the same
+  elements.

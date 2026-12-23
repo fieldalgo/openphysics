@@ -1160,6 +1160,36 @@ def _laminated_shell_modes():
         "mesh", "layers", "material_axis", "shear_correction_factor", "held")})
 
 
+def _plate_buckling():
+    from galerkin.plate_shell_buckling import solve_plate_buckling
+    _, kwargs = _plate_modes()
+    del kwargs["mass_density"]
+    return solve_plate_buckling, dict(kwargs, membrane_force_per_width=(-1.0, 0.0, 0.0))
+
+
+def _laminated_plate_buckling():
+    from galerkin.plate_shell_buckling import solve_laminated_plate_buckling
+    _, kwargs = _laminated_plate_modes()
+    del kwargs["mass_density"]
+    return solve_laminated_plate_buckling, dict(kwargs, membrane_force_per_width=(-1.0, 0.0, 0.0))
+
+
+def _shell_loads(kwargs):
+    del kwargs["mass_density"]
+    return dict(kwargs, gauge_pressure=1.0, pressure_load="fixed_direction", traction=(0.0, 0.0, -1.0),
+                force={4: (0.0, 0.0, 1.0)}, line_force_density={"right": (-1.0, 0.0, 0.0)})
+
+
+def _shell_buckling():
+    from galerkin.plate_shell_buckling import solve_shell_buckling
+    return solve_shell_buckling, _shell_loads(_shell_modes()[1])
+
+
+def _laminated_shell_buckling():
+    from galerkin.plate_shell_buckling import solve_laminated_shell_buckling
+    return solve_laminated_shell_buckling, _shell_loads(_laminated_shell_modes()[1])
+
+
 def _frame_parts():
     from galerkin.frame3d import Member, rectangle_section
     sec = rectangle_section(width=0.1, height=0.2, poisson_ratio=0.3)
@@ -2406,6 +2436,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.plate_shell_modes:solve_laminated_plate_modes": _laminated_plate_modes,
                 "galerkin.plate_shell_modes:solve_shell_modes": _shell_modes,
                 "galerkin.plate_shell_modes:solve_laminated_shell_modes": _laminated_shell_modes,
+                "galerkin.plate_shell_buckling:solve_plate_buckling": _plate_buckling,
+                "galerkin.plate_shell_buckling:solve_laminated_plate_buckling": _laminated_plate_buckling,
+                "galerkin.plate_shell_buckling:solve_shell_buckling": _shell_buckling,
+                "galerkin.plate_shell_buckling:solve_laminated_shell_buckling": _laminated_shell_buckling,
                 # 3D frames (2026-12-22)
                 "galerkin.frame3d:solve_frame_3d": _frame_static,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
