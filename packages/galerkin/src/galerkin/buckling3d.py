@@ -140,11 +140,11 @@ def elastic_stiffness(mesh, youngs_modulus, poisson_ratio):
     return QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio).stiffness
 
 
-class _NoPositive(ValueError):
+class NoPositive(ValueError):
     """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
 
 
-def _largest_theta(minus_ksigma, stiffness, count):
+def largest_theta(minus_ksigma, stiffness, count):
     """The ``count`` largest positive theta of (-K_sigma) phi = theta K phi and their vectors, descending.
 
     Small pencils: dense. Otherwise ARPACK for the largest algebraic theta, with an iteration cap: it
@@ -152,7 +152,7 @@ def _largest_theta(minus_ksigma, stiffness, count):
     algebraic ones are then the cluster at theta = 0 of K_sigma's null directions. Then the largest
     |theta| are taken in growing sets (they converge, the cluster being smallest in magnitude): a
     positive theta of a set is a true largest one once it exceeds the smallest |theta| of the set (every
-    theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``_NoPositive``
+    theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``NoPositive``
     names how far down in |theta| the search went.
     """
     size = stiffness.shape[0]
@@ -184,7 +184,7 @@ def _largest_theta(minus_ksigma, stiffness, count):
         if k >= min(size - 1, LM_LIMIT):
             if np.any(trusted):
                 return theta[trusted], vectors[:, trusted]
-            raise _NoPositive(f"no positive load factor: the prestress does not compress any mode (none among the "
+            raise NoPositive(f"no positive load factor: the prestress does not compress any mode (none among the "
                               f"{k} largest |1/load factor|, down to {floor:.6g})")
         k *= 4
 
@@ -231,8 +231,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     stiffness = elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     try:
-        theta, vectors = _largest_theta(-ksigma, stiffness, count)
-    except _NoPositive as exc:
+        theta, vectors = largest_theta(-ksigma, stiffness, count)
+    except NoPositive as exc:
         raise ValueError(str(exc)) from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off
     # leaves them as tiny theta of either sign, so theta within 1e-10 of the largest |theta| counts as zero.
