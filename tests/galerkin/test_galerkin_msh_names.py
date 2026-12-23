@@ -122,9 +122,13 @@ def test_a_tag_that_loses_a_name_is_refused(physical, where, phrase, tmp_path):
 def test_two_regions_with_one_name_are_refused(tmp_path):
     """They were written as one physical group, so the first region came back named "5"."""
     path = tmp_path / "m.msh"
+    with pytest.raises(ValueError, match="'clad' more than once"):
+        planar(region="clad")
+    mesh = planar()
+    mesh.region_names[0] = "clad"                                        # past the mesh's own check
     with pytest.raises(ValueError, match=r"^write_msh: mesh\.region_names\[1\] is also "
                                          r"mesh\.region_names\[0\]; .*got 'clad'$"):
-        write_msh(planar(region="clad"), path)
+        write_msh(mesh, path)
     assert not path.exists()
 
 

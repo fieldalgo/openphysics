@@ -9,8 +9,8 @@ The minimum a FEM mesh needs:
   - boundary:  {tag: node-index array}  node sets for boundary conditions
   - boundary_edges: {tag: (E, 2) node pairs}  for Robin/Neumann edge integrals
   - regions:         (T,) material-region index per triangle, and
-  - region_names:    the name of each region, so a material table can be written
-                     by name rather than by position. External meshers hand back
+  - region_names:    the name of each region, each once, so a material table can be written
+                     by name rather than by position. Parts with one name share one index. External meshers hand back
                      exactly this pair; galerkin.from_mesher adapts them.
 
 Structured meshes for rectangles, annuli and layered disks are generated
@@ -64,6 +64,20 @@ class Mesh:
                                 {str(k): ((float(c[0]), float(c[1])), float(r)) for k, (c, r) in
                                  boundary_curves.items()})
         self._fix_orientation()   # reorders vertices only, so regions stays aligned
+
+    @property
+    def region_names(self) -> list[str] | None:
+        """The name of each region number, each name once; assigning checks that too."""
+        return self._region_names
+
+    @region_names.setter
+    def region_names(self, names):
+        names = list(names) if names is not None else None
+        repeated = [] if names is None else [n for i, n in enumerate(names) if n in names[:i]]
+        if repeated:
+            raise ValueError(f"region_names holds {repeated[0]!r} more than once; parts with one name are one region: give their triangles the "
+                             "same number in regions and list the name once")
+        self._region_names = names
 
     @property
     def num_nodes(self) -> int:
@@ -219,7 +233,7 @@ def disk_mesh(r_layers, n_r, n_theta: int, region_names=None, diagonals="uniform
     governed by the maximum angle, not the minimum one.
 
     Boundary tag: 'outer'. Regions are the layers, named 'layer0', 'layer1', ...
-    unless region_names is given.
+    unless region_names is given; layers given one name become one region.
 
     diagonals: 'uniform' (the default) cuts every quadrilateral along the same
     diagonal, so the mesh is chiral: its mirror image is the other-diagonal
@@ -274,7 +288,14 @@ def disk_mesh(r_layers, n_r, n_theta: int, region_names=None, diagonals="uniform
     boundary_edges = {"outer": np.stack([outer, nid(n_rings, itp)], axis=1)}
     names = (list(region_names) if region_names is not None
              else [f"layer{i}" for i in range(len(r_layers))])
-    return Mesh(nodes, triangles, boundary, boundary_edges, regions, names)
+    names, number = _merged(names)
+    return Mesh(nodes, triangles, boundary, boundary_edges, number[regions], names)
+
+
+def _merged(names):
+    """(each name once, the region number of every layer): layers of one name are one region."""
+    unique = list(dict.fromkeys(names))
+    return unique, np.array([unique.index(n) for n in names])
 
 
 def _layer_coordinates(start, ends, n, label):
@@ -301,7 +322,7 @@ def _names(region_names, count):
              else [f"layer{i}" for i in range(count)])
     if len(names) != count:
         raise ValueError("region_names needs one name per layer")
-    return names
+    return _merged(names)
 
 
 def layered_rectangle_mesh(x_interfaces, height: float, nx, ny: int,
@@ -313,18 +334,20 @@ def layered_rectangle_mesh(x_interfaces, height: float, nx, ny: int,
     nx: divisions per layer (one int or one per layer). Every material
     interface is a mesh line, so a piecewise-constant coefficient is exact on
     the mesh. Boundary tags as rectangle_mesh ('left', 'right', 'bottom',
-    'top'). Regions are the layers, named 'layer0', ... unless region_names.
+    'top'). Regions are the layers, named 'layer0', ... unless region_names;
+    layers given one name become one region.
     """
     x, band, count = _layer_coordinates(0.0, x_interfaces, nx, "x_interfaces")
     if ny < 1 or not np.isfinite(height) or height <= 0:
         raise ValueError("height must be positive and ny >= 1")
+    names, number = _names(region_names, count)
     base = rectangle_mesh(1.0, height, len(x) - 1, ny)
     nodes = base.nodes.copy()
     column = np.rint(nodes[:, 0] * (len(x) - 1)).astype(int)
     nodes[:, 0] = x[column]
     tri_column = np.min(column[base.triangles], axis=1)
     return Mesh(nodes, base.triangles, base.boundary, base.boundary_edges,
-                band[tri_column], _names(region_names, count))
+                number[band[tri_column]], names)
 
 
 def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
@@ -335,7 +358,8 @@ def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
     outer radius). Every layer interface is a ring of mesh nodes, so the
     piecewise-constant material carries no geometric error beyond the inscribed
     polygon (O(h^2)). Boundary tags 'inner' and 'outer' (nodes and edges).
-    Regions are the layers, named 'layer0', ... unless region_names is given.
+    Regions are the layers, named 'layer0', ... unless region_names is given; layers
+    given one name become one region.
     diagonals: 'uniform' (default) or 'alternating' (even n_theta), as in
     disk_mesh; the ring next to r_inner has parity 0.
     """
@@ -361,8 +385,8 @@ def layered_annulus_mesh(r_inner: float, r_interfaces, n_r, n_theta: int,
     boundary = {"inner": inner, "outer": outer}
     boundary_edges = {"inner": np.stack([inner, itp], axis=1),
                       "outer": np.stack([outer, (n_rings - 1) * n_theta + itp], axis=1)}
-    return Mesh(nodes, tris, boundary, boundary_edges, regions,
-                _names(region_names, count))
+    names, number = _names(region_names, count)
+    return Mesh(nodes, tris, boundary, boundary_edges, number[regions], names)
 
 
 class ShellMesh:
