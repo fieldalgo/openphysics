@@ -145,16 +145,17 @@ export function checkRecord(r,what='The record'){
    fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);}
  // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
  for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
- if(r.time!==undefined&&r.time!==null&&r.sweep!==undefined&&r.sweep!==null)fail(`${what} has a time axis or a sweep, not both.`);
+ const given=k=>r[k]!==undefined&&r[k]!==null;
+ if(given('time')&&given('sweep'))fail(`${what} has a time axis or a sweep, not both.`);
  // S15: a frequency axis {values (Hz above 0), unit, of?}, the only axis of its record
- if(r.frequency!==undefined&&r.frequency!==null){const f=r.frequency;
-  if((r.time!==undefined&&r.time!==null)||(r.sweep!==undefined&&r.sweep!==null))fail(`${what} has one axis: a frequency, a time or a sweep, not two.`);
+ if(given('frequency')&&(given('time')||given('sweep')))fail(`${what} has one axis: a time axis, a sweep or a frequency, not two.`);
+ if(given('frequency')){const f=r.frequency;
   if(!isObject(f)||!Array.isArray(f.values)||!f.values.length||!f.values.every(v=>Number.isFinite(v)&&v>0)||typeof f.unit!=='string')
    fail(`${what}'s frequency gives its frequencies (numbers above 0) and their unit.`);}
  if(r.sweep!==undefined&&r.sweep!==null){const p=r.sweep.points;
   if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&isObject(x.voltages)&&Object.values(x.voltages).every(Number.isFinite)))
    fail(`${what}'s sweep gives its points, each with an index and its contacts' voltages.`);}
- if((r.time!==undefined&&r.time!==null)||(r.sweep!==undefined&&r.sweep!==null)||(r.frequency!==undefined&&r.frequency!==null)){
+ if(given('time')||given('sweep')||given('frequency')){
   const t=r.time?.values,k=r.sweep?r.sweep.points.length:r.frequency?r.frequency.values.length:Array.isArray(t)?t.length:0;
   if(!r.sweep&&!r.frequency&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
   const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
@@ -263,8 +264,8 @@ export function fieldModel(record,name,{range='all'}={}){
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
- if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisWords(record.whole);
-  out.rangeNote=words(out.range==='all'?axis.note_all:axis.note_one,{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
+  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
  if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
@@ -320,12 +321,8 @@ export function vectorAt(record,p,hit=null){
 // boundary rows and values are the last instant's, so a reader without time shows the run's end. A field with
 // `of_vector` ('magnitude', 'x' or 'y') is computed from the vector at the instant and stores no steps.
 export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.frequency?.values)?record.frequency.values.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
-/** The words of a record's axis (S15): the slider's label, the range choices and notes, the kept note. */
-export function axisWords(record){
- if(record?.sweep)return {label:W.sweep,all:'range_all_points',one:'range_point',note_all:'range_note_all_points',note_one:'range_note_point',kept:'kept_points'};
- if(record?.frequency)return {label:W.frequency,all:'range_all_frequencies',one:'range_frequency',note_all:'range_note_all_frequencies',note_one:'range_note_frequency',kept:'kept_frequencies'};
- return {label:W.time,all:'range_all',one:'range_instant',note_all:'range_note_all',note_one:'range_note_instant',kept:'kept_instants'};
-}
+/** The record's axis: 'sweep', 'frequency' (S15), 'time', or null for a record of one state. */
+export const axisOf=record=>record?.sweep?'sweep':record?.frequency?'frequency':Array.isArray(record?.time?.values)?'time':null;
 const INSTANTS=new WeakMap();
 function ofVector(vector,which){
  const v=f32(vector.values),m=v.length/2,out=new Float32Array(m);
@@ -351,7 +348,7 @@ export function atInstant(record,k){
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
 /** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
-export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(axisWords(record).kept,{n,m}):'';};
+export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.frequency?'kept_frequencies':'kept_instants',{n,m}):'';};
 /** The words of a sweep's point: "equilibrium (every contact at 0 V)" or "bias point k of m: anode 0.4 V, cathode 0 V"
  * (k the run's own point number, m its bias points). */
 export function pointText(record,k){
@@ -359,7 +356,9 @@ export function pointText(record,k){
  const voltages=Object.entries(p.voltages).map(([c,v])=>`${c} ${sig(v)} V`).join(', ');
  return words('sweep_label',{k:p.index,m:(record.sweep.of??record.sweep.points.length)-1,voltages});
 }
-export const instantText=(record,k)=>record.sweep?pointText(record,k):record.frequency?words('frequency_label',{f:sig(record.frequency.values[k]),unit:record.frequency.unit,k:k+1,n:instantsOf(record)}):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
+/** The words of a frequency (S15): "f = 500 Hz (frequency 2 of 4)". */
+export const frequencyText=(record,k)=>words('frequency_label',{f:sig(record.frequency.values[k]),unit:record.frequency.unit,k:k+1,n:instantsOf(record)});
+export const instantText=(record,k)=>record.sweep?pointText(record,k):record.frequency?frequencyText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
 /** A sweep that stopped (a refusal's `stopped`: the failed point's number and voltages, the last converged point's,
  * the bias points, the contact that moved most and whether it is a gate): what failed, the last converged voltages and
  * one next step, in the sweep's direction (a sweep towards negative voltages ends at or above the last converged one);

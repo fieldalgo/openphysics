@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio's 2D physics page shell, S15 (pre-registered 2026-12-23, the boundary-layer acoustics page): a record may
 // have a frequency axis, `frequency` {values, unit, of?}, with `steps` per frequency, read by the same slider as a
-// time axis. instantsOf, atInstant, instantText ("f = 500 Hz (frequency 2 of 4)"), the kept note ("fields kept at n of
+// time axis. instantsOf, atInstant, instantText and frequencyText ("f = 500 Hz (frequency 2 of 4)"), axisOf ('frequency'), the kept note ("fields kept at n of
 // m frequencies") and the colour range over all frequencies or this one work on it. A record has at most one axis,
 // and the record check refuses a malformed frequency in named words. A record with time or a sweep reads as before.
 const test=require('node:test');
@@ -29,8 +29,8 @@ test('S15: the slider reads a frequency axis: count, label, kept note, each freq
  const a=P.atInstant(r,1);
  assert.deepEqual(Array.from(P.fieldValues(a,'p')),[3,4,5]);
  assert.deepEqual(P.valueRows(a),[['f','500 Hz']]);
- assert.deepEqual(P.axisWords(r),{label:'Frequency',all:'range_all_frequencies',one:'range_frequency',
-  note_all:'range_note_all_frequencies',note_one:'range_note_frequency',kept:'kept_frequencies'});
+ assert.equal(P.axisOf(r),'frequency');
+ assert.equal(P.frequencyText(r,2),'f = 1000 Hz (frequency 3 of 3)');
 });
 
 test('S15: the colour range is over all frequencies or this one, and its note says which',()=>{
@@ -43,7 +43,7 @@ test('S15: the colour range is over all frequencies or this one, and its note sa
 });
 
 test('S15: one axis only, and a frequency is a list of numbers above 0 with a unit',()=>{
- assert.throws(()=>P.checkRecord(record({time:{values:[0,1,2],unit:'s'}})),/has one axis: a frequency, a time or a sweep, not two\./);
+ assert.throws(()=>P.checkRecord(record({time:{values:[0,1,2],unit:'s'}})),/has one axis: a time axis, a sweep or a frequency, not two\./);
  for(const bad of [{values:[],unit:'Hz'},{values:[250,0,1000],unit:'Hz'},{values:[250,500,1000]},{values:[250,NaN,1]}])
   assert.throws(()=>P.checkRecord(record({frequency:bad})),/frequency gives its frequencies \(numbers above 0\) and their unit\./);
  const short=record();short.steps.fields.p=short.steps.fields.p.slice(1);
@@ -54,10 +54,11 @@ test('S15: a time record and a sweep record read as before',()=>{
  const t=record({frequency:undefined,time:{values:[0,0.5,1],unit:'s'}});
  assert.ok(P.checkRecord(t));
  assert.equal(P.instantText(t,1),'t = 0.5 s (instant 2 of 3)');
- assert.equal(P.axisWords(t).note_all,'range_note_all');
+ assert.equal(P.axisOf(t),'time');
  assert.equal(P.fieldModel(P.atInstant(t,1),'p').rangeNote,'Colour range over all 3 instants: 0 to 9 Pa');
  const s=record({frequency:undefined,sweep:{points:[0,1,2].map(i=>({index:i,voltages:{a:i/10}}))}});
  assert.ok(P.checkRecord(s));
- assert.equal(P.axisWords(s).label,'Bias point');
+ assert.equal(P.axisOf(s),'sweep');
+ assert.equal(P.axisOf(record({frequency:undefined,steps:undefined})),null);
  assert.equal(P.fieldModel(P.atInstant(s,1),'p').rangeNote,'Colour range over all 3 points: 0 to 9 Pa');
 });
