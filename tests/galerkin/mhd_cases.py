@@ -3,6 +3,8 @@ import warnings
 
 import numpy as np
 
+from galerkin import _mhd_common as common
+from galerkin import _p2_geometry as _p2
 from galerkin import _stokes3d_adapter as adapter
 from galerkin import mhd, mhd3d
 from galerkin.mesh import Mesh, rectangle_mesh
@@ -179,3 +181,245 @@ def hartmann(ha, closed):
     def shape(y, sign):
         return np.exp(ha*(abs(y)-1))*(1+sign*np.exp(-2*ha*abs(y)))/(1+np.exp(-2*ha))
     return (lambda y: core*(1-shape(y, 1))), (lambda y: -core*ha*np.sign(y)*shape(y, -1))
+
+
+def conducting_channel(ha, c):
+    """(profile, slope, spanwise field) as ``hartmann`` between walls of ratio c, without net spanwise current."""
+    core = (1+c)/(ha*(np.tanh(ha)+c*ha))
+
+    def shape(y, sign):
+        return np.exp(ha*(abs(y)-1))*(1+sign*np.exp(-2*ha*abs(y)))/(1+np.exp(-2*ha))
+    flow = 2*core*(1-np.tanh(ha)/ha)
+    return (lambda y: core*(1-shape(y, 1))), (lambda y: -core*ha*np.sign(y)*shape(y, -1)), -ha*flow/(2*(1+c))
+
+
+def rotation(axis, degrees=30.0):
+    """The matrix of a turn about an axis (3,), or in the plane without one."""
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    if axis is None:
+        return np.array([[c, -s], [s, c]])
+    x, y, z = np.asarray(axis)/np.linalg.norm(axis)
+    cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3)+s*cross+(1-c)*cross@cross
+
+
+def wall_plane(n, turning=0.0, turn=None):
+    """L2 errors of (velocity, pressure, current) on n x n cells with thin walls of 1 S on the right and the top.
+
+    The walls meet in a corner and the top one ends on the electrode at the left. The field 10 + x is normal to the
+    plane, and a current flows into both walls, whose equation gets a source. ``turning`` adds a potential whose wall
+    current of that size turns the corner. ``turn`` (2, 2) rotates the whole problem.
+    """
+    half, turn = PI/2, np.eye(2) if turn is None else turn
+
+    def back(x, y):
+        return turn[0, 0]*x+turn[1, 0]*y, turn[0, 1]*x+turn[1, 1]*y
+
+    def turned_field(f):
+        return lambda x, y: f(*back(x, y))@turn.T
+
+    def velocity(x, y):
+        return np.stack([np.sin(PI*x)*np.cos(PI*y), -np.cos(PI*x)*np.sin(PI*y)], axis=-1)
+
+    def current(x, y):
+        return half*np.stack([np.sin(half*x)*np.cos(half*y), -np.cos(half*x)*np.sin(half*y)], axis=-1)
+
+    def turned(v):
+        return np.stack([v[..., 1], -v[..., 0]], axis=-1)
+
+    def body(x, y):
+        s, c, t, d = np.sin(PI*x), np.cos(PI*x), np.sin(PI*y), np.cos(PI*y)
+        return (PI*np.stack([s*c, t*d], axis=-1)+2*PI**2*velocity(x, y)+PI*np.stack([-s*t, c*d], axis=-1)
+                - (10+x)[..., None]*turned(current(x, y)))
+
+    def source(x, y):
+        slope = np.stack([-PI*np.sin(PI*x)*np.cos(PI*y)-turning*x, -PI*np.cos(PI*x)*np.sin(PI*y)+turning*y], axis=-1)
+        return current(x, y)+slope-(10+x)[..., None]*turned(velocity(x, y))
+
+    def potential(p):
+        return np.cos(PI*p[:, 0])*np.cos(PI*p[:, 1])+turning*(p[:, 1]**2-p[:, 0]**2)/2
+
+    def wall_source(tag, p):
+        right = tag == "right"
+        return (PI**2*np.cos(PI*p[:, 0])*np.cos(PI*p[:, 1])+(-turning if right else turning)
+                - current(p[:, 0], p[:, 1])[:, 0 if right else 1])
+
+    mesh = square(n)
+    solution = solve2(
+        Mesh(mesh.nodes@turn.T, mesh.triangles, mesh.boundary, mesh.boundary_edges), mass_density=1.0,
+        body_force_density=turned_field(body), prescribed_velocity=dict.fromkeys(SIDES, turned_field(velocity)),
+        magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, 10+back(x, y)[0]], axis=-1),
+        impressed_field=turned_field(source), prescribed_electric_potential={"left": lambda p: potential(p@turn)},
+        wall_sheet_conductance={"right": 1.0, "top": 1.0}, wall_source=lambda tag, p: wall_source(tag, p@turn))
+    problem, _flow, electric, _field, _layers, (u, p, trace, _history) = solution
+    (x, y), w, cells = back(problem.points[..., 0], problem.points[..., 1]), problem.weights, problem.space.cells
+    found = np.stack([u[cells]@problem.p2_values.T, u[cells+problem.n2]@problem.p2_values.T], axis=-1)@turn
+    gap = p[problem.t]@problem.p1_values.T-np.cos(PI*x)*np.sin(PI*y)
+    flowing = np.einsum("qa,tac->tqc", problem.p1_values, electric.current(u, trace)@turn)
+    errors = (_norm(w, found-velocity(x, y)), _norm(w, (gap-np.sum(w*gap))[..., None]), _norm(w, flowing-current(x, y)))
+    return errors, solution
+
+
+def wall_cube(n, turn=None):
+    """L2 errors of (velocity, pressure, current) with thin walls of 1 S on x1, y1 and z1, which meet in a corner.
+
+    ``turn`` (3, 3) rotates the whole problem.
+    """
+    b, half, share = np.array([10.0, 20.0, 20.0])/3, PI/2, np.array([1.0, 1.0, -2.0])
+    turn = np.eye(3) if turn is None else turn
+
+    def turned(f):
+        return lambda p: f(p@turn)@turn.T
+
+    def velocity(p):
+        return np.sin(PI*p[:, [1, 2, 0]])
+
+    def current(p):
+        s, c = np.sin(half*p), np.cos(half*p)
+        return share*np.column_stack([s[:, 0]*c[:, 1]*c[:, 2], c[:, 0]*s[:, 1]*c[:, 2], c[:, 0]*c[:, 1]*s[:, 2]])
+
+    def body(p):
+        s, c = np.sin(PI*p), np.cos(PI*p)
+        convection = PI*np.column_stack([s[:, 2]*c[:, 1], s[:, 0]*c[:, 2], s[:, 1]*c[:, 0]])
+        slope = -PI*np.column_stack([s[:, 0], s[:, 1], 0*s[:, 0]])
+        return convection+PI**2*velocity(p)+slope-np.cross(current(p), b)
+
+    def source(p):
+        s, c = np.sin(PI*p), np.cos(PI*p)
+        slope = -PI*np.column_stack([s[:, 0]*c[:, 1]*c[:, 2], c[:, 0]*s[:, 1]*c[:, 2], c[:, 0]*c[:, 1]*s[:, 2]])
+        return current(p)+slope-np.cross(velocity(p), b)
+
+    def potential(p):
+        return np.prod(np.cos(PI*p), axis=1)
+
+    mesh = cube(n)
+    solution = solve3(
+        Mesh3D(mesh.nodes@turn.T, mesh.tets, tagged_faces=mesh.tagged_faces), magnetic_flux_density=turn@b,
+        mass_density=1.0, body_force_density=turned(body), impressed_field=turned(source),
+        prescribed_velocity=dict.fromkeys(FACES, turned(velocity)),
+        prescribed_electric_potential={"x0": lambda p: potential(p@turn)},
+        wall_sheet_conductance={"x1": 1.0, "y1": 1.0, "z1": 1.0},
+        wall_source=lambda tag, p: 2*PI**2*potential(p@turn)-current(p@turn)[:, "xyz".index(tag[0])])
+    mesh, setup, _flow, electric, _field, _layers, (u, p, trace, _history) = solution
+    linear, rule = mesh.linear_mesh, mhd3d.POINTS
+    points = np.einsum("qk,tkd->tqd", rule, linear.nodes[linear.tets])@turn
+    weights, flat = 6*setup.problem.volumes[:, None]*mhd3d.WEIGHTS, points.reshape(-1, 3)
+    basis, _derivative = adapter.tet10_basis(rule)
+    gap = p[linear.tets]@rule.T-(np.cos(PI*points[..., 0])+np.cos(PI*points[..., 1]))
+    found = np.einsum("qn,tnd->tqd", basis, u.reshape(-1, 3)[mesh.tets])@turn
+    flowing = np.einsum("qa,tac->tqc", rule, electric.current(u, trace)@turn)
+    errors = (_norm(weights, found-velocity(flat).reshape(points.shape)),
+              _norm(weights, (gap-np.sum(weights*gap))[..., None]),
+              _norm(weights, flowing-current(flat).reshape(points.shape)))
+    return errors, solution
+
+
+def turned_gap(case, n, turn):
+    """The largest differences of a wall case and the same one rotated, turned back: (velocity, pressure, current,
+    sheet current), each over its largest value."""
+    found = []
+    for matrix in (np.eye(len(turn)), turn):
+        solution = case(n, turn=matrix)[1]
+        electric, (u, p, trace, _history) = solution[-4], solution[-1]
+        speed = u.reshape(2, -1).T if len(turn) == 2 else u.reshape(-1, 3)
+        found.append((speed@matrix, p, electric.current(u, trace)@matrix,
+                      np.concatenate(list(electric.wall_currents(trace).values()))@matrix))
+    return [np.abs(a-b).max()/np.abs(a).max() for a, b in zip(*found)]
+
+
+def normal_current(solution):
+    """The largest |J . n| on the insulating faces and on the thin walls, over the largest |J|."""
+    electric, (u, _p, trace, _history) = solution[-4], solution[-1]
+    current, faces = electric.current(u, trace), electric.faces
+    normal = electric.area_normal/np.linalg.norm(electric.area_normal, axis=2, keepdims=True)
+    through = np.abs(np.einsum("tac,tkc->tka", current, normal))
+    through[:, np.arange(electric.dimension+1), np.arange(electric.dimension+1)] = 0.0       # the vertex opposite
+    largest = through.max(axis=2)
+    kind = np.where(faces.exterior, 1, 0)
+    for electrode in electric.electrodes:
+        kind[electrode.faces] = 0
+    if electric.surface is not None:
+        kind[electric.surface.faces] = 2
+    scale = np.linalg.norm(current, axis=2).max()
+    return tuple(np.max(largest[kind[faces.cell_faces] == k], initial=0.0)/scale for k in (1, 2))
+
+
+def duct_velocity(flow, points):
+    """The axial velocity of a ``solve_mhd_duct`` result on a ``rectangular_duct_mesh`` at (n, 2) points."""
+    mesh = flow.mesh
+    x, y = np.unique(mesh.nodes[:, 0]), np.unique(mesh.nodes[:, 1])
+    i = np.clip(np.searchsorted(x, points[:, 0], side="right")-1, 0, len(x)-2)
+    j = np.clip(np.searchsorted(y, points[:, 1], side="right")-1, 0, len(y)-2)
+    s, t = (points[:, 0]-x[i])/np.diff(x)[i], (points[:, 1]-y[j])/np.diff(y)[j]
+    upper = t > s                                                                  # the cell's second triangle, a c d
+    cell = j*(len(x)-1)+i+upper*(len(x)-1)*(len(y)-1)
+    bary = np.where(upper[:, None], np.column_stack([1-t, s, t-s]), np.column_stack([1-s, s-t, t]))
+    return np.sum(_p2.basis(bary)*flow.axial_velocity[_p2.space(mesh).cells[cell]], axis=1)
+
+
+def balances(solution):
+    """The largest violations of charge, over sigma max|u| max|B| times the largest face, and of power.
+
+    (net current of a cell or jump inside, current into all walls and electrodes, the walls' own equation)
+    """
+    electric, field, (u, p, trace, _history) = solution[-4], solution[-3], solution[-1]
+    flow, d = solution[-5], electric.dimension
+    current = electric.current(u, trace)
+    outward = electric.outward(current)
+    speed = np.linalg.norm(u.reshape(d, -1), axis=0).max() if d == 2 else np.linalg.norm(u.reshape(-1, 3), axis=1).max()
+    scale = electric.conductivity.max()*speed*abs(field).max()*np.linalg.norm(electric.area_normal, axis=2).max()
+    jump = np.bincount(electric.trace_dofs.ravel(), outward.ravel(), electric.trace_size)
+    held = np.zeros(electric.trace_size, dtype=bool)
+    for faces in [e.faces for e in electric.electrodes]+([electric.surface.faces] if electric.surface else []):
+        held[electric.face_dofs(faces)] = True
+    cells = max(np.abs(outward.sum(axis=(1, 2))).max(), np.abs(jump[~held]).max())/scale
+    everything = abs(jump[held].sum())/scale
+    walls = 0.0
+    if electric.surface is not None:
+        supply = electric.supply(current, trace)
+        supply[np.concatenate([[], *electric.shared]).astype(int)] = 0
+        walls = np.abs(supply[electric.trace_size:]).max()/scale
+    currents, supplied = electric.electrode_currents(current, trace)
+    supplied += electric.impressed(current)+float(electric.wall_load@electric.values(trace))
+    power = common.power_imbalance(flow, electric, u, p, trace, electric.joule(current)+electric.wall_joule(trace),
+                                   supplied)
+    return cells, everything, walls, power
+
+
+def walled_duct(cells, along, walls, profile):
+    """A 3D duct of length 4 and half width 1 at Hartmann number 20, field along z, with thin walls (z0, z1, y0, y1).
+
+    ``profile``: the axial velocity at (n, 2) points (y, z), imposed at both ends. Returns the pressure gradient over
+    the middle half, the four wall currents counterclockwise at the walls' middles halfway along, and the solution.
+    """
+    s = np.tanh(1.8*np.linspace(-1, 1, cells+1))/np.tanh(1.8)
+    box = box_mesh(float(along), float(cells), float(cells), along, cells, cells)
+    index = np.round(box.nodes).astype(int)
+    nodes = np.column_stack([4*index[:, 0]/along, s[index[:, 1]], s[index[:, 2]]])
+    mesh = split_corners(Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces), FACES)
+
+    def ends(p):
+        inside = np.abs(p[:, 1:]).max(axis=1) < 1-1e-12
+        return np.column_stack([np.where(inside, profile(np.clip(p[:, 1:], -1, 1)), 0.0), 0*p[:, 0], 0*p[:, 0]])
+
+    solution = solve3(mesh, magnetic_flux_density=(0.0, 0.0, 20.0),
+                      prescribed_velocity={**dict.fromkeys(FACES, (0.0, 0.0, 0.0)), "x0": ends, "x1": ends},
+                      wall_sheet_conductance=dict(zip(("z0", "z1", "y0", "y1"), walls)))
+    electric, (_u, p, trace, _history) = solution[3], solution[-1]
+    weight = np.zeros(cells+1)
+    weight[:-1] += np.diff(s)/2
+    weight[1:] += np.diff(s)/2
+    share = np.outer(weight, weight)[index[:, 1], index[:, 2]]/4
+    mean = [np.sum((share*p[:len(index)])[index[:, 0] == k]) for k in (along//4, 3*along//4)]
+    currents, sheets = [], electric.wall_currents(trace)
+    for tag, axis, sign in (("z0", 1, 1), ("z1", 1, -1), ("y0", 2, -1), ("y1", 2, 1)):
+        wall = [w for w in electric.surface.walls if w.tag == tag]
+        if not wall:
+            currents.append(0.0)
+            continue
+        corner = mesh.nodes[electric.faces.vertices[wall[0].faces]]
+        low, high = corner.min(axis=1)-1e-9, corner.max(axis=1)+1e-9
+        near = (low[:, axis] <= 0) & (high[:, axis] >= 0) & (low[:, 0] <= 2) & (high[:, 0] >= 2)
+        size = np.linalg.norm(np.cross(corner[near, 1]-corner[near, 0], corner[near, 2]-corner[near, 0]), axis=1)
+        currents.append(sign*np.average(sheets[tag][near, axis], weights=size))
+    return (mean[0]-mean[1])/2, np.array(currents), solution

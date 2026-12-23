@@ -1353,7 +1353,8 @@ def _mhd_flow():
     return solve_mhd_flow, dict(
         mesh=rectangle_mesh(1.0, 1.0, 2, 2), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
         magnetic_flux_density=(0.0, 0.0, 1.0), prescribed_velocity={"bottom": (0.0, 0.0)}, traction={"top": (1.0, 0.0)},
-        body_force_density=(1.0, 0.0), prescribed_electric_potential={"left": 0.0})
+        body_force_density=(1.0, 0.0), prescribed_electric_potential={"left": 0.0},
+        wall_sheet_conductance={"right": 1.0})
 
 
 def _mhd_flow_3d():
@@ -1362,7 +1363,8 @@ def _mhd_flow_3d():
     return solve_mhd_flow_3d, dict(
         mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
         magnetic_flux_density=(0.0, 0.0, 0.1), prescribed_velocity={"z0": (0.0, 0.0, 0.0)},
-        traction={"z1": (1.0, 0.0, 0.0)}, body_force_density=(1.0, 0.0, 0.0), prescribed_electric_potential={"x0": 0.0})
+        traction={"z1": (1.0, 0.0, 0.0)}, body_force_density=(1.0, 0.0, 0.0), prescribed_electric_potential={"x0": 0.0},
+        wall_sheet_conductance={"x1": 1.0})
 
 
 def _mhd_pressure_drop():
