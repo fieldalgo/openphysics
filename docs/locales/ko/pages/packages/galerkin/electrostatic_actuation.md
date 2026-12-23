@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/electrostatic_actuation.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 정전 구동 해석: 전압에 끌려 내려앉는 보](electrostatic_actuation_tutorial.md).
+
 [문서 홈](../../index.md)
 
 `galerkin.electrostatic_actuation`은 탄성 전극과 그 아래 간극의 전기장을 함께 풉니다. 값은 깊이 1 m당입니다. 전압에서의
