@@ -61,8 +61,15 @@ def document(component, materials, physics, times, element_size):
             "mesh": {"element_size": element_size}}
 
 
+#: the tests' Taylor run: the shipped example's document to 20 us (three outputs), so the file stays fast; the
+#: shipped example itself (to 80 us) is unchanged
+TAYLOR_TIMES_US = [0, 10, 20]
+
+
 def taylor():
-    return copy.deepcopy(EXPLICIT_TAYLOR_BAR)
+    tree = copy.deepcopy(EXPLICIT_TAYLOR_BAR)
+    tree["study"]["time"]["values"] = list(TAYLOR_TIMES_US)
+    return tree
 
 
 VOCE_STEEL = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7800 kg/m^3",
@@ -88,18 +95,18 @@ TABLE_ALUMINIUM = {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_dens
                    "yield_stress": "100 MPa",
                    "flow_stress_table": {"equivalent_plastic_strain": [0, 0.05, 0.2],
                                          "flow_stress": {"unit": "MPa", "values": [100, 150, 200]}}}
-TABLE_TIMES = np.linspace(0.0, 2e-5, 11)
+TABLE_TIMES = np.linspace(0.0, 1e-5, 6)
 
 
 def table_block():
-    """A 10 x 10 x 5 mm aluminium block fixed on z0, a 6 mm rigid sphere pressed 0.2 mm into z1 over 20 us, table
+    """A 10 x 10 x 5 mm aluminium block fixed on z0, a 6 mm rigid sphere pressed 0.2 mm into z1 over 10 us, table
     hardening (the largest equivalent plastic strain passes the table's second point)."""
     physics = {"model": {"type": "j2_plasticity", "hardening": "table"}, "supports": {"z0": "fixed"},
                "contact": {"ball": {"boundary": "z1",
                                     "rigid_sphere": {"center": ["5 mm", "5 mm", "11.0001 mm"], "radius": "6 mm"},
                                     "displacement": {"value": ["0 mm", "0 mm", "-0.2 mm"],
                                                      "factor": {"waveform": "table",
-                                                                "time": {"unit": "s", "values": [0, 2e-5]},
+                                                                "time": {"unit": "s", "values": [0, 1e-5]},
                                                                 "values": {"values": [0, 1]}}}}}}
     return document(layers("block", 10, 10, 5, [{"name": "aluminium", "thickness": 5, "material": "aluminium"}]),
                     {"aluminium": copy.deepcopy(TABLE_ALUMINIUM)}, physics, TABLE_TIMES, "2.5 mm")
@@ -127,7 +134,7 @@ def api_taylor(mesh):
     region = list(mesh.region_names)[0]
     return dict(youngs_modulus={region: COPPER["E"]}, poisson_ratio={region: COPPER["nu"]},
                 mass_density={region: COPPER["rho"]},
-                time=np.array([float(Fraction(10 * k, 10 ** 6)) for k in range(9)]), model=law,
+                time=np.array([float(Fraction(t, 10 ** 6)) for t in TAYLOR_TIMES_US]), model=law,
                 initial_velocity=np.tile([0.0, 0.0, -227.0], (mesh.num_nodes, 1)),
                 contact={"z0": RigidPlane3D([0.0, 0.0, -1e-9], [0.0, 0.0, 1.0])}, contact_step_limit=0.25)
 
@@ -147,7 +154,7 @@ def api_table(mesh):
     law = J2Plasticity(yield_stress=100e6, hardening=TabularHardening(equivalent_plastic_strain=[0.0, 0.05, 0.2],
                                                                       flow_stress=[100e6, 150e6, 200e6]))
     held = {(n, c): 0.0 for n in nodes_of(mesh.tagged_faces["z0"]) for c in range(3)}
-    factor = interp([0.0, 2e-5], [0.0, 1.0])
+    factor = interp([0.0, 1e-5], [0.0, 1.0])
     ball = RigidSphere3D([0.005, 0.005, 0.0110001], radius=0.006,
                          displacement=lambda t: np.array([0.0, 0.0, -2e-4]) * factor(t))
     return dict(youngs_modulus={"aluminium": 70e9}, poisson_ratio={"aluminium": 0.33},
@@ -311,6 +318,8 @@ def test_xp9_the_taylor_example_warns_of_its_plastic_shock(runs):
     assert 21.0 < lim["velocity"] < 21.3
     assert "227 m/s" in found[0].message and f"{lim['velocity']:.6g} m/s" in found[0].message
     assert any(d["code"] == "W-EXPLICIT-PLASTIC-SHOCK" for d in result.summary()["diagnostics"])
+    # the shipped example itself (to 80 us), before its solve
+    assert [w for w, _m in shock(copy.deepcopy(EXPLICIT_TAYLOR_BAR))[0]] == ["physics.impact.initial_velocity.bar"]
 
 
 # ----------------------------------------------------------------------------- XP5
@@ -624,6 +633,21 @@ def test_xp9_post_hoc_a_ramp_over_three_transit_times_does_not_warn_and_a_faster
     assert shock(driven_bar(ramp(-227.0, 1.01 * window)))[0] == []
     assert len(shock(driven_bar(ramp(-227.0, 0.5 * window)))[0]) == 1
     assert len(shock(driven_bar(ramp(-227.0, 0.0 + 1e-12)))[0]) == 1
+
+
+def test_xp9_a_long_sine_s_start_jump_above_v_hel_warns():
+    """Review follow-up: a sine with more than _SINE_EXTREMA extrema over the run is judged by its half period
+    (2 x amplitude when faster than the window) and, like every drive, by its jump at time[0]. Here the half period
+    (5 us) is longer than the window, so only the start jump of 30 m/s, above v_HEL, warns; at phase 0 it does not."""
+    def long_sine(phase):
+        tree = driven_bar({"waveform": "sine", "amplitude": "-30 m/s", "frequency": "100000 Hz", "phase": phase})
+        tree["study"]["time"]["values"] = [0.0, 10.0]
+        return tree
+    spec = {"waveform": "sine", "amplitude": -30.0, "frequency": 1e5, "phase": math.pi / 2}
+    assert kind._drive_points(spec, 0.0, 10.0) is None                     # the many-extrema branch
+    found, _ = shock(long_sine(f"{math.pi / 2!r} rad"))
+    assert [w for w, _m in found] == ["physics.run.prescribed_velocity.z1"] and "t = 0 s" in found[0][1]
+    assert shock(long_sine("0 rad"))[0] == []
 
 
 def test_xp9_post_hoc_an_impact_at_09_v_hel_does_not_warn():
