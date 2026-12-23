@@ -19,7 +19,8 @@ from galerkin import _boundary_elements3d as elements
 from galerkin import _fluid_impedance3d as impedance
 from galerkin import vibroacoustics3d_exterior as module
 from galerkin.acoustics3d_boundary import ClosedSurface3D, PlaneWave, solve_acoustic_exterior_3d
-from galerkin.mesh3d import Mesh3D
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
 from galerkin.vibroacoustics3d_exterior import solve_vibroacoustic_exterior_3d
 
@@ -273,8 +274,70 @@ def test_warnings_name_a_coarse_surface(monkeypatch):
         result = solve_vibroacoustic_exterior_3d(mesh, frequency=setup.hertz(0.5, setup.WATER), **setup.STEEL,
                                                  **setup.WATER, incident=WAVE)
     text = [str(w.message) for w in caught]
-    assert any("too coarse" in t for t in text) and any("iteration took" in t for t in text)
+    assert any("too coarse" in t for t in text) and any("iteration converged, but took" in t for t in text)
     assert result.units["displacement"] == "m" and result.exterior[0].units["acoustic_pressure"] == "Pa"
+
+
+def _block_warnings(cells, youngs=3e9, quadratic=True, damping=0.1, frequency=300.0):
+    """The messages of the documented block, damping ratio at 300 Hz; every warning must point at this file."""
+    mesh = box_mesh(1.0, 0.8, 0.3, *cells)
+    if quadratic:
+        mesh = QuadraticMesh3D.from_mesh(mesh)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_vibroacoustic_exterior_3d(
+            mesh, frequency=frequency, mass_density=1200.0, youngs_modulus=youngs, poisson_ratio=0.35,
+            fluid_mass_density=1000.0, speed_of_sound=1500.0, traction={"z0": (0.0, 0.0, 100.0)},
+            stiffness_proportional_damping_coefficient=damping / (300.0 * np.pi))
+    assert all(w.filename == __file__ for w in caught)
+    return [str(w.message) for w in caught]
+
+
+def test_a_mesh_too_coarse_for_the_shear_wavelength_of_the_solid_warns():
+    """The block of the documented example in a rubber: 0.19 m against edges of 0.47 m, silent before."""
+    solid = "the solid's longest edge"
+    text = [t for t in _block_warnings((4, 3, 1), youngs=1e7) if solid in t]
+    assert len(text) == 1 and "0.473 m, is over 1/3" in text[0] and "0.185 m at 300 Hz" in text[0]
+    # 3.2 m at 3 GPa: 6.8 edges per wavelength, enough for both orders; 3.9 at 1 GPa for the quadratic one only
+    assert not _block_warnings((4, 3, 1)) and not _block_warnings((4, 3, 1), quadratic=False)
+    assert not [t for t in _block_warnings((4, 3, 1), youngs=1e9) if solid in t]
+    text = [t for t in _block_warnings((4, 3, 1), youngs=1e9, quadratic=False) if solid in t]
+    assert len(text) == 1 and "over 1/6" in text[0] and "linear tetrahedra" in text[0]
+    text = [t for t in _block_warnings((4, 3, 1), frequency=[300.0, 900.0, 600.0]) if solid in t]
+    assert len(text) == 1 and "at 900 Hz" in text[0]                               # the highest frequency decides
+
+
+def test_the_solid_wavelength_is_that_of_each_region():
+    mesh = box_mesh(1.0, 0.2, 0.2, 5, 2, 2)
+    x = mesh.nodes[:, 0]
+    nodes = np.column_stack([np.interp(x, np.linspace(0, 1, 6), [0.0, 0.5, 0.625, 0.75, 0.875, 1.0]), mesh.nodes[:, 1:]])
+    right = nodes[mesh.tets].mean(axis=1)[:, 0] > 0.5                              # edges 0.52 m on the left, 0.19 m here
+    mesh = Mesh3D(nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=right.astype(int),
+                  region_names=["left", "right"])
+    for soft, warns in (("left", True), ("right", False)):
+        youngs = {"left": 3e9, "right": 3e9, soft: 1.2e8}                                    # 0.64 m in the soft one
+        solid = module._Solid(QuadraticMesh3D.from_mesh(mesh), 1200.0, youngs, 0.35, None)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solid.warn_resolution(300.0, stacklevel=2)
+        assert bool(caught) == warns
+
+
+def test_a_slow_iteration_names_the_soft_solid_and_what_helps(monkeypatch):
+    """At 1e8 Pa the shear wavelength, 0.59 m, is shorter than the block: 152, 122 and 44 steps with damping ratios 0,
+    0.1 and 0.5, and none in 500 without damping on the mesh twice as fine."""
+    counts = []
+    monkeypatch.setattr(module, "MANY_ITERATIONS", 0)
+    for damping in (0.1, 0.5):
+        text = [t for t in _block_warnings((4, 3, 1), youngs=1e8, damping=damping) if "converged, but took" in t]
+        assert len(text) == 1 and "0.586 m, is shorter than the body, 1 m" in text[0] and "More damping" in text[0]
+        counts.append(int(re.search(r"took (\d+) steps at 300 Hz", text[0])[1]))
+    assert counts[1] < 0.6 * counts[0]
+    text = [t for t in _block_warnings((4, 3, 1)) if "converged, but took" in t]
+    assert len(text) == 1 and "lightly damped resonance" in text[0]                      # a stiff solid: the other cause
+    monkeypatch.setattr(module, "_CAP", 20)
+    with pytest.raises(ValueError, match="did not converge at 300 Hz.*shorter than the body.*More damping"):
+        _block_warnings((4, 3, 1), youngs=1e8)
 
 
 def test_documented_example_runs_in_both_languages():
