@@ -62,6 +62,7 @@ roof.summary()["strain_energy"]
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
 | `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
+| `accept` | 둘 다 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함 |
 | `laminate`, `failure` | 둘 다 | `materials`에 이름 붙인 적층과 파손 기준: [적층](mechanics_laminate.md) |
 | `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |
 | `materials.<m>.orthotropic` | 층 | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}`(마지막은 선택) |

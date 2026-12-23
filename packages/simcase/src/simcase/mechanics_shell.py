@@ -95,6 +95,7 @@ def _slots(kind):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.youngs_modulus", "kind": "material_property", "quantity": "youngs_modulus",
             "forms": ["QS", "AV"]},
            {"pattern": f"{p}.poisson_ratio", "kind": "material_property", "quantity": "poisson_ratio",
@@ -465,6 +466,11 @@ def run_shell(doc, verbose=True):
     if "failure" in p:
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
+    from . import _small_strain
+    _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)))
+    if kind == PLATE:
+        thickness = p.get("thickness") or sum(layer["thickness"] for layer in p["layers"])
+        _small_strain.note_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
     peak = result.peak()
     printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
