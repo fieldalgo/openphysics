@@ -1477,6 +1477,24 @@ thread_local! {
     static NORMALS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
 }
 
+/// The first face the sampling's pieces `named` (body, its face, the body it touches there) leave out: a face of a
+/// body no piece is named after (cause `None`), or one that the replay's contacts name on one of two bodies and the
+/// pieces do not, or the other way (`UNSHARED`). A mesh made of such a PLC gives a face's triangles to its
+/// neighbour, or cuts the two bodies apart along a face they share, and nothing after it can tell: on NIST CTC-05 in
+/// an air box the 3.7 mm² of face 4480 passed no heat.
+fn misnamed(faces: &[usize], shared: &std::collections::BTreeSet<(usize, usize, usize)>, named: &[(usize, usize, Option<usize>)]) -> Option<(usize, usize, Option<&'static str>)> {
+    let own: HashSet<(usize, usize)> = named.iter().map(|&(i, f, _)| (i, f)).collect();
+    if let Some((i, f)) = faces.iter().enumerate().flat_map(|(i, &n)| (0..n).map(move |f| (i, f))).find(|x| !own.contains(x)) {
+        return Some((i, f, None));
+    }
+    let touching: std::collections::BTreeSet<(usize, usize, usize)> = named.iter().filter_map(|&(i, f, j)| Some((i, f, j?))).collect();
+    touching.symmetric_difference(shared).next().map(|&(i, f, _)| (i, f, Some(UNSHARED)))
+}
+
+/// The cause of an [`Unsampled`] face whose contact the sampling and the replay's contacts do not agree on: refused as
+/// a contact that cannot be computed (contract version 6 section 8, `contact`), with the face.
+pub const UNSHARED: &str = "unshared";
+
 /// The kernel's outward normal of face `face` of `cut` at `q` (`None` off the face or where it has
 /// none), asked once per point and face in a sampling: each query copies the whole body for its
 /// rollback.
@@ -1608,8 +1626,34 @@ struct Cut {
     found: Vec<Option<(Vec3, Option<Vec3>)>>,
     /// Per face of `cut`: the face of the body it is a piece of.
     originals: Vec<Option<usize>>,
+    /// Per neighbour: whether their contact is of whole faces (`Contact::whole`), which says itself that the faces
+    /// it names face each other.
+    paired: Vec<bool>,
     /// Per neighbour, per face of `cut`: whether the face's point lies on the neighbour's boundary.
     on_boundary: Vec<Vec<bool>>,
+}
+
+/// The face of `body` that each face of `cut`, `body` as its neighbours were `imprinted` on it, is a piece of, by its
+/// point: the face the point lies on ([`faces_at`]). The point can lie on the face's edge with a tangent neighbour, at
+/// distance 0 from both, and be found on the neighbour: the kernel finds every point inside a face whose boundary does
+/// not close off that face, and a corner of its mesh is taken then (NIST FTC-11 (AP242 edition 2): half-cylinder face
+/// 1227 and plane 1226, so that the PLC had no face 1227). A body no neighbour was imprinted on has its own faces; a
+/// piece of an imprinted one lies on the face with its surface.
+fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], tol: f64, imprinted: bool) -> Vec<Option<usize>> {
+    let mut found = faces_at(body, points, tol);
+    for (f, p) in points.iter().enumerate() {
+        let Some(p) = *p else { continue };
+        if !imprinted {
+            found[f] = Some(f);
+        } else if found[f].is_some_and(|o| super::same_surface(cut, f, body, o, tol) == Some(false)) {
+            let mut own = (0..body.face_count())
+                .filter(|&g| super::same_surface(cut, f, body, g, tol) == Some(true) && matches!(body.face_normal_at(g, p), Ok(Some(_))));
+            if let (Some(g), None) = (own.next(), own.next()) {
+                found[f] = Some(g);
+            }
+        }
+    }
+    found
 }
 
 /// [`Cut`] of body `i`, with points on a body's boundary within `tol`.
@@ -1632,11 +1676,13 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
     // One tool after another: a run of neighbours joined into one tool cuts the same pieces, but the last bits of
     // some points, and with them some triangles, came out otherwise (a stack of 38 bodies with overhanging pads).
     let mut cut = body.clone();
+    let mut imprinted = false;
     for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
         let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
         let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
         if let Some(next) = next {
             cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
+            imprinted = true;
         }
     }
     // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
@@ -1651,7 +1697,7 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
     let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
     // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
     // each point; one call per point made the body's kernel form again each time).
-    let originals = faces_at(body, &points, tol);
+    let originals = originals(&cut, body, &points, tol, imprinted);
     // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
     let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
     for (k, &j) in neighbours.iter().enumerate() {
@@ -1689,7 +1735,8 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
             }
         }
     }
-    Ok(Cut { cut, neighbours, found, originals, on_boundary })
+    let paired = neighbours.iter().map(|j| whole.contains(j)).collect();
+    Ok(Cut { cut, neighbours, found, originals, on_boundary, paired })
 }
 
 /// Per body, per neighbour, per face of its cut whose point lies on the neighbour's boundary: the neighbour's
@@ -1881,6 +1928,8 @@ pub fn build(
 struct Prepared {
     cuts: Vec<Result<Cut, String>>,
     against: Vec<Vec<Vec<Option<Vec3>>>>,
+    /// Each face in a contact, with the other body: what the replay's contacts say ([`misnamed`]).
+    shared: std::collections::BTreeSet<(usize, usize, usize)>,
 }
 
 impl Prepared {
@@ -1891,7 +1940,12 @@ impl Prepared {
         let tol = (size * 1e-6).max(1e-6);
         let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
         let against = normals_against(bodies, &cuts, tol);
-        Prepared { cuts, against }
+        let shared = meeting
+            .contacts
+            .iter()
+            .flat_map(|c| c.pieces_a.iter().map(|p| (c.a, p.face, c.b)).chain(c.pieces_b.iter().map(|p| (c.b, p.face, c.a))))
+            .collect();
+        Prepared { cuts, against, shared }
     }
 }
 
@@ -2002,6 +2056,7 @@ fn build_with(
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
+    let mut named: Vec<(usize, usize, Option<usize>)> = Vec::new();
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
     // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
@@ -2010,7 +2065,7 @@ fn build_with(
     let mut against = pre.against.clone().into_iter();
     let mut cuts = pre.cuts.clone().into_iter();
     for (i, body) in bodies.iter().enumerate() {
-        let Cut { cut, neighbours, found, originals, on_boundary } = cuts.next().expect("one for each body")?;
+        let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
         let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // the face's normal at its point, asked of the kernel only where the search did not ask it already
@@ -2047,11 +2102,12 @@ fn build_with(
             let mut contact = None;
             for (k, &j) in neighbours.iter().enumerate() {
                 if on_boundary[k][f] {
-                    if against[k][f].is_some_and(|nb| dot(outward, nb) < 0.) {
+                    if paired[k] || against[k][f].is_some_and(|nb| dot(outward, nb) < 0.) {
                         contact = Some(j);
                     }
                 }
             }
+            named.push((i, original, contact));
             let (tag, kept) = match contact {
                 Some(j) if j < i => (String::new(), false),
                 Some(j) => (tag(ids[i], ids[j]), true),
@@ -2499,6 +2555,9 @@ fn build_with(
         body_normals.push(normals);
         body_pieces.push(pieces);
         body_lines.push(lines);
+    }
+    if let Some((k, f, cause)) = misnamed(&bodies.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &pre.shared, &named) {
+        return Ok(Err(Unsampled(k, f, cause, None)));
     }
     // Coincident edges share samples; then every segment is refined, and shared again.
     // Flat quads of locked triangles are split, and refined and shared again, until none is left.
@@ -3631,6 +3690,75 @@ mod tests {
                 assert_eq!(nw.map(|n| [n.x, n.y, n.z].map(f64::to_bits)), na.map(|n| [n.x, n.y, n.z].map(f64::to_bits)), "face {face} at {q:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_face_the_sampling_does_not_name_as_the_contacts_do_is_found() {
+        use super::{UNSHARED, misnamed};
+        let shared = [(0, 1, 1), (0, 2, 1), (1, 0, 0), (1, 1, 0)].into_iter().collect();
+        let right = vec![(0, 0, None), (0, 1, Some(1)), (0, 2, Some(1)), (1, 0, Some(0)), (1, 1, Some(0)), (1, 2, None)];
+        assert_eq!(misnamed(&[3, 3], &shared, &right), None);
+        // a face cut into two pieces, one of them free
+        let mut cut = right.clone();
+        cut.push((0, 2, None));
+        assert_eq!(misnamed(&[3, 3], &shared, &cut), None);
+        for (k, wrong, found) in [
+            (0, (0, 1, None), (0, 0, None)),               // face 0 of body 0 has no piece
+            (1, (0, 1, None), (0, 1, Some(UNSHARED))),     // face 1 is in the contact, the piece is free
+            (5, (1, 2, Some(0)), (1, 2, Some(UNSHARED))),  // face 2 is not in the contact, the piece is
+        ] {
+            let mut named = right.clone();
+            named[k] = wrong;
+            assert_eq!(misnamed(&[3, 3], &shared, &named), Some(found));
+        }
+    }
+
+    #[test]
+    fn a_point_on_an_edge_between_tangent_faces_is_its_own_faces() {
+        // The points are given here, not found: a face's point lies on its edge only where the kernel does not close the
+        // face's boundary, which public files do and no small part of our own did (110 blocks with filleted edges, and
+        // 768 variants of such a plate with a moved vertex or a tilted spline edge, all meshed with every face named).
+        // a plate with round ends: two half cylinders, each tangent to both flat sides
+        let round = |x: f64| kernel::cylinder(Vec3::new(x, 0., 0.), Vec3::new(0., 0., 1.), 2., 3.).expect("a cylinder");
+        let union = |a: &kernel::Body, b: &kernel::Body| kernel::boolean(a, b, kernel::api::BoolOp::Union).expect("the union").expect("a body");
+        let flat = kernel::box_solid(Vec3::new(0., -2., 0.), Vec3::new(10., 2., 3.)).expect("a box");
+        let body = union(&union(&flat, &round(0.)), &round(10.));
+        let n = body.face_count();
+        let edges = [Vec3::new(0., 2., 1.5), Vec3::new(0., -2., 1.5), Vec3::new(10., 2., 1.5), Vec3::new(10., -2., 1.5)];
+        let mut neighbours = 0;
+        for p in edges {
+            // the point given to both faces that meet there
+            let points: Vec<Option<Vec3>> = (0..n).map(|f| matches!(body.face_normal_at(f, p), Ok(Some(_))).then_some(p)).collect();
+            assert_eq!(points.iter().flatten().count(), 2);
+            let nearest = super::faces_at(&body, &points, 1e-5);
+            neighbours += (0..n).filter(|&f| points[f].is_some() && nearest[f] != Some(f)).count();
+            for imprinted in [false, true] {
+                let own = super::originals(&body, &body, &points, 1e-5, imprinted);
+                assert!((0..n).all(|f| own[f] == points[f].map(|_| f)), "{p:?} {imprinted} {own:?}");
+            }
+        }
+        // the nearest face alone, as before, names one of the two after the other at each edge
+        assert_eq!(neighbours, 4);
+    }
+
+    #[test]
+    fn a_body_no_neighbour_is_imprinted_on_keeps_its_own_faces() {
+        let own = |bodies: &[&kernel::Body], meeting: &super::Meeting, i: usize| {
+            let cut = super::cut_with_neighbours(bodies, meeting, i, 1e-5).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(cut.originals, (0..bodies[i].face_count()).map(Some).collect::<Vec<_>>());
+            cut
+        };
+        let body = u7_box();
+        own(&[&body], &super::Meeting::default(), 0);
+        // a region cut from a body: their contact is of whole faces, and is one on both sides whatever a normal says
+        let around = kernel::box_solid(Vec3::new(-3., -3., -3.), Vec3::new(23., 13., 8.)).expect("a box");
+        let region = kernel::boolean(&around, &body, kernel::api::BoolOp::Cut).expect("the cut").expect("a region");
+        let bodies = [&body, &region];
+        let meeting = super::super::meeting(&bodies, &[Vec::new(), vec![0]]).unwrap_or_else(|_| panic!("the contacts"));
+        let (part, air) = (own(&bodies, &meeting, 0), own(&bodies, &meeting, 1));
+        assert!(part.paired == [true] && air.paired == [true]);
+        assert_eq!(part.on_boundary[0].iter().filter(|&&on| on).count(), 6);
+        assert_eq!(air.on_boundary[0].iter().filter(|&&on| on).count(), 6);
     }
 
     #[test]

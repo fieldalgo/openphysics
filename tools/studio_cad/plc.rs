@@ -18,7 +18,7 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{OffSurface, Sizing, Unsampled, set_time_limit};
+pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
 
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,6 +125,15 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+}
+
+impl Meeting {
+    /// The contact that face `face` of body `k` lies in, else the first of that body: whose pair a refusal of the face
+    /// for its contact names (`UNSHARED`).
+    pub fn contact_at(&self, k: usize, face: usize) -> Option<&Contact> {
+        let on = |c: &&Contact| (c.a == k && c.pieces_a.iter().any(|p| p.face == face)) || (c.b == k && c.pieces_b.iter().any(|p| p.face == face));
+        self.contacts.iter().find(on).or_else(|| self.contacts.iter().find(|c| c.a == k || c.b == k))
+    }
 }
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
@@ -671,11 +680,15 @@ fn own_surfaces(bodies: &[&kernel::Body], r: usize, own: &[Option<(Vec3, Option<
     }
 }
 
-/// Whether face `f` of `a` and face `g` of `b` lie on one plane, cylinder, cone, sphere or torus, to `tol`; `None` where
-/// either is on another surface.
+/// Whether face `f` of `a` and face `g` of `b` lie on one plane, cylinder, cone, sphere or torus, to `tol`: not when only
+/// one of them is such a surface and the other free-form; `None` where both are free-form.
 fn same_surface(a: &kernel::Body, f: usize, b: &kernel::Body, g: usize, tol: f64) -> Option<bool> {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-    let (K::Analytic(x), K::Analytic(y)) = (kernel::face_surface_kind(a, f), kernel::face_surface_kind(b, g)) else { return None };
+    let (x, y) = match (kernel::face_surface_kind(a, f), kernel::face_surface_kind(b, g)) {
+        (K::Analytic(x), K::Analytic(y)) => (x, y),
+        (K::Analytic(_), _) | (_, K::Analytic(_)) => return Some(false),
+        _ => return None,
+    };
     let size = a.size().max(b.size());
     let len = |v: Vec3| dot(v, v).sqrt();
     let cross = |m: Vec3, n: Vec3| Vec3::new(m.y * n.z - m.z * n.y, m.z * n.x - m.x * n.z, m.x * n.y - m.y * n.x);
