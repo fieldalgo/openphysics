@@ -370,10 +370,26 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     circle's K_s gains negative eigenvalues near ψ = π while det K keeps its sign.
   - **Placement.** A change of either indicator between two converged states is placed by bisection on the arc
     length from the earlier state, until the bracket is at most 1e-6 L_c in scaled displacement. The load factor,
-    displacement and rotation are then interpolated linearly in the bracket to the zero of K_s's eigenvalue of
-    smallest magnitude.
+    displacement and rotation are then interpolated linearly in the bracket to the zero of the eigenvalue of K_s
+    that crossed zero: number k in ascending order, k the smaller of the two counts (with 1000 free unknowns or
+    fewer; above, and when only det K changed, the eigenvalue of smallest magnitude).
+  - **Several critical points in one step.** After one is placed, the next is placed from the upper end of its
+    bracket, while the indicators there still differ from those at the end of the step. A step whose count changes
+    by two or more is first repeated at half the arc length (down to `minimum`), so that a bifurcation and a limit
+    point close together get a step each.
   - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
-    point, anything else a bifurcation.
+    point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
+    K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from
+    inverse iteration with the LU at the bracket end nearer the zero.
+  - **Bifurcations of symmetric models.** At a bifurcation of a perfectly symmetric model the tangent is nearly
+    singular along the buckling mode, and the rounding of the internal force, amplified by it, keeps the Newton
+    correction above the increment test. The bisection then stops before 1e-6 L_c: the bracket it reached is
+    reported, with `refined` False and a warning. On the 8-element pinned arches of the tests (half-angles 30° and
+    60°) it reaches 2.4e-5 to 6.5e-3 in scaled displacement, and the interpolated load factor is the same, to
+    1e-6, with the default steps and with fixed steps long enough to hold the bifurcation and the limit point in
+    one step. Amendment 2's placement to 1e-6 L_c is not reached there. Before these changes the bisection gave up
+    at once, the bracket was the whole step, and a long step called the bifurcation a "limit" at a wrong load (on
+    the 30° arch 3.77, 2.27 and 4.37 for 3.92 with fixed steps of 0.8, 1 and 1.2).
   - **No branch switching.** The path stays on the primary branch through a bifurcation. To follow a buckled branch,
     add an imperfection, for example a lateral force of 1e-3 times the load at the loaded node.
 
@@ -404,6 +420,35 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   elements alike, and on S4's strip Ip/A = 75.
 - **Load control** cannot pass a limit point. A step past one either fails, with the typed error, or lands on
   another branch, with a warning (G16 and the jump check above, which also says what it does not see).
+
+### Elements per member
+
+A member that carries compression needs several elements for its buckling load: one element per member is up to
+49 % high. **Use at least `BUCKLING_ELEMENTS_PER_MEMBER` = 4 elements per member** (a member from joint to joint),
+exported by `galerkin.frame3d` so that a caller can warn below it. With 4 the first critical load of the path is
+within 1 % of the converged linear buckling load in every case measured; with 3 the clamped-clamped column is
+2.4 % high. The first critical load of the path (arc length with the default steps), relative to
+`solve_frame_buckling_3d` at 64 elements per member (steel, E = 210 GPa and ν = 0.3; a 0.06 × 0.1 column of 3 m buckling about
+its weak axis, the docs portal's I section on 4 m columns and a 6 m beam with pinned bases, vertical loads on the
+column tops, sway):
+
+| case | 1 | 2 | 3 | 4 | 6 | 8 elements per member |
+|---|---|---|---|---|---|---|
+| pinned column | 21.71 % | 0.80 % | 0.20 % | 0.09 % | 0.04 % | 0.04 % |
+| clamped-free column | 0.76 % | 0.06 % | 0.02 % | 0.01 % | 0.01 % | 0.01 % |
+| clamped-pinned column | 48.92 % | 2.67 % | 0.70 % | 0.29 % | 0.12 % | 0.08 % |
+| clamped-clamped column | (no free bending unknown) | 1.51 % | 2.40 % | 0.93 % | 0.31 % | 0.20 % |
+| sway portal | 0.39 % | 0.18 % | 0.16 % | 0.15 % | 0.15 % | 0.15 % |
+
+- Every first critical point is a bifurcation, placed to 1e-6 L_c (the columns' and the portal's lateral residual
+  is exactly zero, so the bisection converges).
+- The values at 8 elements are not zero because the path's critical load includes the shortening before buckling,
+  which linear buckling leaves out: 0.01 % to 0.13 % on the columns and 0.15 % on the stocky portal (the path at 32
+  elements against linear buckling at 64). The 64-element linear loads are within 0.03 % to 0.4 % of Euler's
+  π²EI/(KL)² (the difference is the shear deformation of the Timoshenko element).
+- The worst case is the shortest half-wave: the clamped-clamped column's mode has a half-wave of half the member.
+  A member whose mode has more half-waves needs about 2 elements per half-wave in the same way.
+- *Post hoc:* the cases and the 1 % bound were chosen after the review that found the 49 %.
 
 ### Validation of the nonlinear solve
 
