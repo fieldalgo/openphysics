@@ -80,3 +80,16 @@ def test_the_flag_is_refused_unless_a_bool(bad):
     m, kw = _cavity(None)
     with pytest.raises((ValueError, TypeError), match="consistent_start"):
         solve_transient_fsi_2d(m, **kw, consistent_start=bad)
+
+
+def test_a_start_on_a_moving_interface_is_refused():
+    """With the interface moving at time[0] the fluid's start acceleration needs B a_f = -(dB/dt) u0, which the
+    coupled start does not form; an earlier version solved B a_f = 0 and returned a wrong start without warning."""
+    m, kw = _cavity(None)
+    solid, _smap = fsi.region_submesh(m, "solid")
+    from galerkin import _p2_geometry as p2
+    v0 = np.zeros((p2.space(solid).size, 2))
+    v0[:, 0] = 1e-3
+    with pytest.raises(ValueError, match="interface at rest"):
+        solve_transient_fsi_2d(m, **kw, initial_solid_velocity=v0, consistent_start=True)
+    solve_transient_fsi_2d(m, **dict(kw, time=np.arange(2) * 0.01), initial_solid_velocity=v0)   # the default start still runs

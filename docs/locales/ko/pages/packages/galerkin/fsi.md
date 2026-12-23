@@ -249,6 +249,8 @@ d의 변화가 그 크기의 `relative_tolerance` 이하가 되면 한 단계를
   - 경계면 가속도에 대한 IQN-ILS로 `relative_tolerance`까지 반복합니다.
   - 일반화 알파에서는 시작의 유체 힘이 첫 단계의 섞인 힘에도 들어갑니다.
   - 정지 상태에서는 기본값처럼 0입니다.
+  - 첫 시각에 경계면이 정지해 있어야 합니다. time[0]에 움직이는 격자에서는 유체의 시작 가속도가 B a_f = −(dB/dt) u₀를
+    만족하는데, 이 항은 만들지 않습니다. 경계면에서 0이 아닌 `initial_solid_velocity`는 거절합니다(ValueError).
 
 **시간에 따른 계산의 권장 설정.** `consistent_start=True`와 `spectral_radius=0.8`을 주십시오. 기본값은 이전 결과를
 비트까지 재현하도록 `False`와 `None`으로 둡니다. 아래 검증 사례에서 S와 M은 두 설정을 함께 줄 때만 충족됩니다.
