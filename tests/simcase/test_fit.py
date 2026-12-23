@@ -694,3 +694,17 @@ def test_f19_a_column_at_the_noise_of_a_large_output_is_not_determined():
     a, b = result.parameters
     assert "not determined" in b["flags"] and b["interval"] is None, b
     assert a["interval"] is not None and a["interval"][0] <= 2.0 <= a["interval"][1], a
+
+
+
+@pytest.mark.parametrize("header", ["name,value,units,sigma", "name,value, unit,sigma", "name,value,unit,Sigma",
+                                    "name,value,unit,std"])
+def test_an_unknown_csv_column_is_refused(tmp_path, header):
+    lines = [header] + [f"y{i},{float(v)!r},,0.2" for i, v in enumerate(Y5)]
+    (tmp_path / "data.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    unknown = [c for c in header.split(",") if c not in ("name", "value", "unit", "sigma")]
+    assert caught.value.spec_path == "data.csv" and caught.value.code == "E-CONTRACT"
+    assert f"unknown column {unknown[0]!r}" in str(caught.value), str(caught.value)
