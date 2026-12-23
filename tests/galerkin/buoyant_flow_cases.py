@@ -7,6 +7,7 @@ centroid into (a, b, m), (b, c, m), (c, a, m)."""
 import numpy as np
 
 from galerkin.buoyant_flow import solve_buoyant_flow
+from galerkin.conjugate_heat import solve_conjugate_heat
 from galerkin.mesh import Mesh, rectangle_mesh
 
 PR = 0.71
@@ -302,3 +303,109 @@ def slot_l2(result, v_exact):
     exact = v_exact(points[..., 0])
     error = np.sum(w * (val[..., 0] ** 2 + (val[..., 1] - exact) ** 2))
     return float(np.sqrt(error / np.sum(w * exact ** 2)))
+
+
+# -- separate fluid parts (P1-P7): double glazing -------------------------------------------------------
+
+GLAZING_WIDTH = 24 / 11            # gap 1 on [0, 1], the pane on [1, 13/11], gap 2 on [13/11, 24/11]
+PANE_LEFT, PANE_RIGHT = 1.0, 13 / 11
+
+
+def _retag_top(mesh, open_from):
+    """mesh with the top edges at x > open_from moved from "top" to "top_open"."""
+    edges = dict(mesh.boundary_edges)
+    top = np.asarray(edges["top"], dtype=int).reshape(-1, 2)
+    right = mesh.nodes[top].mean(axis=1)[:, 0] > open_from
+    edges["top"], edges["top_open"] = top[~right], top[right]
+    boundary = {tag: np.unique(e) for tag, e in edges.items()}
+    return Mesh(mesh.nodes, mesh.triangles, boundary, edges, mesh.regions, list(mesh.region_names))
+
+
+def glazing_mesh(nx=24, ny=8, reverse=False, names=("gap1", "pane", "gap2")):
+    """rectangle_mesh(24/11, 1, nx, ny) in three bands by triangle centroid: "gap1" (x < 1), "pane", "gap2"
+    (x > 13/11), each gap's corners split; the top edges over gap 2 are tagged "top_open". reverse: the triangles in
+    reverse order; names: the region names in the order of their ids (a permutation of the three)."""
+    m = rectangle_mesh(GLAZING_WIDTH, 1.0, nx, ny)
+    cx = m.nodes[m.triangles][:, :, 0].mean(axis=1)
+    band = np.where(cx < PANE_LEFT, 0, np.where(cx < PANE_RIGHT, 1, 2))
+    order = ("gap1", "pane", "gap2")
+    regions = np.array([list(names).index(order[b]) for b in band.tolist()], dtype=int)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions, list(names))
+    mesh = split_fluid_corners(mesh, [list(names).index("gap1"), list(names).index("gap2")])
+    if reverse:
+        mesh = Mesh(mesh.nodes, mesh.triangles[::-1].copy(), mesh.boundary, mesh.boundary_edges,
+                    mesh.regions[::-1].copy(), list(mesh.region_names))
+    return _retag_top(mesh, PANE_RIGHT)
+
+
+def gap_mesh(which, nx=11, ny=8):
+    """One gap of the glazing alone (region "gap1" or "gap2"), at its place in x, its corners split; tags left,
+    right, bottom, top."""
+    m = rectangle_mesh(1.0, 1.0, nx, ny)
+    nodes = m.nodes + np.array([0.0 if which == "gap1" else PANE_RIGHT, 0.0])
+    mesh = Mesh(nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), [which])
+    return split_fluid_corners(mesh, [0])
+
+
+def p2_edges(mesh):
+    """The whole mesh's P2 edge list (as BuoyantFlowResult.edges), from a conduction solve."""
+    return np.asarray(solve_conjugate_heat(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=0.0,
+                                           prescribed_velocity=(0.0, 0.0), prescribed_temperature={"left": 0.0},
+                                           element_order=2).edges)
+
+
+def region_dofs(mesh, name):
+    """The P2 temperature dofs of every triangle of region ``name``."""
+    edges = p2_edges(mesh)
+    index = {tuple(e): len(mesh.nodes) + k for k, e in enumerate(edges.tolist())}
+    tri = mesh.triangles[np.asarray(mesh.regions) == mesh.region_names.index(name)]
+    dofs = set(tri.ravel().tolist())
+    for a, b in np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]).tolist():
+        dofs.add(index[(min(a, b), max(a, b))])
+    return sorted(dofs)
+
+
+def glazing_data(ra, *, stabilization="none", pane_temperature=None, open_top=False, beta=BETA, mu=PR):
+    """Keyword arguments of solve_buoyant_flow for the glazing (fluid_regions gap1 and gap2): rho = 1,
+    k = rho_c = 1 in the gaps, the pane k = 5, rho_c = 0; T = 1 on the left, 0 on the right; g = Ra Pr / beta_0
+    downward with beta_0 = 1e-3; T_ref 1/2. pane_temperature: every pane dof held there (the gaps decoupled);
+    open_top: gap 2's top edge is open (zero traction). beta and mu: scalars or {gap: value}."""
+    walls = ("left", "right", "bottom", "top") + (() if open_top else ("top_open",))
+    return dict(fluid_regions=("gap1", "gap2"), mass_density=1.0, dynamic_viscosity=mu,
+                thermal_conductivity={"gap1": 1.0, "pane": 5.0, "gap2": 1.0},
+                volumetric_heat_capacity={"gap1": 1.0, "pane": 0.0, "gap2": 1.0},
+                volumetric_expansion_coefficient=beta, reference_temperature=0.5,
+                gravitational_acceleration=(0.0, -ra * PR / BETA),
+                prescribed_velocity={t: (0.0, 0.0) for t in walls},
+                traction={"top_open": (0.0, 0.0)} if open_top else None,
+                prescribed_temperature={"left": 1.0, "right": 0.0}, stabilization=stabilization)
+
+
+def glazing(ra, mesh=None, *, pane_temperature=None, **kwargs):
+    mesh = glazing_mesh() if mesh is None else mesh
+    data = glazing_data(ra, **kwargs)
+    if pane_temperature is not None:
+        data["prescribed_temperature"].update({dof: pane_temperature for dof in region_dofs(mesh, "pane")})
+    return mesh, solve_buoyant_flow(mesh, **data)
+
+
+def one_gap(which, ra, *, pane_temperature, stabilization="none", open_top=False, beta=BETA, mu=PR):
+    """One gap alone with its pane-side wall at pane_temperature (the independent solve of P2, P5 and A2)."""
+    mesh = gap_mesh(which)
+    pick = (lambda v: v[which] if isinstance(v, dict) else v)
+    walls = ("left", "right", "bottom") + (("top",) if not open_top else ())
+    temperature = {"left": 1.0, "right": pane_temperature} if which == "gap1" else \
+        {"left": pane_temperature, "right": 0.0}
+    return mesh, solve_buoyant_flow(
+        mesh, fluid_regions=which, mass_density=1.0, dynamic_viscosity=pick(mu), thermal_conductivity=1.0,
+        volumetric_heat_capacity=1.0, volumetric_expansion_coefficient=pick(beta), reference_temperature=0.5,
+        gravitational_acceleration=(0.0, -ra * PR / BETA), prescribed_velocity={t: (0.0, 0.0) for t in walls},
+        traction={"top": (0.0, 0.0)} if open_top else None, prescribed_temperature=temperature,
+        stabilization=stabilization)
+
+
+def at_points(points, values, where, digits=9):
+    """values (rows aligned with points) at the coordinates ``where``, matched after rounding to ``digits``."""
+    index = {tuple(k): i for i, k in enumerate(np.round(np.asarray(points, dtype=float), digits).tolist())}
+    rows = [index[tuple(k)] for k in np.round(np.asarray(where, dtype=float), digits).tolist()]
+    return np.asarray(values)[rows]
