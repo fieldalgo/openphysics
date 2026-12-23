@@ -238,8 +238,11 @@ definition that names it:
 - **Instances** are matched the same way, through their `source.occurrence`, which is rewritten to the new path, so
   a product inserted earlier in the new file shifts no instance. A kept instance takes the new file's placement
   where its own equals the old file's, and keeps its own otherwise, named in the notice (the coordinator's decision,
-  QA1). "Equals" compares the instance's placement with the one the old file's text gives, written by section
-  4.2.1's rule, entry for entry, not a stored flag: an instance moved and moved back counts as not moved. An instance
+  QA1). "Equals" compares the instance's placement with the one the old file's text gives by section 4.2.1's rule,
+  not a stored flag, within the tolerances of section 12's cases: each translation component within 1e-9 of the
+  model size (the diagonal of the assembly's placed bounding box) and each entry of the rotation matrix the two
+  placements give within 1e-12. An instance moved and moved back, even by a turn that rounding leaves a few units in
+  the last place off, counts as not moved. An instance
   whose `fixed` constraint the user removed, to place it by mates, keeps its own placement and is named too. An instance whose occurrence the new file no longer has is reported in the notice and kept with its
   last placement and its old part definition's geometry (the coordinator's decision, Q6).
 - **A vanished product**: its part definition keeps the old text as a file of its own (section 4.2.4), under a new ID
