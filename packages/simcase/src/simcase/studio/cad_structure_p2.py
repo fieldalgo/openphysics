@@ -467,7 +467,10 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
     of the memory of the factorization that was not started, ``preconditioner`` the iteration's ("amg" or
     "diagonal"). With ``factor_check`` (``cad_fill.check``), ``factor_mb`` is its bound and ``params`` add
     ``factor_check``, how the bound was found (``"referee"``, ``"referee_capped"`` or ``"referee_failed"``), and
-    for a referee that failed ``factor_check_reason``. None for another failure."""
+    for a referee that failed ``factor_check_reason``. ``"memory_stop"``: the run's first solve began the
+    factorization and the memory limit stopped it (retry_after_memory_stop), so this, the second solve, iterated
+    alone; the words say so, and ``factor_mb`` is the limit it was stopped at (it needed more), never a compact
+    bound that may lie under the limit. None for another failure."""
     from . import cad_limits
     if "direct_fallback is off" not in str(exc):
         return None
@@ -484,12 +487,16 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
                                 if status["reason"] is None else f"; PyAMG is installed on the server but could not "
                                 f"be loaded ({status['reason']}), and repairing it may also solve it.")
     method = None if factor_check is None else factor_check["method"]
+    if method == "memory_stop":
+        need = limit                     # the factorization was begun and stopped there: it needed more than this
     stopped = getattr(exc, "iteration_stopped", None)
     if stopped is not None:
         # the run's time: the iteration would not have finished before the deadline (galerkin.elasticity3d.iteration_time_limit)
         slow = (f"its iteration ({used} preconditioner) would not finish within the run's time: after "
                 f"{stopped['iterations']:,} iterations in {stopped['elapsed_s']:.0f} s it needed at least "
                 f"{stopped['at_least_s']:.0f} s")
+        if method == "memory_stop":
+            slow = f"its factorization was stopped at the {limit:,} MB memory limit, and " + slow
         # the memory limit that would let it factor: only where the bound is a number (not after a memory stop or a
         # failed check) and the machine has that memory, so that raising the limit can help
         machine = cad_limits.machine_mb()
@@ -506,6 +513,12 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
                                 **({} if factor_check is None else dict(factor_check=method)),
                                 **({"factor_check_reason": factor_check["reason"]} if factor_check
                                    and "reason" in factor_check else {})))
+    if method == "memory_stop":           # the first solve's factorization was stopped at the limit
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order "
+                    f"unknowns was not solved: its factorization was stopped at the {limit:,} MB memory limit, and "
+                    f"its iteration ({used} preconditioner) alone was not accepted. {advice}",
+                    params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit,
+                                preconditioner=used, element_order=2, factor_check=method))
     if method == "referee_capped":        # its own check stopped at its limit: over the run's limit, no number
         why = f"factoring it would need more than the {limit:,} MB limit"
     elif method == "referee_failed":
