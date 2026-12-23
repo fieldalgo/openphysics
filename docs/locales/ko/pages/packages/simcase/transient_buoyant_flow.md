@@ -23,7 +23,9 @@
 - [`examples/simcase/transient_buoyant_glazing_warmup.json`](../../../../../../examples/simcase/transient_buoyant_glazing_warmup.json):
   정상 상태 종류의 이중 유리(20 mm 공기층 둘과 4 mm 용융 실리카 유리판, 높이 100 mm), 283.15 K로 균일. 안쪽 면을
   study 시각마다 값 하나인 표로 20 s 동안 293.15 K까지 올리고(1.25 s 걸음 16번), 바깥 면은 283.15 K에 두며, 0, 5,
-  10, 20 s의 장을 저장합니다. 20 s에 안쪽 면으로 1.93654 W/m가 들어오고 가장 큰 속력은 0.03909 m/s입니다. 약 8 s.
+  10, 20 s의 장을 저장합니다. 유리판은 열을 저장하므로(physmat의 용융 실리카 밀도와 비열, 1.70 MJ/(m³ K)) 20 s에도
+  283.15 K에서 0.11 K 안에 있고 바깥 면으로는 0.0012 W/m가 나갑니다. 20 s에 안쪽 면으로 2.85092 W/m가 들어오고 가장 큰
+  속력은 0.05691 m/s입니다. 약 8 s.
 
 ```python
 from simcase import Document, run
@@ -53,6 +55,14 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `results.output_times` | 선택, 시각의 태그 배열이며 저마다 study 시각(걸음의 1e-9까지); 다른 시각은 가장 가까운 study 시각을 알리며 거부. 기본값: 처음과 마지막. 장은 이 시각에서만 저장 |
 | `results.probes` | 선택, 형상의 길이 단위로 `{이름: [x, y]}`: 걸음마다 속도, 온도, 압력. 메시 밖의 점은 거부 |
 | `results.save_fields` | 모든 종류와 같음 |
+| `quasi_static_solids` | 선택, 열을 저장하지 않는(열용량 0, 전도만) 고체 재료의 목록. 유체, 어느 영역도 쓰지 않는 재료, 자기 열용량을 주는 로컬 재료는 그 항목에서 거부(`E-CONTRACT`, `E-SELECTION-UNKNOWN`) |
+
+고체는 열을 저장합니다. 고체의 재료는 `volumetric_heat_capacity`를 주거나 `specific_heat_capacity`와 그 `mass_density`를
+줍니다(ρc = ρ c_p, 정상 상태 종류의 유체와 같은 규칙; 어느 쪽이든 physmat 온도 표를 가리킬 수 있고 `reference_temperature`
+에서 계산). 라이브러리 재료(`"physmat:fused_silica"`)는 밀도와 비열을 physmat에서 가져옵니다. 이것이 없는 고체는 이름을
+들어 거부합니다: `materials.<m>.volumetric_heat_capacity`에서 `E-PROPERTY-MISSING`(비열만 주면
+`materials.<m>.mass_density`에서); 두 형태를 함께 주면 `E-CONTRACT`. 열용량이 0인 것은 `quasi_static_solids`가 그 고체를
+알릴 때뿐입니다. 정상 상태 종류는 고체의 열용량을 읽지 않습니다.
 
 이름으로 거부(`E-CONTRACT`): `load_step_count`와 `iteration_limit`(정상 상태 종류의 연속법; 메시지가 `study.time`을
 알림), `initial_velocity`(초기 속도는 정지 상태뿐), `restart`와 `initial`(앞선 실행에서 다시 시작하지 않음),
@@ -96,7 +106,9 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-NEWTON-RESIDUAL` | 엔진의 `Newton's residual` 경고: 자유 온도 행이 가장 큰 열 항의 1e-3보다 많이 남김 | `study.time` |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고; 내용은 메시지에 있고 실행은 성공함 | `physics.<n>` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
-| `I-LIBRARY-TEMPERATURE`, `I-UNUSED-PROPERTY` | 정상 상태 종류와 같음 | `materials.<m>` |
+| `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
+| `I-UNUSED-PROPERTY` | 고체의 재료가 열용량을 가져오지 않는 키를 줌(`volumetric_heat_capacity` 옆의 `mass_density`, 또는 `quasi_static_solids`에 있는 고체의 `mass_density`) | `materials.<m>` |
+| `E-PROPERTY-MISSING` | 고체가 열용량을 주지 않고 `quasi_static_solids`에도 없음 | `materials.<m>.volumetric_heat_capacity`(또는 `.mass_density`) |
 | `E-STEP-STOPPED` | 걸음이 수렴하지 않음; 그 전의 시각은 미완료로 표시해 남김 | `study.time` |
 
 조각마다 엔진을 한 번 부르므로, 여러 조각에서 나온 경고는 조각마다 한 번씩 저마다 자기 시각을 알리며 나오고, 걸음 번호는
@@ -145,6 +157,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | U10 | 10 K 수준의 공동(벽 15 K와 5 K, 상수 공기 물성)과 300 K 올린 같은 문서 | u와 T − 300 K가 범위의 1e-12 이하, `W-ROUNDING-RESOLUTION` 없음 | u 9.1e-15, T 3.2e-14; 경고 없음 |
 | U11 | 추정: 24 h를 넘는 문서(0.25 mm에서 걸음 3000번)와 8 GB를 넘는 문서(저장 시각 1500개)는 풀기 전에 거부; 걸음 50번의 32 × 32 공동에서 추정과 측정 시간(느린 테스트) | 엔진을 부르기 전에 거부; 3배 이내 | 요구대로 거부; 등록했으나 미충족: 추정 96.8 s에 측정 305 s와 295 s(비 3.15와 3.05) |
 | U12 | t = 0.8 s에서 실패하게 만든 걸음을 0.7 s에서 멈춘 같은 실행과 비교; 그리고 `simcase run`으로 | 그 전 시각이 비트 단위, `"complete": false`, 0이 아닌 종료 | 0, 0.3, 0.6 s와 모든 계열에서 같음; 종료 2 |
+| U13 | 고체의 열 저장: 직렬인 고체 판 둘(저마다 8 mm: k 1과 0.25 W/(m K), ρc는 준 값 2e6 J/(m³ K)와 1000 kg/m³ × 500 J/(kg K))과 정지한 4 mm 액체층(중력이 x 방향으로 차가운 쪽을 향해 안정; \|u\| 약 1e-11 m/s), 20 × 2 mm, x = 0 면을 300 K에서 310 K로 계단, x = 20 mm는 300 K 유지; 경계면마다 절점이 있고 시간에 정확히 적분한(고유 벡터) 1D 유한 체적과 비교, mm당 셀 40개와 80개에서 Richardson 외삽(20개와 40개에서의 값과 경계면 1.7e-9 K 차이). a-b 경계면 온도와 저장 열 변화, 5 s와 10 s | 1 mm, 0.25 s 걸음 40번: 경계면 2e-3 K 안, 저장 열 상대 4e-4 안(사후 결정: 측정 오차, 곧 BDF2의 오차의 약 2.5배); 차수: 걸음 1, 0.5, 0.25 s에서 1.8 이상; 메시 2, 1, 0.5 mm(차이로, 느린 테스트)에서 2.5 이상 | 경계면 8.0e-4와 3.0e-4 K, 저장 열 1.6e-4와 4.1e-5; 시간 차수: 저장 열 2.01, 1.89(5 s)와 1.94, 1.90(10 s), 경계면 2.31, 2.04(10 s), 등록했으나 미충족: 5 s의 경계면, 1.69와 1.74; 메시 차수 4.16, 4.06(경계면)과 4.70, 4.10(저장 열) |
 
 고장 주입, 저마다 자기 확인으로:
 
@@ -157,12 +170,15 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | 조각을 후진 Euler로 다시 시작 | U2 | T 5.9e-2 K |
 | beta를 ppm/K로 읽음 | U3 | p 0.65 |
 | 경고 코드 맞바꿈 | U7 | 잡힘 |
+| 고체의 열용량을 0으로 둠(U13 이전의 종류) | U13 | 경계면 8.07 K와 7.93 K 어긋남, 저장 열 상대 0.97과 0.95 |
 | mm로 쓴 측정점을 m로 읽음 | U1 | 점이 공동 밖으로 나가 실행이 거부됨(`E-SELECTION-UNKNOWN`) |
 
 참고:
 
 - 이 문서의 기본 테스트는 약 20 s 걸립니다(테스트 43개, 저마다 2 s 아래); U4(12 s), U11의 배율(약 300 s), 두
   예제(6 s와 8 s, 저마다 10 s 아래)는 느린 테스트에 있습니다.
+- U13의 5 s 시간 차수는 경계면 온도에서 충족하지 못합니다(1.69와 1.74): 면을 계단으로 바꾼 뒤 걸음 5번에서 20번까지는
+  오차가 아직 차수에 자리 잡지 않았습니다; 10 s에서는 자리 잡았고(2.31과 2.04), 저장 열은 두 시각에서 충족합니다.
 - U11의 배율은 충족하지 못합니다: 32 × 32 공동은 걸음마다 약 6 s로 모형의 1.9 s의 세 배였습니다. 모형은 걸음마다 Newton
   풀이 둘로 측정했고, 테스트는 등록한 한계를 그대로 두므로 그 느린 테스트는 실패합니다.
 
@@ -170,7 +186,6 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 
 - 시간에 일정: 들어오는 열유속, 대류, 속도, 견인력, 체적력; 표를 따를 수 있는 것은 지정 온도와 열원뿐.
 - 균일한 걸음, 적응형 없음; 초기 속도는 정지 상태뿐; 저장한 실행에서 다시 시작하지 않음.
-- 고체는 열을 저장하지 않고 전도함(준정적, 여기서 열용량 0); 고체의 열용량은 `I-UNUSED-PROPERTY`로 알리고 읽지 않음.
 - 엔진의 한계: 층류, 기준 온도에서 물성이 일정한 Boussinesq, 평면 2D, 깊이 1 m당([2D 과도 부력 유동](../galerkin/transient_buoyant_flow.md) 참고).
 - 실행 추정은 한 기계에서 잰 엔진의 모형이며, 작은 문서에서는 낮습니다(준비가 대부분).
 - 화면 없음: Python과 CLI만.

@@ -26,8 +26,10 @@ Two examples:
 - [`examples/simcase/transient_buoyant_glazing_warmup.json`](../../../examples/simcase/transient_buoyant_glazing_warmup.json):
   the double glazing of the steady kind (two 20 mm air gaps and a 4 mm fused silica pane, 100 mm tall), uniform at
   283.15 K. Its inner side is ramped by a table, one value per study time, to 293.15 K over 20 s (16 steps of
-  1.25 s), the outer side stays at 283.15 K, and the fields are saved at 0, 5, 10 and 20 s. At 20 s the inner side
-  takes in 1.93654 W/m and the largest speed is 0.03909 m/s. About 8 s.
+  1.25 s), the outer side stays at 283.15 K, and the fields are saved at 0, 5, 10 and 20 s. The pane stores heat
+  (physmat's density and specific heat of fused silica, 1.70 MJ/(m³ K)), so at 20 s it is still within 0.11 K of
+  283.15 K and the outer side releases 0.0012 W/m. At 20 s the inner side takes in 2.85092 W/m and the largest speed
+  is 0.05691 m/s. About 8 s.
 
 ```python
 from simcase import Document, run
@@ -58,6 +60,15 @@ adjacent walls at different temperatures, the Nusselt layout). The changes:
 | `results.output_times` | optional tagged array of instants, each a study time (to 1e-9 of a step); another instant is refused naming the nearest study time. Default: the first and the last. Fields are saved at these instants only |
 | `results.probes` | optional `{name: [x, y]}` in the geometry's length unit: velocity, temperature and pressure at every step. A point outside the mesh is refused |
 | `results.save_fields` | as every kind |
+| `quasi_static_solids` | optional list of solid materials that store no heat (heat capacity 0, conduction only). A fluid, a material no region uses, or a local material that gives a heat capacity of its own is refused at its entry (`E-CONTRACT`, `E-SELECTION-UNKNOWN`) |
+
+Solids store heat. A solid's material gives `volumetric_heat_capacity`, or `specific_heat_capacity` with its
+`mass_density` (ρc = ρ c_p, the rule of a fluid of the steady kind; either may name a physmat temperature table,
+evaluated at `reference_temperature`). A library material (`"physmat:fused_silica"`) takes its density and specific
+heat from physmat. A solid without them is refused by name, `E-PROPERTY-MISSING` at
+`materials.<m>.volumetric_heat_capacity` (at `materials.<m>.mass_density` when only the specific heat is given);
+both forms together are `E-CONTRACT`. Its heat capacity is 0 only when `quasi_static_solids` names it. The steady
+kind does not read a solid's heat capacity.
 
 Refused by name (`E-CONTRACT`): `load_step_count` and `iteration_limit` (the steady kind's continuation; the message
 names `study.time`), `initial_velocity` (rest is the only initial velocity), `restart` and `initial` (no restart
@@ -106,7 +117,9 @@ step.
 | `W-NEWTON-RESIDUAL` | the engine's `Newton's residual` warning: the free temperature rows leave more than 1e-3 of the largest heat term | `study.time` |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
-| `I-LIBRARY-TEMPERATURE`, `I-UNUSED-PROPERTY` | as the steady kind | `materials.<m>` |
+| `I-LIBRARY-TEMPERATURE` | as the steady kind (also for a library solid's density and specific heat) | `materials.<m>` |
+| `I-UNUSED-PROPERTY` | a solid's material gives keys its heat capacity is not taken from (`mass_density` beside `volumetric_heat_capacity`, or `mass_density` on a solid in `quasi_static_solids`) | `materials.<m>` |
+| `E-PROPERTY-MISSING` | a solid gives no heat capacity and `quasi_static_solids` does not name it | `materials.<m>.volumetric_heat_capacity` (or `.mass_density`) |
 | `E-STEP-STOPPED` | a step does not converge; the instants before it are kept, marked incomplete | `study.time` |
 
 Each chunk is one engine call, so a warning given in several chunks appears once per chunk, each naming its instant;
@@ -158,6 +171,7 @@ case is the example cavity on 5 mm elements, 12 steps of 0.1 s, fields at 0, 0.6
 | U10 | the cavity at 10 K levels (walls 15 and 5 K, constant air properties) against the same shifted by 300 K | u and T − 300 K ≤ 1e-12 of the range, no `W-ROUNDING-RESOLUTION` | u 9.1e-15, T 3.2e-14; no warning |
 | U11 | the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow) | refused before the engine is called; within a factor of 3 | refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05) |
 | U12 | a step made to fail at t = 0.8 s, against the same run stopped at 0.7 s; and through `simcase run` | the instants before it bit for bit, `"complete": false`, a non-zero exit | equal at 0, 0.3, 0.6 s and in every series; exit 2 |
+| U13 | solids store heat: two solid slabs in series (8 mm each: k 1 and 0.25 W/(m K), ρc 2e6 J/(m³ K) given and 1000 kg/m³ × 500 J/(kg K)) and a 4 mm liquid layer at rest (gravity along x towards the cold side, stable; \|u\| about 1e-11 m/s), 20 × 2 mm, the face x = 0 stepped from 300 to 310 K, x = 20 mm held at 300 K; against 1D finite volumes with a node on each interface, integrated exactly in time (eigenvectors), Richardson-extrapolated from 40 and 80 cells per mm (it moves the interface by 1.7e-9 K from 20 and 40). The a-b interface temperature and the stored heat change at 5 and 10 s | 1 mm, 40 steps of 0.25 s: interface within 2e-3 K, stored heat within 4e-4 relative (post hoc: about 2.5 times the measured error, BDF2's); orders: steps of 1, 0.5, 0.25 s at least 1.8; meshes 2, 1, 0.5 mm (differences, slow) at least 2.5 | interface 8.0e-4 and 3.0e-4 K, stored heat 1.6e-4 and 4.1e-5; time orders: stored heat 2.01, 1.89 (5 s) and 1.94, 1.90 (10 s), interface 2.31, 2.04 (10 s), registered, not met: the interface at 5 s, 1.69 and 1.74; mesh orders 4.16, 4.06 (interface) and 4.70, 4.10 (stored heat) |
 
 Injections, each run through its check:
 
@@ -170,12 +184,16 @@ Injections, each run through its check:
 | chunks restarted with backward Euler | U2 | T 5.9e-2 K |
 | beta read in ppm/K | U3 | p 0.65 |
 | a warning code swapped | U7 | caught |
+| the solids' heat capacity taken as 0 (the kind before U13) | U13 | interface 8.07 and 7.93 K off, stored heat 0.97 and 0.95 relative |
 | the probes in mm taken as m | U1 | the points fall outside the cavity and the run is refused (`E-SELECTION-UNKNOWN`) |
 
 Notes:
 
 - The default tests of this page take about 20 s (43 tests, each below 2 s); U4 (12 s), U11's factor (about 300 s)
   and the two examples (6 s and 8 s, each below 10 s) are in the slow set.
+- U13's time order at 5 s is not met for the interface temperature (1.69 and 1.74): 5 to 20 steps after the face is
+  stepped the error has not settled to its order; at 10 s it has (2.31 and 2.04), and the stored heat meets it at
+  both instants.
 - U11's factor is not met: the 32 × 32 cavity took about 6 s per step, three times the model's 1.9 s. The model was
   measured with two Newton solves a step, and the test keeps the registered bound, so that slow test fails.
 
@@ -184,8 +202,6 @@ Notes:
 - Constant in time: the inward heat flux, the convection, the velocities, the traction and the body force; only
   prescribed temperatures and the source may follow a table.
 - Uniform steps, no adaptivity; rest is the only initial velocity; no restart from a saved run.
-- Solids conduct without storing heat (quasi-static, as in the steady kind: their heat capacity is 0 here); a
-  solid's heat capacity is noted `I-UNUSED-PROPERTY` and not read.
 - The engine's limits: laminar, Boussinesq with constant properties at the reference temperature, planar 2D, per
   metre of depth (see [transient buoyant flow in 2D](../galerkin/transient_buoyant_flow.md)).
 - The run estimate is a model of the engine on one machine; on small documents it is low (set-up dominates).
