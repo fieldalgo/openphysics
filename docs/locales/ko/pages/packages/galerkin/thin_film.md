@@ -45,7 +45,7 @@ s.film_stiffness, s.film_damping_coefficient
   `film_gap_rate`는 그 밖의 `dh/dt`를 줍니다. 둘 다 한 순간의 해이며, `theta`의 변화를 알 수 없는 `"mass-conserving"`에서는 거부합니다. 이때는 간격을 콜백 `(points, t)`나 시각마다 한 행의 절점 값으로 받는
   `solve_transient_liquid_film`을 쓰십시오.
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}`, m/s. 빠진 벽은 정지해 있습니다.
-- `prescribed_pressure`: 변 태그가 적어도 하나 있어야 합니다. 없으면 압력 수준(과 기름의 양)이 정해지지 않아 호출을 거부합니다. 나머지 바깥 변은 막혀 있습니다.
+- `prescribed_pressure`: 변 태그가 적어도 하나 있어야 합니다. 없으면 압력 수준(과 기름의 양)이 정해지지 않아 호출을 거부합니다. 메시가 여러 조각이면 조각마다 하나씩 필요합니다. 나머지 바깥 변은 막혀 있습니다.
 - 공동 압력보다 높은 변은 완전 유막입니다. **공동 압력인 변은 배출만 합니다.** 그곳의 유일한 공급은 벽이 끌고 들어오는 액체이며, `prescribed_film_fraction`으로 달리 밝히지 않으면 가득 찬 것으로 봅니다.
 - `periodic_tags`: 서로 평행 이동한 두 변을 잇습니다. `x = R theta`로 편 온둘레 저널 베어링에 씁니다. `film_resultant(mesh, pressure=, direction=)`에 `direction = (cos theta, sin theta)`를 주면 하중 성분을 얻습니다.
   막이 고리를 따라 도는데 압력을 준 변이 모두 공동 압력이면 공급이 없습니다. `"mass-conserving"`에서는 막이 비어 버리므로 계산을 거부합니다. 홈이나 옆변에 더 높은 압력을 주거나,
