@@ -5,7 +5,7 @@
 [Documentation home](../../README.md)
 
 `perforated_plates` of [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) (planar and axisymmetric, with `"wall_model": "boundary_layer"`) puts a rigid plate with round holes
-inside the gas or on a [porous absorber](acoustics_porous_regions.md). No hole is meshed: the pressure jumps across the plate by its impedance times the velocity.
+inside the gas or on a [porous absorber](acoustics_porous_regions.md). [`acoustics.pressure3d`](acoustics3d.md) takes it [too](#three-dimensions). No hole is meshed: the pressure jumps across the plate by its impedance times the velocity.
 The impedance, where it comes from and what it leaves out are on the [engine's page](../galerkin/perforated_plates.md).
 
 ## Examples
@@ -14,6 +14,8 @@ The impedance, where it comes from and what it leaves out are on the [engine's p
 |---|---|
 | [`perforated_absorber.json`](../../../examples/simcase/perforated_absorber.json) | a plate with 0.3 mm holes, 50 mm before a rigid wall; absorption at 250 to 1500 Hz |
 | [`perforated_lined_duct.json`](../../../examples/simcase/perforated_lined_duct.json) | the silencer of `porous_lined_duct.json` with a perforated facing that the foam touches; transmission loss at 250 to 2000 Hz |
+
+| [`perforated_tube_3d.json`](../../../examples/simcase/perforated_tube_3d.json) | the plate of the first example in a square 3D tube |
 
 The parts of the first that matter:
 
@@ -45,6 +47,23 @@ coefficients of 0.225, 0.775, 0.993, 0.822 and 0.467. The silencer's transmissio
   leaves out.
 - The holes hold the document's gas. A document takes any number of plates; they may end in the gas, meet, or lie at an angle.
 
+## Three dimensions
+
+In [`acoustics.pressure3d`](acoustics3d.md) an entry has the same keys and one more, which is required:
+
+```json
+"perforated_plates": {"plate": {"between": ["air", "air_behind"], "hole_diameter": "0.3 mm", "plate_thickness": "0.5 mm",
+                                "open_area_ratio": 0.01, "hole_ends": "computed_sharp_edges"}}
+```
+
+- **`between` names two regions**, and all their common faces are the plate. The entry's own name is free. A plate on a part of them needs regions of its own.
+- In a stack of `layers` a region is a **material**. For the same gas on both sides, write its record twice under two names (`air`, `air_behind`) and give one of the layers the second.
+- The holes hold the gas beside the plate, for an absorber the gas in its pores; it has to be the same on both sides and needs a `dynamic_viscosity`.
+- **Let the plate reach the walls.** These documents solve on linear elements, which are poor where a plate ends inside the gas; `W-PERFORATED-PLATE-RIM` says so. In a stack of layers a plate always reaches the walls.
+- Regions in `narrow_ducts` take no plate, and `acoustics.modes3d` takes none.
+
+`python -m simcase run examples/simcase/perforated_tube_3d.json` gives the same absorption as the planar example, 0.225, 0.774, 0.993, 0.822 and 0.467.
+
 ## Loud sound
 
 The model is linear. Above some velocity in the holes, jets form and the resistance grows with the level. `W-PERFORATED-PLATE-LEVEL` comes where the added resistance is estimated to be more than **10 % of the linear one; the 10 % is our choice**, no standard value.
@@ -60,7 +79,7 @@ with u the peak velocity averaged over the hole. The limit depends on the plate 
 
 ## Results
 
-- Per frequency and plate: `interior_transfer_impedance`, the complex impedance used, with the absorber's part; `interior_impedance_dissipation_per_depth` (W/m), or `interior_impedance_dissipation` (W), the power lost in the plate; and the two velocities. The printed power balance has the plates' share.
+- Per frequency and plate: `interior_transfer_impedance`, the complex impedance used, with the absorber's part; `interior_impedance_dissipation_per_depth` (W/m), or `interior_impedance_dissipation` (W; axisymmetric and 3D), the power lost in the plate; and the two velocities. The printed power balance has the plates' share.
 - `perforated_plates` in the summary repeats each plate with its open share and spacing; without a given pattern the spacing is that of a square one.
 - The saved mesh is cut open along the plates: a node on a plate is there twice, once for each side with its own pressure.
 
@@ -70,9 +89,11 @@ with u the peak velocity averaged over the hole. The limit depends on the plate 
   holes under 0.7 µm; a plate thicker than a tenth of the wavelength in its holes, or holes further apart than a tenth of a wavelength, at the highest frequency; holes under four viscous characteristic lengths of an absorber that touches the plate; a plate less than three
   hole distances wide.
 - `W-PERFORATED-PLATE-LEVEL`: see above.
-- A plate takes `"accept": {code: reason}` for both warnings, as a quantity's `accept` does; `--strict` then passes them.
+- `W-PERFORATED-PLATE-RIM`, 3D: a part of the plate's rim ends inside the gas. A plate that meets another one there does not count.
+- A plate takes `"accept": {code: reason}` for these warnings, as a quantity's `accept` does; `--strict` then passes them.
 - Refused before meshing: **an open share above 0.08 with `computed_sharp_edges`**, the largest it was checked at (use `given_factors`); holes that would touch; both or neither way to give the open share; a factor beside `computed_sharp_edges`; a name that is an outer boundary, which takes
-  `specific_acoustic_impedance`; a selection that runs over a wall or a void; two plates in one place; a missing `porous_contact`, or `true` where the absorber changes along the plate; `"wall_model": "resolved"`. `acoustics.pressure3d` takes no plates yet.
+  `specific_acoustic_impedance`; a selection that runs over a wall or a void; two plates in one place; a missing `porous_contact`, or `true` where the absorber changes along the plate; `"wall_model": "resolved"`; in 3D a missing `between`, one region twice, different gases on the two sides, two plates between the same regions, and, after
+  meshing, regions that share no face.
 
 ## Validation
 
@@ -93,9 +114,23 @@ The criteria were fixed before the code was written.
 
 Ten errors put into the code each fail a check.
 
+For 3D, fixed before its code was written:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| D1 `run` against a direct engine call, in the gas and on foam: pressure, impedance, loss | identical bytes | identical |
+| D2 absorption of the example against the closed form, 3 mm elements; the error at 6 mm over that at 3 mm | 1e-2; at least 3 | 2.5e-4; 3.5 |
+| D3 the impedance of the same plate in a planar document, foam on either side, `porous_contact` true and false | 1e-12 | met |
+| D9 other units, spacing for open share | 1e-10 | met |
+| D10 every refusal and warning, just inside and just outside its limit; the bound counts the doubled nodes | exact | all |
+| D11 saved files, both sides of a plate; the older 3D acoustic examples | exact; identical bytes | all |
+| D12 a plate that ends in the gas warns, one from wall to wall or against another plate does not | exact | yes |
+
+Twelve errors put into the 3D code each fail a check. The meshloom route was not run with a plate.
+
 ## Limits
 
-Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen, no 3D and no screens given by an impedance alone. No measurement was compared. macOS and Windows are not verified.
+Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen and no screens given by an impedance alone. No measurement was compared. macOS and Windows are not verified.
 
 ## Sources
 
