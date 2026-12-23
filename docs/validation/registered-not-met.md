@@ -376,6 +376,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "VI4, not met: the resonator."
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI4m; Case: VI4's case (mesh A, velocity form, M 0.2 and 0.1), to t = 80 D/U; the mean of C_D and L_r over the last 20 D/U, outputs every 0.2 D/U, extrapolated in M² (amendment 3; not a replacement for VI4); Gate: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D; Measured: **C_D 1.8318 and 1.8029, so 1.7933 (+5.4 %); L_r 2.147 and 2.105 D, so 2.091 D (+5.5 %): registered, not met.** Predicted: C_D about +5.8 %, not met; L_r +2–3 %, met (wrong). 1,080 and 1,423 s; the first run had test runs beside it for 8 minutes
+  - **Cause:** "the error of the mean is mostly the mesh"
+  - **Next action:** "a relaxed pressure outlet is the next registration (before any code)"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "so 1.7933 (+5.4 %)"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
