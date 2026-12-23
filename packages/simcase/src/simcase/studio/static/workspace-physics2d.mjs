@@ -38,7 +38,7 @@ export const STRINGS=Object.freeze({
   saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
   balance_force:'applied {applied} {unit}, reaction {reaction} {unit}, imbalance {imbalance} {unit}',
   contact_profile:'Along {pair}',profile_note:'Against the arc length along the slave surface from its first node (m), at the shown step; one curve per chain of the surface, never joined across a gap.',
-  profile_pressure:'contact pressure',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
+  profile_pressure:'contact pressure',probe_at:'at {x} = {xv} m, {y} = {yv} m',profile_axis:'s (m), 0 to {s}',profile_dashed:'dashed',profile_right:'right, dotted',profile_chains:'{n} chain(s)',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
   mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
   marks_legend:'{pair}: {counts}',profile_max:'largest contact pressure {value} {unit}',
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
@@ -70,7 +70,7 @@ export const STRINGS=Object.freeze({
   saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
   balance_force:'가한 힘 {applied} {unit}, 반력 {reaction} {unit}, 불균형 {imbalance} {unit}',
   contact_profile:'{pair}을 따라',profile_note:'종속면의 첫 절점부터 잰 호 길이(m)에 대해, 보인 걸음에서. 면의 이어진 부분마다 곡선 하나이고, 틈을 건너 잇지 않습니다.',
-  profile_pressure:'접촉 압력',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
+  profile_pressure:'접촉 압력',probe_at:'{x} = {xv} m, {y} = {yv} m에서',profile_axis:'s (m), 0부터 {s}까지',profile_dashed:'점선',profile_right:'오른쪽, 점점선',profile_chains:'사슬 {n}개',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
   mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
   marks_legend:'{pair}: {counts}(절점 수)',profile_max:'가장 큰 접촉 압력 {value} {unit}',
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
@@ -142,7 +142,7 @@ export function checkRecord(r,what='The record'){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
- if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge','force'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
+ if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge','force'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current; an electrochemistry run's of charge; a contact run's of force.`);
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
   if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);
@@ -340,6 +340,9 @@ function checkContact(r,what){
   for(const key of [...CONTACT_KEYS,...(p.friction?['tangential']:[])]){
    const v=p.values?.[key],len=v===undefined?-1:(key==='state'||key==='paired'?bytesOf(v).length:f64(v).length);
    if(len!==nodes.length)fail(`${what}'s contact pair ${p.name} gives ${key} at each of its ${nodes.length} nodes.`);}
+  const state=bytesOf(p.values.state),paired=bytesOf(p.values.paired),top=p.friction?2:1;
+  if(state.some(v=>v>top))fail(`${what}'s contact pair ${p.name} gives each node's state as 0 (open) or ${p.friction?'1 (stick) or 2 (slip)':'1 (in contact)'}.`);
+  if(paired.some(v=>v>1))fail(`${what}'s contact pair ${p.name} gives each node as paired (1) or not (0).`);
  }
 }
 const CONTACTS=new WeakMap();
@@ -565,7 +568,7 @@ export function probeAt(record,field,p){
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
  if(fieldSpec(record,field).absent){const c=record.mesh.coordinates||['x','y'];
-  return `${words('last_step_only',{field:r.field})} (at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m)`;}
+  return `${words('last_step_only',{field:r.field})} (${words('probe_at',{x:c[0],xv:sig(p[0],4),y:c[1],yv:sig(p[1],4)})})`;}
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const d=deformationAt(record,p),du=d?`; ${words('deformation_probe',{title:record.deformation.title,x:sig(d[0]),y:sig(d[1]),unit:record.deformation.unit})}`:'';

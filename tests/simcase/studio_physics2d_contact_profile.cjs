@@ -78,3 +78,13 @@ test('S11: a malformed contact block is refused; a record without it is as befor
  assert.deepEqual(P.marksOf(plain,1),[]);
  assert.throws(()=>P.profileOf(plain,'top'),/No contact pair "top"/);
 });
+
+test('S12 (review): a state or a pairing outside its values is refused at the check, not when drawn',()=>{
+ const slip=record(false);slip.contact.pairs[0].values=values([0,0,0,0,0,0],[2,0,0,0,0,0],[1,1,1,1,1,0]);
+ assert.throws(()=>P.checkRecord(slip),/state as 0 \(open\) or 1 \(in contact\)/);
+ const odd=record();odd.contact.pairs[0].values=values([0,0,0,0,0,0],[3,0,0,0,0,0],[1,1,1,1,1,0],[0,0,0,0,0,0]);
+ assert.throws(()=>P.checkRecord(odd),/or 1 \(stick\) or 2 \(slip\)/);
+ const pair=record();pair.contact.pairs[0].values=values([0,0,0,0,0,0],[0,0,0,0,0,0],[2,1,1,1,1,0],[0,0,0,0,0,0]);
+ assert.throws(()=>P.checkRecord(pair),/paired \(1\) or not \(0\)/);
+ P.checkRecord(record());P.checkRecord(record(false));
+});
