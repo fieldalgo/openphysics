@@ -316,6 +316,7 @@ def _changed(doc, *path, value):
 
 
 CRACK = ("physics", "crack", "crack")
+LOADED = CRACK[:-1]
 REFUSED = [
     (surface, (*CRACK, "semi_axes", "y"), "2.5 m", "E-DOMAIN", "crack.semi_axes.y", "reaches y1"),
     (surface, (*CRACK, "semi_axes", "x"), "9 m", "E-DOMAIN", "crack.semi_axes.x", "reaches x1"),
@@ -335,6 +336,8 @@ REFUSED = [
      "traction.left", "x0"),
     (surface, ("materials", "steel", "poisson_ratio"), 0.5, "E-DOMAIN", "poisson_ratio", "< 0.5"),
     (surface, ("mesh", "curvature_segments"), 8, "E-KEY-UNKNOWN", "mesh.", "element_size"),
+    (surface, (*LOADED, "gauge_pressure"), {"y0": "1 MPa"}, "E-CONTRACT", "gauge_pressure.y0", "opens into 'y0'"),
+    (surface, (*LOADED, "traction"), {"y0": ["0 Pa", "1 MPa", "0 Pa"]}, "E-CONTRACT", "traction.y0", "opens into 'y0'"),
     (through, (*CRACK, "length"), "1 m", "E-DOMAIN", "crack.length", "in two"),
     (through, (*CRACK, "mouth_face"), "z1", "E-CONTRACT", "crack.mouth_face", "parallel"),
     (through, (*CRACK, "mouth_position"), ["0.1 m", "0 m", "0 m"], "E-DOMAIN", "crack.mouth_position",
@@ -352,7 +355,7 @@ def test_refused_documents(make, where, value, code, path, words):
 @pytest.mark.parametrize("doc, code, path, words", [
     (lambda: surface(h=0.3), "E-DOMAIN", "mesh.element_size", "too coarse"),
     (lambda: surface(traction={"z1": (0, 0, 1.0)}), "E-CONTRACT", "supports", "free to move"),
-    (lambda: surface(traction={**PULL, "y1": (0, 0, 1.0), "y0": (0, 0, -1.0)}), "E-CONTRACT", "supports", "turn"),
+    (lambda: surface(traction={**PULL, "y1": (0, 0, 1.0), "x1": (0, 0, -1.6)}), "E-CONTRACT", "supports", "turn"),
 ])
 def test_refused_before_the_solve(doc, code, path, words):
     with pytest.raises(DocumentError) as caught:
@@ -378,6 +381,41 @@ def test_the_tubes_agree_and_a_disagreement_is_told(plate, monkeypatch):
     assert not any("integration tubes" in w for w in plate.warnings)
     monkeypatch.setattr(c3, "TUBE_AGREEMENT", 1e-9)
     assert any("integration tubes" in w for w in plate._own_warnings())
+
+
+@pytest.mark.parametrize("radii", [None, [(0.6641e-3, 1.328e-3)]])
+def test_one_tube_is_compared_with_a_second(radii):
+    """A coarse mesh at the end of a flat ellipse: K_II, zero by symmetry, is 2 MPa m^(1/2) there. Two default tubes
+    tell it, and so does a single given one."""
+    crack = dict(shape="elliptical", normal="z", position=(0, 0, 0), semi_axes={"x": 4e-3, "y": 2.5e-3},
+                 **({} if radii is None else {"integration_annulus_radii": radii}))
+    result = run(document(crack, ((0, 0, -8e-3), (8e-3,) * 3), 0.459e-3, {"x0": "roller", "y0": "roller"}, PULL,
+                          load=1e8), verbose=False)
+    k = k_of(result)
+    assert np.abs(k[1]).max() > 0.2 * k[0].min()
+    told, = [w for w in result.warnings if "integration tube" in w]
+    assert float(told.split("differs by ")[1].split(" %")[0]) > 10 and "refine" in told
+    assert len(result.front.integration_annulus_radii) == (2 if radii is None else 1) == len(
+        result.front.opening_stress_intensity_factor)
+    assert ("the given one" in told) == (radii is not None)
+
+
+def test_a_tube_that_cannot_be_compared_is_told(plate):
+    alone = copy.copy(plate)
+    alone.front, alone.second_tube = copy.copy(plate.front), None
+    for name in K:
+        object.__setattr__(alone.front, name, getattr(plate.front, name)[:1])
+    assert any("could not be compared" in w for w in alone._own_warnings())
+    alone.second_tube = k_of(plate)
+    assert not any("integration" in w for w in alone._own_warnings())
+
+
+def test_more_unknowns_than_the_iteration_solves_are_refused(monkeypatch):
+    monkeypatch.setattr(c3, "MAXIMUM_UNKNOWNS", 1000)
+    monkeypatch.setattr(c3, "_solve", lambda *_a: pytest.fail("solved"))
+    with pytest.raises(DocumentError) as caught:
+        run(through(h=0.1), verbose=False)
+    assert caught.value.code == "E-MESH-COUNT" and "the limit is 1,000" in str(caught.value)
 
 
 def test_a_pressure_pushes_on_the_box():

@@ -47,6 +47,9 @@ TUBE = {"size": 0.6, "curvature": 0.85, "side": 0.9}
 #: 139,125 took 4.5 GB and 3.5 minutes on one thread; mechanics3d's bound is set on a compact cube, which costs more but
 #: converges by iteration here
 MAXIMUM_FACTORED_UNKNOWNS = 140_000
+#: the largest count of displacement unknowns the run takes. Above ``MAXIMUM_FACTORED_UNKNOWNS`` only the iteration
+#: solves; in a compact box it solved 350,000 in 13 minutes (1.4 GB) and failed on 760,000 after 25
+MAXIMUM_UNKNOWNS = 360_000
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
 #: loads are balanced along a free motion within this part of the largest nodal force sum
@@ -323,7 +326,14 @@ def validate_crack3d(doc) -> None:
                 key = "traction" if side in (p.get("traction") or {}) else "gauge_pressure"
                 _refuse(f"{path}.{key}.{side}: loads the {'xyz'[c]} component, which the support {side!r} holds",
                         f"{path}.{key}.{side}")
-    box_crack(doc)
+    crack, mouths = box_crack(doc)
+    if crack.across is None:
+        for side in (m for m in mouths if m not in _halves(p, mouths)):
+            if side in loads and np.any(loads[side] != 0):
+                key = "traction" if side in (p.get("traction") or {}) else "gauge_pressure"
+                _refuse(f"{path}.{key}.{side}: the surface crack opens into {side!r}, and a load on that side reaches "
+                        "the ends of its front, where K cannot be evaluated then. Load other sides",
+                        f"{path}.{key}.{side}")
     radii = p["crack"].get("integration_annulus_radii")
     if radii is not None:
         r = np.asarray(radii, dtype=float)
@@ -363,7 +373,11 @@ def build_mesh(doc):
                 f"{0.98 * inner / np.sqrt(2):.3g} m", "mesh.element_size", "E-DOMAIN")
     mesh, front = crack_mesh3d.box_crack_mesh(crack, h)
     quadratic = QuadraticMesh3D.from_mesh(mesh)
-    m3.check_size(mesh, quadratic=quadratic)
+    count = 3 * int(quadratic.num_nodes)
+    if count > MAXIMUM_UNKNOWNS:
+        _refuse(f"mesh.element_size: {count:,} displacement unknowns; the limit is {MAXIMUM_UNKNOWNS:,}, about the largest "
+                "model the iterative solve was seen to finish. Use a larger mesh.element_size, symmetry planes or a "
+                "smaller box", "mesh.element_size", "E-MESH-COUNT")
     return quadratic, front
 
 
@@ -531,11 +545,12 @@ def _solve(doc, quadratic, mesh_seconds, verbose):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             front = crack_front_integrals(solid, quadratic, **integrals)
+        beside = None if len(integrals["integration_annulus_radii"]) > 1 else _second_tube(solid, quadratic, integrals)
     except ValueError as exc:
         at = f"{path}.crack.integration_annulus_radii"
         raise DocumentError(f"{at}: {exc}", path=at, code="E-CONTRACT") from exc
     notes = [str(w.message) for w in caught if not issubclass(w.category, CrackEndWarning)]
-    result = Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes,
+    result = Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
                               {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
@@ -544,6 +559,21 @@ def _solve(doc, quadratic, mesh_seconds, verbose):
         print("\n".join(printed))
     result.summary()
     return result
+
+
+def _second_tube(solid, quadratic, integrals):
+    """(3, P) K_I, K_II and K_III of a thinner tube, to compare a document's only pair of radii with; None when the mesh
+    has no room for it."""
+    from galerkin.fracture3d import crack_front_integrals
+    inner, outer = integrals["integration_annulus_radii"][0]
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            front = crack_front_integrals(solid, quadratic, **{
+                **integrals, "integration_annulus_radii": np.array([[inner, (inner + outer) / 2]])})
+    except ValueError:
+        return None
+    return np.array([getattr(front, f"{m}_stress_intensity_factor")[0] for m in _MODES])
 
 
 class Crack3DRunResult:
@@ -556,9 +586,10 @@ class Crack3DRunResult:
     unbounded_arrays = _ON_FRONT
     save = m3._SolidResult.save
 
-    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, timings):
+    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, second_tube, timings):
         self.doc, self.mesh, self.solid, self.front = doc, mesh, solid, front
         self.solver_arguments, self.held_at_corners, self.timings = solver_arguments_, held_at_corners, timings
+        self.second_tube = second_tube
         self.von_mises_stress = m3.von_mises(solid.stress)
         self.warnings = [*notes, *self._own_warnings()]
         self.log = []
@@ -576,10 +607,16 @@ class Crack3DRunResult:
     def _own_warnings(self):
         k = np.array([getattr(self.front, f"{m}_stress_intensity_factor") for m in _MODES])
         out, largest = [], float(np.nanmax(np.abs(k)))
+        given = ""
+        if k.shape[1] == 1 and self.second_tube is None:
+            out.append("the only pair of integration_annulus_radii could not be compared with a second tube; give two "
+                       "pairs, or leave the key out")
+        elif k.shape[1] == 1:
+            k, given = np.stack([k[:, 0], self.second_tube], axis=1), " (the given one and one of half its thickness)"
         if k.shape[1] > 1 and largest > 0:
             apart = float(np.nanmax(np.ptp(k, axis=1))) / largest
             if apart > TUBE_AGREEMENT:
-                out.append(f"K differs by {100 * apart:.2g} % between the integration tubes (more than "
+                out.append(f"K differs by {100 * apart:.2g} % between the integration tubes{given} (more than "
                            f"{100 * TUBE_AGREEMENT:g} %); refine mesh.element_size")
         condition = self.front_end_condition
         words = {"free_surface": "on a free surface, where the singularity is not the square-root one and K has no "

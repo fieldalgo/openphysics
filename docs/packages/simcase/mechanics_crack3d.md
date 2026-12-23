@@ -31,7 +31,7 @@ The geometry is one `3d` component with a `domain`, a `background` material and 
 
 **Symmetry planes.** A `"roller"` on a side makes it a symmetry plane. Put the centre of an elliptical crack on such a side to model half of it, or on the edge of two to model a quarter. The example does this with `x0`. A centre on an edge without a roller would be a corner crack, which is refused.
 
-`integration_annulus_radii` is optional: pairs [inner, outer] of tube radii around the front. By default there are two tubes. The larger one has the outer radius r = min(0.6 of the smaller semi-axis or of the length, 0.85 of the front's smallest radius of curvature, 0.9 of the distance to the nearest side). They are (r/2, r) and (r/2, 0.75 r).
+`integration_annulus_radii` is optional: pairs [inner, outer] of tube radii around the front. By default there are two tubes. The larger one has the outer radius r = min(0.6 of the smaller semi-axis or of the length, 0.85 of the front's smallest radius of curvature, 0.9 of the distance to the nearest side). They are (r/2, r) and (r/2, 0.75 r). If you give one pair only, the run compares it with a tube of half its thickness. In both cases it warns when K differs by more than 0.5 %. Take that warning seriously: at the ends of a flat ellipse on a coarse mesh K was off by several percent, and a K_II that must be zero was 2.0 of 5.2 MPa·m^(1/2).
 
 ## Mesh, supports and loads
 
@@ -39,7 +39,9 @@ The geometry is one `3d` component with a `domain`, a `background` material and 
 - **`supports`**: `{side: "fixed" | "roller"}` on the sides `x0` to `z1`. You may leave motions of the box free if the loads balance along them. The run then holds the box at corners, where the reaction is zero. That is the right model of a plate pulled at both ends: a fixed end keeps the plate from narrowing and changes K (by 5 % for a crack 5 radii away).
 - **`traction`** and **`gauge_pressure`** by side. Other sides and the crack's faces are free. Body forces, loads on the crack's faces, prescribed motion and heat are refused.
 
-The limit is 820,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`).
+The limit is 360,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`). In a nearly cubic box 350,000 took 13 minutes and 1.4 GB; 760,000 was not solved.
+
+**No load on the side a surface crack opens into**: it is refused, because K cannot be evaluated at the ends of the front then. A crack across the whole width may have a load on such sides.
 
 ## Results
 
