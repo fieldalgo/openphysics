@@ -110,9 +110,13 @@ together to each point, by steps of at most `bias_step`.
 **Refusals** before any solve, each by code and path:
 - **Contacts:**
   - `E-CONTACT-MATERIAL`: an ohmic contact with a node on no semiconductor, or a gate touching a
-    semiconductor;
-  - `E-CONTACT-SPAN`: a segment that is not part of one side, or two contacts that share a node or name one
-    boundary.
+    semiconductor; a connected semiconductor part (joined across cell edges) that touches no ohmic contact, by its
+    regions; and semiconductor cells that meet only at a corner (the two diagonal cells semiconductor, the other
+    two not), by their regions and the point, since the mesh would conduct through that one node: join them
+    across an edge or separate them;
+  - `E-CONTACT-SPAN`: a segment that is not part of one side, two contacts that share a node or name one
+    boundary, a tag named after a side on a segment that is not that whole side, or one tag on two segments.
+- **`E-VALUE-FORM`:** a contact's `voltage` given as an empty list.
 - **`E-HETEROJUNCTION`:** two semiconductor regions with different ni that share a grid node, a corner included,
   at `materials.<m>.intrinsic_carrier_concentration`. The message names both regions and the node in
   `length_unit`. The engine does not model heterojunctions.
