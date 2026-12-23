@@ -242,13 +242,25 @@ export function timeOverLimitText({time_s,limit_s,iterations,points},{transient=
  };
 }
 /** Ask the estimate route for a run of `doc` (study or null) at the settings: {words}, with `warning` when the
- * typical time is over the limit (estimateWarning), or {refusal, words}. */
+ * typical time is over the limit (estimateWarning), or {refusal, words}. For a structural or thermo-structural
+ * study at element_order 2 (cad_document_v16.md section 15.6) the route is asked again for the same study at first
+ * order (firstOrderDocument): `first` is that answer or refusal, its figures are added to the words
+ * (firstOrderText), and `offerFirstOrder` is true when the second-order run is refused for a limit
+ * (CAD_MESH_LIMIT) and the first-order one is not. Every figure is the route's; none is worked out here. */
 export async function estimateCadRun({post,doc,study=null,settings}){
+ const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
+ const main=await estimateOnce({post,doc,study,settings,st});
+ if(!isSecondOrderStudy(doc,st))return main;
+ const first=await estimateOnce({post,doc:firstOrderDocument(doc,st.id),study:st.id,settings,st:{...st,element_order:undefined}});
+ const words=firstOrderText(first);
+ return {...main,words:words?{en:`${main.words.en} ${words.en}`,ko:`${main.words.ko} ${words.ko}`}:main.words,first,
+  offerFirstOrder:main.refusal?.code==='CAD_MESH_LIMIT'&&!first.refusal};
+}
+async function estimateOnce({post,doc,study,settings,st}){
  try{
   const a=await post(CAD_ESTIMATE,{doc,...(study?{study:study.id??study}:{}),...settings});
   // the refusal the run would give before meshing comes as an answer with a code, as the runs route answers
   if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
-  const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
   const transient=st?.kind==='transient_heat'||!!st?.time||!!(doc?.studies??[]).find(x=>x.id===st?.heat)?.time;
   const warning=estimateWarning(a,{values:st?.kind==='sweep'&&Array.isArray(st.values)?st.values:null,transient});
   return {answer:a,words:estimateText(a,{transient}),...(warning?{warning}:{})};
@@ -256,6 +268,23 @@ export async function estimateCadRun({post,doc,study=null,settings}){
   const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
   return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
  }
+}
+/** Whether `study` of `doc` is a structural or thermo-structural study at element_order 2 (version 16 section 15.1). */
+export function isSecondOrderStudy(doc,study){
+ return doc?.version>=16&&['structural','thermo_structural'].includes(study?.kind)&&study.element_order===2;
+}
+/** `doc` with study `id` at first order: its `element_order` and `element_shape` left out (version 16 sections 15.1
+ * and 17.1), every other key as it is. The document the estimate route is asked about; it is not applied. */
+export function firstOrderDocument(doc,id){
+ return {...doc,studies:doc.studies.map(s=>{if(s.id!==id)return s;const {element_order,element_shape,...rest}=s;return rest;})};
+}
+/** The first-order figures beside a second-order estimate, {en, ko}, or null without them: the route's memory and
+ * time for the same study at first order, or that the first-order run would be refused too. */
+export function firstOrderText(first){
+ if(first?.refusal)return {en:'At first order it would be refused too.',ko:'1차로도 거부됩니다.'};
+ const a=first?.answer;
+ if(!Number.isFinite(a?.memory_mb)||!Number.isFinite(a?.time_s))return null;
+ return {en:`At first order: about ${n(a.memory_mb)} MB and ${n(a.time_s)} s.`,ko:`1차이면 약 ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초입니다.`};
 }
 
 

@@ -808,6 +808,11 @@ up to about N MB". When the route gives each solver path's figure (`memory_itera
 the use to expect when the iteration is accepted, and the factorization's is "about N MB", or, when it equals the
 memory limit, "up to N MB if it factors within the limit, and often much less". That is a cap: a part of 215,000
 second-order unknowns used 1.7 GB under a cap of 8,192 MB. Only the estimate's own memory refuses a run.
+For a structural or thermo-structural study at second order, Studio asks the estimate route a second time for the same
+study at first order and adds that answer's memory and time: "At first order: about N MB and T s", or that first order
+would be refused too. When the second-order run is refused for a limit (`CAD_MESH_LIMIT`, too many unknowns or too much
+memory) and the first-order one is not, **Solve at first order** sets the study to first order (one Undo step; a curved
+study loses its curved edges with it). The refusal's words and code stay as they are. Every figure is the route's.
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
