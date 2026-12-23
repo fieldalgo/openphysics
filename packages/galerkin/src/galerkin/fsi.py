@@ -1255,6 +1255,17 @@ class _Coupling:
         self.start_iterations = len(change)
         self.start_history = tuple(change)
 
+    def _sliding_message(self, step, x_new):
+        """The refusal when an interface node that is also on a prescribed fluid boundary moves: the solid slides along
+        that boundary, which holds the fluid at its own velocity while the interface moves it."""
+        moved = self.iface_f[np.any(x_new[self.iface_f] != self.X0[self.iface_f], axis=1)]
+        tags = sorted(tag for tag, e in self.fluid.boundary_edges.items()
+                      if tag != "interface" and tag in self.base_bc and np.intersect1d(np.unique(e), moved).size)
+        return (f"time step {step} (t = {self.t[step]:.6g} s): the solid slides along the prescribed fluid boundary "
+                f"{tags}: an interface node on it moves, so the boundary and the interface give the fluid two "
+                "different velocities there. Hold the solid's displacement where it meets that boundary "
+                "(prescribed_displacement), or end the interface away from it")
+
     def d_of(self, flat):
         return np.stack([flat[:self.n2s], flat[self.n2s:]], axis=-1)[self.iface_s]
 
@@ -1382,6 +1393,10 @@ class _Coupling:
                 fs = fstep.trial(t[step], x_new, step, prescribed=bc)
             except _FluidConvergenceError as error:
                 return ("failed", f"the fluid step failed ({error})", k == 0, error)
+            except ValueError as error:
+                if "two different values" not in str(error):
+                    raise
+                raise ValueError(self._sliding_message(step, x_new)) from error
             load = _interface_force(fstep, fs, self.fluid, self.edges, self.rho, self.mu, self.on, iface_f, iface_s,
                                     pairs, n2s)
             try:

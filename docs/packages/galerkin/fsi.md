@@ -388,6 +388,10 @@ interface involves only the cells next to it, which is why leaving it out is not
   energy held, mostly in the solid, is about 270 times.
   The tip's time order is therefore not met (0.65). The cause is under investigation. Until then, check the energy
   balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
+- **A solid that slides along a prescribed fluid boundary is refused.** When an interface node on a no-slip wall moves
+  along it, the wall and the interface give the fluid two velocities there. The run stops at that step with a
+  ValueError naming the boundary. Hold the solid's displacement where it meets that boundary, or end the interface
+  away from it.
 - The solid's initial acceleration balances its own loads only: there is no fluid force at the first instant. Every
   run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
   undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
