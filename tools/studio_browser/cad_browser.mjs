@@ -693,6 +693,61 @@ try {
       fk.length === 6 && fk.every(([ref, text]) => /^body\d+\/import\d+\/face\/\d+$/.test(ref) && word.test(text) && kind.test(text)), fk);
   }
 
+  // ---- RC: a result in the centre view: its header, Show model and colour bar; another shape said first (stage 8, item 9) ----
+  for (const lang of ['en', 'ko']) {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const bar = {format: 'openphysics-cad', version: 10, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Bar', thermal_conductivity: 10, density: 2000, specific_heat: 500}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'fixed_temperature', kelvin: 400, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}], studies: []};
+    await tab.setInputFiles('#session-file', {name: 'bar.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    await tab.waitForSelector('#cad-heat-run:not([disabled])', {timeout: 60000}).catch(() => {});
+    await tab.click('#cad-heat-run').catch(() => {});
+    await tab.waitForSelector('[data-cad-heat-result]', {timeout: 120000}).catch(() => {});
+    await tab.waitForTimeout(800);
+    const read = () => tab.evaluate(() => {
+      const c = document.getElementById('canvas'), barEl = document.getElementById('cad-result-colourbar');
+      return {first: c.firstElementChild?.id ?? null, title: document.getElementById('cad-result-title')?.textContent ?? null,
+        stale: document.getElementById('cad-result-stale')?.textContent ?? null, headFirst: document.getElementById('cad-result-head')?.firstElementChild?.id ?? null,
+        bar: barEl ? [barEl.dataset.lo, barEl.dataset.hi, barEl.dataset.unit, barEl.getAttribute('aria-label')] : null,
+        legend: document.getElementById('cad-temperature-legend')?.textContent ?? null, canvas: !!c.querySelector('#cad-temperature-canvas'),
+        width: c.querySelector('#cad-temperature-canvas')?.getBoundingClientRect().width ?? 0, view: c.getBoundingClientRect().width};
+    });
+    const rc = {lang, shown: await read()};
+    // the depth edited: the run is now of an earlier shape, which the header says first
+    await tab.fill('form.cad-feature-params[data-feature="extrude2"] input[type=number] >> nth=0', '6').catch(() => {});
+    await tab.press('form.cad-feature-params[data-feature="extrude2"] input[type=number] >> nth=0', 'Enter').catch(() => {});
+    await tab.waitForFunction(() => /6 mm/.test(document.getElementById('cad-feature-tree')?.textContent ?? ''), null, {timeout: 60000}).catch(() => {});
+    await tab.waitForTimeout(800);
+    rc.afterEdit = await read();
+    // the earlier run shown again: drawn, with the other shape said first
+    await tab.click('[data-cad-heat-result="0"] button >> nth=0').catch(() => {});
+    await tab.waitForFunction(() => !!document.getElementById('cad-result-stale'), null, {timeout: 60000}).catch(() => {});
+    rc.stale = await read();
+    await tab.click('#cad-result-model').catch(() => {}); await tab.waitForTimeout(800);
+    rc.model = await read();
+    await tab.close();
+    const en = lang === 'en';
+    check(`RC (${lang}) a result in the centre view: a header with Show model and a colour bar over the view's width; another shape is said first`,
+      rc.shown.first === 'cad-result-head' && rc.shown.stale === null && rc.shown.canvas && rc.shown.width > 720
+      && rc.shown.title === (en ? 'Temperature field · Run 1 · 5 mm' : '온도장 · 결과 1 · 5 mm')
+      && rc.shown.bar?.[0] === '300' && rc.shown.bar?.[1] === '400' && rc.shown.bar?.[2] === 'K'
+      && /colour scale over the whole run|색 범위: 실행 전체/.test(rc.shown.legend ?? '')
+      && rc.stale.headFirst === 'cad-result-stale' && (en ? /^This result was computed on an earlier shape of the model\./ : /^이 결과는 모델의 이전 형상에서 계산했습니다\./).test(rc.stale.stale ?? '')
+      && !rc.afterEdit.canvas && rc.stale.canvas && !rc.model.canvas && rc.model.title === null, rc);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');
