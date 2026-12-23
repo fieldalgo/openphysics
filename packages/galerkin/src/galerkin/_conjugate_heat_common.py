@@ -174,8 +174,11 @@ def enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local, order, ta
 
 
 def advected_regions(mesh, u_local, carries):
-    """The names of the regions where the velocity (T, 6, 2) is not zero and ``carries`` (T,) is true (rho_c > 0):
-    the regions the advection term acts in."""
+    """The names of the regions where the velocity (T, 6, 2) is not zero and ``carries``
+    (T,) is true (rho_c > 0), when that is every region with rho_c > 0: one velocity then moves the whole body, a
+    solid included. Empty when some region with rho_c > 0 rests, as a flow confined to the fluid leaves the solid;
+    two fluid regions beside a wall at rest are then not a solid carried with the flow (the rule stood for any two
+    moved regions and fired on buoyant_double_glazing's inner and outer gaps; review, 2026-12-23)."""
     names = getattr(mesh, "region_names", None)
     if not names or getattr(mesh, "regions", None) is None:
         return []
@@ -185,7 +188,24 @@ def advected_regions(mesh, u_local, carries):
         return []
     moving = (speed > 1e-12 * top) & np.asarray(carries, dtype=bool)
     regions = np.asarray(mesh.regions)
-    return [name for i, name in enumerate(names) if np.any(moving & (regions == i))]
+    carries = np.asarray(carries, dtype=bool)
+    moved = [name for i, name in enumerate(names) if np.any(moving & (regions == i))]
+    resting = [name for i, name in enumerate(names) if name not in moved and np.any(carries & (regions == i))]
+    return [] if resting else moved
+
+
+def on_a_submesh(velocity, elements):
+    """True when ``velocity`` is a flow result (steady or transient, 2D or 3D) solved on a sub-mesh with fewer than
+    ``elements`` elements: it is zero outside the regions it was solved on, which the user chose as the fluid, so it
+    carries no solid (simcase's steady conjugate kinds give every solid rho_c = 0 and pass such a flow; review,
+    2026-12-23)."""
+    sub = getattr(velocity, "mesh", None)
+    if sub is None or callable(velocity):
+        return False
+    cells = getattr(sub, "triangles", None)
+    if cells is None:
+        cells = getattr(sub, "tets", None)
+    return cells is not None and len(cells) < elements
 
 
 def advected_regions_message(names):

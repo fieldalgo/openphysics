@@ -34,7 +34,7 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 | `element_order` | `1` (P1 temperature, the default) or `2` (P2). |
 | `stabilization` | `"supg"` (the default) or `"none"`. |
 
-**A velocity that moves the solid.** The velocity acts wherever `rho_c > 0`. When one velocity moves more than one region with `rho_c > 0`, `AdvectedRegionsWarning` names them: a solid among them is carried with the flow. Give the solid `rho_c = 0`, or a velocity that is zero there. Two fluid regions under one velocity also warn; filter the warning if that is meant.
+**A velocity that moves the solid.** The velocity acts wherever `rho_c > 0`. When one velocity moves every region with `rho_c > 0`, and there is more than one, `AdvectedRegionsWarning` names them: a solid among them is carried with the flow. Give the solid `rho_c = 0`, or a velocity that is zero there. A region with `rho_c > 0` at rest means the flow is confined, and there is no warning: two fluid gaps beside a wall at rest are not warned of. Nor is a flow result solved on a sub-mesh, which is zero outside it: `solve_buoyant_flow` and simcase pass their fluid flow this way, with `rho_c = 0` in the solids. Two fluid regions that are the whole body still warn; filter the warning if that is meant.
 
 Exterior edges with no tag have zero conductive flux. That is an insulated wall, and at an outlet it is the
 usual outflow condition (heat leaves only with the flow). Every connected part of the mesh needs a prescribed
