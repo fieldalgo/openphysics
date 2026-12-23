@@ -616,7 +616,12 @@ def _solve_u(body, u, d, s, load, fixed, values, rtol):
                 break
             alpha /= 2
         u, state = trial, trial_state
-    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations")
+    hint = ""
+    if body.material["split"] == "spectral" and body.k < 1e-4:
+        # the spectral energy of a broken band is only piecewise smooth; a stiffer residual smooths the switch
+        hint = (f"; with split 'spectral' and residual_stiffness {body.k:g} the broken band can stall Newton's "
+                "method: residual_stiffness 1e-4 converges on the shipped example")
+    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations{hint}")
 
 
 class _Failure(Exception):

@@ -69,9 +69,12 @@ SEPARATION_ADVICE = "a traction cannot follow a crack through the body; prescrib
 
 
 def stop_advice(reason):
-    """ADVICE at the staggered iteration limit, SEPARATION_ADVICE when the body separated, SOLVER_ADVICE otherwise."""
+    """ADVICE at the staggered iteration limit, the engine's residual_stiffness advice when it gives one,
+    SEPARATION_ADVICE when the body separated, SOLVER_ADVICE otherwise."""
     if "staggered iterations" in reason:
         return ADVICE
+    if "residual_stiffness 1e-4" in reason:
+        return "raise residual_stiffness to 1e-4, as the message says"
     return SEPARATION_ADVICE if "separated" in reason else SOLVER_ADVICE
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y"]),
