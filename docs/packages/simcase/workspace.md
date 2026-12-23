@@ -2934,7 +2934,8 @@ foam layer on a rigid wall (its absorption coefficient).
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
   with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
   perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model.
-- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) and its relative closure: "balances" at or below 1e-9
+- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
+  closure: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
   defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
