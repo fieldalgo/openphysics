@@ -191,3 +191,17 @@ def test_a5_backflow_through_a_traction_boundary_is_refused():
                                         prescribed_velocity={"left": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0)},
                                         traction={"right": (0.0, 0.0)}, inflow_conformation={"left": c})
     assert result.volumetric_flow_rate_per_depth["right"] > 0
+
+
+def test_backflow_through_an_edge_with_no_condition_is_refused():
+    """A stress-free outlet need not be listed in ``traction``: an exterior edge with no prescribed velocity is a
+    natural (stress-free) boundary too, and backflow through it is refused by name, as through a traction tag."""
+    mesh = box_mesh(0.5, 1.0, 2, 8)
+    model = ve.OldroydB(polymer_viscosity=0.41, relaxation_time=0.01)
+    inlet = lambda x, y: np.stack([6 * y * (1 - y), 0 * y], -1)                    # noqa: E731
+    force = lambda x, y: np.stack([-4000.0 * (y - 0.5) * x, 0 * y], -1)             # noqa: E731
+    c = ve.channel_inflow_conformation(model, solvent_viscosity=0.59, width=1.0, mean_velocity=1.0)
+    with pytest.raises(ValueError, match="tag 'right' has backflow"):
+        ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+                                   prescribed_velocity={"left": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0)},
+                                   body_force_density=force, inflow_conformation={"left": c})
