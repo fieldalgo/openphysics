@@ -41,6 +41,7 @@
   "tests/simcase/test_studio_cad_export_coupled.py",
   "tests/simcase/test_studio_cad_export_routes.py",
   "tests/simcase/test_studio_cad_face_geometry.py",
+  "tests/simcase/test_studio_cad_face_geometry_route.py",
   "tests/simcase/test_studio_cad_face_threads.py",
   "tests/simcase/test_studio_cad_flat.py",
   "tests/simcase/test_studio_cad_flat_spline_face.py",
