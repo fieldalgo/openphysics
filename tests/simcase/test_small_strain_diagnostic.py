@@ -84,6 +84,10 @@ def test_a_thin_strip_that_cannot_move_in():
     """Linear deflections of 1.27 and 0.13 thicknesses; the same load with an end that slides in turns it by less than 0.3 rad."""
     [note] = found(strip(-60))
     assert "about 0.69 times this one: the body stiffens as it stretches" in note.message and "turns by" not in note.message
+    result = run(Document.from_dict(strip(-60)), verbose=False)
+    assert result.summary()["timing"]["wall_time"]["large_deflection_check"]["unit"] == "s"
+    assert any("second linear solve checked" in line for line in result._log)
+    assert "large_deflection_check" not in run(Document.from_dict(strip(-6)), verbose=False).summary()["timing"]["wall_time"]
     assert not found(strip(-6))
     assert not found(strip(-10, right=("y",)))
 
@@ -95,3 +99,11 @@ def test_a_transient_with_few_time_steps():
     [note] = found(data, "W-FEW-TIME-STEPS")
     assert note.path == "study.time" and note.acknowledged == "a trial"
     assert "time steps per period" in note.message
+
+
+def test_a_check_too_large_to_make_is_said(monkeypatch):
+    from galerkin import large_deflection
+    monkeypatch.setattr(large_deflection, "UNKNOWNS", 100)
+    [note] = found(strip(-60))
+    assert "it was not checked" in note.message and "was skipped, with more than 100 unknowns" in note.message
+    assert not found(strip(-6))

@@ -31,6 +31,7 @@ from .schema import DocumentError
 from .steady_boundary_contract import SIDES, boundary_kwargs, natural_conditions_03, rect_geometry_03, rectangle_03
 from .thermal import _OwnedOutput, _authored, model_bytes_03, log_lines_03
 from . import results_common, views
+from ._small_strain import note_time
 from .registry import PhysicsKind, register
 
 ELASTIC = 'mechanics.elasticity2d'
@@ -741,7 +742,7 @@ def summary_03(doc, *, result_format, field_layout, arrays, balance, timings, me
     del maps['field_time_axes']                      # a static result has no time axis
     out = {'name': doc.si['name'], 'physics_name': name, 'physics_type': kind, 'status': 'solved',
            **results_common.envelope(doc, result_format=result_format, field_layout=field_layout,
-                                     timing_=results_common.timing(timings['mesh'], timings['solve'])),
+                                     timing_=results_common.timing_of(timings)),
            **maps, 'plane': p['plane']}
     if inputs is not None:
         out['youngs_modulus'] = vo(inputs['youngs_modulus'], 'youngs_modulus')
@@ -850,7 +851,8 @@ def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None):
 
 
 def note_limits(doc, mesh, solved, inputs, snapshot, where):
-    """``W-P1-LOCKING`` when the solution's own stress says that its linear triangles are too stiff, and ``W-SMALL-STRAIN``."""
+    """``W-P1-LOCKING`` when the solution's own stress says that its linear triangles are too stiff, and
+    ``W-SMALL-STRAIN``; returns the time of a second solve (``_small_strain.note_stretching``)."""
     from . import _small_strain, _stiff_cells
     scale = 0.0 if snapshot is None else _stiff_cells.thermal_stress(inputs, snapshot.temperature)
     _stiff_cells.note(doc, mesh, solved.stress, inputs, where, 'second-order triangles in Python (galerkin, element_order=2)',
@@ -858,7 +860,8 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
     _small_strain.note_cells(doc, mesh.nodes, mesh.triangles, solved.displacement,
                              instead='a 3D body of mechanics.hyperelasticity3d, which follows large deformation')
     if snapshot is None:
-        _small_strain.note_stretching(doc, mesh, solved.displacement, inputs, plane=inputs['plane'])
+        return _small_strain.note_stretching(doc, mesh, solved.displacement, inputs, plane=inputs['plane'])
+    return {}
 
 
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
@@ -884,16 +887,17 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
     solve_time = time.perf_counter()-start
-    note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
+    checked = note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
     fixed = inputs['prescribed_displacement']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, heat=heat,
                            heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     balance = balance_03(arrays, solved, mesh, thermal=thermal, heat=heat,
                          heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     metadata = summary_03(doc, result_format=kind+'-result-v2', field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
-                          balance=balance, timings={'mesh': mesh_time, 'solve': solve_time}, mesh=mesh,
+                          balance=balance, timings={'mesh': mesh_time, 'solve': solve_time, **checked}, mesh=mesh,
                           depth=rect_geometry_03(doc)[2], inputs=inputs, snapshot=snapshot, extra=extra)
     printed = [doc.summary(), solved_line(mesh, balance, thermal)]
+    printed += note_time(checked)
     if extra is not None:
         printed.append(crack_line(extra['crack_tip']))
     if verbose:

@@ -3,11 +3,12 @@
 """How far the deflection of a linear elastic solution is from that of large-deformation theory, from one more linear solve.
 
 A thin body whose ends cannot move in stretches as it bends, an arch loses its thrust, a pulled bar stiffens: linear theory
-leaves all of it out, at rotations far below one. ``large_deflection_ratio`` takes the quadratic part of the strain of the
+leaves all of it out, at rotations far below one. ``estimate_large_deflection`` takes the quadratic part of the strain of the
 solution, lets the body relax it, and solves the cubic that is left for the amplitude (the initial post-buckling expansion of
 Koiter, 1945, about the unloaded state). See docs/packages/galerkin/large_deflection.md.
 """
 import math
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.sparse import coo_array
@@ -19,10 +20,24 @@ from ._mechanics_kernels import PLANES
 from ._public import refuse_text
 from .core.checks import one_of
 
-__all__ = ["large_deflection_ratio"]
+__all__ = ["LargeDeflection", "estimate_large_deflection"]
 
 #: while linear theory cannot be further off than about this, no second solve is made
 NEGLIGIBLE = 0.1
+#: nor below this part of the mean thickness 2 volume/surface
+LEAST_DEFLECTION = 1/3
+#: with more displacement unknowns than this the second solve is not made
+UNKNOWNS = 300_000
+
+
+@dataclass(frozen=True)
+class LargeDeflection:
+    """``ratio``: the deflection of large-deformation theory over the linear one, estimated; inf when no equilibrium is found
+    near the solution, None when the second solve was needed and not made (too many unknowns, or it did not converge).
+    ``second_solve``: whether it was made."""
+
+    ratio: float | None
+    second_solve: bool
 
 
 def _gradients(x, cells):
@@ -30,6 +45,20 @@ def _gradients(x, cells):
     edges = x[cells[:, 1:]] - x[cells[:, :1]]
     inner = np.linalg.inv(edges).swapaxes(1, 2)
     return np.concatenate([-inner.sum(axis=1, keepdims=True), inner], axis=1), np.abs(np.linalg.det(edges))
+
+
+def _thickness(x, cells):
+    """2 volume/surface: the thickness of a plate, half that of a square bar, a third of a cube's edge."""
+    d = cells.shape[1] - 1
+    faces = np.sort(np.concatenate([np.delete(cells, k, axis=1) for k in range(d + 1)]), axis=1)
+    faces, times = np.unique(faces, axis=0, return_counts=True)
+    corner = x[faces[times == 1]]
+    side = corner[:, 1:] - corner[:, :1]
+    if d == 2:
+        surface = np.linalg.norm(side[:, 0], axis=1).sum()
+    else:
+        surface = np.linalg.norm(np.cross(side[:, 0], side[:, 1]), axis=1).sum()/2
+    return 2*np.abs(np.linalg.det(x[cells[:, 1:]] - x[cells[:, :1]])).sum()/math.factorial(d)/surface
 
 
 def _moduli(mesh, youngs_modulus, poisson_ratio, plane, count):
@@ -90,10 +119,10 @@ def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallba
     return np.einsum("tik,tk->ti", b, motion[dofs])
 
 
-def large_deflection_ratio(mesh, displacement, *, youngs_modulus, poisson_ratio, prescribed_displacement, plane=None,
-                           direct_fallback=True):
-    """The deflection of large-deformation theory over that of a linear solution, estimated; 1.0 without a second solve
-    while the two cannot differ by more than about 5 %, inf when no equilibrium is found near the solution.
+def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_ratio, prescribed_displacement, plane=None,
+                              direct_fallback=True):
+    """The ``LargeDeflection`` of a linear solution. The ratio is 1.0, without a second solve, while the two theories cannot
+    differ by more than about 5 % or the largest deflection is below a third of the mean thickness 2 volume/surface.
 
     mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or ``Mesh3D`` (plane None), linear cells. displacement: the
     solution's, (N, d) m, under loads that keep their directions and supports that do not move. youngs_modulus (Pa) and
@@ -127,12 +156,18 @@ def large_deflection_ratio(mesh, displacement, *, youngs_modulus, poisson_ratio,
 
     whole = energy(strain, strain)
     if not whole > 0:
-        return 1.0
+        return LargeDeflection(1.0, False)
     cubic = energy(strain, extra)/whole
-    if 3*abs(cubic) + 2*(energy(extra, extra)/whole + cubic**2) < NEGLIGIBLE:
-        return 1.0
-    left = extra + _relaxed(mesh, cells, gradients, size, _stiffness(shear, lame, d), extra,
-                            list(prescribed_displacement), direct_fallback)
+    if 3*abs(cubic) + 2*(energy(extra, extra)/whole + cubic**2) < NEGLIGIBLE \
+            or np.linalg.norm(u, axis=1).max() < LEAST_DEFLECTION*_thickness(x, cells):
+        return LargeDeflection(1.0, False)
+    if u.size > UNKNOWNS:
+        return LargeDeflection(None, False)
+    try:
+        left = extra + _relaxed(mesh, cells, gradients, size, _stiffness(shear, lame, d), extra,
+                                list(prescribed_displacement), direct_fallback)
+    except ValueError:                                           # the iteration of a large mesh did not converge
+        return LargeDeflection(None, True)
     roots = np.roots([2*(energy(left, left)/whole + cubic**2), 3*cubic, 1, -1])
     real = roots[np.abs(roots.imag) < 1e-9*np.abs(roots)].real
-    return float(real[real > 0].min()) if np.any(real > 0) else math.inf
+    return LargeDeflection(float(real[real > 0].min()) if np.any(real > 0) else math.inf, True)
