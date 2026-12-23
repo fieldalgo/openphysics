@@ -550,7 +550,11 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*, and one whose free edges
   form planar loops (a missing flat face) offers *Import with a repair that covers its missing face with a new
   flat face*; ticking it imports the solid followed by that repair in one history entry (the contract hands an
-  open solid to a repair that follows it), and the replay decides whether the shell closes. A surface model is
+  open solid to a repair that follows it), and the replay decides whether the shell closes. A closed solid that the
+  import refuses only on tolerance tests, which the listing hands over to a repair (`hand_over`), offers *Import with a
+  repair that closes gaps of up to about X mm, which the kernel's check finds wider than its tolerance (…)*, naming the
+  failing tests; X is the listing's `hand_over_gap_mm` rounded up, since a smaller gap leaves the import refused. Such a
+  solid cannot be ticked without the repair. A surface model is
   offered no repair: its import is refused whatever follows. A sewn gap passes the kernel's check when the
   tolerance it leaves is within the bound the contract excuses (question Q14), and is refused as invalid beyond it.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
