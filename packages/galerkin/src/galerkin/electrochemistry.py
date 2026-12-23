@@ -62,6 +62,7 @@ from ._public import ResultSurface, refuse_text
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "Species", "ElectrodeReaction", "ElectrolyteBulk",
            "PorousElectrode", "PorousMedium",
            "CurrentDistributionResult", "TransientCurrentDistributionResult", "ElectrochemistryConvergenceError",
+           "NegativeConcentrationStepWarning", "StepHalvesWarning",
            "solve_secondary_current_distribution", "solve_tertiary_current_distribution"]
 
 #: exact under the 2019 SI (e, k and N_A are defined): F = N_A e, R = N_A k
@@ -79,6 +80,14 @@ _G = np.array([0.5 - math.sqrt(0.15), 0.5, 0.5 + math.sqrt(0.15)])  # 3-point Ga
 _GW = np.array([5.0, 8.0, 5.0]) / 18.0
 # edge-midpoint rule on a triangle (degree 2): basis values at the three midpoints, weight area/3 each
 _MID = np.array([[0.5, 0.5, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5]])
+
+
+class NegativeConcentrationStepWarning(UserWarning):
+    """An accepted time step reached a clearly negative concentration: the step may have several solutions."""
+
+
+class StepHalvesWarning(UserWarning):
+    """A time step and the same interval in two half steps disagree: the step does not resolve the current."""
 
 
 class ElectrochemistryConvergenceError(RuntimeError):
@@ -1673,7 +1682,8 @@ NEGATIVE_STEP = 1e-3
 
 
 def _judge_step(asm, u, largest, t, restarted, first):
-    """A clearly negative concentration at an accepted step: a UserWarning on an ordinary step, a stop (raised, with
+    """A clearly negative concentration at an accepted step: a NegativeConcentrationStepWarning on an ordinary step, a stop
+    (raised, with
     ``first_step_restarted = True`` and ``reason = "negative-concentration"``) on a restarted first step."""
     c, _ = asm.split(u)
     low = [(float(np.min(ci)), sp.name) for ci, sp in zip(c, asm.species)]
@@ -1689,7 +1699,7 @@ def _judge_step(asm, u, largest, t, restarted, first):
     import warnings
     warnings.warn(f"the step to t = {t:.6g} s reached a negative concentration of {name} ({value:.4g} mol/m^3, below "
                   f"-{NEGATIVE_STEP:g} times the largest initial concentration): the step may have several solutions; "
-                  "take smaller steps", UserWarning, stacklevel=3)
+                  "take smaller steps", NegativeConcentrationStepWarning, stacklevel=3)
 
 
 #: a step is also judged against two half steps where a species fell below its start (of the run for the first step,
@@ -1844,7 +1854,7 @@ def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted
     words = (f"the step to t = {t:.6g} s and the same interval in two half steps {found}: the step does not resolve "
              "the current; it may be too coarse, or have more than one solution; take smaller steps throughout, or "
              "refine the steps where the current changes")
-    warnings.warn(words, UserWarning, stacklevel=3)
+    warnings.warn(words, StepHalvesWarning, stacklevel=3)
     return words
 
 

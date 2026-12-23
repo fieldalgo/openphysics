@@ -140,7 +140,7 @@ the outward normals).
     two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
     a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
     restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
-    take smaller steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
+    take smaller steps). On any other step it is a `NegativeConcentrationStepWarning` ("the step may have several solutions; take
     smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
     step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
     The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
@@ -172,7 +172,7 @@ the outward normals).
       steps differ by at most 12.4 mV.
     - **The outcome.** A disagreement, or halves that stop, on a restarted first step is a stop (`reason =
       "step-halving"`: "the step does not resolve the current; it may be too coarse, or have more than one
-      solution"). On any other judged step it is a `UserWarning` and a state warning ("the step to t = … s and the
+      solution"). On any other judged step it is a `StepHalvesWarning` and a state warning ("the step to t = … s and the
       same interval in two half steps disagree at …: … take smaller steps throughout, or refine the steps where the
       current changes"). The halves only judge: the run keeps its own states.
     - **A coarse step and a second solution are not told apart.** A unique step that is merely coarse also disagrees
