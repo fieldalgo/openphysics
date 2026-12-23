@@ -1,9 +1,0 @@
-# Added
-
-## English
-
-- Studio CAD and the CAD worker (CAD document version 16): **`repair`, `defeature`, `enclosure` and `cavity` are read, checked and saved alike** (sections 5.1, 5.2, 6.1, 6.2, 7 and 9): keys, types and ranges (`gap_mm` above 0 and at most 1 mm, sizes in mm in any unit, margins from 0 to 10^6 mm with `value`, `value_mm` and `limit_mm`), at most 128 `keep` references and 64 `around` bodies, the bodies each names (`CAD_ID_UNKNOWN`, `CAD_FEATURE_ORDER`) and `CAD_ENCLOSURE` `empty`, with the same code, pointer and params in both readers; the writers' key order (a cylinder's margin `{"radial", "axial"}`); dependents, deletion and moving in Studio's editing; a unit change scales a margin; the words of a repair's patch, an enclosure's faces and a cavity's walls. A part definition counts an enclosure's and a cavity's body, and a condition needs a solid that one of them may make. The worker still refuses each at replay (`CAD_WORKER` `not_implemented`) until its track lands. [Workspace](docs/packages/simcase/workspace.md#clean-up-and-region-commands-version-16).
-
-## 한국어
-
-- Studio CAD와 CAD 작업기(CAD 문서 버전 16): **`repair`, `defeature`, `enclosure`, `cavity`를 똑같이 읽고 검사하고 저장합니다**(5.1, 5.2, 6.1, 6.2, 7, 9절). 키, 형식, 범위(`gap_mm`은 0보다 크고 1 mm 이하, 크기는 어느 단위에서든 mm, 여유는 0부터 10^6 mm까지이며 `value`, `value_mm`, `limit_mm`와 함께), `keep` 참조 128개와 `around` 바디 64개의 한도, 각 명령이 가리키는 바디(`CAD_ID_UNKNOWN`, `CAD_FEATURE_ORDER`), `CAD_ENCLOSURE` `empty`를 두 읽기 모듈이 같은 코드, 포인터, params로 다룹니다. 쓰는 키 순서(원기둥 여유는 `{"radial", "axial"}`), Studio 편집의 딸린 형상, 삭제, 이동, 단위 변경 때 여유 환산, repair 패치, enclosure 면, cavity 벽의 이름도 들어갑니다. 부품 정의는 enclosure와 cavity가 만드는 바디를 세고, 조건이 요구하는 솔리드를 그 둘이 만들 수도 있습니다. 작업기는 각 트랙이 들어올 때까지 재생에서 여전히 거부합니다(`CAD_WORKER` `not_implemented`). [작업 공간](packages/simcase/workspace.md#정리-명령과-영역-명령버전-16).
