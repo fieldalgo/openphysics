@@ -124,7 +124,10 @@ of nodes below zero.
     `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs
     [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the
     mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and
-    with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). 200 seeded pulses of
+    with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default
+    tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance
+    (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each
+    step, not the run's accumulated one. 200 seeded pulses of
     0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of
     exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples
     has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs):
