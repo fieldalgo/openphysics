@@ -68,8 +68,7 @@ class Dispersion:
         wl = np.asarray(wl, dtype=float)
         if (wl < lo - 1e-12).any() or (wl > hi + 1e-12).any():
             raise OutOfRange(f"{self.label or type(self).__name__}: wavelength outside validity range "
-                             f"[{lo}, {hi}] um; its data are not extrapolated: use a wavelength in the "
-                             "range, or a material whose data cover it")
+                             f"[{lo}, {hi}] um; pass strict=False to extrapolate")
 
     def group_index(self, wavelength_um, strict: bool = True, h: float = 1e-4) -> np.ndarray:
         """n_g = n - lambda dn/dlambda (real part, central difference)."""
