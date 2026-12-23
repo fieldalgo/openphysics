@@ -31,7 +31,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
 | Adaptive mesh refinement for steady heat | 3D | steady | linear | `adaptive3d` | Python only | no | [page](packages/galerkin/adaptive3d.md#validation) |
 | Reduced-basis sweeps of region conductivity | 2D | steady | linear | `reduced_basis` | Python only | no | [page](packages/galerkin/reduced_basis.md#validation) |
-| Periodic unit cells: effective conductivity and stiffness | 2D, 3D | steady | linear | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | partly | [page](packages/simcase/homogenization.md#validation) |
+| Periodic unit cells: effective conductivity and stiffness | 2D, 3D | steady | linear | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | yes | [page](packages/simcase/homogenization.md#validation) |
 | **Electric conduction and Joule heating** | | | | | | | |
 | Steady electric conduction | 2D | steady | linear | `electric` | `electric.steady2d` | no | [page](packages/galerkin/electric_steady2d.md#validation-and-limits) |
 | Steady Joule heating | 2D | steady | linear; nonlinear σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | yes | [page](packages/galerkin/temperature_joule_heating.md#validation) |
