@@ -425,3 +425,51 @@ def test_a_repaired_face_the_display_cannot_draw_is_refused(worker):
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "display")
     assert re.fullmatch(r"\?body3/\d+", reply["params"]["face"])
     assert reply["params"]["largest_tolerance_mm"] > 0.4
+
+
+def lifted_plane(text, d):
+    """box_mm.step with its top face's plane lifted by `d` mm along z, its edges and vertices kept: a closed
+    solid whose edges and vertices lie `d` off that face, beyond the import's own repair of 0.001 mm."""
+    top = re.search(r"#(\d+)=ADVANCED_FACE\('z1',\([^)]*\),#(\d+),", text)
+    plane = re.search(rf"#{top.group(2)}=PLANE\('[^']*',#(\d+)\);", text).group(1)
+    point = re.search(rf"#{plane}=AXIS2_PLACEMENT_3D\('[^']*',#(\d+),", text).group(1)
+    m = re.search(rf"#{point}=CARTESIAN_POINT\('([^']*)',\(([^)]*)\)\);", text)
+    x, y, z = map(float, m.group(2).split(","))
+    return text.replace(m.group(0), f"#{point}=CARTESIAN_POINT('{m.group(1)}',({x!r},{y!r},{z + d!r}));")
+
+
+def moved_vertex(text, d):
+    """box_mm.step with one vertex moved by (d, d, d) mm off its edges' lines."""
+    first = re.findall(r"VERTEX_POINT\('[^']*',#(\d+)\)", text)[0]
+    m = re.search(rf"#{first}=CARTESIAN_POINT\('([^']*)',\(([^)]*)\)\);", text)
+    x, y, z = map(float, m.group(2).split(","))
+    return text.replace(m.group(0), f"#{first}=CARTESIAN_POINT('{m.group(1)}',({x + d!r},{y + d!r},{z + d!r}));")
+
+
+TOLERANCE_CHECKS = ["SmBrep::Test #59 Tolerance: Edge tolerance relative to brep tolerance",
+                    "SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance"]
+
+
+def test_a_closed_solid_whose_import_repair_fails_in_the_kernel_is_not_listed_for_a_hand_over(worker):
+    """Section 4.4 with the coordinator's decision of 2026-12-23: the hand-over is for a solid that the import's
+    own repair (0.001 mm) leaves failing only the tolerance tests. The top plane lifted 0.003 mm fails only
+    SmBrep's tests 59 and 82, but the import's repair fails in the kernel on it, which leaves it as read: it is
+    not handed over, and the listing has neither key. Nor have a vertex moved 0.003 mm (also SmBrep's test 61,
+    an edge's geometry) and the closed box itself."""
+    box = (DATA / "box_mm.step").read_text(encoding="utf-8")
+    for text in (lifted_plane(box, 0.003), moved_vertex(box, 0.003), box):
+        solid = listed(worker, text)
+        assert solid["closed"] is True
+        assert not {"hand_over", "checks"} & set(solid)
+
+
+def test_a_closed_solid_failing_tolerance_tests_with_a_repair_after_it_is_refused_as_its_import(worker):
+    """Section 4.4: without a repair the lifted box's import is refused `invalid`, as before, and with a repair
+    at 0.01 mm after it the reply is the same, byte for byte: the import's own `invalid`. No test is
+    relaxed."""
+    text = lifted_plane((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.003)
+    alone = replayed(worker, text)
+    assert (alone["ok"], alone["code"], alone["path"], alone["params"]["reason"], alone["params"]["checks"]) == (
+        False, "CAD_IMPORT", "/commands/0", "invalid", ["smlib"])
+    assert all(name in alone["params"]["message"] for name in TOLERANCE_CHECKS)
+    assert replayed(worker, text, {"gap_mm": 0.01}) == alone
