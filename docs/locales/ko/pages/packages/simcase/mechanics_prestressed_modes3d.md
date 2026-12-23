@@ -60,7 +60,7 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | 열응력이 있으면 모든 영역에 필수 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100 |
 | `physics.<name>.element_order` | 필수: `1`(4절점 사면체)이나 `2`(10절점 사면체) |
-| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "이유"}`나 `W-PRESTRESS-SUPPORT-RELEASED`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "이유"}`나 `W-PRESTRESS-SUPPORT-RELEASED`: 아래 경고를 인정함. [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`과 `W-P2-THIN-PLATE`도 같음 |
 | `mesh.element_size` | 필수 |
 
 기계 하중이든 열이든 하중이 하나는 있어야 합니다. 없으면 `mechanics.modes3d`를 쓰십시오.

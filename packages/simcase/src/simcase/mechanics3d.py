@@ -33,7 +33,7 @@ import warnings
 
 import numpy as np
 
-from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, thermal3d as t3, thermal3d_natural
+from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mesh3d_locking, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -917,6 +917,7 @@ def heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs):
     return {**heat_kwargs, "prescribed_temperature": dict(sorted(dofs.items())), "element_order": 2}
 
 
+@mesh3d_locking.reported
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -990,6 +991,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     """``_solve`` at element_order 2: one ``QuadraticMesh3D`` of the mesh for the heat and the solid; the fixed
     temperatures and the supports hold every ten-node dof of their faces; the solid takes the temperature of
@@ -1005,6 +1007,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     linear_fixed, _supports, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, linear_fixed, route)          # the rank is that of the vertex pairs
     fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
     heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
@@ -1439,6 +1442,10 @@ ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
     "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
 
 
+#: what a thin plate on long ten-node tetrahedra is better solved as (``W-P2-THIN-PLATE``)
+THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
+
+
 def _slots_elastic():
     p = "physics.*{" + ELASTIC + "}"
 
@@ -1739,6 +1746,7 @@ def check_elasticity3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, axes)
 
 
+@mesh3d_locking.reported
 def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     """``direct``: whether the solve may factorise, None for the kind's own rule."""
     from galerkin.elasticity3d import solve_elasticity_3d
@@ -2072,6 +2080,7 @@ def check_modes3d(document, mesh) -> None:
     _check_mode_count(doc, mesh, fixed, quadratic)
 
 
+@mesh3d_locking.reported
 def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_modes3d import solve_structural_modes_3d
     name, _p = doc.sole_physics()
@@ -2080,6 +2089,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
+    if quadratic is not None:                    # linear tetrahedra are judged by the modes themselves
+        mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -2511,6 +2522,7 @@ def thermal_echo(p, temperature) -> dict:
     return result
 
 
+@mesh3d_locking.reported
 def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.buckling3d import solve_linear_buckling_3d
     name, _p = doc.sole_physics()
@@ -2530,6 +2542,7 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
         fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed, "use element_order 2" if quadratic is None else THIN_PLATE)
     _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = buckling_inputs(doc, mesh, fixed)
     thermal = buckling_thermal(doc)
@@ -2923,6 +2936,7 @@ def check_harmonic3d(document, mesh) -> None:
     dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
+@mesh3d_locking.reported
 def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     name, _p = doc.sole_physics()
@@ -2932,6 +2946,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     _check_harmonic_size(doc, mesh, quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
+                        "use element_order 2" if quadratic is None else THIN_PLATE)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -3317,6 +3333,7 @@ def check_transient3d(document, mesh) -> None:
     dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
+@mesh3d_locking.reported
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_transient3d import FewStepsWarning, solve_structural_transient_3d
     name, _p = doc.sole_physics()
@@ -3326,6 +3343,8 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     _check_transient_size(doc, mesh, quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
+                        "use element_order 2" if quadratic is None else THIN_PLATE)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
