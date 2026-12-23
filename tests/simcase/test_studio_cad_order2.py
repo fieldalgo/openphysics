@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 import cad_worker
 
-from simcase.studio import cad_heat, cad_structure, cad_study
+from simcase.studio import cad_heat, cad_limits, cad_structure, cad_study
 
 FIXTURES = json.loads((Path(__file__).parent / "data" / "cad_physics_fixtures.json").read_text())
 FACE = "body3/extrude2/sketch1/{}"
@@ -340,10 +340,11 @@ def test_the_summary_echoes_a_written_element_order_first_in_python_and_studio(t
     assert js[1][0] == ["element_order", 1] and js[2][0] == ["element_order", 2]
 
 
-def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_ones(native, order, tmp_path):
+def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_ones(native, order, tmp_path, monkeypatch):
     """Section 15.5 in Studio's reader (workspace-cad-heat-record.mjs): a session holding order 1, order 2 and
-    thermo-structural order 2 records is written and opened again with its records unchanged; an order 2 record
-    with the field of order 1, an unknown key or a wrong edge table is refused, as is order 1 with order 2's keys."""
+    thermo-structural order 2 records, and one solved again after a memory stop (``solver.memory_stop``), is written
+    and opened again with its records unchanged; an order 2 record with the field of order 1, an unknown key, a wrong
+    edge table or a malformed memory stop is refused, as is order 1 with order 2's keys."""
     import subprocess
     force = 1000.0
     # element_order is a version 16 key: the documents Studio keeps are version 16
@@ -353,7 +354,13 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
                "order2": run(structural)["record"],
                "thermo2": run(dict(document([dict(id="bc85", kind="fixed_temperature", kelvin=350.0, faces=[LEFT]), *AXIAL],
                                             dict(kind="thermo_structural", reference_kelvin=300)), version=16))["record"]}
+    # a run whose first solve was stopped at the memory limit and solved again without factoring (section 15.4)
+    from test_studio_cad_order2_limits import Jobs as Slots, bimetal_cantilever, stop_first_solve
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    stop_first_solve(monkeypatch)
+    records["stopped"] = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Slots())["record"]
     assert all(r is not None for r in records.values()), records
+    assert records["stopped"]["solver"]["memory_stop"]["limit_mb"] == 8192
     nodes = len(base64.b64decode(records["order2"]["field"]["nodes_m"])) // 24
     assert records["order2"]["mesh"]["element_order"] == 2 and "solver" in records["order2"]
     broken = {}
@@ -371,6 +378,9 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
     b["field"]["quadratic_edges"] = base64.b64encode(edges.tobytes()).decode(); broken["edge outside the mesh"] = b
     b = copy.deepcopy(records["order2"]); b["mesh"]["quadratic_nodes"] += 1; broken["edge count"] = b
     b = copy.deepcopy(records["order1"]); b["mesh"]["element_order"] = 2; broken["order 1 with an order"] = b
+    b = copy.deepcopy(records["stopped"]); b["solver"]["factorized"] = True; broken["memory stop yet factored"] = b
+    b = copy.deepcopy(records["stopped"]); b["solver"]["memory_stop"]["mechanism"] = "oom"; broken["stop mechanism"] = b
+    b = copy.deepcopy(records["stopped"]); del b["solver"]["memory_stop"]["limit_mb"]; broken["stop without limit"] = b
     source = tmp_path / "records.json"
     source.write_text(json.dumps({"good": records, "broken": broken}))
     static = Path(cad_study.__file__).parent / "static"
@@ -390,6 +400,6 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
         pytest.skip("Node.js required")
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
-    assert got["good"] == {"order1": True, "order2": True, "thermo2": True}
+    assert got["good"] == {"order1": True, "order2": True, "thermo2": True, "stopped": True}
     assert got["broken"] == {k: False for k in broken}
     assert got["same"] and got["again"]
