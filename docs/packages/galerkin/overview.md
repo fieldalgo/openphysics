@@ -131,6 +131,7 @@ references and fixed thresholds.
 | 3D structures as state-space models with named forces and motions, and joining of parts | `galerkin.structural_state_space3d.reduce_structure_3d`, `join_state_space` | [Contract, validation and limits](structural_state_space3d.md) | — |
 | State-space models as NumPy and MATLAB files and as FMI 3.0 units (FMU) | `galerkin.state_space_export.save_state_space`, `load_state_space`, `export_fmu` | [Contract, validation and limits](state_space_export.md) | — |
 | 3D natural frequencies under static load | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [Contract and verification](prestressed_modes3d.md) | |
+| 3D harmonic response under static load | `galerkin.prestressed_harmonic3d.solve_prestressed_harmonic_3d` | [Contract and verification](prestressed_harmonic3d.md) | |
 | 3D spinning solids: modes, Campbell diagram, critical speeds (rotating frame) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [Contract and verification](rotating_modes3d.md) | |
 | Bolt preload, rigid (RBE2) and distributing (RBE3) links, point springs and point masses of 3D solids | `galerkin.structural_connections3d.solve_connected_elasticity_3d`, `solve_connected_modes_3d` | [Contract, validation and limits](structural_connections3d.md) | [Bolted joint](../../../examples/galerkin/bolted_joint_3d.py) |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
