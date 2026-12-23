@@ -64,7 +64,12 @@ of the interface carry no interface traction of their own; the bodies hold them.
   and at the end of the substep.
 - A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
   energy dissipated up to that step and by more than 5 % of the largest external work up to it: the step is too large for the work
-  integral, or the solution left the loading path. None of the registered runs below warns; no step of them moves it by 3 % of the work.
+  integral, or the solution left the loading path. None of the registered runs below gets this warning; no step of them moves it by
+  3 % of the work.
+- A second `RuntimeWarning` names the load step with the fewest elements across the softening zone, where the traction falls from its peak
+  to zero, if they are fewer than 2. The number is 1 over the area mean, in the zone, of the share of that fall an element
+  spans; before the crack grows it is larger. It was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
+  saws. The bound was set after those runs, between A and C; mesh C would get the warning.
 - The work balance does not show a move to another equilibrium branch: it can hold on both. Where the path matters, for example
   after a snap-back or a drop of the force, compare the force and the damage with a run in smaller steps.
 
@@ -163,12 +168,20 @@ What the numbers say:
 - With 3.7 quadratic elements per cohesive zone the propagation load is within 1 % of fracture mechanics, and with 7.5 within 0.4 %. With
   1.9 it saws by up to 7 % and the solution snaps back at each row of elements, which is also many times slower. Use at least 4, and look at the
   convergence.
+- On coarser meshes the force also depends on the load steps. In a 14 mm DCB with N = 90 MPa and G_Ic = 150 N/m, about 1.4 elements of 1 mm
+  per cohesive zone, the last force was 12.9 N in 6 steps and 28.6 N in 24 and in 72: the solution had moved to another equilibrium. Without the
+  warning of too few elements, runs of this kind can end without any.
 - D5 as registered compares the mean over a strip of the interface with the reference at a point, which overstates the bow near the free edge.
   Compared strip by strip (post hoc) the front follows the reference within 0.03 mm over the whole half width, and the ratio is 1.07 to
   1.09 on mesh B.
 - The peak load lies 8–9 % below the critical load because the cohesive zone forms before the crack grows.
-- E1 and E4 fail by a little for the work integral, a trapezoidal sum over 0.05 mm steps: E3 shows that the defect falls with the step. With the
-  dissipated energy taken at the end mixity alone, E3 would read 3.7, 1.9 and 1.0 %.
+- E1 and E4 fail by a little, and most of it comes from the large steps before the crack grows (to 0.6 mm in the DCB, to 100 µm in the
+  ENF): 0.36 of the 0.43 % in the DCB, 0.33 of the 0.53 % in the ENF, 0.54 of the 0.61 % in E4. These steps already damage the interface, and
+  the first one loses all it dissipates, because the trapezoidal work from the origin equals the strain energy. Small steps up to 0.3 mm with
+  the others unchanged (run after the verdict) bring the DCB to 0.17 % and E4 to 0.31 %. Halving only the later steps leaves this share.
+  Begin with a step that stays elastic and take small steps until the crack grows when you need the work.
+- E3 falls with the step because its mixity changes along the path. With the dissipated energy taken at the end mixity alone it would read 3.7,
+  1.9 and 1.0 %.
 - The compliance of the undamaged beam, measured afterwards at a first step of 0.02 mm, is 2.6 % below the reference on mesh A, beyond what D1 asked
   for: one element through an arm is too stiff for the initial slope. In the ENF at 1 µm it is 0.8 % below.
 
@@ -195,8 +208,9 @@ damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
 
 - Straight-sided ten-node tetrahedra, isotropic linear elastic regions, small displacements and rotations.
 - One pair of tags per call, matching triangle to triangle.
-- Resolve the cohesive zone with at least four elements along the direction of growth, and check the convergence.
-- `external_work` is a trapezoidal sum over the substeps: take small steps where the force changes, and a step at the earlier maximum
+- Resolve the cohesive zone with at least four elements along the direction of growth, and check the convergence. On coarser meshes the force
+  depends on the steps too; the warning starts only below about two by its own count, which was 0.6 to 0.75 of the formula's in the DCB runs.
+- `external_work` is a trapezoidal sum over the substeps: begin with a step without damage, take small steps where the force changes, and a step at the earlier maximum
   when reloading.
 - A direct solver factors the whole model in every Newton iteration, so time and memory grow fast with the model.
 - No friction on closed faces, no rate effects, fatigue, thermal or moisture loads, and no nonzero prescribed displacements.
