@@ -1,10 +1,11 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.laminate_failure: input checks, refusals and the shapes of the recovered ply stresses."""
+"""galerkin.laminate_failure: input checks, refusals and the shapes of the results."""
 import numpy as np
 import pytest
 
-from galerkin.laminate_failure import PlyStrength, laminate_ply_stresses, recover_ply_stresses
+from galerkin.laminate_failure import (CRITERIA, PlyStrength, laminate_ply_stresses, ply_failure, progressive_failure,
+                                       recover_ply_stresses)
 from galerkin.laminated_plate import IsotropicPly, OrthotropicPly, solve_laminated_plate
 from galerkin.mesh import rectangle_mesh
 from galerkin.shell import planar_shell_mesh, solve_laminated_shell
@@ -47,7 +48,8 @@ def test_every_basic_strength_is_required(name):
     ({"tsai_wu_interaction": 1.0}, "tsai_wu_interaction"), ({"tsai_wu_interaction": -1.0}, "tsai_wu_interaction"),
     ({"tsai_wu_interaction": np.nan}, "tsai_wu_interaction"), ({"transverse_shear_strength": 0.0}, "transverse_shear"),
     ({"shear_inclination_tension": -0.3}, "shear_inclination_tension"),
-    ({"shear_inclination_tension": 2.0}, "must stay below"),
+    ({"shear_inclination_tension": 2.0, "shear_inclination_compression": 0.3}, "must stay below"),
+    ({"shear_inclination_tension": 0.3}, "give both"), ({"shear_inclination_compression": 0.3}, "give both"),
     ({"shear_inclination_compression": np.inf}, "shear_inclination_compression")])
 def test_optional_values_are_checked(extra, match):
     with pytest.raises(ValueError, match=match):
@@ -100,3 +102,61 @@ def test_recovery_refusals(plate, shell):
         recover_ply_stresses(object(), LAYERS)
     with pytest.raises(ValueError, match="one value per triangle"):
         recover_ply_stresses(plate, LAYERS, temperature_change=[1.0, 2.0])
+
+
+LOAD = dict(membrane_force_per_width=[1e5, 0.0, 0.0])
+PATH = dict(criterion="maximum_stress", matrix_stiffness_retention=0.3, fiber_stiffness_retention=1e-3)
+
+
+def test_text_angle_is_refused():
+    with pytest.raises(TypeError, match="rotation"):
+        OrthotropicPly(**PLY, rotation="45 deg")
+
+
+@pytest.mark.parametrize("criterion, name", [("hashin", "transverse_shear_strength"), ("puck", "shear_inclination")])
+def test_a_criterion_names_the_input_it_lacks(criterion, name):
+    s = laminate_ply_stresses(LAYERS, **LOAD)
+    with pytest.raises(ValueError, match=name):
+        ply_failure(s, PlyStrength(**STRENGTH), criterion=criterion)
+    with pytest.raises(ValueError, match=name):
+        progressive_failure(LAYERS, PlyStrength(**STRENGTH), **{**PATH, "criterion": criterion}, **LOAD)
+
+
+def test_failure_refusals():
+    s, k = laminate_ply_stresses(LAYERS, **LOAD), PlyStrength(**STRENGTH)
+    with pytest.raises(ValueError, match="criterion must be one of"):
+        ply_failure(s, k, criterion="tsai")
+    with pytest.raises(ValueError, match="strengths must be"):
+        ply_failure(s, [k, k], criterion="tsai_hill")
+    with pytest.raises(ValueError, match="PlyStresses"):
+        ply_failure(s.stress, k, criterion="tsai_hill")
+
+
+@pytest.mark.parametrize("change, match", [
+    ({"matrix_stiffness_retention": None}, "matrix_stiffness_retention is required.*Kaw.*Tuttle"),
+    ({"fiber_stiffness_retention": None}, "fiber_stiffness_retention is required"),
+    ({"fiber_stiffness_retention": 0.0}, "fiber_stiffness_retention must lie in"),
+    ({"matrix_stiffness_retention": 1.5}, "matrix_stiffness_retention must lie in"),
+    ({"discount": "all"}, "discount must be"), ({"discount": "ply"}, "has no effect"),
+    ({"membrane_force_per_width": None}, "nonzero"), ({"membrane_force_per_width": np.ones((2, 3))}, "one section"),
+    ({"temperature_change": np.zeros(2)}, "one section")])
+def test_path_refusals(change, match):
+    with pytest.raises(ValueError, match=match):
+        progressive_failure(LAYERS, PlyStrength(**STRENGTH), **{**PATH, **LOAD, **change})
+
+
+@pytest.mark.parametrize("criterion", CRITERIA)
+def test_result_surface(criterion):
+    k = PlyStrength(**STRENGTH, transverse_shear_strength=80e6, shear_inclination_tension=0.3,
+                    shear_inclination_compression=0.25)
+    f = ply_failure(laminate_ply_stresses(LAYERS, **LOAD), [k, k, k], criterion=criterion)
+    assert f.failure_index.shape == f.mechanical_reserve_factor.shape == f.mode.shape == (3, 3)
+    assert "thermal stresses are held fixed" in f.scaled_load
+    assert bool(f.notes) == (criterion != "maximum_stress")
+    assert ("unconservative" in " ".join(f.notes)) == (criterion == "puck")
+    assert np.all(np.isnan(f.fracture_angle)) == (criterion != "puck")
+    # an isotropic ply takes part in the path; a hot start that has already failed gives load factor 0
+    p = progressive_failure(LAYERS, k, **{**PATH, "criterion": criterion}, **LOAD)
+    assert 0 < p.first_ply_load_factor <= p.ultimate_load_factor < np.inf
+    hot = progressive_failure(LAYERS, k, **{**PATH, "criterion": criterion}, **LOAD, temperature_change=-5000.0)
+    assert hot.first_ply_load_factor == 0

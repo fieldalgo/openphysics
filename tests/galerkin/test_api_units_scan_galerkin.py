@@ -1164,6 +1164,13 @@ def _laminate_ply_stresses():
                                        temperature_gradient=1.0)
 
 
+def _progressive_failure():
+    from galerkin.laminate_failure import PlyStrength, progressive_failure
+    return progressive_failure, dict(_laminate_ply_stresses()[1], strengths=PlyStrength(**_ply_strength()[1]),
+                                     criterion="maximum_stress", matrix_stiffness_retention=0.3,
+                                     fiber_stiffness_retention=1e-3)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -2237,6 +2244,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:PlyStrength": _ply_strength,
                 "galerkin.laminate_failure:laminate_ply_stresses": _laminate_ply_stresses,
                 "galerkin.laminate_failure:recover_ply_stresses": _recover_ply_stresses,
+                "galerkin.laminate_failure:progressive_failure": _progressive_failure,
                 # curved shell (2026-12-15)
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,

@@ -117,10 +117,11 @@ class ShellResult(ResultSurface):
     """Displacement and rotation (N + E, 3) in global axes: vertices, then the midpoints of ``edges``;
     per triangle at the centroid in its local frame (``frame`` rows e1, e2, n): membrane_force_per_width
     [N_11, N_22, N_12] (N/m), moment_per_width [M_11, M_22, M_12] (N m/m), shear_force_per_width
-    [Q_1, Q_2] (N/m); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J)."""
+    [Q_1, Q_2] (N/m), and strain [e_11, e_22, e_12] and curvature [k_11, k_22, k_12] (1/m) of the reference
+    surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J)."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "applied_force": "N",
-                              "reaction_force": "N", "strain_energy": "J"})
+                              "reaction_force": "N", "strain_energy": "J", "strain": "1", "curvature": "1/m"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -134,6 +135,8 @@ class ShellResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     strain_energy: float
+    strain: np.ndarray | None = None
+    curvature: np.ndarray | None = None
 
 
 def _positive(value, name):
@@ -449,24 +452,7 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
-                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy)
-
-
-def _material_rotation(geo, material_axis):
-    """Per facet (T,) cosine and sine of the angle from e1 to the material axis projected on the facet."""
-    if isinstance(material_axis, (str, bytes)):
-        raise TypeError("material_axis: a (3,) direction in global axes")
-    a = np.asarray(material_axis, dtype=float)
-    if a.shape != (3,) or not np.all(np.isfinite(a)) or not np.linalg.norm(a) > 0.0:
-        raise ValueError("material_axis must be a finite, nonzero (3,) direction in global axes")
-    fr = geo.frame
-    n = fr[:, 2]
-    m = a - (n @ a)[:, None] * n
-    size = np.linalg.norm(m, axis=1)
-    if np.any(size < 1e-3 * np.linalg.norm(a)):
-        raise ValueError("material_axis is (nearly) normal to a facet, so the fibre direction is undefined there")
-    m = m / size[:, None]
-    return np.einsum("tc,tc->t", m, fr[:, 0]), np.einsum("tc,tc->t", m, fr[:, 1])
+                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5])
 
 
 def _facet_section(c, s, section):
@@ -566,7 +552,7 @@ _LAMINATE_QUANTITIES = ("shear_correction_factor", "gauge_pressure", "traction",
 def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0):
     """The unconstrained laminated stiffness and the geometry; not in ``__all__`` (checks)."""
     geo = _ShellGeometry(mesh)
-    c, s = _material_rotation(geo, material_axis)
+    c, s = _laminate_common.material_rotation(geo.frame, material_axis)
     a_t, b_t, d_t, s_t, _ = _facet_section(c, s, _layer_section(layers, shear_correction_factor))
     ke, _, _ = _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t)
     gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
@@ -604,7 +590,7 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
         raise ValueError("solve_laminated_shell needs a galerkin.mesh.ShellMesh")
     section = _layer_section(layers, shear_correction_factor)
     geo = _ShellGeometry(mesh)
-    c, s = _material_rotation(geo, material_axis)
+    c, s = _laminate_common.material_rotation(geo.frame, material_axis)
     a_t, b_t, d_t, s_t, thermal_t = _facet_section(c, s, section)
     ke, tmap, bs = _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t)
     ntri, npts = len(geo.tri), geo.n_p2
@@ -626,7 +612,7 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
                        mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
-                       reaction, energy)
+                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5])
 
 
 def tied_basis(geo):

@@ -1402,7 +1402,11 @@ LAMINATE_FAILURE_MENUS = {
     **{name: ("Pa", "kPa", "MPa", "GPa", "psi", "ksi") for name in (
         "longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
         "transverse_compressive_strength", "in_plane_shear_strength", "transverse_shear_strength")},
-    "tsai_wu_interaction": ("1",), "shear_inclination_tension": ("1",), "shear_inclination_compression": ("1",)}
+    "tsai_wu_interaction": ("1",), "shear_inclination_tension": ("1",), "shear_inclination_compression": ("1",),
+    "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",)}
+LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
+                                "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
+FRACTURE_ANGLE_MENUS = {"fracture_angle": ("deg", "rad")}
 
 PLASTIC_MODELS_MENUS = {
     **dict.fromkeys(("back_stress_modulus", "isotropic_saturation_stress", "cohesion", "cohesion_hardening_modulus"),
@@ -1608,7 +1612,7 @@ def test_r11_every_menu_equals_the_design_table():
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
               APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS,
-              LAMINATE_FAILURE_MENUS)
+              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1629,7 +1633,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS,
-                       **LAMINATE_FAILURE_MENUS}.items():
+                       **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1647,7 +1651,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY}.items():
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2191,13 +2195,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    # galerkin.laminate_failure adds six ply strengths, tsai_wu_interaction and Puck's two inclinations (api), and the
-    # api place of membrane_force_per_width and moment_per_width: 605 and 791 until then.
+    # galerkin.laminate_failure adds six ply strengths, tsai_wu_interaction and Puck's two inclinations and the two
+    # stiffness retentions (api), failure_index, mechanical_reserve_factor, fracture_angle and the first-ply and
+    # ultimate load factors (results), and the api place of membrane_force_per_width and moment_per_width: 605 and 791 until then.
     for name in LAMINATE_FAILURE_MENUS:
         assert units.quantity(name).places == ("api",), name
     for name in ("membrane_force_per_width", "moment_per_width"):
         assert units.quantity(name).places == ("api", "result"), name
-    assert len(units._ENTRIES) == 614 and len(names) == 800
+    assert len(units._ENTRIES) == 621 and len(names) == 807
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

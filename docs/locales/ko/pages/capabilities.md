@@ -87,6 +87,7 @@
 | 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | Python만 | 아니요 | [문서](packages/galerkin/fatigue.md#검증) |
 | 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
+| 복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감 | 후처리 | — | — | `laminate_failure` | Python만 | 아니요 | [문서](packages/galerkin/laminate_failure.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 아니요 | [문서](packages/simcase/frame3d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | Python만 | 아니요 | [문서](packages/galerkin/topology_optimization.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
