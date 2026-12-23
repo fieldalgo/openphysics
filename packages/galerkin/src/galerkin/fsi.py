@@ -302,7 +302,7 @@ def _refuse_separate_parts(mesh, prescribed):
                          "tagged edge of every separate part")
 
 
-def _hanging_parts(mesh, prescribed):
+def _hanging_parts(mesh, prescribed, some_load_carried):
     """Words on the parts that hang on the rest at a point, for a solve that did not converge; "" without one.
 
     The undeformed body does not resist their turning. A load that pulls straight on the point can hold them, so they are
@@ -317,7 +317,8 @@ def _hanging_parts(mesh, prescribed):
     if not free:
         return ""
     count = sum(free.values())
-    return (f". The supports leave {count} free motion{'s' if count > 1 else ''} of parts that meet the rest only at a point, one of "
+    either = " The load may be too large: a part of it was carried. Or:" if some_load_carried else ""
+    return (f".{either} The supports leave {count} free motion{'s' if count > 1 else ''} of parts that meet the rest only at a point, one of "
             f"{where_2d(mesh, moving, 'the part')}: join it to the rest by an edge, hold a tagged edge of it, or start from an "
             "initial_displacement whose stress holds it")
 
@@ -398,7 +399,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             try:
                 trial[free] -= splu(Kff.tocsc()).solve(R[free])
             except RuntimeError as exc:                                  # exactly singular
-                hanging = _hanging_parts(mesh, prescribed_displacement)
+                hanging = _hanging_parts(mesh, prescribed_displacement, increments > 0)
                 if not hanging:
                     raise
                 raise SolidConvergenceError(f"the St. Venant–Kirchhoff tangent is singular ({exc}){hanging}", history) from exc
@@ -410,7 +411,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
         if halvings > 8:
             raise SolidConvergenceError("the St. Venant–Kirchhoff Newton iteration did not converge "
                                         f"(load factor {target:.4g}, last residual {history[-1]:.3e})"
-                                        + _hanging_parts(mesh, prescribed_displacement), history)
+                                        + _hanging_parts(mesh, prescribed_displacement, increments > 0), history)
         step /= 2.0
     disp = np.stack([x[:n2], x[n2:]], axis=1)
     return StVenantKirchhoff2DResult(mesh=mesh, edges=readonly_copy(solid.space.edges),

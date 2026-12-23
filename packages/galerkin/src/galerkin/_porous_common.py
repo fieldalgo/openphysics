@@ -21,6 +21,8 @@ from .core.materials import is_per_region, region_index
 LEGENDRE_POINTS, LEGENDRE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 LEGENDRE_POINTS, LEGENDRE_WEIGHTS = (LEGENDRE_POINTS + 1) / 2, LEGENDRE_WEIGHTS / 2
 UNIFORM_GRID = 1e-12              # relative step spread up to which each step keeps its own factor key
+PRESSURE_ERROR = 1e-6            # largest error of a pressure that is lost in rounding, over the largest pressure
+PAIR_ROUNDING = 1e-24             # a refinement step this small against the unknowns is rounding of the pairs
 RESIDUAL_TOLERANCE = 1e-10        # normalized free residual of a step; above it the system is singular
 SCHEMES = ("bdf2", "backward_euler")
 
@@ -417,7 +419,7 @@ def coefficients(scheme, step):
 
 # -- solve ------------------------------------------------------------------------------------------------------
 
-def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
+def constrained_solve(A, rhs, fixed, cache, key, what, apply=None, pressure=None):
     """x with x[row] = value for {row: value} in ``fixed`` and A x = rhs on the other rows; the full residual
     r = A x - rhs (the reactions on the fixed rows). ``rhs`` is an array or a double-double pair: a right-hand side
     that holds a product (a storage term of the last step) must be a pair, or its rounding enters r. The free block is equilibrated symmetrically by
@@ -425,7 +427,8 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     rounding) and factored once per ``key``. The solve is refined with residuals in double-double arithmetic
     (galerkin._double_double: the same bits on every platform) from ``apply`` (a pair x -> the pair A x; by default
     the stored A), and the returned residual is the same product: with the level-free diffusion product the
-    absolute pressure level does not enter."""
+    absolute pressure level does not enter. ``pressure``: (first pressure row, mask of the pressures to judge, their
+    coordinates); a pressure that the refinement leaves off by more than ``PRESSURE_ERROR`` is refused."""
     from scipy.sparse.linalg import splu
     import scipy.sparse as sp
     n = A.shape[0]
@@ -449,9 +452,10 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     product = stored if apply is None else apply
     x = np.zeros(n), np.zeros(n)
     x[0][rows] = values
+    step = np.zeros(len(free))
     for _ in range(4):                       # the first pass is the plain solve; then refinement
         r = dd.add(product(x), minus_rhs)
-        step = scale * lu.solve(scale * r[0][free])
+        before, step = step, scale * lu.solve(scale * r[0][free])
         x[0][free], x[1][free] = dd.add((x[0][free], x[1][free]), (-step, 0.0))
     r = dd.add(product(x), minus_rhs)
     xf = x[0]
@@ -461,4 +465,28 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
             size[free], 1e-300 + 1e-12 * float(np.max(size[free]))))):
         raise ValueError(f"{what}: the system is singular or ill-conditioned (row residual above "
                          f"{RESIDUAL_TOLERANCE:g} of its terms); prescribe a value where the field has no other anchor")
+    if pressure is not None:
+        start, judged, points = pressure
+        inside = free >= start
+        inside[inside] = judged[free[inside] - start]
+        size = float(np.max(np.abs(xf[start:]), initial=0.0))
+        largest = float(np.max(np.abs(xf[free]) / scale, initial=0.0))        # of all unknowns, in the units of the solve
+        off = _left_over(before[inside], step[inside], PAIR_ROUNDING * largest * scale[inside])
+        if len(off) and np.max(off) > PRESSURE_ERROR * size:
+            worst = int(np.argmax(off))
+            px, py = points[free[inside][worst] - start]
+            raise ValueError(f"{what}: the pressure about x = {px:.6g} m, y = {py:.6g} m is lost in rounding: it is off by about "
+                             f"{off[worst] / size:.1g} of the largest pressure. What lies there is nearly cut off from every "
+                             "prescribed pressure: compare the permeabilities of the regions, or prescribe a pressure there")
     return xf, rf
+
+
+def _left_over(before, last, floor):
+    """The error that the refinement leaves, per unknown, from its last two steps: the rest of a geometric series.
+
+    Where a layer of next to no permeability cuts a region off, the factorization has lost the level of its pressure, and
+    the steps shrink slowly or not at all. floor: a last step below it is the rounding of the pairs."""
+    a, b = np.abs(before), np.abs(last)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rest = np.where(b < a, b * b / np.abs(before - last), np.inf)
+    return np.where(b > floor, rest, 0.0)

@@ -221,6 +221,9 @@ class StoredLevels:
     def __init__(self, mesh, scalar, rows, mass, what, skeleton=None):
         self.levels, part = parts_without_pressure_level(mesh, scalar, rows)
         self.mesh, self.triangle_part, self.what = mesh, part, what
+        self.off = np.zeros((2, int(part.max()) + 2))                  # errors of the levels at the last two instants
+        self.judged = np.ones(scalar.size, dtype=bool)                 # the other parts: ``constrained_solve`` judges them
+        self.judged[scalar.cells[np.isin(part, self.levels)]] = False
         if not len(self.levels):
             return
         count = int(part.max()) + 1
@@ -238,19 +241,25 @@ class StoredLevels:
             square, energy = np.bincount(owner, push ** 2, self.count), np.bincount(owner, push * (stiffness @ push), self.count)
             self.capacity += np.divide(square ** 2, energy, out=np.zeros(self.count), where=energy > 0)
 
-    def check(self, residual, pressure, previous, rate, step):
-        """residual: of the pressure rows, as flow rates; rate: a0 / dt."""
+    def check(self, residual, pressure, previous, coefficients, step):
+        """residual: of the pressure rows, as flow rates; coefficients: (a0, a1, a2) of the time scheme.
+
+        The level error of a step stays in the stored fluid, so the errors follow the scheme and add up with their signs."""
         if not len(self.levels):
             return
         size = np.zeros(self.count)
         np.maximum.at(size, self.part, np.maximum(np.abs(pressure), np.abs(previous)))
-        error = np.abs(np.bincount(self.part, residual, self.count))
-        lost = self.levels[error[self.levels] > LEVEL_ERROR * size[self.levels] * rate * self.capacity[self.levels]]
+        a0, a1, a2 = coefficients
+        new = np.divide(step * np.bincount(self.part, residual, self.count), self.capacity, out=np.zeros(self.count),
+                        where=self.capacity > 0)
+        self.off = np.stack([(new - a1 * self.off[0] - a2 * self.off[1]) / a0, self.off[0]])
+        error = np.abs(self.off[0])
+        lost = self.levels[error[self.levels] > LEVEL_ERROR * size[self.levels]]
         if len(lost):
             first = lost[0]
-            off = error[first] / (rate * self.capacity[first] * size[first])
+            off = error[first] / size[first]
             raise ValueError(f"{self.what}: the pressure level of {where_2d(self.mesh, self.triangle_part == first)} is lost in rounding "
-                             f"(off by about {off:.1g} of the pressure): the fluid that a time step of {step:.4g} s stores there is too "
+                             f"(off by about {off:.1g} of the pressure, all steps together): the fluid that a time step of {step:.4g} s stores there is too "
                              "small against what could flow. Take shorter time steps, check storage_coefficient, or prescribe a pressure on "
                              "the part")
 
@@ -317,7 +326,8 @@ def solve_darcy(mesh, *, permeability, dynamic_viscosity, prescribed_pore_pressu
     flux, given = data.flux_load(None)
     rhs = src + flux + pc.gravity_load(scalar, mob, rho_g)
     p, residual = pc.constrained_solve(H, rhs, data.rows.values(None), {}, 0, "solve_darcy",
-                                       apply=lambda v: pc.level_free_product(H, v))
+                                       apply=lambda v: pc.level_free_product(H, v),
+                                       pressure=(0, np.ones(scalar.size, dtype=bool), scalar.points))
     flows = data.flows(residual, given)
     return DarcyResult(pore_pressure=_frozen(p), edges=_frozen(scalar.space.edges) if order == 2 else None,
                        element_order=order, darcy_velocity=_frozen(velocity(scalar, mob, rho_g, p)),
@@ -407,8 +417,9 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(nominal or dt, a0),
                                            "solve_transient_darcy",
                                            apply=lambda v, c=a0 / dt: dd.add(dd.scale(storage_product(v), c),
-                                                                                   pc.level_free_product(H, v)))
-        levels.check(residual, p, previous, a0 / dt, dt)
+                                                                                   pc.level_free_product(H, v)),
+                                           pressure=(0, levels.judged, scalar.points))
+        levels.check(residual, p, previous, (a0, a1, a2), dt)
         history.append(p)
         step_flows = data.flows(residual, given)
         for tag in tags:
