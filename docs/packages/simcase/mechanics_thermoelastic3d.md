@@ -13,7 +13,7 @@ and two kinds of supports. The solves are `galerkin.solve_steady_heat_3d` and
 [`galerkin.solve_thermoelasticity_3d`](../galerkin/thermoelasticity3d.md). The coupling is
 one-way: no mechanical feedback to heat. Studio's
 [3D model](studio_3d.md#solid-mechanics-thermal-stress) builds and runs models of this
-kind; it does not open a JSON document of it.
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
@@ -575,8 +575,7 @@ XS1–XS3 have no flux, so their values did not change.
   share an edge are refused ("physics.<name>.prescribed_temperature: conflicting temperatures at
   node 46 (…)"), since the shared nodes take one temperature; and every separate body needs its own
   fixed temperature or convection (above), since no heat crosses a gap.
-- Studio does not open a JSON document of this kind (its 3D model builds its own), and the results of
-  `run` are not exported to other formats.
+- The results of `run` are not exported to other formats.
 - **Size.** Above 10,000 free unknowns the elastic system is first solved by preconditioned
   conjugate gradients, accepted by a correction test; the direct sparse factorisation is built only
   when that is not accepted or the iteration is not entered, and below that size it is always used

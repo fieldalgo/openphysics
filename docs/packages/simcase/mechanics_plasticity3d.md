@@ -12,7 +12,7 @@ function and linear isotropic and kinematic hardening. The solve is
 It is the kind `mechanics_nonlinear3d`. Geometry, mesh routes, boundary names, supports and loads are those of
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md). Studio's
 [3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
-kind; it does not open a JSON document of it.
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
