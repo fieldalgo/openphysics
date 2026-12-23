@@ -167,7 +167,8 @@ lets refinement use more threads. With 1 everything runs on the calling thread, 
 before. With more, refinement runs in a thread pool of that size made for the call (not
 rayon's global pool, and `RAYON_NUM_THREADS` is not read), and its flip passes test
 candidates in parallel on a snapshot; the sequential pass takes a parallel result only
-where the snapshot still holds. The mesh and its `stats` are therefore the same for any
+where the snapshot still holds. Smoothing tries points in parallel that share no
+tetrahedron, each after its neighbours of lower index, as the sequential pass does. The mesh and its `stats` are therefore the same for any
 `threads`, bit for bit; only the time changes. 0, negative numbers, bools and non-integers
 raise. Keep 1 when meshes already run in parallel processes or threads: on a 4-core
 machine, 4 processes at once with 4 threads each took about 15% longer per mesh than
@@ -889,5 +890,6 @@ See [third-party software](../../third-party.md).
   triangulations walk their triangle adjacency. Neither is tuned further yet.
 - The kernel refuses fewer than four affinely independent points and
   coordinates outside 0 or [2⁻¹²⁰, 2¹²⁰] in magnitude. It runs on one thread unless
-  `threads` asks for more, and then only refinement's flip passes run in parallel.
+  `threads` asks for more, and then only refinement's flip passes and smoothing run in
+  parallel.
 - No musllinux, 32-bit or free-threaded CPython wheels.

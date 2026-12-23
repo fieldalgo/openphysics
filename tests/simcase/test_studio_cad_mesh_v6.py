@@ -207,6 +207,19 @@ def test_a_mesher_failure_is_refused_by_stage(mesher, monkeypatch, kind, message
     assert message not in reply["refused"] and message in reply["log"]
 
 
+def test_a_mesh_takes_the_processors_it_may_use_up_to_four(mesher, monkeypatch):
+    import meshloom
+    asked, real = [], meshloom.generate3d
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: asked.append(k["threads"]) or real(*a, **k))
+    built = []
+    for usable in (1, 3, 64):
+        monkeypatch.setattr(cad_mesh.os, "sched_getaffinity", lambda pid, n=usable: set(range(n)), raising=False)
+        built.append(cad_mesh.build(cylinder(h=1.0), DOC, SETTINGS))
+    assert asked == [1, 3, 4]
+    for other in built[1:]:
+        assert np.array_equal(built[0]["nodes_m"], other["nodes_m"]) and np.array_equal(built[0]["tetrahedra"], other["tetrahedra"])
+
+
 def test_the_point_cap_stays_a_mesh_limit(mesher, monkeypatch):
     import meshloom
 

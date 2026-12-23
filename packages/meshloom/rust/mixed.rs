@@ -425,6 +425,28 @@ impl<'a> Mixed<'a> {
         orient(&p.map(|q| self.exact(q))).exact_sign()
     }
 
+    /// `orient3d` as it would be with point `i` of `p` at the doubles `q` (the same exact sign).
+    pub fn orient3d_at(&self, p: [Pt; 4], i: usize, q: &P3, n: &mut MixedCounters) -> i8 {
+        n.calls += 1;
+        // the moved point's own entry is not read: any double-valued one stands in for it
+        let mut others = p;
+        others[i] = p[(i + 1) % 4];
+        if let Some(mut x) = self.double_only(&others) {
+            x[i] = *q;
+            return pr::orient3d(&x[0], &x[1], &x[2], &x[3], &mut n.input);
+        }
+        n.interval += 1;
+        let mut x = others.map(|k| self.approx(k));
+        x[i] = q.map(Ef::point);
+        if let Some(s) = orient(&x).sign() {
+            return s;
+        }
+        n.exact += 1;
+        let mut x = others.map(|k| self.exact(k));
+        x[i] = q.map(Dy::from_f64);
+        orient(&x).exact_sign()
+    }
+
     /// Positive when e is inside the sphere through a positively oriented a, b, c, d,
     /// as [`pr::insphere`].
     pub fn insphere(&self, p: [Pt; 5], n: &mut MixedCounters) -> i8 {
