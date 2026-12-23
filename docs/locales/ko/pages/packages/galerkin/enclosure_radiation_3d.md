@@ -11,14 +11,25 @@
 ## API와 단위
 
 ```python
+import numpy as np
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.thermal3d import enclosure_view_factors_3d, solve_steady_heat_3d
+
+plate = box_mesh(0.1, 0.1, 0.01, 4, 4, 1)                  # 0.1 m 떨어져 마주 보는 두 판, 단위 m
+shift = plate.num_nodes
+mesh = Mesh3D(np.vstack([plate.nodes, plate.nodes + [0.0, 0.0, 0.11]]), np.vstack([plate.tets, plate.tets + shift]),
+              tagged_faces={"lower_top": plate.tagged_faces["z1"], "upper_bottom": plate.tagged_faces["z0"] + shift})
+fixed = {**{int(n): 800.0 for n in plate.boundary["z0"]},
+         **{int(n) + shift: 320.0 for n in plate.boundary["z1"]}}
+
 result = solve_steady_heat_3d(
     mesh, thermal_conductivity=3.0, prescribed_temperature=fixed,
-    enclosure_radiation={"inner_out": (0.7, 320.0), "outer_in": (0.45, 320.0)},  # (방사율, 주변 K)
+    enclosure_radiation={"lower_top": (0.7, 320.0), "upper_bottom": (0.45, 320.0)},  # (방사율, 주변 K)
 )
 result.outward_enclosure_radiative_heat_rate   # 절점별 W, 양수는 물체를 떠남
 result.newton_residuals                        # Newton 수렴 기록
 
-factors = enclosure_view_factors_3d(mesh, boundary_tags=["inner_out", "outer_in"])
+factors = enclosure_view_factors_3d(mesh, boundary_tags=["lower_top", "upper_bottom"])
 factors.view_factor        # (F, F): 행 i = 면 i를 떠난 복사 중 면 j에 처음 닿는 비율
 factors.area               # (F,) 면 넓이, m^2
 factors.faces, factors.surfaces   # 바깥쪽으로 감은 절점 세 개와 각 면의 태그
