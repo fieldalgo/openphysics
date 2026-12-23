@@ -166,3 +166,12 @@ def test_an_inward_species_flux_is_n_dot_d_grad_c_with_n_outward():
     gradient = -q / D                                                        # dc/dx
     assert (-1.0) * D * gradient == pytest.approx(q)
     assert result.balance["A"]["diffusive_inflow"]["left"] == pytest.approx(q * 0.002, rel=1e-9)
+
+
+# ---- independent review, 2026-12-23, item 7: an enthalpy on a surface reaction -------------------------------------
+
+def test_a_surface_reaction_enthalpy_is_refused_not_ignored():
+    rx = st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1e-6, reaction_enthalpy=-5e4)
+    with pytest.raises(ValueError, match="reaction_enthalpy is taken on volume reactions only"):
+        st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"), surface_reactions={"top": [rx]},
+                                   prescribed_concentration={"left": {"A": 1.0}})

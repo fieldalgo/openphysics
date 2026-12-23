@@ -282,6 +282,10 @@ def _reaction(doc, rx, at, species, place, label, temperature):
                               float(a["activation_energy"]))
         out[f"{direction}_orders"] = given if how == "given" else None
     if "reaction_enthalpy" in rx:
+        if place == "surface":
+            _refuse(f"{at}.reaction_enthalpy: reaction_enthalpy is taken on volume reactions only (the result's "
+                    "heat_source_density); a surface reaction's heat would be a boundary heat flux, which this kind "
+                    "does not report", f"{at}.reaction_enthalpy")
         out["reaction_enthalpy"] = float(rx["reaction_enthalpy"])
     return out
 

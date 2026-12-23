@@ -38,7 +38,8 @@ reactor.summary()["balance"]["A"]["closure"]   # 깊이 1 m당 화학종 수지
   - `forward_rate_constant` 또는 `forward_arrhenius: {pre_exponential_factor, activation_energy}`;
   - 선택적 `reverse_rate_constant` 또는 `reverse_arrhenius`;
   - 선택적 `forward_orders`와 `reverse_orders`(`{화학종: 정수}`). 촉매와 생성물을 포함해 어떤 화학종이든 가리킬 수 있습니다;
-  - 선택적 `reaction_enthalpy`(그러면 결과에 반응열 `heat_source_density`가 들어갑니다).
+  - 선택적 `reaction_enthalpy`, 부피 반응에만(그러면 결과에 반응열 `heat_source_density`가 들어갑니다). 표면 반응에서는
+    거부합니다.
 - `advection_velocity: [x, y]`: 상수 벡터. 이것도 `flow`도 없으면 확산만 합니다.
 - `flow: {...}`: 문서가 푸는 흐름([흐름 블록](#흐름-블록) 참고). `advection_velocity`와 함께 쓸 수 없습니다.
 - `temperature`: Arrhenius 속도에 필요하며, 아니면 쓰지 않는다고 알립니다(`I-UNUSED-PROPERTY`).

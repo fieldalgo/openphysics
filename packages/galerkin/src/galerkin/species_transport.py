@@ -485,6 +485,11 @@ class _Problem:
                 rxs = [rxs] if isinstance(rxs, MassActionReaction) else list(rxs)
                 self.surface[tag] = [_Reaction(r, self.names, self.temperature_given, f"surface_reactions[{tag!r}][{k}]")
                                      for k, r in enumerate(rxs)]
+                for k, rx in enumerate(self.surface[tag]):
+                    if rx.enthalpy is not None:
+                        raise ValueError(f"surface_reactions[{tag!r}][{k}]: reaction_enthalpy is taken on volume "
+                                         "reactions only (the heat source density); a surface reaction's heat would "
+                                         "be a boundary heat flux, which this solver does not report")
         self.source = self._source(species_source_density)
         self.edge_geometry = {}
         self._refuse_doubled_edges()
