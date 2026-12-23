@@ -504,7 +504,21 @@ and 920 s (the first three beside test runs, load about 2; the fourth alone). Wh
   same as the mass-flux form. So the remaining difference, about +6 %, is not the inlet: it is close to the
   matched-inlet difference of N12 on this mesh (+4.2 %), as the draft predicted (about +4 %).
 - The low-Mach warning came at M 0.1 (both forms), not at M 0.2. No inlet backflow was counted.
-- Mesh B (study runs, not judged) follows.
+- **Mesh B** (wall cell 0.05 D, 3,284 triangles; study runs, not judged; velocity form; 2,171 and 2,923 s, beside
+  test runs part of the time), next to mesh A:
+
+  | | mesh A | mesh B |
+  |---|---|---|
+  | C_D at t = 40, M 0.2 / 0.1 | 1.8036 / 1.9256 | 1.7783 / 1.9117 |
+  | extrapolated to M → 0 | 1.9662 (+15.6 %) | 1.9562 (+15.0 %) |
+  | fluctuation over 30–40 D/U, M 0.2 / 0.1 | 17 % / 21 % | 18 % / 23 % |
+  | mean over 30–40 D/U, M 0.2 / 0.1 (*post hoc*) | 1.8369 / 1.8092 | 1.8146 / 1.7865 |
+  | mean extrapolated to M → 0 | 1.8000 (+5.8 %) | 1.7771 (+4.5 %) |
+  | L_r at t = 40, M 0.2 / 0.1 (D) | 2.089 / 2.047 | 2.043 / 1.990 |
+  | the matched-inlet difference of N12 | +4.2 % | +1.5 % |
+
+  The values at one instant hardly depend on the mesh; the means fall with it, by about as much as the matched-inlet
+  difference does. So the error at an instant is the resonance, and the error of the mean is mostly the mesh.
 
 ## Limitations
 
