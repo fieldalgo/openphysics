@@ -89,7 +89,7 @@ of the modelled part. The summary gives powers and currents twice, as `modelled_
 Hartmann number and the mean velocity are those of the full duct. The electric condition of a symmetry side follows from the
 field, as in [`flow.mhd_duct2d`](mhd2d.md#keys-of-flowmhd_duct2d): no current crosses a side that the field crosses, and an electric key there is
 refused; a side along the field has one potential, 0 V if no key gives another, and the key is required when another side has a
-prescribed potential.
+prescribed potential. **The potential V0 of a side along the field is the mean of the two halves**: an electrode at V on the modelled half stands for one at 2 V0 − V on the other. For the same V on both halves give the side V as well; with 0 V there the other electrode is at −V.
 
 ## The grid
 
