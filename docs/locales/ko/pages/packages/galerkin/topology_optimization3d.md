@@ -50,7 +50,7 @@ x = `volume_fraction`에서 시작하고 2D 함수의 최적성 기준 규칙으
 체적이 목표와 반올림 수준까지 같도록 승수를 이분법으로 찾음). 한 갱신의 최대 설계 변화가 `relative_tolerance`(기본
 1e-2) 이하가 되거나 `iteration_limit`(기본 200)번 갱신하면 멈추고, `reason`이 어느 쪽인지 알려 줍니다. 갱신마다
 희소 직접 풀이 한 번(자유 변위에 SciPy SuperLU)과 이분법이 돕니다. 무작위 요소가 없어 실행 결과가 비트 단위로
-같습니다.
+같습니다. `move_limit`가 `relative_tolerance` 이하이면 거부합니다. 모든 갱신이 수렴으로 읽히기 때문입니다.
 
 **갱신 방법.** `method="oc"`(기본)는 위의 최적성 기준 규칙입니다. `method="mma"`는 대신 Svanberg의 이동 점근선
 방법을 씁니다:

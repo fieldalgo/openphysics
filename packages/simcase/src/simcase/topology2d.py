@@ -26,7 +26,7 @@ from .diagnostics import DocumentError
 from .mechanics import COMPONENTS, PLANES, default_traction_free_03, displacement_components_03, single_study_03, \
     vector_03
 from .registry import PhysicsKind, register
-from .topology3d import DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, parameters
+from .topology3d import DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, check_step, parameters
 
 TYPE = "mechanics.topology2d"
 KIND_NAME = "topology2d"
@@ -177,6 +177,7 @@ def validate_topology2d(doc) -> None:
             ("iteration_limit", 0 <= v["iteration_limit"] <= MAXIMUM_ITERATIONS, f"0 to {MAXIMUM_ITERATIONS}")):
         if not ok:
             _refuse(f"{path}.{key}: {key.replace('_', ' ')} is {words}", f"{path}.{key}", "E-DOMAIN")
+    check_step(v, path)
     default_traction_free_03(doc, name, p, exterior_sides(h)[1])
     single_study_03(doc, TYPE)
 
