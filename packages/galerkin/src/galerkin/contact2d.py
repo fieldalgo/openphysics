@@ -80,7 +80,8 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
            "solve_large_sliding_frictional_contact_2d", "MissedContactError", "MissedContactWarning",
            "CoarseContactWarning", "NeoHookean2D", "FiniteStrainContactStep2DResult",
            "FiniteStrainContact2DResult", "FiniteStrainFrictionalContact2DResult", "solve_finite_strain_contact_2d",
-           "solve_finite_strain_frictional_contact_2d", "ContactStepHalvingWarning"]
+           "solve_finite_strain_frictional_contact_2d", "ContactStepHalvingWarning",
+           "ContactStepEquilibriumWarning"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -1645,6 +1646,10 @@ WEIGHT_FLOOR = 1e-12
 ROW_FLOOR = 1e-10
 #: a force row's scale is at least this fraction of the largest row scale
 ROW_SHARE = 1e-3
+#: a load step whose change of the Green-Lagrange strain (largest entry, any element) exceeds this is large
+LARGE_STEP = 0.1
+#: a large step solved again in two sub-steps must agree to this fraction of its deformation increment
+EQUILIBRIUM_TOLERANCE = 1e-2
 #: iterative refinements of each Newton solve with its SuperLU factorisation
 REFINEMENTS = 2
 #: the finite-strain solvers take only plane strain
@@ -1707,7 +1712,9 @@ class FiniteStrainContactStep2DResult(ResultSurface):
 @dataclass(frozen=True)
 class FiniteStrainContact2DResult(ResultSurface):
     """The load steps of a frictionless finite-strain solve (``steps``), the plane and the material;
-    ``halved_steps`` the indices of the steps that were halved (see ContactStepHalvingWarning)."""
+    ``halved_steps`` the indices of the steps that were halved (see ContactStepHalvingWarning), ``checked_steps``
+    those large enough to be solved again in two sub-steps and ``doubtful_steps`` those whose two answers differ
+    (see ContactStepEquilibriumWarning)."""
     UNITS = MappingProxyType({})
     BASIS = "planar"
 
@@ -1715,12 +1722,15 @@ class FiniteStrainContact2DResult(ResultSurface):
     plane: str
     material: NeoHookean2D
     halved_steps: tuple = ()
+    checked_steps: tuple = ()
+    doubtful_steps: tuple = ()
 
 
 @dataclass(frozen=True)
 class FiniteStrainFrictionalContact2DResult(ResultSurface):
     """The load steps of a frictional finite-strain solve (``steps``), the friction coefficient of each pair, the
-    plane and the material; ``halved_steps`` the indices of the steps that were halved."""
+    plane and the material; ``halved_steps``, ``checked_steps`` and ``doubtful_steps`` as in
+    FiniteStrainContact2DResult."""
     UNITS = MappingProxyType({"friction_coefficient": "1"})
     BASIS = "planar"
 
@@ -1729,6 +1739,8 @@ class FiniteStrainFrictionalContact2DResult(ResultSurface):
     plane: str
     material: NeoHookean2D
     halved_steps: tuple = ()
+    checked_steps: tuple = ()
+    doubtful_steps: tuple = ()
 
 
 #: smallest |U_ii| / max |U_ii| of the equilibrated Newton system's SuperLU factor below which it is singular
@@ -1761,6 +1773,12 @@ class ContactStepHalvingWarning(UserWarning):
     """A load step of a finite-strain contact solve was halved before it converged. A large step can reach another
     equilibrium of the nonlinear problem (a compressed pair with a frictionless interface can also tilt): run the
     path again with more load steps and compare."""
+
+
+class ContactStepEquilibriumWarning(UserWarning):
+    """A large load step of a finite-strain contact solve (a change of the Green-Lagrange strain above LARGE_STEP),
+    solved again in two sub-steps, gave an answer that differs by more than EQUILIBRIUM_TOLERANCE of the step's
+    deformation: the step may have reached another equilibrium. Run again with more steps."""
 
 
 class _Failed(Exception):
@@ -2379,12 +2397,9 @@ def _finite_strain_solve(steps, plane, material, mu_value):
             out.append(tuple(per))
         return tuple(out)
 
-    for index, d in enumerate(data):
-        f_target = np.concatenate([s["load"] for s in d["systems"]])
-        v_target = np.concatenate([s["values"] for s in d["systems"]])
-        s_target = _rigid_shifts(d)
-        origin = dict(state)
-        done, dt, halvings = 0.0, 1.0, 0
+    def advance(origin, f_target, v_target, s_target, index, dt):
+        """The step from the converged state origin to the targets, in sub-steps of dt halved on failure."""
+        state, done, halvings = origin, 0.0, 0
         wslip, slip_inc = np.zeros(m), np.zeros(m)
         while done < 1.0:
             tau = min(1.0, done + dt)
@@ -2408,6 +2423,32 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                 wslip = wslip + geo["slip"]
                 slip_inc = slip_inc + np.where(record["live"], geo["slip"] / np.where(w > 0, w, 1.0), 0.0)
             state, done = new, tau
+        return state, record, halvings, wslip, slip_inc
+
+    checked, doubtful = [], []
+    for index, d in enumerate(data):
+        f_target = np.concatenate([s["load"] for s in d["systems"]])
+        v_target = np.concatenate([s["values"] for s in d["systems"]])
+        s_target = _rigid_shifts(d)
+        origin = dict(state)
+        state, record, halvings, wslip, slip_inc = advance(origin, f_target, v_target, s_target, index, 1.0)
+        # a large step (a change of the Green-Lagrange strain above LARGE_STEP) is solved again in two sub-steps; a
+        # different answer means the step may have reached another equilibrium
+        growth = max(float(np.abs(_green_lagrange(bk, state["u"][eng.body(b)])
+                                  - _green_lagrange(bk, origin["u"][eng.body(b)])).max(initial=0.0))
+                     for b, bk in enumerate(eng.bulks))
+        if growth > LARGE_STEP:
+            checked.append(index)
+            du = state["u"] - origin["u"]
+            scale = max(float(np.linalg.norm(eng.deviation(du).reshape(-1, 2), axis=1).max(initial=0.0)),
+                        np.finfo(float).tiny)
+            try:
+                twice = advance(origin, f_target, v_target, s_target, index, 0.5)[0]
+                apart = float(np.linalg.norm((twice["u"] - state["u"]).reshape(-1, 2), axis=1).max(initial=0.0))
+            except ContactConvergenceError:
+                apart = np.inf
+            if apart > EQUILIBRIUM_TOLERANCE * scale:
+                doubtful.append(index)
         slip_total = slip_total + slip_inc
         results.append(_finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total,
                                                   history_of))
@@ -2417,10 +2458,22 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                       f"({[results[k].halvings for k in halved]} halvings); a large step can reach another "
                       "equilibrium: run the path again with more load steps and compare", ContactStepHalvingWarning,
                       stacklevel=3)
+    if doubtful:
+        warnings.warn(f"finite-strain contact: load step(s) {doubtful} are large and may have reached another "
+                      "equilibrium (solved again in two sub-steps, the answer differs by more than "
+                      f"{EQUILIBRIUM_TOLERANCE:g} of the step's deformation); run again with more steps",
+                      ContactStepEquilibriumWarning, stacklevel=3)
+    checked, doubtful = tuple(checked), tuple(doubtful)
     if eng.frictional:
         return FiniteStrainFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, material,
-                                                     halved)
-    return FiniteStrainContact2DResult(tuple(results), plane, material, halved)
+                                                     halved, checked, doubtful)
+    return FiniteStrainContact2DResult(tuple(results), plane, material, halved, checked, doubtful)
+
+
+def _green_lagrange(bulk, u):
+    """(T, 2, 2) Green-Lagrange strains (F^T F - I) / 2 = (H + H^T + H^T H) / 2 of one body."""
+    h = bulk.displacement_gradient(u)
+    return 0.5 * (h + np.swapaxes(h, 1, 2) + np.swapaxes(h, 1, 2) @ h)
 
 
 def _finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total, history_of):
@@ -2504,7 +2557,10 @@ def solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean
     iterations, a singular system, or no step that keeps J > 0 in every element) is halved, at most 4 times
     (MAX_HALVINGS); then ContactConvergenceError is raised. A halved step raises ContactStepHalvingWarning, and the
     result lists it in ``halved_steps``: a large step can reach another equilibrium of the nonlinear problem, so run
-    the path again with more steps and compare.
+    the path again with more steps and compare. A large step (a change of the Green-Lagrange strain above
+    LARGE_STEP = 0.1 in some element) is solved again in two sub-steps from the same start; if the answers differ
+    by more than EQUILIBRIUM_TOLERANCE = 1e-2 of the step's deformation, ContactStepEquilibriumWarning is raised
+    and the step is listed in ``doubtful_steps`` (the one-step answer is kept).
 
     steps: a sequence of ContactLoadStep2D (same meshes, materials, prescribed DOFs and pairs in every step);
     plane must be 'strain'; material NeoHookean2D. Returns a FiniteStrainContact2DResult. Rigid masters only
@@ -2525,9 +2581,9 @@ def solve_finite_strain_frictional_contact_2d(steps, *, plane="strain", friction
     measured in the frame that turns with each slave edge, dx_k = (x_k - x_1) - R_e (xbar_k - xbar_1) and
     dy_l = (y_l - x_1) - R_e (ybar_l - xbar_1) with R_e the edge's rotation since then, D and M of the current
     geometry and t_j the unit tangent of the length-weighted average of the current slave edge normals at the
-    node; a superposed rigid motion (translation and rotation) of all bodies causes no slip. The friction force is the work of the traction
-    on the material points, lam_T t_j . (D dx - M dy) (not the derivative of the slip), so the system is
-    unsymmetric. friction_coefficient: a scalar >= 0 or one value per pair. Returns a
+    node; a superposed rigid motion (translation and rotation) of all bodies causes no slip. The friction force is
+    the work of the traction on the material points, lam_T t_j . (D dx - M dy) (not the derivative of the slip), so
+    the system is unsymmetric. friction_coefficient: a scalar >= 0 or one value per pair. Returns a
     FiniteStrainFrictionalContact2DResult.
     """
     return _finite_strain_solve(steps, plane, material, friction_coefficient)
