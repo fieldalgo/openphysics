@@ -17,6 +17,11 @@ depth) or ``axisymmetric`` (the hoop potential A_phi on (r, z), over the full re
   "resistance": R}}``, stranded coils driven by their current or by a terminal voltage through their winding
   resistance (required then); ``prescribed_magnetic_vector_potential`` optional (A_phi = 0 on the axis).
 
+- With a ``circuit`` (``simcase.em_circuit``) the coils, or the planar ``conductors`` and stranded ``windings: {name:
+  {"sides": {region: {"turn_count": N, "direction": "+z" | "-z"}}}}``, have ``nodes: [positive, negative]`` in place of
+  a drive, and ``galerkin.circuit_eddy_current`` solves the field and the circuit together; a planar component then
+  gives its ``depth``, the length along z.
+
 A drive is a constant (acting from the first step), ``{"waveform": "sine", "amplitude", "frequency", "phase"}``
 (amplitude sin(2 pi f t + phase)) or ``{"waveform": "table", "time": [...], "values": [...]}`` (piecewise linear,
 held at its first value before its first time and at its last value after its last time). A conductor or coil with
@@ -36,6 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import em_circuit
 from . import em_core_loss as core
 from . import results_common
 from .registry import PhysicsKind, register
@@ -44,7 +50,11 @@ from .schema import Document
 TYPE = "em.transient_eddy2d"
 RESULT_FORMAT = "em.transient_eddy2d-result-v1"
 FIELD_LAYOUTS = {"2d": "em-transient-eddy2d-p1-v1", "axisymmetric": "em-transient-eddy-axisymmetric-p1-v1"}
+#: the layouts of a run with a circuit: totals over the depth, and the circuit's arrays
+CIRCUIT_LAYOUTS = {"2d": "em-transient-eddy2d-circuit-p1-v1",
+                   "axisymmetric": "em-transient-eddy-axisymmetric-circuit-p1-v1"}
 KEY = "prescribed_magnetic_vector_potential"
+DIRECTIONS = {"+z": 1.0, "-z": -1.0}
 SCHEMES = ("bdf2", "backward_euler")
 WAVEFORMS = ("sine", "table")
 #: the most instants a document asks (the per-instant arrays hold every node and triangle at each)
@@ -101,6 +111,16 @@ def transient_slots():
     for key, quantity in AXISYMMETRIC_DRIVES:
         out += _drive_slots(k, key, quantity)
     out += core.slots(p, period=True)
+    w = f"{p}.windings.*"
+    out += [*em_circuit.nodes_slots(c), *em_circuit.nodes_slots(k), *em_circuit.nodes_slots(w),
+            {"pattern": f"{p}.windings", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": w, "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{w}.sides", "kind": "structural", "forms": ["OBJECT"], "required": True},
+            {"pattern": f"{w}.sides.*", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{w}.sides.*.turn_count", "kind": "quantity", "quantity": "turn_count", "forms": ["BC"],
+             "required": True},
+            {"pattern": f"{w}.sides.*.direction", "kind": "enum", "values": list(DIRECTIONS), "required": True},
+            *em_circuit.circuit_slots(p, _drive_slots)]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -190,7 +210,21 @@ def _sources(doc, h, p, path, axisymmetric):
         shape = "an axisymmetric" if axisymmetric else "a planar"
         _refuse(f"{path}.{other}: {shape} document drives {key}, not {other}", f"{path}.{other}")
     sources = p.get(key) or {}
-    if not sources and not axisymmetric:
+    circuit = em_circuit.BLOCK in p
+    if "windings" in p and (axisymmetric or not circuit):
+        _refuse(f"{path}.windings: " + ("an axisymmetric document winds coils, not windings" if axisymmetric else
+                                        "a planar winding is driven by a circuit; give one, or use conductors"),
+                f"{path}.windings")
+    if circuit:
+        for name, spec in sources.items():
+            for d in ("current", "electric_field", "electric_potential", "resistance"):
+                if d in spec:
+                    _refuse(f"{path}.{key}.{name}.{d}: with a circuit, {name!r} is driven through its nodes; put a "
+                            "source or a resistor in the circuit", f"{path}.{key}.{name}.{d}")
+        if not sources and not p.get("windings"):
+            _refuse(f"{path}.{key}: a circuit needs at least one " + ("coil" if axisymmetric else
+                    "conductor or winding") + " of the field to join", f"{path}.{key}", "E-KEY-MISSING")
+    elif not sources and not axisymmetric:
         _refuse(f"{path}.conductors: name at least one conductor ({{\"<name>\": {{\"region\": .., \"current\": ..}}}})",
                 f"{path}.conductors", "E-KEY-MISSING")
     names = {r["name"] for r in h.regions() if r["material"] is not None} | {"background"}
@@ -208,6 +242,8 @@ def _sources(doc, h, p, path, axisymmetric):
             _refuse(f"{at}.region: region {region!r} is also {owner[region]!r}; two sources do not share a region",
                     f"{at}.region")
         owner[region] = name
+        if "nodes" in spec and not circuit:
+            _refuse(f"{at}.nodes: nodes belong to a circuit; this document has none", f"{at}.nodes")
         given = [d for d, _q in drives if d in spec]
         if len(given) > 1:
             _refuse(f"{at}: give {given[0]} or {given[1]}, not both", f"{at}.{given[1]}")
@@ -227,7 +263,55 @@ def _sources(doc, h, p, path, axisymmetric):
                         f"{name!r}; a stranded coil carries no eddy currents, so its material has "
                         "electrical_conductivity 0 (give the winding its own material)",
                         f"materials.{material}.electrical_conductivity")
+    if circuit:
+        _check_circuit(doc, h, p, path, axisymmetric, sources, owner, names, materials)
     return sources
+
+
+def _check_circuit(doc, h, p, path, axisymmetric, sources, owner, names, materials):
+    """The planar windings, the depth and the circuit block of a document with one."""
+    def conductivity(region):
+        return common.material_value(doc, materials[region], "electrical_conductivity", 0.0)
+    windings = p.get("windings") or {}
+    for name, spec in windings.items():
+        at = f"{path}.windings.{name}"
+        if name in sources:
+            _refuse(f"{at}: {name!r} is also a conductor; every name is used once", at)
+        if not spec["sides"]:
+            _refuse(f"{at}.sides: a winding names at least one side region", f"{at}.sides", "E-KEY-MISSING")
+        for region in spec["sides"]:
+            side = f"{at}.sides.{region}"
+            if region not in names:
+                _refuse(f"{side}: {region!r} is not a material region of the component (its regions: "
+                        f"{sorted(names)})", side, "E-SELECTION-UNKNOWN")
+            if region in owner:
+                _refuse(f"{side}: region {region!r} is the conductor {owner[region]!r}", side)
+            if conductivity(region) != 0:
+                _refuse(f"materials.{materials[region]}.electrical_conductivity: region {region!r} is a side of "
+                        f"winding {name!r}; a stranded winding carries no eddy currents, so its material has "
+                        "electrical_conductivity 0 (give the winding its own material)",
+                        f"materials.{materials[region]}.electrical_conductivity")
+    if not axisymmetric:
+        where = f"geometry.components.{doc.component.name}.depth"
+        if _depth(doc) is None:
+            _refuse(f"{where}: a planar document with a circuit gives its depth, the length along z the circuit's "
+                    "currents and voltages are over", where, "E-KEY-MISSING")
+        if not sources:
+            for region in sorted(names):
+                if materials.get(region) is not None and conductivity(region) != 0:
+                    _refuse(f"{path}.conductors: region {region!r} conducts; name it a conductor (a passive body has "
+                            "one node nothing else uses)", f"{path}.conductors", "E-KEY-MISSING")
+    em_circuit.check(p, path, _branches(p, path), _check_drive)
+
+
+def _depth(doc):
+    from .thermal_regions import depth_03
+    return depth_03(doc)
+
+
+def _branches(p, path) -> dict:
+    """``{name: document path}`` of the sources a circuit joins, in the order of the result's columns."""
+    return {name: f"{path}.{key}.{name}" for key in ("coils", "conductors", "windings") for name in p.get(key) or {}}
 
 
 def validate(doc) -> None:
@@ -308,6 +392,19 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
                                                             1.0).items()},
               "prescribed_magnetic_vector_potential": {t: float(v) for t, v in (p.get(KEY) or {}).items()} or None,
               "time_integration": p.get("time_integration", "bdf2")}
+    if em_circuit.BLOCK in p:
+        kwargs["circuit"] = em_circuit.build(p, _branches(p, path), path, waveform)
+        if axisymmetric:
+            kwargs["coils"] = {c: (spec["region"], float(spec["turn_count"])) for c, spec in sources.items()}
+            return kwargs
+        kwargs["length"] = float(_depth(doc))
+        kwargs["conductors"] = {c: spec["region"] for c, spec in sources.items()} or None
+        kwargs["windings"] = {w: {r: DIRECTIONS[s["direction"]] * float(s["turn_count"])
+                                  for r, s in spec["sides"].items()}
+                              for w, spec in (p.get("windings") or {}).items()} or None
+        if not sources:
+            kwargs["electrical_conductivity"] = None                # the engine takes it with solid conductors only
+        return kwargs
     if axisymmetric:
         kwargs["coils"] = {c: (spec["region"], float(spec["turn_count"])) for c, spec in sources.items()}
         kwargs["current"] = {c: waveform(s["current"]) for c, s in sources.items() if "current" in s} or None
@@ -335,6 +432,12 @@ def _refuse_after_meshing(doc, mesh):
             at = f"{path}.{key}.{name}.region"
             _refuse(f"{at}: region {spec['region']!r} has no triangle in the mesh (covered by later features)", at,
                     "E-SELECTION-UNKNOWN")
+    for name, spec in (p.get("windings") or {}).items():
+        for region in spec["sides"]:
+            if region not in mesh.region_names:
+                at = f"{path}.windings.{name}.sides.{region}"
+                _refuse(f"{at}: region {region!r} has no triangle in the mesh (covered by later features)", at,
+                        "E-SELECTION-UNKNOWN")
 
 
 def solve(doc, mesh, region_materials):
@@ -344,8 +447,13 @@ def solve(doc, mesh, region_materials):
     _name, _p, path = common.entry(doc)
     _refuse_after_meshing(doc, mesh)
     kwargs = solver_arguments(doc, mesh, region_materials)
-    engine = (solve_transient_axisymmetric_eddy_current if doc.component.dimension == "axisymmetric"
-              else solve_transient_eddy_current)
+    axisymmetric = doc.component.dimension == "axisymmetric"
+    if "circuit" in kwargs:
+        from galerkin.circuit_eddy_current import (solve_circuit_axisymmetric_eddy_current,
+                                                   solve_circuit_eddy_current)
+        engine = solve_circuit_axisymmetric_eddy_current if axisymmetric else solve_circuit_eddy_current
+    else:
+        engine = solve_transient_axisymmetric_eddy_current if axisymmetric else solve_transient_eddy_current
     try:
         return engine(mesh, **kwargs), kwargs
     except ValueError as exc:
@@ -391,8 +499,9 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
         from .thermal_regions import depth_03
         doc = doc.copy()                             # the findings of this run belong to its result only
         core_loss = core.transient(doc, p, path, mesh, solved, doc.component.dimension == "axisymmetric", depth_03(doc))
-    result = TransientEddy2DRunResult(doc, mesh, region_materials, kwargs, solved,
-                                      {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)
+    kind = CircuitTransientEddy2DRunResult if "circuit" in kwargs else TransientEddy2DRunResult
+    result = kind(doc, mesh, region_materials, kwargs, solved,
+                  {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -419,6 +528,11 @@ class TransientEddy2DRunResult:
     @property
     def axisymmetric(self) -> bool:
         return self.doc.component.dimension == "axisymmetric"
+
+    @property
+    def totals(self) -> bool:
+        """Whether powers and energies are totals (W, J) and drives are voltages, not per metre of depth."""
+        return self.axisymmetric
 
     @property
     def result_format(self) -> str:
@@ -457,23 +571,23 @@ class TransientEddy2DRunResult:
     @property
     def drive(self) -> np.ndarray:
         """(S+1, K): the planar conductors' longitudinal field (V/m) or the coils' terminal voltage (V)."""
-        values = self.solved.electric_potential if self.axisymmetric else self.solved.electric_field
+        values = self.solved.electric_potential if self.totals else self.solved.electric_field
         return _stack(values, self.sources, len(self.time))
 
     @property
     def joule_power(self) -> np.ndarray:
         """(S+1,) W (axisymmetric) or W/m (planar): the instantaneous induced loss."""
         s = self.solved
-        return np.asarray(s.joule_power if self.axisymmetric else s.joule_power_per_depth)
+        return np.asarray(s.joule_power if self.totals else s.joule_power_per_depth)
 
     @property
     def magnetic_energy(self) -> np.ndarray:
         """(S+1,) J (axisymmetric) or J/m (planar)."""
         s = self.solved
-        return np.asarray(s.magnetic_energy if self.axisymmetric else s.magnetic_energy_per_depth)
+        return np.asarray(s.magnetic_energy if self.totals else s.magnetic_energy_per_depth)
 
     def _names(self):
-        if self.axisymmetric:
+        if self.totals:
             return {"drive": ("electric_potential", "electric_potential"), "current": "current",
                     "joule_power": ("joule_power", "joule_power"),
                     "magnetic_energy": ("magnetic_energy", "magnetic_energy")}
@@ -518,7 +632,7 @@ class TransientEddy2DRunResult:
         return out if self.core_loss is None else {**out, **self.core_loss.field_specs()}
 
     def result_lines(self) -> list:
-        unit = "W" if self.axisymmetric else "W/m"
+        unit = "W" if self.totals else "W/m"
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); "
                  f"{len(self.time) - 1} steps of {float(self.time[1] - self.time[0]):.8g} s "
                  f"({self.solver_arguments['time_integration']})"]
@@ -531,18 +645,24 @@ class TransientEddy2DRunResult:
             lines += self.core_loss.result_lines()
         return lines
 
+    def _source_row(self, spec, _name) -> dict:
+        return {"region": spec["region"],
+                "drive": next((d for d in ("current", "electric_field", "electric_potential") if d in spec), None)}
+
+    def _source_groups(self, key, rows) -> dict:
+        return {key: rows}
+
     def summary(self) -> dict:
         vo = results_common.value_object
         doc = self.doc
         name, p, _path = common.entry(doc)
         names = self._names()
-        drive_unit = "V" if self.axisymmetric else "V/m"
+        drive_unit = "V" if self.totals else "V/m"
         key = "coils" if self.axisymmetric else "conductors"
         sources = {}
         for j, s in enumerate(self.sources):
-            spec = (p.get(key) or {})[s]
-            row = {"region": spec["region"],
-                   "drive": next((d for d in ("current", "electric_field", "electric_potential") if d in spec), None),
+            spec = (p.get(key) or {}).get(s)
+            row = {**self._source_row(spec, s),
                    "current_at_end": vo(float(self.current[-1, j]), "current"),
                    "largest_current": vo(float(np.abs(self.current[:, j]).max()), "current"),
                    f"{names['drive'][1]}_at_end": {"value": float(self.drive[-1, j]), "unit": drive_unit},
@@ -551,6 +671,7 @@ class TransientEddy2DRunResult:
             if self.axisymmetric:
                 row["turn_count"] = int(spec["turn_count"])
             sources[s] = row
+        groups = self._source_groups(key, sources)
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
                **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
@@ -564,7 +685,7 @@ class TransientEddy2DRunResult:
                            for i, r in enumerate(self.mesh.region_names)},
                "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
                         "boundary_tags": sorted(self.mesh.boundary_edges)},
-               key: sources,
+               **groups,
                "other_boundaries": "natural (zero tangential H)",
                f"{names['joule_power'][1]}_at_end": vo(float(self.joule_power[-1]), names["joule_power"][1]),
                f"largest_{names['joule_power'][1]}": vo(float(self.joule_power.max()), names["joule_power"][1]),
@@ -596,6 +717,52 @@ class TransientEddy2DRunResult:
         return outdir
 
 
+class CircuitTransientEddy2DRunResult(TransientEddy2DRunResult):
+    """An em.transient_eddy2d result with a circuit: ``solved`` is galerkin's ``CircuitEddyCurrentResult`` (planar,
+    totals over the component's depth) or ``CircuitAxisymmetricEddyCurrentResult``. ``drive`` is each source's voltage;
+    ``circuit_columns`` names the columns of the circuit's arrays."""
+
+    @property
+    def totals(self) -> bool:
+        return True
+
+    @property
+    def field_layout(self) -> str:
+        return CIRCUIT_LAYOUTS["axisymmetric" if self.axisymmetric else "2d"]
+
+    @property
+    def sources(self) -> list:
+        """The coils, or the conductors and then the windings, in document order."""
+        a = self.solver_arguments
+        return [n for key in ("coils", "conductors", "windings") for n in a.get(key) or {}]
+
+    @property
+    def circuit_columns(self) -> dict:
+        return em_circuit.columns(self.solved)
+
+    def arrays(self) -> dict:
+        return {**super().arrays(), **em_circuit.arrays(self.solved, _stack)}
+
+    def field_specs(self) -> dict:
+        return {**super().field_specs(), **em_circuit.field_specs(self.solved)}
+
+    def _source_row(self, spec, name) -> dict:
+        if spec is not None:
+            return {"region": spec["region"], "drive": "circuit"}
+        return {"sides": dict(self.solver_arguments["windings"][name]), "drive": "circuit"}
+
+    def _source_groups(self, key, rows) -> dict:
+        windings = self.solver_arguments.get("windings") or {}
+        out = {key: {n: r for n, r in rows.items() if n not in windings}}
+        if windings:
+            out["windings"] = {n: rows[n] for n in windings}
+        out["circuit"] = em_circuit.summary(self.solved, self.solver_arguments["circuit"].ground,
+                                            results_common.value_object)
+        if not self.axisymmetric:
+            out["depth"] = results_common.value_object(self.solver_arguments["length"], "depth")
+        return out
+
+
 def _stack(values, names, count) -> np.ndarray:
     values = values or {}
     return np.column_stack([np.asarray(values[n], dtype=float) if n in values else np.zeros(count)
@@ -610,14 +777,21 @@ def summary_text(doc) -> str:
     key = "coils" if axisym else "conductors"
     times = doc.si["study"]["time"]
     parts = [f"{key} " + ", ".join(f"{c} (region {s['region']})" for c, s in (p.get(key) or {}).items())]
+    if em_circuit.BLOCK in p:
+        if not p.get(key):
+            parts = []
+        if p.get("windings"):
+            parts.append("windings " + ", ".join(p["windings"]))
+        parts.append("circuit " + ", ".join(f"{n} ({e['element']})" for n, e in p["circuit"]["elements"].items()))
     if p.get(KEY):
         parts.append("prescribed A " + ", ".join(f"{t} {shown(doc, f'{path}.{KEY}.{t}')}" for t in p[KEY]))
     if core.KEY in p:
         parts.append("core loss of " + ", ".join(f"{r} ({s['law']})" for r, s in p[core.KEY]["regions"].items())
                      + f" over the last {shown(doc, f'{path}.{core.KEY}.period')}")
+    planar = "planar A_z, " + ("over the depth" if em_circuit.BLOCK in p else "per depth")
     return (f"{doc.si['name']} (openphysics 0.3)\n"
             f"  physics {name}: {TYPE}, linear eddy currents in the time domain from rest "
-            f"({'axisymmetric A_phi (r, z), full revolution' if axisym else 'planar A_z, per depth'}), P1\n"
+            f"({'axisymmetric A_phi (r, z), full revolution' if axisym else planar}), P1\n"
             f"  {'; '.join(parts)}; other boundaries natural\n"
             f"  {len(times) - 1} steps from {times[0]:g} s to {times[-1]:g} s ({p.get('time_integration', 'bdf2')}); "
             f"element_size {shown(doc, 'mesh.element_size')}\n"
@@ -627,6 +801,7 @@ def summary_text(doc) -> str:
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name=TYPE, types=frozenset({TYPE}), precedence=58,
-    validate=validate, run=run, summary=summary_text, result_types=(TransientEddy2DRunResult,), fresh_output=True,
+    validate=validate, run=run, summary=summary_text,
+    result_types=(TransientEddy2DRunResult, CircuitTransientEddy2DRunResult), fresh_output=True,
     stage_refusal="{stage} is not a stage of em.transient_eddy2d; use run(document)",
     slots=transient_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `em.transient_eddy2d`: **a `circuit` block** joins the coils, conductors and planar stranded windings to resistors, inductors, capacitors, voltage and current sources at named nodes, solved together with the field by `galerkin.circuit_eddy_current`. New: `windings` on planar components, currents, voltages, powers and stored energies of every element, node potentials and flux linkages, and an example, a capacitor discharged into a coil over a copper plate. Documents without a circuit keep every byte of their results. Diodes and switches stay in the engine, and Studio does not run a circuit yet. Documents now read `inductance`, and `capacitance` in pF, nF, uF and F. [2D transient eddy currents](docs/packages/simcase/em_transient_eddy2d.md#circuit).
+
+## 한국어
+
+- `em.transient_eddy2d`: **`circuit` 블록**이 코일, 도체, 평면 연선 권선을 이름 붙인 절점에서 저항, 인덕터, 콘덴서, 전압원, 전류원과 잇고, `galerkin.circuit_eddy_current`가 자기장과 함께 풉니다. 평면 구성 요소의 `windings`, 소자마다의 전류·전압·전력·저장 에너지, 절점 전위와 쇄교 자속, 그리고 콘덴서를 구리판 위의 코일에 방전하는 예제가 새로 들어갑니다. 회로가 없는 문서의 결과는 바이트까지 그대로입니다. 다이오드와 스위치는 아직 엔진에만 있고, Studio는 회로를 실행하지 않습니다. 이제 문서에서 `inductance`와 pF, nF, uF, F의 `capacitance`를 읽습니다. [2D 과도 와전류](packages/simcase/em_transient_eddy2d.md#회로).
