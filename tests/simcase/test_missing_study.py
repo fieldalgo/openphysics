@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 #: the types whose documents hold a list of study times
 TRANSIENT = {
     "em.charged_particles3d", "flow.particles3d",
-    "em.rotating_machine2d", "em.transient_eddy2d", "em.transient_eddy3d", "flow.darcy_transient2d", "joule.transient3d",
+    "em.rotating_machine2d", "em.transient_eddy2d", "em.transient_eddy3d", "flow.darcy_transient2d",
+    "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d", "joule.transient3d",
     "mechanics.hygrothermal3d", "mechanics.poroelasticity2d", "mechanics.transient3d", "mechanics.transient_thermoelastic3d",
     "moisture.transient3d", "thermal.transient2d", "thermal.transient3d", "thermoelectric.transient3d"}
 #: the types refused by name without a study; the ones taken out have a default study and are refused by their own words
