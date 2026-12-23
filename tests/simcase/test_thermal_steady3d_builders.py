@@ -28,6 +28,7 @@ geometry3d-full job checks in its JUnit report that they ran).
 """
 
 import copy
+import functools
 import math
 import os
 import re
@@ -39,6 +40,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+from shared_meshes import shared_meshes  # noqa: E402,F401  (the kind and the direct path solve on the same mesh)
 from simcase import Document, DocumentError, build_mesh3d, run  # noqa: E402
 
 FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
@@ -101,10 +103,12 @@ def direct(document, kappa, fixed, measured):
     return built, solution, q
 
 
+@functools.lru_cache(maxsize=None)
 def e2_direct(h):
     return direct(e2(h), {"background": KS, "via": KV}, {"z0": 300.0, "z1": 301.0}, "z1")
 
 
+@functools.lru_cache(maxsize=None)
 def e3_direct(h):
     return direct(e3(h), {"sb": 1.0, "sc": 4.0}, {"sa.surface": 301.0, "sc.surface": 300.0}, "sa.surface")
 

@@ -21,6 +21,8 @@ same discrete equations, so its accuracy is inherited from the Picard results th
 meshloom first orders and G-K3 stay failed); N-S, strong feedback (V x 2, x 3).
 """
 
+import copy
+import json
 import math
 import sys
 from pathlib import Path
@@ -64,6 +66,17 @@ def solve(d):
     return run(Document.from_dict(d), verbose=False)
 
 
+_SOLVED: dict = {}
+
+
+def solved(d):
+    """``solve`` once per document in this file, for the tests that only read the result."""
+    key = json.dumps(d)
+    if key not in _SOLVED:
+        _SOLVED[key] = solve(copy.deepcopy(d))
+    return _SOLVED[key]
+
+
 def contraction(history):
     d = [h.temperature_change for h in history]
     return max(b/a for a, b in zip(d[-4:-1], d[-3:]) if a > 0)
@@ -78,7 +91,7 @@ CASES = {
 
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_np_newton_matches_picard(case, record_property):
-    picard, newton = solve(CASES[case]("picard")), solve(CASES[case]("newton"))
+    picard, newton = solved(CASES[case]("picard")), solved(CASES[case]("newton"))
     assert picard.route == newton.route
     gap = float(np.max(np.abs(np.asarray(newton.temperature) - np.asarray(picard.temperature))))
     q = contraction(picard.nonlinear.history)
@@ -147,14 +160,14 @@ def test_nk_report(record_property):
     sigma = lambda phi: S0/(1 + ALPHA*theta_k(phi))                       # noqa: E731
     reference = 1e-6/1e-2*quad(sigma, 0, V, epsabs=0, epsrel=1e-13)[0]
     for route, feats in (("extrude", None), ("meshloom", BOX)):
-        runs = [solve(bar(h, "newton", feats=feats)) for h in (1.25, 0.625, 0.3125)]
+        runs = [solved(bar(h, "newton", feats=feats)) for h in (1.25, 0.625, 0.3125)]
         k1 = [kohlrausch_error(r) for r in runs]
         k2 = [abs(r.inward_current["z0"] - reference)/reference for r in runs]
         record_property(f"nk_k1_{route}", k1)
         record_property(f"nk_k1_{route}_orders", [math.log2(a/b) for a, b in zip(k1, k1[1:])])
         record_property(f"nk_k2_{route}", k2)
         record_property(f"nk_k2_{route}_orders", [math.log2(a/b) for a, b in zip(k2, k2[1:])])
-    record_property("nk_k3", [kohlrausch_error(solve(block(h, "newton"))) for h in (0.5, 0.25)])
+    record_property("nk_k3", [kohlrausch_error(solved(block(h, "newton"))) for h in (0.5, 0.25)])
 
 
 def test_ns_strong_feedback_report(record_property):
@@ -189,8 +202,8 @@ def test_an_unknown_method_is_refused_at_its_path():
 
 
 def test_the_newton_summary_names_the_method_and_picard_s_is_unchanged():
-    n = solve(bar(1.25, "newton"))
-    p = solve(doc(1.25))
+    n = solved(bar(1.25, "newton"))
+    p = solved(doc(1.25))
     assert n.summary()["iteration_method"] == "newton" and "iteration_method" not in p.summary()
     assert any("Newton states" in line for line in n.log) and any("Picard iterations" in line for line in p.log)
     assert not any(d["path"] == "physics.j.iteration.relaxation_factor" for d in n.doc.defaults_applied)
