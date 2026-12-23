@@ -372,6 +372,7 @@
   "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
   "W-ACTUATION-EARLY-INSTABILITY": {"severity": "warning", "en": "An actuated solid loses its stability before the voltage has its maximum; the maximum is not a safe limit.", "ko": "구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님."},
+  "W-ACTUATION-CORNERS": {"severity": "warning", "en": "The surface of a soft actuated solid has corners, where the field is singular; the limit may not converge with the mesh.", "ko": "무른 구동 고체의 표면에 전기장이 특이한 모서리가 있음. 한계가 메시를 따라 수렴하지 않을 수 있음."},
   "W-ACTUATION-ABOVE-LIMIT": {"severity": "warning", "en": "A requested voltage has no stable state on the curve; no displacement is given.", "ko": "요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음."},
   "W-ACTUATION-NEAR-LIMIT": {"severity": "warning", "en": "A requested voltage is so near the limit that small errors of it are strongly amplified in the displacement.", "ko": "요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨."},
   "W-PIECE-DROPPED": {"severity": "warning", "en": "A piece under the sliver limit is left out of the mesh.", "ko": "가는 조각 한도보다 작은 조각을 메시에서 뺌."},
