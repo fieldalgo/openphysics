@@ -40,6 +40,8 @@ from ._tetra_materials import region_property
 
 CORRECTION_LIMIT = 1e-10
 REACH_LIMIT = 3.5
+#: rigid parts of a body whose free motions are found from one dense matrix (``free_part_motions``)
+DENSE_PARTS = 300
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
 
@@ -285,6 +287,51 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
     rest only along a line or at a point, and has no supports of its own that hold it, does not. Each part
     turns about its own centre, coordinates over the component's largest extent; the rank tolerance is
     1e-9, as for the supports check of simcase's mechanics.thermoelastic3d."""
+    for component, count, blocks, *_where in _part_equations(mesh, fixed, merged, labels, body_of):
+        rank = rank_by_parts(blocks, count, 6)
+        if rank < 6 * count:
+            free = 6 * count - rank
+            raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
+                             f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line "
+                             "or at a point")
+
+
+def free_part_motions(mesh, fixed):
+    """(3 N, F) orthonormal displacements without strain energy that the supports leave to parts of the mesh that meet
+    the rest only along a line or at a point; F = 0 when every part is held. Every separate part has its supports."""
+    parts, part_of = rigid_parts(mesh)
+    components, labels = solid_components(mesh)
+    motions = [np.zeros((3 * mesh.num_nodes, 0))]
+    if parts == components:
+        return motions[0]
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    for _component, count, blocks, first_part, centres, scale in _part_equations(mesh, fixed, None, labels, part_of):
+        free = 6 * count - rank_by_parts(blocks, count, 6)
+        if not free:
+            continue
+        if count > DENSE_PARTS:
+            raise ValueError(f"{free} free motions of parts that meet the rest only along a line or at a point, in a body of "
+                             f"{count} such parts; more than {DENSE_PARTS} are not followed: support them")
+        dense = np.zeros((sum(len(rows) for _members, rows in blocks), 6 * count))
+        at = 0
+        for members, rows in blocks:
+            for k, part in enumerate(members):
+                dense[at:at + len(rows), 6 * part:6 * part + 6] = rows[:, 6 * k:6 * k + 6]
+            at += len(rows)
+        null = np.linalg.svd(np.vstack((dense, np.zeros((max(0, 6 * count - len(dense)), 6 * count)))))[2][6 * count - free:].T
+        members = np.array(list(first_part))
+        owner = np.array([first_part[int(n)][0] for n in members])
+        turned = np.zeros((3 * mesh.num_nodes, free))
+        for axis in range(3):
+            modes = _modes((nodes[members] - centres[owner]) / scale, np.full(len(members), axis))
+            turned[3 * members + axis] = np.einsum("nk,nkf->nf", modes, null.reshape(count, 6, free)[owner])
+        motions.append(np.linalg.qr(turned)[0])
+    return np.hstack(motions)
+
+
+def _part_equations(mesh, fixed, merged, labels, body_of):
+    """For each component of several rigid parts, the equations of ``check_parts_held``: (component, parts, blocks for
+    ``rank_by_parts``, {tied node: (part, node)}, centres of the parts, length unit)."""
     tets = np.asarray(mesh.tets)
     identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
     component_of = labels[tets[:, 0]]
@@ -308,11 +355,11 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
         centres /= np.bincount(triples[:, 1], minlength=count)[:, None]
         blocks = []
         mine = labels[held_nodes] == component
+        # a prescribed component holds every part at its node; one part per node suffices with the ties
+        first_part = {}
+        for node_id, part_id, node in triples.tolist():
+            first_part.setdefault(node_id, (part_id, node))
         if np.any(mine):
-            # a prescribed component holds every part at its node; one part per node suffices with the ties
-            first_part = {}
-            for node_id, part_id, node in triples:
-                first_part.setdefault(int(node_id), (int(part_id), int(node)))
             where = np.array([first_part[int(identity[n])] for n in held_nodes[mine]])
             for part_id in np.unique(where[:, 0]):
                 chosen = where[:, 0] == part_id
@@ -329,12 +376,7 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
             for q in pairs[start + 1:start + k, 1]:
                 there = _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0), np.arange(3))
                 blocks.append(((int(p0), int(q)), np.hstack((base, -there))))
-        rank = rank_by_parts(blocks, count, 6)
-        if rank < 6 * count:
-            free = 6 * count - rank
-            raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
-                             f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line "
-                             "or at a point")
+        yield component, count, blocks, first_part, centres, scale
 
 
 def check_constraints(mesh, fixed, bonds):
