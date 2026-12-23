@@ -236,3 +236,15 @@ def test_other_solvers_name_the_triangles_without_a_region():
                                                insulator_regions="b")):
         with pytest.raises(ValueError, match=r"4 of \d+ (cells|triangles) belong to no region"):
             call()
+
+
+def test_species_and_films_name_the_triangles_without_a_region():
+    from galerkin.species_transport import DilutedSpecies, solve_species_transport
+    from galerkin.thin_film import solve_liquid_film
+    mesh, table = untagged(), {"a": 1e-4, "b": 2e-4}
+    for call in (lambda: solve_species_transport(mesh, species=[DilutedSpecies(name="A", diffusion_coefficient=table)],
+                                                 prescribed_concentration={"left": {"A": 1.0}}, inward_species_flux={"right": {"A": 1.0}}),
+                 lambda: solve_liquid_film(mesh, gap=table, dynamic_viscosity=0.1, wall_velocity=((1.0, 0.0), (0.0, 0.0)),
+                                           prescribed_pressure={"left": 0.0}, cavitation="none")):
+        with pytest.raises(ValueError, match="4 of 96 triangles belong to no region"):
+            call()
