@@ -43,7 +43,8 @@ time table, and it runs 10 steps to 0.5 s in about 8 s.
 - **Geometry, mesh and materials:** as in the steady Navier–Stokes kinds, for a `2d` or a `3d` component. Every
   fluid material gives `mass_density` (kg/m³, > 0) and `dynamic_viscosity` (Pa s, > 0). An `axisymmetric`
   component is refused, because the transient engines are Cartesian.
-- **`prescribed_velocity`, `traction`, `body_force_density`:** the keys and boundary names of the steady kinds.
+- **`prescribed_velocity`, `traction`, `body_force_density`:** the keys and boundary names of the steady kinds. In 2D a
+  velocity may be a [profile along the boundary](flow2d.md#velocity-profiles), its mean in time.
   Each value is either a vector of constants, as in the steady kinds, or an object of its components,
   `{"x": .., "y": .. (, "z": ..)}`. Each component of the object is a constant or a time table:
 
@@ -156,9 +157,9 @@ and the gate compares their sum over all rows with the largest integrated term, 
 stopping level. The registered formula also wrote the wall force with a plus sign; the force on the fluid is
 minus the wall force, and the check uses that sign with the bound unchanged.
 
-The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow, which a document
-cannot write, so it is run through the engine API on the document mesh route, outside CI. On the registered mesh
-(element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside
+The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow. A document can write it
+since 2026-12-23 (`fully_developed`); these runs were made before, through the engine API on the document mesh route,
+outside CI. On the registered mesh (element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside
 its published range, but the force maxima fall below theirs (registered, not met). A post hoc run that only adds a
 fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and
 the lift maximum to within 0.004 of it:
@@ -175,7 +176,7 @@ To refine near a wall, add a fluid feature around it with its own control, for e
 ## Limits
 
 - Constant material properties; no turbulence model; Cartesian only.
-- Boundary values are constant in space on each name. A profile that varies along a boundary (a parabolic inlet)
-  needs the engine API.
+- Boundary values are constant in space on each name, except a 2D velocity [profile](flow2d.md#velocity-profiles). Other
+  variation along a boundary, and any in 3D, needs the engine API.
 - Every instant is saved, so long runs on fine meshes reach the size limit; split them into shorter documents.
 - A free (slip) velocity component and continuation from a saved result are not offered.

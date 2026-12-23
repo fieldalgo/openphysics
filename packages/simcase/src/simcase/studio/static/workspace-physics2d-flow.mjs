@@ -19,6 +19,8 @@ export const STRINGS=Object.freeze({
   stress_free:'Stress-free (traction 0)',condition:'Condition',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'Move up',move_down:'Move down',none:'none',reynolds:'Reynolds number (estimate)',
   ns_needs_density:'Navier–Stokes reads each fluid\'s mass density; set it in Materials.',
+  developed:'fully developed, mean',developed_in_time:'fully developed, its mean a table in time',table:'a table of {n} points',
+  profile_note:'A velocity profile. Change it in the document; a velocity entered here replaces it.',
   gauge:'Pressure gauge',apply:'Apply'}),
  ko:Object.freeze({title:'정상 유동(스토크스, 나비에–스토크스)',kind_stokes:'스토크스 유동',kind_navier_stokes:'나비에–스토크스 유동',
   type:'종류',materials:'재료',boundaries:'경계',body_force:'체적력',element_size:'요소 크기',
@@ -26,6 +28,8 @@ export const STRINGS=Object.freeze({
   stress_free:'응력 없음(견인력 0)',condition:'조건',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'위로',move_down:'아래로',none:'없음',reynolds:'레이놀즈 수(추정)',
   ns_needs_density:'나비에–스토크스는 각 유체의 밀도를 읽습니다. 재료에서 정하세요.',
+  developed:'다 발달한 유동, 평균',developed_in_time:'다 발달한 유동, 평균은 시간표',table:'점 {n}개의 표',
+  profile_note:'속도 분포입니다. 문서에서 고치세요. 여기에 속도를 넣으면 분포를 대신합니다.',
   gauge:'압력 기준',apply:'적용'}),
 });
 export const W=STRINGS.en;
@@ -85,6 +89,7 @@ export function setBoundary(doc,name,{condition,value}){
  const out=copy(doc),{e}=entryOf(out);
  if(condition==='free'){dropBoundary(e,name);return out;}
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary has a prescribed velocity, a traction or neither (stress-free).');
+ if(condition==='velocity'&&isProfile(e[key]?.[name])&&value.every(c=>String(c??'').trim()===''))return out;   // the form as it was shown
  const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction');
  const other=BOUNDARY_KEYS.find(k=>k!==key);
  if(e[other]&&name in e[other]){delete e[other][name];if(!Object.keys(e[other]).length)delete e[other];}
@@ -127,6 +132,16 @@ export function conditionOf(doc,name){
  return {condition:'free',value:null};
 }
 
+/** A boundary value that is a velocity profile (an object of the document), or a vector. */
+export const isProfile=v=>isObject(v)&&'profile' in v;
+/** The words of a velocity profile. */
+export function profileText(v){
+ if(v.profile!=='fully_developed')return W.table.replace('{n}',String((v.values||[]).length));
+ const m=v.mean_velocity;
+ return isObject(m)&&!Array.isArray(m.values)?W.developed_in_time:`${W.developed} (${Array.isArray(m)?m.join(', '):`${(m?.values||[]).join(', ')} ${m?.unit??''}`.trim()})`;
+}
+const valueText=(v,c)=>isProfile(v)?`(${profileText(v)})`:`(${c[0]} ${v[0]}, ${c[1]} ${v[1]})`;
+
 /** The tree rows: [path, label, text]; a refused path is marked. */
 export function treeRows(doc,refusal=null,record=null){
  const {name,e}=entryOf(doc),c=componentNames(doc),rows=[['type',W.type,kindWords(e.type)]];
@@ -135,7 +150,7 @@ export function treeRows(doc,refusal=null,record=null){
   `μ ${v.dynamic_viscosity??'—'}${v.mass_density?`, ρ ${v.mass_density}`:''}`+mark(`materials.${m}`)]);
  for(const b of boundaryNames(doc,record)){const s=conditionOf(doc,b);
   rows.push([`boundaries.${b}`,`${W.boundaries}: ${b}`,(s.condition==='free'?W.stress_free:
-   `${s.condition==='velocity'?W.velocity:W.traction} (${c[0]} ${s.value[0]}, ${c[1]} ${s.value[1]})`)+
+   `${s.condition==='velocity'?W.velocity:W.traction} ${valueText(s.value,c)}`)+
    mark(`physics.${name}.prescribed_velocity.${b}`)+mark(`physics.${name}.traction.${b}`)]);}
  rows.push(['body_force',W.body_force,e.body_force_density?`(${e.body_force_density.join(', ')})`:W.none]);
  rows.push(['element_size',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
@@ -162,7 +177,8 @@ export function settingsOf(doc,selection,h,record=null){
  else if(group==='materials'){const m=doc.materials?.[key]??{};
   out.push(h.form(`data-flow-material="${h.esc(key)}"`,`${W.materials}: ${key}`,h.input('dynamic_viscosity',W.dynamic_viscosity,m.dynamic_viscosity)+
    h.input('mass_density',W.mass_density,m.mass_density??''))+h.refusedAt(`materials.${key}`));}
- else if(group==='boundaries'){const s=conditionOf(doc,key),v=s.value??['',''];
+ else if(group==='boundaries'){const s=conditionOf(doc,key),given=isProfile(s.value),v=given?['','']:s.value??['',''];
+  if(given)out.push(`<p>${h.esc(profileText(s.value))}. ${h.esc(W.profile_note)}</p>`);
   out.push(h.form(`data-flow-boundary="${h.esc(key)}"`,`${W.boundaries}: ${key}`,h.select('condition',W.condition,
    [['velocity',W.velocity],['traction',W.traction],['free',W.stress_free]],s.condition)+h.input('c0',`${c[0]}`,v[0])+h.input('c1',`${c[1]}`,v[1]))+
    (s.condition==='free'?'':`<p><button type="button" data-flow-move="${h.esc(key)}" data-delta="-1">${h.esc(W.move_up)}</button> <button type="button" data-flow-move="${h.esc(key)}" data-delta="1">${h.esc(W.move_down)}</button></p>`)+

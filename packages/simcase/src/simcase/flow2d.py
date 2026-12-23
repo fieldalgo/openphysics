@@ -14,7 +14,7 @@ the physics entry, with galerkin's steps.
 
 The fluid fills the material regions; a void feature (``material: null``) is an obstacle, its border a
 boundary. Materials give ``dynamic_viscosity`` (Pa s), per region. The physics entry gives
-``prescribed_velocity`` (at least one boundary; a constant [x, y] vector, (r, z) on an axisymmetric
+``prescribed_velocity`` (at least one boundary; a constant [x, y] vector or a ``velocity_profile``, (r, z) on an axisymmetric
 component), ``traction`` (sigma n with n outward, a constant vector; a pressure outlet is -p n written out)
 and ``body_force_density`` (a constant vector). A boundary named by neither is stress-free (traction 0),
 reported as ``I-DEFAULT-BOUNDARY``. A boundary name is a side of the domain, a ``boundary_tags`` tag,
@@ -50,7 +50,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
-from . import results_common
+from . import results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -82,8 +82,7 @@ def _entry_slots(type_name):
     p = "physics.*{" + type_name + "}"
     return [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
             {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
-            {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
-             "forms": ["SL", "TA"]},
+            *velocity_profile.slots(f"{p}.prescribed_velocity.*"),
             {"pattern": f"{p}.traction", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.traction.*", "kind": "quantity", "quantity": "traction", "forms": ["SL", "TA"]},
             {"pattern": f"{p}.body_force_density", "kind": "quantity", "quantity": "body_force_density",
@@ -121,6 +120,21 @@ def _vector(value, at, key):
     return (float(value[0]), float(value[1]))
 
 
+def check_velocity(value, at, key="prescribed_velocity"):
+    """Refuse a value of ``prescribed_velocity`` that is neither a constant vector nor a profile."""
+    if velocity_profile.is_profile(value):
+        velocity_profile.check(value, at, _vector)
+    else:
+        _vector(value, at, key)
+
+
+def velocities_on(mesh, given, path, axisymmetric=False) -> dict:
+    """``{name: (u, v) or velocity_profile.Velocity}`` in m/s of a steady document's ``prescribed_velocity`` (``given``, at
+    ``path``) on the fluid's mesh, in its order."""
+    return {tag: v.at() if isinstance(v, velocity_profile.Profile) else tuple(float(c) for c in v)
+            for tag, v in velocity_profile.on_mesh(mesh, given, path, axisymmetric).items()}
+
+
 def validate(doc) -> None:
     from .geometry import dropped_features
     from .thermal_regions import (exterior_sides, handoff_03, mesh_controls_03, region_materials_table_03,
@@ -156,7 +170,7 @@ def validate(doc) -> None:
             if bname in owner:
                 common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
-            _vector(value, at, key)
+            (check_velocity if key == "prescribed_velocity" else _vector)(value, at, key)
     if not p.get("prescribed_velocity"):
         common.refuse(f"{path}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall "
                       "is [0, 0] m/s); without one the flow's rigid motion is not fixed",
@@ -262,7 +276,8 @@ def _normal_part(velocity, normal) -> np.ndarray:
 
 def boundary_values(mesh, prescribed, axisymmetric=False):
     """``(velocities, taken, flow)``: the boundary velocities the solve is given, from the document's
-    ``{name: (u, v)}`` in its order (a function ``(x, y) -> (..., 2)`` is read alike).
+    ``{name: (u, v)}`` in its order (a function ``(x, y) -> (..., 2)``, such as a ``velocity_profile.Velocity``, is read
+    alike).
 
     ``velocities`` is ``{name: velocity or callback}`` and ``taken`` ``{name: {earlier name: points}}``: a point two
     names hold keeps the value of the name written first. A name sharing no point is handed on as it is.
@@ -330,6 +345,8 @@ def boundary_values(mesh, prescribed, axisymmetric=False):
                 if later != tag and point in override[later]:
                     override[later][point] = override[tag][point]
             corrected += 1
+        if isinstance(value, velocity_profile.Velocity) and all(o == tag for o in owners):
+            requested = value.flux()                                    # of the profile itself, not of its P2 interpolant
         if abs(requested) > 1e-12 * float(np.sum(np.abs(parts))):       # not the round-off of a body that moves whole
             flow[tag] = {"requested": requested, "corrected_points": corrected, "uncorrected_points": uncorrected}
     velocities = {tag: _callback(value, override[tag]) if override[tag] else value for tag, value in prescribed.items()}
@@ -350,10 +367,11 @@ def _callback(value, override):
     return velocity
 
 
-def document_velocities(doc) -> dict:
-    """``{name: (u, v)}`` in m/s of the document's ``prescribed_velocity``, in its order."""
-    return {tag: tuple(float(c) for c in v)
-            for tag, v in common.entry(doc)[1]["prescribed_velocity"].items()}
+def document_velocities(doc, mesh) -> dict:
+    """``velocities_on`` of the document's ``prescribed_velocity``."""
+    _name, p, path = common.entry(doc)
+    return velocities_on(mesh, p["prescribed_velocity"], f"{path}.prescribed_velocity",
+                         doc.component.dimension == "axisymmetric")
 
 
 def solver_arguments(doc, mesh, region_materials):
@@ -361,7 +379,7 @@ def solver_arguments(doc, mesh, region_materials):
     _name, p, path = common.entry(doc)
     materials = doc.si.get("materials") or {}
     axisymmetric = doc.component.dimension == "axisymmetric"
-    velocities = document_velocities(doc)
+    velocities = document_velocities(doc, mesh)
     refuse_contradictions(mesh.boundary_edges.__getitem__, velocities, f"{path}.prescribed_velocity")
     prescribed, taken, _flow = boundary_values(mesh, velocities, axisymmetric)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (p.get("traction") or {}).items()}
@@ -642,7 +660,7 @@ class FlowRunResult:
         """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
         velocity has a net flow (``boundary_values``): the outward flow rates in m^2/s, or m^3/s over the revolution."""
         rates = self.solved.volumetric_flow_rate if self.axisymmetric else self.solved.volumetric_flow_rate_per_depth
-        flow = boundary_values(self.mesh, document_velocities(self.doc), self.axisymmetric)[2]
+        flow = boundary_values(self.mesh, document_velocities(self.doc, self.mesh), self.axisymmetric)[2]
         return {tag: {**entry, "actual": float(rates[tag])} for tag, entry in flow.items()}
 
     def flag_prescribed_flow(self):
@@ -652,7 +670,7 @@ class FlowRunResult:
         unit = "m^3/s" if self.axisymmetric else "m^2/s"
         flows = self.prescribed_flow()
         rates = self.solved.volumetric_flow_rate if self.axisymmetric else self.solved.volumetric_flow_rate_per_depth
-        prescribed = {tag: float(rates[tag]) for tag in document_velocities(self.doc)}
+        prescribed = {tag: float(rates[tag]) for tag in common.entry(self.doc)[1]["prescribed_velocity"]}
         for tag, rate, share in wall_leaks(prescribed, flows):
             self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
                        leak_text(tag, f"{rate:.6g} {unit}", share))
@@ -674,7 +692,7 @@ class FlowRunResult:
         used = [self.mesh.region_names[i] for i in np.unique(np.asarray(self.mesh.regions)).tolist()]
         fluids = {(self.solver_arguments["mass_density"][r], self.solver_arguments["dynamic_viscosity"][r])
                   for r in used}
-        duct = duct_of(self.mesh, document_velocities(self.doc), self.axisymmetric) if len(fluids) == 1 else None
+        duct = duct_of(self.mesh, document_velocities(self.doc, self.mesh), self.axisymmetric) if len(fluids) == 1 else None
         if duct is None:
             return None
         shape, diameter, area, inflow = duct

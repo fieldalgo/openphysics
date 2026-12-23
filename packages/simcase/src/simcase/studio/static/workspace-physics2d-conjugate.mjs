@@ -9,6 +9,7 @@
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 import {writtenNumber} from './workspace-number.mjs';
 
+import {W as FLOW_WORDS,isProfile,profileText} from './workspace-physics2d-flow.mjs';
 export const ID='conjugate2d';
 export const CONJUGATE='thermal.conjugate2d';
 export const TYPES=Object.freeze([CONJUGATE]);
@@ -117,6 +118,7 @@ export function setFlowBoundary(doc,name,{condition,value}){
   if(f.prescribed_velocity&&name in f.prescribed_velocity&&Object.keys(f.prescribed_velocity).length===1)fail(W.no_inlet);
   dropKey(f,'prescribed_velocity',name);return out;}
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary\'s flow has a prescribed velocity, a traction or neither (stress-free).');
+ if(condition==='velocity'&&isProfile(f[key]?.[name])&&value.every(c=>String(c??'').trim()===''))return out;   // the form as it was shown
  const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction');
  const other=FLOW_KEYS.find(k=>k!==key);
  if(other==='prescribed_velocity'&&f.prescribed_velocity&&name in f.prescribed_velocity&&Object.keys(f.prescribed_velocity).length===1)fail(W.no_inlet);
@@ -215,7 +217,7 @@ export function treeRows(doc,refusal=null,record=null){
   `k ${v.thermal_conductivity??'—'}`+(isFluid(v)?`, μ ${v.dynamic_viscosity}${v.mass_density?`, ρ ${v.mass_density}`:''}, ρc ${v.volumetric_heat_capacity??'—'}`:'')+mark(`materials.${m}`)]);
  for(const b of boundaryNames(doc,record)){
   const s=flowConditionOf(doc,b);
-  rows.push([`flow.${b}`,`${W.flow_boundaries}: ${b}`,(s.condition==='free'?W.free:`${s.condition==='velocity'?W.velocity:W.traction} (x ${s.value[0]}, y ${s.value[1]})`)+
+  rows.push([`flow.${b}`,`${W.flow_boundaries}: ${b}`,(s.condition==='free'?W.free:`${s.condition==='velocity'?W.velocity:W.traction} ${isProfile(s.value)?`(${profileText(s.value)})`:`(x ${s.value[0]}, y ${s.value[1]})`}`)+
    mark(`physics.${name}.flow.prescribed_velocity.${b}`)+mark(`physics.${name}.flow.traction.${b}`)]);
   rows.push([`heat.${b}`,`${W.heat_boundaries}: ${b}`,heatText(heatConditionOf(doc,b))+HEAT_KEYS.map(k=>mark(`physics.${name}.${k}.${b}`)).join('')]);
  }
@@ -260,7 +262,8 @@ export function settingsOf(doc,selection,h,record=null){
   out.push(h.form(`data-cj-material="${h.esc(key)}"`,`${W.materials}: ${key}`,h.input('thermal_conductivity',W.thermal_conductivity,m.thermal_conductivity)+
    (fluid?h.input('dynamic_viscosity',W.dynamic_viscosity,m.dynamic_viscosity)+h.input('mass_density',W.mass_density,m.mass_density??'')+
     h.input('volumetric_heat_capacity',W.volumetric_heat_capacity,m.volumetric_heat_capacity??''):''))+h.refusedAt(`materials.${key}`));}
- else if(group==='flow'){const s=flowConditionOf(doc,key),v=s.value??['',''];
+ else if(group==='flow'){const s=flowConditionOf(doc,key),given=isProfile(s.value),v=given?['','']:s.value??['',''];
+  if(given)out.push(`<p>${h.esc(profileText(s.value))}. ${h.esc(FLOW_WORDS.profile_note)}</p>`);
   out.push(h.form(`data-cj-flow="${h.esc(key)}"`,`${W.flow_boundaries}: ${key}`,h.select('condition',W.condition,
    [['velocity',W.velocity],['traction',W.traction],['free',W.free]],s.condition)+h.input('c0','x',v[0])+h.input('c1','y',v[1]))+h.refusedAt(`flow.${key}`));}
  else if(group==='heat'){const s=heatConditionOf(doc,key);
