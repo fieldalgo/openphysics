@@ -161,6 +161,14 @@ edge length ℓ m) at step k; small sliding pairs the surfaces once, in the refe
 요약에 그 쌍의 경고 `W-CONTACT-NO-PAIRED`가 붙습니다: "contact.<pair>: no slave node is paired with the master at
 any step, so the pair carries no force; check that the master faces the slave and overlaps it".
 
+둥근 물체는 다각형으로 메시를 만듭니다. 원은 `mesh.element_size`에서 변의 수를 얻거나, 원에 대한 `mesh.controls` 항목의
+`circle_segment_count`로 정확히 그만큼의 변을 얻습니다(`{"select": "disk", "circle_segment_count": 1024}`). 접촉압은
+곧은 면을 따릅니다. 강체 직선에 0.05 mm 눌린 강철 반원판(R 4 mm)에서 최고 압력은 변 32개일 때 1024개일 때의 3.3배,
+128개일 때 1.37배입니다. 마지막 단계의 접촉 구역에 굽은 종속면의 꺾인 점이 있고 그곳에서 곧게 이어진 모서리가 접촉
+폭의 4분의 1보다 길면, 요약에 `W-CONTACT-CIRCLE-SIDES`가 붙습니다: "contact.<pair>: the curved slave is drawn with
+straight facets up to L m long, r of the contact width w m; …; give the circle more sides (mesh.controls
+circle_segment_count)". 평평한 종속면에는 경고가 없고, 탄성 주면은 검사하지 않습니다.
+
 Hertz 예제에서 대미끄러짐은 작은 미끄러짐과 변위가 4.1 × 10⁻³ 다릅니다(a/R = 0.02). 문제를 10배, 100배 줄이면
 (R → R/σ, 깊이 × σ) 차이가 4.1 × 10⁻⁴, 4.1 × 10⁻⁵로 줄고 능동 집합은 같습니다.
 
