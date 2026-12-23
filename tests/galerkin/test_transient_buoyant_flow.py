@@ -1044,3 +1044,13 @@ def test_complex_initial_and_prescribed_values_are_refused():
             "left": lambda x, y, t: 1.0 + 0j + 0 * x, "right": 0.0}})
     with pytest.raises(ValueError, match="initial_temperature must be"):
         solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": 0.5 + 1e-3j})
+
+
+def test_kelvin_i_the_floor_never_ends_a_falling_step():
+    # as the steady engine: Ra 1e5 at 300 K with 1e-6 K, 4 steps: each step's floored norm reached the tolerance
+    # while its own-scale residual was still falling, and it stopped; u was 4.9e-5 off the same run at 0 K. The floor
+    # now accepts only a stalled iteration: 4.1e-8, with each step marked stopped_at_rounding. Bound post hoc
+    loud, quiet = _strong_air(300.0, 1e-6), _strong_air(0.0, 1e-6)
+    error = float(np.max(np.abs(loud.velocity[-1] - quiet.velocity[-1])) / np.max(np.abs(quiet.velocity[-1])))
+    print(f"Kelvin (i): 1e-6 K at 300 K, Ra 1e5: velocity off by {error:.1e}; solves {list(loud.newton_solves)}")
+    assert error <= 1e-6 and np.all(loud.stopped_at_rounding) and not np.any(quiet.stopped_at_rounding)

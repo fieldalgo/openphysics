@@ -49,11 +49,25 @@ result.relative_energy_balance, result.continuation, result.warnings
   same terms at the absolute temperature level (|A_T||T|, and the buoyancy with |T| + |T_ref|). Temperatures in
   kelvin are stored at that level, so without the floor a difference of 1e-4 K between walls at 300 K compared
   rounding (eps 300 K) with |T − 300 K| and never converged. A difference ΔT at a level T0 is resolved to about
-  eps T0 / ΔT without convection: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to
-  5e-8. With strong convection the error is up to about 1000 times larger: at Ra 1e5 and 300 K the velocity is off
-  by 2.2e-6 at 1e-7 K, 1.1e-3 at 1e-8 K and 5.2e-2 at 1e-9 K. When the floor exceeds 1e6 times the heat rows' own
-  scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns ("rounding
-  limits the resolution"); an isothermal room stays quiet. The heat
+  eps T0 / ΔT: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to 3e-8. The floor
+  accepts only a stalled iteration, never ends a falling one (`galerkin._rounding_floor.rounding_stop`): Newton
+  converges when its residual in the rows' own scale reaches 1e-10, and stops at rounding when the floored one is
+  at 1e-10 and the own one has stalled (it falls by less than half in an iteration) or no iteration is left;
+  `stopped_at_rounding` says which. Before, the floored norm could end Newton while it was still falling fast, and
+  with strong convection the error was up to about 1000 times larger. The velocity against the same case at 0 K,
+  20 mm air square, 8 × 8, gravity scaled to Ra 1e5 (and 1e6, with continuation):
+
+  | ΔT at 300 K | 1e-4 K | 1e-5 K | 1e-6 K | 1e-7 K | 1e-8 K | 1e-9 K | 1e-10 K |
+  |---|---|---|---|---|---|---|---|
+  | Ra 1e5, the floor ending a falling iteration | 2.0e-9 | 2.1e-6 | 2.1e-6 | 2.2e-6 | 1.1e-3 | 5.2e-2 | 0.63 |
+  | Ra 1e5, the floor accepting a stalled one only | 2.8e-10 | 2.9e-9 | 2.3e-8 | 2.1e-7 | 2.0e-6 | 2.4e-5 | 0.24 |
+  | Ra 1e6, ending a falling iteration | | | | 1.0e-4 | 5.4e-3 | 6.1e-2 | |
+  | Ra 1e6, a stalled one only | | | | 5.2e-7 | 6.0e-6 | 5.9e-5 | |
+
+  The error is now within about eps T0 / ΔT (6.7e-7 at 1e-7 K), with or without convection, down to 1e-9 K;
+  at 1e-10 K the difference is near the rounding of the level itself. When the floor exceeds 1e6 times the heat
+  rows' own scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns
+  ("rounding limits the resolution"); an isothermal room stays quiet. The heat
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;
   a convection-only case is then the same at 300 K as at 0 K to 1e-15. A Newton that stalls with every residual
   at the rounding level of its terms says so in its error.
