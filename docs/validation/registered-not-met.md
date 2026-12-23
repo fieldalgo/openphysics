@@ -906,6 +906,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
 
+### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
+
+- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, new fast tests; Criterion: ≤ 30 s; Result: 28 s when judged; 36 s with the tests added after a review; Verdict: registered, not met
+  - **Cause:** "Those for the tilting plate and for a point that is not located came after an independent review and were kept."
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in in 3D: not established: "new fast tests"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **Item** ([Validation](../packages/galerkin/electrostatics_3d_open.md#validation)): Id: K7; Case: disk a = 0.5 (zero thickness) in R = 1, h = 0.1, 0.07, 0.05, vs 8 eps0 a; Criterion: h = 0.1 < 5e-2; decreasing; order > 0.5; Measured: 7.26e-2, 4.96e-2, 3.50e-2; order 1.04 (0.07 to 0.05); Verdict: h = 0.1: registered, not met; decreasing and order: met
