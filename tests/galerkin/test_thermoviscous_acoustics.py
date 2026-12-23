@@ -272,6 +272,37 @@ def test_a_narrow_channel_needs_elements_shorter_than_its_own_wavelength(shape, 
         assert f"{1 / abs(k):.3g} m" in found[0]
 
 
+@pytest.mark.parametrize("cells,least,most", [((0.5, 9.5), 0.2, 0.5), ((0.5, 0.75, 8.75), 0.03, 0.1),
+                                              ((0.5, 0.75, 1.1, 7.65), 0.0, 0.01), ((1, 1.5, 2.25, 5.25), 0.0, 0.01)])
+def test_a_coarse_element_behind_a_fine_one_warns(cells, least, most):
+    """The first element at the wall alone was checked: half a layer, then 9.5, overstated the loss by a third."""
+    duct = Duct("slit", 10 * AIR.delta_v, AIR)
+    duct.x = np.concatenate([[0.0], np.cumsum(cells[::-1])]) * AIR.delta_v
+    duct.x[-1] = duct.a
+    duct.mesh = grid_mesh(duct.x, duct.y)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        duct.solve()
+    off = errors(duct.extract()[0], DuctMode("slit", duct.a, AIR).K)[1]
+    print(cells, off)
+    assert least <= off <= most
+    assert any("behind the first elements" in str(w.message) for w in caught) == (least > 0)
+
+
+@pytest.mark.parametrize("solve,layer", [(tv.solve_thermoviscous_acoustics, False),
+                                         (tv.solve_boundary_layer_acoustics, True)])
+def test_no_drive_a_celsius_temperature_and_missing_wall_tags(solve, layer):
+    case = AIR.arguments(layer)
+    for drive in ({}, dict(prescribed_acoustic_pressure={"bottom": 0.0})):
+        with pytest.warns(UserWarning, match="nothing drives the gas"):
+            solve(SMALL, **case, **drive)
+    with pytest.raises(ValueError, match="degrees Celsius"):
+        solve(SMALL, **{**case, "ambient_temperature": 20.0}, **DRIVE)
+    for name in ("slip_walls", "adiabatic_walls"):
+        with pytest.raises(TypeError, match=f"{name} must be a sequence"):
+            solve(SMALL, **case, **DRIVE, **{name: None})
+
+
 def test_both_models_warn_when_the_wavelength_is_not_resolved():
     mesh = grid_mesh(np.linspace(0, 1, 5), np.linspace(0, 1, 5))
     for solve, layer in ((tv.solve_thermoviscous_acoustics, False), (tv.solve_boundary_layer_acoustics, True)):

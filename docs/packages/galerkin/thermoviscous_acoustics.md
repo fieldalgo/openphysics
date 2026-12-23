@@ -92,6 +92,8 @@ The power balance holds to rounding on any mesh, coarse ones included. It checks
 ## Mesh
 
 - At a wall use elements at most **half a layer** high, growing by at most 1.5 from one to the next out to five layers.
+  A fine first element is not enough: half a layer followed by 9.5 overstates the attenuation by a third. The solve warns when an element that
+  reaches within two layers of the wall is over 2.5 layers high.
 - Along a wall the sound sets the size: at least 10 elements per wavelength, and in a **narrow channel** elements shorter than about
   0.3/|K|, K the channel's own wavenumber. In a channel thinner than the layers |K| is far above the free ω/c: 918 against 18 1/m in a
   4 µm slit at 1 kHz. There, |K|h = 0.3, 0.9 and 1.8 gave the end pressure of a closed 20 mm channel 0.7, 8 and 53 % off. The solve
@@ -152,8 +154,8 @@ slit, derived for these tests apart from the solver.
 across the duct alone gave an impedance error of 1.6e-3 (slit) and 1.7e-3 (tube), and a K error of 3.5e-6 for the 1 MHz tube. These runs came
 later and do not change the verdicts. Next step: register both again with eight elements across the duct.
 
-**What the gates can tell apart.** Ten registered errors were put into the solver: a conjugated time convention, adiabatic walls, Pr = 1, the −2μ/3 term
-or μ_B left out, each hoop term left out, the αp term left out, and δ_v and δ_t swapped or a sign flipped in the wall condition. Each
+**What the gates can tell apart.** Eleven registered errors were tried, ten in the solver: a conjugated time convention, adiabatic walls, Pr = 1, the −2μ/3 term
+or μ_B left out, each hoop term left out, the αp term left out, and δ_v and δ_t swapped or a sign flipped in the wall condition; the eleventh takes the gap for the half-gap. Each
 fails its gate. One expectation was wrong: without the αp term the power identity G6 still holds, because T is then zero everywhere. G1 catches it.
 
 `tests/galerkin/test_thermoviscous_acoustics.py` runs the gates in about a minute. The third refinement of G3, the finest sphere mesh and
