@@ -36,6 +36,8 @@ const MIN_CONTACT_FAN_QUALITY: f64 = 0.5;
 pub struct Sizing {
     pub h: f64,
     pub tolerance: Option<f64>,
+    /// Give each locked facet edge's point on the exact geometry (`edge_points`, section 17.2).
+    pub edge_points: bool,
 }
 
 impl Sizing {
@@ -2488,6 +2490,9 @@ pub fn build(
     for v in facets.iter().flatten().flatten() {
         used[*v as usize] = true;
     }
+    // cad_document_v16.md section 17.2: each locked facet edge's point on the exact geometry, nearest
+    // its chord's midpoint, read on the final vertices (after the snaps above), by its vertices.
+    let edge_points = s.sizing.edge_points.then(|| edge_points(&s, &facets, &locked, &facet_piece));
     let mut renumber = vec![u32::MAX; used.len()];
     let mut vertices: Vec<[f64; 3]> = Vec::new();
     for (v, p) in s.pool.points.iter().enumerate() {
@@ -2508,7 +2513,54 @@ pub fn build(
             json!({"tag":tag,"triangles":n,"deviation_mm":d,"min_angle_deg":m,"sampling":if all {"lattice"} else {"projection"},"surface":kind,"boundary_sag_mm":sag})
         })
         .collect();
-    Ok(Ok(json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved})))
+    let mut plc = json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved});
+    if let Some(points) = edge_points {
+        let mut rows: Vec<(u32, u32, Option<[f64; 3]>)> = points
+            .into_iter()
+            .map(|((a, b), p)| {
+                let (a, b) = (renumber[a as usize], renumber[b as usize]);
+                (a.min(b), a.max(b), p)
+            })
+            .collect();
+        rows.sort_by_key(|r| (r.0, r.1));
+        plc["edge_points"] = Value::Array(rows.into_iter().map(|(a, b, p)| json!([a, b, p])).collect());
+    }
+    Ok(Ok(plc))
+}
+
+/// How far an edge point may lie from its curve or surface, measured by projecting it again (mm).
+const EDGE_POINT_RESIDUAL_MM: f64 = 1e-9;
+
+/// Each edge of a locked facet (pool vertices `a < b`) once, with the point of the exact geometry nearest
+/// its chord's midpoint: on the model edge's curve where the edge is a segment of one, else on the surface
+/// of the facet's face; `None` where the projection fails or the point does not project onto itself
+/// within [`EDGE_POINT_RESIDUAL_MM`].
+fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_piece: &[usize]) -> std::collections::BTreeMap<(u32, u32), Option<[f64; 3]>> {
+    let mut out = std::collections::BTreeMap::new();
+    for &k in locked {
+        let tri = &facets[k][0];
+        let surf = s.pieces[facet_piece[k]].surf;
+        for e in 0..tri.len() {
+            let (u, v) = (tri[e], tri[(e + 1) % tri.len()]);
+            let edge = key(u, v);
+            if out.contains_key(&edge) {
+                continue;
+            }
+            let m = mid(s.p(u), s.p(v));
+            let found = match s.segs.get(&edge).and_then(|lines| lines.first()) {
+                Some(&l) => {
+                    let curve = &s.curves[l];
+                    curve.project(&s.cuts, m).filter(|q| curve.project(&s.cuts, *q).is_some_and(|r| len(r - *q) <= EDGE_POINT_RESIDUAL_MM))
+                }
+                None => surf.and_then(|surf| {
+                    let q = surf.project(&s.cuts, m)?.0;
+                    surf.project(&s.cuts, q).filter(|r| len(r.0 - q) <= EDGE_POINT_RESIDUAL_MM).map(|_| q)
+                }),
+            };
+            out.insert(edge, found.map(|q| [q.x, q.y, q.z]));
+        }
+    }
+    out
 }
 
 /// The signed solid angle of triangle `a`, `b`, `c` seen from the origin (Van Oosterom and
