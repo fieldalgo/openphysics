@@ -214,6 +214,21 @@ def _refuse_text(*values):
         refuse_text(name, value)
 
 
+def _edge_differences(K, potential):
+    """``potential[j] - potential[i]`` for every stored entry (i, j) of the CSR matrix ``K``."""
+    return potential[K.indices] - np.repeat(potential, np.diff(K.indptr))
+
+
+def _flux(K, differences):
+    """``K V`` from ``_edge_differences(K, V)``: ``sum_j K_ij (V_j - V_i)``, as every row of ``K`` sums to zero.
+
+    ``K @ V`` subtracts two numbers of the size ``eps |V|`` where the permittivity is large, and keeps their
+    rounding, ``eps`` times larger than that of the flux itself.
+    """
+    products = type(K)((K.data * differences, K.indices, K.indptr), shape=K.shape)
+    return products @ np.ones(K.shape[1])
+
+
 def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None):
     """The solve in the kernel convention; returns the raw outputs (all exp(+i omega t))."""
     gradients, volumes = shared["geometry"] if shared and "geometry" in shared else _mesh(mesh)
@@ -263,17 +278,32 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
         offsets[component] = gauges[selected[0]]
     bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
     try:
-        cache = shared.setdefault("factors", {}) if shared is not None else None
+        cache = shared.setdefault("factors", {}) if shared is not None else {}
         increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache)
+        # One correction with the same factor, from the residual of the potential differences. The potential
+        # stays the sum of two arrays: next to a large permittivity its differences are smaller than the
+        # rounding of one array.
+        differences = _edge_differences(K, increment)
+        correction = _scipy_solve_dirichlet(K, load - _flux(K, differences), dict.fromkeys(bc, 0.0),
+                                            factor=True, cache=cache)
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electrostatic system") from exc
+    differences = differences + _edge_differences(K, correction)
+    residual = _flux(K, differences) - load
+    vertices = mesh.tets
+    local = ((increment[vertices[:, 1:]] - increment[vertices[:, :1]])
+             + (correction[vertices[:, 1:]] - correction[vertices[:, :1]]))
+    parts = (increment, correction)
+    increment = increment + correction
     potential = increment + offsets[labels]
-    residual = K @ increment - load
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)        # includes gauges: no hidden charge
-    scale = max(np.max(abs(K) @ abs(increment) + abs(load)), np.finfo(float).tiny)
+    # the size of the flux itself: smaller than |K| |V|, which grows with the permittivity whatever the flux
+    scale = max(np.max(_flux(abs(K), abs(differences)) + abs(load)), np.finfo(float).tiny)
     if not np.all(np.isfinite(potential)) or not np.all(np.isfinite(residual)):
         raise ValueError("nonfinite electrostatic solution or residual")
+    if any(increment[node] != value for (node,), value in bc.items()):
+        raise ValueError("electrostatic solve moved a prescribed potential")
     if len(free) and np.max(abs(residual[free])) > 1e-10 * scale:
         raise ValueError("electrostatic solve failed the normalized free residual tolerance")
     reaction = np.zeros(n, dtype=residual.dtype)
@@ -283,8 +313,7 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
         balance = max(np.sum(abs(reaction[nodes]) + abs(load[nodes])), np.finfo(float).tiny)
         if abs(np.sum(reaction[nodes]) + np.sum(load[nodes])) > 1e-10 * balance:
             raise ValueError("electrostatic solve failed component charge balance")
-    local = increment[mesh.tets]
-    electric = -np.einsum("ti,tij->tj", local, gradients)
+    electric = -np.einsum("ti,tij->tj", local, gradients[:, 1:])
     displacement = (epsilon_0 * eps_r)[:, None] * electric
     energy = 0.5 * (increment @ (residual + load))
     if not all(np.all(np.isfinite(v)) for v in (electric, displacement, energy)):
@@ -292,7 +321,7 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
     conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
     return {"potential": potential, "increment": increment, "electric": electric, "displacement": displacement,
-                "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual,
+                "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual, "parts": parts,
                 "conductor_nodes": conductor_nodes, "charge": charge, "total": _number(np.sum(load))}
 
 
@@ -355,7 +384,9 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
         results.append(_solve(mesh, eps_r=eps_r, conductors=spec, ground=ground, density=density,
                               reference_potential=None, shared=shared))
     potentials = np.stack([r["potential"] for r in results], axis=1)
-    energy = potentials.T @ (shared["stiffness"] @ potentials)
+    K = shared["stiffness"]             # the energy route forms its own K V; it does not read the reactions
+    energy = potentials.T @ np.stack([_flux(K, sum(_edge_differences(K, part) for part in r["parts"]))
+                                      for r in results], axis=1)
     charge = np.array([[r["charge"][name] for r in results] for name in names])
     scale = max(np.max(np.abs(charge)), np.finfo(float).tiny)
     if np.max(np.abs(energy - charge)) > common.ROUTE_TOLERANCE * scale:
