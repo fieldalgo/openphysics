@@ -122,4 +122,5 @@ The bent plate is a quarter model on a soft pad under its centre, whose influenc
   or delamination, no loads. `hygroscopic_expansion_coefficient` is one number per material.
 - **Size.** At most 100,000 time steps; at most 2e7 humidity values (time steps × nodes) and, for the stress, 5e7 stored
   values, refused with `E-MESH-COUNT`. Each stored time factors or iterates the elastic system anew.
-- Studio does not run these types yet.
+- [Studio](studio_3d.md#moisture-swelling-and-orthotropic-materials) opens, runs and shows these types; their inputs are
+  edited in the file.
