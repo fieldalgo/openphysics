@@ -34,7 +34,8 @@ Studio는 [판과 셸](workspace.md#판과-셸) 화면에서 두 형식을 실�
 
 `examples/simcase/shell_scordelis_lo_roof.json`입니다: Scordelis–Lo 지붕의 4분의 1(반지름 25 m, 반길이 25 m, 40°의
 호를 그 길이 R θ로 적음)이며, 끝(`left`)에 강체 격벽, 가운데(`right`)와 마루(`bottom`)에 대칭 조건을 두고 `top` 변은
-자유입니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
+자유입니다. 이 예제는 선형 벤치마크입니다. 처짐이 두께의 1.2배여서 큰 변형 이론의 처짐은 그 0.84배이고, 실행이 이를
+[`W-SMALL-STRAIN`](mechanics_elasticity3d.md#작은-변형률-이론)으로 알립니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
 적층), `shell_cross_ply_panel.json`(재료 축이 원통 축과 다른 고정 [0/90] 원통 패널)입니다. 이름 붙인 적층과 파손 기준을
 쓰는 세 예제는 [적층](mechanics_laminate.md) 페이지에 있습니다.
 

@@ -539,6 +539,15 @@ def _engine(function):
             "solve_shell": sh.solve_shell, "solve_laminated_shell": sh.solve_laminated_shell}[function]
 
 
+def _membrane_stiffness(kw):
+    """A (3, 3) N/m, in the order xx, yy, xy, of the section in the solver's arguments."""
+    if "layers" in kw:
+        from galerkin.laminated_plate import laminate_stiffness
+        return laminate_stiffness(kw["layers"]).extensional_stiffness
+    nu = kw["poisson_ratio"]
+    return kw["youngs_modulus"]*kw["thickness"]/(1 - nu**2)*np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu)/2]])
+
+
 def run_shell(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -560,9 +569,14 @@ def run_shell(doc, verbose=True):
                                               mechanics_laminate.stack(doc, p, path))
     from . import _small_strain
     _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)))
-    if kind == PLATE:
+    if kind == SHELL:
+        if solved.large_deflection_ratio is not None:
+            _small_strain.note_ratio(doc, solved.large_deflection_ratio, _small_strain.FOLLOW)
+    elif p.get("temperature_change") or p.get("temperature_gradient"):
         thickness = kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])
-        _small_strain.note_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
+        _small_strain.note_heated_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
+    else:
+        _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
         doc.diagnostics.append(Diagnostic(

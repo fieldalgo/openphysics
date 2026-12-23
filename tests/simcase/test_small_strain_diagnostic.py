@@ -66,8 +66,20 @@ def test_a_frame_and_a_plate():
     assert not found(plate)
     plate["physics"]["plate"]["gauge_pressure"] = "100 kPa"
     [note] = found(plate)
-    assert "times its thickness" in note.message
+    assert "about 0.85 times" in note.message and "supported edges to be unable to move in" in note.message
+    plate["physics"]["plate"].update(supports={"left": "clamped"}, gauge_pressure="500 Pa")
+    assert not found(plate)
     assert not found(example("plate_laminate_reserve"))
+
+
+def test_a_shell():
+    """The Scordelis-Lo roof is a linear benchmark: large deformation gives 0.84 of its deflection."""
+    roof = example("shell_scordelis_lo_roof")
+    roof["mesh"]["subdivision_count"] = [12, 12]
+    [note] = found(roof)
+    assert "about 0.87 times" in note.message or "about 0.86 times" in note.message
+    roof["physics"]["roof"]["traction"] = ["0 Pa", "0 Pa", "-30 Pa"]
+    assert not found(roof)
 
 
 def strip(shear, right=("x", "y")):

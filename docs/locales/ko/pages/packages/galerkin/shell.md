@@ -70,7 +70,8 @@ D = E h³/(12 (1 − ν²)) C, C는 평면 응력 행렬, k는 전단 보정 계
 삼각형마다 무게중심에서 국소 `frame` (T, 3, 3)(행 e₁, e₂, n) 기준으로
 `membrane_force_per_width` [N₁₁, N₂₂, N₁₂] (N/m), `moment_per_width` [M₁₁, M₂₂, M₁₂]
 (N m/m), `shear_force_per_width` [Q₁, Q₂] (N/m); 꼭짓점의 `applied_force`와
-`reaction_force` (N, 3) (N); `strain_energy` (J). 반력은 고정된 꼭짓점 성분의 절점 잔차이며,
+`reaction_force` (N, 3) (N); `strain_energy` (J); `large_deflection_ratio`, 큰 변형 이론의 처짐과 이 처짐의 추정 비율
+([큰 처짐](large_deflection.md#쉘과-판)). 반력은 고정된 꼭짓점 성분의 절점 잔차이며,
 고정된 중점이 받는 힘은 들어 있지 않습니다. 그래서 **`reaction_force`를 더한 값은 지지의
 힘이 아닙니다**. 굽은 쉘의 네 경우에서 가장 큰 힘의 1~48 %가 빠졌습니다.
 
