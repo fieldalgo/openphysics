@@ -507,6 +507,9 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
                memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
                                                                coupled=counts is not None, kept=kept_profile(checked))))
+    # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
+    _put_paths(out, cad_limits.advice_paths_mb(kinds, tetrahedra, nodes, steps, coupled=counts is not None,
+                                               kept=kept_profile(checked)))
     if counts is None:
         out["time_s"] = _tenths(once)
     else:
@@ -523,6 +526,13 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         return out
     out["limits"] = _limits()
     return out
+
+
+def _put_paths(out, paths):
+    """``memory_iterative_mb`` and ``memory_factor_mb`` after ``memory_advice_mb``, rounded up as it is, when
+    ``paths`` (``cad_limits.advice_paths_mb``) is not None; the larger of the two is ``memory_advice_mb``."""
+    if paths is not None:
+        out["memory_iterative_mb"], out["memory_factor_mb"] = (math.ceil(v) for v in paths)
 
 
 def _estimate_meshes(checked, kinds, steps):
@@ -552,6 +562,8 @@ def _estimate_meshes(checked, kinds, steps):
                memory_mb=math.ceil(cad_limits.memory_mb(largest["kinds"], largest["tetrahedra"], largest["nodes"],
                                                         steps)),
                memory_advice_mb=math.ceil(advice))
+    _put_paths(out, cad_limits.advice_paths_meshes([(e["kinds"], e["tetrahedra"], e["nodes"]) for e in entries], steps,
+                                                   coupled=counts is not None, kept=kept_profile(checked)))
     if counts is None:
         out["time_s"] = _tenths(once)
     else:

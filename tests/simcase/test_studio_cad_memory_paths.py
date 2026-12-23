@@ -1,0 +1,103 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The advisory memory on each path (cad_document_v14.md section 9, v16 section 15.4): where only the mesh and
+its supports decide whether the structure iterates or factors, the estimate answer adds ``memory_iterative_mb``
+and ``memory_factor_mb`` after ``memory_advice_mb``, the larger of the two. Existing keys keep their values.
+"""
+import copy
+import json
+import math
+from pathlib import Path
+
+import pytest
+import cad_worker
+
+from simcase.studio import cad_heat, cad_limits, cad_mesh, cad_study
+
+FIXTURES = json.loads((Path(__file__).parent / "data" / "cad_physics_fixtures.json").read_text())
+
+
+def test_an_order_1_structure_above_the_iterative_bound_has_two_paths():
+    t, n = 20_000.0, 5_000.0                       # 3 N = 15 000 free unknowns from above: the path is open
+    assert cad_limits.path_undecided(["structural"], t, n)
+    iterative, direct = cad_limits.advice_paths_mb(["structural"], t, n)
+    assert max(iterative, direct) == cad_limits.advice_mb(["structural"], t, n)
+    assert iterative == max(cad_limits.memory_mb(["structural"], t, n), cad_limits.cg_mb(t))
+    assert direct == max(cad_limits.memory_mb(["structural"], t, n), cad_limits.direct_mb("structural", t, 3 * n))
+    assert iterative < direct
+    # below the bound the solve factors, and heat or electric solves have one path
+    assert cad_limits.advice_paths_mb(["structural"], t, 3_000.0) is None
+    assert cad_limits.advice_paths_mb(["steady_heat"], t, n) is None
+    assert cad_limits.advice_paths_mb(["electric"], t, n) is None
+    # a coupled run's sum is in both
+    both = cad_limits.advice_paths_mb(["steady_heat", "structural"], t, n, coupled=True)
+    assert max(both) == cad_limits.advice_mb(["steady_heat", "structural"], t, n, coupled=True)
+
+
+def test_an_order_2_structure_has_two_paths_while_its_factorization_fits():
+    t, n = 20_000.0, 5_000.0
+    iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
+    assert iterative == cad_limits.memory_mb(["structural_p2"], t, n, path="iterative")
+    assert iterative == cad_limits.BASE_MB + cad_limits.SLOPES_P2["structural_p2"] * t / 1000.0
+    assert direct == cad_limits.advice_mb(["structural_p2"], t, n) == cad_limits.memory_mb(["structural_p2"], t, n)
+    assert iterative < direct
+    # past the factorization's guard the solve only iterates: one path
+    big_t, big_n = 400_000.0, 80_000.0
+    assert cad_limits.factor_mb_p2(3 * (big_n + 1.22 * (big_n + big_t))) > cad_limits.limit_mb()
+    assert cad_limits.advice_paths_mb(["structural_p2"], big_t, big_n) is None
+
+
+def test_the_refusing_memory_is_unchanged():
+    """``path`` only feeds the advice; memory_mb without it is the version 12 / section 15.4 value."""
+    t, n = 20_000.0, 5_000.0
+    for kinds in (["structural"], ["structural_p2"], ["steady_heat_p2", "structural_p2"]):
+        assert cad_limits.memory_mb(kinds, t, n, path="direct") == cad_limits.memory_mb(kinds, t, n)
+
+
+@pytest.fixture
+def native():
+    if not cad_worker.worker_path():
+        pytest.skip("Pinned CAD worker required")
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Compiled mesher required")
+
+
+@pytest.mark.parametrize("order", [None, 2])
+def test_the_estimate_route_answers_both_paths(native, monkeypatch, order):
+    from simcase.studio import cad_replay
+    real = cad_replay.replay
+
+    def replay(doc, *args, **kwargs):              # the worker's reader of the key comes with section 15.7
+        if isinstance(doc, dict) and doc.get("studies"):
+            doc = dict(doc, studies=[{k: v for k, v in s.items() if k != "element_order"} for s in doc["studies"]])
+        return real(doc, *args, **kwargs)
+    monkeypatch.setattr(cad_replay, "replay", replay)
+    doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(FIXTURES["plate"]))
+    assert refusal is None
+    face = "body3/extrude2/sketch1/{}"
+    material = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=460.0,
+                    young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    conditions = [dict(id="bc1", kind="fixed", faces=[face.format("start")], unresolved=[]),
+                  dict(id="bc2", kind="force", fx=0, fy=0, fz=-100.0, faces=[face.format("end")], unresolved=[])]
+    study = dict(id="study99", name="S", kind="structural", **({"element_order": order} if order else {}))
+    doc = dict(doc, version=11, materials=[material], bodies=[dict(body="body3", material="mat90")], interfaces=[],
+               conditions=conditions, studies=[study])
+    # h 1: 11 718 tetrahedra and 3 N = 12 303 above 10 000 at order 1; the order 2 factorization about 3235 MB
+    out = cad_study.estimate(doc, "study99", 1.0, None)
+    assert out["ok"], out
+    keys = list(out)
+    at = keys.index("memory_advice_mb")
+    assert keys[at + 1:at + 3] == ["memory_iterative_mb", "memory_factor_mb"], keys
+    assert out["memory_advice_mb"] == max(out["memory_iterative_mb"], out["memory_factor_mb"])
+    assert out["memory_iterative_mb"] < out["memory_factor_mb"]
+    checked = cad_study.check(doc, "study99", 1.0)
+    expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]))
+    assert refusal is None
+    kinds = ["structural_p2"] if order else ["structural"]
+    iterative, direct = cad_limits.advice_paths_mb(kinds, *cad_limits.before_meshing(expected))
+    assert (out["memory_iterative_mb"], out["memory_factor_mb"]) == (math.ceil(iterative), math.ceil(direct))
+    # one path, no new keys: at order 1 a coarse mesh whose structure factors (3 N below 10 000); at order 2 a
+    # fine one whose factorization is over the memory limit (h 0.7: about 26 400 MB), which only iterates
+    single = cad_study.estimate(doc, "study99", 0.7 if order else 2.0, None)
+    assert single["ok"] and "memory_iterative_mb" not in single and "memory_factor_mb" not in single, single
+

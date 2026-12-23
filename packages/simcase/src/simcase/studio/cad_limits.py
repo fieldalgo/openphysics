@@ -135,17 +135,19 @@ def steps_of(study, heat=None):
 EDGES_PER_NODE_AND_TETRAHEDRON = 1.22
 
 
-def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None):
+def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None, path=None):
     """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``. At order 2
     the structure's line, and where a factorization may follow an iteration that is not accepted (section 15.4,
-    ``factor_mb_p2`` within the limit) its memory: of ``unknowns``, else of 3 (N + 1.22 (N + T)) from above."""
+    ``factor_mb_p2`` within the limit) its memory: of ``unknowns``, else of 3 (N + 1.22 (N + T)) from above.
+    ``path`` ``"iterative"`` leaves that factorization out (the memory when the iteration is accepted); the
+    refusals never pass it."""
     peak = 0.0
     for kind in kinds:
         value = BASE_MB + (SLOPES_P2[kind] if kind in SLOPES_P2 else SLOPES[kind]) * tetrahedra / 1000.0
         if kind == "structural_p2":
             n = unknowns if unknowns is not None else 3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))
             factor = factor_mb_p2(n)
-            if factor <= limit_mb():
+            if factor <= limit_mb() and path != "iterative":
                 value = max(value, factor)
         if kind == "transient_heat":
             value += HISTORY_MB * max(0, int(steps) - CALIBRATED_STEPS) * nodes
@@ -207,17 +209,22 @@ def cg_mb(tetrahedra):
     return ADVICE_BASE_MB + CG_SLOPE * tetrahedra / 1000.0
 
 
-def path_mb(kind, tetrahedra, nodes):
+def path_mb(kind, tetrahedra, nodes, path=None):
     """The per-path term of one solve before meshing in MB, or None for a kind without one (heat): the free
     unknowns are bounded by the nodes (electric) or three times them (structural), and a structural solve
     above ``ITERATIVE_ABOVE`` of them takes the larger of the direct and conjugate-gradient terms, its path
-    depending on the support reach, which is not known before meshing."""
+    depending on the support reach, which is not known before meshing. ``path`` ``"iterative"`` or
+    ``"direct"`` takes that path's term alone for such a solve."""
     if kind == "electric":
         return direct_mb(kind, tetrahedra, nodes)
     if kind != "structural":
         return None
     free = 3.0 * nodes
     if free <= ITERATIVE_ABOVE:
+        return direct_mb(kind, tetrahedra, free)
+    if path == "iterative":
+        return cg_mb(tetrahedra)
+    if path == "direct":
         return direct_mb(kind, tetrahedra, free)
     return max(direct_mb(kind, tetrahedra, free), cg_mb(tetrahedra))
 
@@ -237,15 +244,35 @@ def coupled_mb(kinds, tetrahedra, kept=None):
     return value + (kept_mb(*kept, tetrahedra) if kept is not None else 0.0)
 
 
-def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
+def path_undecided(kinds, tetrahedra, nodes):
+    """Whether a run's structure may be solved by iteration or by factorization, which only the mesh and its
+    supports decide: at order 1 a structural solve above ``ITERATIVE_ABOVE`` free unknowns (3 N from above);
+    at order 2 one whose factorization fallback fits the memory limit (section 15.4)."""
+    if "structural" in kinds and 3.0 * nodes > ITERATIVE_ABOVE:
+        return True
+    if "structural_p2" in kinds:
+        return factor_mb_p2(3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))) <= limit_mb()
+    return False
+
+
+def advice_paths_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
+    """``(iterative, direct)``: ``advice_mb`` on each path of a structure whose path is not decided before
+    meshing (``path_undecided``), else None. Their larger is ``advice_mb``."""
+    if not path_undecided(kinds, tetrahedra, nodes):
+        return None
+    return tuple(advice_mb(kinds, tetrahedra, nodes, steps, coupled, kept, path=p) for p in ("iterative", "direct"))
+
+
+def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, path=None):
     """The advisory memory of a run before meshing in MB (v12 section 15, v14 section 9): the largest of
     ``memory_mb``, the per-path term of each of its solves (``path_mb``) and, for a coupled run,
     ``coupled_mb`` (with ``kept``, a coupled thermo-elastic run's ``(saved intervals, steps)``). Advice only:
     nothing is refused for it. The estimate route never has a mesh, so the after-meshing form of the per-path
-    term (the real free unknowns and path) is not computed."""
-    values = [memory_mb(kinds, tetrahedra, nodes, steps)]
+    term (the real free unknowns and path) is not computed. ``path`` (``"iterative"``, ``"direct"``) takes
+    that path of a structure whose path is not decided (``advice_paths_mb``)."""
+    values = [memory_mb(kinds, tetrahedra, nodes, steps, path=path)]
     for kind in kinds:
-        term = path_mb(kind, tetrahedra, nodes)
+        term = path_mb(kind, tetrahedra, nodes, path)
         if term is not None:
             values.append(term)
     if coupled:
@@ -253,15 +280,23 @@ def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
     return max(values)
 
 
-def advice_meshes(meshes, steps=0, coupled=False, kept=None):
+def advice_paths_meshes(meshes, steps=0, coupled=False, kept=None):
+    """``advice_paths_mb`` of a run on several meshes (``advice_meshes``): None unless a mesh's structure has an
+    undecided path."""
+    if not any(path_undecided(kinds, t, n) for kinds, t, n in meshes):
+        return None
+    return tuple(advice_meshes(meshes, steps, coupled, kept, path=p) for p in ("iterative", "direct"))
+
+
+def advice_meshes(meshes, steps=0, coupled=False, kept=None, path=None):
     """The advisory memory of a run on several meshes (cad_document_v15.md section 8), in MB: ``meshes`` each
     mesh's ``(kinds, tetrahedra, nodes)``. Parts on one mesh are solved in turn on the same arrays and take the
     largest of their terms, as ``advice_mb`` does; a run holds its meshes at once, so the meshes' terms above
     the base add, the base counted once (one process). The largest of that, the largest mesh's ``memory_mb``
     and, for a coupled run, the coupled sum with each part's slope times its own mesh's tetrahedra (with
     ``kept``, ``kept_mb`` on the structure's mesh)."""
-    total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps) - ADVICE_BASE_MB for kinds, t, n in meshes)
-    values = [total, max(memory_mb(kinds, t, n, steps) for kinds, t, n in meshes)]
+    total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps, path=path) - ADVICE_BASE_MB for kinds, t, n in meshes)
+    values = [total, max(memory_mb(kinds, t, n, steps, path=path) for kinds, t, n in meshes)]
     if coupled:
         held = ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] * t for kinds, t, _ in meshes for k in kinds) / 1000.0
         if kept is not None:
