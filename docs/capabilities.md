@@ -26,7 +26,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Steady heat conduction | 3D | steady | linear; nonlinear k(T), radiation, natural convection | `thermal3d` | `thermal.steady3d` | yes | [page](packages/galerkin/thermal3d.md#validation) |
 | Transient heat conduction | 3D | transient | linear; nonlinear k(T), radiation | `transient_heat3d` | `thermal.transient3d` | yes | [page](packages/simcase/thermal_transient3d.md#validation) |
 | Radiation in participating media | 2D | steady | nonlinear | `participating_radiation` | `thermal.participating_radiation2d` | no | [page](packages/galerkin/participating_radiation.md#validation) |
-| Phase change (enthalpy method) | 2D | transient | nonlinear | `phase_change` | `thermal.phase_change2d` | no | [page](packages/galerkin/phase_change.md#validation) |
+| Phase change (enthalpy method) | 2D | transient | nonlinear | `phase_change` | `thermal.phase_change2d` | yes | [page](packages/galerkin/phase_change.md#validation) |
 | Conjugate heat transfer in a given flow | 2D | steady | linear | `conjugate_heat` | `thermal.conjugate2d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | `thermal.conjugate3d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
