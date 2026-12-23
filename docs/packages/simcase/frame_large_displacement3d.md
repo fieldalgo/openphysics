@@ -59,7 +59,8 @@ and members, read and built by the same code, so the same block gives the same n
   - **The end state.** An arc-length path that ends on an unstable state raises `W-PATH-END-UNSTABLE` (see
     Results), and the summary's `end_state` says whether the end is stable. A structure loaded slowly to the end
     load factor is not in an unstable state; but an unstable end can be right (a path stopped on a descending
-    branch), and a path that left its branch and came back to a stable one is not seen this way.
+    branch), and a path that left its branch and came back to a stable one is not seen this way. No check of
+    the engine warns of such a path yet.
   - **Load control below the first limit point.** Up to the first limit point, load control follows the one stable
     branch; the arc-length states there must agree with it.
   - **A fine `maximum`.** Run the path again with a small `maximum` (a few millimetres for the arches here) and
