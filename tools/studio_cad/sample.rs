@@ -284,7 +284,16 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
 /// worker cannot sample (contract section 8, `surface`), and the cause when the contract names one
 /// (`Some("display")`: the kernel's tessellation gives the face no triangle, contract version 6
 /// section 8's first `surface` cause).
-pub struct Unsampled(pub usize, pub usize, pub Option<&'static str>);
+pub struct Unsampled(pub usize, pub usize, pub Option<&'static str>, pub Option<OffSurface>);
+
+/// A face refused because a sample of its boundary lies farther from its surface than the curve tolerance
+/// (contract version 6 section 8, `surface`, cause `off_surface`): the distance, and the faces (body, face) of
+/// the edge it lies on.
+#[derive(Debug)]
+pub struct OffSurface {
+    pub distance: f64,
+    pub edge_faces: Vec<(usize, usize)>,
+}
 
 struct Sampler {
     pool: Pool,
@@ -311,6 +320,8 @@ struct Sampler {
     line_graded: Vec<bool>,
     line_body: Vec<usize>,
     line_face: Vec<(usize, usize)>,
+    /// The faces (body, face) of the edge each line samples.
+    line_faces: Vec<Vec<(usize, usize)>>,
     /// Triangles of curved pieces, counter-clockwise seen from outside, and their piece.
     tris: Vec<[u32; 3]>,
     tri_piece: Vec<usize>,
@@ -852,8 +863,11 @@ impl Sampler {
                 let p = self.split_point(a, b).ok_or_else(|| self.unsampled(a, b))?;
                 let m = self.pool.at(p);
                 if m == a || m == b {
-                    // The segment is shorter than the welding distance: it cannot be split.
-                    return Err(self.unsampled(a, b));
+                    // The segment is shorter than the welding distance: it cannot be split. Where an end
+                    // of it is a sample of an edge farther from the face's surface than the curve
+                    // tolerance (the file's edge lies off its face: NIST CTC-02 face 2893, 0.1165 mm off
+                    // at a tolerance of 0.1), no split could bring the side within it: the refusal says so.
+                    return Err(self.off_surface(a, b).unwrap_or_else(|| self.unsampled(a, b)));
                 }
                 self.split(a, b, m);
                 if self.tris.len() > 2 * MAX_TRIANGLES && self.triangles() > MAX_TRIANGLES {
@@ -862,7 +876,7 @@ impl Sampler {
             }
             if self.triangles() > MAX_TRIANGLES {
                 let t = self.alive.iter().rposition(|&x| x).unwrap_or(0);
-                return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1, None));
+                return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1, None, None));
             }
         }
     }
@@ -946,9 +960,29 @@ impl Sampler {
         out
     }
 
+    /// The `off_surface` refusal of side `a`-`b` of a curved face, when an end of it is a sample of an edge
+    /// lying farther from the face's surface than the curve tolerance: the farther such end's distance.
+    fn off_surface(&self, a: u32, b: u32) -> Option<Unsampled> {
+        let tol = self.sizing.tolerance?;
+        let &t = self.sides.get(&key(a, b))?.first()?;
+        let piece = &self.pieces[self.tri_piece[t]];
+        let surf = piece.surf?;
+        let (mut far, mut faces) = (0., Vec::new());
+        for v in [a, b] {
+            let Some(l) = self.lines.iter().position(|line| line.contains(&v)) else { continue };
+            let Some((foot, _)) = surf.project(&self.cuts, self.p(v)) else { continue };
+            let d = len(foot - self.p(v));
+            if d > tol && d > far {
+                far = d;
+                faces = self.line_faces[l].clone();
+            }
+        }
+        (far > 0.).then(|| Unsampled(piece.face.0, piece.face.1, Some("off_surface"), Some(OffSurface { distance: far, edge_faces: faces })))
+    }
+
     fn unsampled(&self, a: u32, b: u32) -> Unsampled {
         let (body, face) = self.face_of(a, b);
-        Unsampled(body, face, None)
+        Unsampled(body, face, None, None)
     }
 
     /// Replaces every pair of triangles of one curved piece (not a contact area) whose four points form a convex
@@ -1741,6 +1775,7 @@ pub fn build(
         line_graded: Vec::new(),
         line_body: Vec::new(),
         line_face: Vec::new(),
+        line_faces: Vec::new(),
         tris: Vec::new(),
         tri_piece: Vec::new(),
         alive: Vec::new(),
@@ -1786,7 +1821,7 @@ pub fn build(
                 // named on the body itself, whose faces the imprint above may have renumbered.
                 let own = super::face_points_normals(body, true)?;
                 return match own.iter().position(|q| q.is_none()) {
-                    Some(g) => Ok(Err(Unsampled(i, g, Some("display")))),
+                    Some(g) => Ok(Err(Unsampled(i, g, Some("display"), None))),
                     None => Err(format!("face {f} of {} has no interior point", ids[i]).into()),
                 };
             };
@@ -1834,8 +1869,19 @@ pub fn build(
         let topo = cut.topology();
         let first_face = edge_faces(topo);
         let mut lines = vec![None; mesh.edges.len()];
+        // The faces of each edge, for an `off_surface` refusal's `edge_faces`: each face once per edge.
+        let mut faces_of_edge: Vec<Vec<usize>> = vec![Vec::new(); mesh.edges.len()];
+        for g in 0..topo.face_count() {
+            for (edge, _) in topo.face_edge_loops(g).iter().flatten().flatten() {
+                if let Some(at) = faces_of_edge.get_mut(*edge as usize) {
+                    if !at.contains(&g) {
+                        at.push(g);
+                    }
+                }
+            }
+        }
         for (e, poly) in mesh.edges.iter().enumerate() {
-            let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1, None))) };
+            let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1, None, None))) };
             let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
             let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
             let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
@@ -1845,7 +1891,7 @@ pub fn build(
             }
             let face = first_face.get(e).copied().flatten().map(|f| s.pieces[pieces[f]].face).unwrap_or((i, 0));
             if line.len() < 2 {
-                return Ok(Err(Unsampled(face.0, face.1, None)));
+                return Ok(Err(Unsampled(face.0, face.1, None, None)));
             }
             let (kind, curved) = match curve.kind() {
                 kernel::EdgeCurveKind::Line => {
@@ -1868,6 +1914,7 @@ pub fn build(
             s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
+            s.line_faces.push(faces_of_edge.get(e).map_or_else(Vec::new, |g| g.iter().filter_map(|&g| pieces.get(g).map(|&p| s.pieces[p].face)).collect()));
             lines[e] = Some(l);
         }
         // The pieces on a surface of revolution whose boundary allows the lattice (version 7
@@ -2204,7 +2251,7 @@ pub fn build(
             }
         }
         if let Some(f) = meshed.iter().position(|m| !m) {
-            return Ok(Err(Unsampled(i, s.pieces[pieces[f]].face.1, None)));
+            return Ok(Err(Unsampled(i, s.pieces[pieces[f]].face.1, None, None)));
         }
         s.cuts.push(cut);
         body_points.push(points);
@@ -2324,17 +2371,17 @@ pub fn build(
             let Some(domain) = s.pieces[piece].lattice else { continue };
             let face = s.pieces[piece].face;
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
-            let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None))) };
+            let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
             let pool = &mut s.pool;
             let Ok(tris) = domain.fill(&loops, h, tolerance, size, &mut |q| pool.at(q)) else {
-                return Ok(Err(Unsampled(face.0, face.1, None)));
+                return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
             for [a, b, c] in tris {
                 let (pa, pb, pc) = (s.p(a), s.p(b), s.p(c));
-                let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(Unsampled(face.0, face.1, None))) };
+                let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
                 let turned = if dot(cross(pb - pa, pc - pa), normal * sense) >= 0. { [a, b, c] } else { [a, c, b] };
                 s.add_tri(turned, piece);
             }
@@ -2425,10 +2472,10 @@ pub fn build(
         let n = cross(b - a, c - a);
         let centroid = (a + b + c) / 3.;
         let Some((_, normal)) = piece.surf.and_then(|sf| s.chart_centroid(sf, *tri).or_else(|| sf.project(&s.cuts, centroid))) else {
-            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None)));
+            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None)));
         };
         if dot(n, normal * piece.sense) <= 0. {
-            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None)));
+            return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None)));
         }
     }
     // The facets: a planar piece is one facet with all its loops; a curved piece its triangles.
@@ -2452,7 +2499,7 @@ pub fn build(
                 let mut ring: Vec<u32> = Vec::new();
                 for (edge, forward) in uses {
                     let Some(l) = body_lines[i][edge as usize] else {
-                        return Ok(Err(Unsampled(pc.face.0, pc.face.1, None)));
+                        return Ok(Err(Unsampled(pc.face.0, pc.face.1, None, None)));
                     };
                     let mut run = s.lines[l].clone();
                     if !forward {
@@ -2516,7 +2563,7 @@ pub fn build(
         let centroid = (a + b + c) / 3.;
         let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
             Some((q, _)) => len(q - centroid),
-            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None))),
+            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
         };
         // On a plane sampled into triangles (version 7 section 8): also each sample point's
         // distance from the exact plane, as written in the PLC.
@@ -2534,14 +2581,14 @@ pub fn build(
             let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
             match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
                 Some(e) => d = d.max(e),
-                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None))),
+                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
             }
             if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
                 if s.curved_line[l] {
                     let m = mid(x, y);
                     match s.curves[l].project(&s.cuts, m) {
                         Some(q) => sag = sag.max(len(q - m)),
-                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None))),
+                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
                     }
                 }
             }
@@ -2594,7 +2641,7 @@ pub fn build(
     // exactly in one plane (exact orient3d) is a face the worker cannot sample, refused by name.
     for &(f, face) in &planar {
         if !coplanar(&facets[f], &s.pool.points) {
-            return Ok(Err(Unsampled(face.0, face.1, None)));
+            return Ok(Err(Unsampled(face.0, face.1, None, None)));
         }
     }
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
@@ -3068,7 +3115,7 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     }
     let t = (from..s.alive.len()).find(|&t| s.alive[t]).or_else(|| s.alive.iter().position(|&x| x)).unwrap_or(0);
     let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
-    Err(Unsampled(face.0, face.1, None))
+    Err(Unsampled(face.0, face.1, None, None))
 }
 
 /// The loops of face `f` as vertex rings, each edge's polyline in the loop's direction, chained;
