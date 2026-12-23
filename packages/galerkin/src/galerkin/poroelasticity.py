@@ -24,6 +24,7 @@ import scipy.sparse as sp
 from . import _double_double as dd
 from . import _p2_geometry as p2
 from . import _porous_common as pc
+from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .mesh import Mesh
 from .porous_flow import PressureBoundary, initial_field, source_load, source_sampler
@@ -144,6 +145,7 @@ class _Mechanics:
         traction = {} if traction is None else traction
         if not isinstance(traction, Mapping) or any(not isinstance(k, str) for k in traction):
             raise ValueError("traction must map tags of mesh.boundary_edges to tractions in Pa")
+        refuse_shared_edges(lambda tag: boundary.edges(tag, "traction"), "traction", tuple(traction))
         self.rows = pc.Rows()
         for key, value in prescribed.items():
             if (not isinstance(key, tuple) or len(key) != 2 or not isinstance(key[0], str)
@@ -153,6 +155,8 @@ class _Mechanics:
             if tag in traction and not _is_zero_component(traction[tag], component):
                 raise ValueError(f"tag {tag!r} prescribes displacement component {component} and gives a traction "
                                  "with that component (only a constant zero component may share the tag)")
+            loaded = tuple(t for t in traction if t != tag and not _is_zero_component(traction[t], component))
+            refuse_shared_edges(lambda tag: boundary.tags.get(tag, ()), "traction", loaded, [(f"prescribed_displacement component {component}", (tag,))])
             pc.numpy_only(value, "prescribed_displacement", _MODULE)
             fn = pc.sampler(value, "prescribed_displacement", (), "value", True)
             for dof in boundary.dofs(tag, "prescribed_displacement", 2):
