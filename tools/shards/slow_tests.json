@@ -512,6 +512,12 @@
   "tools/tests/test_examples_smoke.py::test_example_runs[sipi/design.py]": 42.4
  },
  "listed_below_the_limit": {
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.0-6]": "the two 3D ducts of this file that leave a magnet add up to 17 s and take most of its memory",
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.1-6]": "the two 3D ducts of this file that leave a magnet add up to 17 s and take most of its memory",
+  "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[False]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[True]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_w4_the_registered_3d_ducts_with_walls[walls0]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_w4_the_registered_3d_ducts_with_walls[walls1]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
   "tests/simcase/test_electrochemistry_start_review.py::test_with_small_steps_the_restart_gives_the_answer_of_the_start_at_0_volts": "left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)",
   "tests/simcase/test_electrochemistry_step_halving.py::test_a6_a_set_current_is_judged_by_its_mean_solid_potential": "left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)",
   "tests/simcase/test_electrochemistry_step_halving.py::test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps": "the 400-step cost bound of the step-halving check (H3/(b)); left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)"
@@ -741,6 +747,8 @@
   "tests/galerkin/test_maxwell3d_p2.py": 35.9,
   "tests/galerkin/test_maxwell3d_pml.py": 11.1,
   "tests/galerkin/test_maxwell3d_symmetric_factor.py": 55.1,
+  "tests/galerkin/test_mhd3d_symmetry.py": 8.8,
+  "tests/galerkin/test_mhd_flow.py": 55.3,
   "tests/galerkin/test_navier_stokes3d_fgmres.py": 29.6,
   "tests/galerkin/test_navier_stokes3d_krylov.py": 8.6,
   "tests/galerkin/test_navier_stokes3d_krylov_orders.py": 0.0,
