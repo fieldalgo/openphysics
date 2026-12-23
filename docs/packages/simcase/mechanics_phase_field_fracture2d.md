@@ -24,20 +24,19 @@ names and the displacement and traction rules are those of
   "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3,
                           "critical_energy_release_rate": "2.7 kJ/m^2"}},
   "physics": {"crack": {"type": "mechanics.phase_field_fracture2d", "plane": "strain",
-    "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.06 mm",
+    "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.1 mm",
     "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "5 um"}},
     "initial_cracks": [{"from": ["0 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}],
     "load_factors": {"values": [0.4, 0.8, 1.6]}}},
-  "mesh": {"element_size": "0.1 mm",
-           "controls": [{"select": {"provenance": "path.line"}, "near": "0.012 mm", "far": "0.1 mm",
-                         "refinement_distance": "0.3 mm"}]}
+  "mesh": {"element_size": "0.04 mm"}
 }
 ```
 
 This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with an edge crack of 0.3 mm is pulled
-apart. The `segment` feature along y = 0 puts mesh edges on the crack line, and its `mesh.controls` grading
-refines the mesh there to 0.012 mm (l/5). At factors 0.4 and 0.8 the crack stays put. At 1.6 it runs through the
-ligament, and the top reaction falls from 347 kN/m to 3.4 kN/m.
+apart. The `segment` feature along y = 0 puts mesh edges on the crack line. The mesh is uniform at 0.04 mm, its
+longest edge 0.45 l, so the damage band is resolved wherever the crack runs and the run gives no warning (4,096
+triangles, about 10 s on one thread). At factors 0.4 and 0.8 the crack stays put (the top reaction 162 and 304
+kN/m). At 1.6 it runs through the ligament, and the top reaction falls to 6.8 kN/m.
 
 ```python
 from simcase import Document, run
@@ -106,8 +105,9 @@ h_e ≤ l/2 wherever a crack starts or may run. Coarser meshes give these, by co
   at `physics.<name>.load_factors`, naming the steps (counted from 0) and the largest ratio. This one says the
   crack ran where the mesh is too coarse, so the fields there are not resolved.
 
-The shipped example has l = 0.06 mm, so h_e ≤ 0.03 mm near the crack. Its control grades the triangles from
-0.012 mm along the path to 0.1 mm beyond 0.3 mm from it, and the run gives both warnings:
+The shipped example meshes the whole plate below l/2 and gives neither warning. With l = 0.06 mm and a control
+grading the triangles from 0.012 mm along the path to 0.1 mm beyond 0.3 mm from it (the example before
+2026-12-23), the run gives both:
 
 ```text
 W-RESOLUTION at mesh: the longest triangle edge is 1.51 length_scale (above 0.5): ...
@@ -115,7 +115,7 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
   longer than 0.5 length_scale (largest 0.533); ...
 ```
 
-At its last factor (1.6, step 2) the crack reaches triangles of 0.533 l at the edge of the graded zone. To trust
+At its last factor (1.6, step 2) that crack reaches triangles of 0.533 l at the edge of the graded zone. To trust
 the fields there, raise the control's `refinement_distance` or lower its `far` size until the second warning goes: with
 `refinement_distance` 0.6 mm it goes and only the first remains (40 s on one thread).
 
