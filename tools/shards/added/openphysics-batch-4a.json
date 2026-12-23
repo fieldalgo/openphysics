@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_anisotropic3d_documents.py": 5.4,
+   "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 1.5
+  }
+ }
+}
