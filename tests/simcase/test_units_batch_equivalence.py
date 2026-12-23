@@ -906,9 +906,10 @@ if (HARNESS / "compare.py").is_file():
     #: 215 until the 2D Richards dam under rain
     #: 216 until the seven sound absorber ones
     #: 223 until the four electroquasistatics ones
-    #: 198 until the nine published problems
-    #: 207 until the L-shaped frame
-    PHASE3_CORPUS_SIZE = 237
+    #: 227 until the nine published problems
+    #: 236 until the L-shaped frame
+    #: 237 until seven more
+    PHASE3_CORPUS_SIZE = 244
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
