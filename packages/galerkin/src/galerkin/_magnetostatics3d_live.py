@@ -92,6 +92,7 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
     single = len(J.shape) == 2
     J = xp.reshape(J, (T, 3, 1)) if single else J
     whitney = lift(xp, common.whitney_integrals(g, vol, space.signs))                        # (T, 6, 3)
+    curls = lift(xp, common.curls(g, space.signs))                                          # (T, 6, 3)
     columns = J.shape[2]
     a0 = np.asarray(base.vector_potential, dtype=float).reshape(E, columns)
     walls, tree_edges = gauge.wall_edges, gauge.tree_edges
@@ -112,12 +113,16 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
             wall = (wall_live if wall_live is not None else lift(xp, np.zeros(len(walls)), xp.float64))
             held[tuple(int(e) for e in walls)] = wall - lift(xp, a0[walls, k])
         u0 = lift(xp, a0[:, k])
-        delta = core_solve.solve_dirichlet([K], b - K.matvec(u0), held)
+        if common.rounding_dominates(base.reluctivity):              # K u0 from the flux density, as the NumPy solve does
+            flux = xp.sum(u0[te][:, :, None]*curls, axis=1)*(nu*lift(xp, vol))[:, None]
+            product = scatter_add(xp, E, te.ravel(), xp.reshape(xp.sum(curls*flux[:, None, :], axis=2), (-1,)))
+        else:
+            product = K.matvec(u0)
+        delta = core_solve.solve_dirichlet([K], b - product, held)
         potentials.append(u0 + delta)
         loads.append(b)
     a = xp.stack(potentials, axis=1)
     b = xp.stack(loads, axis=1)
-    curls = lift(xp, common.curls(g, space.signs))                                          # (T, 6, 3)
     B = xp.sum(a[te][:, :, None, :] * curls[:, :, :, None], axis=1)                 # (T, 3, k)
     Ka = xp.stack([K.matvec(a[:, k]) for k in range(columns)], axis=1)
     energy = 0.5 * xp.sum(a * Ka, axis=0)

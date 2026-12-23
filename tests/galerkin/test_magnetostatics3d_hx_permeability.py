@@ -1,9 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""3D magnetostatics with ``solver="hx-pcg"`` beside iron of a large permeability: accepted, and right.
+"""3D magnetostatics beside iron of a large permeability: ``solver="hx-pcg"`` is accepted and right, and the direct
+solve is corrected.
 
 The reference is this file's own: the direct answer refined in long double, with the residual summed from the flux
-density of each tetrahedron. The direct solve itself is up to 1e-9 off here, so it cannot judge the iteration.
+density of each tetrahedron.
 """
 import functools
 
@@ -54,7 +55,7 @@ def reference(permeability):
 
 def error(result, permeability):
     B = reference(permeability)
-    return float(np.max(np.abs(result.magnetic_flux_density - B))/np.max(np.abs(B)))
+    return float(np.max(np.abs(np.asarray(result.magnetic_flux_density) - B))/np.max(np.abs(B)))
 
 
 @pytest.mark.parametrize("permeability", [1e3, 1e4, 1e5, 1e6])
@@ -63,6 +64,28 @@ def test_iron_is_accepted_and_right(permeability):
     info = result.solver_info
     assert info["path"] == "hx-pcg" and info["last_correction"] <= info["acceptance"] <= 1e-10
     assert error(result, permeability) <= min(1e-16*permeability + 1e-13, info["estimated_error"])
+
+
+@pytest.mark.parametrize("library", ["numpy", "jax", "torch"])
+@pytest.mark.parametrize("permeability", [1e4, 1e5, 1e6])
+def test_the_direct_solve_is_right(library, permeability):
+    data = problem(permeability)
+    if library != "numpy":
+        module = pytest.importorskip(library)
+        if library == "jax":
+            module.config.update("jax_enable_x64", True)
+        lift = module.numpy.asarray if library == "jax" else module.as_tensor
+        data = {**data, "relative_permeability": lift(data["relative_permeability"])}
+    assert error(solve_magnetostatics_3d(**data), permeability) <= 1e-16*permeability
+
+
+def test_usual_permeabilities_are_not_corrected(monkeypatch):
+    """Their answers stay as they were, bit for bit: the correction is not reached."""
+    from galerkin import _magnetostatics3d_common as common
+    monkeypatch.setattr(common, "curlcurl_product", lambda *args: pytest.fail("a correction"))
+    solve_magnetostatics_3d(**problem(4e3))
+    with pytest.raises(pytest.fail.Exception, match="a correction"):
+        solve_magnetostatics_3d(**problem(5e3))
 
 
 def test_a_load_of_zero_has_no_estimate():
