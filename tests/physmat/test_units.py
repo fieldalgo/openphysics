@@ -1891,6 +1891,10 @@ FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rota
 FRAME_SPRING_MENUS = {"spring_force": ("N", "kN"), "spring_moment": ("N mm", "N m", "kN m"),
                       "translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
                       "rotational_spring_stiffness": ("N m", "kN m")}
+# galerkin.structural_connections3d: pretension sections and point masses; its springs use the two stiffnesses above.
+CONNECTION_MENUS = {"axial_force": ("mN", "N", "kN"),
+                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"),
+                    "mass": ("kg",), "rotational_inertia": ("kg m^2",)}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -2149,7 +2153,8 @@ def test_r11_every_menu_equals_the_design_table():
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
-              LAYERED_MENUS, LAYERED_OUTPUT_ONLY)
+              LAYERED_MENUS, LAYERED_OUTPUT_ONLY,
+              CONNECTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2196,7 +2201,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS,
+                       **CONNECTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -3149,7 +3155,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
     # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
-    assert len(units._ENTRIES) == 909 and len(names) == 1199
+    # galerkin.structural_connections3d adds the four bases of CONNECTION_MENUS: 784 and 1045 until then.
+    assert units.quantity("axial_force").places == units.quantity("adjustment").places == ("api", "result")
+    assert len(units._ENTRIES) == 913 and len(names) == 1203
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
