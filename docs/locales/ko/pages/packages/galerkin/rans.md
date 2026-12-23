@@ -9,7 +9,8 @@
 > **실험적.** 난류 평판은 세 검증 격자 모두에서 물리적인 해로 수렴하지만, 표면 마찰은 등록한 2 % 안으로 격자
 > 수렴하지 않았고 Coles–Fernholz 법칙·운동량 적분과의 등록 비교도 통과하지 못했습니다. 박리 유동은 아직 검증하지
 > 않았습니다([검증](#검증), [한계](#한계) 참고). 이 모듈은 검증과 방법 개발에만 쓰고, 난류 공학 결과에는 쓰지
-> 마십시오.
+> 마십시오. 호출마다 이를 알리는 `RansExperimentalWarning`을 냅니다. 평판에서 벽 마찰이 Coles–Fernholz 상관식보다
+> 13–17 % 높습니다.
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance
