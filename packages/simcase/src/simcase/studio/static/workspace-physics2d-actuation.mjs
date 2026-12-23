@@ -9,6 +9,7 @@
 import {shown,sig,STRINGS as SHELL} from './workspace-physics2d.mjs';
 import {addWords} from './workspace-cad-ko.mjs';
 import {unchangedForm} from './workspace-form.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const TYPE='em.electrostatic_actuation2d';
 export const DEFAULT_TRAVEL=0.6,VACUUM='physmat:vacuum',GAP_MATERIAL='gap_dielectric';
@@ -111,8 +112,8 @@ const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 
 // -- values: the reader's spellings, the first the default
-export const UNITS=Object.freeze({youngs_modulus:{GPa:1e9,MPa:1e6,kPa:1e3,Pa:1},mass_density:{'kg/m^3':1,'g/cm^3':1e3},voltage:{V:1,mV:1e-3,kV:1e3,uV:1e-6},
- length:{um:1e-6,nm:1e-9,mm:1e-3,cm:1e-2,m:1}});
+export const UNITS=Object.freeze({youngs_modulus:unitsOf(['youngs_modulus'],['GPa','MPa','kPa','Pa']),mass_density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),voltage:unitsOf(['electric_potential'],['V','mV','kV','uV']),
+ length:unitsOf(['element_size'],['um','nm','mm','cm','m'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 export function quantity(raw,units,what,{positive=false}={}){
  const m=QNUM.exec(String(raw??'')),names=Object.keys(units);

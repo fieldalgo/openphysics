@@ -7,6 +7,7 @@
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
 import {unchangedForm} from './workspace-form.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const TOPOLOGY='mechanics.topology2d',ELASTIC='mechanics.homogenization2d',HEAT='thermal.homogenization2d';
 
 export const STRINGS=Object.freeze({
@@ -43,8 +44,8 @@ const copy=doc=>JSON.parse(JSON.stringify(doc));
 
 // -- values: the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- youngs_modulus:{GPa:1e9,MPa:1e6,kPa:1e3,Pa:1},thermal_conductivity:{'W/(m K)':1},traction:{MPa:1e6,kPa:1e3,Pa:1},
- body_force_density:{'N/m^3':1,'kN/m^3':1e3},length:{mm:1e-3,um:1e-6,nm:1e-9,cm:1e-2,m:1}});
+ youngs_modulus:unitsOf(['youngs_modulus'],['GPa','MPa','kPa','Pa']),thermal_conductivity:unitsOf(['thermal_conductivity'],['W/(m K)']),traction:unitsOf(['traction'],['MPa','kPa','Pa']),
+ body_force_density:unitsOf(['body_force_density'],['N/m^3','kN/m^3']),length:unitsOf(['element_size','filter_radius'],['mm','um','nm','cm','m'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" as the document writes it; refused in named words. */
 export function quantity(raw,units,what,{positive=false}={}){

@@ -60,7 +60,7 @@ test('K2: the setters write the engine keys; values outside the form are refused
  assert.throws(()=>N.setContactPair(d,'self',{slave:'z1',master:'z1'}),{message:'The master is the slave; self contact is not supported.'});
  assert.throws(()=>N.setContactPair(d,'p',{slave:'z1',plane:{point:['0 mm','0 mm','0 mm'],normal:['0','0','0']}}),{message:'The normal must not be zero.'});
  assert.throws(()=>N.setContactPair(d,'1x',{slave:'z1',master:'z0'}),{message:'A contact pair is named by a word: letters, digits and _, not starting with a digit.'});
- assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{x:'2 K'}),{message:'K is not a unit of the x displacement (mm, m, um, nm).'});
+ assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{x:'2 K'}),{message:'K is not a unit of the x displacement (mm, m, um, nm, pm, in, mil).'});
  assert.throws(()=>N.setPrescribedDisplacement(d,'x1',{}),{message:'Give at least one of x, y and z.'});
  assert.throws(()=>N.setPrescribedDisplacement(d,'z0',{x:'1 mm'}),{message:'z0 also has a support; give that boundary one entry.'});
  assert.throws(()=>N.setSupport(d,'z0','pinned'),{message:'A support is Fixed or Roller.'});
