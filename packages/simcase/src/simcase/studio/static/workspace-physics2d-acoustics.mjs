@@ -170,6 +170,11 @@ export function setBoundary(doc,tag,key,raw){
  if(Array.isArray(e.slip_walls))e.slip_walls=e.slip_walls.filter(w=>w!==name);
  (e[key]??=({}))[name]=value;return out;
 }
+/** The form that puts a condition on another boundary: left empty (no name and no value), it changes nothing. */
+export function addBoundary(doc,tag,key,raw){
+ if(!String(tag??'').trim()&&!String(raw??'').trim())return copy(doc);
+ return setBoundary(doc,tag,key,raw);
+}
 const names=raw=>String(raw??'').split(',').map(s=>s.trim()).filter(Boolean);
 export function setSlipWalls(doc,raw){const out=copy(doc),{e}=entryOf(out),list=names(raw);
  if(list.join(', ')===(e.slip_walls??[]).join(', '))return out;if(list.length)e.slip_walls=list;else delete e.slip_walls;return out;}
@@ -236,7 +241,7 @@ export function bindSettingsOf(host,edit){
  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d=new FormData(f);edit(x=>fn(x,f,d));});
  on('[data-ac-row]',(x,f,d)=>setRow(x,f.dataset.acRow,Object.fromEntries([...d.entries()])));
  on('[data-ac-frequency]',(x,f,d)=>setFrequencies(x,d.get('list'),d.get('unit')));
- on('[data-ac-add-boundary]',(x,f,d)=>setBoundary(x,d.get('tag'),d.get('condition'),d.get('value')));
+ on('[data-ac-add-boundary]',(x,f,d)=>addBoundary(x,d.get('tag'),d.get('condition'),d.get('value')));
  on('[data-ac-boundary]',(x,f,d)=>setBoundary(x,f.dataset.acBoundary,d.get('condition'),d.get('value')));
  on('[data-ac-walls]',(x,f,d)=>setSlipWalls(x,d.get('walls')));
  on('[data-ac-transmission]',(x,f,d)=>setTransmission(x,d.get('from'),d.get('to')));
