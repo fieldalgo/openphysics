@@ -396,6 +396,22 @@ def test_g9b_rupture_judged_from_the_first_step():
     assert np.max(np.abs(r.balance_residual)) <= 1e-10
 
 
+def ring(sides=0.0, cells=(120, 16), **changes):
+    mesh = grid(np.linspace(0, 2 * math.pi, cells[0] + 1), np.linspace(0, 0.5, cells[1] + 1))
+    given = dict(gap=journal_gap(0.5, math.pi), dynamic_viscosity=MU, wall_velocity={"lower": (1.0, 0.0)}, cavitation_pressure=0.0,
+                 prescribed_pressure={"bottom": sides, "top": 0.0}, periodic_tags=("left", "right"))
+    return tf.solve_liquid_film(mesh, **{**given, **changes})
+
+
+@pytest.mark.parametrize("cells", [(60, 8), (120, 16)])
+def test_a_ring_without_supply_drains_empty(cells):
+    with pytest.raises(ValueError, match="runs empty"):
+        ring(cells=cells)
+    assert ring(sides=0.5, cells=(60, 8)).force > 0                                                         # a fed side
+    assert ring(cells=(60, 8), cavitation="reynolds").force > 0                                             # a flooded film
+    assert ring(cells=(60, 8), wall_velocity=None).force == 0                                               # nothing moves
+
+
 # -- gas -----------------------------------------------------------------------------------------------------------
 
 def gas_case(number, law="none", kn=0.0, cells=400):
