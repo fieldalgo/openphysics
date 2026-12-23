@@ -69,6 +69,7 @@ _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
+_NORMAL_PART = 1e-9                 # |n_c| above which a free component c has a part along the edge normal n
 _CIP_GAMMA = 1.0                    # the edge-gradient-jump coefficient gamma (amendment 2)
 
 
@@ -314,9 +315,9 @@ class _Problem:
                       _field_values(force, self.points[..., 0], self.points[..., 1], (2,), "body_force_density"))
         self.source = (None if source is None else
                        _field_values(source, self.points[..., 0], self.points[..., 1], (), "spalart_allmaras_source"))
-        # the pressure is fixed by a natural boundary; without one, a mean-zero gauge
-        natural = self.natural_edges
-        self.gauge = not len(natural)
+        # the pressure is fixed by a natural boundary or by an edge whose normal velocity is free (an outlet held
+        # only tangentially, (None, 0.0) on x = const); without either, a mean-zero gauge
+        self.gauge = not len(self.natural_edges) and not len(self.free_normal_edges)
         self.mean = np.bincount(self.t.ravel(), weights=np.repeat(area / 3.0, 3), minlength=self.n1)
 
     def _interior_edges(self, nodes, area):
@@ -462,6 +463,8 @@ class _Problem:
         if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
             raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
         partial = np.zeros(len(self.exterior), dtype=bool)
+        free_normal = np.zeros(len(self.exterior), dtype=bool)
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
         for tag, value in (prescribed_velocity or {}).items():
             idx, _e = self.tag_edges(tag, "prescribed_velocity")
             comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
@@ -471,6 +474,13 @@ class _Problem:
             if comps is not None and any(c is None for c in comps):
                 for c, comp in enumerate(comps):
                     if comp is None:
+                        # a free component with a part along the edge normal leaves the normal stress natural there,
+                        # which fixes the pressure as a natural boundary does
+                        for k in idx.tolist():
+                            a, b = nodes[self.exterior[k][0]], nodes[self.exterior[k][1]]
+                            tangent = (b - a) / np.linalg.norm(b - a)
+                            if abs(tangent[1 - c]) > _NORMAL_PART:
+                                free_normal[k] = True
                         continue
                     vals = _field_values(comp, x, y, (), f"prescribed_velocity[{tag!r}]")
                     for dof, v in zip(dofs, vals.tolist()):
@@ -491,6 +501,7 @@ class _Problem:
             for dof, v in zip(dofs, vals.tolist()):
                 put(held_nt, dof, v, "prescribed_spalart_allmaras_working_variable")
         self.natural_edges = np.flatnonzero(~covered & ~partial)
+        self.free_normal_edges = np.flatnonzero(free_normal & ~covered)
         self.held_u = [np.array(sorted(h), dtype=int) for h in held_u]
         self.held_u_values = [np.array([h[d] for d in sorted(h)]) for h in held_u]
         self.held_nt = np.array(sorted(held_nt), dtype=int)

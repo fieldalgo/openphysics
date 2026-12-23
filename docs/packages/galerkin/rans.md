@@ -102,6 +102,12 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 
 Other boundaries are natural: the do-nothing traction and zero ν̃ flux.
 
+The pressure is fixed by a natural boundary or by an edge whose free velocity component has a part along the edge
+normal (an outlet held only tangentially, `(None, 0.0)` on x = const). Only without either does the solve add a
+mean-zero pressure gauge. Until 2026-12-23 the gauge was added whenever no edge was fully natural; with an outlet held
+only tangentially its multiplier removed mass (a laminar channel carried 1.0 in and −0.15 out, with wall shear 0.106
+for Poiseuille's 0.3).
+
 **Starting on a fine mesh.** Solve a coarser mesh first and start each finer mesh from its solution. On MS1 this
 converges in 6 steps on n = 16 and 7 steps on n = 32, where the start from ν̃ = 0 needs about 2100 steps on n = 16;
 the flat-plate validation is solved the same way (M1 → M2 → M3). `conditions` holds the other arguments:
