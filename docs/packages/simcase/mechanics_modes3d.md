@@ -12,7 +12,7 @@ second type of the kind `mechanics3d`, beside
 and supports are the same. The solve is `galerkin.structural_modes3d.solve_structural_modes_3d`
 (shift-invert Lanczos at zero). Studio's
 [3D model](studio_3d.md#structure-and-natural-frequencies) builds and runs models of this
-kind; it does not open a JSON document of it.
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
@@ -170,5 +170,4 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
 - The size bound is 100,000 displacement unknowns, the count up to which the other 3D mechanics
   types may factor; the eigen solve factorizes the stiffness once, as that bound assumes. The static
   types go on to 1,500,000 unknowns by iteration alone; this type does not.
-- Studio does not open a JSON document of this kind (its 3D model builds its own), and the results of
-  `run` are not exported to other formats.
+- The results of `run` are not exported to other formats.
