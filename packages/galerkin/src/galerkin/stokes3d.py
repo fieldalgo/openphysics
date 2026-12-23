@@ -25,12 +25,10 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
-from . import _stokes3d_adapter as adapter
+from . import _saddle_point, _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
-from ._saddle_point import refusal, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
@@ -132,21 +130,8 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     if solver != "direct":
         block = "amg" if solver == "minres-amg" else "ilu"
         return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, block))
-    if enclosed:
-        c = sp.csr_matrix(problem.mean[None, :])
-        blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
-        rhs.append(np.zeros(1))
-    system = sp.bmat(blocks, format="csc")
-    b = np.concatenate(rhs)
-    lu = splu(system, permc_spec=_ORDERING)
-    x = lu.solve(b)
-    for _ in range(_REFINEMENT_STEPS):
-        x += lu.solve(b - system @ x)
-    part = unresolved(system, x, b, len(free), problem.nv)
-    if part is not None:
-        raise ValueError(refusal(part))
-    u[free] = x[:len(free)]
-    pressure = x[len(free):len(free) + problem.nv]
+    u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
+                                               _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)]), _ORDERING, _REFINEMENT_STEPS)
     return _result(problem, mesh, u, pressure)
 
 

@@ -11,15 +11,13 @@ from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
-from . import _electrostatics_p2 as _p2
+from . import _electrostatics_p2 as _p2, _saddle_point
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
-from ._saddle_point import refusal, unresolved
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
@@ -35,32 +33,6 @@ _DIVERGENCE_R_TERM = True       # the -int q v_r term of b(v, q) (from d_r(r v_r
 _AXIS_CONDITION = True          # u_r = 0 at every velocity dof on the axis r = 0
 _ORDERING = "COLAMD"            # SuperLU column ordering of the saddle-point system
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
-
-
-class _EnclosedFactor:
-    """The LU of an enclosed flow's system [[K, c], [c^T, 0]], c the zero-mean pressure condition.
-
-    c couples every pressure, and that dense row and column makes the LU of the whole system several times larger
-    than that of K. With the velocity held on the whole boundary the constant pressure spans the null space of K and
-    of K^T (the sum of the continuity rows is the net flux of a velocity that vanishes there), so the condition is
-    solved exactly instead: the sum of the pressure rows gives the multiplier, K without its first pressure row and
-    column gives the fields with that pressure zero, and a constant shift gives the mean."""
-
-    def __init__(self, system, first_pressure, mean):
-        n = system.shape[0] - 1
-        self.first, self.mean, self.total = first_pressure, mean, float(np.sum(mean))
-        self.kept = np.delete(np.arange(n), first_pressure)
-        self.lu = splu(system[:, self.kept][self.kept], permc_spec=_ORDERING)
-
-    def solve(self, b):
-        x = np.zeros(len(b))
-        x[-1] = np.sum(b[self.first:-1]) / self.total
-        rhs = b[:-1].copy()
-        rhs[self.first:] -= x[-1] * self.mean
-        x[self.kept] = self.lu.solve(rhs[self.kept])
-        pressure = x[self.first:-1]
-        pressure += (b[-1] - self.mean @ pressure) / self.total
-        return x
 
 
 # -- element integrals -----------------------------------------------------------------------
@@ -255,6 +227,7 @@ class Stokes:
             bcols.append(np.tile(cells, (1, 3)).ravel())
             bvals.append(block.ravel())
         self.B = sp.csr_matrix((np.concatenate(bvals), (np.concatenate(brows), np.concatenate(bcols))), (self.n1, n_u))
+        self.aspect = _saddle_point.thinness(self.B, [slice(self.n2), slice(self.n2, None)])
         if self.axisymmetric:                                  # int psi_q 2 pi r: not a third of the weighted area
             self.mean = np.bincount(t.ravel(), weights=np.einsum("tq,qa->ta", weights, p1).ravel(), minlength=self.n1)
         else:
@@ -355,24 +328,9 @@ class Stokes:
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
-        blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
-        rhs = [rhs_u, rhs_p]
-        if gauge:
-            c = sp.csr_matrix(self.mean[None, :])
-            blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
-            rhs.append(np.zeros(1))
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate(rhs)
-        lu = _EnclosedFactor(system, len(free), self.mean) if gauge else splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
-            x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
-        part = unresolved(system, x, b, len(free), n1)
-        if part is not None:
-            raise ValueError(refusal(part))
-        u[free] = x[:len(free)]
-        pressure = x[len(free):len(free) + n1]
-        multiplier = float(x[-1]) if gauge else 0.0
+        u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
+                                                            rhs_u, rhs_p, self.aspect, _ORDERING,
+                                                            _REFINEMENT_STEPS)
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
 
