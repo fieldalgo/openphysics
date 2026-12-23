@@ -645,12 +645,13 @@ def _at_rest(value, times) -> bool:
 
 
 def channel_openings(doc, mesh):
-    """The openings of a plane channel, as lists of edges of ``fluid_part(mesh)``, or None for another domain.
+    """The two ends of a plane channel, or None for another domain: ``[(edges fluid can cross, all fluid edges)]``, edges of
+    ``fluid_part(mesh)`` in the end's order.
 
     A plane channel is a rectangle whose two opposite sides are walls over their whole length: fluid edges held at zero
     velocity, or a solid. Voids and solids inside it do not matter: the Reynolds number is that of the channel they stand
-    in. An opening is a connected run of fluid edges on one of the other two sides that fluid can cross; both sides have
-    one."""
+    in. The other two sides are its ends, and fluid can cross both. Walls may divide an end into openings: they are one
+    end, since their flows join in the channel (the engine refuses a fluid in two unconnected parts)."""
     _name, p, _path, kind = _entry(doc)
     times = tf.study_times(doc) if kind == TRANSIENT else [0.0]
     fluid = fluid_part(mesh)
@@ -681,26 +682,21 @@ def channel_openings(doc, mesh):
         return all((v := values.get(tuple(e))) is not None and _at_rest(v, times) for e in sides[side].tolist())
 
     def crossed(side, normal):
-        out = []
+        out = set()
         for e in sides[side].tolist():
             v = values.get(tuple(e))
             if velocity_profile.is_profile(v):
                 v = [max((u[c] for u in velocity_profile.vectors(v)), key=abs) for c in (0, 1)]
             if v is None or not _at_rest([v[c] if c == normal else 0.0 for c in (0, 1)] if not isinstance(v, dict)
                                          else {**v, "xy"[1 - normal]: 0.0}, times):
-                out.append(e)
-        runs = []                                        # connected runs, in the side's order
-        for e in sorted(out, key=lambda e: float(points[e][:, 1 - normal].min())):
-            if runs and set(e) & set(runs[-1][-1]):
-                runs[-1].append(e)
-            else:
-                runs.append([e])
-        return runs
+                out.add(tuple(e))
+        every = sorted(sides[side].tolist(), key=lambda e: float(points[e][:, 1 - normal].min()))
+        return [e for e in every if tuple(e) in out], every
     for walls, ends, normal in ((("bottom", "top"), ("left", "right"), 0), (("left", "right"), ("bottom", "top"), 1)):
         if all(wall(s) for s in walls):
-            openings = [crossed(s, normal) for s in ends]
-            if all(openings):
-                return [run for side in openings for run in side]
+            found = [crossed(s, normal) for s in ends]
+            if all(open_ for open_, _every in found):
+                return found
     return None
 
 
@@ -820,7 +816,7 @@ def run(doc, verbose=True):
     except (FsiConvergenceError, SolidConvergenceError) as exc:
         _failure(exc, path)
     except (NavierStokesConvergenceError, TransientNavierStokesConvergenceError) as exc:
-        raise DocumentError(f"{path}: the fluid solve of the coupling did not converge: {exc}. The Reynolds number may be "
+        raise DocumentError(f"{path}: the fluid solve of the coupling did not converge: {flow2d.engine_words(exc)}. The Reynolds number may be "
                             "too high for this mesh: lower the velocity or the mass density, or raise the viscosity",
                             path=path, code="E-DOMAIN") from exc
     except ValueError as exc:
@@ -1018,17 +1014,18 @@ class Fsi2DRunResult:
     @functools.cached_property
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of a plane channel
-        (``channel_openings``), or None: at the opening and, when transient, the time of the largest flow rate q.
+        (``channel_openings``), or None: at the end and, when transient, the time of the largest flow rate q, the net
+        one through all openings of the end.
         With the hydraulic diameter 2 H and the mean speed q / H, Re = 2 rho q / mu whatever the height, so it holds
         along the whole channel, also where the solid has moved its wall."""
-        openings = channel_openings(self.doc, self.meshed.mesh)
-        if openings is None:
+        ends = channel_openings(self.doc, self.meshed.mesh)
+        if ends is None:
             return None
-        rate, chosen = 0.0, openings[0]
-        for opening in openings:
-            most = float(np.max(np.abs(self._flow_through(opening))))
+        rate, chosen = 0.0, ends[0][1]
+        for crossed, every in ends:
+            most = float(np.max(np.abs(self._flow_through(crossed))))
             if most > rate:
-                rate, chosen = most, opening
+                rate, chosen = most, every
         nodes = np.asarray(self.fluid.nodes, float)
         height = float(np.sum(np.hypot(*(nodes[[b for _a, b in chosen]] - nodes[[a for a, _b in chosen]]).T)))
         return {"shape": "plane channel", "hydraulic_diameter": 2.0 * height, "mean_speed": rate / height,
