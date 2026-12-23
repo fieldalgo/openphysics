@@ -3038,6 +3038,106 @@ try {
       && /^Solved at second order/.test(rv.restored.order[0] ?? '') && rv.restored.order[1] === null && rv.restored.maps.every(Boolean), rv);
   }
 
+  // ---- AR: an assembly's results (version 13 section 10): a steady heat run and a structural study of two placed instances
+  // of one part, read with their qualified names, a body hidden in the field, saved, opened in a new tab, saved again and
+  // restored from the browser ----
+  {
+    const n = k => `sketch1-${k}`, pts = {a: [0, 0], b: [20, 0], c: [20, 10], d: [0, 10]};
+    const part = {id: 'partdef1', name: 'Bar', next_id: 10, files: [], workplanes: [], commands: [
+      {op: 'sketch', id: 'sketch1', plane: 'XY', circles: [], arcs: [], points: Object.entries(pts).map(([p, xy]) => ({id: n(p), xy})),
+        lines: ['ab', 'bc', 'cd', 'da'].map(e => ({id: n(e), start: n(e[0]), end: n(e[1])})),
+        constraints: Object.entries(pts).flatMap(([p, xy]) => ['x', 'y'].map((axis, k) => ({id: n(p + axis), kind: 'coordinate', point: n(p), axis, value: xy[k]})))},
+      {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}]};
+    const side = (inst, e) => `${inst}:body3/extrude2/sketch1/side/sketch1-${e}`, end = (inst, e) => `${inst}:body3/extrude2/sketch1/${e}`;
+    const props = {density: 2000, specific_heat: 500, poisson_ratio: 0.3, thermal_expansion: 1.2e-5};
+    // two bars end to end along x, the part's default steel-like material and inst5's own softer one
+    const doc = {format: 'openphysics-cad', version: 16, kind: 'assembly', name: 'Two bars', unit: 'mm', next_id: 100, parts: [part],
+      instances: [{id: 'inst4', part: 'partdef1'}, {id: 'inst5', part: 'partdef1', placement: {translation: [20, 0, 0]}}],
+      constraints: [{id: 'fix80', kind: 'fixed', instance: 'inst4'}, {id: 'fix81', kind: 'fixed', instance: 'inst5'}],
+      materials: [{id: 'mat60', name: 'A', thermal_conductivity: 10, young_modulus: 2e11, ...props}, {id: 'mat61', name: 'B', thermal_conductivity: 40, young_modulus: 1e11, ...props}],
+      bodies: [{body: 'partdef1:body3', material: 'mat60'}, {body: 'inst5:body3', material: 'mat61'}], interfaces: [],
+      conditions: [{id: 'bc70', kind: 'fixed_temperature', kelvin: 400, faces: [side('inst4', 'da')], unresolved: []},
+        {id: 'bc71', kind: 'fixed_temperature', kelvin: 300, faces: [side('inst5', 'bc')], unresolved: []},
+        {id: 'bc72', kind: 'symmetry', faces: [side('inst4', 'da'), side('inst4', 'ab'), end('inst4', 'start'), side('inst5', 'ab'), end('inst5', 'start')], unresolved: []},
+        {id: 'bc73', kind: 'force', fx: 1e4, fy: 0, fz: 0, faces: [side('inst5', 'bc')], unresolved: []}],
+      studies: [{id: 'study90', name: 'Tension', kind: 'structural'}]};
+    const KEPT = 'kept for recovery in this browser';
+    const context = await browser.newContext({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+    const watch = t => { t.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); t.on('pageerror', e => errors.push(String(e))); };
+    const save = async t => { const done = t.waitForEvent('download', {timeout: 60000}).catch(() => null);
+      await t.click('#file-menu-button'); await t.click('#menu-export'); await t.click('#menu-export-session');
+      const asked = await t.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+      if (asked) await t.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+      const d = await done; return d ? readFile(await d.path(), 'utf8') : null; };
+    // what the results say: the steady field's bodies and legend, the study run's bodies table
+    const shown = t => t.evaluate(async () => {
+      const d = document.querySelector('#cad-results details[data-run]'); if (d) d.open = true;
+      await new Promise(x => setTimeout(x, 800));
+      return {field: [...document.querySelectorAll('#cad-temperature-bodies input[data-body]')].map(i => [i.dataset.body, i.checked]),
+        legend: document.getElementById('cad-temperature-legend')?.textContent ?? null,
+        study: d ? [...d.querySelectorAll('table')].find(x => /Bodies/.test(x.querySelector('caption')?.textContent ?? ''))
+          ?.querySelectorAll('tr td:first-child') : null,
+        studyBodies: d ? [...d.querySelectorAll('table')].filter(x => /^Bodies/.test(x.querySelector('caption')?.textContent ?? ''))
+          .flatMap(x => [...x.querySelectorAll('tr td:first-child')].map(td => td.textContent)) : [],
+        status: [...document.querySelectorAll('[role=status]')].map(e => e.textContent).filter(x => /Invalid/.test(x))}; });
+    // the steady run's field, opened with its button when it is not shown
+    const field = async t => {
+      const b = await t.$('xpath=//button[normalize-space()="Show temperature field"]');
+      if (b) { await b.click().catch(() => {}); await t.waitForSelector('#cad-temperature-legend', {timeout: 30000}).catch(() => {}); await t.waitForTimeout(800); }
+      return shown(t); };
+    const tab = await context.newPage(); watch(tab);
+    await tab.goto(base + '/workspace'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'bars.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    const ar = {opened: await tab.waitForSelector('#cad-heat-run', {timeout: 90000}).then(() => true).catch(() => false)};
+    await tab.click('#cad-heat-run').catch(() => {});
+    await tab.waitForFunction(() => /Steady heat run 1 finished/.test(document.getElementById('file-status')?.textContent ?? ''), null, {timeout: 300000}).catch(() => {});
+    ar.field = await field(tab);
+    // a body left out of the field
+    await tab.click('#cad-temperature-bodies input[data-body="inst5:body3"]').catch(() => {}); await tab.waitForTimeout(800);
+    ar.hidden = await shown(tab);
+    await tab.click('#cad-temperature-bodies input[data-body="inst5:body3"]').catch(() => {}); await tab.waitForTimeout(800);
+    await tab.screenshot({path: join(out, 'assembly-field.png')});
+    await tab.click('#cad-study-list button[data-study="study90"]').catch(() => {}); await tab.waitForTimeout(600);
+    await tab.click('#cad-study-run-button').catch(() => {});
+    await tab.waitForSelector('#cad-results details[data-run]', {timeout: 300000}).catch(() => {});
+    await tab.waitForTimeout(1500);
+    ar.screen = await shown(tab);
+    ar.kept = await tab.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), KEPT, {timeout: 60000}).then(() => true).catch(() => false);
+    await tab.screenshot({path: join(out, 'assembly-results.png')});
+    const first = await save(tab);
+    await tab.close();
+    ar.saved = first ? JSON.parse(first).runs.map(r => [r.result, Object.keys(r)[3]]) : null;
+    if (first) {
+      const again = await context.newPage(); watch(again);
+      await again.goto(base + '/workspace?fresh=1&lang=en'); await again.waitForTimeout(800);
+      await again.setInputFiles('#session-file', {name: 'bars-saved.json', mimeType: 'application/json', buffer: Buffer.from(first)});
+      await again.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+      await again.waitForTimeout(1500);
+      ar.reopened = await field(again);
+      const second = await save(again);
+      await again.close();
+      ar.same = !!second && JSON.stringify(JSON.parse(second).runs) === JSON.stringify(JSON.parse(first).runs);
+    }
+    const restore = await context.newPage(); watch(restore);
+    await restore.goto(base + '/workspace'); await restore.waitForTimeout(800);
+    ar.offered = await restore.waitForSelector('#resume-model3d', {timeout: 30000}).then(() => true).catch(() => false);
+    await restore.click('#resume-model3d').catch(() => {});
+    await restore.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+    await restore.waitForTimeout(1500);
+    ar.restored = await field(restore);
+    await context.close();
+    for (const k of ['field', 'screen', 'hidden', 'reopened', 'restored']) if (ar[k]) delete ar[k].study;
+    const both = '[["inst4:body3",true],["inst5:body3",true]]', bodies = '["inst4:body3","inst5:body3"]';
+    check('AR an assembly\'s steady heat and structural results are read with their instance names, a body is hidden in the field, and they are saved, opened in a new tab, saved again unchanged and restored',
+      ar.opened && JSON.stringify(ar.field.field) === both && /^Blue 300 K — Red 400 K/.test(ar.field.legend ?? '')
+      && JSON.stringify(ar.screen.studyBodies) === bodies && !ar.screen.status.length
+      && JSON.stringify(ar.hidden.field) === '[["inst4:body3",true],["inst5:body3",false]]' && /bodies shown \(inst4:body3\)/.test(ar.hidden.legend ?? '')
+      && ar.kept && JSON.stringify(ar.saved) === '[["cad-steady-heat-v4","instances"],["cad-structural-v2","instances"]]'
+      && JSON.stringify(ar.reopened?.studyBodies) === bodies && JSON.stringify(ar.reopened?.field) === both && ar.same
+      && ar.offered && JSON.stringify(ar.restored.studyBodies) === bodies && JSON.stringify(ar.restored.field) === both, ar);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
