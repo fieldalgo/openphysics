@@ -35,6 +35,12 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
 
+def axes_refusal(kind) -> str:
+    """The words of a 3D kind that solves isotropic solids only."""
+    return (f"{kind} takes isotropic materials only, which have no axes; orthotropic materials and their material_axes "
+            "are read by mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d")
+
+
 def physics_slots(p) -> list[dict]:
     """The ``material_axes`` rows of one physics pattern ``p``."""
     axis = {"kind": "quantity", "quantity": "material_axis", "forms": ["SL"], "required": True}
