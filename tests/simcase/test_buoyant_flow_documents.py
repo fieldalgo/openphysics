@@ -405,3 +405,23 @@ def test_kind_review_1_a_fluid_border_without_a_flow_condition_is_refused_naming
     tree = with_(tree, "mesh.element_size", "12.5 mm")
     tree["physics"]["convection"]["prescribed_temperature"] = {"right": "288.15 K", "left": "298.15 K"}
     assert run(tree).engine.fluid_parts[0]["enclosed"] is False
+
+
+def _hollow_brick(velocity):
+    """A 20 mm air cavity inside a 50 mm brick (k 0.8), hot on the left, cold on the right: every fluid border is
+    the fluid-solid interface."""
+    tree = copy.deepcopy(CAVITY)
+    comp = tree["geometry"]["components"]["cavity"]
+    comp["background"] = {"material": "brick"}
+    comp["features"] = [{"name": "gap", "type": "rect", "x": 15, "y": 15, "w": 20, "h": 20, "material": "air"}]
+    tree["materials"]["brick"] = {"thermal_conductivity": "0.8 W/(m K)", "source": "test value"}
+    tree["physics"]["convection"]["flow"]["prescribed_velocity"] = velocity
+    return with_(tree, "mesh.element_size", "5 mm")
+
+
+def test_kind_review_3_a_cavity_inside_a_solid_takes_an_empty_velocity_map():
+    result = run(_hollow_brick({}))
+    assert result.engine.fluid_parts[0]["enclosed"] and result.engine.continuation[-1][3]
+    hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
+    # hot = cold within the run's energy balance (Taylor–Hood's divergence term; the case is not symmetric)
+    assert abs(hot + cold) <= 10 * result.engine.relative_energy_balance * abs(hot)

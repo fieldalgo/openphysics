@@ -259,9 +259,6 @@ def validate(doc) -> None:
             flow2d._vector(value, at, key)
     if flow.get("body_force_density") is not None:
         flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
-    if not flow.get("prescribed_velocity"):
-        common.refuse(f"{fpath}.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
-                      "[0, 0] m/s)", f"{fpath}.prescribed_velocity", "E-KEY-MISSING")
     flow2d._vector(p["gravitational_acceleration"], f"{path}.gravitational_acceleration", "gravitational_acceleration")
     for key, low in (("load_step_count", 1), ("iteration_limit", 1)):
         value = p.get(key)
