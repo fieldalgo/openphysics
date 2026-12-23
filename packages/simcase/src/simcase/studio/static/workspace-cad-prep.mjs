@@ -469,6 +469,21 @@ export function failedGroupsDetails(preview,word,{onKeep=null}={}){
 }
 
 /**
+ * One measure before and after, as the preview bar writes it: "b → a unit" with 4 significant digits; when the two
+ * read the same at 4 digits but differ, as many digits as tell them apart (at most 12) and the relative change, so a
+ * small removal does not read as no change ("14638600 → 14638500 mm³ (−0.00075 %)"). A missing side is "?".
+ */
+export function measurePair([b,a],unit){
+ if(b===null&&a===null)return null;
+ if(b===null)return `${fmt(a)}${unit}`;
+ if(a===null)return `${fmt(b)}${unit} → ?`;
+ if(fmt(b)!==fmt(a)||b===a)return `${fmt(b)} → ${fmt(a)}${unit}`;
+ let d=5;while(d<12&&Number(b.toPrecision(d))===Number(a.toPrecision(d)))d++;
+ const at=x=>String(Number(x.toPrecision(d))),rel=b!==0?(a-b)/Math.abs(b)*100:null;
+ return `${at(b)} → ${at(a)}${unit}${rel!==null?` (${rel<0?'−':'+'}${String(Number(Math.abs(rel).toPrecision(2)))} %)`:''}`;
+}
+
+/**
  * What the preview bar shows for a clean-up or region feature: the body's measures before and after, a defeature's
  * groups with a Keep box each (onKeep(keep) previews again with the new keep list), a repair's report, and a
  * confirmation box when the change is large (onConfirm(checked)). Returns {node, needsConfirm}.
@@ -481,7 +496,7 @@ export function prepPreviewDetails(preview,reply,word,{onKeep=null,onConfirm=nul
  const change=bodyChange(made?null:reply,preview.reply,target);
  const feature=featureReply(preview.reply,cmd.id);
  const node=el('div',{id:'cad-prep-preview',dataset:{op:cmd.op}});
- const pair=([b,a],unit)=>b===null&&a===null?null:b===null?`${fmt(a)}${unit}`:a===null?`${fmt(b)}${unit} → ?`:`${fmt(b)} → ${fmt(a)}${unit}`;
+ const pair=measurePair;
  const rows=[[word('Volume','부피'),pair(change.volume,' mm³')],[word('Area','넓이'),pair(change.area,' mm²')],[word('Faces','면'),pair(change.faces,'')]].filter(([,t])=>t);
  if(rows.length)node.append(el('p',{id:'cad-prep-measures'},el('span',{translate:false},target??''),' · ',rows.map(([k,t])=>`${k} ${t}`).join(' · ')));
  if(cmd.op==='defeature'){

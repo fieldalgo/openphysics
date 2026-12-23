@@ -518,7 +518,8 @@ listing and import are in the CAD worker and Studio; the rest is planned.
 In a version 16 model, **Clean-up and regions** in the inspector adds the four features of the
 [contract](cad_document_v16.md) sections 5 and 6, each only through its preview: **Preview** replays the model with
 the feature, and the preview bar's **Apply** records it as one history entry. Beside the bar Studio shows the body's
-volume, area and face count before and after; a change of more than 1 % of the volume or area, and any group a
+volume, area and face count before and after, to 4 significant digits, or with as many digits as tell the
+two apart and the relative change when 4 do not (*14638600 → 14638500 mm³ (−0.00075 %)*); a change of more than 1 % of the volume or area, and any group a
 defeature removes, needs the box *I have checked this change* before **Apply**.
 
 - **Remove small features** (`defeature`): the largest hole diameter, fillet radius and chamfer width, each
