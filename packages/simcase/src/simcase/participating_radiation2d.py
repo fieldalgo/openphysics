@@ -307,6 +307,13 @@ def _check_mesh(doc, mesh):
             if other != tag:
                 _refuse(f"{at}: {tag!r} and {other!r} share an edge; each part of the boundary takes one entry in "
                         "wall_radiation or symmetry", at)
+    mirror = set(p.get("symmetry") or ())
+    for key in ("prescribed_temperature", "inward_heat_flux", "convection"):
+        for tag in p.get(key) or {}:
+            for edge in np.sort(np.asarray(mesh.boundary_edges[tag]), axis=1).tolist():
+                if owner.get(tuple(edge)) in mirror:
+                    _refuse(f"{path}.{key}.{tag}: {tag!r} shares an edge with the symmetry line {owner[tuple(edge)]!r}, "
+                            "which no heat crosses", f"{path}.{key}.{tag}")
     t = np.asarray(mesh.triangles)
     edges, count = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0,
                              return_counts=True)

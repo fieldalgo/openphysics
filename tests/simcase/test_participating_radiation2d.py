@@ -300,6 +300,22 @@ def test_a_tag_on_part_of_a_side_takes_its_edges_from_the_side():
     assert set(result.wall_rates()) == {"left", "right", "bottom", "lid"}
 
 
+@pytest.mark.parametrize("key, value", [
+    ("convection", {"heat_transfer_coefficient": "100 W/(m^2 K)", "ambient_temperature": "300 K"}),
+    ("inward_heat_flux", "500 W/m^2"), ("prescribed_temperature", "300 K")])
+def test_a_selection_on_the_symmetry_line_takes_no_thermal_condition(key, value):
+    """The line is ``top``; the selection ``roof`` holds the same edges."""
+    def change(tree, p):
+        _selection(tree, p)
+        p["wall_radiation"].pop("roof", None)
+        p["symmetry"] = ["top"]
+        p["wall_radiation"].pop("top", None)
+        p.setdefault(key, {})["roof"] = value
+    with pytest.raises(DocumentError, match="symmetry line 'top'") as error:
+        run(Document.from_dict(edited(change)), verbose=False)
+    assert error.value.diagnostics[0].path == f"physics.h.{key}.roof"
+
+
 def test_k7_missing_edges_are_named_and_zero_kelvin_is_refused():
     with pytest.raises(DocumentError, match="missing on 'bottom'"):
         run(Document.from_dict(edited(lambda t, p: p["wall_radiation"].pop("bottom"))), verbose=False)
