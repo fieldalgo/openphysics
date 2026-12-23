@@ -24,6 +24,7 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _blocked_passages
+from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
@@ -130,10 +131,13 @@ def _iterate(system, initial_velocity, krylov=None):
         LAST["gmres_start_iterations"] = None
     LAST["gmres_iterations"] = iterations
     r = system.residual(u, pressure, multiplier)
-    if initial_velocity is None and r <= _TOLERANCE:
+    settled = _flow_residual.Settled()
+    if initial_velocity is None and r <= _TOLERANCE and settled(system.error(), u, system.at_rest):
         LAST["picard_steps"] = 0
         return u, pressure, history
     for _ in range(_PICARD_STEPS):
+        if r <= _TOLERANCE and initial_velocity is None:                     # only the velocity is left: Newton's part
+            break
         u_next, pressure, multiplier = solve(A + system.oseen(u), load, _forcing(r))
         update = np.max(np.abs(u_next - u))/max(np.max(np.abs(u_next)), np.finfo(float).tiny)
         u = u_next
@@ -143,8 +147,10 @@ def _iterate(system, initial_velocity, krylov=None):
             break
     LAST["picard_steps"] = len(history)
     slow = 0
-    for _ in range(_NEWTON_STEPS):
-        if r <= _TOLERANCE:
+    for step in range(_NEWTON_STEPS + 1):
+        if r <= _TOLERANCE and settled(system.error(), u, system.at_rest, last=step == _NEWTON_STEPS):
+            break
+        if step == _NEWTON_STEPS:
             break
         C = system.oseen(u)
         jacobian = A + C + system.newton_part(u) if INJECT["newton_part"] else A + C
@@ -152,7 +158,7 @@ def _iterate(system, initial_velocity, krylov=None):
         u, pressure, multiplier = solve(jacobian, rhs, _forcing(r))
         r_next = system.residual(u, pressure, multiplier)
         history.append(r_next)
-        slow = slow + 1 if r_next > _STAGNATION[1]*r else 0
+        slow = slow + 1 if r_next > _STAGNATION[1]*r and r_next > _TOLERANCE else 0
         r = r_next
         if slow >= _STAGNATION[0]:
             raise NavierStokesConvergenceError(
@@ -227,7 +233,8 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         start = LAST.get("gmres_start_iterations")
         linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
-    error = system.factors[-1].error(system.defect)[1] if system.factors else None
+    estimate = system.error()
+    error = None if estimate is None else estimate[1]
     system.factors = ()
     error = common.pressure_error("solve_navier_stokes_3d", system.problem, u, pressure, error)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)

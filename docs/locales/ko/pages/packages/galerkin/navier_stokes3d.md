@@ -61,7 +61,7 @@ result.velocity, result.pressure, result.newton_residuals
 2. 속도 갱신의 상대 크기가 `1e-2` 아래가 될 때까지 Picard(Oseen) 단계 `(A + C(u_k)) u_{k+1} + B^T p = f`를 밟습니다.
    최대 5회입니다.
 3. 정확한 Jacobian `A + C(u) + N(u)`로 Newton 단계를 밟습니다. `N(u)`의 성분은 `int rho N_a N_b du_i/dx_j`입니다.
-   정규화 잔차가 `1e-10` 이하가 될 때까지, 최대 25회입니다.
+   정규화 잔차가 `1e-10` 이하이고 직접 풀이에서는 [속도도 수렴](navier_stokes.md#속도의-수렴)할 때까지, 최대 25회입니다.
 
 선형계는 모두 비대칭이며, 희소 LU(COLAMD)와 반복 개선 2회로 풉니다. 미지수가 300,000을 넘으면 거부합니다. 단계 한도에
 닿거나 잔차가 정체하면(Newton 5회 연속으로 감소가 0.9배에 못 미침) `galerkin.navier_stokes.NavierStokesConvergenceError`를

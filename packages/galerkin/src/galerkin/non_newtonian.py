@@ -33,6 +33,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from . import navier_stokes as _navier_stokes
@@ -566,7 +567,7 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
     if gauge:
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
-    problem.defect = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0)
+    problem.defect, problem.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
     return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
                for r, s in zip(parts, scales))
 
@@ -581,8 +582,17 @@ def _newton(problem, laws, state, gauge, free, history):
         mu_, _d = problem.viscosity(gamma_, laws)
         return _residual(problem, problem.viscous_matrix(mu_), u_, p_, m_, gauge, free)
 
+    settled = _flow_residual.Settled()
+
+    def give_up():
+        """No further step from here: the state itself, if only its velocity was asked to be better, or None."""
+        if r > _TOLERANCE:
+            return None
+        evaluate(u, pressure, multiplier)                                       # its defect, not that of a refused step
+        return u, pressure, multiplier
+
     r = evaluate(u, pressure, multiplier)
-    if r <= _TOLERANCE:
+    if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
         return u, pressure, multiplier
     slow = 0
     for _ in range(_NEWTON_STEPS):
@@ -597,29 +607,30 @@ def _newton(problem, laws, state, gauge, free, history):
         try:
             u_new, p_new, m_new, _reaction = problem.solve(J, load)
         except ValueError:
-            return None
+            return give_up()
         step, accepted = 1.0, False
         for _halving in range(_LINE_SEARCH + 1):
             u_t = u + step * (u_new - u)
             p_t = pressure + step * (p_new - pressure)
             m_t = multiplier + step * (m_new - multiplier)
             r_t = evaluate(u_t, p_t, m_t)
-            if np.isfinite(r_t) and (r_t <= (1 - _ARMIJO * step) * r or not _LINE_SEARCH_ON):
+            if np.isfinite(r_t) and (r_t <= max((1 - _ARMIJO * step) * r, _TOLERANCE if r <= _TOLERANCE else 0.0)
+                                     or not _LINE_SEARCH_ON):
                 accepted = True
                 break
             step *= 0.5
         if not accepted:
             history.append(r_t if np.isfinite(r_t) else np.inf)
-            return None
+            return give_up()
         u, pressure, multiplier = u_t, p_t, m_t
         history.append(r_t)
-        slow = slow + 1 if r_t > _STAGNATION[1] * r else 0
+        slow = slow + 1 if r_t > _STAGNATION[1] * r and r_t > _TOLERANCE else 0
         r = r_t
-        if r <= _TOLERANCE:
+        if r <= _TOLERANCE and settled(problem.error(), u, problem.at_rest):
             return u, pressure, multiplier
         if slow >= _STAGNATION[0]:
             return None
-    return None
+    return give_up()
 
 
 def _label(law):
