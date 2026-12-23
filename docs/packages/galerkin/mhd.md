@@ -32,7 +32,7 @@ duct.joule_power, duct.power_imbalance
 | --- | --- |
 | mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, initial_velocity | As in [2D](navier_stokes.md) and [3D Navier–Stokes flow](navier_stokes3d.md). `mass_density=0` leaves out inertia. The solver adds the Lorentz force; do not add it to `body_force_density` |
 | electrical_conductivity | S/m, scalar or per region, `>= 0`; for a current in the plane and in 3D positive everywhere or 0 everywhere |
-| magnetic_flux_density | `(Bx, By, Bz)` in T or a callback: `(x, y) -> (..., 3)` in 2D, `(n, 3)` points in 3D. In 2D it lies **in the plane or normal to it, not both**: with both, the current would push the liquid out of the plane |
+| magnetic_flux_density | `(Bx, By, Bz)` in T or a callback: `(x, y) -> (..., 3)` in 2D, `(n, 3)` points in 3D. In 2D it lies **in the plane or normal to it, not both**: with both, the current would push the liquid out of the plane. A part of at most 1e-12 of the largest component is taken as rounding and left out |
 | spanwise_electric_field (2D, field in the plane) | V/m along z = x × y. None (the default) finds the one value without net current; 0 stands for side walls that are perfect conductors joined to each other |
 | prescribed_electric_potential (2D with a normal field, 3D) | `{tag: V}` of perfect conductors, a number or a callback of the points |
 | floating_electrodes (2D with a normal field, 3D) | Groups of tags, each one perfect conductor without net current |

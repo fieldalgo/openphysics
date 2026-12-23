@@ -31,7 +31,7 @@ duct.joule_power, duct.power_imbalance
 | --- | --- |
 | mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, initial_velocity | [2D](navier_stokes.md)·[3D Navier–Stokes 유동](navier_stokes3d.md)과 같습니다. `mass_density=0`이면 관성이 없습니다. Lorentz 힘은 해석기가 더하므로 `body_force_density`에 넣지 마십시오 |
 | electrical_conductivity | S/m, 스칼라 또는 영역별, `>= 0`. 전류가 면 안에 흐르는 2D와 3D에서는 모든 곳에서 양수이거나 모든 곳에서 0 |
-| magnetic_flux_density | `(Bx, By, Bz)` T 또는 콜백: 2D는 `(x, y) -> (..., 3)`, 3D는 점 `(n, 3)`. 2D에서는 **면 안에 있거나 면에 수직이어야 하고 둘을 함께 줄 수 없습니다**. 함께 있으면 전류가 액체를 면 밖으로 밉니다 |
+| magnetic_flux_density | `(Bx, By, Bz)` T 또는 콜백: 2D는 `(x, y) -> (..., 3)`, 3D는 점 `(n, 3)`. 2D에서는 **면 안에 있거나 면에 수직이어야 하고 둘을 함께 줄 수 없습니다**. 함께 있으면 전류가 액체를 면 밖으로 밉니다. 가장 큰 성분의 1e-12배 이하인 쪽은 반올림으로 보고 쓰지 않습니다 |
 | spanwise_electric_field(2D, 자기장이 면 안) | z = x × y 방향 V/m. None(기본)이면 알짜 전류가 0이 되는 값 하나를 구합니다. 0은 양 옆이 서로 이어진 완전 도체인 경우입니다 |
 | prescribed_electric_potential(자기장이 수직인 2D, 3D) | 완전 도체의 `{태그: V}`. 숫자 또는 점의 콜백 |
 | floating_electrodes(자기장이 수직인 2D, 3D) | 태그의 묶음. 묶음마다 알짜 전류가 없는 완전 도체 하나 |
