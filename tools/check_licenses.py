@@ -57,6 +57,7 @@ import argparse
 import ast
 from collections import deque
 import fnmatch
+import functools
 import importlib.metadata as metadata
 import json
 from pathlib import Path
@@ -206,6 +207,18 @@ def reachability(dists, first_party, test_extras=frozenset({"test"})):
     return use
 
 
+@functools.lru_cache(maxsize=None)
+def imported_names(text, filename):
+    """Top-level names of the modules a source file imports. Kept, since one run may ask about several tools."""
+    names = set()
+    for node in ast.walk(ast.parse(text, filename=filename)):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            names.add(node.module.split(".")[0])
+    return frozenset(names)
+
+
 def first_party_imports(modules):
     """Return first-party source, test, example and tool files that import any of the given modules."""
     offenders = []
@@ -215,16 +228,8 @@ def first_party_imports(modules):
         path = ROOT / relative
         if path.suffix != ".py" or path.parts[len(ROOT.parts)] not in {"packages", "tests", "examples", "tools"}:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names = [node.module]
-            if any(name.split(".")[0] in modules for name in names):
-                offenders.append(path.relative_to(ROOT).as_posix())
-                break
+        if not imported_names(path.read_text(encoding="utf-8"), str(path)).isdisjoint(modules):
+            offenders.append(path.relative_to(ROOT).as_posix())
     return offenders
 
 
