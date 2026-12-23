@@ -76,3 +76,18 @@ test('a region without material has a label',()=>{
  for(const ref of [null,undefined,''])assert.equal(M.materialLabel(ref),'no material');
  assert.equal(M.materialLabel('steel'),'Steel');
 });
+
+test('a view that comes up closes the other pages, whichever way it was opened',()=>{
+ // every pair is opened in a browser by tools/studio_browser/open_document_browser.mjs, check P
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
+ const read=name=>fs.readFileSync(path.join(dir,name),'utf8'),app=read('workspace-app.mjs');
+ const list=/function onlyPage\(view\)\{for\(const other of \[([^\]]+)\]\)/.exec(app)[1].split(',');
+ const drawn=[...app.slice(app.indexOf('function renderPanels(){')).split('\n')[0].matchAll(/(?:^|[;}{])if\((\w+)\.active\(\)\)\{/g)].map(m=>m[1]);
+ assert.deepEqual([...list,'multiView'].sort(),drawn.sort());                      // every view renderPanels may draw
+ for(const view of list)assert.ok(app.includes(`onShow:()=>onlyPage(${view})`),view);
+ assert.ok(app.includes('onOpen:()=>{onlyPage(multiView);'));
+ for(const name of ['magnetics2d','shell','physics2d','tracing','model3d']){
+  const shows=[...read(`workspace-${name}-view.mjs`).matchAll(/[;{ ](?:shown|visible)=true;(.{0,16})/g)].map(m=>m[1]);
+  assert.ok(shows.length>=2,name);for(const next of shows)assert.equal(next,'ctx.onShow?.();'+next.slice(15),name);
+ }
+});

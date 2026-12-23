@@ -131,7 +131,7 @@ export function createPhysics2dView(ctx){
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);dropRun();opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';check();render();
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
@@ -379,7 +379,7 @@ export function createPhysics2dView(ctx){
   kind:'physics2d',active:()=>visible,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,

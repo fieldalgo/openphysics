@@ -100,7 +100,7 @@ export function createShellView(ctx){
  }
  function open(next,{asTitle=null,runs=[]}={}){
   entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
+  field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
@@ -345,7 +345,7 @@ export function createShellView(ctx){
   kind:'plates-shells',active:()=>visible,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,

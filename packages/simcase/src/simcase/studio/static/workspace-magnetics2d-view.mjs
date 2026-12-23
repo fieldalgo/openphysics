@@ -37,7 +37,7 @@ export function createMagnetics2dView(ctx){
  }
  function open(next,{asTitle=null,runs=[]}={}){
   entryOf(next);opened={};message='';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;instant=null;shown=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
+  field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
   try{doc=fn(doc);message='';check();}
@@ -211,7 +211,7 @@ export function createMagnetics2dView(ctx){
   kind:'magnetics2d',active:()=>shown,korean:()=>shown,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
-  show(){shown=true;ctx.ui.page='Model';ctx.render();},
+  show(){shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),

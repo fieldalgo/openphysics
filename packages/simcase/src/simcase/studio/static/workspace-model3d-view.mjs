@@ -242,7 +242,7 @@ export function createModel3dView(ctx){
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
    sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
-  inProject=true;shown=true;ctx.ui.page='Model';const checked=cadReplay?null:runCheck();ctx.render();
+  inProject=true;shown=true;ctx.onShow?.();ctx.ui.page='Model';const checked=cadReplay?null:runCheck();ctx.render();
   ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
   return checked;        // a CAD document's check: resolves to {ok} (see checkCad)
  }
@@ -2298,7 +2298,7 @@ export function createModel3dView(ctx){
   open,
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
-  show(){if(!inProject)return;shown=true;ctx.ui.page='Model';ctx.render();},
+  show(){if(!inProject)return;shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
   close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;cadRefused=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
