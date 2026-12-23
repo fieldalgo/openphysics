@@ -3151,8 +3151,8 @@ async function checkOpticalContexts(base, debugPort) {
     use.box = await control('radio', 'Nearest to n_eff'); use.value = await r.eval("document.getElementById('closed-target-number').value"); use.plan = await plan();
     stage('CW use run inputs', use);
     assert.ok(use.message.startsWith('Current inputs set from Run 4: ') && use.message.includes('Modes to return highest n_eff → nearest to 2.46'), use.message);
-    // round 22 (V6): the message does not say that Undo takes the target back
-    assert.ok(use.message.endsWith(' Modes to return is set and is not part of Undo.') && !use.message.includes('Undo takes them back'), use.message);
+    // the target is an input of the model (version 10), so Undo takes it back with the others
+    assert.ok(use.message.endsWith(' The next run uses them; Undo takes them back.'), use.message);
     assert.equal(use.box.checked, 'true'); assert.equal(use.value, '2.460'); assert.match(use.plan, /^Closed window · near n_eff 2\.46 · 2 modes(?: · last such run \d+:\d\d)?$/);
     await rOverflow('use run inputs');
     await browserPage.call('Target.disposeBrowserContext', {browserContextId});
@@ -3661,7 +3661,8 @@ async function checkOpticalContexts(base, debugPort) {
       assert.match(d3.model.plan, /^Closed window · near n_eff 2\.46 · 4 modes(?: · last such run \d+:\d\d)?$/);
       // the shortcut's message; the offer of Run 3 takes the place of "Press Run study to compute." (offerMatchingRun, as in G3)
       assert.equal(d3.message, 'Modes to return: nearest to n_eff 2.460 in the closed window. The next run returns the modes nearest it. Modes to find set to 4. No need to run: Run 3 already has these results. Run study adds a copy with the same values. Show Run 3');
-      assert.deepEqual([d3.undo1.closed, d3.undo1.nearest, d3.undo1.modes], [true, true, '2']);
+      // one Undo takes back both settings of the shortcut
+      assert.deepEqual([d3.undo1.closed, d3.undo1.nearest, d3.undo1.modes], [true, false, '2']);
       // the second Undo: Run 4's inputs again (open boundary, Modes to find 2)
       assert.deepEqual([d3.undo2.closed, d3.undo2.modes], [false, '2']);
     }

@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 
-import {validateProject,withoutStudy,withStudy,projectStudy,projectBoundary,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION} from './workspace-project.mjs';
+import {validateProject,withoutStudy,withStudy,projectStudy,projectBoundary,projectSearchTarget,holdsStudy,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION,TARGET_PROJECT_VERSION} from './workspace-project.mjs';
 import {OPEN_ADAPTER,isOpenRun,checkOpenSettings,checkCandidateRecord,checkPmlCheck,modeCandidates} from './workspace-open-run.mjs';
 import {CLOSED_TARGET_ADAPTER,checkClosedTarget} from './workspace-closed-target.mjs';
 import {readOpticalField,fieldScalars,FIELD_METADATA,PML_FIELD_METADATA,physicalBounds,windowField} from './workspace-field.mjs';
@@ -395,11 +395,12 @@ export function sessionBytesWithoutFields(input,runs,selected,comparison,view){
  * arrives after its run, so it is part of it. */
 export const runStampEntry=r=>[r.job,r.completedAt,r.label||'',r.pinned===true,...(r.pml_check?['pml check']:[])];
 /** The inputs a session opens with: its own when they hold study settings or an outer boundary
- * (version 8 or 9), or when no run is selected; for an input of version 6 or 7, Modes to find and
- * the group index option of the selected run, as before. The outer boundary is never taken from a
+ * (version 8 to 10), or when no run is selected; for an input of version 6 or 7, Modes to find and
+ * the group index option of the selected run, as before. The closed window's search target is the
+ * inputs' own (version 10; none is the highest n_eff). The outer boundary is never taken from a
  * run: only a version 10 file holds an open run, and it records the choice in its inputs. */
 export function sessionStudyInput(input,selected){
- if([STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION].includes(input.version)||!selected)return input;
+ if(holdsStudy(input)||!selected)return input;
  return withStudy(input,{modeCount:runModeCount(selected),groupIndex:selected.group_index_method!==undefined});
 }
 /** The runs with the PML check of run `job` stored, and the selected run (the same object unless
@@ -444,7 +445,7 @@ function readView(view){
  return validateView(out);
 }
 /** The version a session of these runs is written as: 13 when it has more than six runs; 12 when a
- * run's number is not its place in the list; else 11 when a run is a closed-window search run; else 10 when a run has an open boundary or the
+ * run's number is not its place in the list; else 11 when a run is a closed-window search run or the input holds its target (version 10); else 10 when a run has an open boundary or the
  * input chooses Open (version 9); else 7 when every run fits version 7 (and every field is kept)
  * and the input is of version 6 or 7, else 9 (an input of version 8, with study settings, is
  * held by version 9 only). */
@@ -457,7 +458,7 @@ export function sessionVersion(runs,view={mode:0},keep=null,input=null){
  if(runs.length>PREVIOUS_RUN_LIMIT)return RUNS_SESSION_VERSION;
  // version 12 when a run's number is not its place in the list; a run without one is at its place
  if(runs.some((run,i)=>runNumberAt(run,i)!==i+1))return NUMBERED_SESSION_VERSION;
- if(runs.some(isClosedTargetRun))return CLOSED_TARGET_SESSION_VERSION;
+ if(input?.version===TARGET_PROJECT_VERSION||runs.some(isClosedTargetRun))return CLOSED_TARGET_SESSION_VERSION;
  if(input?.version===OPEN_PROJECT_VERSION||runs.some(isOpenRun))return OPEN_SESSION_VERSION;
  if(input?.version===STUDY_PROJECT_VERSION)return OPTICAL_SESSION_VERSION;
  return runs.every(run=>fitsVersion7(run)&&(!keep||keep.has(run.job)))&&validateView(view).mode<2?SESSION_VERSION:OPTICAL_SESSION_VERSION;
@@ -578,7 +579,7 @@ export function captureSession(input,runs,selected,comparison,view,{limit=MAX_SE
  const write=input=>writeOpticalSession(input,capturedRuns,selected,capturedComparison,capturedView,{keepSelected:true,limit,fill:true});
  const make=()=>{make.note='';make.dropped=[];let out;
   try{out=write(capturedInput);}catch(error){
-   if(![STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION].includes(capturedInput.version))throw error;
+   if(!holdsStudy(capturedInput))throw error;
    let plain;try{plain=write(withoutStudy(capturedInput));}catch{throw error;}
    out=plain;make.note=recoveryStudyNote(capturedInput);}
   // the code says why the header reads unavailable (round 17, U6: it read a bare "browser recovery unavailable")
@@ -589,7 +590,7 @@ export function captureSession(input,runs,selected,comparison,view,{limit=MAX_SE
 }
 /** The note of a recovery kept without the study settings of these inputs (version 8). */
 export function recoveryStudyNote(input){
- const {modeCount,groupIndex}=projectStudy(input),openBoundary=projectBoundary(input),parts=[...(modeCount===2?[]:[`Modes to find ${modeCount}`]),...(groupIndex?['the group index option']:[]),...(openBoundary?['the outer boundary choice']:[])];
+ const {modeCount,groupIndex}=projectStudy(input),openBoundary=projectBoundary(input),near=projectSearchTarget(input),parts=[...(modeCount===2?[]:[`Modes to find ${modeCount}`]),...(groupIndex?['the group index option']:[]),...(openBoundary?['the outer boundary choice']:[]),...(near===null?[]:[`Modes to return nearest to n_eff ${near}`])];
  return `Browser recovery kept this notebook without ${parts.join(' and ')}: a run read from an earlier file cannot be saved with ${parts.length>1?'them':'it'}. Set 2 modes and the option off, or remove that run, to keep them.`;
 }
 /** The refusal of a session file newer than a Studio reads (versions 6 to highest). */
@@ -634,8 +635,10 @@ export function parseSession(text,{recovered=false}={}){
  // the input of a version 6 or 7 session is an input file of version 6 or 7; version 9 also
  // holds one of version 8 (with study settings)
  // holds one of version 8 (with study settings), and version 10 one of version 9 (outer boundary)
- if(!nine&&[STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION].includes(doc.input?.version))throw new Error(`A version ${doc.version} session holds an input file of version 6 or 7.`);
+ if(!nine&&holdsStudy(doc.input))throw new Error(`A version ${doc.version} session holds an input file of version 6 or 7.`);
  if(nine&&!ten&&doc.input?.version===OPEN_PROJECT_VERSION)throw new Error('A version 9 session holds an input file of version 6 to 8.');
+ // the closed window's search target (version 10) is in sessions from version 11
+ if(nine&&!eleven&&doc.input?.version===TARGET_PROJECT_VERSION)throw new Error(`A version ${doc.version} session holds an input file of version 6 to ${ten?9:8}.`);
  // version 12: each run's number, checked before the runs (by position): present, a safe integer of
  // at least 1, used once and strictly increasing in list order; an earlier file numbers from 1
  const numbers=doc.runs.map((r,i)=>i+1);
