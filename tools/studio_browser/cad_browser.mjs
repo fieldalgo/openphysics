@@ -2880,6 +2880,49 @@ try {
       && /\.zip$/.test(o2.bundle ?? '') && o2.same, o2);
   }
 
+  // ---- RV: browser recovery of a CAD model with order 2 and order 1 structural runs: kept, tab closed, restored ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const doc = {...fixture.base, studies: [{id: 'study15', name: 'Plate', kind: 'structural', element_order: 2},
+      {id: 'study16', name: 'Plate linear', kind: 'structural'}]};
+    const KEPT = 'kept for recovery in this browser';
+    const context = await browser.newContext({viewport: {width: 1440, height: 900}});
+    const watch = t => { t.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); t.on('pageerror', e => errors.push(String(e))); };
+    const runs = t => t.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+    const tab = await context.newPage(); watch(tab);
+    // a tab that is not fresh keeps browser recovery
+    await tab.goto(base + '/workspace'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'rv.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    for (const [id, n] of [['study15', 1], ['study16', 2]]) {
+      await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(600);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      for (let i = 0; i < 1200 && (await runs(tab)) < n; i++) await tab.waitForTimeout(250);
+    }
+    const kept = await tab.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), KEPT, {timeout: 60000}).then(() => true).catch(() => false);
+    const rv = {opened, ran: await runs(tab), kept, footer: await tab.evaluate(() => document.getElementById('autosave-status')?.textContent ?? '')};
+    await tab.close();
+    // the tab closed, a new one restores the 3D model from the browser
+    const again = await context.newPage(); watch(again);
+    await again.goto(base + '/workspace'); await again.waitForTimeout(800);
+    rv.offered = await again.waitForSelector('#resume-model3d', {timeout: 30000}).then(() => true).catch(() => false);
+    await again.click('#resume-model3d').catch(() => {});
+    await again.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+    await again.waitForTimeout(1500);
+    rv.restored = await again.evaluate(async () => {
+      const ds = [...document.querySelectorAll('#cad-results details[data-run]')];
+      for (const d of ds) d.open = true;
+      await new Promise(r => setTimeout(r, 1500));
+      return {runs: ds.length, order: ds.map(d => d.querySelector('.cad-structure-order')?.textContent ?? null),
+        maps: ds.map(d => !!d.querySelector('canvas.cad-structure-map-canvas'))};
+    });
+    await context.close();
+    check('RV browser recovery keeps a CAD model with order 2 and order 1 structural runs, and a new tab restores both with their maps',
+      rv.opened && rv.ran === 2 && rv.kept && rv.offered && rv.restored.runs === 2
+      && /^Solved at second order/.test(rv.restored.order[0] ?? '') && rv.restored.order[1] === null && rv.restored.maps.every(Boolean), rv);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));

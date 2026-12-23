@@ -3704,7 +3704,7 @@ Results에 보이는 실행이 먼저, 그다음 나머지를 최신순으로 �
 {surface_nodes, surface_triangles}`, `document`, `document_sha256`, `values`, `mesh`는 그대로)으로
 씁니다. 실행 경로의 `/record?maps=not kept`가 쓰는 형식과 같습니다. 머리글에 쓸 수 있도록 맵을
 뺀 실행의 이름을 돌려줍니다(*kept for recovery in this browser without the maps of Run 1*). 값만
-형식으로도 한도를 넘으면 아무것도 쓰지 않습니다(`recovery-over-limit`). 더 새 세션 버전의(또는 이
+형식으로도 한도를 넘으면 아무것도 쓰지 않습니다(`recovery-over-limit`). CAD 실행(정상 열, 과도 열, 전기, 줄 발열, 구조, 1차와 2차)은 그 실행 경로의 `maps: "not kept"` 기록처럼 값만 씁니다. `field`와 `surface`가 없고(여러 메시 실행의 다른 메시에서도), 나뉜 표면 때문에 3이던 `analysis_adapter`는 2입니다. 더 새 세션 버전의(또는 이
 Studio가 읽지 못하는) 3D 기록은 제안하지 않으며, 페이지가 그 기록을 채택하지 않으므로 검토 전에는
 자동 저장이 그 기록을 바꾸지 않습니다. `recoveryReadGate`는 추가로 기다릴 읽기 목록(`['model3d']`)을
 선택적으로 받으며, 없으면 예전처럼 두 읽기만 기다립니다.
