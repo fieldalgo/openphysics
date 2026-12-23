@@ -479,6 +479,7 @@ class Connected:
             raise ValueError("the connected system is too ill-conditioned: its solution still changes by "
                              f"{change:.1e} of itself on refinement; check extreme stiffness ratios of springs and "
                              "materials")
+        self.answer_change = float(change)
         return self.known + self.lift @ (scale * y)
 
     # --------------------------------------------------------------------------------------------- modes
