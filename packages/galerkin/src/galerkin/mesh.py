@@ -157,6 +157,7 @@ def rectangle_mesh(width: float, height: float, nx: int, ny: int, diagonals="uni
     diagonals: 'uniform' (the default) cuts every cell along the same diagonal, so a symmetric problem does not
     give an exactly symmetric answer. 'alternating' cuts cells whose column and row indices have an odd sum along
     the other one; with an even nx (ny) the mesh is its own mirror image left to right (bottom to top).
+    Only with nx and ny both even does it also leave no corner triangle, one with all three vertices on the boundary.
     Sizes of the effect: docs/packages/galerkin/mesh_diagonals.md.
     """
     alternating = _diagonals(diagonals)
