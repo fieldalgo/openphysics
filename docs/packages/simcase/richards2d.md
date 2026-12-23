@@ -100,6 +100,11 @@ rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each s
   day".
 - Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
   seepage face or free drainage name (`E-CONTRACT` at the physics entry).
+- **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
+  table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
+  the top is very sensitive to the mesh: 1 mm/day out of a 1 m silt column gives −3.17 m with 10 cells, −4.79 m with 50
+  and −5.10 m with 200, against −5.126 m from the 1D ODE (an independent review measured −2.190, −2.507 and −2.529 m on
+  its own soil).
 
 ### Solver options
 
