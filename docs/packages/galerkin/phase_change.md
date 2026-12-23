@@ -186,7 +186,8 @@ one material per mesh region (`mesh.regions`, `mesh.region_names`). `regions` ma
   total initial heat is each region's own. The result's temperature and liquid fraction at `time[0]` are the node
   law's values for that H̄. At a shared node all regions then have one temperature, so the start moves some heat
   between regions there; the total is kept. A region's value exactly at its own isothermal melting temperature is
-  refused, and every region touching a prescribed node must start at that node's value at `time[0]` (32 eps).
+  refused, and every region touching a prescribed node must start at that node's value at `time[0]` (32 eps, near 0
+  of the problem's largest temperature where that is below 1 K, as in the one-material solve; also with a nodal start).
 - **k(T) tables.** Each is integrated exactly. In the mushy range k is linear in T between the solid value at the
   solidus and the liquid value at the liquidus, as with constants. A temperature outside a table is refused with the
   region and the temperature, at the step where it happens; it is not extrapolated.
