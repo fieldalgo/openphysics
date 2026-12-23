@@ -1519,13 +1519,15 @@ class LayerStack:
 
     ``levels`` are the z levels in pm (exact cumulative sums), ``table`` maps each
     footprint region to the cell name of every layer (or None for void), and
-    ``materials`` maps each cell name to its material.
+    ``materials`` maps each cell name to its material. ``background`` tells whether a part of the
+    height that the layers leave is filled by the component's background (the cell ``background``).
     """
 
     footprint: str | None
     levels: list[int]
     table: dict
     materials: dict
+    background: bool = False
 
     def table_for(self, region_names) -> dict:
         """The ``extrude`` table for a footprint mesh with these region names.
@@ -1540,12 +1542,38 @@ class LayerStack:
         return {r: list(self.table[r]) for r in region_names}
 
 
+def clipped_layers(comp: Component) -> tuple[list, tuple | None, tuple | None]:
+    """``([(z0, z1, layer), ...], below, above)`` of a component holding one ``layers`` feature, in pm: the layers
+    inside the domain, and the ``(z0, z1)`` that a background with a material fills under and over them (None where
+    it fills nothing; with no layer left, ``below`` is the whole height)."""
+    f = comp.features[0]
+    levels = [f.data["z0"]]
+    for lay in f.data["layers"]:
+        levels.append(levels[-1] + lay["thickness"])
+    lo, hi = comp.domain["zmin"], comp.domain["zmax"]
+    slack = (len(levels) + 1) // 2              # half a pm for z0, for each thickness and for the domain's own value
+    lo = levels[0] if abs(lo - levels[0]) <= slack else lo
+    hi = levels[-1] if abs(hi - levels[-1]) <= slack else hi
+    kept = [(max(a, lo), min(b, hi), lay) for a, b, lay in zip(levels, levels[1:], f.data["layers"])
+            if min(b, hi) > max(a, lo)]
+    if comp.background.get("material") is None:
+        return kept, None, None
+    if not kept:
+        return kept, (lo, hi), None
+    return kept, (lo, kept[0][0]) if lo < kept[0][0] else None, (kept[-1][1], hi) if kept[-1][1] < hi else None
+
+
 def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStack:
     """Compile the one ``layers`` feature of a 3D component.
 
     A layer cell is named by its explicit ``region``, otherwise by its material, as
     ``meshine.extrude`` names cells. All footprint layers must share one footprint;
     slab layers cover every footprint region.
+
+    As every feature, the stack is clipped to the component's ``domain``: a layer beyond ``zmin`` or ``zmax``
+    is cut there or left out. Height the layers leave is the background: a cell ``background`` when it has a
+    material, nothing when it is void. A stack that ends on the domain's faces up to the rounding of its
+    lengths to whole pm is taken as it is.
     """
     comp = _pick(model, component)
     stacks = [f for f in comp.features if f.type == "layers"]
@@ -1566,9 +1594,11 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
                for r in regions}
     else:
         regions, own = [None], {None: None}
-    levels = [f.data["z0"]]
-    for lay in layers:
-        levels.append(levels[-1] + lay["thickness"])
+    kept, below, above = clipped_layers(comp)
+    if not kept and not below:
+        raise GeometryError(f"feature {f.name!r}: every layer lies outside the domain (zmin, zmax), and the background is void")
+    levels = [a for a, _b, _lay in kept] + ([kept[-1][1]] if kept else [])
+    levels = ([below[0]] if below else []) + levels + ([(above or below)[1]] if above or not kept else [])
     table = {r: [] for r in regions}
     materials: dict = {}
 
@@ -1580,11 +1610,12 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
             raise GeometryError(f"feature {f.name!r}: cell name {name!r} is given two materials")
         return name
 
-    for lay in layers:
+    fill = {"material": comp.background.get("material"), "region": "background"}
+    for lay in [fill] * bool(below) + [lay for _a, _b, lay in kept] + [fill] * bool(above):
         for r in regions:
             if "material" in lay:
                 table[r].append(cell(lay["material"], lay.get("region")))
             else:
                 mapped = (lay["map"] or {}).get(r, (own[r], None))
                 table[r].append(cell(*mapped))
-    return LayerStack(fp_name, levels, table, materials)
+    return LayerStack(fp_name, levels, table, materials, bool(below or above))

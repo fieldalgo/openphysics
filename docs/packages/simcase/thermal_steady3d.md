@@ -49,6 +49,12 @@ The route follows the contract's [mesher route](geometry_document.md#stage-5-com
 | anything else of the [boxes, slab layers and extrudes](geometry_engine3d.md) the meshloom route takes | `simcase.build_mesh3d` through meshloom (**experimental**) | `x0`–`z1` on the domain faces, `void` elsewhere, or `boundary_tags` |
 | a cylinder or spheres in one of [meshloom's builder shapes](geometry_engine3d.md#cylinders-and-spheres-in-builder-shapes-slice-3) | "builder": `simcase.build_mesh3d` through the builder (**experimental**) | `x0`–`z1` on the domain faces, `void` elsewhere; parts `<id>.side`, `<id>.bottom`, `<id>.top`, `<id>.surface` |
 
+The layers are clipped to the domain's `zmin` and `zmax`. Where the domain is higher or lower than the
+layers, a background with a material fills the rest as the region `background`; a void one leaves it
+empty, and `z0` and `z1` are then the lowest and the highest face of the layers. The mesh has one size: the smaller of the layers'
+and, where it is meshed, the background's. A `heat_source_density` on the feature's id is in its
+layers only.
+
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
 feature with footprint layers is not taken yet. On the extrude route the faces carry their
 tags only, so `selections` and `boundary_tags` are refused there. A box rewritten as one `layers`
