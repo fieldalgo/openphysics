@@ -13,7 +13,7 @@
     rho (u . grad) u - div(2 mu eps(u)) + grad p = -rho beta (T - T_ref) g + f,   div u = 0    (유체 영역)
     rho_c u . grad T - div(k grad T) = Q                                                       (모든 영역)
 
-고체 안과 유체–고체 경계면에서 u = 0(미끄럼 없음)이고 T는 경계면을 가로질러 연속입니다. rho, mu, 열팽창 계수 beta는
+고체 안과 유체–고체 경계면에서 u = 0(미끄럼 없음)이고 T는 경계면을 가로질러 연속입니다. rho, mu, 등압 팽창 계수 beta(`isobaric_expansion_coefficient`)는
 유체 영역마다 상수, k와 rho_c는 영역마다 상수입니다. Boussinesq 모형입니다: 밀도는 부력 항에서만 바뀌고, p는 동압입니다
 (T_ref에서의 정수압 rho g . x는 들어 있지 않습니다).
 
@@ -22,7 +22,7 @@ from galerkin.buoyant_flow import solve_buoyant_flow
 
 result = solve_buoyant_flow(
     mesh, fluid_regions="air",                        # mesh: 이름 붙은 영역이 있는 galerkin.mesh.Mesh
-    mass_density=1.2, dynamic_viscosity=1.8e-5, volumetric_expansion_coefficient=1 / 300,
+    mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
     prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},

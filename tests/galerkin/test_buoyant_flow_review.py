@@ -16,7 +16,7 @@ def _channel(n=16):
     return cases.split_fluid_corners(mesh, [0])
 
 
-COMMON = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=0.1, volumetric_expansion_coefficient=1e-3,
+COMMON = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=0.1, isobaric_expansion_coefficient=1e-3,
               thermal_conductivity=1.0, volumetric_heat_capacity=1.0, reference_temperature=0.0,
               gravitational_acceleration=(0.0, -1000.0), prescribed_temperature={"left": 1.0, "right": 0.0})
 

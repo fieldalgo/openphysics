@@ -154,7 +154,7 @@ def test_b6b_conductivity_and_heat_capacity_scaled_together(cavity_1e4, s):
 
 @pytest.mark.parametrize("c", [1e-2, 10.0])
 def test_b6c_expansion_and_gravity_traded(cavity_1e4, c):
-    _mesh, scaled = cases.cavity(16, 1e4, volumetric_expansion_coefficient=c * cases.BETA,
+    _mesh, scaled = cases.cavity(16, 1e4, isobaric_expansion_coefficient=c * cases.BETA,
                                  gravitational_acceleration=(0.0, -1e4 * cases.PR / cases.BETA / c))
     du, dT, dp = _same(scaled, cavity_1e4)
     print(f"B6c c {c:g}: u {du:.1e} T {dT:.1e} p {dp:.1e}")
@@ -181,7 +181,7 @@ def test_b7_without_buoyancy_it_is_navier_stokes_then_conjugate_heat(stabilizati
         return np.stack(np.broadcast_arrays(2e3 * np.sin(np.pi * y), 0.0 * x), axis=-1).astype(float)
 
     mesh, result = cases.cavity(16, 1e4, layer=0.25, solid={"solid": 4.0, "fluid": 0.0}, body_force_density=push,
-                                volumetric_expansion_coefficient=0.0, stabilization=stabilization)
+                                isobaric_expansion_coefficient=0.0, stabilization=stabilization)
     walls = {t: (0.0, 0.0) for t in ("left", "right", "top", "interface")}
     flow = solve_navier_stokes(result.fluid_mesh, mass_density=1.0, dynamic_viscosity=cases.PR,
                                prescribed_velocity=walls, body_force_density=push)
@@ -251,7 +251,7 @@ def test_b8b_reported_the_cavity_at_ra_1e9():
 def test_the_warnings():
     _mesh, quiet = cases.cavity(16, 1e4)
     assert quiet.warnings == ()
-    _mesh, hot = cases.cavity(16, 1e4, volumetric_expansion_coefficient=1.0, gravitational_acceleration=(0.0, -1e4 * cases.PR))
+    _mesh, hot = cases.cavity(16, 1e4, isobaric_expansion_coefficient=1.0, gravitational_acceleration=(0.0, -1e4 * cases.PR))
     assert any(w.startswith("non-Boussinesq") for w in hot.warnings)
     print(f"warnings: {hot.warnings}")
     _mesh, stratified = cases.cavity(16, 2e8, hot="top")        # stable: nearly at rest, estimate above 1e8
