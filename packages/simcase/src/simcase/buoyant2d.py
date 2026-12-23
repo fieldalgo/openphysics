@@ -504,7 +504,8 @@ class _FlowView:
 
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
-                 ("at rest above onset", "W-REST-ABOVE-ONSET"))
+                 ("at rest above onset", "W-REST-ABOVE-ONSET"),
+                 ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"))
 
 
 #: the engine's recipe for the rest state above onset, which takes an initial state a document cannot give
@@ -558,7 +559,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
             if code == "W-REST-ABOVE-ONSET":
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
-                     "W-REST-ABOVE-ONSET": f"{path}.flow"}.get(code, f"{path}.gravitational_acceleration")
+                     "W-REST-ABOVE-ONSET": f"{path}.flow",
+                     "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature"}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
         for tag, v in self.backflow(self.boundary_flows()).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",

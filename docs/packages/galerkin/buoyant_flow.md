@@ -49,7 +49,11 @@ result.relative_energy_balance, result.continuation, result.warnings
   same terms at the absolute temperature level (|A_T||T|, and the buoyancy with |T| + |T_ref|). Temperatures in
   kelvin are stored at that level, so without the floor a difference of 1e-4 K between walls at 300 K compared
   rounding (eps 300 K) with |T − 300 K| and never converged. A difference ΔT at a level T0 is resolved to about
-  eps T0 / ΔT: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to 5e-8. The heat
+  eps T0 / ΔT without convection: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to
+  5e-8. With strong convection the error is up to about 1000 times larger: at Ra 1e5 and 300 K the velocity is off
+  by 2.2e-6 at 1e-7 K, 1.1e-3 at 1e-8 K and 5.2e-2 at 1e-9 K. When the floor exceeds 1e6 times the heat rows' own
+  scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns ("rounding
+  limits the resolution"); an isothermal room stays quiet. The heat
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;
   a convection-only case is then the same at 300 K as at 0 K to 1e-15. A Newton that stalls with every residual
   at the rounding level of its terms says so in its error.

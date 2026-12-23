@@ -623,3 +623,10 @@ def test_kind_review_a_document_with_a_small_difference_at_a_kelvin_level_runs()
     hot, cold = (result.heat_by_tag()[t] for t in ("left", "right"))
     # conduction: k dT H / W = 0.0257 * 1e-4 = 2.57e-6 W/m (Ra far below onset)
     assert hot == pytest.approx(0.0257e-4, rel=1e-3) and cold == pytest.approx(-hot, rel=1e-6)
+
+
+def test_kind_review_a_difference_below_rounding_is_a_coded_warning():
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"left": "293.15000001 K", "right": "293.15 K"})
+    result = run(with_(tree, "mesh.element_size", "12.5 mm"))
+    found = [(d.code, d.path) for d in result.warnings]
+    assert ("W-ROUNDING-RESOLUTION", "physics.convection.prescribed_temperature") in found, found
