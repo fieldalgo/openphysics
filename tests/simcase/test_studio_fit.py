@@ -714,3 +714,51 @@ def test_f23_page_strict_ends_the_fit_with_its_code(client):
     assert status["error"]["code"] == "E-FIT-STRICT" and status["error"]["path"] == "materials.rubber.poisson_ratio"
     reply = client.post("/api/fit/check", json=c.body(RUBBER, {**RUBBER_SPEC, "strict": "yes"}, _rubber_csv()))
     assert reply.json()["ok"] is False and reply.json()["path"] == "strict", reply.text
+
+
+# -- F26 (b) on the page (fit amendment 5b): the review's ratio case through the routes -----------------------------
+
+RATIO_POINTS = [(4, 4), (6, 10), (8, 7), (10, 2), (10, 16), (12, 12), (14, 9), (16, 5)]
+
+
+def _ratio_doc(kh, ki):
+    return {"openphysics": "0.3", "name": "inc",
+            "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 20},
+                         "background": {"material": "host"},
+                         "shapes": [{"name": "inc", "type": "rect", "x": 7, "y": 0, "w": 6, "h": 9, "material": "inc"}]},
+            "materials": {"host": {"thermal_conductivity": f"{kh} W/(m K)"},
+                          "inc": {"thermal_conductivity": f"{ki} W/(m K)"}},
+            "physics": {"heat": {"type": "thermal.steady2d",
+                                 "prescribed_temperature": {"left": "400 K", "right": "300 K"}}},
+            "mesh": {"element_size": "2 mm"},
+            "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature",
+                                     "points": [[f"{x} mm", f"{y} mm"] for x, y in RATIO_POINTS]}]}}
+
+
+def _ratio_case(start):
+    import numpy as np
+    y = np.round(np.array(_summary(_ratio_doc(1, 0.2))["derived"]["T"]["value"]), 2)
+    csv = "name,value,unit\n" + "".join(f"T{i},{v},K\n" for i, v in enumerate(y))
+    spec = {"parameters": [{"name": n, "path": f"materials.{m}.thermal_conductivity", "lower": "0.01 W/(m K)",
+                            "upper": "400 W/(m K)", "start": f"{v} W/(m K)"}
+                           for n, m, v in (("kh", "host", start[0]), ("ki", "inc", start[1]))],
+            "jacobian": {"scheme": "central"}, "data": {"result": "derived.T"}}
+    return _ratio_doc(1, 0.2), spec, csv
+
+
+def _check_ratio(client, start):
+    doc, spec, csv = _ratio_case(start)
+    status, record = c.route(client, doc, spec, csv)
+    assert status["status"] == "done", status
+    assert all(p["interval"] is None for p in record["fit"]["parameters"]), record["fit"]["parameters"]
+    assert not record["curve"]["band"]
+
+
+def test_f26b_page_the_reviews_ratio_case_gives_no_interval_and_no_band(client):
+    _check_ratio(client, (0.1, 0.1))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("start", [(1, 0.1), (0.5, 0.5), (2, 2), (10, 1), (0.2, 0.1), (30, 30)])
+def test_f26b_page_the_reviews_ratio_case_from_every_start(client, start):
+    _check_ratio(client, start)

@@ -220,6 +220,20 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   step (the step at the optimum above, the output-noise level: with exact data every standard error is about 0),
   the status is
   `not_converged` ("the search stopped before the optimum: …").
+- **The χ² probe** checks what an interval claims. Take the free parameters that are determined and not at a
+  bound, and the eigen-directions of their correlation, weakest first. Along each, move by 2 predicted standard
+  deviations each way (shortened to the box) and compare χ²'s rise with the linear prediction ‖J δ‖².
+  - A move whose predicted rise is below 100 × the output's noise floor (100 (ε ‖ŷ / w‖)²) is lengthened until
+    it reaches 100 × that floor; this covers exact data.
+  - A rise below the prediction / 4 on a tested side, or a direction that cannot move either way, makes the
+    direction's parameters `not determined`, with the words "chi^2 rises by … instead of … along …". Probing then
+    goes on to the next direction, and stops at the first direction that passes.
+  - χ² *falling* by more than the prediction / 4 means the search stopped early: the fit is `not_converged`, and
+    the message names the better point the probe found, to fit again from.
+  - Each direction costs two runs, so at most 2n runs (`identifiability.probe`, `probe_runs`, `timings.probe`).
+  - In the review's cases the step at the optimum (above) already withholds the ratio, product and k/c intervals.
+    In the far-bound limit case (b ≤ 1e10) only the probe sees that the search stopped short: a = 1.64,
+    b = 3.85 lowers χ² by 149.
 - **A fit that did not converge** gets no uncertainty and no goodness of fit.
 
 ## The result
@@ -453,6 +467,10 @@ gates were registered with their thresholds before the code.
 | F21 | y = a exp(−b (x + 0.1)) from b = 500; with eight starts; and y = 300 + a x + 0.1 b x (ε 1e-5) | not_converged with "try other starts"; converged with b within 3 SE of 3.03; not_converged naming a larger step | as required: b = 2.997 ± 0.027 from eight starts (before the fix: the start returned `converged`) |
 | F22 | y = (a + 1e-4 b) x + (b − c) x², the direction (b, c) not determined | a has no interval | as required (before the fix: a = 1.00075, interval [1.00034, 1.00115], truth 1, "conditional on b, c") |
 | R1 | 200 random linear fits, offsets 0, 300, 1e6, random bounds, σ or none (seeds 0–19 by default, 20–199 slow) | each at the brute-force constrained optimum (cost within 1e-6) or not_converged | 200 of 200 (before the fix: 30 failed) |
+| F26 | a host and an inclusion with only their temperatures prescribed (only k_i / k_h is seen), central, bounds 0.01–400: six starts × exact data without σ, exact with σ 0.05 K, noisy; the review's 20 × 20 mm case through the Studio routes, data rounded to 0.01 K, no σ, seven starts | no interval for either conductivity, and no band on the page | as required on both kernels (before the fix the review's case gave k_h 0.501 [0.431, 0.571] with a band from (0.1, 0.1), and exact data without σ an interval of zero width) |
+| F27 | y = exp(−a b t), σ 1e-6, six starts × four seeds × two schemes; the review's 24 draws in 24 configurations of upper bound, stated noise and scheme | no interval for a or b | as required on both kernels (before: up to 24 of 24 tight) |
+| F28 | a transient slab whose data see only k / c, three starts, exact and noisy | no interval for k or c | as required on both kernels |
+| F29 | the probe on well-determined fits: every coverage gate above, R1, the several-curves gates; a document fit of one parameter | verdicts unchanged; the interval kept; at most 2n probe runs | as required; the cantilever's E keeps its interval with 2 probe runs |
 | F30 | y = a exp(−b t), σ 1e-6, a ∈ [0, 300], b ∈ [0, 100], forward and central, 100 draws (400 slow); the review's y = exp(b t), σ 0.5, start 1.5, in six configurations of scheme, stated noise and upper bound, 200 draws (central at 1e-6 and upper 100: 100 draws by default) | covering draws 89–100 of 100, 367–393 of 400, 181–199 of 200; the review's median standard error / closed form within [0.9, 1.1] | as required on both kernels: the review's 189–190 of 200 and 0.998–1.000 in all six (before the fix: 168 of 200 and 0.746 forward at upper 300, 154 and 0.588 central at upper 100) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
