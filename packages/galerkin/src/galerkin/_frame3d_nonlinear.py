@@ -79,6 +79,14 @@ BRANCH_CORRECTOR = 0.5
 #: the step passes when the state halfway along its chord lies within this fraction of the chord of the chord's
 #: middle (the scaled arc-length norm, λ included)
 BRANCH_MIDPOINT = 0.25
+#: R4, the doubling-back test of an arc-length path (``_came_back``): a converged state i that lies within
+#: DOUBLE_BACK_RADIUS ds_i of an earlier state j (ds_i the arc length of the step that reached i, the distance in the
+#: scaled norm of (u, λ ‖K₀⁻¹q‖), ``path_turn``'s plane) ...
+DOUBLE_BACK_RADIUS = 0.25
+#: ... after the path went at least DOUBLE_BACK_LEAVE ds_i away from j in between ...
+DOUBLE_BACK_LEAVE = 5.0
+#: ... and at least this many states after j came back to it
+DOUBLE_BACK_GAP = 3
 
 class PathError(Exception):
     """Internal: a step that could not be completed, with the reason (the public layer adds the path)."""
@@ -1152,6 +1160,51 @@ def _continuous(system, a, c, scale, tol, limit):
     return float(np.linalg.norm(off)) <= BRANCH_MIDPOINT * float(np.linalg.norm(chord))
 
 
+def _state_distance(system, a, b, scale):
+    """The distance of the converged states a and b in the scaled norm of (u, λ ‖K₀⁻¹q‖), ``path_turn``'s plane."""
+    du = increment(system, a.state, b.state)
+    return math.hypot(float(np.linalg.norm(du)), (a.load_factor - b.load_factor) * scale)
+
+
+class _Returns:
+    """R4 of an arc-length path: after each converged state i, the earliest earlier state j with d(i, j) ≤
+    DOUBLE_BACK_RADIUS ds_i, i − j ≥ DOUBLE_BACK_GAP and some state k between them with d(k, j) ≥ DOUBLE_BACK_LEAVE
+    ds_i (ds_i = ‖u_i − u_{i−1}‖, the arc length of the step that reached i). Candidates are first those with
+    |λ_i − λ_j| ‖K₀⁻¹q‖ ≤ DOUBLE_BACK_RADIUS ds_i. Found at most once per path; it uses no factorization."""
+
+    def __init__(self, scale):
+        self.scale = scale
+        self.lam = np.zeros(64)
+        self.found = None
+
+    def check(self, system, records):
+        i = len(records) - 1
+        if i >= self.lam.size:
+            self.lam = np.concatenate([self.lam, np.zeros(self.lam.size)])
+        self.lam[i] = records[i].load_factor
+        if self.found is not None or i < DOUBLE_BACK_GAP:
+            return None
+        c = records[i]
+        ds = float(np.linalg.norm(increment(system, c.state, records[i - 1].state)))
+        radius = DOUBLE_BACK_RADIUS * ds
+        if not radius > 0:
+            return None
+        early = self.lam[:i - DOUBLE_BACK_GAP + 1]
+        for j in np.flatnonzero(np.abs(early - c.load_factor) * self.scale <= radius):
+            j = int(j)
+            b = records[j]
+            close = _state_distance(system, c, b, self.scale)
+            if close > radius:
+                continue
+            far = 0.0
+            for k in range(j + 1, i):
+                far = max(far, _state_distance(system, records[k], b, self.scale))
+                if far >= DOUBLE_BACK_LEAVE * ds:
+                    self.found = (i, j, close, far, ds)
+                    return self.found
+        return None
+
+
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
@@ -1159,6 +1212,7 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds = min(max(ds, ds_min), ds_max)
     desired = arc["desired_iterations"]
     previous = None
+    returns = _Returns(linear)
     stops = []
     if arc["stop_load_factor"] is not None:
         stops.append(("stop_load_factor", lambda conv: conv.load_factor, arc["stop_load_factor"]))
@@ -1218,6 +1272,14 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
             _critical_point(system, out, a, c, tol, limit)
         previous = increment(system, c.state, a.state)
         out.append(system, c)
+        back = returns.check(system, out.records)
+        if back is not None:
+            i, j, close, far, step = back
+            out.warnings.append(f"arc-length state {i} came back within {close:.3e} of state {j} (load factor "
+                                f"{out.records[j].load_factor:.9g}) after leaving it by {far:.3e}, in the scaled norm "
+                                f"of (u, λ ‖K₀⁻¹q‖), against the arc length {step:.3e} of its step (the path came "
+                                "back to an earlier state): the path may have doubled back onto a branch it already "
+                                "followed, or the equilibrium path may be a closed loop")
         check_singular(system, c)
         if reached is not None:
             out.stop_reason = reached

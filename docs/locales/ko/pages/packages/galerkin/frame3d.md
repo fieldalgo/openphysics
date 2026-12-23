@@ -372,6 +372,15 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
     하나를 다른 가지로 옮겼습니다). 그 묶음에서 이 검사는 어떤 경로도 바꾸지 않았습니다. 검사는 신호일 뿐 증명이
     아닙니다: 그 묶음에서 경로 18개가 검사에 걸리지 않고 가지를 떠났습니다. 매끄럽게 가지를 바꾸는 걸음은 보지 못하며,
     불안정한 끝 상태가 더 많이 말해 줍니다(`negative_eigenvalue_count`).
+  - **되돌아감(모든 상태).** 엔진은 수렴한 호장법 상태 i마다, d(i, j) ≤ 0.25 ds_i이고 i − j ≥ 3이며 둘 사이에 j에서
+    5 ds_i 이상 떨어진 상태가 있는 가장 이른 앞 상태 j를 찾습니다. d는 (u, λ ‖K₀⁻¹q‖)의 척도 노름이고 ds_i는 i에 이른
+    걸음의 호장입니다. 경로마다 한 번 경고합니다("arc-length state i came back within … of state j …: the path may
+    have doubled back onto a branch it already followed, or the equilibrium path may be a closed loop";
+    `mechanics.frame_large_displacement3d`는 `W-PATH-DOUBLED-BACK`을 냄). 검사는 수렴한 상태만 읽고 아무것도 분해하지
+    않으며, 하중 제어에서는 하지 않습니다. 0.25와 5는 후보(반지름 0.25, 0.5, 1; 떠남 3, 5) 가운데 가장 큰 떠남과 가장
+    작은 반지름이며, 기본 걸음의 시험 아치(상태 84에서 극한점 앞의 상태 가까이로 돌아옴)와 개발용 아치 72개에서
+    쟀습니다. 닫힌 평형 경로도 경고하며, 0.25 ds보다 먼 귀환과 자기 상태로 돌아오지 않고 다른 가지로 옮겨 가는 경로는
+    경고하지 않습니다.
   - **종류.** ψ를 K의 왼쪽 영벡터, q를 기준 하중이라 할 때 |ψᵀq| > 1e-3 ‖ψ‖‖q‖이면 극한점, 아니면
     분기점입니다. K가 대칭이면(비대칭도 ≤ 1e-8: 사하중) ψ는 0을 지난 K_s의 고유벡터이므로, 종류는 구간 끝이
     얼마나 가까운지에 따르지 않습니다. 그렇지 않으면 ψ는 0에 더 가까운 구간 끝에서 LU로 역반복해 얻습니다.

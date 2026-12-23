@@ -400,6 +400,16 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     halvings moved one such path to another branch); there the test changed no path. It is a sign, not a proof:
     on that sweep 18 paths left their branch without failing it. The test does not see a step that changes branch
     smoothly, and an unstable end state says more (`negative_eigenvalue_count`).
+  - **Doubling back (every state).** After each converged arc-length state i the engine looks for the earliest
+    earlier state j with d(i, j) ≤ 0.25 ds_i, i − j ≥ 3 and some state between them at least 5 ds_i from j, where
+    d is the scaled norm of (u, λ ‖K₀⁻¹q‖) and ds_i the arc length of the step that reached i. It warns once per
+    path ("arc-length state i came back within … of state j …: the path may have doubled back onto a branch it
+    already followed, or the equilibrium path may be a closed loop"; `mechanics.frame_large_displacement3d` raises
+    `W-PATH-DOUBLED-BACK`). The test reads the converged states only and factors nothing; load control does not run
+    it. The 0.25 and 5 are the largest leave and the smallest radius of the candidates (radius 0.25, 0.5 or 1; leave
+    3 or 5), measured on the tests' arch with the default steps (it comes back at state 84, near its states before
+    the limit) and on the 72 development arches. A closed equilibrium path warns too; a return farther than
+    0.25 ds does not, nor does a path that moves to another branch without coming back to its own states.
   - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
     point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
     K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from
