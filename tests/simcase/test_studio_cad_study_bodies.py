@@ -97,9 +97,11 @@ def _run(doc):
 
 
 def _part_study(order, kind="structural", **extra):
-    study = dict(id="study99", name="S", kind=kind, bodies=["body3"], **extra)
+    """The study listing the part; `bodies` written last, after element_order and reference_kelvin (section 18.1)."""
+    study = dict(id="study99", name="S", kind=kind, **extra)
     if order == 2:
         study["element_order"] = 2
+    study["bodies"] = ["body3"]
     return study
 
 
@@ -300,10 +302,10 @@ def _two_parts(order, bodies, kind="thermo_structural"):
     heat = [dict(id="bc9", kind="fixed_temperature", kelvin=350.0, faces=[PART + "side/right", OTHER + "side/r-right"],
                  unresolved=[])]
     study = dict(id="study99", name="S", kind=kind, **({"reference_kelvin": 300.0} if kind != "structural" else {}))
-    if bodies is not None:
-        study["bodies"] = bodies
     if order == 2:
         study["element_order"] = 2
+    if bodies is not None:
+        study["bodies"] = bodies
     return dict(doc, conditions=mine + theirs + (heat if kind != "structural" else []), studies=[study])
 
 
