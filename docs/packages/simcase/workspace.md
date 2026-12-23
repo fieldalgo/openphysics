@@ -2789,6 +2789,12 @@ electrode in time.
   The other boundaries are insulated (`I-DEFAULT-BOUNDARY`, listed with the other notes and warnings).
 - **Balance.** "inward currents sum to S A/m; relative charge balance R", the relative balance from the summary.
 - **In time.** The slider steps through the run's states. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
+- **The engine's reports.** When the kind's summary has them, the values add the rounding floor of each current
+  row over its scale ("Rounding floor over scale, electrolyte current rows" and "…, solid (electrode) current rows";
+  above 1 the floor binds) and, for a run in time whose first step stopped from the initial state and was solved
+  again from the steady start, "First time step". The warnings list carries `W-ROUNDING-RESOLUTION` at the porous
+  electrode its words name and `I-FIRST-STEP-RESTARTED` at the physics entry. A summary without them (an earlier
+  engine) shows the values and warnings as before.
 - **A solve that does not converge** is refused with `E-SOLVE-STOPPED` at the physics entry, in the engine's words.
 - **Limits.** The page asks before a run estimated over 30 s ("This run takes about N s … Run it?", with **Run** and **Not now**; Escape is Not now). It refuses, after meshing and before the solve:
   - more than 100,000 triangles (the secondary cell at 176,048 triangles took 11.8 s on one thread);

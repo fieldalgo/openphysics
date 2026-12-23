@@ -2223,6 +2223,11 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   다른 경계는 절연입니다(`I-DEFAULT-BOUNDARY`, 다른 알림·경고와 함께 나옴).
 - **수지.** "inward currents sum to S A/m; relative charge balance R"(들어오는 전류의 합과 상대 전하 수지). 상대 수지는 요약의 값입니다.
 - **시간에 따라.** 슬라이더가 실행의 상태를 넘깁니다. 상태 0은 초기 상태입니다: 그 행은 —이고, 값은 "initial state: nothing solved yet"(초기 상태: 아직 풀지 않음)입니다. 이력은 경계마다 들어오는 전류를 시간에 대해 그립니다.
+- **엔진의 보고.** 종류의 요약에 있으면, 값에 전류 행마다 반올림 바닥을 그 척도로 나눈 값("Rounding floor over scale,
+  electrolyte current rows"와 "…, solid (electrode) current rows"; 1을 넘으면 바닥이 묶음)이 더해지고, 첫 걸음이 초기
+  상태에서 멈춰 정상 시작에서 다시 풀린 시간 실행에는 "First time step"이 더해집니다. 경고 목록은 `W-ROUNDING-RESOLUTION`을
+  그 말이 가리키는 다공 전극에, `I-FIRST-STEP-RESTARTED`를 물리 항목에 둡니다. 그것이 없는 요약(앞선 엔진)은 값과 경고를
+  예전처럼 보입니다.
 - **수렴하지 않는 풀이**는 물리 항목에서 `E-SOLVE-STOPPED`로, 엔진의 말로 거부됩니다.
 - **한계.** 추정이 30초를 넘는 실행은 먼저 묻습니다("This run takes about N s … Run it?", **Run**과 **Not now**; Escape는 Not now). 메시를 만든 뒤, 풀기 전에 다음을 거부합니다:
   - 삼각형 100,000개 초과(삼각형 176,048개의 2차 전지가 한 스레드로 11.8초);
