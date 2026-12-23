@@ -93,4 +93,4 @@ b = 10 mm입니다. 기준은 축력을 받는 핀 지지 Timoshenko 보의 닫�
 - 3D 고체에서 한 점 지지는 무른 스프링이라 위에서처럼 자기 모드를 더합니다.
 - 사면체만 받습니다.
 
-[선형 좌굴](buckling3d.md) · [구조 모드](structural_modes3d.md)
+[선형 좌굴](buckling3d.md) · [구조 모드](structural_modes3d.md) · [simcase 문서로 풀기](../simcase/mechanics_prestressed_modes3d.md)

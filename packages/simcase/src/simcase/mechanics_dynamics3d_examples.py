@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped base-excitation and fatigue examples (``examples/simcase/response_spectrum_cantilever.json``,
-``random_vibration_cantilever.json`` and ``fatigue_power_cycle.json``), as ``simcase.examples`` lists them."""
+"""The shipped structural dynamics and fatigue examples (``examples/simcase/response_spectrum_cantilever.json``,
+``random_vibration_cantilever.json``, ``fatigue_power_cycle.json`` and ``prestressed_modes_tension_bar.json``), as ``simcase.examples`` lists them."""
 
 RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
  'name': 'Cantilever, response spectrum',
@@ -86,3 +86,32 @@ FATIGUE_POWER_CYCLE = {'openphysics': '0.3',
                          'equivalent_stress_measure': 'signed_von_mises',
                          'mean_stress_correction': 'none'}},
  'mesh': {'element_size': '5 mm'}}
+
+PRESTRESSED_MODES_TENSION_BAR = {'openphysics': '0.3',
+ 'name': 'Steel bar, pulled and then held at both ends',
+ 'geometry': {'version': 1,
+              'components': {'bar': {'dimension': '3d',
+                                     'length_unit': 'mm',
+                                     'domain': {'xmin': 0,
+                                                'xmax': 10,
+                                                'ymin': 0,
+                                                'ymax': 10,
+                                                'zmin': 0,
+                                                'zmax': 200},
+                                     'background': {'material': None},
+                                     'features': [{'name': 'bar',
+                                                   'type': 'layers',
+                                                   'z0': 0,
+                                                   'layers': [{'name': 'bar',
+                                                               'thickness': 200,
+                                                               'material': 'steel'}]}]}}},
+ 'materials': {'steel': {'youngs_modulus': '200 GPa', 'poisson_ratio': 0.3, 'mass_density': '7850 kg/m^3'}},
+ 'physics': {'bar': {'type': 'mechanics.prestressed_modes3d',
+                     'supports': {'z0': 'fixed', 'z1': 'fixed'},
+                     'prestress_supports': {'z0': 'fixed'},
+                     'traction': {'z1': ['0 Pa', '0 Pa', '100 MPa']},
+                     'mode_count': 4,
+                     'element_order': 2}},
+ 'mesh': {'element_size': '5 mm'},
+ 'study': {'type': 'single'},
+ 'results': {'save_fields': True, 'plots': False}}
