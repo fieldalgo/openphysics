@@ -66,10 +66,13 @@ def exact(n=20000):
     return math.pi * (arc + cone) * ANGLE / 360
 
 
-def test_a_narrow_cone_band_under_a_fillet_meshes(worker):
-    """At h 20.3 (FTC-07's), without a curve tolerance: the band is laid at twice its boundary's median piece,
-    so its smallest angle is at least the lattice's 15 degrees (it was 9.17, the file's refusal) and the part
-    meshes; the kernel's volume is Pappus's to 1e-9, and the mesh's lies under it within 1e-2."""
+@pytest.mark.parametrize("tolerance", [None, 0.01, 0.005])
+def test_a_narrow_cone_band_under_a_fillet_meshes(worker, tolerance):
+    """At h 20.3 (FTC-07's), at the default curve tolerance (0.1 mm) and at 0.01 and 0.005 mm: the band's rims
+    are sampled alike (its upper rim no coarser than twice its lower, which the fillet samples finely) and the
+    band is laid at twice its boundary's median piece, so its smallest angle is at least the lattice's 15
+    degrees (it was 9.17, the file's refusal, and 6.44 and 9.11 at the finer tolerances) and the part meshes;
+    the kernel's volume is Pappus's to 1e-9, and the mesh's lies under it within 1e-2."""
     from fastapi.testclient import TestClient
     from simcase.studio import app
     doc = document()
@@ -77,11 +80,12 @@ def test_a_narrow_cone_band_under_a_fillet_meshes(worker):
     replay = cad_replay.replay(doc)
     assert replay["ok"], replay
     assert replay["bodies"][0]["measure"]["volume"] == pytest.approx(ref, rel=1e-9)
-    plc = json.loads(subprocess.run([worker, "--plc", "--h-mm=20.3"], input=json.dumps(doc).encode(),
-                                    capture_output=True, timeout=600, check=True).stdout)
+    args = [worker, "--plc", "--h-mm=20.3"] + ([f"--curve-tolerance-mm={tolerance}"] if tolerance else [])
+    plc = json.loads(subprocess.run(args, input=json.dumps(doc).encode(), capture_output=True, timeout=600, check=True).stdout)
     band = next(c for c in plc["plc"]["curved"] if c["tag"].endswith("/side/cone"))
     assert band["sampling"] == "lattice"
     assert band["min_angle_deg"] >= 15.0, band
-    stats = TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": 20.3}).json().get("stats")
+    request = {"doc": doc, "h_mm": 20.3, **({"curve_tolerance_mm": tolerance} if tolerance else {})}
+    stats = TestClient(app).post("/api/model3d/cad/mesh", json=request).json().get("stats")
     assert stats, "refused"
     assert ref * (1 - 1e-2) < stats["volume_mm3"] < ref
