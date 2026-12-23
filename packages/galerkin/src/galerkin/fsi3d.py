@@ -700,7 +700,7 @@ class _Problem:
 def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus, poisson_ratio,
                         prescribed_displacement, model=None, fluid_region="fluid", solid_region="solid",
                         coupling="iqn-ils", relative_tolerance=1e-8, iteration_limit=50, mesh_stiffness="volume",
-                        solver="direct", schur_complement=None, traction=None, load_steps=1):
+                        solver="direct", schur_complement=None, traction=None, load_steps=1, on_iteration=None):
     """Steady 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region; returns a
     :class:`SteadyFsi3DResult`.
 
@@ -733,7 +733,15 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     fails raises FsiConvergenceError with that error chained. Regions that share no
     interface, a third region, a tag "interface" and an enclosed fluid are refused (ValueError). A converged state
     whose moved fluid mesh has a tetrahedron squeezed below ``SQUEEZE_WARNING`` (0.3) of its reference volume warns
-    (UserWarning)."""
+    (UserWarning).
+    on_iteration: None, or a callable given one mapping after every coupling iteration: ``load_step`` (1-based),
+    ``load_steps``, ``iteration`` (0-based), ``change`` (the relative interface change of that iteration) and
+    ``converged``; when ``converged`` is True it also holds the load step's state, ``interface_displacement`` (the
+    solid's interface vertices, m), ``flow`` (the ``NavierStokes3DResult``) and ``solid`` (the
+    ``NeoHookean3DResult``). It is for progress records only: it is called after the iteration's numbers are fixed,
+    its return value is ignored and it changes no computed number; an exception it raises propagates."""
+    if on_iteration is not None and not callable(on_iteration):
+        raise ValueError("on_iteration must be None or a callable of one mapping")
     problem, (tolerance, limit, coupling) = _prepare(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity,
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
@@ -747,7 +755,7 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     for step in range(1, steps + 1):
         where = "" if steps == 1 else f" of load step {step} of {steps}"
         flow, d, fluid_force, load, sres, history = _couple(problem, d, flow, step / steps, where, tolerance, limit,
-                                                            coupling)
+                                                            coupling, _reporter(on_iteration, step, steps))
         histories.append(tuple(history))
     ratio = problem.volume_ratio()
     if ratio < SQUEEZE_WARNING:
@@ -763,7 +771,20 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
                              load_step_histories=tuple(histories), smallest_volume_ratio=ratio)
 
 
-def _couple(problem, d, flow, scale, where, tolerance, limit, coupling):
+def _reporter(on_iteration, step, steps):
+    """The per-iteration call of ``on_iteration`` for one load step, or None."""
+    if on_iteration is None:
+        return None
+
+    def report(k, change, converged, state=None):
+        record = {"load_step": step, "load_steps": steps, "iteration": k, "change": change, "converged": converged}
+        if state is not None:
+            record.update(state)
+        on_iteration(MappingProxyType(record))
+    return report
+
+
+def _couple(problem, d, flow, scale, where, tolerance, limit, coupling, report=None):
     """One load step: the Dirichlet–Neumann iteration from d to the tolerance."""
     history, res_hist, out_hist = [], [], []
     prev_r, omega = None, _FIRST_RELAXATION
@@ -773,6 +794,10 @@ def _couple(problem, d, flow, scale, where, tolerance, limit, coupling):
         size = max(float(np.linalg.norm(out)), 1e-14 * problem.extent)
         change = float(np.linalg.norm(r)) / size
         history.append(change)
+        if report is not None:
+            done = change <= tolerance
+            report(k, change, done, {"interface_displacement": readonly_copy(out), "flow": flow, "solid": sres}
+                   if done else None)
         if change <= tolerance:
             break
         if k == limit:

@@ -94,6 +94,7 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
 | `mesh_stiffness` | "volume" (1/volume, the default) or "uniform" |
 | `solver`, `schur_complement` | the flow's linear solver, as in `solve_navier_stokes_3d`: "direct" (default) or "gmres" |
 | `load_steps` | the number of equal steps of the ramp of the inflow and the tractions (1) |
+| `on_iteration` | None, or a callable given a read-only mapping after every coupling iteration (`load_step`, `load_steps`, `iteration`, `change`, `converged`; at a converged load step also `interface_displacement`, `flow` and `solid`), for progress records; it changes no computed number (checked bit for bit) |
 
 Refused: a moved fluid mesh that inverts a tetrahedron (`FsiConvergenceError` naming it); fluid and solid regions
 that share no interface (ValueError); a third region (ValueError naming it); a tag named "interface" in the mesh or

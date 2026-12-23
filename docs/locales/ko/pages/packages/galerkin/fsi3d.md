@@ -83,6 +83,7 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
 | `mesh_stiffness` | "volume"(1/부피, 기본값) 또는 "uniform" |
 | `solver`, `schur_complement` | 유동의 선형 풀이기, `solve_navier_stokes_3d`와 같음: "direct"(기본값) 또는 "gmres" |
 | `load_steps` | 유입과 견인력을 올리는 같은 단계의 수(1) |
+| `on_iteration` | None, 또는 연성 반복마다 읽기 전용 매핑(`load_step`, `load_steps`, `iteration`, `change`, `converged`; 하중 단계가 수렴하면 `interface_displacement`, `flow`, `solid`도)을 받는 호출 가능 객체. 진행 기록용이며 계산된 수를 하나도 바꾸지 않습니다(비트 단위로 확인) |
 
 거부: 사면체를 뒤집는 움직인 유체 격자(그 요소를 밝히는 `FsiConvergenceError`); 경계면을 공유하지 않는 유체와 고체
 영역(ValueError); 세 번째 영역(그 이름을 밝히는 ValueError); 격자나 `prescribed_velocity`의 "interface" 태그(공유 면에
