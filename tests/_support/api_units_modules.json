@@ -23,6 +23,7 @@
       "galerkin.stokes3d",
       "galerkin.navier_stokes",
       "galerkin.non_newtonian",
+      "galerkin.viscoelastic_flow2d",
       "galerkin.rans",
       "galerkin.fsi",
       "galerkin.navier_stokes3d",
