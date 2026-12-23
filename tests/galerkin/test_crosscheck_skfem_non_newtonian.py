@@ -8,9 +8,9 @@ scikit-fem as its quadrature (each triangle in its own vertex order, since the r
 (i) Carreau Stokes flow past a cylinder in a channel (an unstructured meshine mesh), (ii) the power-law (n = 0.5)
 lid-driven cavity at Re = 100, (iii) the Papanastasiou-regularized Bingham channel. The mesh arrays are checked
 first through their SHA-256 (nodes then triangles, as built); values are compared at coordinate keys rounded to
-1e-12, keys matched before values. The cylinder mesh's last digits follow the C library's sin and cos, so macOS and
-Windows solve on the registered mesh, stored in ``platform_values/carreau_cylinder_mesh.npz`` and checked against the
-same hash (``tests/_support/platform_values.py``); Linux builds it, and the stored file must equal the built one.
+1e-12, keys matched before values. Every platform solves on the registered cylinder mesh, the one the record was
+computed on, stored in ``platform_values/carreau_cylinder_mesh.npz`` and checked against that hash. meshine built it
+before its smoothing kept the mesh conforming Delaunay, so today's meshine places some of its nodes elsewhere.
 
 Threshold, registered: max(1e-9, 10 (floor of this engine + floor of the stored solve)) on velocity (every P2
 location) and vertex pressure, as max |difference| / max |stored|. The floors are each side's largest difference
@@ -26,7 +26,6 @@ import numpy as np
 import pytest
 
 import stokes_cases as cases
-from platform_values import ON_LINUX
 from reference_loader import load_reference
 from galerkin.mesh import Mesh
 import galerkin.non_newtonian as nn
@@ -65,42 +64,12 @@ def _box_namer(lx, ly):
     return namer
 
 
-def cylinder_arrays():
-    """[0, 3] x [0, 1] minus the disk r = 0.2 at (1, 0.5) by meshine, then every triangle whose three vertices carry
-    prescribed velocity (all but the outlet x = 3) split at its centroid."""
-    from meshine import Circle, Domain, box_sides, generate, rectangle
-    L, H, CX, CY, R = 3.0, 1.0, 1.0, 0.5, 0.2
-    d = Domain(size=0.1)
-    d.add_region("fluid", rectangle(0.0, 0.0, L, H), holes=[Circle((CX, CY), R, n=40)], size=0.1)
-    sides = box_sides(0.0, L, 0.0, H)
-    m = generate(d, lambda mid: "cylinder" if np.hypot(mid[0] - CX, mid[1] - CY) < 1.5 * R else sides(mid),
-                 min_angle=28)
-    nodes, tri = np.asarray(m.nodes, float), np.asarray(m.triangles, np.int64)
-    x, y = nodes[:, 0], nodes[:, 1]
-    held = np.isclose(x, 0.0) | np.isclose(y, 0.0) | np.isclose(y, H) | (np.hypot(x - CX, y - CY) < R + 1e-9)
-    out, extra = [], []
-    for a, b, c in tri.tolist():
-        if held[a] and held[b] and held[c]:
-            k = len(nodes) + len(extra)
-            extra.append(nodes[[a, b, c]].mean(axis=0))
-            out += [(a, b, k), (b, c, k), (c, a, k)]
-        else:
-            out.append((a, b, c))
-    if extra:
-        nodes = np.concatenate([nodes, np.array(extra)])
-    return nodes, np.array(out, dtype=np.int64)
-
-
 def registered_cylinder_arrays():
-    """(nodes, triangles) of the registered cylinder mesh: built on Linux and equal to the stored file; the stored
-    file elsewhere."""
+    """(nodes, triangles) of the registered cylinder mesh: [0, 3] x [0, 1] minus the disk r = 0.2 at (1, 0.5) at size
+    0.1, every triangle whose three vertices carry prescribed velocity (all but the outlet x = 3) split at its
+    centroid."""
     with np.load(CYLINDER_MESH, allow_pickle=False) as z:
-        stored = z["nodes"], z["triangles"]
-    if not ON_LINUX:
-        return stored
-    built = cylinder_arrays()
-    assert all(np.array_equal(a, b) for a, b in zip(built, stored)), f"{CYLINDER_MESH.name} differs from the built mesh"
-    return built
+        return z["nodes"], z["triangles"]
 
 
 def _case(name):
