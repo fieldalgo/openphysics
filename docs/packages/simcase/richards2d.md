@@ -12,7 +12,7 @@ depth, from a JSON file, on [`galerkin.richards`](../galerkin/richards.md):
 | `{"type": "transient", "time": ...}` | `solve_richards`: backward Euler, modified Picard or Newton, steps halved on failure |
 | `{"type": "single"}` | `solve_steady_richards`: Newton with continuation in the boundary data |
 
-The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The example is
+It runs from Python (`simcase.run`), the command line and Studio's 2D physics page ([workspace](workspace.md#variably-saturated-flow-richards-on-the-2d-page)). The example is
 `richards_rain_ditch` (`python -m simcase example richards_rain_ditch`): rain on a block of sand above a water table,
 draining to an empty ditch.
 
@@ -287,4 +287,4 @@ elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
 dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
 a prescribed flux; an outward flux is refused below −150 m (no switching atmospheric boundary); no sources; a
-prescribed head is one value along its name (no water-level form); per metre of depth; headless.
+prescribed head is one value along its name (no water-level form); per metre of depth.
