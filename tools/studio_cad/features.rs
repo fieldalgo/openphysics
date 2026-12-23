@@ -368,6 +368,16 @@ impl Features {
         Some(at(&format!("/commands/{index}"), step::invalid_refusal(&params)))
     }
 
+    /// A model holding body `id` as an import handed it over (version 16 section 4.4): `solid`, with the
+    /// import's `invalid` params kept for the `repair` that follows, the import being command `index`.
+    #[cfg(test)]
+    pub fn handed_over(id: &str, solid: Solid, index: usize, params: Value) -> Self {
+        let mut model = Features::default();
+        model.bodies.push((id.to_string(), solid));
+        model.deferred.insert(id.to_string(), (index, params));
+        model
+    }
+
     /// Body `id` replaced by `solid`, in its place (a feature that changes a body in place).
     pub fn replace_solid(&mut self, id: &str, solid: Solid) {
         if let Some(slot) = self.bodies.iter_mut().find(|(b, _)| b == id) {
