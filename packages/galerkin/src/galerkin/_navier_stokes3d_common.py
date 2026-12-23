@@ -88,7 +88,7 @@ class System:
         u[free], pressure, multiplier = _saddle_point.solve(matrix[free][:, free], B[:, free],
                                                             problem.mean if setup.enclosed else None,
                                                             (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
-                                                            _REFINEMENT_STEPS)
+                                                            _REFINEMENT_STEPS, held=u)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):
