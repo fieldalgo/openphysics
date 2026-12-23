@@ -65,6 +65,27 @@ spurious currents grow without bound (see L5 below). The solver does not check t
   with it. It refactorizes when a correction contracts the residual less than tenfold, with the same 1e-10 stop and
   10-solve cap.
 
+**Options (stage 3).** Every default keeps the behaviour above.
+- **`surface_tension_force="balanced"`** replaces the Laplace–Beltrami form by `sigma int kappa_h grad I_h . v dx`.
+  - **The indicator.** I_h is the P1 interpolant of the inside indicator `1 - H_eps(phi)` on the pressure nodes,
+    integrated with the divergence's quadrature. A constant `kappa_h` is therefore balanced exactly by the discrete
+    pressure `sigma kappa I_h`: a resting circle with its exact curvature stays at rest to rounding (B1).
+  - **The curvature.** `kappa_h` is the divergence of the L2 projection onto P2 of the unit normal. The normal is set
+    to zero where `|grad phi|` is below 1e-8 of its median in the band. The spurious currents that remain come
+    from the error of `kappa_h`, which is first order in h.
+- **`redistancing="p2_closest"`** (also on `advect_level_set` and `redistance_level_set`) redistances to the zero
+  curve of the P2 field itself rather than to its piecewise-linear interpolant. The polygon distance has kinks in its
+  second derivatives, which spoil any curvature computed from it.
+  - **How.** Each dof within `3 eps` of the contour runs closest-point Newton on the quadratic of the element holding
+    its nearest polygon point. Farther dofs keep the polygon distance.
+  - **Fallback.** A dof whose Newton does not converge (8 iterations, `|phi(p)| <= 1e-10 h`, tangential residual
+    `<= 1e-8`, the point within h of its start) falls back to the polygon distance.
+  - **Reported.** `redistance_fallbacks` counts the fallbacks in each redistancing.
+  - **Not preserved.** The cut sub-triangles are not preserved, so the contour and the area move by the
+    redistancing's own error.
+- **`redistance_when="gradient"`** (on `solve_two_phase_flow` and `advect_level_set`) skips a redistancing while
+  `max | |grad phi| - 1 |` over the band `|phi| < eps` stays at or below 0.2. It saves work; it is not more accurate.
+
 ## Inputs
 
 | Argument | Meaning |
@@ -80,7 +101,9 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | `initial_velocity` | (N+E, 2) m/s or a callback; default 0 |
 | `reinitialization_interval`, `area_correction` | redistance every that many steps (0: never); restore the area |
 | `surface_tension_scheme` | `"explicit"` (default) or `"semi_implicit"` |
-| `redistancing` | `"geometric"` (default) or `"interface_preserving"` |
+| `redistancing` | `"geometric"` (default), `"interface_preserving"` or `"p2_closest"` |
+| `surface_tension_force` | `"laplace_beltrami"` (default) or `"balanced"` |
+| `redistance_when` | `"always"` (default) or `"gradient"` |
 | `newton_jacobian` | `"exact"` (default) or `"reused"` |
 
 The solvers refuse the following, each with a named error:
@@ -108,6 +131,7 @@ The solvers refuse the following, each with a named error:
 | `area`, `centroid`, `mean_velocity` | m^2, m, m/s | of the inside phase; `mean_velocity` is `int_inside u / area` (the rise velocity) |
 | `circularity` | 1 | perimeter of the circle of equal area over the length of the zero contour |
 | `newton_residuals` | — | final normalized residual of every step |
+| `redistance_fallbacks` | — | with `redistancing="p2_closest"`, the dofs that fell back to the polygon distance in each redistancing (also on `LevelSetAdvectionResult`) |
 
 Arrays are read-only.
 
@@ -242,6 +266,33 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
   spent 17 of 43 s in factorizations and 19 s in element assembly. Reusing the Jacobian removes only the repeated
   factorizations, so the speedup is bounded by the share of the rest. No profile was taken after the rewrite.
 
+### Stage 3: balanced force, projected curvature, redistancing to the P2 zero curve
+
+These gates were registered before the stage-3 code, together with the exploration behind them. The values
+explored before registration on case O at n = 40 are not evidence for any gate.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| B1 | Resting circle R = 0.25, La = σρR/μ² = 2500, exact curvature, balanced force | largest speed ≤ 1e-12 | 9e-16 (n = 20, 40): met |
+| B2 | The same with `kappa_h`, `p2_closest` every step, to t = 0.05 | Uμ/σ ≤ 5e-4 at n = 80 and smaller than at n = 40 | TBD |
+| B3 | Uμ/σ against La = 2.5, 250, 2500 at n = 40 | reported | TBD |
+| B4 | `p2_closest` on a distance and a non-distance start (values known before registration; a reproduction check) | curvature order 40 → 80 ≥ 0.8; area ≤ 1e-5 on the distance start | orders 1.1 and 1.0; area −9.3e-7: met |
+| B5 | G1 and G2's static bubbles with the balanced force | G1's and G2's thresholds | TBD |
+| B7 | Injections: I_h on P2; Newton forced to fall back; curvature from the polygon-redistanced field | each detected | first two detected; third TBD |
+| B8 | The curvature guard: load finite, zero outside the band, `kappa_h` in the band within 50% of 1/R | all three | finite and in-band: met. **Band curvature: largest abs(κR − 1) 2.28 (n = 20), 0.54 (n = 40): registered, not met**. Without the guard the load stays finite: the injection is undetected |
+| M1 | Drop carried by a uniform stream u = (0.5, 0), La = 2500, to t = 1 | largest abs(u − (0.5, 0)) ≤ 0.05 and decreasing; centroid within 2e-3; area ≤ 1e-3 | TBD |
+| D1 | Case O at half the capillary bound, `p2_closest` every step and never, n = 40, 56, 80 | the decay rates' mesh differences shrink; finest-mesh error stated | TBD |
+| H1 | Hysing test case 1, h = 1/40, balanced force, `p2_closest` | as stage-1 L7 | TBD |
+
+**B8's band curvature.** The gate was stated against 1/R, but the band's level curves have curvature 1/(R + φ). At
+n = 20, eps = 0.6 R, so the band's inner edge has κR = 2.5 from geometry alone. Against the level-curve curvature the
+largest error is 0.34 (n = 20) and 0.12 (n = 40).
+
+**B8's undetected injection** (post hoc, measured after B8 was judged). The field (|x − c|² − R²)/2R was placed with
+its critical point on a quadrature point. There |∇φ| comes out as 1.8e-16, not zero, and dividing by it gives a
+finite unit vector of arbitrary direction. With or without the floor, the load and κ are finite and the band errors
+agree to 1e-3. In floating point the floor guards only an exactly zero gradient; in these cases it does nothing.
+
 ## Limits
 
 - **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
@@ -258,6 +309,8 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
   - **Where the stage-2 results stand.** The cases met in stage 2 have smaller Laplace numbers, using the outer
     fluid: the static bubble La = 25, Hysing test case 1 La = 61 (612 with the bubble's fluid) and test case 2
     La = 4.9 (49).
+- **Curvature.** With `surface_tension_force="balanced"` the spurious currents come from the curvature's error,
+  which is first order in h. Order 2 is not reached.
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
   The correction is global (one constant).
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.

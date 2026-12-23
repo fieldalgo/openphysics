@@ -61,6 +61,25 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 - **`newton_jacobian="reused"`**는 Newton Jacobian을 걸음마다 한 번 분해하고 그것으로 Newton 보정을 반복합니다. 보정이
   잔차를 10배 넘게 줄이지 못하면 다시 분해하며, 정지 기준 1e-10과 풀이 10번 상한은 같습니다.
 
+**선택 사항(3단계).** 기본값은 모두 위의 동작을 그대로 둡니다.
+- **`surface_tension_force="balanced"`**는 Laplace–Beltrami 꼴을 `sigma int kappa_h grad I_h . v dx`로 바꿉니다.
+  - **지시 함수.** I_h는 안쪽 지시 함수 `1 - H_eps(phi)`를 압력 절점에서 P1로 보간한 것이고, 발산과 같은 구적으로
+    적분합니다. 그래서 상수 `kappa_h`는 이산 압력 `sigma kappa I_h`와 정확히 균형을 이룹니다. 정확한 곡률을 준 정지
+    원은 반올림 수준까지 정지해 있습니다(B1).
+  - **곡률.** `kappa_h`는 단위 법선을 P2에 L2 투영한 것의 발산입니다. `|grad phi|`가 띠 안 중앙값의 1e-8보다 작은
+    곳에서는 법선을 0으로 둡니다. 남는 기생 흐름은 h에 1차인 `kappa_h`의 오차에서 옵니다.
+- **`redistancing="p2_closest"`**(`advect_level_set`, `redistance_level_set`에도 있음)는 조각별 선형 보간이 아니라
+  P2 장 자체의 영점 곡선까지의 거리로 재거리화합니다. 다각형 거리는 2계 미분에 꺾임이 있어 거기서 구한 곡률을
+  망칩니다.
+  - **방법.** 등고선에서 `3 eps` 안의 dof마다, 가장 가까운 다각형 점이 든 요소의 2차식에서 최근접점 Newton을
+    풉니다. 그보다 먼 dof는 다각형 거리를 씁니다.
+  - **대체.** Newton이 수렴하지 않는 dof(8회, `|phi(p)| <= 1e-10 h`, 접선 잔차 `<= 1e-8`, 출발점에서 h 안)는
+    다각형 거리로 돌아갑니다.
+  - **보고.** `redistance_fallbacks`가 재거리화마다 그 수를 셉니다.
+  - **보존하지 않음.** 잘린 부분 삼각형을 보존하지 않으므로, 등고선과 면적은 재거리화 자체의 오차만큼 움직입니다.
+- **`redistance_when="gradient"`**(`solve_two_phase_flow`, `advect_level_set`)는 띠 `|phi| < eps`에서
+  `max | |grad phi| - 1 |`가 0.2 이하인 동안 재거리화를 건너뜁니다. 일을 줄일 뿐 더 정확하지는 않습니다.
+
 ## 입력
 
 | 인수 | 뜻 |
@@ -76,7 +95,9 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 | `initial_velocity` | (N+E, 2) m/s 또는 콜백. 기본 0 |
 | `reinitialization_interval`, `area_correction` | 그만큼 걸음마다 재거리화(0: 안 함), 면적 복원 |
 | `surface_tension_scheme` | `"explicit"`(기본) 또는 `"semi_implicit"` |
-| `redistancing` | `"geometric"`(기본) 또는 `"interface_preserving"` |
+| `redistancing` | `"geometric"`(기본), `"interface_preserving"` 또는 `"p2_closest"` |
+| `surface_tension_force` | `"laplace_beltrami"`(기본) 또는 `"balanced"` |
+| `redistance_when` | `"always"`(기본) 또는 `"gradient"` |
 | `newton_jacobian` | `"exact"`(기본) 또는 `"reused"` |
 
 다음은 각각 이름 있는 오류로 거부합니다.
@@ -104,6 +125,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 | `area`, `centroid`, `mean_velocity` | m^2, m, m/s | 안쪽 상의 값. `mean_velocity`는 `int_inside u / area`(상승 속도) |
 | `circularity` | 1 | 같은 면적 원의 둘레 / 영 등고선 길이 |
 | `newton_residuals` | — | 걸음마다 마지막 정규화 잔차 |
+| `redistance_fallbacks` | — | `redistancing="p2_closest"`일 때 재거리화마다 다각형 거리로 돌아간 dof 수(`LevelSetAdvectionResult`에도 있음) |
 
 배열은 읽기 전용입니다.
 
@@ -230,6 +252,32 @@ GPL이나 상용 2상 코드는 돌리지도 읽지도 않았습니다.
   조립에 19 s를 썼습니다. Jacobian 재사용은 반복 분해만 없애므로 속도 향상은 나머지 몫에 묶입니다. 고친 뒤에는
   분석하지 않았습니다.
 
+### 3단계: 균형 힘, 투영 곡률, P2 영점 곡선까지의 재거리화
+
+이 기준들은 3단계 코드보다 먼저, 그 바탕이 된 탐색과 함께 등록했습니다. 등록 전에 n = 40 사례 O에서 탐색한 값은
+어느 기준의 근거로도 쓰지 않습니다.
+
+| Id | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| B1 | 정지 원 R = 0.25, La = σρR/μ² = 2500, 정확한 곡률, 균형 힘 | 최대 속도 ≤ 1e-12 | 9e-16 (n = 20, 40): 충족 |
+| B2 | 같은 문제에 `kappa_h`, 매 걸음 `p2_closest`, t = 0.05까지 | n = 80에서 Uμ/σ ≤ 5e-4이고 n = 40보다 작음 | TBD |
+| B3 | n = 40에서 La = 2.5, 250, 2500에 따른 Uμ/σ | 보고 | TBD |
+| B4 | 거리 출발과 비거리 출발의 `p2_closest`(등록 전에 알던 값; 재현 확인) | 40 → 80 곡률 차수 ≥ 0.8; 거리 출발 면적 ≤ 1e-5 | 차수 1.1과 1.0; 면적 −9.3e-7: 충족 |
+| B5 | 균형 힘으로 푼 G1, G2 정지 기포 | G1, G2 기준 | TBD |
+| B7 | 주입: I_h를 P2에; Newton 대체 강제; 다각형 재거리화 장의 곡률 | 각각 검출 | 앞의 둘 검출; 셋째 TBD |
+| B8 | 곡률 보호: 하중 유한, 띠 밖 0, 띠 안 `kappa_h`가 1/R의 50% 안 | 세 가지 모두 | 유한, 띠 안: 충족. **띠 곡률: 최대 abs(κR − 1) 2.28 (n = 20), 0.54 (n = 40): 등록, 미충족**. 보호를 빼도 하중은 유한하여 주입은 검출되지 않음 |
+| M1 | 균일한 흐름 u = (0.5, 0)에 실려 가는 방울, La = 2500, t = 1까지 | 최대 abs(u − (0.5, 0)) ≤ 0.05이고 줄어듦; 무게중심 2e-3 안; 면적 ≤ 1e-3 | TBD |
+| D1 | 모세관 한계의 절반 걸음의 사례 O, `p2_closest` 매 걸음과 안 함, n = 40, 56, 80 | 감쇠율의 격자 간 차이가 줄어듦; 가장 고운 격자의 오차를 적음 | TBD |
+| H1 | Hysing 시험 1, h = 1/40, 균형 힘, `p2_closest` | 1단계 L7과 같음 | TBD |
+
+**B8의 띠 곡률.** 기준을 1/R로 적었지만 띠 안 등고선의 곡률은 1/(R + φ)입니다. n = 20에서 eps = 0.6 R이므로 띠
+안쪽 끝의 κR은 기하만으로 2.5입니다. 등고선 곡률에 대한 최대 오차는 0.34(n = 20)와 0.12(n = 40)입니다.
+
+**B8의 검출되지 않은 주입**(사후, B8 판정 뒤에 잼). 임계점이 구적점에 놓이도록 (|x − c|² − R²)/2R 장을 두었습니다.
+거기서 |∇φ|는 0이 아니라 1.8e-16이고, 이 값으로 나누면 방향이 임의인 유한한 단위 벡터가 나옵니다. 바닥값이 있든
+없든 하중과 κ는 유한하고 띠 오차는 1e-3 안에서 같습니다. 부동소수점에서 바닥값은 정확히 0인 기울기만 막으며,
+이번 경우들에서는 하는 일이 없습니다.
+
 ## 한계
 
 - **시간 걸음.** 명시적 표면장력이면 모세관·점성-모세관 한계보다 작은 걸음을 쓰십시오. `semi_implicit`은 기생 흐름을 늦출 뿐
@@ -242,6 +290,8 @@ GPL이나 상용 2상 코드는 돌리지도 읽지도 않았습니다.
   - **쓸 수 없는 것.** 이런 사례의 속도장과 감쇠율은 쓸 수 없고, 주기 오차(−13%)도 방법의 척도가 아닙니다.
   - **2단계 결과의 위치.** 2단계에서 충족한 사례는 바깥 유체 기준으로 La가 더 작습니다. 정지 기포 La = 25, Hysing
     시험 1 La = 61(기포 유체 기준 612), 시험 2 La = 4.9(49)입니다.
+- **곡률.** `surface_tension_force="balanced"`이면 기생 흐름은 h에 1차인 곡률 오차에서 옵니다. 2차에는 이르지
+  못합니다.
 - **질량.** `area_correction`을 켜지 않으면 면적은 이류와 재거리화의 정확도만큼만 보존됩니다. 보정은 전역 상수
   하나입니다.
 - **경계면 폭.** 경계면은 `2 eps = 3 h` 폭으로 번지므로 압력 차도 그 폭에 퍼집니다.
