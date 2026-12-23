@@ -581,3 +581,38 @@ def test_review_an_unused_selection_on_the_sides_counts_no_edge_twice():
     assert "rim" not in a["advective_inflow"]
     assert not [d for d in with_rim.doc.diagnostics if d.code == "W-INFLOW-NO-INLET"]
     assert np.array_equal(with_rim.concentration["A"], without.concentration["A"])
+
+
+# ---- independent review, 2026-12-23: flow names on the same edges -------------------------------------------------
+
+def inlet_channel():
+    """The channel with a 1 mm pad of the same fluid at the inlet and the selection 'inlet' on the pad's border to
+    the outside: its edges are the whole left side (and 1 mm of the top and bottom walls)."""
+    data = channel("flow.stokes2d", "0.5 mm")
+    comp = data["geometry"]["components"]["channel"]
+    comp["features"] = [{"name": "pad", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 2, "material": "water2"}]
+    comp["selections"] = {"inlet": {"boundary": {"between": ["pad", "exterior"]}}}
+    data["materials"]["water2"] = dict(data["materials"]["water"])
+    for sp in data["physics"]["reactor"]["species"].values():
+        sp["diffusion_coefficient"] = "1e-8 m^2/s"
+    return data
+
+
+@pytest.mark.parametrize("key, value", [("prescribed_velocity", ["3 mm/s", "0 mm/s"]), ("traction", ["0 Pa", "0 Pa"])])
+def test_review_two_flow_names_on_the_same_edges_are_refused(key, value):
+    """Before the fix the first name written won on the shared points (a velocity), or the traction was dropped."""
+    data = inlet_channel()
+    data["physics"]["reactor"]["flow"].setdefault(key, {})["inlet"] = value
+    with pytest.raises(DocumentError) as error:
+        run(Document.from_dict(data), verbose=False)
+    assert error.value.path == f"physics.reactor.flow.{key}.inlet" and "share mesh edges" in str(error.value)
+
+
+def test_review_an_unused_selection_counts_no_volume_flow_twice():
+    """Before the fix the per-tag rates were summed: 'inlet' repeated the inflow and the net share was 1."""
+    result = run(Document.from_dict(inlet_channel()), verbose=False)
+    r = result.flow_report()
+    assert abs(r["volume_flow_rate_per_depth"]["inlet"] - r["volume_flow_rate_per_depth"]["left"]) <= 1e-12 * abs(
+        r["volume_flow_rate_per_depth"]["left"])
+    assert r["net_volume_flow_share"] <= 1e-12
+    assert not [d for d in result.doc.diagnostics if d.code == "W-INFLOW-NO-INLET"]
