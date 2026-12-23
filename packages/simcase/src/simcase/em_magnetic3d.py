@@ -467,7 +467,8 @@ def solve_magnetostatics(inputs, solver="direct", direct_fallback=True):
         res = linked[2]
         a = np.asarray(res.vector_potential).sum(axis=1)
         B = np.asarray(res.magnetic_flux_density).sum(axis=2)
-        energy = 0.5 * float(a @ (res.stiffness @ a))
+        # the engine's own sum: beside iron of a large permeability it does not go through the assembled matrix
+        energy = 0.5 * float(I @ np.asarray(linked[1]) @ I)
     if linked is None:
         return (B, a, energy, None, np.zeros(0), source, ()), None
     load = np.asarray(linked[2].load)
