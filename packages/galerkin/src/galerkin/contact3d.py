@@ -51,6 +51,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _elasticity3d
+from ._contact_patch import pair_force
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
@@ -152,7 +153,7 @@ class ContactSurface3DResult(ResultSurface):
     ``coordinates`` their reference positions (m). ``contact_pressure`` (Pa, compressive
     positive) holds the nodal multipliers lambda_j of p_h = sum lambda_j phi_j;
     ``weighted_gap`` is int phi_j g dA (m^3) and ``gap`` = weighted_gap / int phi_j dA (m),
-    both after deformation. ``contact_force`` (3,) N is the force the slave body receives;
+    both after deformation. ``contact_force`` (3,) N is the force the slave body receives from this pair;
     ``contact_area`` (m^2) the area of the paired slave surface where p_h > 0 (each paired
     piece cut exactly at the zero line of p_h); ``active`` the slave node indices of the final
     active set.
@@ -575,7 +576,7 @@ def solve_frictionless_contact_3d(bodies, contact_pairs, *, linear_solver="direc
             for bary, ar in zip(fans, fan_area):
                 area += _positive_area(bary @ corner, ar)
         si, so = pr["si"], offsets[pr["si"]]
-        force = contact_force[so:so + sizes[si]].reshape(-1, 3).sum(axis=0)
+        force = pair_force(so, sizes[si], 3, (pr["B"][keep], lam_p))
         surfaces.append(ContactSurface3DResult(nodes, systems[si]["p"][nodes], lam_p, gt_p,
                                                gt_p / pr["weight"][keep], nodes[act_p], force, float(area)))
     disp, strain, stress, applied, react, cforce = [], [], [], [], [], []
@@ -1000,7 +1001,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
         dslip3 = np.einsum("ja,jac->jc", dslip, tangents)
         slip_total = slip_total + dslip3 / weight[:, None]
         codes = np.where(active, np.where(stick, 1, 2), 0)
-        results.append(_friction_step_result(d, keep, u, lam_n, np.einsum("ja,jac->jc", lam_t, tangents), gap,
+        results.append(_friction_step_result(d, keep, u, lam_n, lam_t, np.einsum("ja,jac->jc", lam_t, tangents), gap,
                                              dslip3, slip_total, codes, weight, f, reaction, contact_force,
                                              history, iteration))
         s_prev = s_prev + dslip
@@ -1008,7 +1009,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
     return FrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
 
 
-def _friction_step_result(d, keep, u, lam_n, traction, gap, dslip, slip_total, codes, weight, f, reaction,
+def _friction_step_result(d, keep, u, lam_n, lam_t, traction, gap, dslip, slip_total, codes, weight, f, reaction,
                           contact_force, history, iterations):
     surfaces, start = [], 0
     for pr, k in zip(d["pairs"], keep):
@@ -1027,7 +1028,7 @@ def _friction_step_result(d, keep, u, lam_n, traction, gap, dslip, slip_total, c
             for bary, ar in zip(fans, fan_area):
                 area += _positive_area(bary @ corner, ar)
         si, so, n = pr["si"], d["offsets"][pr["si"]], d["sizes"][pr["si"]]
-        force = contact_force[so:so + n].reshape(-1, 3).sum(axis=0)
+        force = pair_force(so, n, 3, (pr["B"][k], lam_n[sl]), (pr["BT"][np.repeat(k, 2)], lam_t[sl].ravel()))
         w = weight[sl]
         surfaces.append(FrictionalContactSurface3DResult(
             nodes, d["systems"][si]["p"][nodes], pr["normal"][k], lam_n[sl], traction[sl], gap[sl], gap[sl] / w,
