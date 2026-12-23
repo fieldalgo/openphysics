@@ -19,6 +19,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [State-space models from documents (`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
+- [Bolt preload, rigid and distributing links, point springs](../packages/galerkin/structural_connections3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
 - [Response PSD and RMS under random base acceleration](../packages/galerkin/random_vibration3d.md)
 - [Peak response to a seismic or shock design spectrum (SRSS, CQC)](../packages/galerkin/response_spectrum3d.md)
