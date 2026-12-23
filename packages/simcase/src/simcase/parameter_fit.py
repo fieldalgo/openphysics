@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import hashlib
 import json
 import math
 import re
@@ -57,6 +58,8 @@ __all__ = ["fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_di
            "SCHEMES", "STATUSES", "FORMAT"]
 
 FORMAT = "simcase-fit-v1"
+#: the result format of a fit to several curves, or with points left out
+FORMAT_V2 = "simcase-fit-v2"
 #: finite-difference schemes of the Jacobian
 SCHEMES = ("forward", "central")
 #: how a fit ends
@@ -95,9 +98,23 @@ MAX_STEP = 0.1
 MAX_NOISE = 0.1
 #: ftol, xtol and gtol of least_squares when the spec gives none
 TOLERANCE = 1e-8
+#: a curve whose effective degrees of freedom are below this takes the pooled noise scale (no sigma)
+POOLED_DOF = 3
+#: the relative rounding allowed when a curve's effective dof is compared with POOLED_DOF (3 computed as 2.9999...)
+DOF_ROUNDING = 1e-9
+#: the flag of a parameter that the curves together determine and no curve alone does
+JOINT_FLAG = "determined only by the curves together"
+#: the warning of a row that another curve of the same document holds with the same result, value, unit and sigma
+REPEATED_ROWS = "W-FIT-REPEATED-ROWS"
+#: the longest reason a left-out point may give
+MAX_REASON = 200
+#: the curve name of the current form (model and data) in a simcase-fit-v2 result
+DATA_CURVE = "data"
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
-              "tolerance", "max_nodes"}
+              "tolerance", "max_nodes", "curves", "left_out"}
+_CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out"}
+_LEFT_KEYS = {"row", "reason"}
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
 _ROW_KEYS = {"name", "result", "value", "unit", "sigma"}
 _CSV_KEYS = {"csv", "result"}
@@ -168,10 +185,14 @@ def _load(spec, model):
         base = path.parent
     _require(spec, dict, "", "an object (the spec)")
     _keys(spec, _SPEC_KEYS, "spec")
+    several = "curves" in spec
+    if several and "data" in spec:
+        raise FitError("curves", "is given beside data: give each curve its own data, or use model and data "
+                                 "without curves")
     if model is None:
-        if "model" not in spec:
+        if "model" not in spec and not several:
             raise FitError("model", "is missing: name the model document")
-        model = spec["model"]
+        model = spec.get("model")
         if isinstance(model, str) and base is not None:
             model = base / model
     elif "model" in spec:
@@ -179,6 +200,8 @@ def _load(spec, model):
     max_nodes = spec.get("max_nodes", MAX_NODES)
     if max_nodes is not None and (isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1):
         raise FitError("max_nodes", "must be a positive integer, or null for no node limit")
+    if model is None:
+        return spec, None, None, max_nodes, base
     if callable(model) and not isinstance(model, (str, Path)) and not hasattr(model, "data"):
         return spec, None, model, max_nodes, base
     if isinstance(model, (str, Path)):
@@ -329,6 +352,13 @@ class _Row:
     sigma_si: float | None = None
     unit_si: str | None = None
     line: int | None = None              # its line in a CSV file
+    index: int = 0                       # its place among the rows given (left-out rows included)
+    prefix: str = ""                     # its curve's path in the spec ("curves[c]." or "")
+    sigma_unit: str | None = None        # the unit of a curve's sigma, when it differs from the row's unit
+
+    @property
+    def where(self) -> str:
+        return f"{self.prefix}data[{self.index}]"
 
 
 def _csv_rows(entry: dict, base) -> list[dict]:
@@ -404,6 +434,7 @@ def _rows(spec: dict, callable_model: bool, base) -> list[_Row]:
         except FitError as exc:
             raise _at_line(exc, None if lines is None else lines[i]) from None
         out[-1].line = None if lines is None else lines[i]
+        out[-1].index = i
     given = [r.sigma is not None for r in out]
     if any(given) and not all(given):
         missing = given.index(False)
@@ -437,7 +468,7 @@ def _row(entry, i: int, names: set, callable_model: bool) -> _Row:
     return _Row(name, result, value, unit, sigma)
 
 
-def _settings(spec: dict, parameters: list, rows: list) -> dict:
+def _settings(spec: dict, parameters: list, rows: list, per_jacobian: int | None = None) -> dict:
     level = spec.get("level", DEFAULT_LEVEL)
     if isinstance(level, bool) or not isinstance(level, (int, float)) or not 0 < level < 1:
         raise FitError("level", f"must be a number between 0 and 1; got {level!r}")
@@ -454,9 +485,10 @@ def _settings(spec: dict, parameters: list, rows: list) -> dict:
     tolerance = spec.get("tolerance", TOLERANCE)
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
         raise FitError("tolerance", "must be a number between 0 and 1 (ftol, xtol and gtol of least_squares)")
-    budget = spec.get("max_evaluations", 100 * (n + 1))
-    if isinstance(budget, bool) or not isinstance(budget, int) or budget < n + 1:
-        raise FitError("max_evaluations", f"must be an integer of at least {n + 1} (one Jacobian)")
+    per = n + 1 if per_jacobian is None else per_jacobian
+    budget = spec.get("max_evaluations", 100 * per)
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < per:
+        raise FitError("max_evaluations", f"must be an integer of at least {per} (one Jacobian)")
     return {"level": float(level), "absolute": absolute, "tolerance": float(tolerance), "budget": budget}
 
 
@@ -542,6 +574,365 @@ def _document_noise(tree: dict) -> tuple[float, str]:
     return max(found, key=lambda t: t[0])
 
 
+# -- the spec: curves -------------------------------------------------------------------------------
+
+def _moved(exc: FitError, prefix: str) -> FitError:
+    """The refusal ``exc`` at its path inside ``prefix`` (``curves[1].``), its words, code and line kept."""
+    path = f"{prefix}{exc.spec_path}" if exc.spec_path else prefix.rstrip(".")
+    return FitError(path, _words(exc), code=exc.code, line=exc.line)
+
+
+def _model_of(model, where: str, base):
+    """(tree, function) of a model given as a document dict, a ``Document``, a path or a callable."""
+    if callable(model) and not isinstance(model, (str, Path)) and not hasattr(model, "data"):
+        return None, model
+    if isinstance(model, (str, Path)):
+        path = Path(model)
+        if base is not None and not path.is_absolute():
+            path = base / path
+        try:
+            model = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FitError(where, f"cannot read {str(path)!r}: {exc}") from None
+    if hasattr(model, "data") and not isinstance(model, dict):
+        model = model.data
+    _require(model, dict, where, "a document (an object) or a callable")
+    return copy.deepcopy(model), None
+
+
+@dataclass
+class _Curve:
+    """One measured curve: its model (a document after its load case, or a callable), its rows, its weight and the
+    parameters its model takes."""
+    name: str
+    index: int
+    prefix: str                       # "" in the current form, else "curves[c]."
+    tree: dict | None
+    function: Any
+    rows: list                        # the rows fitted
+    left: list                        # the rows left out
+    reasons: dict                     # row name -> the reason it is left out
+    weight: float = 1.0
+    takes: list = field(default_factory=list)      # the indices of the parameters its model takes
+    paths: dict = field(default_factory=dict)      # parameter index -> its path in this curve's document
+    raw_parameters: Any = None
+    csv: str | None = None
+    noise: float = EPS
+    noise_source: str = ""
+    rounding: bool = True
+    data_scale: float = 1.0
+    offset_ratio: float | None = None
+    bound: bool = False
+
+    def sub(self, key: tuple) -> tuple:
+        return tuple(key[j] for j in self.takes)
+
+
+def _left_out(entries, rows: list, where: str) -> tuple[list, list, dict]:
+    """(rows fitted, rows left out, {name: reason}) of a ``left_out`` list."""
+    if entries is None:
+        return rows, [], {}
+    _require(entries, list, where, "a list of {\"row\", \"reason\"}")
+    names = {r.name for r in rows}
+    reasons: dict = {}
+    for k, entry in enumerate(entries):
+        at = f"{where}[{k}]"
+        _require(entry, dict, at, "an object {\"row\", \"reason\"}")
+        _keys(entry, _LEFT_KEYS, at)
+        row = _require(entry.get("row"), str, f"{at}.row", "the name of a data row")
+        if row not in names:
+            raise FitError(f"{at}.row", f"{row!r} is not a row of the data")
+        if row in reasons:
+            raise FitError(f"{at}.row", f"leaves {row!r} out twice")
+        reason = entry.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise FitError(f"{at}.reason", "is missing or empty: say why the point is left out")
+        if len(reason) > MAX_REASON:
+            raise FitError(f"{at}.reason", f"has {len(reason)} characters; give at most {MAX_REASON}")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in reason):
+            raise FitError(f"{at}.reason", "must be one line of text")
+        reasons[row] = reason
+    fitted = [r for r in rows if r.name not in reasons]
+    if not fitted:
+        raise FitError(where, "leaves every row out; a curve needs at least one row in the fit")
+    return fitted, [r for r in rows if r.name in reasons], reasons
+
+
+def _identity(curve: _Curve):
+    if curve.function is not None:
+        return ("callable", id(curve.function))
+    return ("document", json.dumps(curve.tree, sort_keys=True, default=str))
+
+
+def _row_key(row: _Row) -> tuple:
+    return (row.result, row.value, row.unit, row.sigma)
+
+
+def _curve_sigma(entry: dict, rows: list, where: str, callable_model: bool) -> None:
+    if "sigma" not in entry:
+        return
+    if any(r.sigma is not None for r in rows):
+        raise FitError(f"{where}.sigma", "is given beside the rows' own sigma; give one of them")
+    value = entry["sigma"]
+    unit = None
+    if isinstance(value, str) and not callable_model:
+        m = re.match(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.*?)\s*$", value)
+        if not m:
+            raise FitError(f"{where}.sigma", f"{value!r} is not a number with a unit")
+        number, unit = float(m.group(1)), (m.group(2) or None)
+    else:
+        number = _number(value, f"{where}.sigma")
+    if not number > 0:
+        raise FitError(f"{where}.sigma", "must be above 0")
+    for r in rows:
+        if unit is not None and r.unit is not None and r.unit != unit:
+            raise FitError(f"{where}.sigma", f"is written in {unit!r}, row {r.name!r} in {r.unit!r}; write sigma in "
+                                             "the rows' unit")
+        r.sigma = number
+        if unit is not None and r.unit is None:
+            r.sigma_unit = unit
+
+
+def _curves(spec: dict, tree, function, base) -> tuple[list, list]:
+    """(the curves, the warnings) of a spec: the current form's one curve, or the spec's ``curves``."""
+    from .sweep import sweep_point
+    if "curves" not in spec:
+        rows = _rows(spec, function is not None, base)
+        fitted, left, reasons = _left_out(spec.get("left_out"), rows, "left_out")
+        return [_Curve(DATA_CURVE, 0, "", tree, function, fitted, left, reasons)], []
+    entries = _require(spec.get("curves"), list, "curves", "a non-empty list of curves")
+    if not entries:
+        raise FitError("curves", "must hold at least one curve")
+    curves, names, files, warnings = [], set(), {}, []
+    kinds = None
+    for c, entry in enumerate(entries):
+        where = f"curves[{c}]"
+        _require(entry, dict, where, "an object (a curve)")
+        _keys(entry, _CURVE_KEYS, where)
+        name = _require(entry.get("name"), str, f"{where}.name", "a name")
+        if not 1 <= len(name) <= 64:
+            raise FitError(f"{where}.name", "must have 1 to 64 characters")
+        if name in names:
+            raise FitError(f"{where}.name", f"repeats the curve name {name!r}")
+        names.add(name)
+        if "model" in entry:
+            ctree, cfunction = _model_of(entry["model"], f"{where}.model", base)
+        elif tree is not None or function is not None:
+            ctree, cfunction = copy.deepcopy(tree), function
+        else:
+            raise FitError(f"{where}.model", "is missing: give the curve a model, or give the spec one")
+        kind = "callable" if cfunction is not None else "document"
+        if kinds is None:
+            kinds = kind
+        elif kind != kinds:
+            raise FitError(f"{where}.model", f"is a {kind}, curves[0]'s a {kinds}: the curves' models are all "
+                                             "documents or all callables")
+        if "case" in entry:
+            case = entry["case"]
+            if cfunction is not None:
+                raise FitError(f"{where}.case", "a callable model takes no load case")
+            _require(case, dict, f"{where}.case", "an object {leaf path: value}")
+            for path, text in case.items():
+                try:
+                    ctree = sweep_point(ctree, path, text)
+                except DocumentError as exc:
+                    raise FitError(f"{where}.case.{path}", _words(exc)) from None
+        data = entry.get("data")
+        try:
+            rows = _rows({"data": data}, cfunction is not None, base)
+        except FitError as exc:
+            raise _moved(exc, f"{where}.") from None
+        for r in rows:
+            r.prefix = f"{where}."
+        _curve_sigma(entry, rows, where, cfunction is not None)
+        weight = entry.get("weight", 1)
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight) \
+                or not weight > 0:
+            raise FitError(f"{where}.weight", f"must be a finite number above 0; got {weight!r}")
+        fitted, left, reasons = _left_out(entry.get("left_out"), rows, f"{where}.left_out")
+        curve = _Curve(name, c, f"{where}.", ctree, cfunction, fitted, left, reasons, float(weight),
+                       raw_parameters=entry.get("parameters"))
+        if isinstance(data, dict) and isinstance(data.get("csv"), str):
+            path = Path(data["csv"])
+            if base is not None and not path.is_absolute():
+                path = base / path
+            try:
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                digest = None
+            for key in (str(path.resolve()), digest):
+                if key is not None and key in files:
+                    raise FitError(f"{where}.data.csv", f"is the file of curves[{files[key]}] (the same path or the "
+                                                        "same bytes); give each curve its own measurements")
+            for key in (str(path.resolve()), digest):
+                if key is not None:
+                    files[key] = c
+            curve.csv = str(path)
+        curves.append(curve)
+    sigma = [all(r.sigma is not None for r in cv.rows + cv.left) for cv in curves]
+    for c, given in enumerate(sigma):
+        if given != sigma[0]:
+            raise FitError(f"curves[{c}].sigma", "give sigma for every curve or for none")
+    for c, curve in enumerate(curves):
+        ident = _identity(curve)
+        for a in range(c):
+            if _identity(curves[a]) != ident:
+                continue
+            mine, theirs = [_row_key(r) for r in curve.rows + curve.left], [_row_key(r) for r in
+                                                                            curves[a].rows + curves[a].left]
+            if mine == theirs:
+                raise FitError(f"curves[{c}]", f"equals curves[{a}] (the same model and the same rows): a copy, not a "
+                                               "repeat; give it once")
+            for r in curve.rows + curve.left:
+                twin = next((t for t in curves[a].rows + curves[a].left if _row_key(t) == _row_key(r)), None)
+                if twin is not None:
+                    warnings.append({"code": REPEATED_ROWS, "path": r.where,
+                                     "message": f"the same measurement as {twin.where} ({twin.name!r} of curve "
+                                                f"{curves[a].name!r}): check that it is a repeat and not a copy"})
+    return curves, warnings
+
+
+def _takes(spec: dict, curves: list, parameters: list) -> None:
+    """Each curve's parameters and their paths in its document; a parameter that no curve takes is refused."""
+    names = [p.name for p in parameters]
+    for curve in curves:
+        raw = curve.raw_parameters
+        where = f"{curve.prefix}parameters"
+        if raw is None:
+            curve.takes = list(range(len(parameters)))
+            curve.paths = {j: p.path for j, p in enumerate(parameters)}
+        elif isinstance(raw, list) and not isinstance(raw, bool):
+            curve.takes, curve.paths = [], {}
+            for k, name in enumerate(raw):
+                if not isinstance(name, str) or name not in names:
+                    raise FitError(f"{where}[{k}]", f"{name!r} is not a parameter of the spec")
+                j = names.index(name)
+                if j in curve.takes:
+                    raise FitError(f"{where}[{k}]", f"names {name!r} twice")
+                curve.takes.append(j)
+                curve.paths[j] = parameters[j].path
+            curve.takes.sort()
+        elif isinstance(raw, dict):
+            if curve.function is not None:
+                raise FitError(where, "a callable model takes its parameters by name: give a list of names")
+            curve.takes, curve.paths = [], {}
+            for name, path in raw.items():
+                if name not in names:
+                    raise FitError(f"{where}.{name}", f"{name!r} is not a parameter of the spec")
+                _require(path, str, f"{where}.{name}", "a dotted document path")
+                curve.takes.append(names.index(name))
+                curve.paths[names.index(name)] = path
+            curve.takes.sort()
+            seen: dict = {}
+            for j, path in curve.paths.items():
+                if path in seen:
+                    raise FitError(where, f"maps {names[seen[path]]!r} and {names[j]!r} to the same value {path!r}")
+                seen[path] = j
+        else:
+            raise FitError(where, "must be a list of parameter names or an object {name: path}")
+    for j, p in enumerate(parameters):
+        if not any(j in curve.takes for curve in curves):
+            raise FitError(f"parameters[{j}]", f"{p.name!r} is used by no curve: name it in a curve's parameters, "
+                                               "or remove it")
+
+
+def _curve_parameters(spec: dict, curves: list) -> list:
+    """The spec's parameters, each read in the documents of the curves that take it."""
+    from .optimization import tree_value
+    from .sweep import sweep_point
+    from .uncertainty_analysis import UncertaintyError, _resolve
+    entries = _require(spec.get("parameters"), list, "parameters", "a non-empty list of parameters")
+    if curves[0].function is not None:
+        parameters = _parameters(spec, None)
+        _takes(spec, curves, parameters)
+        return parameters
+    if not entries:
+        raise FitError("parameters", "must name at least one parameter")
+    names = []
+    for i, entry in enumerate(entries):
+        _require(entry, dict, f"parameters[{i}]", "an object")
+        name = entry.get("name")
+        if isinstance(name, str) and name in names:
+            raise FitError(f"parameters[{i}].name", f"repeats the parameter name {name!r}")
+        names.append(name)
+    stand_ins = [_Parameter(n if isinstance(n, str) else "", e.get("path"), None, "1", Fraction(0), Fraction(1),
+                            Fraction(0), Fraction(0), Fraction(1)) for n, e in zip(names, entries)]
+    _takes(spec, curves, stand_ins)
+    parameters = []
+    for i, entry in enumerate(entries):
+        takers = [cv for cv in curves if i in cv.takes]
+        for cv in takers:
+            if cv.paths[i] is None:
+                raise FitError(f"parameters[{i}].path", "is missing: give the parameter a path, or map it in each "
+                                                        "curve's parameters")
+        first = takers[0]
+        one = dict(entry, path=first.paths[i])
+        try:
+            p = _parameters({"parameters": [one]}, first.tree)[0]
+        except FitError as exc:
+            path = exc.spec_path.replace("parameters[0]", f"parameters[{i}]", 1)
+            raise FitError(path, _words(exc), code=exc.code, line=exc.line) from None
+        p.path = entry.get("path", first.paths[i])
+        values = set()
+        for cv in takers:
+            path = cv.paths[i]
+            at = f"{cv.prefix}parameters.{p.name}" if cv.raw_parameters is not None else f"parameters[{i}].path"
+            if re.match(r"[^.\[]*", path).group(0) == "geometry":
+                try:
+                    _geometry_refusal("parameter", path)
+                except FitError as exc:
+                    raise FitError(at, _words(exc)) from None
+            try:
+                _, quantity = _resolve(cv.tree, path, at)
+            except UncertaintyError as exc:
+                raise FitError(at, f"in curve {cv.name!r}: {_words(exc)}") from None
+            if quantity != p.quantity:
+                raise FitError(at, f"in curve {cv.name!r} {path!r} is a {quantity}, in curve {first.name!r} a "
+                                   f"{p.quantity}")
+            try:
+                current = tree_value(cv.tree, path)
+            except (KeyError, IndexError, TypeError, ValueError):
+                current = None
+            try:
+                if current is not None:
+                    sweep_point(cv.tree, path, current, check=False)
+            except DocumentError as exc:
+                raise FitError(at, f"in curve {cv.name!r}: {_words(exc)}") from None
+            values.add(json.dumps(current))
+        if "start" not in entry and len(values) > 1:
+            raise FitError(f"parameters[{i}].start", "is missing and the curves' documents hold different values; "
+                                                     "give a start")
+        parameters.append(p)
+    return parameters
+
+
+def _case_conflicts(spec: dict, curves: list, parameters: list) -> None:
+    if "curves" not in spec:
+        return
+    for c, cv in enumerate(curves):
+        case = spec["curves"][c].get("case") or {}
+        for j in cv.takes:
+            if cv.paths[j] in case:
+                raise FitError(f"{cv.prefix}case.{cv.paths[j]}", f"sets the value that parameter "
+                                                                f"{parameters[j].name!r} fits")
+
+
+def _curve_jacobian(spec: dict, curves: list) -> dict:
+    """The Jacobian settings; with several curves, the output noise is the largest of the curves'."""
+    if len(curves) == 1 and "curves" not in spec:
+        jac = _jacobian(spec, curves[0].tree)
+        curves[0].noise, curves[0].rounding = jac["output_noise"], jac["rounding"]
+        curves[0].noise_source = jac["noise_source"]
+        return jac
+    each = [_jacobian(spec, cv.tree) for cv in curves]
+    for cv, jac in zip(curves, each):
+        cv.noise, cv.rounding, cv.noise_source = jac["output_noise"], jac["rounding"], jac["noise_source"]
+    c = max(range(len(curves)), key=lambda k: (each[k]["output_noise"], -k))
+    jac = dict(each[c])
+    if len(curves) > 1 and "output_noise" not in (spec.get("jacobian") or {}):
+        jac["noise_source"] = f"curves[{c}]: {each[c]['noise_source']}"
+    return jac
+
 # -- reading results --------------------------------------------------------------------------------
 
 def _plain(value):
@@ -585,18 +976,21 @@ def _read(summary: dict, path: str, where: str) -> tuple[float, str]:
 
 def _bind(rows: list[_Row], summary: dict, document: bool) -> None:
     """Each row's value and sigma in the SI unit its result is recorded in (at the first run)."""
-    for i, row in enumerate(rows):
+    for row in rows:
         try:
-            _bind_row(i, row, summary, document)
+            _bind_row(row.where, row, summary, document)
         except FitError as exc:
             raise _at_line(exc, row.line) from None
 
 
-def _bind_row(i: int, row: "_Row", summary: dict, document: bool) -> None:
+def _bind_row(where: str, row: "_Row", summary: dict, document: bool) -> None:
     from .optimization import _quantities_for
     from .uncertainty_analysis import UncertaintyError, _affine
-    _, unit_si = _read(summary, row.result, f"data[{i}].result")
+    _, unit_si = _read(summary, row.result, f"{where}.result")
     row.unit_si = unit_si
+    if document and row.sigma_unit is not None and row.unit is None and row.sigma_unit != unit_si:
+        raise FitError(f"{row.prefix}sigma", f"is written in {row.sigma_unit!r}, but {row.result!r} is recorded in "
+                                             f"{unit_si!r} and the row gives no unit; write the rows' unit")
     if row.unit is None or row.unit == unit_si or not document:
         row.value_si, row.sigma_si = row.value, row.sigma
         return
@@ -607,14 +1001,14 @@ def _bind_row(i: int, row: "_Row", summary: dict, document: bool) -> None:
         if read.ok and units.quantity(quantity).unit == unit_si:
             values.add(read.value)
             try:
-                scales.add(float(_affine(row.unit, quantity, f"data[{i}].unit")[0]))
+                scales.add(float(_affine(row.unit, quantity, f"{where}.unit")[0]))
             except UncertaintyError:
                 pass
     if not values or len(scales) != 1:
-        raise FitError(f"data[{i}].unit", f"{row.unit!r} is not a unit of the quantity {row.result!r} is "
+        raise FitError(f"{where}.unit", f"{row.unit!r} is not a unit of the quantity {row.result!r} is "
                                           f"recorded in ({unit_si!r})")
     if len(values) > 1:
-        raise FitError(f"data[{i}].unit", f"{row.value!r} {row.unit} reads as more than one value in "
+        raise FitError(f"{where}.unit", f"{row.value!r} {row.unit} reads as more than one value in "
                                           f"{unit_si!r} (an offset unit); write the row in {unit_si}")
     row.value_si = values.pop()
     row.sigma_si = None if row.sigma is None else row.sigma * scales.pop()
@@ -704,115 +1098,194 @@ def _difference_points(x0, step: float, scheme: str):
 # -- the model --------------------------------------------------------------------------------------
 
 class _Model:
-    """Runs points (scaled parameter vectors) and returns their residual vectors; counts the runs."""
+    """Runs points (scaled parameter vectors) and returns their residual vectors; counts the runs. Each curve runs at
+    its own parameters, so a point that moves only a parameter a curve does not take reuses that curve's run."""
 
-    def __init__(self, tree, function, parameters, rows, max_nodes, workers, absolute):
-        self.tree, self.function, self.parameters, self.rows = tree, function, parameters, rows
+    def __init__(self, curves, parameters, max_nodes, workers, absolute):
+        self.curves, self.parameters = curves, parameters
+        self.rows = [r for cv in curves for r in cv.rows]
+        self.single = len(curves) == 1 and curves[0].weight == 1.0
+        self.tree, self.function = curves[0].tree, curves[0].function
         self.max_nodes, self.workers, self.absolute = max_nodes, workers, absolute
         self.cache: dict[tuple, Any] = {}
+        #: (curve index, its own scaled parameters) -> (model values, residuals, left-out values)
+        self.runs_of: dict[tuple, Any] = {}
+        #: point key -> [left-out values of each curve]
+        self.left_values: dict[tuple, list] = {}
         self.history: list[dict] = []
         self.runs = 0
         self.run_seconds = 0.0
-        self.bound = False
         #: called with (point, summary or None) after each document run (``fit``'s ``on_run``)
         self.on_run = None
-        #: without sigma, every residual is divided by this data scale: the spread of the data in SI (their rms when
-        #: they do not spread, else 1); 1 with sigma
-        self.data_scale = 1.0
-        #: rms / spread of the data in SI (None when they do not spread): how far their mean is from zero
-        self.offset_ratio = None
         self.pool = None
         self.budget = None
         self.start = 0
+        #: a simcase-fit-v2 result: several curves, or points left out
+        self.v2 = False
+        self.warnings: list = []
+        self.spec_keys: set = set()
+
+    @property
+    def data_scale(self) -> float:
+        """Without sigma, the one curve's residuals are divided by this data scale: the spread of its data in SI (their
+        rms when they do not spread, else 1); 1 with sigma."""
+        return self.curves[0].data_scale
+
+    @property
+    def offset_ratio(self):
+        """rms / spread of the data in SI (None when they do not spread): the largest over the curves whose noise is
+        the rounding default."""
+        if len(self.curves) == 1:
+            return self.curves[0].offset_ratio
+        found = [cv.offset_ratio for cv in self.curves if cv.rounding and cv.offset_ratio is not None]
+        return max(found) if found else None
+
+    def row_scale(self):
+        """Each fitted row's divisor in SI: its sigma, or its curve's data scale."""
+        import numpy as np
+        return np.array([cv.data_scale if r.sigma_si is None else r.sigma_si for cv in self.curves for r in cv.rows])
+
+    def row_weight(self):
+        import numpy as np
+        return np.array([cv.weight for cv in self.curves for _ in cv.rows])
+
+    def row_curve(self):
+        import numpy as np
+        return np.array([cv.index for cv in self.curves for _ in cv.rows])
+
+    def cost_of(self, r, scipy_cost=None) -> float:
+        """The cost of the residual vector ``r``, in the data's units without sigma (each curve's in its own)."""
+        if len(self.curves) == 1:
+            base = float(scipy_cost) if scipy_cost is not None else float(0.5 * r @ r)
+            return base * self.curves[0].data_scale ** 2
+        total, at = 0.0, 0
+        for cv in self.curves:
+            part = r[at:at + len(cv.rows)]
+            at += len(cv.rows)
+            total += float(0.5 * part @ part) * cv.data_scale ** 2
+        return total
 
     @staticmethod
     def key(u) -> tuple:
         return tuple(float(x) for x in u)
 
-    def values(self, key) -> dict:
-        return {p.name: p.si(x) for p, x in zip(self.parameters, key)}
+    def values(self, key, curve=None) -> dict:
+        if curve is None:
+            return {p.name: p.si(x) for p, x in zip(self.parameters, key)}
+        return {self.parameters[j].name: self.parameters[j].si(key[j]) for j in curve.takes}
 
-    def point(self, key) -> dict:
+    def point(self, key, curve=None) -> dict:
         from .sweep import sweep_point
-        point = self.tree
-        for p, x in zip(self.parameters, key):
-            point = sweep_point(point, p.path, p.text(p.si(x)), check=False)
+        curve = self.curves[0] if curve is None else curve
+        point = curve.tree
+        for j in curve.takes:
+            p = self.parameters[j]
+            point = sweep_point(point, curve.paths[j], p.text(p.si(key[j])), check=False)
         return point
 
-    def residual(self, results: dict, document: bool):
+    def residual(self, curve, results: dict, document: bool):
         import numpy as np
-        if not self.bound:
-            _bind(self.rows, results, document)
-            self.bound = True
-            if self.rows[0].sigma_si is None:
-                values = np.array([r.value_si for r in self.rows])
+        if not curve.bound:
+            _bind(curve.rows, results, document)
+            _bind(curve.left, results, document)
+            curve.bound = True
+            if curve.rows[0].sigma_si is None:
+                values = np.array([r.value_si for r in curve.rows])
                 spread = float(np.sqrt(np.mean((values - values.mean()) ** 2)))
                 rms = float(np.sqrt(np.mean(values ** 2)))
-                self.data_scale = next((v for v in (spread, rms) if v > 0 and math.isfinite(v)), 1.0)
-            values = np.array([r.value_si for r in self.rows])
+                curve.data_scale = next((v for v in (spread, rms) if v > 0 and math.isfinite(v)), 1.0)
+            values = np.array([r.value_si for r in curve.rows])
             spread = float(np.sqrt(np.mean((values - values.mean()) ** 2)))
             if spread > 0 and math.isfinite(spread):
-                self.offset_ratio = float(np.sqrt(np.mean(values ** 2))) / spread
-        model = np.empty(len(self.rows))
-        for i, row in enumerate(self.rows):
+                curve.offset_ratio = float(np.sqrt(np.mean(values ** 2))) / spread
+        model = self._read(curve.rows, results, document)
+        left = self._read(curve.left, results, document)
+        data = np.array([r.value_si for r in curve.rows])
+        sigma = np.array([curve.data_scale if r.sigma_si is None else r.sigma_si for r in curve.rows])
+        r = (model - data) / sigma
+        if curve.weight != 1.0:
+            r = r * math.sqrt(curve.weight)
+        return model, r, left
+
+    @staticmethod
+    def _read(rows, results, document):
+        import numpy as np
+        model = np.empty(len(rows))
+        for i, row in enumerate(rows):
             try:
-                value, unit = _read(results, row.result, f"data[{i}].result")
+                value, unit = _read(results, row.result, f"{row.where}.result")
             except FitError as exc:
                 raise _at_line(exc, row.line) from None
             if document and unit != row.unit_si:
-                raise FitError(f"data[{i}].result", f"{row.result!r} is recorded in {unit!r}, at the first run in "
-                                                    f"{row.unit_si!r}", line=row.line)
+                raise FitError(f"{row.where}.result", f"{row.result!r} is recorded in {unit!r}, at the first run in "
+                                                      f"{row.unit_si!r}", line=row.line)
             model[i] = value
-        data = np.array([r.value_si for r in self.rows])
-        sigma = np.array([self.data_scale if r.sigma_si is None else r.sigma_si for r in self.rows])
-        return model, (model - data) / sigma
+        return model
 
     def evaluate(self, us: list) -> list:
-        """The residual vectors of the scaled points ``us``, in their order; new points run together."""
+        """The residual vectors of the scaled points ``us``, in their order; new runs go together, by curve and
+        then by point."""
         import numpy as np
         keys = [self.key(u) for u in us]
-        new = []
-        for k in keys:
-            if k not in self.cache and k not in new:
-                new.append(k)
+        new = []                                    # (curve, its own key, the point key that first asks for it)
+        for cv in self.curves:
+            for k in keys:
+                if k in self.cache:
+                    continue
+                pair = (cv.index, cv.sub(k))
+                if pair not in self.runs_of and all((n[0].index, n[1]) != pair for n in new):
+                    new.append((cv, pair[1], k))
         if new:
             if self.budget is not None and self.runs + len(new) > self.budget:
                 raise _Stop("not_converged", f"the run budget of {self.budget} runs was spent")
             began = time.perf_counter()
             got = self._run(new)
             self.run_seconds += time.perf_counter() - began
-            for k, (status, value) in zip(new, got):
+            several = len(self.curves) > 1
+            for (cv, sub, k), (status, value) in zip(new, got):
                 record = {"index": len(self.history), "start": self.start, "scaled": list(k),
-                          "values": {p.name: float(s) for p, s in zip(self.parameters, self.values(k).values())},
+                          "values": {p: float(s) for p, s in self.values(k, cv if several else None).items()},
                           "status": status, "cost": None}
+                if several:
+                    record["curve"] = cv.name
                 self.history.append(record)
                 self.runs += 1
                 if status != "ok":
                     record["error"] = value
-                    raise _Stop("run_failed", f"run {record['index']} failed: {value}")
-                model, r = self.residual(value, self.function is None)
+                    raise _Stop("run_failed", f"run {record['index']} failed: {value}"
+                                + (f" (curve {cv.name!r})" if several else ""))
+                model, r, left = self.residual(cv, value, cv.function is None)
                 if not np.all(np.isfinite(model)):
-                    bad = self.rows[int(np.flatnonzero(~np.isfinite(model))[0])]
+                    bad = cv.rows[int(np.flatnonzero(~np.isfinite(model))[0])]
                     record["status"], record["error"] = "failed", f"the result {bad.result} is not finite"
                     raise _Stop("run_failed", f"run {record['index']} failed: {record['error']}")
-                record["cost"] = float(0.5 * r @ r) * self.data_scale ** 2
-                self.cache[k] = (model, r)
+                record["cost"] = float(0.5 * r @ r) * cv.data_scale ** 2
+                self.runs_of[(cv.index, sub)] = (model, r, left)
+        for k in keys:
+            if k in self.cache:
+                continue
+            parts = [self.runs_of[(cv.index, cv.sub(k))] for cv in self.curves]
+            if len(parts) == 1:
+                self.cache[k] = (parts[0][0], parts[0][1])
+            else:
+                self.cache[k] = (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]))
+            self.left_values[k] = [p[2] for p in parts]
         return [self.cache[k][1] for k in keys]
 
-    def _run(self, keys: list) -> list:
-        """[(status, results or words)] of each key, in key order."""
-        if self.function is not None:
+    def _run(self, new: list) -> list:
+        """[(status, results or words)] of each (curve, key, point), in that order."""
+        if self.curves[0].function is not None:
             out = []
-            for k in keys:
-                values = {name: float(v) for name, v in self.values(k).items()}
+            for cv, _sub, k in new:
+                values = {name: float(v) for name, v in self.values(k, cv).items()}
                 try:
-                    out.append(("ok", _plain(self.function(values))))
+                    out.append(("ok", _plain(cv.function(values))))
                 except Exception as exc:              # noqa: BLE001 - recorded and reported, never hidden
                     out.append(("failed", f"{type(exc).__name__}: {exc}"))
                 if out[-1][0] == "ok" and not isinstance(out[-1][1], dict):
                     out[-1] = ("failed", f"the callable returned {type(out[-1][1]).__name__}, not a mapping of results")
             return out
-        points = [self.point(k) for k in keys]
+        points = [self.point(k, cv) for cv, _sub, k in new]
         if self.workers is None:
             from . import optimization
             out = []
@@ -880,7 +1353,8 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
                 "runs": model.runs - runs_before, "scipy": None, "jacobians": jacobians}
     status = "converged" if found.status > 0 else "not_converged"
     return {"status": status, "message": f"scipy least_squares: {found.message}", "x": np.asarray(found.x),
-            "cost": float(found.cost) * model.data_scale ** 2, "active": [int(a) for a in found.active_mask],
+            "cost": (model.cost_of(None, found.cost) if len(model.curves) == 1 else
+                     model.cost_of(model.evaluate([found.x])[0])), "active": [int(a) for a in found.active_mask],
             "runs": model.runs - runs_before, "jacobians": jacobians,
             "scipy": {"status": int(found.status), "message": str(found.message), "nfev": int(found.nfev),
                       "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
@@ -936,6 +1410,207 @@ def _covariance(J, free: list, norms, r, absolute: bool):
         return cov, None
     scale = float(r @ r / (len(r) - len(free)))
     return cov * scale, scale
+
+
+def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
+    """(covariance in SI of the ``free`` columns, the pooled s^2 or None, {dof, scale, kind, nu}) with several
+    curves or a weight other than 1. With sigma absolute the weights are emphasis: the sandwich
+    (J_s^T W J_s)^-1 (J_s^T W^2 J_s) (J_s^T W J_s)^-1, or (J_s^T J_s)^-1 when every weight is equal. With the scale
+    estimated each curve takes its own noise scale from its effective degrees of freedom (the pooled one below
+    POOLED_DOF), in the sandwich, and each parameter its Welch-Satterthwaite degrees of freedom."""
+    import numpy as np
+    w = model.row_weight()
+    sw = np.sqrt(w)
+    m, nf = len(r), len(free)
+    Jn = J[:, free] / norms[free]
+    A = np.linalg.inv(Jn.T @ Jn)
+    outer = np.outer(norms[free], norms[free])
+    rc = model.row_curve()
+    # P maps the sigma-scaled data to the fitted values: J_s (J^T J)^-1 J^T sqrt(W), J_s = J / sqrt(w) by row
+    P = (Jn / sw[:, None]) @ A @ (Jn.T * sw[None, :])
+    M = np.eye(m) - P
+    dof_rows = np.sum(M * M, axis=1)
+    dof = [float(np.sum(dof_rows[rc == cv.index])) for cv in model.curves]
+    extra = {"dof": dof, "scale": None, "kind": None, "nu": None}
+    if absolute:
+        if np.all(w == w[0]):
+            cov = A / outer if w[0] == 1.0 else A / outer * float(w[0])
+        else:
+            cov = (A @ (Jn.T @ (Jn * w[:, None])) @ A) / outer
+        return cov, None, extra
+    pooled = float(r @ r / (m - nf))
+    if len(model.curves) == 1:
+        extra.update(scale=[pooled / model.curves[0].weight], kind=["own"], nu=[float(m - nf)] * nf)
+        return A / outer * pooled, pooled, extra
+    e2 = (r / sw) ** 2
+    var = np.empty(m)
+    kinds, scales = [], []
+    for cv, d in zip(model.curves, dof):
+        rows = rc == cv.index
+        if d >= POOLED_DOF * (1 - DOF_ROUNDING):      # an integer dof computed with rounding still counts
+            s2, kind = float(np.sum(e2[rows]) / d), "own"
+        else:
+            s2, kind = pooled / cv.weight, "pooled"
+        var[rows] = s2
+        kinds.append(kind)
+        scales.append(s2)
+    extra.update(scale=scales, kind=kinds)
+    if all(k == "pooled" for k in kinds):
+        extra["nu"] = [float(m - nf)] * nf
+        return A / outer * pooled, pooled, extra
+    wv = w * var
+    cov = (A @ (Jn.T @ (Jn * wv[:, None])) @ A) / outer
+    groups, dofs = [], []
+    pooled_rows = np.zeros(m, dtype=bool)
+    for cv, d, kind in zip(model.curves, dof, kinds):
+        rows = rc == cv.index
+        if kind == "own":
+            groups.append(rows)
+            dofs.append(d)
+        else:
+            pooled_rows |= rows
+    if pooled_rows.any():
+        groups.append(pooled_rows)
+        dofs.append(float(m - nf))
+    parts = np.array([np.diag(A @ (Jn[g].T @ (Jn[g] * wv[g][:, None])) @ A) for g in groups])
+    nu = parts.sum(axis=0) ** 2 / np.sum(parts ** 2 / np.array(dofs)[:, None], axis=0)
+    extra["nu"] = [float(v) for v in nu]
+    return cov, pooled, extra
+
+
+def _least(A, b, tau: float):
+    """(min ||b + A d||^2, the rank of A by the not-determined rule on unit columns, the min-norm d in A's units)."""
+    import numpy as np
+    norms = np.linalg.norm(A, axis=0) if A.size else np.zeros(A.shape[1])
+    cols = [j for j in range(A.shape[1]) if norms[j] > 0]
+    d = np.zeros(A.shape[1])
+    if not cols or A.shape[0] == 0:
+        return float(b @ b), 0, d, norms
+    U, s, Vt = np.linalg.svd(A[:, cols] / norms[cols], full_matrices=False)
+    k = int(np.sum(s >= tau * s[0]))
+    proj = U[:, :k].T @ b
+    rest = b - U[:, :k] @ proj
+    d[cols] = -(Vt[:k].T @ (proj / s[:k])) / norms[cols]
+    return float(rest @ rest), k, d, norms
+
+
+def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, settings: dict, jac: dict, free: list,
+                  extra) -> list:
+    """Each curve's own identifiability, goodness of fit and (with several curves) its disagreement with the
+    others, at the optimum; nothing here changes the estimates."""
+    import numpy as np
+    from scipy import stats
+    names = [p.name for p in parameters]
+    ranges = np.array([p.range for p in parameters])
+    w = model.row_weight()
+    sw = np.sqrt(w)
+    rc = model.row_curve()
+    scale_rows = model.row_scale()
+    absolute = settings["absolute"]
+    several = len(model.curves) > 1
+    m, nf = len(r), len(free)
+    blocks = []
+    for cv in model.curves:
+        rows = rc == cv.index
+        mc = int(rows.sum())
+        block = {"name": cv.name, "weight": cv.weight, "rows": mc, "left_out": len(cv.left),
+                 "parameters": [names[j] for j in cv.takes], "output_noise": cv.noise,
+                 "noise_source": cv.noise_source,
+                 "data_scale": cv.data_scale if cv.rows[0].sigma_si is None else None}
+        # the curve alone: its rows and its parameters' columns, the fit's rules
+        tau = max(NOT_DETERMINED, NOISE_FACTOR * cv.noise / jac["step"])
+        floor = cv.noise * float(np.linalg.norm(sw[rows] * model_values[rows] / scale_rows[rows])) / jac["step"]
+        Jc = J[rows][:, cv.takes]
+        nc = np.linalg.norm(Jc, axis=0)
+        scaled = nc * ranges[cv.takes]
+        live = [k for k in range(len(cv.takes)) if nc[k] > 0 and scaled[k] > COLUMN_NOISE_FACTOR * floor]
+        found, unseen = [], set()
+        for k in range(len(cv.takes)):
+            if k not in live:
+                name = names[cv.takes[k]]
+                unseen.add(name)
+                found.append({"ratio": 0.0 if nc[k] == 0 else float(scaled[k] / floor), "threshold": tau,
+                              "column_noise": floor, "scaled": {name: 1.0}, "parameters": [name]})
+        if live:
+            _, s, vt = np.linalg.svd(Jc[:, live] / nc[live], full_matrices=False)
+            for k in np.flatnonzero(s < tau * s[0]):
+                v = vt[k]
+                v = v * (1.0 if v[np.argmax(np.abs(v))] >= 0 else -1.0)
+                si = v / nc[live]
+                si = si / np.linalg.norm(si)
+                members = [names[cv.takes[live[i]]] for i in range(len(live)) if abs(v[i]) > DIRECTION_WEIGHT]
+                unseen.update(members)
+                found.append({"ratio": float(s[k] / s[0]), "threshold": tau,
+                              "scaled": {names[cv.takes[live[i]]]: float(v[i]) for i in range(len(live))},
+                              "si": {names[cv.takes[live[i]]]: float(si[i]) for i in range(len(live))},
+                              "parameters": members})
+        block["not_determined"] = found
+        block["unseen"] = sorted(unseen)
+        block["visible"] = [names[cv.takes[k]] for k in live]
+        dof_c = (float(m - nf) if extra is None else extra["dof"][cv.index]) if nf else float(mc)
+        if absolute:
+            ru = r[rows] / sw[rows]
+            chi = float(ru @ ru)
+            block["goodness_of_fit"] = {"dof": dof_c, "chi_square": chi,
+                                        "reduced_chi_square": chi / dof_c if dof_c > 0 else None,
+                                        "probability": float(stats.chi2.sf(chi, dof_c)) if dof_c > 0 else None,
+                                        "residual_standard_deviation": None}
+            block["noise_scale"] = None
+        else:
+            if extra is not None and extra.get("scale") is not None:
+                s2, kind = extra["scale"][cv.index], extra["kind"][cv.index]
+            elif dof_c > 0:
+                s2, kind = float(r @ r / (m - nf)) / cv.weight if m > nf else None, "own"
+            else:
+                s2, kind = None, None
+            block["goodness_of_fit"] = {"dof": dof_c, "chi_square": None, "reduced_chi_square": None,
+                                        "probability": None,
+                                        "residual_standard_deviation": None if s2 is None else
+                                        math.sqrt(s2) * cv.data_scale}
+            block["noise_scale"] = kind
+        block["disagreement"] = None
+        blocks.append(block)
+    if not several or not free:
+        return blocks
+    tau = unc["identifiability"]["threshold"]
+    Jf = J[:, free]
+    Ju, ru = Jf / sw[:, None], r / sw
+    whole, k_all, d_all, _ = _least(Jf, r, tau)
+    whole_u, k_all_u, _, _ = _least(Ju, ru, tau)
+    for cv, block in zip(model.curves, blocks):
+        rows = rc == cv.index
+        others = ~rows
+        mc = int(rows.sum())
+        if absolute:
+            rest, k_o, _, _ = _least(Ju[others], ru[others], tau)
+            G, dof1 = whole_u - rest, mc - (k_all_u - k_o)
+        else:
+            rest, k_o, _, _ = _least(Jf[others], r[others], tau)
+            G, dof1 = whole - rest, mc - (k_all - k_o)
+        _, _, d_o, norms_o = _least(Jf[others], r[others], tau)
+        shift = {}
+        for a, j in enumerate(free):
+            se = unc["standard_error"][j]
+            shift[names[j]] = None if norms_o[a] == 0 or not se else float((d_o[a] - d_all[a]) / se)
+        entry = {"test": "chi-square" if absolute else "F", "statistic": float(G), "dof": int(dof1),
+                 "dof_others": None, "probability": None, "testable": False, "reason": None,
+                 "shift_without": shift}
+        if dof1 <= 0:
+            entry["reason"] = (f"curve {cv.name!r} alone determines as many directions as it has rows; the others "
+                               "cannot predict it")
+        elif absolute:
+            entry.update(testable=True, probability=float(stats.chi2.sf(G, dof1)))
+        else:
+            dof2 = (m - mc) - k_o
+            entry["dof_others"] = int(dof2)
+            if dof2 <= 0 or not rest > 0:
+                entry["reason"] = "the other curves leave no degrees of freedom to estimate their noise"
+            else:
+                F = (G / dof1) / (rest / dof2)
+                entry.update(testable=True, statistic=float(F), chi_square_rise=float(G),
+                             probability=float(stats.f.sf(F, dof1, dof2)))
+        block["disagreement"] = entry
+    return blocks
 
 
 def _unseen(model: _Model, parameters, best: dict, unc: dict, jac: dict) -> str | None:
@@ -1018,8 +1693,14 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
                                "factor": NOISE_FACTOR, "floor": NOT_DETERMINED}}
     # the noise of a difference column, ε |y_i / σ_i| / h per row in the scaled coordinates: a column whose norm is
     # no larger is noise, whatever the singular values say (a large output offset hides an unused parameter)
-    weights = np.array([model.data_scale if row.sigma_si is None else row.sigma_si for row in rows])
-    floor = jac["output_noise"] * float(np.linalg.norm(model_values / weights)) / jac["step"]
+    if model.single:
+        weights = np.array([model.data_scale if row.sigma_si is None else row.sigma_si for row in rows])
+        floor = jac["output_noise"] * float(np.linalg.norm(model_values / weights)) / jac["step"]
+    else:                                             # each curve's own noise, in its weighted rows
+        weighted = np.sqrt(model.row_weight()) * model_values / model.row_scale()
+        rc = model.row_curve()
+        floor = math.sqrt(sum((cv.noise * float(np.linalg.norm(weighted[rc == cv.index])) / jac["step"]) ** 2
+                              for cv in model.curves))
     scaled_norms = norms * ranges
     out["identifiability"]["column_noise"] = floor
     out["invisible"] = [j for j in range(n) if not (norms[j] > 0 and scaled_norms[j] > COLUMN_NOISE_FACTOR * floor)]
@@ -1055,7 +1736,8 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     drift = _drift(parameters, x, out["not_determined"])
     trial = [j for j in range(n) if names[j] not in out["in_undetermined"] and out["side"][j] == 0]
     if drift and trial:
-        provisional = _covariance(J, trial, norms, r, settings["absolute"])[0]
+        provisional = (_covariance(J, trial, norms, r, settings["absolute"])[0] if model.single else
+                       _multi_covariance(model, J, trial, norms, r, settings["absolute"])[0])
         for a, j in enumerate(trial):
             if drift.get(names[j], 0.0) > math.sqrt(provisional[a, a]):
                 out["in_undetermined"].add(names[j])
@@ -1063,12 +1745,28 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     free = [j for j in range(n) if j not in withheld]
     out["conditional_on"] = [names[j] for j in withheld]
     out["dof"] = m - len(free)
+    extra = None
+    if free and not model.single:
+        cov, pooled, extra = _multi_covariance(model, J, free, norms, r, settings["absolute"])
+        if settings["absolute"] and not np.all(model.row_weight() == model.row_weight()[0]):
+            out["dof"] = float(sum(extra["dof"]))
+    out["extra"] = extra
     if settings["absolute"]:
         out["quantile"] = float(stats.norm.ppf(0.5 + settings["level"] / 2))
     elif out["dof"] > 0:
         out["quantile"] = float(stats.t.ppf(0.5 + settings["level"] / 2, out["dof"]))
+    out["quantiles"] = [out["quantile"]] * n
+    if extra is not None and not settings["absolute"] and extra.get("nu") is not None:
+        qs = [float(stats.t.ppf(0.5 + settings["level"] / 2, v)) for v in extra["nu"]]
+        for a, j in enumerate(free):
+            out["quantiles"][j] = qs[a]
+        if any(q != qs[0] for q in qs):
+            out["quantile"] = None
     chi_square = float(r @ r)
     dof = out["dof"]
+    if not model.single and settings["absolute"]:
+        ru = r / np.sqrt(model.row_weight())
+        chi_square = float(ru @ ru)
     if settings["absolute"]:
         out["goodness_of_fit"] = {
             "dof": dof, "chi_square": chi_square,
@@ -1076,14 +1774,24 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
             "probability": float(stats.chi2.sf(chi_square, dof)) if dof > 0 else None,
             "residual_standard_deviation": None}
     else:
+        rsd = None
+        if dof > 0 and model.single:
+            rsd = model.data_scale * math.sqrt(chi_square / dof)
+        elif dof > 0 and len(model.curves) == 1:
+            rsd = model.data_scale * math.sqrt(chi_square / model.curves[0].weight / dof)
         out["goodness_of_fit"] = {"dof": dof, "chi_square": None, "reduced_chi_square": None, "probability": None,
-                                  "residual_standard_deviation": model.data_scale * math.sqrt(chi_square / dof)
-                                  if dof > 0 else None}
+                                  "residual_standard_deviation": rsd}
     if not free:
+        if model.v2:
+            out["curves"] = _curve_blocks(model, parameters, J, r, model_values, out, settings, jac, free, extra)
         return out
-    cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"])
-    if out["scale"] is not None:
-        out["scale"] *= model.data_scale ** 2           # s^2 in the data's units (the covariance needs no change)
+    if model.single:
+        cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"])
+        if out["scale"] is not None:
+            out["scale"] *= model.data_scale ** 2       # s^2 in the data's units (the covariance needs no change)
+    else:
+        out["scale"] = (None if pooled is None or len(model.curves) > 1 else
+                        pooled / model.curves[0].weight * model.data_scale ** 2)
     # the Gauss-Newton step from the optimum, the parameters at a bound held: a search that stopped early leaves
     # a step that is not small against the standard errors
     step = np.linalg.lstsq(J[:, free] / norms[free], -r, rcond=None)[0] / norms[free]
@@ -1108,6 +1816,8 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
             out["correlation"][free[a]][free[b]] = rho
             if a < b and rho is not None and abs(rho) > STRONG_CORRELATION:
                 out["strongly_correlated"].append({"pair": [names[free[a]], names[free[b]]], "correlation": rho})
+    if model.v2:
+        out["curves"] = _curve_blocks(model, parameters, J, r, model_values, out, settings, jac, free, extra)
     return out
 
 
@@ -1144,13 +1854,25 @@ class FitResult:
     goodness_of_fit: dict | None = None
     #: "with an estimate at a bound the interval is not a 95 % one" (the fit's level), or None
     interval_warning: str | None = None
+    #: FORMAT, or FORMAT_V2 for several curves or points left out
+    format: str = FORMAT
+    #: (v2) each curve: its rows, weight, parameters, noise, identifiability, goodness of fit and disagreement
+    curves: list = field(default_factory=list)
+    #: (v2) each point left out: its curve, row, line, value, reason, and the model there at the optimum
+    left_out: list = field(default_factory=list)
+    #: (v2) the curves whose disagreement probability is below MISFIT_PROBABILITY
+    disagreeing: list = field(default_factory=list)
+    #: (v2) {code, path, message} of each warning (W-FIT-REPEATED-ROWS)
+    warnings: list = field(default_factory=list)
+    #: (v2, several curves) each document curve's fitted document, in curve order (None for a callable)
+    documents: list = field(default_factory=list, repr=False)
 
     @property
     def converged(self) -> bool:
         return self.status == "converged"
 
     def as_dict(self) -> dict:
-        return {"format": FORMAT, "status": self.status, "message": self.message, "parameters": self.parameters,
+        out = {"format": FORMAT, "status": self.status, "message": self.message, "parameters": self.parameters,
                 "covariance": self.covariance, "correlation": self.correlation,
                 "singular_values": self.singular_values, "not_determined": self.not_determined,
                 "strongly_correlated": self.strongly_correlated, "conditional_on": self.conditional_on,
@@ -1159,6 +1881,11 @@ class FitResult:
                 "identifiability": self.identifiability, "goodness_of_fit": self.goodness_of_fit,
                 "interval_warning": self.interval_warning, "starts": self.starts, "evaluations": self.evaluations,
                 "history": self.history, "timings": self.timings}
+        if self.format == FORMAT_V2:
+            out["format"] = FORMAT_V2
+            out.update(curves=self.curves, left_out=self.left_out, disagreeing=self.disagreeing,
+                       warnings=self.warnings)
+        return out
 
     def save(self, out) -> Path:
         """Write fit.json and, for a document model with an optimum, the fitted document as model.json."""
@@ -1168,6 +1895,9 @@ class FitResult:
         (out / "fit.json").write_text(json.dumps(self.as_dict(), indent=2, allow_nan=False) + "\n", encoding="utf-8")
         if self.document is not None:
             Document.from_dict(self.document).save(out / "model.json")
+        for k, document in enumerate(self.documents if len(self.curves) > 1 or self.document is None else []):
+            if document is not None:
+                Document.from_dict(document).save(out / f"curve-{k}.json")
         return out
 
     def report(self) -> str:
@@ -1196,6 +1926,8 @@ class FitResult:
         elif gof is not None and gof["residual_standard_deviation"] is not None:
             lines.append(f"  goodness of fit: residual standard deviation s = {gof['residual_standard_deviation']:.6g} "
                          f"with {gof['dof']} degrees of freedom")
+        if self.format == FORMAT_V2:
+            lines.append(f"  {left_out_line(self.left_out, len(self.residuals), len(self.curves) > 1)}")
         idf = self.identifiability
         if idf.get("ratio") is not None:
             lines.append(f"  identifiability: singular value ratio {idf['ratio']:.3g} of the unit-column Jacobian, "
@@ -1219,10 +1951,88 @@ class FitResult:
             for st in self.starts:
                 cost = "-" if st["cost"] is None else f"{st['cost']:.6g}"
                 lines.append(f"  start {st['start']}: {st['status']}, cost {cost}, {st['runs']} run(s)")
+        if self.format == FORMAT_V2:
+            lines.extend(self._curve_lines())
         return "\n".join(lines)
+
+    def _curve_lines(self) -> list:
+        lines = []
+        several = len(self.curves) > 1
+        for cv in self.curves if several else []:
+            gof = cv.get("goodness_of_fit") or {}
+            line = f"  curve {cv['name']}: {cv['rows']} row(s), weight {cv['weight']:g}"
+            if gof.get("reduced_chi_square") is not None:
+                line += (f", chi-square {gof['chi_square']:.6g} with {gof['dof']:.4g} effective degrees of freedom, "
+                         f"probability {gof['probability']:.3g}")
+            elif gof.get("residual_standard_deviation") is not None:
+                line += (f", residual standard deviation {gof['residual_standard_deviation']:.6g} with "
+                         f"{gof['dof']:.4g} effective degrees of freedom ({cv['noise_scale']} noise scale)")
+            lines.append(line)
+            if cv.get("noise_scale") == "pooled":
+                lines.append(f"  {pooled_words(cv['name'], gof['dof'])}")
+            for d in cv.get("not_determined") or []:
+                combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
+                lines.append(f"    curve {cv['name']} alone does not determine {combo}")
+            dis = cv.get("disagreement")
+            if dis is not None and dis["testable"]:
+                lines.append(f"    against the other curves: {dis['test']} {dis['statistic']:.4g}, "
+                             f"probability {dis['probability']:.3g}")
+            elif dis is not None:
+                lines.append(f"    against the other curves: not testable ({dis['reason']})")
+        for name in self.disagreeing:
+            p = next(cv for cv in self.curves if cv["name"] == name)["disagreement"]["probability"]
+            lines.append(f"  {disagree_words(name, p)}")
+        for w in self.warnings:
+            lines.append(f"  warning {w['code']} at {w['path']}: {w['message']}")
+        return lines
+
+
+def left_out_line(left_out: list, fitted: int, several: bool) -> str:
+    """The report's line of the points left out: which, how many of all the rows given, and why."""
+    total = fitted + len(left_out)
+    if not left_out:
+        return f"left out: none of {total} points"
+    items = []
+    for e in left_out:
+        name = f"{e['curve']}/{e['name']}" if several else e["name"]
+        where = f" (line {e['line']})" if e.get("line") is not None else ""
+        items.append(f"{name}{where}: {e['reason']}")
+    return f"left out: {len(left_out)} of {total} points (not in the fit): " + "; ".join(items)
+
+
+def pooled_words(name: str, dof: float) -> str:
+    return (f"curve {name} has {dof:.3g} effective degrees of freedom (fewer than {POOLED_DOF}): it takes the pooled "
+            "noise scale")
+
+
+def disagree_words(name: str, probability: float) -> str:
+    return (f"curve {name} disagrees with the other curves (probability {probability:.3g}): the estimates combine "
+            "data that do not agree")
 
 
 # -- the driver -------------------------------------------------------------------------------------
+
+def _prepare(spec, model, workers=None):
+    """The fit's checks before any run: (spec, curves, parameters, rows, settings, jacobian, max_nodes, warnings)."""
+    spec, tree, function, max_nodes, base = _load(spec, model)
+    if "curves" not in spec:
+        if workers is not None and function is not None:
+            raise FitError("workers", "a callable model is evaluated in this process; workers run document models only")
+        parameters = _parameters(spec, tree)
+        curves, warnings = _curves(spec, tree, function, base)
+        curves[0].takes = list(range(len(parameters)))
+        curves[0].paths = {j: p.path for j, p in enumerate(parameters)}
+    else:
+        curves, warnings = _curves(spec, tree, function, base)
+        if workers is not None and curves[0].function is not None:
+            raise FitError("workers", "a callable model is evaluated in this process; workers run document models only")
+        parameters = _curve_parameters(spec, curves)
+        _case_conflicts(spec, curves, parameters)
+    rows = [r for cv in curves for r in cv.rows]
+    settings = _settings(spec, parameters, rows, sum(len(cv.takes) + 1 for cv in curves))
+    jac = _curve_jacobian(spec, curves)
+    return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
+
 
 def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
     """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
@@ -1244,20 +2054,17 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
         workers = check_workers(workers)
     except DocumentError as exc:
         raise FitError("workers", str(exc).split(": ", 1)[-1]) from None
-    spec, tree, function, max_nodes, base = _load(spec, model)
-    if workers is not None and function is not None:
-        raise FitError("workers", "a callable model is evaluated in this process; workers run document models only")
-    parameters = _parameters(spec, tree)
-    rows = _rows(spec, function is not None, base)
-    settings = _settings(spec, parameters, rows)
-    jac = _jacobian(spec, tree)
+    spec, curves, parameters, rows, settings, jac, max_nodes, warnings = _prepare(spec, model, workers)
     try:
         starts = _starts(spec, len(parameters))
     except OptimizationError as exc:
         raise FitError(exc.spec_path, _words(exc)) from None
     first = [p.scaled(p.start) for p in parameters]
     points = [first] + (starts[2] if starts is not None else [])
-    m = _Model(tree, function, parameters, rows, max_nodes, workers, settings["absolute"])
+    m = _Model(curves, parameters, max_nodes, workers, settings["absolute"])
+    m.v2 = "curves" in spec or "left_out" in spec
+    m.spec_keys = set(spec)
+    m.warnings = warnings
     m.on_run = on_run
     searches = []
     try:
@@ -1300,6 +2107,7 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
 
 
 def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, began) -> FitResult:
+    import numpy as np
     failed = next((s for s in searches if s["status"] == "run_failed"), None)
     if failed is not None:
         status, message = "run_failed", (f"start {failed['start']}: " if len(searches) > 1 else "") + failed["message"]
@@ -1335,13 +2143,23 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                     entry["flags"].append(f"at the {entry['at_bound']} bound")
                 if p.name in unc["in_undetermined"]:
                     entry["flags"].append("not determined")
+                elif len(m.curves) > 1 and unc.get("curves") and all(
+                        p.name in b["unseen"] for cv, b in zip(m.curves, unc["curves"]) if j in cv.takes):
+                    entry["flags"].append(JOINT_FLAG)
                 se = unc["standard_error"][j]
+                q = unc["quantiles"][j] if "quantiles" in unc else unc["quantile"]
+                if m.v2:
+                    entry["quantile"] = q if se is not None else None
+                    nu = (unc.get("extra") or {}).get("nu")
+                    free = [k for k in range(len(parameters)) if unc["standard_error"][k] is not None]
+                    entry["dof"] = (None if se is None else nu[free.index(j)] if nu is not None and
+                                    not settings["absolute"] else unc["dof"] if not settings["absolute"] else None)
                 if se is not None:
                     scale = float(p.per_si())
                     entry["standard_error_si"] = se
                     entry["standard_error"] = se * abs(scale)
-                    if unc["quantile"] is not None:
-                        half = unc["quantile"] * se
+                    if q is not None:
+                        half = q * se
                         entry["interval_si"] = [float(si) - half, float(si) + half]
                         ends = sorted([entry["value"] - half * scale, entry["value"] + half * scale])
                         entry["interval"] = ends
@@ -1361,16 +2179,54 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                     entry["conditional_on"] = list(unc["conditional_on"])
                     entry["flags"].append(f"conditional on {', '.join(unc['conditional_on'])}")
         out_params.append(entry)
+    left_out, documents, disagreeing = [], [], []
     if x is not None:
         model_values, r = m.cache[m.key(x)]
-        r = r * m.data_scale                             # in the data's units without sigma
-        cost = float(0.5 * r @ r)
+        if m.single:
+            r = r * m.data_scale                         # in the data's units without sigma
+            cost = float(0.5 * r @ r)
+        else:
+            cost = m.cost_of(r)
+            r = r / np.sqrt(m.row_weight()) * np.array([cv.data_scale for cv in m.curves for _ in cv.rows])
+        curve_of = [cv.name for cv in m.curves for _ in cv.rows]
         for i, row in enumerate(rows):
             residuals.append({"name": row.name, "result": row.result, "unit": row.unit_si or "1",
                               "data": row.value_si, "sigma": row.sigma_si, "model": float(model_values[i]),
                               "residual": float(r[i])})
-        if m.tree is not None:
+            if m.v2:
+                residuals[-1]["curve"] = curve_of[i]
+        if "curves" not in m.spec_keys and m.tree is not None:
             document = m.point(m.key(x))
+        elif "curves" in m.spec_keys:
+            documents = [None if cv.tree is None else m.point(m.key(x), cv) for cv in m.curves]
+    if m.v2:
+        values = m.left_values.get(m.key(x)) if x is not None else None
+        for c, cv in enumerate(m.curves):
+            for k, row in enumerate(cv.left):
+                model = None if values is None else float(values[c][k])
+                residual = None
+                if model is not None:
+                    residual = (model - row.value_si) / row.sigma_si if row.sigma_si is not None else model - row.value_si
+                left_out.append({"curve": cv.name, "name": row.name, "line": row.line, "result": row.result,
+                                 "value": row.value, "unit": row.unit, "sigma": row.sigma, "value_si": row.value_si,
+                                 "sigma_si": row.sigma_si, "unit_si": row.unit_si, "reason": cv.reasons[row.name],
+                                 "model": model, "residual": residual})
+    blocks = []
+    if m.v2:
+        blocks = unc["curves"] if unc is not None and "curves" in unc else [
+            {"name": cv.name, "weight": cv.weight, "rows": len(cv.rows), "left_out": len(cv.left),
+             "parameters": [parameters[j].name for j in cv.takes], "output_noise": cv.noise,
+             "noise_source": cv.noise_source, "data_scale": None, "not_determined": [], "goodness_of_fit": None,
+             "noise_scale": None, "disagreement": None} for cv in m.curves]
+        for b in blocks:
+            dis = b.get("disagreement")
+            if dis and dis["testable"] and dis["probability"] < MISFIT_PROBABILITY:
+                disagreeing.append(b["name"])
+        if unc is not None:
+            for d in unc["not_determined"]:
+                if len(d["parameters"]) == 1 and len(d.get("scaled", {})) == 1:
+                    name = d["parameters"][0]
+                    d["seen_by"] = [b["name"] for b in blocks if name in b.get("visible", [])]
     starts = [{"start": s["start"], "point": s["point"], "status": s["status"], "message": s["message"],
                "cost": s["cost"], "runs": s["runs"], "scipy": s["scipy"]} for s in searches]
     total = time.perf_counter() - began
@@ -1383,27 +2239,29 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      None if unc is None else unc["quantile"], [] if unc is None else unc["conditional_on"],
                      dict(jac), starts, m.runs, m.history,
                      {"total_seconds": total, "run_seconds": m.run_seconds}, document,
-                     {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning)
+                     {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning,
+                     FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents)
 
 
 # -- the public helpers of a fit's checks and differences (the Studio page uses only these) -----------------
 
 def fit_check(spec, model=None) -> dict:
-    """The fit's own checks of ``spec`` (and its data file) without a run: ``{"rows": m, "parameters": [...]}``,
-    each parameter with ``name``, ``path``, ``unit``, ``quantity``, ``lower``, ``upper`` (SI), ``range`` and the
-    maps ``si(u)``, ``scaled(si)``, ``text(si)`` between the scaled box and the document; or ``FitError`` at its
-    path, as ``fit`` would refuse it before any run."""
+    """The fit's own checks of ``spec`` (and its data files) without a run: ``{"rows": m, "parameters": [...],
+    "curves": [...], "jacobian": {...}, "warnings": [...]}``, each parameter with ``name``, ``path``, ``unit``,
+    ``quantity``, ``lower``, ``upper`` (SI), ``range`` and the maps ``si(u)``, ``scaled(si)``, ``text(si)`` between
+    the scaled box and the document; each curve with its ``name``, ``rows`` (fitted), ``left_out``, ``weight`` and
+    ``parameters``; or ``FitError`` at its path, as ``fit`` would refuse it before any run."""
     from .optimization import OptimizationError, _starts
-    spec, tree, _function, _nodes, base = _load(spec, model)
-    parameters = _parameters(spec, tree)
-    rows = _rows(spec, tree is None, base)
-    _settings(spec, parameters, rows)
-    _jacobian(spec, tree)
+    spec, curves, parameters, rows, _settings_, jac, _nodes, warnings = _prepare(spec, model)
     try:
         _starts(spec, len(parameters))
     except OptimizationError as exc:
         raise FitError(exc.spec_path, _words(exc)) from None
-    return {"rows": len(rows), "parameters": parameters}
+    return {"rows": len(rows), "parameters": parameters,
+            "curves": [{"name": cv.name, "rows": len(cv.rows), "left_out": len(cv.left), "weight": cv.weight,
+                        "parameters": [parameters[j].name for j in cv.takes]} for cv in curves],
+            "jacobian": {k: jac[k] for k in ("scheme", "step", "output_noise", "noise_source", "rule")},
+            "warnings": list(warnings)}
 
 
 def fit_parameter(tree: dict, path: str) -> dict | None:
