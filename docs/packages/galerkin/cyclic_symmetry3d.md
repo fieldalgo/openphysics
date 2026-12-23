@@ -4,7 +4,7 @@
 
 `galerkin.cyclic_symmetry3d` solves a body made of N equal sectors around an axis, such as a bladed disc or a flange, on the
 mesh of one sector. `solve_cyclic_elasticity_3d` gives the static displacement and stress, `solve_cyclic_modes_3d` the natural
-frequencies per harmonic index. Nothing is approximated by the symmetry: the result is that of the whole wheel meshed with N copies
+frequencies per harmonic index and `solve_cyclic_steady_heat_3d` the steady temperature. Nothing is approximated by the symmetry: the result is that of the whole wheel meshed with N copies
 of the sector.
 
 ```python
@@ -68,6 +68,14 @@ On the axis, index 0 leaves only the axial displacement free, index 1 only the t
 - Statics refuses supports that leave a rigid motion free in an index that carries load. Modes accept them: rigid motions
   come first, with frequency exactly 0, and count towards `mode_count`.
 
+## Heat conduction
+
+`solve_cyclic_steady_heat_3d` takes linear tetrahedra (`Mesh3D`) only. `thermal_conductivity`, `prescribed_temperature`, `heat_source_density`,
+`inward_heat_flux` and `convection` are those of [`solve_steady_heat_3d`](thermal3d.md) with constant values, and repeat in every sector.
+`wheel_load=WheelHeatLoad3D(...)` adds fluxes and sources that differ between sectors: one value per sector, or for fluxes a function
+of the points. The temperature obeys T_n(R x) = exp(i n α) T_n(x); on the axis it is zero in every index but 0. A prescribed temperature or
+a positive convection must determine it.
+
 ## Results
 
 Static fields have the leading axis sector and are in global axes. Forces at a cut-face node are those of the whole wheel. Modes are
@@ -78,11 +86,13 @@ mass of the whole wheel. Region interfaces are not copied to that mesh.
 ## Validation
 
 **The acceptance criteria are registered but have not been run.** During development, a 4-sector ring and disc, linear and quadratic, agreed with the whole
-wheel to 4e-14 in static displacement, and the linear ones to 2e-14 in frequency. This shows consistency with the existing solvers, not
+wheel to 4e-14 in static displacement, and the linear ones to 2e-14 in frequency and
+1e-14 of the temperature range. This shows consistency with the existing solvers, not
 accuracy against a closed form.
 
 ## Limits
 
+- Heat conduction has constant conductivity: no radiation, natural convection or thermal contact.
 - Linear elasticity, small displacements, no damping. Prestress and gyroscopic effects are not included.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
 - Two parts that share only nodes along a line can form a hinge. It is refused as a singular system.

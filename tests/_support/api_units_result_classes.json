@@ -139,6 +139,7 @@
     {"module": "galerkin.buckling3d", "class": "LinearBuckling3DResult", "reason": "returned by solve_linear_buckling_3d"},
     {"module": "galerkin.prestressed_modes3d", "class": "PrestressedModes3DResult", "reason": "returned by solve_prestressed_modes_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicElasticity3DResult", "reason": "returned by solve_cyclic_elasticity_3d"},
+    {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicSteadyHeat3DResult", "reason": "returned by solve_cyclic_steady_heat_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicModes3DResult", "reason": "returned by solve_cyclic_modes_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicWheel3D", "reason": "returned by wheel() of the cyclic results"},
     {"module": "galerkin.topology_optimization", "class": "ComplianceEvaluation", "reason": "returned by evaluate_compliance"},
