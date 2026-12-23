@@ -714,7 +714,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
 
-- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, all new fast tests together, those of the frequencies included; Criterion: ≤ 30 s; Result: 51 to 61 s; Verdict: registered, not met
+- **Item** ([Validation](../packages/galerkin/electrostatic_actuation3d.md#validation)): Check: T14, all new fast tests together, those of the frequencies included; Criterion: ≤ 30 s; Result: 51 to 68 s; Verdict: registered, not met
   - **Cause:** "The registered 30 s left too little for the frequencies"
   - **Next action:** not documented
   - **Impact:** Electrostatic actuation and pull-in in 3D: not established: "all new fast tests together"

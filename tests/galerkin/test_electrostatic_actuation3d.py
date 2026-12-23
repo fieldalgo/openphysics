@@ -284,8 +284,30 @@ def test_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
     with pytest.raises(PullInError, match="is above the limit") as refused:
         solve_electrostatic_actuation_3d(mesh, electric_potential=2e9, **conditions)
     assert refused.value.path.stability_limit_electric_potential == pytest.approx(1.326e9, rel=2e-3)
-    free = {**conditions, "sliding_boundary": ()}                      # the note is about the planes along which the gap slides
-    assert solve_electrostatic_actuation_3d(mesh, electric_potential=1e8, **free).symmetry_note is None
+    # the plane of symmetry given by the support alone also brings the note, a side held in all directions does not
+    support = {**conditions, "sliding_boundary": ()}
+    assert solve_electrostatic_actuation_3d(mesh, electric_potential=1e8, **support).symmetry_note == quarter.symmetry_note
+    support["prescribed_displacement"] = {"top": (0, 0, 0)}
+    assert solve_electrostatic_actuation_3d(mesh, electric_potential=1e8, **support).symmetry_note is None
+
+
+def test_a_limit_beside_another_branch_says_that_it_was_only_approached():
+    """Half a plate on a post, one corner of it 1e-4 lower (found in review): the curve can step over to the tilted branch."""
+    from galerkin import Mesh3D, QuadraticMesh3D
+    mesh, conditions = plate_on_a_post("xy")
+    linear = mirrored(mesh, 0, 0.0).linear_mesh
+    x = np.array(linear.nodes)
+    x[(abs(x[:, 2] - 1) < 1e-9) & (abs(x[:, 0] + 6) < 1e-9) & (x[:, 1] < 6.1), 2] += 1e-4
+    mesh = QuadraticMesh3D(Mesh3D(x, np.array(linear.tets), regions=linear.regions, region_names=linear.region_names,
+                                  tagged_faces=linear.tagged_faces))
+    conditions = {**conditions, "sliding_boundary": ("y",), "prescribed_displacement": {
+        k: v for k, v in conditions["prescribed_displacement"].items() if k != "x"}}
+    met = electrostatic_actuation_path_3d(mesh, maximum_travel=0.12, **conditions)
+    with pytest.warns(RuntimeWarning, match="last stable state that was found"):
+        near = electrostatic_actuation_path_3d(mesh, maximum_travel=0.12, arc_step=0.02, **conditions)
+    assert met.limit_note is None and abs(met.lowest_stiffness_ratio[met.stability_limit_index]) < 1e-6
+    assert near.lowest_stiffness_ratio[near.stability_limit_index] > 1e-3 and "arc_step" in near.limit_note
+    assert 0.99 < near.stability_limit_electric_potential/met.stability_limit_electric_potential < 1
 
 
 def test_a_point_that_is_not_located_ends_the_curve_with_what_was_found(monkeypatch):
