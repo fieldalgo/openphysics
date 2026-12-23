@@ -818,6 +818,8 @@ impl Sampler {
     fn refine(&mut self) -> Result<(), Unsampled> {
         loop {
             let mut todo: Vec<(f64, u32, u32)> = Vec::new();
+            // Diagnostic only (not for landing): which rule asked for each split.
+            let mut why: HashMap<(u32, u32), &'static str> = HashMap::new();
             for (a, b) in self.segments() {
                 let (pa, pb) = (self.p(a), self.p(b));
                 let l = len(pb - pa);
@@ -828,6 +830,7 @@ impl Sampler {
                 };
                 if long {
                     todo.push((l, a, b));
+                    why.entry((a.min(b), a.max(b))).or_insert("refine split (long)");
                 } else if off {
                     // A side too far from the surface splits the longest side of each triangle it
                     // bounds (longest-edge bisection), which keeps the triangles' angles bounded
@@ -840,15 +843,23 @@ impl Sampler {
                             .max_by(|p, q| len(self.p(p.1) - self.p(p.0)).total_cmp(&len(self.p(q.1) - self.p(q.0))).then(key(q.0, q.1).cmp(&key(p.0, p.1))))
                             .expect("a triangle has sides");
                         todo.push((len(self.p(y) - self.p(x)), x.min(y), x.max(y)));
+                        why.entry((x.min(y), x.max(y))).or_insert("refine split (off: longest side)");
                         any = true;
                     }
                     if !any {
                         todo.push((l, a, b));
+                        why.entry((a.min(b), a.max(b))).or_insert("refine split (off: the side)");
                     }
                 }
             }
-            todo.extend(self.centroid_splits());
-            todo.extend(self.graded_splits());
+            for c in self.centroid_splits() {
+                why.entry((c.1.min(c.2), c.1.max(c.2))).or_insert("refine split (centroid)");
+                todo.push(c);
+            }
+            for g in self.graded_splits() {
+                why.entry((g.1.min(g.2), g.1.max(g.2))).or_insert("refine split (graded)");
+                todo.push(g);
+            }
             todo.sort_by(|x, y| (x.1, x.2).cmp(&(y.1, y.2)));
             todo.dedup_by(|x, y| (x.1, x.2) == (y.1, y.2));
             if todo.is_empty() {
@@ -861,7 +872,7 @@ impl Sampler {
                     continue;
                 }
                 let p = self.split_point(a, b).ok_or_else(|| self.unsampled(a, b))?;
-                super::diag_stage("refine split");
+                super::diag_stage(why.get(&(a.min(b), a.max(b))).copied().unwrap_or("refine split"));
                 let m = self.pool.at(p);
                 if m == a || m == b {
                     // The segment is shorter than the welding distance: it cannot be split. Where an end
