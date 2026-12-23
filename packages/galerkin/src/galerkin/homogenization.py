@@ -24,6 +24,7 @@ NumPy values only. See docs/packages/galerkin/homogenization.md.
 """
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -181,12 +182,28 @@ def mirror_octant_cell(mesh):
     return full
 
 
+def _from_corner(mesh):
+    """The mesh moved so that the lower corner of its box is the origin (itself when it already is)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if nodes.ndim != 2 or not len(nodes) or not np.all(np.isfinite(nodes)):
+        return mesh                                       # refused with the caller's geometry checks
+    corner = nodes.min(axis=0)
+    if not np.any(corner):
+        return mesh
+    moved = copy.copy(mesh)
+    moved.nodes = nodes - corner
+    return moved
+
+
 def _cell(mesh):
     """Checked geometry, the periodic map and the reduction matrix P (N x N_independent).
 
     Returns (nodes, cells, measures, cell measure, P, nodal weights, gradients): the gradients of the
-    P1 basis per cell, (T, 3, 2) or (T, 4, 3).
+    P1 basis per cell, (T, 3, 2) or (T, 4, 3). The nodes are taken from the cell's lower corner: the macroscopic
+    fields E x and G . x are added to fluctuations of the cell's size, so with absolute coordinates a cell drawn far
+    from the origin would lose digits in proportion to that distance.
     """
+    mesh = _from_corner(mesh)
     if isinstance(mesh, Mesh3D):
         grads, measure = _element_geometry(mesh)
         p, t = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
