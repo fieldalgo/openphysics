@@ -89,20 +89,23 @@ is refused at once. The model is scaled as for the [frequencies](plate_shell_mod
 ## Speed
 
 Times for a published long cylinder (R = 2.54 m, L = 20.32 m, t = 6.35 mm, axial compression, one eighth, one mode), one
-thread. Before 2026-12-23 the solver searched from zero load only, with a factorization that filled in five to six times as much.
+thread. Before 2026-12-23 the solver searched from zero load only, with a factorization that filled in five to six times as much, and
+assembled the element stiffness about fifteen times slower (5,184 triangles: 7 s, now 0.5 s).
 
 | Triangles | Unknowns | Before | Now | Solves before → now |
 |---|---|---|---|---|
-| 1,312 | 13,735 | 8.4 s | 4 s | 311 → 172 |
-| 5,184 | 54,351 | 84 s, 1.9 GB | 19 s | 619 → 173 |
-| 20,864 | 218,909 | about 29 min, 9.2 GB or more | 2 min 41 s, 4.3 GB | not counted |
+| 1,312 | 13,735 | 8.4 s | 2 s | 311 → 172 |
+| 5,184 | 54,351 | 84 s, 1.9 GB | 12 s | 619 → 173 |
+| 20,864 | 218,909 | about 29 min, 9.2 GB or more | 2 min 9 s, 4.3 GB | not counted |
 
 Factors that lie well apart, as those of a plate do, gain less; the longest plate of the tests takes 19 s where it took 16 s,
 because the count needs a second factorization. The frequencies use the same order of factorization: three modes of a panel of
-8,192 shell triangles take 26 s and 1.3 GB, before 67 s and 2.0 GB.
+8,192 shell triangles take 10 s and 1.2 GB, before 67 s and 2.0 GB.
 
 The answers changed in the last digits: over all test cases, load factors by at most 7.4e-10, frequencies by 4.3e-10 and
-the shapes of separate modes by 2.6e-7 (up to their sign). A mode whose largest value occurs with both signs may come out with
+the shapes of separate modes by 2.6e-7 (up to their sign). The faster assembly changes the element stiffness by rounding
+only (3e-16); static solutions of thin shells amplify that, over the test cases to at most 1e-9 in displacement and 7e-9 in
+rotation. A random change of the stiffness in its last bit does about the same. A mode whose largest value occurs with both signs may come out with
 the opposite sign. **Shapes of nearly equal factors may mix**: any combination of them is as good an answer, and the one you get can
 change with the mesh, the machine or the version. Compare the space they span, not one shape with another.
 
