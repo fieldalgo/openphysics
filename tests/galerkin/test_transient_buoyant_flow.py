@@ -16,7 +16,7 @@ import pytest
 import buoyant_flow_cases as cases
 import transient_buoyant_flow_cases as tc
 from galerkin import _transient_flow
-from galerkin import buoyant_flow as bf
+from galerkin import _buoyant_flow_common as common
 from galerkin import transient_buoyant_flow as tbf
 from galerkin.conjugate_heat import region_submesh
 from galerkin.transient_buoyant_flow import TransientBuoyantFlowConvergenceError, solve_transient_buoyant_flow
@@ -483,7 +483,7 @@ def test_injection_d_explicit_buoyancy_is_caught_by_t3b(monkeypatch):
     def recording(levels_u, levels_t, dt):
         seen["T"] = levels_t[-1]
         return scheme(levels_u, levels_t, dt)
-    original = bf.CoupledSystem.buoyancy
+    original = common.CoupledSystem.buoyancy
 
     def explicit(self, temperature, s):
         load, dload = original(self, seen.get("T", temperature), s)
@@ -497,7 +497,7 @@ def test_injection_d_explicit_buoyancy_is_caught_by_t3b(monkeypatch):
 
 
 def test_injection_e_supg_without_the_time_derivative_is_caught_by_t3b(monkeypatch):
-    original = bf.CoupledSystem.heat_parts
+    original = common.CoupledSystem.heat_parts
 
     def without(self, u, temperature, time_term=None):
         A, rhs, D = original(self, u, temperature)
@@ -577,7 +577,7 @@ def test_injection_j_reactions_without_the_mass_term_are_caught_by_t4a(monkeypat
     def steady_reactions(self, u, temperature):
         out = list(original(self, u, temperature))
         anchor = self.anchor
-        A_T, rhs, _d = bf.CoupledSystem.heat_parts(self, u, temperature)
+        A_T, rhs, _d = common.CoupledSystem.heat_parts(self, u, temperature)
         out[3] = A_T @ (temperature - anchor) - (rhs - self.H @ np.full(self.n_t, anchor))
         return tuple(out)
     monkeypatch.setattr(tbf._TransientCoupled, "heat_rates", steady_reactions)
