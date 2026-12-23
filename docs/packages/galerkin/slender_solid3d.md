@@ -24,7 +24,8 @@ These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` 
 `solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; `ThermoelasticOperator3D`,
 once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`,
 `solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d` and `critical_speeds_3d`, for the supports of the
-modes, not those of a separate prestress. A warning changes no result. Silence a solve you have checked with
+modes, not those of a separate prestress. `solve_connected_elasticity_3d` and `solve_connected_modes_3d` warn too and count
+[what their connections hold](#solids-held-by-connections). A warning changes no result. Silence a solve you have checked with
 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
 its solves in `with slender_solids_reported():`.
 
@@ -71,6 +72,18 @@ is the same for S from 10 to 200 thicknesses:
 The thresholds were chosen from these tables. On plates not used for them (2:1, simply supported, Poisson ratio 0, S of 30 and
 80 thicknesses, against Navier's series) a ratio of 2.5 gave −8 %, reported, and 0.5 gave −1 %, not reported.
 
+## Solids held by connections
+
+[Links, springs and bolts](structural_connections3d.md) can hold a solid that has no support of its own. The two solvers count as
+supports, along each axis:
+
+- supported nodes, and the faces of a link whose point is held along the axis or has a spring to ground that acts along it;
+- for a solid that none of these holds along the axis: the faces where a link, a spring, a bond or a pretension section joins it
+  to a solid that is held.
+
+A link that only carries a load or a mass does not count, so a cantilever with a force on a link at its tip is read over its full
+length. `slender_solids` called on its own sees only the `prescribed_displacement` it is given.
+
 ## How far each model goes
 
 Error against beam and thin-plate theory, one element through the thickness, by length over thickness. The bar is clamped at
@@ -116,4 +129,5 @@ For a plate or a curved panel use the [shell](shell.md) or the [plate](mindlin_p
   along another direction than x, y or z are not reported.
 - A solid shorter than 2 thicknesses is not reported, although a coarse mesh of it is inaccurate too: a cube pushed
   sideways deflects 33 % too little on 2 four-node elements.
-- Bonded interfaces that join solids of separate nodes are not seen: each side is read alone, with its own supports.
+- Bonded interfaces that join solids of separate nodes are not seen: each side is read alone, with its own supports. The two
+  solvers with connections see them where a side has no support of its own.

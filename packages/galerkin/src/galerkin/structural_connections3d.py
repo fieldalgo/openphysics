@@ -18,6 +18,7 @@ from ._tetra_materials import region_property
 from .core.checks import finite_scalar, positive_integer, real_array
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
+from .slender_solid3d import warn_slender_solids
 from .structural_modes3d import StructuralModes3DResult
 
 __all__ = ["RigidLink", "DistributingLink", "PointSpring", "PretensionSection", "PointMass", "ConnectionPoint",
@@ -317,6 +318,7 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
         prescribed_displacement=prescribed_displacement, links=links, prescribed_points=prescribed_points,
         springs=springs, pretension_sections=pretension_sections, bonded_interfaces=bonded_interfaces,
         force=force, moment=moment, body_force_density=body_force_density, traction=traction)
+    warn_slender_solids(mesh, system.holders())
     load = system.load(*loads)
     fields, points, spring_loads, sections = system.fields(system.solve(load), load)
     return ConnectedElasticity3DResult(
@@ -351,6 +353,7 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
     for name in masses:
         if name not in system.index:
             raise ValueError(f"point_masses names {name!r}, which is not a link")
+    warn_slender_solids(mesh, system.holders())
     density = region_property(mesh, mass_density, "mass_density", positive=True)
     values, shapes, residual = system.modes(
         density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
