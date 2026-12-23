@@ -140,6 +140,10 @@ def layers_hint(comp, document=None) -> str:
             "names, and the region is named after its material instead of background")
 
 
+#: the physics types whose runs mesh a plain box themselves
+OWN_MESH_TYPES = frozenset({"mechanics.crack3d"})
+
+
 def mesher_missing(document) -> list:
     """The diagnostic ``W-MESHER-MISSING`` for each ``3d`` component of a version 1 geometry block that meshes through meshloom
     while meshloom is not installed: ``run`` will refuse it (``need_meshloom``). ``simcase validate`` adds it."""
@@ -150,6 +154,8 @@ def mesher_missing(document) -> list:
     from .mesh3d_estimate import route_of
     data = getattr(document, "data", document)
     if data["geometry"].get("version") != 1:
+        return []
+    if any(p.get("type") in OWN_MESH_TYPES for p in (data.get("physics") or {}).values() if isinstance(p, dict)):
         return []
     return [Diagnostic("W-MESHER-MISSING", f"geometry.components.{comp.name}",
                        f"run will refuse this component: {_missing_words(comp, data)}")
