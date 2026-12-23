@@ -97,15 +97,18 @@ residual halves the step up to 20 times. If no descent is found, five steps of t
 then resumes.
 
 The iteration stops when the normalized free residual is at most 1e-12, or below 1e-8 and no longer
-halving, and when its heat balance holds within 1e-10 of its summed rates. A step may take 1000 iterations plus 8 per
-free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an isothermal front the line search can accept very short
-steps, and the residual then falls slowly but steadily. Up to 5.3 iterations per free node were measured, and 2890 in
-one step of a 400-cell ice strip in 25 steps. A step that reaches its cap, or ends above 1e-8, raises
-`PhaseChangeConvergenceError`
+halving, and when its heat balance holds within 1e-10 of its summed rates plus the rounding of the sum, at most 1e-6 of
+those rates (the rule of the other heat solves). A step takes at least one iteration unless its residual is zero. A
+step may take 1000 iterations plus 8 per free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an isothermal
+front the line search can accept very short steps, and the residual then falls slowly but steadily. Up to 5.3
+iterations per free node were measured, and 2890 in one step of a 400-cell ice strip in 25 steps. A step that reaches
+its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
 (a ValueError) with `time_index`, `time`, `history` and `reason`. A step can meet the residual target with the
 residual's sum still outside the balance tolerance, for example one that starts at a near-steady state. Such a step
 iterates on. If its residual reaches the rounding floor while the balance still fails, it is refused with a reason of
-its own that names the balance.
+its own that names the balance. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
+1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at
+1 W/m³ per source. Smaller sources, and a body at one temperature with nothing applied, can still be refused.
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
