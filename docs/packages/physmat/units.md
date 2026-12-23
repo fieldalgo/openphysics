@@ -300,7 +300,7 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and
-`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
+`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d`, `mechanics.prestressed_harmonic3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
 `W-LOAD-ON-SUPPORT` of `mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of
 `mechanics.rotating_modes3d`, `W-MESHER-MISSING` of `simcase validate`,
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`,
