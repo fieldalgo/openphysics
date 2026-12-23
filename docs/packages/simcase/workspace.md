@@ -2542,6 +2542,9 @@ contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)). It opens with
   counts; for the pressure the largest of μ U / L, |f| L and |t|) is round-off, as u_y and p are in Couette flow: it
   is drawn in one colour, its colour bar reads 0 and a note gives the round-off's size. After any edit, the results
   are labelled "Run n does not match the model" until a run of the edited document.
+- **Over time.** A run in time draws its histories against time under the map, each with its own title and unit
+  (a type may give several: flow rates, forces, a residual on a log axis), and marks the shown instant. **History**
+  draws them from all instants (the default) or from the shown instant on; a new run or document returns to all.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
   part of a project file in this release.
