@@ -574,11 +574,15 @@ RESTARTED_NEGATIVE = ("The first step stopped from the initial state (each porou
 #: the words of a refusal whose restarted first step disagreed with the same interval in two half steps
 RESTARTED_HALVES = ("The first step stopped from the initial state (each porous solid at 0 V{first}); from the "
                     "zero-overpotential start it converged to a state that the same interval in two half steps does "
-                    "not reproduce, which is refused. ")
+                    "not reproduce (the step is too coarse, or has more than one solution), which is refused. ")
+#: the next step of a step that does not resolve the current (a small first step alone does not help: the next step
+#: is not judged smaller by it)
+SMALLER_STEPS = ("Next step: take smaller steps throughout the study, or refine the steps where the current changes (a "
+                 "small first step alone does not help when the next step is long)")
 #: the next step of each reason the engine gives for a stop
 NEXT_STEPS = {
-    "negative-concentration": "Next step: take smaller first steps: put the first study time closer to 0",
-    "step-halving": "Next step: take smaller first steps: put the first study time closer to 0",
+    "negative-concentration": SMALLER_STEPS,
+    "step-halving": SMALLER_STEPS,
     "rounding": ("Next step: measure the potentials from a nearby level (an equilibrium potential and its collector "
                  "lowered together), or ask for a larger current"),
 }
@@ -884,24 +888,33 @@ class Electrochemistry2DRunResult:
             self.diagnostics.append(found)
 
     def flag_halves(self):
-        """W-STEP-HALVES-DISAGREE when the engine's first step and the same interval in two half steps disagree (the
-        step may have several solutions), at the porous electrode named, else at the physics entry."""
+        """W-STEP-HALVES-DISAGREE for each electrode at which a judged step of the engine and the same interval in two
+        half steps disagree (the step does not resolve the current), at the porous electrode named, else at the
+        physics entry: one per path, with the first disagreeing step's words and the number of judged steps that
+        disagree there. ``accept`` with the code acknowledges it."""
         import re
         from physmat.units import Diagnostic
+        from .diagnostics import acknowledge
         if not self.transient:
             return
-        name = common.entry(self.doc)[0]
-        porous = set((common.entry(self.doc)[1].get("porous_electrodes") or {}))
-        for state in self.solved.states[1:2]:
+        name, entry, _path = common.entry(self.doc)
+        porous = set(entry.get("porous_electrodes") or {})
+        reason = (self.doc.data["physics"][name].get("accept") or {}).get("W-STEP-HALVES-DISAGREE")
+        found = {}
+        for state in self.solved.states[1:]:
             for text in getattr(state, "warnings", ()):
-                if not text.startswith("the first step and the same interval in two half steps"):
+                if not (text.startswith("the step to t = ") and " and the same interval in two half steps " in text):
                     continue
-                at = re.search(r" disagree at '([^']+)' ", text)
+                at = re.search(r" disagree at '([^']+)'", text)
                 where = (f"physics.{name}.porous_electrodes.{at.group(1)}" if at and at.group(1) in porous
                          else f"physics.{name}")
-                found = Diagnostic("W-STEP-HALVES-DISAGREE", where, text)
-                self.doc.diagnostics.append(found)
-                self.diagnostics.append(found)
+                first, n = found.get(where, (text, 0))
+                found[where] = (first, n + 1)
+        for where, (text, n) in found.items():
+            diagnostic = Diagnostic("W-STEP-HALVES-DISAGREE", where, f"{text} ({n} judged steps disagree)")
+            diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
+            self.doc.diagnostics.append(diagnostic)
+            self.diagnostics.append(diagnostic)
 
     def result_lines(self) -> list:
         phi = self.electric_potential
