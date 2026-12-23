@@ -507,6 +507,9 @@ def region_mesh_settings_03(doc, label='a region document'):
     if 'subdivision_count' in mesh:
         _refuse(f'mesh.subdivision_count: {label} is meshed by element_size; subdivision_count belongs to '
                 'rectangle documents', 'mesh.subdivision_count', 'E-KEY-UNKNOWN')
+    if 'cell_diagonals' in mesh:
+        _refuse(f'mesh.cell_diagonals: {label} has no grid cells to cut; cell_diagonals belongs to rectangle '
+                'documents', 'mesh.cell_diagonals', 'E-KEY-UNKNOWN')
     if 'element_size' not in mesh:
         _refuse(f'mesh.element_size: required by {label} (for example "2 mm")', 'mesh.element_size',
                 'E-KEY-MISSING')

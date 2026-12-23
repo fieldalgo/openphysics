@@ -564,7 +564,8 @@ def rectangle_summary_03(doc):
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f'  physics {name}: {kind}, headless single static rectangle, plane {p["plane"]}'
            + (', steady heat then prescribed-temperature mechanics' if thermal else ''),
-           f'  domain {dom} ({g["length_unit"]}); subdivision_count {doc.si["mesh"]["subdivision_count"]}']
+           f'  domain {dom} ({g["length_unit"]}); subdivision_count {doc.si["mesh"]["subdivision_count"]}'
+           + (f'; cell_diagonals {doc.si["mesh"]["cell_diagonals"]}' if 'cell_diagonals' in doc.si['mesh'] else '')]
     material = (f'  youngs_modulus {_authored(doc, where + ".youngs_modulus")}; poisson_ratio '
                 f'{_authored(doc, where + ".poisson_ratio")}')
     if thermal:
@@ -662,10 +663,12 @@ def solver_inputs(doc, mesh):
 
 def build_rectangle(doc):
     """The document's structured rectangle mesh in metres, nodes offset to the domain origin; the
-    side lengths subtract the converted corners (views.LENGTH_FORMULAS)."""
+    side lengths subtract the converted corners (views.LENGTH_FORMULAS). ``mesh.cell_diagonals`` cuts its
+    cells: "one_direction" (absent) or "alternating"."""
     from galerkin import rectangle_mesh
     grid = views.rectangle_mesh(doc, 'corners')
-    mesh = rectangle_mesh(*grid.lengths, *grid.subdivisions)
+    alternating = doc.si['mesh'].get('cell_diagonals') == 'alternating'
+    mesh = rectangle_mesh(*grid.lengths, *grid.subdivisions, diagonals='alternating' if alternating else 'uniform')
     mesh.nodes += grid.origin
     return mesh
 
@@ -761,6 +764,8 @@ def summary_03(doc, *, result_format, field_layout, arrays, balance, timings, me
         out['temperature_snapshot'] = dict(mesh_hash=snapshot.mesh_hash, temperature_hash=snapshot.temperature_hash,
                                            snapshot_hash=snapshot.snapshot_hash)
     mesh_block = {'nodes': int(mesh.num_nodes), 'triangles': int(len(mesh.triangles))}
+    if 'cell_diagonals' in (doc.si.get('mesh') or {}):
+        mesh_block['cell_diagonals'] = doc.si['mesh']['cell_diagonals']
     if minimum_angle is not None:
         mesh_block['minimum_triangle_angle'] = vo(minimum_angle, 'minimum_triangle_angle')
     values = {key: ta(value, key) if isinstance(value, list) else vo(value, key) for key, value in balance.items()}
