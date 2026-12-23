@@ -926,7 +926,10 @@ CAD 경로의 2차 요소를 승인했습니다("2차 요소부터 시작"). 버
 2. `S/element_order`에서 `CAD_RANGE`: 1이나 2가 아닌 정수.
 
 Studio와 작업기는 같은 코드와 경로를 냅니다. 편집(`addStudy`, `editStudy`)은 이 키를 다른 연구 필드처럼 받으며,
-1로 정하면 키를 지웁니다.
+1로 정하면 키를 지웁니다. `element_order`를 1로 정하거나 지우면 `element_shape`(17.1절)도 지워집니다. 같은 편집이
+`element_shape`에 값을 주면 그렇지 않습니다. `element_order`가 2가 아닌 연구에 `element_shape`를 남기는 편집은
+읽기와 같은 `CAD_SCHEMA`로 `S/element_shape`에서 거절됩니다. 종류를 `structural`과 `thermo_structural` 사이에서
+바꾸면 두 키가 남고, 다른 종류로 바꾸면 둘 다 빠집니다.
 
 ### 15.2 요소
 
