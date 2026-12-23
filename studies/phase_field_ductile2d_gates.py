@@ -52,7 +52,7 @@ class DuctilePath:
 
     def __init__(self, mesh, ell, held_damage, **kw):
         self.mesh, self.ell, self.held, self.kw = mesh, ell, held_damage, kw
-        start = _solve(mesh, ell, prescribed_displacement={(0, 0): 0.0, (0, 1): 0.0}, load_factors=[0.0],
+        start = _solve(mesh, ell, prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0}, load_factors=[0.0],
                        prescribed_damage=held_damage, **{k: v for k, v in kw.items()
                                                          if k not in ("yield_stress", "isotropic_hardening_modulus")})
         self.damage = start.damage.copy()
@@ -128,7 +128,7 @@ def plastic_zone(mesh, p, c):
     return float(np.hypot(*rel[yielded].T).max()), float(rel[ahead, 0].max()) if ahead.any() else 0.0
 
 
-def _initiation(path, ell, c, u_c, mesh, on_step=None, top=4.0):
+def _initiation(path, ell, c, u_c, mesh, on_step=None, top=4.0, extra=()):
     def load(s):
         return {("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): s * u_c}
 
@@ -137,7 +137,7 @@ def _initiation(path, ell, c, u_c, mesh, on_step=None, top=4.0):
 
     probes, balance = [], []
     low, high = 0.0, None
-    for s in list(np.arange(0.1, 0.81, 0.1)) + list(np.arange(0.82, top, 0.02)):
+    for s in sorted(set(np.round(list(np.arange(0.1, 0.81, 0.1)) + list(np.arange(0.82, top, 0.02)), 12)) | set(extra)):
         saved = path.save()
         entry = path.step(load(s))
         probes.append((float(s), entry["iterations"], entry["damage_change"], bool(grown(entry)), entry["wall"]))
@@ -179,11 +179,11 @@ def d4(args):
     zone = {}
 
     def on_step(s, entry):
-        if not zone and s >= brittle - 1e-12:
+        if not zone and abs(s - brittle) <= 1e-12:
             zone.update(factor=float(s), radius=plastic_zone(mesh, entry["p"], c)[0],
                         ahead=plastic_zone(mesh, entry["p"], c)[1])
 
-    factor, balance, probes = _initiation(path, ell, c, u_c, mesh, on_step)
+    factor, balance, probes = _initiation(path, ell, c, u_c, mesh, on_step, extra=(brittle,))
     return dict(toughness=tough, griffith_displacement=u_c, yield_stress=sigma_y, k_at_brittle_onset=k_one,
                 irwin_zone=cases.PLATE_A / 10, brittle_factor=brittle, initiation_factor=factor,
                 delay_ratio=None if factor is None else factor / brittle, plastic_zone_at_brittle_onset=zone,

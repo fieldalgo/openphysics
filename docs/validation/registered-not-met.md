@@ -1237,6 +1237,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A displacement finite-element collapse load below the exact limit load means that P_L does not apply to this geometry and these boundary conditions, that the mesh's collapse has not been reached at 60 σ_y H/E′, or that the engine or the set-up is wrong in a way the other gates do not see"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it"
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D6; Check: convergence: the load–displacement curve of D4 at c = l/2, l/4, l/8; Criterion: the peak reaction converges: successive differences decreasing, ratio ≥ 1.5; Measured: stopped before its run: the engine refuses c = l/2 on the D4 mesh (right triangles, longest edge √2 c = 0.707 l, above the brittle engine's l/2 `RESOLUTION_LIMIT`), so the three registered meshes cannot all run. Proposed: c = l/4, l/8, l/16, or c read as the longest edge (h = l/2, l/4, l/8). Post hoc, not part of the gate: the c = l/4 curve (0.1 to 0.8 U_c by 0.1, then by 0.05) peaks at 2.444e7 N/m at 1.20 U_c, and the crack runs through in the step to 1.25 U_c (reaction 4.6e4 N/m; on D4's path of 0.02 steps it had not started at 1.304 U_c, so the step size matters); 17 solves, 630 iterations, 1,362 s. The c = l/8 run was stopped with the gate; **not decidable** as registered (stopped before its run)
+  - **Cause:** "the engine refuses c = l/2 on the D4 mesh (right triangles, longest edge √2 c = 0.707 l, above the brittle engine's l/2 `RESOLUTION_LIMIT`)"
+  - **Next action:** "Proposed: c = l/4, l/8, l/16, or c read as the longest edge (h = l/2, l/4, l/8)"
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "the peak reaction converges"
 
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
