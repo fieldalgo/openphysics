@@ -1,0 +1,26 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_contact3d_large_sliding.py": 370.6
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_contact3d_large_sliding.py::test_g1_no_jumps_across_pairing_changes": 35.4,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_g2_registered_path": 12.2,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_l_small_sliding_limit[False]": 15.8,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_l_small_sliding_limit[True]": 36.2,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_p_d_full_slip_along_the_aligned_points_post_hoc": 17.2,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_p_d_full_slip_registered_path_regression": 55.5,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_p_d_two_elastic_blocks_frictionless_path_is_exact[False]": 31.6,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_p_d_two_elastic_blocks_frictionless_path_is_exact[True]": 40.9,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[False]": 20.4,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[True]": 20.8,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q1_tangent_mixed_stick_slip_on_a_rigid_cap": 9.1,
+   "tests/galerkin/test_contact3d_large_sliding.py::test_schur_and_bordered_newton_solves_agree": 18.3
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_contact3d_large_sliding.py": 57.2
+  }
+ }
+}
