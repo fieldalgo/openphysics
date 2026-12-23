@@ -2871,7 +2871,8 @@ foam layer on a rigid wall (its absorption coefficient).
 - **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
   document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
   frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
-  record that would not hold even one frequency's fields in 8 MB. A run estimated over 30 s asks first.
+  record that would not hold even one frequency's fields in 8 MB, which binds first near 150,000 unknowns (the
+  resonator at 0.1 mm is refused by it, an estimated 8.9 MB). A run estimated over 30 s asks first.
 
 Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,

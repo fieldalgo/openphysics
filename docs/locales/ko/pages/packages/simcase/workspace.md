@@ -2295,7 +2295,8 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   종류의 거부가 보입니다.
 - **한계.** 메시를 만든 뒤, 풀기 전에 추정치와 바꿀 것, 그리고 Python과 명령줄에서는 문서가 끝까지 실행된다는 말과 함께
   거부합니다: 이 종류의 미지수 300,000개, 미지수 × 주파수 2,000,000(한 스레드에서 잼: 0.1 mm의 공명기, 미지수 약 158,000개에
-  주파수 12개, 101.7 s), 한 주파수의 장도 8 MB에 들어가지 않는 기록. 30 s가 넘게 걸릴 것으로 추정되는 실행은 먼저 묻습니다.
+  주파수 12개, 101.7 s), 한 주파수의 장도 8 MB에 들어가지 않는 기록. 기록 한계는 미지수 약 150,000개에서 먼저 걸립니다(0.1 mm의
+  공명기는 추정 8.9 MB로 이 한계에 거부됩니다). 30 s가 넘게 걸릴 것으로 추정되는 실행은 먼저 묻습니다.
 
 검사: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`, 틀의
 node 시험, `tools/studio_browser/physics2d_acoustics_browser.mjs`(흡음 덕트, 흡음 그래프, 행에서 거부되는 둘째 구동, 늦은 답,
