@@ -261,10 +261,20 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
 /// [`face_points_by`]'s points, each with the face's normal there when the search found one
 /// (`face_normal_at` at that point, as asked again later: the same call on the same point).
 pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    // A kernel query copies the whole body it asks for its rollback, so on a body of many faces (an
+    // underfill round hundreds of bumps) each face's normals are asked of that face alone, copied once
+    // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
+    // where the kernel refuses the copy.
+    let alone = body.face_count() >= sample::FACE_COPY_FACES;
     face_samples(body)?
         .into_iter()
         .enumerate()
         .map(|(f, (candidates, corners))| {
+            let one = if alone { sample::face_alone(body, f) } else { None };
+            let normal_at = |q: Vec3| match &one {
+                Some(one) => one.face_normal_at(0, q),
+                None => body.face_normal_at(f, q),
+            };
             // The centroid of the face's largest triangle, moved onto the face; where the face has
             // no normal there (the point lies outside its trim: on an imported near-horn torus of
             // NIST CTC-05 the kernel's closest point from that centroid settles outside the face),
@@ -279,13 +289,13 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
                 if first.is_none() {
                     first = Some(q);
                 }
-                if let Ok(Some(n)) = body.face_normal_at(f, q) {
+                if let Ok(Some(n)) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
             // last, a corner of the face's mesh (on its boundary) where the face has a normal
             for q in corners {
-                if let Ok(Some(n)) = body.face_normal_at(f, q) {
+                if let Ok(Some(n)) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
