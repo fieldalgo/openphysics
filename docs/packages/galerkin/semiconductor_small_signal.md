@@ -74,6 +74,17 @@ grid of 20 points per decade, and each sign change is refined by bisection to a 
 the lowest crossing or None, and `corner_count` is the number found. Crossings closer together than one grid step
 (a factor 1.122) can be missed. It is not a transistor's `f_T`.
 
+A sign change of `-Im Y_kk / Re Y_kk - 1` is a crossing only if both parts of `Y_kk` are above their rounding scales
+at the end of its bisection, and the value there is within 1e-6 of 0. Where `Re Y_kk` passes through zero, the ratio
+changes sign without a crossing (a pole), and that is not counted. Where a part is below its scale, no decision is
+possible, and a `RuntimeWarning` gives the number of such sign changes.
+
+A `RuntimeWarning` also names each driven contact whose `Re Y_kk` is below its rounding scale at a requested
+frequency. There the conductance, its sign included, is rounding. One case is a wide gap: a diode with
+`ni` = 1e4 m^-3 and 1e22 m^-3 on both sides gives `Re Y_kk` of 1e-21 and 4e-14 S/m on its two contacts, which should
+be equal, under scales of about 1e-12 S/m. Before this check, it gave its right contact eight "corners" between 300 Hz
+and 7 kHz.
+
 ## Limits
 
 - **Strong inversion is not covered.** The steady solve does not converge there (see the
