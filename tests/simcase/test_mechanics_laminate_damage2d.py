@@ -192,6 +192,10 @@ REFUSED = [
     (STRIP, {PULL+"layers": []}, "E-CONTRACT", PULL+"layers"),
     (STRIP, {"study.type": "sweep"}, "E-CONTRACT", "study.type"),
     (STRIP, {"results.plots": True}, "E-CONTRACT", "results.plots"),
+    (STRIP, {PULL+"held": None}, "E-KEY-MISSING", PULL+"held"),
+    (STRIP, {PULL+"held": {"left": ["x"]}}, "E-KEY-MISSING", PULL+"held"),
+    (STRIP, {PULL+"held": {"bottom": ["y"], "left": ["y"]}}, "E-CONTRACT", PULL+"held.left"),
+    (HOLE, {PULL+"prescribed_displacement": {"top": ["0.01 mm", "0 mm"]}}, "E-CONTRACT", PULL+"symmetry[0]"),
     (STRIP, {COUPON+"background.material": "carbon"}, "E-CONTRACT", COUPON+"background.material"),
 ]
 
@@ -204,7 +208,7 @@ def test_d6_refusals_name_their_code_and_path(tree, changes, code, path):
     assert (code, path) in found, found
 
 
-def test_d6_a_second_laminate_and_a_free_rigid_motion():
+def test_d6_a_second_laminate():
     other = changed(HOLE, {COUPON+"features": [*HOLES, {"name": "patch", "type": "rect", "x": 2, "y": 3, "w": 1, "h": 1,
                                                         "material": "carbon"}]})
     with pytest.raises(DocumentError) as error:
@@ -229,6 +233,14 @@ def test_d7_the_size_a_refusal_names_is_accepted(tree):
     assert "matrix_compression" in text and "Smallest limit of each ply material: carbon 0.596 mm" in text
     size = text.split("mesh.element_size ")[1].split(" fits everywhere")[0]
     ld.laminate_damage2d_mesh(changed(tree, {"mesh.element_size": size}))
+
+
+def test_d7_the_documents_size_check_is_the_engines(solved):
+    for r in solved.values():
+        ratio, (_triangle, ply, mode), _extent, _allowed = ld._worst(r.doc, r.mesh, ld.engine_material(r.doc))
+        engine = r.solved.size_ratio
+        assert abs(ratio.max()/engine.max()-1) <= 1e-12
+        assert abs(engine[ply, mode]/engine.max()-1) <= 1e-12
 
 
 # -- D8: warnings -------------------------------------------------------------------------------------------------

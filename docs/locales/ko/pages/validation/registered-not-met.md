@@ -2241,6 +2241,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 적층: 이름 붙인 적층, 강도, 파손: 확립되지 않음: "Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)"
 
+### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D9; 확인: `symmetry`를 쓴 절반과 전체 시편: 첫 손상 때의 힘, 메시 다섯; 기준: 2 %; 측정: **registered, not met: −7~+6 %**
+  - **원인:** "D9가 어긋난 까닭은 대칭이 아니라 메시입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "첫 손상 때의 힘, 메시 다섯"
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D9; 확인: `symmetry`를 쓴 절반과 전체 시편: 최대 힘; 기준: 5 %; 측정: **registered, not met: 8.7 %**(2 × 2346 N과 5100 N)
+  - **원인:** "D9가 어긋난 까닭은 대칭이 아니라 메시입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "전체 시편: 최대 힘"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
@@ -2552,6 +2563,8 @@
   - **항목이 아닌 이유:** K6(a) 행은 통과했으며 '판정 불가 0'은 판정 불가 점의 개수일 뿐이라 미충족 결과가 아닙니다.
 - **줄** ([원통 검사](../packages/galerkin-refsol/permanent_magnet_3d.md#원통-검사)): 미달 둘은 등록한 그대로 둡니다.
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
+- **줄** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): 기준은 첫 실행 전에 등록했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은 `tests/simcase/test_mechanics_laminate_damage2d.py`입니다.
+  - **항목이 아닌 이유:** 이 문서에서 "registered, not met"이 가리키는 것을 정의합니다. 충족하지 못한 기준은 위에 있습니다.
 - **줄** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): **Newton**(위 Picard 결과를 본 뒤 2026-12-07 사전 등록; `tests/simcase/test_joule_steady3d_newton.py`와 [엔진 시험](../packages/galerkin/steady_joule_heat3d.md#검증)). Newton은 같은 이산 방정식을 풀므로 정확도는 일치 관문을 통해 Picard 결과를 물려받습니다. 위 판정도 그대로이며, Picard에서 미달인 관문은 Newton에서도 미달입니다.
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 구현 전에 등록했습니다(2026-12-15). `tests/simcase/test_mechanics_thermoelastic3d_p2.py`와 `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py`가 이를 담고, 시험 파일에 넣기에 큰 셋은 `studies/thermoelastic3d_p2.py`가 담습니다. 충족하지 못한 등록 기준은 시험이 값을 출력만 하고 단언하지 않으며, 아래에 숫자와 함께 적었습니다.
