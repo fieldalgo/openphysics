@@ -32,6 +32,8 @@
 - [선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md)
 - [지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 가장 낮은 모드
+- [설계 스펙트럼에 대한 3D 구성 요소의 최대 응답(`mechanics.response_spectrum3d`)](../packages/simcase/mechanics_response_spectrum3d.md):
+  밑면이 흔들리는 `3d` 구성 요소 하나, 가장 낮은 모드들을 SRSS나 CQC로 합침
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 하중의 가장 낮은 양의 하중 배수
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):
