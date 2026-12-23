@@ -264,8 +264,8 @@ Reported:
 `solve_edge_current_3d(..., pml=PMLBox(...))` uses the Cartesian layer of
 [`maxwell3d`](maxwell3d.md#perfectly-matched-layer) on Whitney edges. The equivalence surface S and its
 outer layer of tetrahedra must lie in the layer's inner box; `far_field_pattern_3d` and
-`radiated_electric_field_3d` are unchanged and do not check this. `pml=None` gives results bit-identical
-to those before the layer existed.
+`radiated_electric_field_3d` are unchanged and do not check this. Adding the layer left the results of
+`pml=None` bit-identical; since the factorization of 2026-12-23 they agree within the registered 1e-10.
 
 **Validation** (registered before the layer was written). Case D in the inner box [−L/2, L/2]³ with a
 layer of d = 0.3 m on six sides, σ_max = 3c ln(10⁶)/(2d) (continuous normal-incidence reflection 1e-6),
