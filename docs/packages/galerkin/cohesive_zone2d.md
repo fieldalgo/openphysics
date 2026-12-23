@@ -368,7 +368,9 @@ error of the internal forces is accepted. The results are therefore not bit-iden
 A path now ends where a part of the body that no support holds comes off, with `CohesiveConvergenceError.separated` true, by the rule of the
 [3D module](cohesive_zone3d.md#solution). Paths whose supports hold both arms are not affected. Without this rule the
 shared solver took an upper arm that floats away for a solution where only the lower arm is held: no force from 0.09 mm on, instead of
-6,572 N/m. With it, eight such runs agree with the module's first solver to 5e-12 of the largest force up to the separation.
+6,572 N/m. With it, eight such runs agree with the module's first solver to 5e-12 of the largest force up to the separation. That is the
+value of those runs, not a bound: over 37 other runs of an independent review the force differs by up to 1e-8 and the damage by up to 3e-5. In one more, where the end
+of the upper arm is pressed down, the first solver itself had jumped to a separated state and lost 14 % of the work; there the answer changes.
 
 The module now also gives a `RuntimeWarning` when fewer than 2 interface elements lie across the softening zone, by the count of the
 [3D page](cohesive_zone3d.md#solution). In the runs above the fewest are 5.6 (DCB, n_t = 4), 10.7 (n_t = 8), 12 and 23 (ENF), so none
