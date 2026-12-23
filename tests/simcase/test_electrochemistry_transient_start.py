@@ -150,15 +150,19 @@ def test_t3_a_run_without_porous_electrodes_is_not_restarted(monkeypatch):
 
 @pytest.mark.filterwarnings("error::RuntimeWarning")
 def test_the_stopped_first_attempt_names_its_reason_and_prints_no_numpy_warning():
-    """The 2 V cell's first attempt printed numpy's "invalid value encountered in at": a line-search trial took the
-    overpotential so far that the Butler-Volmer exponential overflowed (alpha f eta = 2459) and the residual summed inf
-    and nan. The engine now checks the trial's kinetics before assembling it and stops the attempt with that reason,
-    which the restart's note states. With RuntimeWarning raised as an error the run converges."""
+    """The 2 V cell's first attempt printed numpy's "invalid value encountered in at": line-search trials took the
+    overpotential so far that the Butler-Volmer exponential overflowed and the residual summed inf and nan. The engine
+    now checks a trial's kinetics before assembling it and rejects it (the step is halved, as for its non-finite merit
+    before); the attempt's stop names the last such trial, and the restart's note states it. With RuntimeWarning raised
+    as an error the run converges."""
     result = run(Document.from_dict(transient("0.1 V", "2 V", "0 V", "1.7 V")), verbose=False)
     assert result.solved.first_step_restarted is True
     why = result.solved.first_attempt
-    assert why.startswith("the Newton step at iteration ") and "took the overpotential of porous electrode " in why
-    assert "where the Butler-Volmer exponent alpha f eta = " in why and why.endswith("the step left the physical range")
+    # the attempt runs its 50 iterations as before (its trials outside the finite kinetics are rejected, not
+    # assembled), and the stop names the last such trial
+    assert why.startswith("Newton did not reach 1e-10 in 50 iterations") and "; a trial at iteration " in why
+    assert "took the overpotential of porous electrode " in why and "where the Butler-Volmer exponent alpha f eta = " in why
+    assert why.endswith("the step left the physical range")
     (note,) = [d for d in result.doc.diagnostics if d.code == "I-FIRST-STEP-RESTARTED"]
     assert why in str(note.message)
 
@@ -167,3 +171,60 @@ def test_the_stopped_first_attempt_names_its_reason_and_prints_no_numpy_warning(
 def test_the_shipped_transient_example_prints_no_numpy_warning():
     result = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
     assert result.solved.first_step_restarted is False and result.solved.first_attempt == ""
+
+
+# ---- post hoc: an out-of-range trial is rejected, as a non-finite merit was; it does not stop the solve -------
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_an_out_of_range_full_step_is_backtracked_and_the_solve_converges(monkeypatch):
+    """A trial outside the finite kinetics is not assembled; the line search halves the step as it did for its
+    non-finite merit. Here the first full Newton step is taken as out of range: the halved step is taken, and the
+    steady cell converges (raising at the first such trial would have stopped it)."""
+    rejected = []
+    original = ec._Assembler.out_of_range
+
+    def first_full_step_outside(self, u):
+        if not rejected:
+            rejected.append(True)
+            return "took the overpotential of porous electrode 'electrode' to 1000 V (a test)"
+        return original(self, u)
+    monkeypatch.setattr(ec._Assembler, "out_of_range", first_full_step_outside)
+    r = engine(cell("0.1 V", "3.9 V", "0 V", "3.6 V"))()
+    assert rejected and r.relative_residual <= ec.NEWTON_TOLERANCE
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_with_best_set_an_out_of_range_trial_returns_best_and_does_not_raise(monkeypatch):
+    """Once an iterate is within NEWTON_TOLERANCE (best), a line search whose every trial is out of range returns
+    best, as the exhausted line search always did, instead of raising."""
+    within, rejected = [], []
+    measure, original = ec._Solver.measure, ec._Assembler.out_of_range
+
+    def watched(self, R, sc):
+        rel, merit = measure(self, R, sc)
+        if rel <= ec.NEWTON_TOLERANCE:
+            within.append(rel)
+        return rel, merit
+
+    def outside_once_within(self, u):
+        if within:
+            rejected.append(True)
+            return "took the overpotential of porous electrode 'electrode' to 1000 V (a test)"
+        return original(self, u)
+    monkeypatch.setattr(ec, "NEWTON_TARGET", 0.0)            # keep iterating past the acceptance level
+    monkeypatch.setattr(ec._Solver, "measure", watched)
+    monkeypatch.setattr(ec._Assembler, "out_of_range", outside_once_within)
+    r = engine(cell("0.1 V", "3.9 V", "0 V", "3.6 V"))()
+    assert rejected and r.relative_residual == min(within)
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_a_line_search_that_ends_out_of_range_names_the_reason(monkeypatch):
+    """With every trial out of range and no iterate within the tolerance, the line search ends and says why."""
+    monkeypatch.setattr(ec._Assembler, "out_of_range",
+                        lambda self, u: "took the overpotential of porous electrode 'electrode' to 1000 V (a test)")
+    with pytest.raises(ec.ElectrochemistryConvergenceError) as caught:
+        engine(cell("0.1 V", "3.9 V", "0 V", "3.6 V"))()
+    assert str(caught.value).startswith("line search found no decrease of the residual (iteration 0")
+    assert str(caught.value).endswith("; the last trial at iteration 1 took the overpotential of porous electrode "
+                                      "'electrode' to 1000 V (a test): the step left the physical range")
