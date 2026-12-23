@@ -75,7 +75,7 @@ of the interface carry no interface traction of their own; the bodies hold them.
   such substep is found the step ends in `CohesiveConvergenceError`, which names it; its `partial` is the result of
   the steps before it.
 - A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
-  of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Newton can
+  of rounding errors. The supports, the points that can still carry at least 1e-6 of their strength and the faces in contact, along their normal, are what holds a part. Newton can
   reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
   separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
 - Dissipation control needs a point that softens. When the halved steps stop just below the next onset, its first iteration

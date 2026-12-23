@@ -35,6 +35,8 @@ WORK_BALANCE_WORK_SHARE = 0.05
 MINIMUM_ZONE_ELEMENTS = 2.0
 #: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
 RELEASED_FRACTION = 0.1
+#: a point that can still carry less than this fraction of its strength does not hold a part of the body
+HOLDING_FRACTION = 1e-6
 #: a point this close to its damage surface, as a fraction of the separation there, is on it
 ON_SURFACE = 1e-12
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
@@ -294,15 +296,19 @@ class LoadPath:
         """No rigid motion of the parts leaves every row at zero."""
         return np.linalg.matrix_rank(rows, tol=1e-9 * max(np.linalg.norm(rows), 1e-300)) == rows.shape[1]
 
-    def leaves_a_loose_part(self, state):
+    def leaves_a_loose_part(self, state, contact=True):
         """The supports, the points that still hold and the faces in contact leave a part a rigid motion.
 
         Such a state is no solution: any position of that part balances, with forces of rounding errors. Newton can
-        reach one from far below the separation, by turning the part away, so it halves the step like a divergence."""
-        apart = state[2] >= 1.0
+        reach one from far below the separation, by turning the part away, so it halves the step like a divergence.
+        A point with next to no strength left does not hold either: whether the damage of a separating point ends at 1
+        or a rounding error below it depends on the order of the additions. Contact holds along the normal only;
+        contact=False leaves it out."""
+        _, _, damage, _, onset, final = state
+        apart = (1.0 - damage) * final < HOLDING_FRACTION * (final - damage * (final - onset))
         if not self.needs_interface or not apart.any():
             return False
-        touching = apart & (state[0][:, -1] < CONTACT_BAND * self.params[1])
+        touching = apart & (state[0][:, -1] < CONTACT_BAND * self.params[1]) & contact
         motions = self.point_rows.shape[2]
         return not self.restrained(np.vstack([self.support_rows, self.point_rows[~apart].reshape(-1, motions),
                                               self.point_rows[touching][:, -1]]))
@@ -487,7 +493,7 @@ class LoadPath:
                 self.accept(solved)
                 iters, subs, at, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
-            more = self._dissipation_control(index, start, target, arcs, loose)
+            more = self._dissipation_control(index, start, target, arcs, loose, smallest)
             iters, arcs = iters + more[0], more[1]
             if more[2]:
                 return iters, subs + 1, arcs
@@ -495,7 +501,7 @@ class LoadPath:
             ds = target - at
         return iters, subs, arcs
 
-    def _dissipation_control(self, index, start, target, arcs, loose):
+    def _dissipation_control(self, index, start, target, arcs, loose, smallest):
         """A snap-back of the controlled displacement itself: dissipation-based arc length until an equilibrium
         at the target exists from the more damaged state, or until no point is left on its damage surface (those that
         softened have separated). From there the response is elastic up to the next onset and nothing dissipates, so
@@ -519,17 +525,24 @@ class LoadPath:
             if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
                     or direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
-                if tau < tau_min and (self.loose or loose):
+                if tau >= tau_min:
+                    continue
+                # a part came loose here or at the smallest increment of the control displacement, or it was loose, or
+                # rested on the other one, before this step
+                loose = loose or self.loose or self.leaves_a_loose_part(self.state, contact=False)
+                if not loose:
+                    at = self.c @ self.u
+                    self.newton(self.c, 0.0, at + np.clip(target - at, -smallest, smallest), False)
+                    loose = self.loose
+                if loose:
                     error = CohesiveConvergenceError(
                         f"load step {index} (control_displacement {float(target)!r} m) separates a part of the body "
                         "that no support holds: its position is undetermined from there on", index)
                     error.separated = True
                     raise error
-                if tau < tau_min:
-                    raise CohesiveConvergenceError(
-                        f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
-                        "displacement or dissipation control", index)
-                continue
+                raise CohesiveConvergenceError(
+                    f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
+                    "displacement or dissipation control", index)
             self.accept(solved)
             iters, arcs, loose = iters + solved[3], arcs + 1, False
             tau = min(1.5 * tau, tau_max)
