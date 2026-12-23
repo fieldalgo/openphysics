@@ -721,7 +721,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         if time_stepping == "fixed" and longest is not None:
             pieces = int(np.ceil((target - t) / longest * (1 - 1e-12)))
             h = (target - t) / max(pieces, 1)
-        while target - t > 1e-14 * max(abs(target), span):
+        while target - t > 4 * np.spacing(max(abs(target), abs(t))):
             if time_stepping == "fixed":
                 h_step = target - t if longest is None else min(h, target - t)
                 if target - t - h_step <= 1e-12 * h_step:
@@ -742,7 +742,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                     if err > 1.0:
                         rejected += 1
                         h = h_step * factor
-                        if h < 1e-14 * max(abs(target), span):
+                        if h < 4 * np.spacing(max(abs(target), abs(t))):
                             raise ValueError("the step size fell below its floor")
                         continue
                     clipped = h_step < h
@@ -755,7 +755,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
             accepted += 1
             sizes.append(h_step)
             rows.append(row)
-            t += h_step
+            # land on the output time exactly: t + (target - t) can miss it by one unit in the last place
+            t = float(target) if h_step == target - t else t + h_step
             T = T_new
             excursion = max(excursion, float(np.max(T)) - high, low - float(np.min(T)))
         out.append(T.copy())
