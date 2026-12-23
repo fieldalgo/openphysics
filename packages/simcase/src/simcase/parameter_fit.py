@@ -349,6 +349,9 @@ def _csv_rows(entry: dict, base) -> list[dict]:
         raise FitError("data.csv", f"{str(path)!r} is not UTF-8 text (byte {exc.start}: "
                                    f"{exc.object[exc.start:exc.start + 1]!r}); save the CSV file as UTF-8",
                        code="E-CONTRACT") from None
+    repeated = [c for i, c in enumerate(header) if c in header[:i]]
+    if repeated:
+        raise FitError("data.csv", f"repeats the column {repeated[0]!r}; give each column once", code="E-CONTRACT")
     unknown = [c for c in header if c not in _CSV_COLUMNS]
     if unknown:
         raise FitError("data.csv", f"has an unknown column {unknown[0]!r}; the columns are "
