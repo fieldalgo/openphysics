@@ -85,6 +85,7 @@ errors run with `OPENPHYSICS_HOMOGENIZATION_FULL=1`.
 | H2 | three layers k = (1, 10, 3), (E, ν) = (1, 0.30), (10, 0.25), (3, 0.40) GPa, fractions (0.2, 0.5, 0.3): stacked along x, along y, and 45° stripes | error ≤ 1e-11 (exact: piecewise linear fields) | ≤ 1.2e-14 |
 | H3 | checkerboard k = 1, 10; criss-cross meshes n = 8–128 | symmetric to 1e-12; above √10 and decreasing; rate 2λ ± 0.15; extrapolation ≤ 2e-3 | ≤ 3.4e-15; 3.757, 3.495, 3.352, 3.271, 3.225; rate 0.790 (2λ = 0.780); 3.4e-4 |
 | H4 | circles f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005 | inside the Hashin–Shtrikman bounds at every level | **registered, not met** at f = 0.2: h = 0.04, 0.02 (k = 10) and h = 0.04–0.01 (k = 0.1) lie outside by 2.5e-5 to 2.0e-3 (relative); met at f = 0.5 and at h = 0.005 |
+| H4b | registered 2026-12-23, before its runs: circles f = 0.2, 0.3, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005 | inside the Hashin–Shtrikman bounds at the fraction the mesh holds, at every level | **registered, not met** at f = 0.2, k = 0.1: h = 0.04 and 0.02 lie above the upper bound by 6.5e-4 and 7.7e-5 (relative); met in the other 22 of 24 runs |
 | H5 | same cases against Rayleigh's multipole solution | finest error ≤ 5e-4; log-log slope in [1.6, 2.4]; K_xy ≤ 1e-12 | 9.4e-6–4.3e-5; 1.98–2.00; ≤ 2.5e-14 |
 | H6 | f = 0.3, equal μ = 1 GPa, λ = 1 and 10 GPa (Hill's exact result) | deviatoric part ≤ 1e-11; bulk part finest ≤ 5e-4, slope in [1.6, 2.4] | ≤ 2.0e-13; 1.1e-5 (strain), 5.1e-6 (stress); 1.88, 1.93 |
 | H7 | f = 0.3, (3 GPa, 0.35) with (70 GPa, 0.22) | between Reuss and Voigt (eigenvalues ≥ −1e-12 ‖C‖) | margin ≥ +1.06e-2 |
@@ -123,5 +124,9 @@ by O(h²) (0.49920 instead of 0.5 at h = 0.04). At f = 0.2 the square array lies
 of a Hashin–Shtrikman bound (1.39146 against 1.39130 for k = 10, 0.71867 against 0.71875 for
 k = 0.1), and that area error (5.9e-4 and 2.1e-3 at h = 0.04) carries the coarse levels outside.
 The criterion is not changed and the test asserts the bound only where it was met.
+
+**H4b.** With the bounds taken at the polygon's own fraction (0.41 % below f = 0.2 at h = 0.04), every case with k_i/k_m = 10 is inside. What is left at
+f = 0.2 and k = 0.1 is the discretization error: P1 temperatures overestimate the conductivity, and there the exact value lies within 1.1e-4 of the
+upper bound. It closes with the mesh: h = 0.01 and 0.005 are inside. A fraction wrong by +1 % puts f = 0.2 and 0.3 outside at every level.
 
 Measured on Linux, Python 3.12, the pinned NumPy and SciPy, one thread. Not run: macOS, Windows.

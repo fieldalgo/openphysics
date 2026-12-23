@@ -736,6 +736,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The meshes approximate each circle by an inscribed polygon, so the inclusion is smaller by O(h²) (0.49920 instead of 0.5 at h = 0.04)."
   - **Next action:** not documented
   - **Impact:** Periodic unit cells: effective conductivity and plane stiffness: not established: "inside the Hashin–Shtrikman bounds at every level; measured: **registered, not met** at f = 0.2"
+- **Item** ([Validation](../packages/galerkin/homogenization.md#validation)): H4b; case: registered 2026-12-23, before its runs: circles f = 0.2, 0.3, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; criterion: inside the Hashin–Shtrikman bounds at the fraction the mesh holds, at every level; measured: **registered, not met** at f = 0.2, k = 0.1: h = 0.04 and 0.02 lie above the upper bound by 6.5e-4 and 7.7e-5 (relative); met in the other 22 of 24 runs
+  - **Cause:** "P1 temperatures overestimate the conductivity, and there the exact value lies within 1.1e-4 of the upper bound"
+  - **Next action:** "It closes with the mesh: h = 0.01 and 0.005 are inside."
+  - **Impact:** Periodic unit cells: effective conductivity and plane stiffness: not established: "inside the Hashin–Shtrikman bounds at the fraction the mesh holds, at every level"
 
 ### [hyperelasticity3d.md](../packages/galerkin/hyperelasticity3d.md)
 
