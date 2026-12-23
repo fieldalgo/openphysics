@@ -33,12 +33,13 @@
 | 키 | 뜻 |
 |---|---|
 | `usable_limit` | 고체가 안정한 전압의 한계. `travel`과 `reason`이 함께 있음 |
-| `usable_limit.reason` | `pull_in`: 전압이 그곳에서 최댓값. `another_mode_before_the_voltage_maximum`: 다른 것이 먼저 무너짐. 대개 무르고 두꺼운 층의 표면 잔물결 |
+| `usable_limit.reason` | `pull_in`: 전압이 그곳에서 최댓값. `another_mode_before_the_voltage_maximum`: 다른 것이 먼저 무너짐. 무르고 두꺼운 층의 표면 잔물결이나 기둥 위에서 기우는 판 등 |
 | `voltage_maximum` | 곡선에서 가장 큰 전압. **`reason`이 `pull_in`이 아니면 안전한 한계가 아님.** `pull_in`일 때만 `pull_in_electric_potential`로도 냄 |
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | 둘이 얼마나 떨어져 있는지 |
 | `limited_by` | 엔진이 알리는 더 자세한 이유: `pull_in`, `resolved_motions`(메시가 푸는 운동), `short_waves`(그보다 짧은 파장) |
 | `limit_of_all_mesh_motions` | 요소 하나 크기의 운동까지 셌을 때의 한계와 `usable_limit`에 대한 비. 이 메시가 짧은 잔물결에 얼마나 틀리는지 보여 줌 |
 | `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | 잔물결 한계가 뺀 것, 또는 아무 변도 판정하지 못했다는 사실: 모서리 근처의 점. 균일하지 않은 상태에는 독립 참조가 없음 |
+| `symmetry_note` | `sliding_boundary`가 있을 때: «안정»은 그 대칭 안에서 안정하다는 뜻. **기움처럼 그 대칭이 없는 움직임은 판정하지 않으며 더 낮은 전압에서 올 수 있음.** 온 구조로 확인할 것. 없으면 null |
 | `curve_end` | 찾기를 끝낸 곳. `reason`은 `maximum_travel`이거나, 한계를 찾은 뒤 풀이가 더 나아가지 못했으면 `solver_stopped`이고 `detail`에 그 메시지가 있음. `maximum_travel`까지 한계를 찾지 못했으면 `usable_limit`은 큰 수가 아니라 null. 한계를 찾기 전에 풀이가 멈추면 오류 |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | 한계를 얼마나 아는지. 아래 참고 |
 
@@ -106,7 +107,7 @@
 - **`ground`**: 접지 전극의 경계 이름. 간극에만 닿아야 합니다.
 - **`prescribed_displacement`**: 지지, `{경계: {"x": "0 um", "y": "0 um"}}`. 0만 받습니다. 둘 다에 닿은 면에서는 고체 쪽만
   고정합니다. 모든 강체 운동을 막아야 합니다.
-- **`sliding_boundary`**: 주기 셀의 옆면처럼 간극 메시가 따라 미끄러지는 곧은 벽. 나머지 간극 벽은 절연이고 제자리에
+- **`sliding_boundary`**: 주기 셀의 옆면이나 대칭면처럼(`symmetry_note` 참고) 간극 메시가 따라 미끄러지는 곧은 벽. 나머지 간극 벽은 절연이고 제자리에
   있습니다(`I-DEFAULT-BOUNDARY`).
 - **`prescribed_electric_potential`**(선택): 전압 하나 또는 `{"unit": "V", "values": [..]}`. 0 이상이고 커지는 순서.
 - **`maximum_travel`**(0.6): 표면이 간극의 이 비율만큼 움직이면 곡선을 끝냅니다. 바로 뒤에서 찾은 전압 최댓값은 마지막 상태로 남깁니다.
