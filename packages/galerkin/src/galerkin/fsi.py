@@ -150,6 +150,18 @@ def region_submesh(mesh, region):
     return out, nodes_used
 
 
+def _only_two_regions(mesh, fluid_region, solid_region):
+    """Refuse triangles of any region other than the fluid and the solid: the coupling treats every edge the fluid
+    shares with another region as its interface with the solid."""
+    if mesh.regions is None or mesh.region_names is None:
+        return
+    names = [mesh.region_names[k] for k in np.unique(np.asarray(mesh.regions)).tolist()]
+    extra = [n for n in names if n not in (fluid_region, solid_region)]
+    if extra:
+        raise ValueError(f"the mesh has triangles of regions {extra} besides the fluid {fluid_region!r} and the solid "
+                         f"{solid_region!r}; the coupling takes two regions: merge or remove the others")
+
+
 # ============================================================================= the solid
 
 @dataclass(frozen=True, eq=False)
@@ -895,6 +907,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     fluid, fmap = region_submesh(mesh, fluid_region)
     solid, smap = region_submesh(mesh, solid_region)
+    _only_two_regions(mesh, fluid_region, solid_region)
     if "interface" not in fluid.boundary_edges:
         raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface edges")
     solid_space = _p2.space(solid)
@@ -1514,6 +1527,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     t, dt = _flow.times(time)
     fluid, fmap = region_submesh(mesh, fluid_region)
     solid, smap = region_submesh(mesh, solid_region)
+    _only_two_regions(mesh, fluid_region, solid_region)
     if "interface" not in fluid.boundary_edges:
         raise ValueError(f"the regions {fluid_region!r} and {solid_region!r} share no interface edges")
     exterior = [tag for tag in fluid.boundary_edges if tag != "interface"]

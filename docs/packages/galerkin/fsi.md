@@ -66,6 +66,7 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
 `force_per_depth` (N/m at the P2 degrees of freedom), `initial_displacement` and `load_steps`. `region_submesh(mesh,
 region)` extracts one region with its boundary tags and an "interface" tag. The tag name "interface" is reserved: a
 mesh that already has a boundary tag of that name is refused, where an earlier version overwrote it.
+Both solvers take a mesh of exactly two regions; triangles of any other region are refused by name.
 
 ## Results
 
