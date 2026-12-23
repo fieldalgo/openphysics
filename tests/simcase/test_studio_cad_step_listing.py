@@ -89,6 +89,14 @@ def test_the_placements_of_an_assembly_are_its_instances(client):
     assert all(s["color"] is None and s["layer"] is None and s["face_colors"] == [] for s in reply["solids"])
 
 
+def test_the_check_of_a_solid_comes_before_its_measure(client):
+    """The kernel's measure changes the form it keeps of a body: a box with a vertex off its
+    edges that is measured before the reader's check has ended no longer fails its bad edges (test #61)."""
+    _, reply = listed(client, "box_vertex_off.step")
+    [issue] = [i for i in reply["issues"] if i["code"] == "needs_repair"]
+    assert "Test #61 Valid: Bad Edge" in issue["message"], issue
+
+
 def test_a_solid_the_kernel_check_fails_is_not_measure_reliable(client):
     _, reply = listed(client, "box_vertex_off.step")
     issues = check_issues(reply)
