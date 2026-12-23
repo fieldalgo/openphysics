@@ -1001,11 +1001,12 @@ mesh refuses is one entry with its code and `params`, and the other sizes still 
 every entry repeats it. The option's own refusals are one line, `CAD_WORKER`, before the document is read: with
 `--h-mm`, a size that is not a positive number, more than 16 sizes, and a curve tolerance above any of the sizes
 (the message of the single request, "--curve-tolerance-mm must be at most --h-mm"). The import cache and the cache of
-the meshing input keep and give each size under the single request's key. **One time limit for the whole request**:
-the server's 60 s plus 3 s per MiB of file text, as for one size, and the worker gives its own steps that same
-limit. A size that finds too little of it left for a sampling it needs is refused `CAD_WORKER`
-`{"reason": "timeout", "during": "sampling"}` (above), and so is every size after it that finds none left; no entry
-otherwise depends on the clock. A caller that needs every size within one size's time sends fewer sizes.
+the meshing input keep and give each size under the single request's key. **Time**: the server allows the request
+N times the single request's limit (N the number of sizes; 60 s plus 3 s per MiB of file text each), and the worker
+gives each size, its own steps included, the time that size would have alone. A size's time decides only whether it
+is refused: which samplings run depends on their results only (above), and a size that finds too little time for a
+sampling it needs is refused `CAD_WORKER` `{"reason": "timeout", "during": "sampling"}`, so no entry otherwise
+depends on the clock.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
