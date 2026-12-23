@@ -42,9 +42,9 @@ result = solve_transient_buoyant_flow(
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
     prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
     prescribed_temperature={"left": lambda x, y, t: 300.0 + 10.0 * np.minimum(t / 30.0, 1.0), "right": 300.0},
-    time=np.linspace(0.0, 60.0, 61), initial_temperature=300.0,
-    probes={"centre": (0.01, 0.01)}, field_interval=20)
-result.time, result.field_steps           # (S+1,) s; the stored levels (every 20th and the last two)
+    time=np.linspace(0.0, 60.0, 31), initial_temperature=300.0,
+    probes={"centre": (0.01, 0.01)}, field_interval=10)
+result.time, result.field_steps           # (S+1,) s; the stored levels (every 10th and the last two)
 result.velocity, result.temperature       # at the stored levels, as BuoyantFlowResult's fields
 result.reaction_heat_rate_per_depth       # {tag: (S,)} W/m per step, the consistent reactions
 result.probe_temperature["centre"]        # (S+1,) K
@@ -83,11 +83,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   rows. The momentum and continuity rows have a second floor at the run's velocity scale U, (|A| + c|M|) U and
   |B| U. U is the largest of the initial velocity, the prescribed velocities at the step and the free-fall velocity
   (|g| beta dT L)^(1/2), with dT the largest |T − T_ref| of the initial and prescribed temperatures and L the fluid's
-  extent along g. Without this floor a roll decaying with beta = 0 stalled at step 65, at 5e-31 m/s. Whatever the
+  extent along g. Without this floor a roll decaying with beta = 0 stalled at step 65 on 8 × 8, at 5e-31 m/s. Whatever the
   tolerance, the floors admit a residual of 100 eps of the absolute terms: a difference dT at a level T0 is
   resolved to about 100 eps T0 / dT per step (a 1e-3 K ramp at 310 K agrees with the same run at 0 K to 1.1e-8 in T
   and 7.6e-9 in u), and a velocity to about 100 eps U. The same run shifted by 300 K gives the same u and T − 300 K
-  to 2.2e-15 and 4.7e-15 (walls at ±10 K, and convection only). A step that stalls with every residual at the
+  to 2.2e-15 and 3.7e-15 on 4 × 4 (walls at ±10 K, and convection only). A step that stalls with every residual at the
   rounding level of its terms says so in its error. The T1a, T2, T3b(i) and T8 runs are bit-identical with and
   without the floors.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
