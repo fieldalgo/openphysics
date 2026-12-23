@@ -266,3 +266,23 @@ def test_an_empty_object_is_an_absent_key():
     b = run(Document.from_dict(without), verbose=False)
     assert sha(a.temperature) == sha(b.temperature)
     assert "outward_enclosure_radiative_heat_rate_per_depth" not in a.summary()
+
+
+@pytest.mark.parametrize("scale,warned", [(1.0, False), (0.99, True)])
+def test_a_closed_cavity_whose_view_factors_leak_is_noted(monkeypatch, scale, warned):
+    """galerkin's EnclosureBalanceWarning is the document's W-ENCLOSURE-BALANCE at the key, and in the summary; it is
+    not given twice. The leak is made: 1 % of every view factor of an exact cavity is taken away."""
+    import warnings
+
+    import galerkin._enclosure_radiation3d as engine
+    original = engine.view_factor_areas
+    monkeypatch.setattr(engine, "view_factor_areas", lambda *args, **kwargs: scale*original(*args, **kwargs))
+    doc = Document.from_dict(cavity(size="4 mm"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", galerkin.thermal3d.EnclosureBalanceWarning)
+        result = run(doc, verbose=False)
+    noted = [d for d in result.summary()["diagnostics"] if d["code"] == "W-ENCLOSURE-BALANCE"]
+    assert len(noted) == warned
+    if warned:
+        assert noted[0]["path"] == "physics.h.enclosure_radiation" and noted[0]["severity"] == "warning"
+        assert "Is there a real opening this small?" in noted[0]["message"]
