@@ -155,6 +155,8 @@ export function checkRecord(r,what='The record'){
  if(r.contact!==undefined&&r.contact!==null)checkContact(r,what);
  for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
   if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
+ // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
+ for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
  const given=k=>r[k]!==undefined&&r[k]!==null;
  if(given('time')&&given('sweep'))fail(`${what} has a time axis or a sweep, not both.`);
  if(given('path')&&(given('time')||given('sweep')))fail(`${what} has one axis: a time axis, a sweep or a load path, not two.`);
@@ -264,7 +266,7 @@ export function rangeOverInstants(whole,name){
 /** A field's least and largest value, the masked nodes left out (a log field: its positive values only). */
 function extent(record,name,min=Infinity,max=-Infinity){
  const f=fieldSpec(record,name),v=fieldValues(record,name),mask=f.mask?maskOf(record,f.mask):null,log=f.colour==='log';
- for(let i=0;i<v.length;i++){if(mask&&f.where!=='triangles'&&mask.nodes[i])continue;const x=v[i];if(log&&!(x>0))continue;if(x<min)min=x;if(x>max)max=x;}
+ for(let i=0;i<v.length;i++){if(mask&&f.where!=='triangles'&&mask.nodes[i])continue;const x=v[i];if(x!==x)continue;if(log&&!(x>0))continue;if(x<min)min=x;if(x>max)max=x;}
  return {min,max};
 }
 /** The drawing model of a field. At an instant of a transient record the colour range is, by default, one range over
@@ -274,7 +276,7 @@ export function fieldModel(record,name,{range='all'}={}){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;
  if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
- else if(f.mask||f.colour==='log')({min,max}=extent(record,name));
+ else if(f.mask||f.colour==='log'||f.no_value_note!==undefined)({min,max}=extent(record,name));
  else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
  // flat: a range of at most FLAT_OF_SCALE of the scale; zero when its size is that small too (a flow's u_y), else
  // uniform at its value (a doping that is the same everywhere): drawn in one colour either way
@@ -285,6 +287,7 @@ export function fieldModel(record,name,{range='all'}={}){
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
   out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
@@ -579,7 +582,7 @@ export function probeText(record,field,p){
  if(fieldSpec(record,field).absent){const c=record.mesh.coordinates||['x','y'];
   return `${words('last_step_only',{field:r.field})} (${words('probe_at',{x:c[0],xv:sig(p[0],4),y:c[1],yv:sig(p[1],4)})})`;}
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
-  return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
+  return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??f.no_value_note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const d=deformationAt(record,p),du=d?`; ${words('deformation_probe',{title:record.deformation.title,x:sig(d[0]),y:sig(d[1]),unit:record.deformation.unit})}`:'';
  const v=(r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'')+du;
  const c=record.mesh.coordinates||['x','y'];
@@ -684,6 +687,7 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
     image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}
    const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
+   if(value!==value){const o=4*(py*image.width+px);image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}   // S16: no value
    const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi),o=4*(py*image.width+px);
    image.data[o]=r;image.data[o+1]=g;image.data[o+2]=b;image.data[o+3]=255;painted++;
   }
