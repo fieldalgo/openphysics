@@ -847,7 +847,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         u[fixed_u] = held_u[fixed_u]
         spread = max([initial_spread] + [abs(v - system.t_ref) for v in system.fixed_t.values()])
         system.velocity_scale = max(initial_speed, float(np.max(np.abs(held_u))) if len(held_u) else 0.0,
-                                    _free_fall(system, spread))
+                                    _free_fall(system, spread)) or _viscous_velocity(system)
         if len(fixed_t):
             temperature[fixed_t] = [system.fixed_t[d] for d in fixed_t.tolist()]
         try:
@@ -917,6 +917,17 @@ def _free_fall(system, spread):
         return 0.0
     extent = float(np.ptp(np.asarray(system.fluid.nodes, dtype=float) @ (system.g / g)))
     return float(np.sqrt(g * beta * spread * extent))
+
+
+def _viscous_velocity(system):
+    """max nu / L, the viscous velocity over the fluid's largest extent L (m/s): the velocity scale of a fluid that
+    nothing drives (no buoyancy, g = 0 or beta = 0 or no temperature spread, no initial or prescribed velocity), so
+    that its momentum and continuity rows, whose terms are zero, are measured against the rounding of that scale
+    and not against their own rounding (a coupled solve leaves 1e-34 m/s there)."""
+    nodes = np.asarray(system.fluid.nodes, dtype=float)
+    extent = float(max(np.ptp(nodes[:, 0]), np.ptp(nodes[:, 1])))
+    nu = float(np.max(np.asarray(system.mu_f, dtype=float) / np.asarray(system.rho_f, dtype=float)))
+    return nu / extent if extent > 0 else 0.0
 
 
 class _Extremes:
