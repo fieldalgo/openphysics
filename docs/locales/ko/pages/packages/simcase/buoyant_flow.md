@@ -102,6 +102,10 @@ s["continuation"]                        # Newton이 거친 중력 단계
 요약에 있는 것:
 
 - 경계마다 들어오는 열(`inward_heat_rate_per_depth`), `relative_energy_balance`, `temperature_agreement`;
+- 유체가 경계마다 실어 나르는 열(`outward_enthalpy_flow_per_depth`, `thermal.conjugate2d`처럼 rho c_p T u·n의 적분),
+  `volumetric_flow_rate_per_depth`, `energy_balance`(열원, 전도로 들어온 열, 엔탈피 유출). 열린 경계가 있으면 들어오는 열의
+  합이 0이 아니며, 그 차이는 유체와 함께 나갑니다. 위가 열린 공동에서 들어온 열 대비 들어온 열 − 나간 열은 12.5, 6.25,
+  3.125 mm에서 7e-2, 7e-3, 1.4e-4입니다;
 - 유체 영역마다 `rayleigh_number`: 엔진의 추정 g beta dT L³ / (nu alpha). dT는 영역의 온도 범위, L은 g 방향의 크기입니다
   (g가 수직이면 높이이며 공기층의 폭이 아님);
 - `nusselt_number_by_part`: g를 가로질러 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 높이 전체를

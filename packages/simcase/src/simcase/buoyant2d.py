@@ -713,6 +713,17 @@ class BuoyantRunResult(conjugate.ConjugateRunResult):
         note = self.gap_nusselt()[1]
         if note:
             out["nusselt_number_note"] = note
+        # the heat carried across the fluid's borders (an open side or an inlet), as thermal.conjugate2d reports it:
+        # the inward heat rates alone do not balance when the fluid leaves through a side
+        flows = {t: v for t, v in self.boundary_flows().items() if t != INTERFACE}
+        out["outward_enthalpy_flow_per_depth"] = {t: vo(v["enthalpy_flow"], "heat_rate_per_depth")
+                                                  for t, v in flows.items()}
+        out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
+                                                 for t, v in flows.items()}
+        balance = self.energy_balance(self.boundary_flows())
+        out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
+                                 "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),
+                                 "enthalpy_outflow_per_depth": vo(balance["enthalpy_outflow"], "heat_rate_per_depth")}
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)

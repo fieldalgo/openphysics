@@ -527,3 +527,20 @@ def test_kind_review_5_a_solid_with_fluid_properties_is_noted():
     notes = [d for d in result.doc.diagnostics if d.code == "I-UNUSED-PROPERTY" and d.path == "materials.still_air"]
     assert len(notes) == 1 and "solid" in notes[0].message and "mass_density" in notes[0].message, notes
     assert "still_air" not in result.prepared.kwargs["dynamic_viscosity"]
+
+
+def test_kind_review_6_the_heat_leaving_with_the_fluid_is_reported():
+    # an open top: 1.23 W/m enters through the walls and leaves with the fluid, which the summary did not show.
+    # in - out: 7e-2, 7e-3, 1.4e-4 of in at 12.5, 6.25, 3.125 mm (measured; the bound is post hoc)
+    tree = copy.deepcopy(CAVITY)
+    flow = tree["physics"]["convection"]["flow"]
+    del flow["prescribed_velocity"]["top"]
+    flow["traction"] = {"top": ["0 Pa", "0 Pa"]}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    out = {t: v["value"] for t, v in summary["outward_enthalpy_flow_per_depth"].items()}
+    assert out["left"] == out["right"] == out["bottom"] == 0.0 and out["top"] > 1.0, out
+    balance = {k: v["value"] for k, v in summary["energy_balance"].items()}
+    assert balance["enthalpy_outflow_per_depth"] == pytest.approx(out["top"], rel=1e-12)
+    inward = sum(v["value"] for v in summary["inward_heat_rate_per_depth"].values())
+    assert balance["conductive_in_per_depth"] == pytest.approx(inward, rel=1e-12)
+    assert abs(inward - out["top"]) <= 2e-2 * inward
