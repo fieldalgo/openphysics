@@ -70,7 +70,7 @@ of its medium is `E-PROPERTY-MISSING`. The component must have a solid and a flu
 A boundary name may cover both media, such as a side of a `layers` stack: a solid key takes its faces on
 solid tetrahedra and a fluid key its faces on fluid tetrahedra. A name with no face in the key's medium is
 refused at the key's path ("has no face on a fluid region"). A boundary takes one acoustic condition; two
-loads or conditions on the same mesh faces are refused. Untagged solid faces are traction free and
+loads or conditions on the same mesh faces are refused, and so is a load component on faces a support holds. Untagged solid faces are traction free and
 untagged fluid faces rigid. A document needs a drive: a solid load, a normal velocity or a nonzero
 prescribed pressure (`E-KEY-MISSING` at `physics.<name>`). A frequency of 0 Hz is refused (the fluid has
 no static response). `prescribed_displacement`, `gravitational_acceleration`, `force`, `absolute_pressure`,

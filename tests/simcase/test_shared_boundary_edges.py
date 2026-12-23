@@ -130,3 +130,17 @@ def test_two_names_for_one_current_collector():
     entry["prescribed_electrode_potential"]["again"] = "-50 mV"
     with pytest.raises(DocumentError, match="prescribed_electrode_potential: tags 'right' and 'again' share.*split"):
         run(Document.from_dict(d), verbose=False)
+
+
+@pytest.mark.parametrize("name, key, value, support", [
+    ("explicit_sphere_indentation", "traction", ["1 kPa", "0 Pa", "0 Pa"], "bottom"),
+    ("explicit_sphere_indentation", "traction", {"value": ["0 Pa", "0 Pa", "1 kPa"], "factor": {"waveform": "sine", "frequency": "1 kHz", "amplitude": 1}}, "bottom"),
+    ("vibroacoustic_plate_cavity", "gauge_pressure", "1 kPa", "left")])
+def test_a_load_on_a_held_component_in_3d(name, key, value, support):
+    """The other mechanical kinds refused it; these two ran as if it were not there."""
+    d = named(name)
+    (_label, entry), = d["physics"].items()
+    side = next(s for s in entry["supports"] if s in (support, "z0", "x0", "left"))
+    entry[key] = {**entry.get(key, {}), side: value}
+    with pytest.raises(DocumentError, match=f"{key}.{side}: loads the . component of a face whose . displacement support '{side}' holds"):
+        run(Document.from_dict(d), verbose=False)

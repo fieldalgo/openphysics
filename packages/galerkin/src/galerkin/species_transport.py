@@ -43,7 +43,7 @@ from scipy.sparse.linalg import splu
 from . import _p1_transport as p1
 from ._public import ResultSurface, refuse_text
 from .electrochemistry import MOLAR_GAS_CONSTANT
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 
 
 def _einsum(*operands):
@@ -530,6 +530,7 @@ class _Problem:
             regions = np.asarray(self.mesh.regions) if self.mesh.regions is not None else None
             if regions is None:
                 raise ValueError(f"{s.name}: a per-region diffusion_coefficient needs mesh regions")
+            refuse_untagged(regions)
             missing = set(names[r] for r in np.unique(regions)) - set(value)
             if missing or set(value) - set(names):
                 raise ValueError(f"{s.name}: diffusion_coefficient regions {sorted(value)} do not match the mesh "
