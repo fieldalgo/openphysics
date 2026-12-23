@@ -202,6 +202,28 @@ def test_n1_n2_the_shipped_mos_capacitor(client):
     assert all(r["below_rounding"] for rows in record["steps"]["boundary_rows"] for r in rows)
 
 
+def test_the_mos_capacitor_at_equilibrium_draws_its_quasi_fermi_potentials_and_recombination_flat(client):
+    """The quasi-Fermi potentials and the recombination rate of the MOS capacitor are zero in theory at every gate
+    voltage (no current flows): their scale is at least kT/q and n_i / (tau_n + tau_p), so their round-off range is
+    below the page's flat share (1e-12) of it and the page draws them in one colour. The diode's are not flat."""
+    flat = 1e-12
+    for name, want_flat in (("mos", True), ("diode", False)):
+        _doc, _status, record, _ = routed(client, name)
+        for f in record["fields"]:
+            if f["name"] not in ("electron_quasi_fermi_potential", "hole_quasi_fermi_potential", "recombination_rate"):
+                continue
+            steps = [np.frombuffer(base64.b64decode(v), "<f4").astype(float) for v in record["steps"]["fields"][f["name"]]]
+            semi = np.frombuffer(base64.b64decode(record["masks"]["insulator"]["nodes"]), "u1") == 0 \
+                if "masks" in record else np.ones(len(steps[0]), bool)
+            span = max(float(v[semi].max() - v[semi].min()) for v in steps)
+            print(f"{name} {f['name']}: range {span:.3g}, scale {f['scale']:.3g}")
+            assert (span <= flat * f["scale"]) is want_flat, (name, f["name"], span, f["scale"])
+    _doc, _status, mos_record, _ = routed(client, "mos")
+    scales = {f["name"]: f["scale"] for f in mos_record["fields"]}
+    assert scales["electron_quasi_fermi_potential"] == pytest.approx(1.380649e-23 * 300 / 1.602176634e-19, rel=1e-12)
+    assert scales["recombination_rate"] == pytest.approx(1e16 / 2e-6, rel=1e-12)
+
+
 @pytest.mark.parametrize("name", ["diode", "mos", "edited"])
 def test_n2_every_row_value_and_balance_is_the_summarys_at_every_point(client, name):
     _doc, _status, record, _ = routed(client, name)
