@@ -24,7 +24,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from simcase.effective_material import HomogenizedMaterialError, add_material, material_of_files
+from simcase import HomogenizedMaterialError, add_material, material_of_files
 
 from .bodies import RequestRefused, exact_json, read_envelope
 

@@ -37,7 +37,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
-           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError"]
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files"]
 
 
 _loading = False
@@ -135,7 +135,8 @@ def _import_runner() -> None:
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .points import RunPointsError, run_points
-    from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
+    from .effective_material import (HomogenizedMaterial, HomogenizedMaterialError, add_material,
+                                     homogenized_material, material_of_files)
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 
