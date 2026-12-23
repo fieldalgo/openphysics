@@ -26,6 +26,7 @@ can mesh without solving and a caching layer can redo only what changed:
 __version__ = "0.0.2"
 __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_domain", "build_mesh", "MeshedModel", "study_points", "solve_point",
+           "estimate_plate_shell_solve",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "need_meshloom", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
@@ -85,6 +86,7 @@ def _import_runner() -> None:
     from .subspace_result import SubspaceSweepResult
     from .tracking import ModeTrackingError
     from .physics_pml_modes import ModeSelectionError
+    from .mechanics_mesh_check import estimate as estimate_plate_shell_solve
     from .geometry_document import GeometryError, parse as parse_geometry
     from .geometry_engine import evaluate as evaluate_geometry
     from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, need_meshloom, point_cap
