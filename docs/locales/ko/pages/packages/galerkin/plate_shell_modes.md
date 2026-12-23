@@ -91,6 +91,13 @@ modes.frequency                       # Hz
 메시를, `OPENPHYSICS_PLATE_SHELL_FULL=1`이면 등록한 메시를 돌립니다:
 `tests/galerkin/test_plate_shell_modes.py`, `tests/galerkin/test_reference_plate_shell_modes.py`, 표: `studies/plate_shell_modes.py`.
 
+**CI는 등록한 메시를 돌리지 않고** 성긴 기본 시험만 돌립니다. 직접 돌리는 명령입니다(코어 하나로 약 4분, 2026-12-23에
+Linux에서 직접 돌려 모두 통과):
+
+```bash
+OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_shell_modes.py tests/galerkin/test_reference_plate_shell_modes.py
+```
+
 | 경우 | 기준값 | 기준 | 결과 |
 |---|---|---|---|
 | M1(본 것) 정사각 판, hard 단순지지, h/a = 0.2, 0.1, 0.01, 0.001, 모드 여섯, n = 16, 32, 64 | 회전 관성을 넣은 Mindlin Navier 해 | n = 64에서 1e-3, 차수 ≥ 1.8, h/a = 0.001의 오차가 0.1의 1.5배 이하 | 충족: ≤ 7.2e-4, 차수 2.03–2.08, 비 0.82 |

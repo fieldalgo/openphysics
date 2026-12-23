@@ -262,5 +262,7 @@ SkylakeX give identical digits).
   vanishes at order about 3 with refinement.
 - Nearly free thin shells are sensitive to rounding (about 1e-9 at R/h = 100).
 - Rounding grows like (span/thickness)², as in the Mindlin plate.
+- `planar_shell_mesh` of a `rectangle_mesh` has one diagonal direction. For shear buckling use a flat
+  `parametric_shell_mesh`, whose diagonals alternate ([why](plate_shell_buckling.md#limits)).
 - Static. [Natural frequencies](plate_shell_modes.md) and [linear buckling](plate_shell_buckling.md) use the same
   elements.
