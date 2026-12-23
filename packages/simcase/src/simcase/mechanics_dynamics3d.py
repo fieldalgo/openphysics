@@ -19,12 +19,17 @@ unchanged: a run and the direct engine call on the same mesh agree bit for bit.
 ``mechanics.prestressed_modes3d`` calls ``galerkin.prestressed_modes3d.solve_prestressed_modes_3d``: the natural
 frequencies under the stress of static loads. The loads, the steady heat of a thermal prestress and the element orders
 are those of ``mechanics.buckling3d``; ``prestress_supports`` replaces ``supports`` in the static solve.
+
+``mechanics.rotating_modes3d`` calls ``galerkin.rotating_modes3d``: the frequencies, growth rates and whirl of a body
+that spins at each speed of a list, its critical speeds, and its mode shapes at one speed. The mechanical loads and
+supports are those of ``mechanics.prestressed_modes3d`` and turn with the body; it takes no heat.
 """
 
 from __future__ import annotations
 
 import math
 import time
+import warnings
 
 import numpy as np
 
@@ -43,6 +48,10 @@ PRESTRESSED = "mechanics.prestressed_modes3d"
 RESULT_FORMAT_PRESTRESSED = "mechanics.prestressed_modes3d-result-v1"
 FIELD_LAYOUT_PRESTRESSED = "prestressed-modes3d-p1-node-regions-v1"
 FIELD_LAYOUT_PRESTRESSED_P2 = "prestressed-modes3d-p2-node-regions-v1"
+ROTATING = "mechanics.rotating_modes3d"
+RESULT_FORMAT_ROTATING = "mechanics.rotating_modes3d-result-v1"
+FIELD_LAYOUT_ROTATING = "rotating-modes3d-p1-node-regions-v1"
+FIELD_LAYOUT_ROTATING_P2 = "rotating-modes3d-p2-node-regions-v1"
 MATERIAL_KEYS = m3.MODES_KEYS
 RAYLEIGH_KEYS = m3.DAMPING_KEYS
 #: galerkin's default number of integration points across the half-power bandwidth of the least damped mode
@@ -56,6 +65,16 @@ MAXIMUM_MODAL_VALUES = 50_000_000
 #: (absent or 0) to correct for the rest, is reported (W-MODES-INCOMPLETE)
 MASS_SHARE = 0.90
 MODES_INCOMPLETE = "W-MODES-INCOMPLETE"
+#: the static deformation of a spinning body is outside the range of its ``static_deformation`` form
+LARGE_STATIC = "W-LARGE-STATIC-DEFORMATION"
+STATIC_FORMS = ("small", "large")
+MAXIMUM_SPEEDS = 100
+MAXIMUM_CRITICAL_SPEEDS = 20
+#: a mode is a circular whirl of the whole section, whose frequency has one value in the stationary frame, from this
+#: |whirl|: a lateral whirl has 1, ring modes with two and three nodal diameters 0.8 and 0.6
+CIRCULAR_WHIRL = 0.95
+#: the two transverse moments of inertia of an ``axisymmetric_rotor`` agree within this fraction
+INERTIA_TOLERANCE = 0.01
 AXES = ("x", "y", "z")
 _XYZ = list(AXES)
 _T = list(m3._T)
@@ -124,6 +143,33 @@ PRESTRESSED_FIELDS = {
                                      _XYZ),
     "relative_residual": ("relative_residual", "relative_residual", "modes", None),
 }
+#: the engine's arrays of a spinning body: the sweep over the speeds,
+ROTATING_FIELDS = {
+    "angular_velocity": ("angular_velocity", "angular_velocity", "speeds", None),
+    "frequency": ("frequency", "frequency", "speeds_modes", None),
+    "growth_rate": ("growth_rate", "growth_rate", "speeds_modes", None),
+    "whirl": ("whirl", "whirl", "speeds_modes", None),
+}
+#: the critical speeds (saved when critical_speed_count is above 0),
+CRITICAL_FIELDS = {
+    "critical_angular_velocity": ("angular_velocity", "critical_angular_velocity", "critical_speeds", None),
+    "critical_displacement": ("critical_displacement", "critical_displacement", "critical_speeds_nodes", _XYZ),
+}
+#: and the solve at ``mode_shape_speed``: complex modes and the static displacement under the spin and the loads
+SHAPE_FIELDS = {
+    "mass_normalized_displacement": ("mass_normalized_displacement", "mass_normalized_displacement", "modes_nodes",
+                                     _XYZ),
+    "displacement": ("displacement", "displacement", "nodes", _XYZ),
+    "relative_residual": ("relative_residual", "relative_residual", "modes", None),
+}
+ROTATING_FRAME = ("every frequency, growth rate and whirl is measured in the frame that turns with the body; an "
+                  "instrument that stands still sees other frequencies")
+ROTATING_INDEX = ("each speed is sorted on its own by |omega|, so the same index at two speeds need not be the same mode")
+ROTATING_SUPPORTS = ("the supports turn with the body: a stationary bearing, isotropic or not, is not modelled")
+CRITICAL_MEANING = ("a frequency in the rotating frame is zero: a force that turns with the body, such as an unbalance, is "
+                    "in resonance. For an axisymmetric rotor this is the forward synchronous whirl")
+STABILITY_SCOPE = ("a growth rate above 0 beyond the engine's rounding threshold is unstable; only the given speeds are "
+                   "checked, so an unstable range between them is not seen")
 #: and the arrays beside the engine's: what the static solve holds, and the temperature of a thermal prestress
 PRESTRESS_FIELDS = {
     "prestress_prescribed_node_ids": (None, "prestress_prescribed_dofs", None),
@@ -246,8 +292,46 @@ def _slots_prestressed():
             refused("excitation_direction", f"{PRESTRESSED} finds free vibrations; it takes no excitation")]
     out += [refused(key, f"{PRESTRESSED} takes it from materials.<m>")
             for key in (*MATERIAL_KEYS, "linear_expansion_coefficient")]
-    out += [refused(key, f"{PRESTRESSED} does not rotate the body; rotation is not taken in documents")
+    out += [refused(key, f"{PRESTRESSED} does not rotate the body; {ROTATING} does")
             for key in ("rotation", "angular_velocity")]
+    return out
+
+
+def _slots_rotating():
+    p, old = "physics.*{" + ROTATING + "}", "physics.*{" + PRESTRESSED + "}."
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    def q(key, quantity, forms=("QS", "AV"), **more):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **more}
+
+    heat = ("stress_free_temperature", *m3.BUCKLING_HEAT_KEYS)
+    own = {"type", "rotation", "angular_velocity"}
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [ROTATING], "required": True}]
+    for row in _slots_prestressed():
+        key = row["pattern"][len(old):]
+        if key.split(".")[0] in heat or key == "outward_heat_flux" or key in own:
+            continue
+        row = {**row, "pattern": f"{p}.{key}"}
+        if "message" in row:
+            row["message"] = row["message"].replace(PRESTRESSED, ROTATING).replace(m3.BUCKLING, ROTATING)
+        out.append(row)
+    out += [refused(key, f"{ROTATING} takes no heat; a thermal prestress belongs to {PRESTRESSED}")
+            for key in (*heat, "outward_heat_flux")]
+    out += [q("rotation_axis", "rotation_axis", ("SL",), required=True),
+            q("position", "position", ("SL", "TA"), required=True),
+            q("angular_velocity", "angular_velocity", ("QS", "AV", "TA"), required=True),
+            {"pattern": f"{p}.static_deformation", "kind": "enum", "values": list(STATIC_FORMS), "default": "small",
+             "default_reason": "absent: vibrations about the undeformed body, with the stress of linear statics"},
+            q("critical_speed_count", "critical_speed_count", ("BC",), default=0,
+              default_reason="absent: no critical speeds are searched for"),
+            q("mode_shape_speed", "angular_velocity", default=None,
+              default_reason="absent: no mode shapes are saved"),
+            {"pattern": f"{p}.axisymmetric_rotor", "kind": "bool", "default": False,
+             "default_reason": "absent: no frequency is converted to the stationary frame"},
+            refused("rotation", f"{ROTATING} takes rotation_axis, position and angular_velocity on the entry"),
+            refused("frequency", f"{ROTATING} takes the rotation speed as angular_velocity, in rpm, deg/s or rad/s")]
     return out
 
 
@@ -268,11 +352,12 @@ def _overrides(reads):
 
 def _slots():
     return tuple(_slots_spectrum() + _slots_random() + _slots_prestressed()
-                 + _overrides({SPECTRUM: list(MATERIAL_KEYS), RANDOM: list(MATERIAL_KEYS),
+                 + _slots_rotating()
+                 + _overrides({SPECTRUM: list(MATERIAL_KEYS), RANDOM: list(MATERIAL_KEYS), ROTATING: list(MATERIAL_KEYS),
                                PRESTRESSED: list(MATERIAL_KEYS + m3.BUCKLING_THERMAL_MATERIAL_KEYS)}))
 
 
-TYPES = (SPECTRUM, RANDOM, PRESTRESSED)
+TYPES = (SPECTRUM, RANDOM, PRESTRESSED, ROTATING)
 
 
 def _refuse_03(tree):
@@ -317,7 +402,7 @@ def _validate_common(doc, kind):
     count = p["mode_count"]
     if not 1 <= count <= m3.MAXIMUM_MODES:
         _refuse(f"{path}.mode_count: give 1 to {m3.MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
-    if kind != PRESTRESSED:
+    if kind in (SPECTRUM, RANDOM):
         where = f"{path}.excitation_direction"
         direction = m3._vector3(p["excitation_direction"], where, "excitation_direction")
         if not math.hypot(*direction) > 0:
@@ -408,8 +493,8 @@ def validate_random_vibration3d(doc) -> None:
         m3._vector3(position, f"{path}.response_points.{point}", "a response point")
 
 
-def validate_prestressed_modes3d(doc) -> None:
-    p, path, plan = _validate_common(doc, PRESTRESSED)
+def _validate_static(doc, p, path, plan):
+    """The static supports and mechanical loads of an entry; returns every boundary name it gives."""
     comp = doc.component
     if "prestress_supports" in p and not p["prestress_supports"]:
         where = f"{path}.prestress_supports"
@@ -422,6 +507,13 @@ def validate_prestressed_modes3d(doc) -> None:
             if key != "prestress_supports":                 # a face that only the static solve holds vibrates free
                 named.append(boundary)
     m3._validate_loads(p, path)
+    return named
+
+
+def validate_prestressed_modes3d(doc) -> None:
+    p, path, plan = _validate_common(doc, PRESTRESSED)
+    comp = doc.component
+    named = _validate_static(doc, p, path, plan)
     thermal = m3.buckling_thermal(doc)
     if not (m3._mechanical_load(p) or thermal):
         _refuse(f"{path}: {NO_LOAD}", path, "E-KEY-MISSING")
@@ -442,6 +534,49 @@ def released_supports(p) -> dict:
         elif kind == "fixed" and vibrating == "roller":
             out[boundary] = ["tangential"]
     return out
+
+
+def rotation_speeds(p) -> list:
+    """The entry's angular velocities in rad/s, in document order (one value or a tagged array)."""
+    speed = p["angular_velocity"]
+    return [float(v) for v in speed] if isinstance(speed, (list, tuple)) else [float(speed)]
+
+
+def critical_speed_count(p) -> int:
+    return int(p.get("critical_speed_count") or 0)
+
+
+def static_form(p) -> str:
+    return p.get("static_deformation") or "small"
+
+
+def validate_rotating_modes3d(doc) -> None:
+    p, path, plan = _validate_common(doc, ROTATING)
+    named = _validate_static(doc, p, path, plan)
+    axis = m3._vector3(p["rotation_axis"], f"{path}.rotation_axis", "rotation_axis")
+    if not (all(math.isfinite(v) for v in axis) and math.hypot(*axis) > 0):
+        _refuse(f"{path}.rotation_axis: the direction is zero; give a vector such as [0, 0, 1]", f"{path}.rotation_axis",
+                "E-DOMAIN")
+    m3._vector3(p["position"], f"{path}.position", "position (a point on the axis)")
+    where, speeds = f"{path}.angular_velocity", rotation_speeds(p)
+    if not 1 <= len(speeds) <= MAXIMUM_SPEEDS:
+        _refuse(f"{where}: give 1 to {MAXIMUM_SPEEDS} speeds (found {len(speeds)})", where, "E-DOMAIN")
+    if any(not (v >= 0 and math.isfinite(v)) for v in speeds):
+        _refuse(f"{where}: every speed is finite and at least 0; to turn the other way, reverse rotation_axis", where,
+                "E-DOMAIN")
+    if len(set(speeds)) != len(speeds):
+        _refuse(f"{where}: each speed once (a value is repeated)", where, "E-DOMAIN")
+    where, count = f"{path}.critical_speed_count", critical_speed_count(p)
+    if not 0 <= count <= MAXIMUM_CRITICAL_SPEEDS:
+        _refuse(f"{where}: give 0 to {MAXIMUM_CRITICAL_SPEEDS} critical speeds", where, "E-DOMAIN")
+    if count and static_form(p) == "large":
+        _refuse(f"{where}: critical speeds are found with static_deformation \"small\" only; with \"large\", look for the "
+                "speed at which the lowest frequency of the list falls to zero", where)
+    where, shown = f"{path}.mode_shape_speed", p.get("mode_shape_speed")
+    if shown is not None and float(shown) not in speeds:
+        _refuse(f"{where}: {float(shown):.9g} rad/s is not one of the angular_velocity values; give one of them", where,
+                "E-DOMAIN")
+    m3.support_notes(doc, plan, doc.component, list(dict.fromkeys(named)), path)
 
 
 def prestress_group(p) -> str:
@@ -667,6 +802,117 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
                                  result.unloaded_note()], verbose)
 
 
+def solve_rotating_modes3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.rotating_modes3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or its
+    ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_rotating_modes3d", ROTATING)
+    return _solve_rotating(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_rotating_modes3d(document, mesh) -> None:
+    """Refuse a ``mechanics.rotating_modes3d`` document on a mesh as ``run`` refuses it before the solves. How many
+    critical speeds exist, and whether a large static shape is found, only ``run`` knows."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_rotating_modes3d", ROTATING)
+    _prepared_rotating(doc, mesh, route, built)
+
+
+def transverse_inertia(mesh, density, axis, point):
+    """The two principal values of int rho r r^T dV (kg m^2) across the axis, r measured from it, smaller first."""
+    axis = np.asarray(axis, dtype=float) / np.linalg.norm(axis)
+    first = np.linalg.svd(axis[None])[2][1]
+    across = np.array([first, np.cross(axis, first)])
+    r = (np.asarray(mesh.nodes, dtype=float) - np.asarray(point, dtype=float)) @ across.T
+    corner = r[np.asarray(mesh.tets)]                                  # (T, 4, 2)
+    mass = np.asarray(mesh.volumes()) * np.array([density[name] for name in mesh.region_names])[np.asarray(mesh.regions)]
+    total = corner.sum(axis=1)
+    second = np.einsum("t,tai,taj->ij", mass / 20, corner, corner) + np.einsum("t,ti,tj->ij", mass / 20, total, total)
+    return np.linalg.eigvalsh(second)
+
+
+def _prepared_rotating(doc, mesh, route, built):
+    """``_prepared_prestressed`` and the engine's keyword arguments of the spin; the inertia of a declared rotor is
+    checked here."""
+    name, p = next(iter(doc.si["physics"].items()))
+    quadratic, solve_mesh, kwargs, _heat, supports, held_by = _prepared_prestressed(doc, mesh, route, built)
+    if p.get("mode_shape_speed") is not None:
+        _check_modal_size(doc, mesh, 6 * int(solve_mesh.num_nodes))
+    axis, point = ([float(v) for v in p[key]] for key in ("rotation_axis", "position"))
+    if p.get("axisymmetric_rotor"):
+        low, high = transverse_inertia(mesh, kwargs["mass_density"], axis, point)
+        if high - low > INERTIA_TOLERANCE * high:
+            where = f"physics.{name}.axisymmetric_rotor"
+            _refuse(f"{where}: the two moments of inertia across the axis are {low:.6g} and {high:.6g} kg m^2, more than "
+                    f"{100 * INERTIA_TOLERANCE:.0f} % apart: the body is not axisymmetric about rotation_axis through "
+                    "position, and its frequencies have no single value in the stationary frame. Correct the axis, or leave "
+                    "the key out", where)
+    return quadratic, solve_mesh, {**kwargs, "rotation_axis": axis, "position": point}, supports, held_by
+
+
+def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.rotating_modes3d import (LargeStaticDeformationWarning, campbell_diagram_3d, critical_speeds_3d,
+                                           solve_rotating_modes_3d)
+    name, p = doc.sole_physics()[0], next(iter(doc.si["physics"].values()))
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    quadratic, solve_mesh, kwargs, supports, held_by = _prepared_rotating(doc, mesh, route, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    speeds, form, count = rotation_speeds(p), static_form(p), critical_speed_count(p)
+
+    def call(solve, **more):
+        """The engine's result and the texts of its static-deformation warnings; any other warning passes on."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                out = solve(solve_mesh, **{**kwargs, **more})
+            except ValueError as exc:
+                _rotating_refusal(path, exc)
+        texts = []
+        for w in caught:
+            if issubclass(w.category, LargeStaticDeformationWarning):
+                texts.append(str(w.message))
+            else:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        return out, texts
+
+    sweep, texts = call(campbell_diagram_3d, angular_velocity=speeds, static_deformation=form)
+    outside = [v for v in speeds if any(text.startswith(f"at {v:.6g} rad/s ") for text in texts)]
+    shapes = critical = None
+    if p.get("mode_shape_speed") is not None:
+        shapes, _same = call(solve_rotating_modes_3d, angular_velocity=float(p["mode_shape_speed"]),
+                             static_deformation=form)
+    late = []
+    if count:
+        critical, late = call(critical_speeds_3d, mode_count=count)
+    for key, found in (("angular_velocity", texts), ("critical_speed_count", late)):
+        if found:
+            # the engine's own sentence for the lowest speed outside the range
+            first = found[0] if key == "critical_speed_count" else next(
+                text for text in found if text.startswith(f"at {min(outside):.6g} rad/s "))
+            prestress_notes.warn(doc, name, key, LARGE_STATIC, first.replace('static_deformation="large"', '"static_deformation": "large"')
+                  + ("" if len(found) == 1 else f" (outside the range at {len(found)} of the {len(speeds)} speeds)"))
+    arrays = (sweep, shapes, critical)
+    if not all(np.isfinite(getattr(part, field)).all() for part, fields in zip(arrays, (
+            ROTATING_FIELDS, SHAPE_FIELDS, CRITICAL_FIELDS)) if part is not None for field in {v[0] for v in fields.values()}):
+        _refuse(f"{path}: the rotating eigen solve is not finite; check the materials, the speeds and the loads", path,
+                "E-DOMAIN")
+    result = RotatingModes3DRunResult(doc, mesh, sweep, route, supports,
+                                      {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, held_by, quadratic,
+                                      shapes, critical, outside)
+    return _finish(doc, result, result.report(), verbose)
+
+
+def _rotating_refusal(path, exc):
+    """The engine's refusals that are known only after a solve, in its own words."""
+    text = str(exc)
+    if "at or above the buckling load" in text:
+        _refuse(f"{path}: {text}. Lower the loads; mechanics.buckling3d gives the buckling load", path, "E-DOMAIN")
+    if any(words in text for words in ("critical speed", "static equilibrium")):
+        _refuse(f"{path}: {text}", path, "E-DOMAIN")
+    _engine_refusal(path, exc, "rotating eigen solve")
+
+
 def _finish(doc, result, lines, verbose):
     printed = [doc.summary(), *lines]
     from .thermal import log_lines_03
@@ -778,8 +1024,8 @@ class _ModalResult:
         out = {"node_coordinates": np.asarray(self.nodal_mesh.nodes, dtype=float),
                "tetrahedra": np.asarray(self.nodal_mesh.tets, dtype=np.int64),
                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
-        for key, spec in self.engine_fields().items():
-            out[key] = np.asarray(getattr(self.response, spec[0]))
+        for key in self.engine_fields():
+            out[key] = np.asarray(getattr(self, key))
         out["prescribed_node_ids"] = np.array([n for n, _ in dofs], dtype=np.int64)
         out["prescribed_components"] = np.array([c for _, c in dofs], dtype=np.int64)
         return out
@@ -841,7 +1087,7 @@ class _ModalResult:
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
                   "supports": dict(p["supports"]), "mode_count": int(p["mode_count"])}
-        if kind == PRESTRESSED:
+        if kind in (PRESTRESSED, ROTATING):
             return result, p
         result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
         result["total_mass"] = vo(r.total_mass, "effective_mass")
@@ -944,12 +1190,11 @@ class RandomVibration3DRunResult(_ModalResult):
         return result
 
 
-class PrestressedModes3DRunResult(_ModalResult):
-    """The result of a ``mechanics.prestressed_modes3d`` run: the mesh, galerkin's ``PrestressedModes3DResult``
-    (``response``; its arrays are also attributes of this result) and the route. ``quadratic`` is the ten-node mesh of
-    ``element_order`` 2, ``heat`` the steady heat result of a thermal prestress."""
+class _PrestressResult(_ModalResult):
+    """What the results under static load share: the supports of the static solve, the ten-node mesh of ``element_order``
+    2 (``quadratic``, or None) and the steady heat result of a thermal prestress (``heat``, or None)."""
 
-    result_format = RESULT_FORMAT_PRESTRESSED
+    layouts = ()                 # of element_order 1 and 2
 
     def __init__(self, doc, mesh, response, route, supports, timings, built, axes, prestress_supports, quadratic, heat):
         super().__init__(doc, mesh, response, route, supports, timings, built, axes)
@@ -957,11 +1202,38 @@ class PrestressedModes3DRunResult(_ModalResult):
 
     @property
     def field_layout(self):
-        return FIELD_LAYOUT_PRESTRESSED if self.quadratic is None else FIELD_LAYOUT_PRESTRESSED_P2
+        return self.layouts[self.quadratic is not None]
 
     @property
     def nodal_mesh(self):
         return self.mesh if self.quadratic is None else self.quadratic
+
+    def arrays(self) -> dict:
+        out = super().arrays()
+        held = sorted(pair for pairs in self.prestress_supports.values() for pair in pairs)
+        out["prestress_prescribed_node_ids"] = np.array([n for n, _ in held], dtype=np.int64)
+        out["prestress_prescribed_components"] = np.array([c for _, c in held], dtype=np.int64)
+        return out
+
+    def _static_echo(self, result, p):
+        """The summary's static supports, loads and element order."""
+        import copy
+        result["prestress_supports"] = dict(p[prestress_group(p)])
+        for key in m3.BUCKLING_LOADS:
+            if p.get(key) is not None:
+                result[key] = copy.deepcopy(p[key])
+        result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+
+
+class PrestressedModes3DRunResult(_PrestressResult):
+    """The result of a ``mechanics.prestressed_modes3d`` run: the mesh, galerkin's ``PrestressedModes3DResult``
+    (``response``; its arrays are also attributes of this result) and the route. ``quadratic`` is the ten-node mesh of
+    ``element_order`` 2, ``heat`` the steady heat result of a thermal prestress."""
+
+    result_format = RESULT_FORMAT_PRESTRESSED
+    layouts = (FIELD_LAYOUT_PRESTRESSED, FIELD_LAYOUT_PRESTRESSED_P2)
 
     @property
     def temperature(self):
@@ -975,9 +1247,6 @@ class PrestressedModes3DRunResult(_ModalResult):
 
     def arrays(self) -> dict:
         out = super().arrays()
-        held = sorted(pair for pairs in self.prestress_supports.values() for pair in pairs)
-        out["prestress_prescribed_node_ids"] = np.array([n for n, _ in held], dtype=np.int64)
-        out["prestress_prescribed_components"] = np.array([c for _, c in held], dtype=np.int64)
         if self.heat is not None:
             out["temperature"] = np.asarray(self.temperature, dtype=float)
         return out
@@ -991,18 +1260,10 @@ class PrestressedModes3DRunResult(_ModalResult):
         return UNLOADED + (UNLOADED_P1 if self.quadratic is None else "")
 
     def summary(self) -> dict:
-        import copy
-
         from . import results_common
         vo = results_common.value_object
         result, p = self._common_summary(PRESTRESSED)
-        result["prestress_supports"] = dict(p[prestress_group(p)])
-        for key in m3.BUCKLING_LOADS:
-            if p.get(key) is not None:
-                result[key] = copy.deepcopy(p[key])
-        result["element_order"] = int(p["element_order"])
-        if self.quadratic is not None:
-            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
+        self._static_echo(result, p)
         if self.heat is not None:
             result.update(m3.thermal_echo(p, self.temperature))
         r = self.response
@@ -1014,6 +1275,128 @@ class PrestressedModes3DRunResult(_ModalResult):
         result["unloaded_frequencies"] = self.unloaded_note()
         results_common.dumps_summary(result)
         return result
+
+
+class RotatingModes3DRunResult(_PrestressResult):
+    """The result of a ``mechanics.rotating_modes3d`` run: the mesh, galerkin's ``CampbellDiagram3DResult``
+    (``response``), its ``RotatingModes3DResult`` at ``mode_shape_speed`` (``shapes``, or None) and
+    ``CriticalSpeeds3DResult`` (``critical``, or None), and the speeds whose static deformation is outside the form's
+    range (``outside``). The saved arrays are also attributes of this result."""
+
+    result_format = RESULT_FORMAT_ROTATING
+    layouts = (FIELD_LAYOUT_ROTATING, FIELD_LAYOUT_ROTATING_P2)
+
+    def __init__(self, doc, mesh, sweep, route, supports, timings, built, prestress_supports, quadratic, shapes, critical,
+                 outside):
+        super().__init__(doc, mesh, sweep, route, supports, timings, built, None, prestress_supports, quadratic, None)
+        self.shapes, self.critical, self.outside = shapes, critical, outside
+
+    def __getattr__(self, name):
+        if name.startswith("_") or "critical" not in self.__dict__:
+            raise AttributeError(name)
+        for part, fields in self._parts():
+            if name in fields:
+                return getattr(part, fields[name][0])
+        raise AttributeError(name)
+
+    def _parts(self):
+        return [(part, fields) for part, fields in ((self.response, ROTATING_FIELDS), (self.shapes, SHAPE_FIELDS),
+                                                    (self.critical, CRITICAL_FIELDS)) if part is not None]
+
+    def engine_fields(self) -> dict:
+        return {key: spec for _part, fields in self._parts() for key, spec in fields.items()}
+
+    def stationary(self, s, k):
+        """``(signed angular frequency in the stationary frame in rad/s, None)`` of mode ``k`` at speed ``s``, or
+        ``(None, why there is none)``. A whirl of sense +-1 at omega in the rotating frame turns at Omega +- omega."""
+        p = next(iter(self.doc.si["physics"].values()))
+        if not p.get("axisymmetric_rotor"):
+            return None, "the document does not declare axisymmetric_rotor"
+        if not self.response.angular_velocity[s]:
+            return None, "the body is at rest: both frames are the same"
+        whirl = float(self.response.whirl[s, k])
+        if abs(whirl) < CIRCULAR_WHIRL:
+            return None, f"the mode is no circular whirl of the whole section (|whirl| below {CIRCULAR_WHIRL})"
+        return (float(self.response.angular_velocity[s])
+                + math.copysign(1.0, whirl) * 2 * math.pi * float(self.response.frequency[s, k])), None
+
+    def unstable(self) -> np.ndarray:
+        """(speed, mode) booleans: the amplitude grows. The engine's rounding threshold separates growth from none."""
+        from galerkin.rotating_modes3d import STABLE
+        growth = np.asarray(self.response.growth_rate)
+        return growth > STABLE * np.hypot(2 * np.pi * np.asarray(self.response.frequency), growth)
+
+    def report(self) -> list:
+        """The lines of the log: the table of the speeds and the critical speeds."""
+        r, unstable = self.response, self.unstable()
+        out = ["frequencies in the rotating frame (Hz), each speed sorted on its own:"]
+        out += [f"  {w:.9g} rad/s ({w * 30 / math.pi:.6g} rpm): " + ", ".join(
+            f"{f:.9g}" + (f" (unstable, growth {g:.4g} 1/s)" if bad else "")
+            for f, g, bad in zip(r.frequency[s], r.growth_rate[s], unstable[s])) for s, w in enumerate(r.angular_velocity)]
+        if self.critical is not None:
+            out.append("critical speeds: " + ", ".join(f"{w:.9g} rad/s ({w * 30 / math.pi:.6g} rpm)"
+                                                       for w in self.critical.angular_velocity))
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        result, p = self._common_summary(ROTATING)
+        self._static_echo(result, p)
+        r, unstable = self.response, self.unstable()
+        result["rotation_axis"] = ta(p["rotation_axis"], "rotation_axis")
+        result["position"] = ta(p["position"], "position")
+        result["axisymmetric_rotor"] = bool(p.get("axisymmetric_rotor"))
+        result["frame"] = "rotating"
+        result["notes"] = [ROTATING_FRAME, ROTATING_INDEX, ROTATING_SUPPORTS]
+        rows = []
+        for s, speed in enumerate(r.angular_velocity):
+            modes = []
+            for k in range(r.frequency.shape[1]):
+                turning, why = self.stationary(s, k)
+                mode = {"index": k + 1, "frequency": vo(r.frequency[s, k], "frequency"),
+                        "growth_rate": vo(r.growth_rate[s, k], "growth_rate"), "stable": not bool(unstable[s, k]),
+                        "whirl_in_rotating_frame": vo(r.whirl[s, k], "whirl"), "stationary_frame": None}
+                if turning is None:
+                    mode["stationary_frame_absent"] = why
+                else:
+                    mode["stationary_frame"] = {
+                        "frequency": vo(abs(turning) / (2 * math.pi), "frequency"),
+                        "direction": "forward" if turning > 0 else "backward" if turning < 0 else None}
+                modes.append(mode)
+            rows.append({"angular_velocity": vo(speed, "angular_velocity"), "stable": not bool(unstable[s].any()),
+                         "static_deformation_in_range": float(speed) not in self.outside, "modes": modes})
+        result["speeds"] = rows
+        result["unstable_speeds"] = {"angular_velocity": ta(np.asarray(r.angular_velocity)[unstable.any(axis=1)],
+                                                            "angular_velocity"), "note": STABILITY_SCOPE}
+        result["static_deformation"] = self._static_summary(static_form(p))
+        shown = p.get("mode_shape_speed")
+        result["mode_shape_speed"] = None if shown is None else vo(shown, "angular_velocity")
+        if self.shapes is not None:
+            result["maximum_relative_residual"] = float(np.max(self.shapes.relative_residual))
+        result["critical_speed_count"] = critical_speed_count(p)
+        if self.critical is not None:
+            result["critical_speeds"] = [
+                {"index": i + 1, "critical_angular_velocity": vo(w, "critical_angular_velocity"),
+                 "relative_residual": float(e)}
+                for i, (w, e) in enumerate(zip(self.critical.angular_velocity, self.critical.relative_residual))]
+            result["critical_speed_meaning"] = CRITICAL_MEANING
+        results_common.dumps_summary(result)
+        return result
+
+    def _static_summary(self, form) -> dict:
+        from .results_common import value_object
+        first = min(self.outside) if self.outside else None
+        if first is None:
+            note = "the static deformation is inside the form's range at every given speed"
+        elif form == "small":
+            note = (f"from {first:.6g} rad/s of the given speeds on, the static loads turn or strain the body more than "
+                    "this form assumes; set \"static_deformation\": \"large\"")
+        else:
+            note = (f"from {first:.6g} rad/s of the given speeds on, the static strain is larger than the linear "
+                    "stress-strain law assumes; no form of this type covers it")
+        return {"form": form, "first_speed_outside_range": None if first is None
+                else value_object(first, "angular_velocity"), "note": note}
 
 
 # ----------------------------------------------------------------------------- summaries
@@ -1088,6 +1471,31 @@ def summary_prestressed_modes3d(doc) -> str:
         f"{FIELD_LAYOUT_PRESTRESSED_P2 if p['element_order'] == 2 else FIELD_LAYOUT_PRESTRESSED}"])
 
 
+def summary_rotating_modes3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp, speeds = doc.component, rotation_speeds(p)
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    loads = [key for key in m3.BUCKLING_LOADS if p.get(key) is not None]
+    static = (f"the static solve is held by prestress_supports {dict(p['prestress_supports'])}"
+              if "prestress_supports" in p else "the static solve has the same supports")
+    turned = f"{speeds[0]:.6g} rad/s" if len(speeds) == 1 else (
+        f"{len(speeds)} speeds from {min(speeds):.6g} to {max(speeds):.6g} rad/s")
+    count = critical_speed_count(p)
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the {p['mode_count']} rotating-frame modes of lowest |omega| of a spinning 3d component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
+        f"  spin: {turned} about {[float(v) for v in p['rotation_axis']]} through {[float(v) for v in p['position']]} m; "
+        f"static_deformation {static_form(p)}" + (f"; {count} critical speed(s)" if count else ""),
+        f"  supports, turning with the body: {dict(p['supports'])}; {static}; other exterior faces free",
+        f"  static loads: the centrifugal force{''.join(', ' + key for key in loads)}",
+        f"  result: {RESULT_FORMAT_ROTATING}; layout: "
+        f"{FIELD_LAYOUT_ROTATING_P2 if p['element_order'] == 2 else FIELD_LAYOUT_ROTATING}"])
+
+
 # ============================================================================= the kind
 
 def _by_type(functions):
@@ -1099,11 +1507,13 @@ def _by_type(functions):
 KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset(TYPES), precedence=65,
     validate=_by_type({SPECTRUM: validate_response_spectrum3d, RANDOM: validate_random_vibration3d,
-                       PRESTRESSED: validate_prestressed_modes3d}),
-    run=_by_type({SPECTRUM: _run(_solve_spectrum), RANDOM: _run(_solve_random), PRESTRESSED: _run(_solve_prestressed)}),
+                       PRESTRESSED: validate_prestressed_modes3d, ROTATING: validate_rotating_modes3d}),
+    run=_by_type({SPECTRUM: _run(_solve_spectrum), RANDOM: _run(_solve_random), PRESTRESSED: _run(_solve_prestressed),
+                  ROTATING: _run(_solve_rotating)}),
     summary=_by_type({SPECTRUM: summary_response_spectrum3d, RANDOM: summary_random_vibration3d,
-                      PRESTRESSED: summary_prestressed_modes3d}),
-    result_types=(ResponseSpectrum3DRunResult, RandomVibration3DRunResult, PrestressedModes3DRunResult),
+                      PRESTRESSED: summary_prestressed_modes3d, ROTATING: summary_rotating_modes3d}),
+    result_types=(ResponseSpectrum3DRunResult, RandomVibration3DRunResult, PrestressedModes3DRunResult,
+                  RotatingModes3DRunResult),
     fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))

@@ -263,7 +263,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
                            "W-WAVELENGTH-MESH",
                            "W-SMALL-STRAIN", "W-FEW-TIME-STEPS", "W-CONTACT-MISSED", "W-CONTACT-COARSE",
-                           "W-PRESTRESS-UNSTABLE"})
+                           "W-PRESTRESS-UNSTABLE", "W-LARGE-STATIC-DEFORMATION"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

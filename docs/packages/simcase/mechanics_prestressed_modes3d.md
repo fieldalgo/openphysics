@@ -149,7 +149,7 @@ orders. The count of unstable modes equals that of a dense eigensolve ([engine p
 - A support of the static solve that is let go is taken to leave its reaction behind as a constant load
   (`W-PRESTRESS-SUPPORT-RELEASED`); the redistribution of the stress on release is not solved.
 - Undamped, small vibrations about the undeformed shape, with the stress of linear statics: no large static
-  displacements, contact or rotation. A pressure keeps its direction and does not follow the deformation.
+  displacements, contact or rotation ([`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md) spins the body). A pressure keeps its direction and does not follow the deformation.
 - Supports hold whole faces, so a pinned end cannot be written.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`.
 - Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
