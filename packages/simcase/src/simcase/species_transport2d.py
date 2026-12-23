@@ -40,6 +40,7 @@ the CLI). See docs/packages/simcase/species_transport2d.md.
 
 from __future__ import annotations
 
+import functools
 import math
 import time
 import warnings
@@ -711,7 +712,7 @@ def flow_arguments(doc, mesh, region_materials):
 
 def solve_flow(doc, region_mesh, region_materials):
     """The ``FlowSolve`` of a validated document with a ``flow`` block; its refusals are at ``physics.<name>.flow``
-    and the flow's own Python warnings pass through unchanged."""
+    a pressure that rounding leaves uncertain is a diagnostic there, and the flow's other Python warnings pass through."""
     from . import flow2d
     from galerkin.navier_stokes import NavierStokesConvergenceError
     _name, p, path = common.entry(doc)
@@ -738,10 +739,10 @@ def solve_flow(doc, region_mesh, region_materials):
     try:
         if model == "flow.navier_stokes2d":
             from galerkin.navier_stokes import solve_navier_stokes
-            solved = solve_navier_stokes(mesh, **kwargs)
+            solved = flow2d.solve_noting_pressure(doc, fpath, functools.partial(solve_navier_stokes, mesh, **kwargs))
         else:
             from galerkin.stokes import solve_stokes
-            solved = solve_stokes(mesh, **kwargs)
+            solved = flow2d.solve_noting_pressure(doc, fpath, functools.partial(solve_stokes, mesh, **kwargs))
     except NavierStokesConvergenceError as exc:
         flow2d.convergence_refusal(exc, fpath)
     except ValueError as exc:

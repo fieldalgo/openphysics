@@ -101,3 +101,18 @@ def test_an_iterative_solve_has_no_estimate_and_its_summary_no_entry(monkeypatch
     result = simcase.run(Document.from_dict(document), verbose=False)
     assert result.solved.pressure_error_estimate is None
     assert "maximum_pressure_error_estimate" not in result.summary() and CODE not in codes(result)
+
+
+@pytest.mark.parametrize("name", ["conjugate_chip_channel", "conjugate_block_duct3d", "species_channel_stokes_reactor",
+                                  "fsi_flap_steady"])
+def test_a_flow_inside_another_document_says_it_too(name, monkeypatch, recwarn):
+    """Once each, also where a coupling solves the flow again and again, and not as a Python warning."""
+    import json
+    from pathlib import Path
+    monkeypatch.setattr(_pressure_error, "LEVEL", 1e-16)
+    document = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{name}.json").read_text())
+    if name == "conjugate_block_duct3d":
+        document["mesh"]["element_size"] = "4 mm"                                 # a few seconds
+    result = run(Document.from_dict(document), verbose=False)
+    assert codes(result).count(CODE) == 1 and CODE in [d["code"] for d in result.summary()["diagnostics"]]
+    assert not [w for w in recwarn if "pressure is uncertain" in str(w.message)]

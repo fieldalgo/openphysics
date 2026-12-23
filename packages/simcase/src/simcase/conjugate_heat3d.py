@@ -379,7 +379,7 @@ def _solve(doc, prep, verbose):
         authored = {b: tuple(float(c) for c in v) for b, v in _p["flow"]["prescribed_velocity"].items()}
         with flow3d.cells_across_noted(doc, flow3d.dry_inlets(prep.quadratic, authored,
                                                               prep.flow_kwargs["prescribed_velocity"], prep.tag_of)):
-            flow = solve_flow(prep.flow_model, prep.quadratic, prep.flow_kwargs)
+            flow = flow3d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         c2.flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
