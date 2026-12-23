@@ -276,6 +276,18 @@ def test_the_current_of_a_wall_electrode_counts_its_own_mirror_images_only():
     assert any("electrode covers a whole side" in note for note in summary["notes"])
 
 
+@pytest.mark.parametrize("low, plane", [("20 uV", "20 uV"), ("0 V", "10 uV"), ("-20 uV", "0 V")])
+def test_the_potential_of_a_symmetry_side_is_the_mean_of_the_two_halves(low, plane):
+    """An electrode at V beside a side at V0 stands for 2 V0 - V on the other half."""
+    full = changed(SMALL, {FLOW+"wall_sheet_conductance": None,
+                           FLOW+"prescribed_electric_potential": {"z0": low, "z1": "20 uV"}})
+    half = changed(full, {DOMAIN+".zmin": 0, FLOW+"velocity_symmetry": ["z0"],
+                          FLOW+"volumetric_flow_rate": "2.5e-6 m^3/s", FLOW+"prescribed_electric_potential.z0": plane})
+    a, b = run(full), run(half)
+    assert b.solved.reaction_current["z1"] == pytest.approx(a.solved.reaction_current["z1"], rel=1e-9)
+    assert b.pressure_drop == pytest.approx(a.pressure_drop, rel=5e-5)
+
+
 # -- K6 and K10: refusals and warnings ----------------------------------------------------------------------------
 
 REFUSED = [
