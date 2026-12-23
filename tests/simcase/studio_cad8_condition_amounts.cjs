@@ -19,12 +19,12 @@ const amounts={conditions:{
 test('a line per amount that differs, in both languages; the others are left out',()=>{
  const lines=A.amountLines(amounts,doc);
  assert.deepEqual(lines.map(l=>[l.kind,l.id]),[['condition','bc5'],['condition','bc6'],['condition','bc7'],['body','body3']]);
- assert.equal(lines[0].en,'bc5 (heat flux): 9.749 W of the 10.0 W asked went in: round faces are meshed as polygons.');
- assert.equal(lines[0].ko,'bc5(열유속): 10.0 W 중 9.749 W가 들어감: 둥근 면이 다각형으로 메시됨.');
- assert.equal(lines[1].en,'bc6 (convection): its faces are meshed with 306.2 mm² of the 314.2 mm² they have: round faces are meshed as polygons, so it moves that much less heat.');
- assert.equal(lines[2].en,'bc7 (pressure): 97.4 N of the 100 N asked pushes on the mesh: round faces are meshed as polygons.');
+ assert.equal(lines[0].en,'bc5 (heat flux): 9.749 W of the 10.0 W asked went in: round faces are meshed as polygons. The difference is −2.5 %; a smaller curve tolerance for the mesh makes it smaller.');
+ assert.equal(lines[0].ko,'bc5(열유속): 10.0 W 중 9.749 W가 들어감: 둥근 면이 다각형으로 메시됨. 차이는 −2.5 %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다.');
+ assert.equal(lines[1].en,'bc6 (convection): its faces are meshed with 306.2 mm² of the 314.2 mm² they have: round faces are meshed as polygons, so it moves that much less heat. The difference is −2.5 %; a smaller curve tolerance for the mesh makes it smaller.');
+ assert.equal(lines[2].en,'bc7 (pressure): 97.4 N of the 100 N asked pushes on the mesh: round faces are meshed as polygons. The difference is −2.6 %; a smaller curve tolerance for the mesh makes it smaller.');
  assert.deepEqual(lines[2].faces,['body3/extrude2/sketch1/end']);
- assert.equal(lines[3].en,'body3 (heat source): 1.53 W of the 1.571 W asked is generated: round faces are meshed as polygons, so the meshed volume is smaller.');
+ assert.equal(lines[3].en,'body3 (heat source): 1.53 W of the 1.571 W asked is generated: round faces are meshed as polygons, so the meshed volume is smaller. The difference is −2.6 %; a smaller curve tolerance for the mesh makes it smaller.');
  assert.match(lines[3].ko,/^body3\(열원\): 1\.571 W 중 1\.53 W가 발생함/);
 });
 
@@ -43,15 +43,15 @@ test('more than asked: a hole meshed inside its circle leaves a larger face or b
   bc7:{quantity:'force_n',asked:100,applied:102.5,differs:true}},
   bodies:{body3:{quantity:'heat_w',asked:2,applied:2.05,differs:true}}};
  const lines=Object.fromEntries(A.amountLines(more,doc).map(l=>[l.id,l]));
- assert.equal(lines.bc5.en,'bc5 (heat flux): 11.4 W went in, more than the 10.0 W asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger.');
- assert.equal(lines.bc5.ko,'bc5(열유속): 10.0 W보다 많은 11.4 W가 들어감: 구멍의 둥근 변이 원 안쪽의 다각형으로 메시되어 그 둘레의 면이 넓어짐.');
- assert.equal(lines.bc6.en,'bc6 (convection): its faces are meshed with 285 mm², more than the 250 mm² they have: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger, so it moves that much more heat.');
- assert.match(lines.bc6.ko,/^bc6\(대류\): 면의 250 mm²보다 많은 285 mm²가 메시됨: .* 그만큼 열을 더 옮깁니다\.$/);
- assert.equal(lines.bc7.en,'bc7 (pressure): 102.5 N pushes on the mesh, more than the 100 N asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger.');
- assert.equal(lines.body3.en,'body3 (heat source): 2.05 W is generated, more than the 2.00 W asked: its holes are meshed as polygons inside their circles, so the meshed volume is larger.');
+ assert.equal(lines.bc5.en,'bc5 (heat flux): 11.4 W went in, more than the 10.0 W asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger. The difference is +14.0 %; a smaller curve tolerance for the mesh makes it smaller.');
+ assert.equal(lines.bc5.ko,'bc5(열유속): 10.0 W보다 많은 11.4 W가 들어감: 구멍의 둥근 변이 원 안쪽의 다각형으로 메시되어 그 둘레의 면이 넓어짐. 차이는 +14.0 %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다.');
+ assert.equal(lines.bc6.en,'bc6 (convection): its faces are meshed with 285 mm², more than the 250 mm² they have: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger, so it moves that much more heat. The difference is +14.0 %; a smaller curve tolerance for the mesh makes it smaller.');
+ assert.match(lines.bc6.ko,/^bc6\(대류\): 면의 250 mm²보다 많은 285 mm²가 메시됨: .* 그만큼 열을 더 옮깁니다\. 차이는 \+14\.0 %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다\.$/);
+ assert.equal(lines.bc7.en,'bc7 (pressure): 102.5 N pushes on the mesh, more than the 100 N asked: a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger. The difference is +2.5 %; a smaller curve tolerance for the mesh makes it smaller.');
+ assert.equal(lines.body3.en,'body3 (heat source): 2.05 W is generated, more than the 2.00 W asked: its holes are meshed as polygons inside their circles, so the meshed volume is larger. The difference is +2.5 %; a smaller curve tolerance for the mesh makes it smaller.');
  assert.match(lines.body3.ko,/^body3\(열원\): 2\.00 W보다 많은 2\.05 W가 발생함: /);
- // no line says "of the" or "only" when more went in
- for(const l of Object.values(lines))assert.doesNotMatch(l.en,/ of the |less|smaller/,l.id);
+ // no line says "of the" or "only" when more went in (the closing remedy says a smaller tolerance makes it smaller)
+ for(const l of Object.values(lines))assert.doesNotMatch(l.en.replace(/ The difference is .*$/,''),/ of the |less|smaller/,l.id);
 });
 
 test('every line ends with the signed difference in per cent and that a smaller curve tolerance makes it smaller',()=>{
