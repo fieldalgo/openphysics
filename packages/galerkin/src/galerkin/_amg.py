@@ -55,25 +55,54 @@ SETUP = dict(
 )
 
 
+def scalar_sweep(level):
+    """``sweep(A, x, b)``: one symmetric Gauss-Seidel sweep of a level whose matrix is stored in 1 x 1 blocks, the vector
+    PyAMG's block kernel gives, bit for bit, about ten times faster; None for any other level.
+
+    The block kernel subtracts, b - a1 x1 - a2 x2 ..., and the scalar one adds the products before it subtracts, which
+    rounds differently. So each row starts with an extra unknown of value -b and coefficient 1: the scalar kernel then
+    forms -b + a1 x1 + a2 x2 ..., the same roundings with the other sign."""
+    A = level.A
+    if A.format != 'bsr' or A.blocksize != (1, 1) or A.indices.dtype != np.int32 or A.data.dtype != np.float64:
+        return None
+    from pyamg import amg_core
+    n = A.shape[0]
+    pointers = A.indptr + np.arange(n + 1, dtype=np.int32)
+    first = np.zeros(A.indices.size + n, dtype=bool)
+    first[pointers[:-1]] = True
+    columns, values, zero = np.empty(first.size, dtype=np.int32), np.ones(first.size), np.zeros(n)
+    columns[first] = np.arange(n, 2 * n)
+    columns[~first], values[~first] = A.indices, A.data.ravel()
+
+    def sweep(_A, x, b):
+        both = np.concatenate([x, -b])
+        amg_core.gauss_seidel(pointers, columns, values, both, zero, 0, n, 1)
+        amg_core.gauss_seidel(pointers, columns, values, both, zero, n - 1, -1, -1)
+        x[:] = both[:n]
+    return sweep
+
+
 def v_cycle(hierarchy):
     """``cycle(b)``: one V-cycle of ``hierarchy`` from zero, the vector ``hierarchy.aspreconditioner(cycle='V')``
     returns, bit for bit (PyAMG's ``solve`` with ``maxiter=1`` and no ``x0``). Not done here: the two residual
     norms ``solve`` computes around the cycle, which with one cycle decide nothing (each a product with the
     finest matrix; 7 to 16 % of the cycle's time on a 263,016-unknown elastic system). The residual, restriction and
     prolongation products of a level with at least ``core.threads.ROW_SPLIT_MIN_ROWS`` rows run on galerkin's
-    threads (``RowSplitMatvec``, the same bits; one thread by default); the smoothers and the coarse solve are
+    threads (``RowSplitMatvec``, the same bits; one thread by default). A level in 1 x 1 blocks, as the coarser ones
+    of a scalar problem are, is smoothed by ``scalar_sweep``; the other smoothers (``SETUP``'s) and the coarse solve are
     PyAMG's. The threads end with the cycle's last reference."""
     import weakref
     from .core.threads import RowSplitMatvec
     levels = hierarchy.levels
     products = [(RowSplitMatvec(level.A), RowSplitMatvec(level.R), RowSplitMatvec(level.P))
                 for level in levels[:-1]]
+    sweeps = [scalar_sweep(level) for level in levels[:-1]]
     last = len(levels) - 2
 
     def descend(index, x, b):
         level = levels[index]
         A_x, R_r, P_x = products[index]
-        level.presmoother(level.A, x, b)
+        (sweeps[index] or level.presmoother)(level.A, x, b)
         coarse_b = R_r(b - A_x(x))
         coarse_x = np.zeros_like(coarse_b)
         if index == last:
@@ -81,7 +110,7 @@ def v_cycle(hierarchy):
         else:
             descend(index + 1, coarse_x, coarse_b)
         x += P_x(coarse_x)
-        level.postsmoother(level.A, x, b)
+        (sweeps[index] or level.postsmoother)(level.A, x, b)
 
     def cycle(b):
         b = np.ravel(np.asarray(b, dtype=float))
@@ -97,10 +126,14 @@ def v_cycle(hierarchy):
 
 def preconditioner(A):
     """``(apply, levels)``: ``apply(r)`` returns one V-cycle applied to ``r`` (float64), for the
-    symmetric positive definite CSR matrix ``A`` (``v_cycle``)."""
+    symmetric positive definite CSR matrix ``A`` (``v_cycle``). Its indices are given to PyAMG as int32 where they
+    fit: every kernel call copies int64 ones, and ``scalar_sweep`` takes int32 only."""
     pyamg = require()
+    A = A.tocsr()
+    if A.indices.dtype != np.int32 and max(A.nnz, *A.shape) < 2 ** 31:
+        A = sparse.csr_array((A.data, A.indices.astype(np.int32), A.indptr.astype(np.int32)), shape=A.shape)
     B = np.ones((A.shape[0], 1))
-    hierarchy = pyamg.smoothed_aggregation_solver(A.tocsr(), B=B, **SETUP)
+    hierarchy = pyamg.smoothed_aggregation_solver(A, B=B, **SETUP)
     cycle = v_cycle(hierarchy)
 
     def apply(r):
