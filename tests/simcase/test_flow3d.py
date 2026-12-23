@@ -158,7 +158,7 @@ ORDERS = {"inlet first": {**INLET, **WALLS}, "walls first": {**WALLS, **INLET},
 
 
 def ordered_duct(order, size="0.5 mm", kind=flow3d.STOKES, length=2):
-    return box(kind, size, ORDERS[order], lengths=(1, 1, length))
+    return box(kind, size, dict(ORDERS[order]), lengths=(1, 1, length))
 
 
 def own_factor(r, inlet="z0"):
@@ -208,7 +208,11 @@ def test_d1_d2_a_round_pipe(size):
         area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1).sum()
         flow = r.prescribed_flow["pipe.bottom"]
         assert flow["requested"] == pytest.approx(-1e-3 * area, rel=1e-12)
-        assert flow["actual"] == pytest.approx(-1e-3 * area, rel=1e-12) and not _flow_warnings(r)
+        assert flow["actual"] == pytest.approx(-1e-3 * area, rel=1e-12)
+        # the wall's flat facets leak when the inlet moves its edge: 2.7 % at 0.5 mm, below 1 % on the finer meshes
+        leak = abs(r.volumetric_flow_rate["pipe.side"] / flow["requested"])
+        assert leak == 0.0 or next(iter(velocity)) == "pipe.bottom"
+        assert [d.path for d in _flow_warnings(r)] == ["physics.f.prescribed_velocity.pipe.side"] * (leak > 0.01)
 
 
 def test_d3_the_order_does_not_change_the_developed_flow():
@@ -222,6 +226,20 @@ def test_d3_the_order_does_not_change_the_developed_flow():
     print("D3:", [s / exact - 1 for s in slopes], "between the orders:", slopes[1] / slopes[0] - 1)
     assert all(abs(s / exact - 1) <= 2e-2 for s in slopes)
     assert abs(slopes[1] / slopes[0] - 1) <= 1e-3
+
+
+@pytest.mark.parametrize("order", list(ORDERS))
+def test_a_leak_through_walls_is_warned_about(order):
+    """An oblique inlet written before a wall moves that wall's edge across it; the inlet's own flow stays right."""
+    doc = ordered_duct(order)
+    doc["physics"]["f"]["prescribed_velocity"]["z0"] = ["1 mm/s", "0.5 mm/s", "1 mm/s"]
+    r = solve(doc)
+    assert r.prescribed_flow["z0"]["actual"] == pytest.approx(-1e-9, rel=1e-12)
+    leaking = {w for w in WALLS if abs(r.volumetric_flow_rate[w]) > 1e-2 * 1e-9}
+    after = list(ORDERS[order])[list(ORDERS[order]).index("z0") + 1:]
+    assert leaking == set(after)
+    assert {d.path for d in _flow_warnings(r)} == {f"physics.f.prescribed_velocity.{w}" for w in leaking}
+    assert all(f"Write {d.path.split('.')[-1]!r} first" in d.message for d in _flow_warnings(r))
 
 
 def _old_values(q, prescribed):
@@ -256,7 +274,7 @@ def test_d6_too_few_elements_are_left_as_written_and_warned_about():
     assert flow["actual"] == pytest.approx(flow["requested"] / own_factor(r), rel=1e-12)
     found, = _flow_warnings(r)
     assert found.path == "physics.f.prescribed_velocity.z0"
-    assert "% below" in found.message and "before the walls" in found.message and "finer mesh" in found.message
+    assert "% below" in found.message and "only if the walls are parallel" in found.message and "finer mesh" in found.message
     assert "W-PRESCRIBED-FLOW" in "\n".join(r.log)
 
 
