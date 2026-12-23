@@ -32,8 +32,8 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
-from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, elements_across_the_zone, evaluate_law,
-                        law_parameters, softened_fraction, warn_of_coarse_interface, warn_of_work_defect)
+from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
+                        warn_of_coarse_interface, warn_of_work_defect)
 from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
@@ -98,6 +98,8 @@ class CohesiveZone3DResult(ResultSurface):
     mean_damage (S, E) their mean. delaminated_area (S,): interface area with damage 1 (the initial damage
     included); process_zone_area (S,): area with 0 < damage < 1. Energies (S,) in J: dissipated_energy by the
     damage, external_work of the load, strain_energy of the bodies and the elastic interface.
+    softening_zone_element_count (S,): the fewest interface elements across the zone where the traction falls to zero
+    in any substep of the step, a real number; 0 if the zone is shorter than an element, inf while nothing softens.
     iteration_count, substep_count, dissipation_control_substep_count (S,): Newton iterations of the step, its
     displacement-controlled substeps and its arc-length substeps. Last step: displacement (N, 3),
     interface_separation and interface_traction (E, 3, 3), [sliding 1, sliding 2, opening] at each point.
@@ -106,7 +108,8 @@ class CohesiveZone3DResult(ResultSurface):
     UNITS = MappingProxyType({
         "control_displacement": "m", "force": "N", "load_point_displacement": "m", "damage": "1",
         "mean_damage": "1", "delaminated_area": "m^2", "process_zone_area": "m^2", "dissipated_energy": "J",
-        "external_work": "J", "strain_energy": "J", "iteration_count": "1", "substep_count": "1",
+        "external_work": "J", "strain_energy": "J", "softening_zone_element_count": "1", "iteration_count": "1",
+        "substep_count": "1",
         "dissipation_control_substep_count": "1", "displacement": "m", "interface_separation": "m",
         "interface_traction": "Pa", "interface_axes": "1"})
     BASIS = "3d"
@@ -121,6 +124,7 @@ class CohesiveZone3DResult(ResultSurface):
     dissipated_energy: np.ndarray
     external_work: np.ndarray
     strain_energy: np.ndarray
+    softening_zone_element_count: np.ndarray
     iteration_count: np.ndarray
     substep_count: np.ndarray
     dissipation_control_substep_count: np.ndarray
@@ -269,17 +273,16 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     toughness = min(cohesive_law.mode_i_fracture_energy, cohesive_law.mode_ii_fracture_energy)
     path = LoadPath(bulk.stiffness, jump, weight, law_parameters(cohesive_law), load, control, free,
                     np.repeat(start, 3), relative_tolerance=rtol, iteration_limit=int(iteration_limit),
-                    point_energy=toughness * weight.min())
-    history, across, previous = [], [], 0.0
+                    point_energy=toughness * weight.min(), area=area,
+                    # the points are the midpoints of the edges 01, 12 and 20
+                    corners=np.array([[1.0, -1.0, 1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, 1.0]]))
+    history, previous = [], 0.0
     for index, target in enumerate(steps):
         counts = path.advance(index, previous, target)
         previous, d = target, path.d_hist
         history.append((control @ path.u, path.lam, load @ path.u, d.reshape(n_el, 3),
                         np.sum(weight[d >= 1.0]), np.sum(weight[(d > 0) & (d < 1)]),
-                        path.dissipated, path.work, path.strain_energy(), *counts))
-        # the points are the midpoints of the edges 01, 12 and 20: a linear field's corner values follow from them
-        s = softened_fraction(d, path.surface, path.params).reshape(n_el, 3)
-        across.append(elements_across_the_zone(s.sum(axis=1)[:, None] - 2 * s[:, [1, 2, 0]], d.reshape(n_el, 3), area))
+                        path.dissipated, path.work, path.strain_energy(), path.across, *counts))
 
     def frozen(a, dtype=float):
         a = np.array(a, dtype=dtype)
@@ -288,10 +291,10 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
 
     columns = list(zip(*history))
     warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=3)
-    warn_of_coarse_interface(steps, across, stacklevel=3)
+    warn_of_coarse_interface(steps, columns[9], stacklevel=3)
     damage = frozen(columns[3])
     return CohesiveZone3DResult(
         *(frozen(c) for c in columns[:3]), damage, frozen(damage.mean(axis=2)),
-        *(frozen(c) for c in columns[4:9]), *(frozen(c, int) for c in columns[9:]),
+        *(frozen(c) for c in columns[4:10]), *(frozen(c, int) for c in columns[10:]),
         frozen(path.u.reshape(-1, 3)), frozen(path.state[0].reshape(n_el, 3, 3)),
         frozen(path.state[1].reshape(n_el, 3, 3)), frozen(axes))
