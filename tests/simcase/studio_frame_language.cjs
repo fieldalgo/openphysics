@@ -73,9 +73,17 @@ test('removing a member takes its member loads with it, says so, and leaves its 
  assert.throws(()=>F.memberRemoval(doc,'x'),/There is no member named x\./);assert.throws(()=>F.edit(doc,{op:'remove_member',name:'x'}),/There is no member named x\./);
 });
 
-test('Undo and Redo of the workspace act on the open frame',()=>{
- const app=text('workspace-app.mjs');
- for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>{if(frameView.active())frameView.${way}();`),way);
- assert.match(app,/const canUndo=frameView\.active\(\)\?frameView\.canUndo\(\)/);
+test('Undo and Redo act on the model on screen, and on nothing where a page has no edits',()=>{
+ const app=text('workspace-app.mjs'),body=app.slice(app.indexOf('function shownEdits('),app.indexOf('\n}\n',app.indexOf('function shownEdits('))+2);
+ const page=(shown,library=false)=>{
+  const view=name=>({name,active:()=>name===shown}),names=['magView','shellView','p2dView','traceView','frameView','m3View','multiView'];
+  return new Function(...names,'ui','NO_EDITS','WORKSPACE_EDITS',body+'\nreturn shownEdits();')(...names.map(view),{page:library?'Applications':'Model'},{name:'none'},{name:'workspace'}).name;
+ };
+ for(const name of ['magView','shellView','p2dView','traceView'])for(const library of [false,true])assert.equal(page(name,library),'none',name);
+ for(const name of ['frameView','m3View','multiView'])assert.equal(page(name),name);
+ assert.equal(page('frameView',true),'none');assert.equal(page(''),'workspace');
+ for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>shownEdits().${way}();`),way);
+ assert.match(app,/const shown=shownEdits\(\),canUndo=shown\.canUndo\(\),canRedo=shown\.canRedo\(\);/);
+ assert.match(app,/renderPanels\(\);updateHistory\(\);/);
  assert.match(app,/function trackEdit\(group=null\)\{if\([^)]*\)[^{]*frameView\.active\(\)\)return;/);
 });
