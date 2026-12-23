@@ -252,9 +252,20 @@ def test_s5_turbulence_likely_where_the_engine_warns():
     assert [d.code for d in result.warnings if d.code.startswith("W-")] == ["W-TURBULENCE-LIKELY"]
 
 
-def test_s5_an_engine_warning_without_a_code_is_an_error_not_dropped():
-    with pytest.raises(RuntimeError, match="no diagnostic code"):
-        kind.warning_code("a new warning")
+def test_s5_an_engine_warning_without_a_code_is_the_general_diagnostic_not_dropped(cavity, monkeypatch):
+    # amendment: an engine warning with no code of its own is W-BUOYANT-ENGINE at the physics path, in the
+    # engine's own words (it was a RuntimeError, which lost the solve); every known warning keeps its own code
+    assert kind.warning_code("a new warning") == "W-BUOYANT-ENGINE"
+    for text in ("non-Boussinesq: x", "turbulence likely: x", "at rest above onset: x",
+                 "rounding limits the resolution: x"):
+        assert kind.warning_code(text) != "W-BUOYANT-ENGINE", text
+    import dataclasses
+    result = copy.copy(cavity)
+    result.doc = cavity.doc.copy()
+    result.engine = dataclasses.replace(cavity.engine, warnings=("a new warning of the engine",))
+    result.add_warnings()
+    found = [(d.code, d.path, d.message) for d in result.warnings if d.code.startswith("W-")]
+    assert found == [("W-BUOYANT-ENGINE", "physics.convection", "a new warning of the engine")], found
 
 
 def test_s5_a_stopped_continuation_is_a_coded_error_with_how_much_gravity():

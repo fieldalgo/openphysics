@@ -100,10 +100,13 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level (from about 1e-7 K between walls at 300 K): resolved to about eps T0 / dT, with or without convection; at `prescribed_temperature` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
+| `W-BUOYANT-ENGINE` | any other warning of the engine, one with no code of its own: the message is the engine's own words, at the physics entry |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
 | `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. No result is written |
 
-Each engine warning maps to exactly one code; a warning with no code would be an internal error, never dropped.
+Each warning the engine is known to give maps to its own code. A warning with no code of its own is never dropped
+and never stops the run: it becomes `W-BUOYANT-ENGINE`, so a finished solve is not lost to a missing code. A stop at
+rounding below the warning level is recorded in the engine's result (`stopped_at_rounding`) but not in the summary.
 
 ## Results
 
