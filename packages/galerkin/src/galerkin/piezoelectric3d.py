@@ -31,6 +31,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from .core.backend import is_live
 from .core.checks import positive_integer, readonly_copy, real_array
+from .core.dissection import counts_across, dissected_factor, nested_dissection
 from .core.materials import is_per_region
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
@@ -43,6 +44,11 @@ __all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "Piezoelectric
            "solve_piezoelectric_3d", "solve_piezoelectric_modes_3d", "solve_piezoelectric_harmonic_3d"]
 
 _ORDERING = "MMD_AT_PLUS_A"     # SuperLU column ordering (symmetric structure)
+#: The symmetric matrices are factored in a nested-dissection order when a section across the longest side of the mesh
+#: holds at least this many unknowns (``core.dissection.counts_across``). Below, making the order takes longer than it
+#: saves. On 30 boxes, plates, strips and bars no mesh above lost more than 0.08 s; below, one bar (109) would have
+#: gained 0.3 s.
+DISSECTION_SECTION = 120
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 _TRI_EDGES = TET10_EDGES[:3]    # face midpoint order 01, 12, 20 (QuadraticMesh3D.lift_faces)
 
@@ -589,7 +595,7 @@ class _Piezo3D:
         P, x, _free = self.reduction(scale)
         system = (P.T @ A @ P).tocsc()
         rhs = P.T @ (b - A @ x)
-        y = _factor_solve(system, rhs, "piezoelectric")
+        y = _factor_solve(system, rhs, "piezoelectric", _Placed(self, P))
         x = x + P @ y
         r = A @ x - b
         u, phi = x[:nu], scale * x[nu:]
@@ -618,8 +624,37 @@ class _Piezo3D:
         return 0.5 * float(u @ (self.K @ u) + phi @ (self.M @ phi))
 
 
-def _factor_solve(system, rhs, what):
-    lu = splu(system, permc_spec=_ORDERING)
+def _dissects(points):
+    return counts_across(points)[1] >= DISSECTION_SECTION
+
+
+class _Placed:
+    """Factors of the symmetric matrices of one reduction P: in a nested-dissection order of the unknowns' nodes with
+    diagonal pivots preferred (``core.dissection``), made once for each size of matrix; on a small mesh, and when that
+    factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
+
+    def __init__(self, problem, P):
+        columns = P.tocsc()
+        # a floating electrode's one potential takes the place of its first node
+        self.nodes = columns.indices[columns.indptr[:-1]] % problem.n
+        self.points = problem.coords[self.nodes]
+        self.orders = {}
+
+    def factor(self, matrix, unknowns=slice(None)):
+        """The factor of ``matrix``, whose rows are the ``unknowns`` of the reduction."""
+        points = self.points[unknowns]
+        if _dissects(points):
+            size = matrix.shape[0]
+            if size not in self.orders:
+                self.orders[size] = nested_dissection(matrix, points, self.nodes[unknowns])
+            lu = dissected_factor(splu, matrix, points, order=self.orders[size])
+            if lu is not None:
+                return lu
+        return splu(matrix, permc_spec=_ORDERING)
+
+
+def _factor_solve(system, rhs, what, placed):
+    lu = placed.factor(system)
     y = lu.solve(rhs)
     for _ in range(_REFINEMENT_STEPS):
         y += lu.solve(rhs - system @ y)
@@ -831,11 +866,12 @@ def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stres
         kstar = 0.5 * (kstar + kstar.T)
         values, vectors = _linalg.eigh(kstar, mass.toarray(), subset_by_index=(0, count - 1))
     else:
-        m_lu = splu(M, permc_spec=_ORDERING)
+        placed = _Placed(problem, P)
+        m_lu = placed.factor(M, slice(free, None))
         reference = float(np.max(K.diagonal()) / np.max(mass.diagonal()))
         sigma = -1e-6 * reference
         shifted = sp.bmat([[K - sigma * mass, G], [G.T, -M]], format="csc")
-        s_lu = splu(shifted, permc_spec=_ORDERING)
+        s_lu = placed.factor(shifted)
         rest = M.shape[0]
         opinv = LinearOperator((free, free), dtype=float,
                                matvec=lambda b: s_lu.solve(np.concatenate([np.ravel(b), np.zeros(rest)]))[:free])
@@ -929,6 +965,7 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
     mass = problem.mass_matrix(density)
     b = np.concatenate([problem.load_u, -scale * problem.load_q])
     P, x0, _free = problem.reduction(scale)
+    placed = _Placed(problem, P)
     count = len(frequencies)
     dtype, number = (complex, complex) if lossy else (float, float)
     disp = np.zeros((count, n, 3), dtype=dtype)
@@ -951,7 +988,7 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         system = (P.T @ A @ P).tocsc()
         rhs = P.T @ (b - A @ x0)
         try:
-            y = _factor_solve(system, rhs, f"piezoelectric harmonic ({hz:g} Hz)")
+            y = _factor_solve(system, rhs, f"piezoelectric harmonic ({hz:g} Hz)", placed)
         except RuntimeError as exc:                                     # exactly singular factor
             raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz (an undamped resonance)") from exc
         x = x0 + P @ y
