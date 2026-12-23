@@ -180,6 +180,28 @@ def test_pure_shear_turned(criterion):
     assert np.abs(np.array(seen) / seen[0] - 1.0).max() <= 1e-9
 
 
+def test_reserve_factor_with_restrained_expansion():
+    """The documented recipe, loads and temperature solved apart, gives the load factor of the first failure; one
+    solve gives a larger one here, because the reactions to the temperature grow with it."""
+    layers = stack((0, 90, 90, 0), 5e-3, **GRAPHITE, **HOT)
+    mesh = planar_shell_mesh(rectangle_mesh(1.0, 1.0, 6, 6))
+    kw = dict(layers=layers, material_axis=(1.0, 0.0, 0.0), held={side: "clamped" for side in SIDES})
+
+    def stresses(**load):
+        heat = {k: v for k, v in load.items() if k == "temperature_change"}
+        return lf.recover_ply_stresses(solve_laminated_shell(mesh, **kw, **load), layers,
+                                       material_axis=(1.0, 0.0, 0.0), **heat)
+
+    def lowest(s):
+        return lf.ply_failure(s, GRAPHITE_STRENGTH, criterion="maximum_stress").mechanical_reserve_factor.min()
+
+    loads, heat = stresses(gauge_pressure=1e5), stresses(temperature_change=60.0)
+    apart = lowest(lf.PlyStresses(loads.stress + heat.stress, loads.stress, heat.stress, loads.position, layers))
+    path = lf.solve_progressive_shell(mesh, **kw, **RULE, gauge_pressure=1e5, temperature_change=60.0, step_limit=1)
+    assert abs(apart / path.first_ply_load_factor - 1) <= 1e-9
+    assert lowest(stresses(gauge_pressure=1e5, temperature_change=60.0)) > 1.02 * apart
+
+
 def test_f10_load_factor_window():
     mesh, kw = clamped(4)
     one, two = (lf.solve_progressive_shell(mesh, **kw, **RULE, load_factor_window=w) for w in (0.0, 0.02))
