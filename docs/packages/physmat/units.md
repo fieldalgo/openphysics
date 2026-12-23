@@ -497,11 +497,11 @@ engine that uses them is private to `galerkin`.
 - **Porous media.** `pore_pressure` (its `prescribed_` and `initial_` roles),
   `volumetric_flux` (`inward_`) and `fluid_source_density` have the `document` place:
   the [porous-media documents](../simcase/porous2d.md) write them.
-- **Particle tracing.** `particle_charge`, `particle_mass`, `particle_diameter`,
-  `particle_density` and `advection_velocity` have the `document` place; the outputs
+- **Particle and ray tracing.** `particle_charge`, `particle_mass`, `particle_diameter`,
+  `particle_density`, `advection_velocity`, `ray_direction` and `path_length` (`maximum_`) have the `document` place; the outputs
   `particle_speed` (m/s, the magnitude of a traced particle's velocity), `end_time` (s),
-  `step_rotation` (rad, the largest turn of one step), `steps_per_relaxation_time` and
-  `particle_reynolds_number` are reported: the [tracing documents](../simcase/tracing3d.md)
+  `step_rotation` (rad, the largest turn of one step), `steps_per_relaxation_time`,
+  `particle_reynolds_number` and `path_position` (m, the vertices of ray paths) are reported: the [tracing documents](../simcase/tracing3d.md)
   use them.
 - **Sellmeier parameters** `constant` (A, a band of ≥ 1), `strength` (Bᵢ ≥ 0),
   `resonance_wavelength` (`nm um m`) and `resonance_wavelength_squared`
