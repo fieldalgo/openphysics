@@ -61,6 +61,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
+| `fsi.steady3d` | `3d` 구성 요소 하나(extrude 또는 meshloom 경로)의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 반드시 쓰는 고체 법칙(St. Venant–Kirchhoff, Neo-Hookean, Mooney–Rivlin, Ogden), 움직이는 유체 메시 위의 Navier–Stokes, 지정 속도·견인력·변위와 대칭면, 탐침, 유체 힘, 경계면 균형 F1–F4, 메모리·시간 추정과 크기 한계, 진행 파일 | `fsi3d_plate_steady`, `fsi3d_layer_pressure` | [3D 유체-구조 문서](fsi3d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |

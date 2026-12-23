@@ -5,7 +5,7 @@
 `galerkin.fsi3d`는 [`galerkin.navier_stokes3d`](navier_stokes3d.md)의 정상 비압축성 유동과
 [`galerkin.hyperelasticity3d`](hyperelasticity3d.md)의 대변형 고체(기본값 St. Venant–Kirchhoff)를, 유체와 고체 영역을
 함께 가진 하나의 맞물린 사면체 격자 위에서 SI 단위로 연성합니다. [2D FSI](fsi.md)의 정상 연성에 해당하는 3D 기능입니다.
-문서 타입은 없습니다.
+문서로는 [`fsi.steady3d`](../simcase/fsi3d.md)로 풉니다.
 
 ```python
 import galerkin

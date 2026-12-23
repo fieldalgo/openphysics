@@ -1,0 +1,115 @@
+{
+  "openphysics": "0.3",
+  "name": "Elastic plate clamped to the floor of a duct, half domain (3D steady fluid-structure interaction)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1.5,
+          "ymin": 0,
+          "ymax": 0.4,
+          "zmin": -0.4,
+          "zmax": 0
+        },
+        "background": {
+          "material": "oil"
+        },
+        "features": [
+          {
+            "name": "plate",
+            "type": "box",
+            "xmin": 0.4,
+            "xmax": 0.5,
+            "ymin": 0,
+            "ymax": 0.2,
+            "zmin": -0.2,
+            "zmax": 0,
+            "material": "rubber",
+            "element_size": "0.1 m"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "oil": {
+      "mass_density": "1000 kg/m^3",
+      "dynamic_viscosity": "1 Pa s",
+      "source": "document value (Richter's duct fluid, nu = 1e-3 m^2/s)"
+    },
+    "rubber": {
+      "youngs_modulus": "1.4 MPa",
+      "poisson_ratio": 0.4,
+      "source": "document value (Richter's plate, mu_s = 0.5 MPa)"
+    }
+  },
+  "physics": {
+    "fsi": {
+      "type": "fsi.steady3d",
+      "solid_regions": [
+        "plate"
+      ],
+      "model": {
+        "type": "st_venant_kirchhoff"
+      },
+      "prescribed_velocity": {
+        "y0": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "y1": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "z0": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "x0": [
+          "0.0889 m/s",
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "prescribed_displacement": {
+        "y0": [
+          "0 m",
+          "0 m",
+          "0 m"
+        ]
+      },
+      "symmetry": [
+        "z1"
+      ],
+      "displacement_probes": {
+        "A": [
+          "0.45 m",
+          "0.15 m",
+          "-0.15 m"
+        ]
+      },
+      "force_boundaries": {
+        "plate": [
+          "interface"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.2 m"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

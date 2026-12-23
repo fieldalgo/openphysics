@@ -331,3 +331,5 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
+from .fsi3d_examples import FSI3D_LAYER_PRESSURE, FSI3D_PLATE_STEADY
+EXAMPLES.update(fsi3d_plate_steady=FSI3D_PLATE_STEADY, fsi3d_layer_pressure=FSI3D_LAYER_PRESSURE)

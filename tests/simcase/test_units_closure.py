@@ -200,7 +200,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "interpolated",   # mechanics.explicit_dynamics3d: the outputs between two steps of the integrator
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
-              "kept_time_index"}
+              "kept_time_index",
+              # fsi.steady3d: each side's reference mesh, the parent-node maps and the interface nodes of each side
+              "fluid_node_coordinates", "fluid_tetrahedra", "solid_node_coordinates", "solid_tetrahedra",
+              "interface_nodes", "fluid_interface_nodes", "interface_force", "fluid_interface_force"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

@@ -318,6 +318,14 @@
   "I-CIRCLE-SIDES": {"severity": "info", "en": "A circle has the fewest sides, 16, and keeps them until the element size is much smaller: enough for the field far away, not for a stress or a flux at its edge.", "ko": "원의 변이 가장 적은 16개이고 요소 크기를 훨씬 줄일 때까지 그대로임: 먼 곳의 장에는 충분하지만 가장자리의 응력이나 열유속에는 부족함."},
   "I-STEP-SIZES": {"severity": "info", "en": "A transient study has more than one distinct step size; each needs its own sparse factorization, and the solver keeps a bounded number of them at a time.", "ko": "과도 study에 서로 다른 시간 간격이 여럿이며, 간격마다 희소 분해가 따로 필요하고 솔버는 한 번에 보관하는 분해 수를 제한함."},
   "I-FSI-THIN-SOLID": {"severity": "info", "en": "A solid region is one triangle thick: bending is represented, but stresses across it are coarse.", "ko": "고체 영역의 두께가 삼각형 하나임: 굽힘은 표현되지만 두께 방향 응력은 거침.", "raised_by": ["simcase.fsi2d"]},
+  "W-FSI3D-STRETCHED-CELLS": {"severity": "warning", "en": "The fluid mesh has stretched cells beyond the edge ratio the iterative flow solver is validated to: it may stall.", "ko": "유체 격자에 반복 유동 풀이가 검증된 변 비를 넘는 늘어난 셀이 있음: 풀이가 멈출 수 있음.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-SQUEEZED-CELLS": {"severity": "warning", "en": "The converged moved fluid mesh squeezes a cell below 0.3 of its reference volume.", "ko": "수렴한 이동 유체 격자가 셀을 기준 부피의 0.3 아래로 누름.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-DIRECT-MEMORY": {"severity": "warning", "en": "The direct flow solve is estimated to need a large amount of memory.", "ko": "직접 유동 풀이에 많은 메모리가 들 것으로 추정됨.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-ENGINE": {"severity": "warning", "en": "The 3D fluid–structure engine warned.", "ko": "3D 유체–구조 엔진이 경고함.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-BALANCE": {"severity": "warning", "en": "The interface force balance of the coupled state does not close.", "ko": "연성 상태의 경계면 힘 균형이 닫히지 않음.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-NO-STABILITY-CHECK": {"severity": "info", "en": "The steady coupled state is a fixed point whose stability is not checked.", "ko": "정상 연성 상태는 안정성을 확인하지 않은 고정점임.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-THIN-SOLID": {"severity": "info", "en": "A solid region is one tetrahedron thick: bending is represented, but stresses across it are coarse.", "ko": "고체 영역의 두께가 사면체 하나임: 굽힘은 표현되지만 두께 방향 응력은 거침.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-LONG-RUN": {"severity": "info", "en": "The run is estimated to take a long time.", "ko": "실행에 오랜 시간이 걸릴 것으로 추정됨.", "raised_by": ["simcase.fsi3d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
