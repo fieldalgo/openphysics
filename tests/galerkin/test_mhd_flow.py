@@ -403,6 +403,22 @@ def test_a_normal_field_that_varies_warns():
     assert not flow.side_layer_cells
 
 
+def test_the_warning_carries_the_thickness_of_the_layer():
+    """By hand for sqrt(mu/sigma) = 2 in the unit square: 2/B, sqrt(2/(2 B)), and for the normal field sqrt(2/G) and
+    (2/(2 G))^(1/3); on a wall where they differ, that of the face with the fewest cells."""
+    runs = [((0.0, 200.0, 0.0), {("hartmann", "bottom"): 0.01, ("side", "left"): 0.005**0.5}),
+            (lambda x, y: np.stack([0*x, 100*(1+x), 0*x], axis=-1), {("hartmann", "bottom"): 2/(100*(1+11/12))}),
+            (lambda x, y: np.stack([0*x, 0*x, 800*x], axis=-1),
+             {("side", "bottom"): 0.05, ("side", "left"): 0.00125**(1/3)})]
+    for field, expected in runs:
+        with pytest.warns(MhdLayerWarning) as seen:
+            solve_mhd_flow(cases.square(6), **{**BASE, "dynamic_viscosity": 4.0}, magnetic_flux_density=field,
+                           prescribed_velocity=CAVITY)
+        found = {(w.message.layer, w.message.tag): w.message.thickness for w in seen}
+        assert {key: found[key] for key in expected} == pytest.approx(expected, rel=1e-9)
+    assert MhdLayerWarning("text").thickness is None
+
+
 def test_which_faces_are_walls():
     normal = np.array([0.6, 0.8])
     along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
