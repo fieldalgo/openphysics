@@ -171,15 +171,19 @@ def physics2d_species_transient_keys():
     return {"initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance"}
 
 
-def test_the_filling_tube_runs_in_under_5_s_and_fills_up():
-    start = time.perf_counter()
+#: the filling tube's adaptive steps: 53 accepted and 0 rejected, measured 2026-12-23 (about 1.3 to 2 s with one
+#: thread on the development machine; a step count, not a wall-clock time, is bounded, so a busy runner does not fail it)
+FILLING_MAX_STEPS = 60
+
+
+def test_the_filling_tube_takes_few_steps_and_fills_up():
     result = direct("filling")
-    seconds = time.perf_counter() - start
     c = result.arrays()["concentration"]                      # (K, S, N)
     amounts = lumped_amounts(result.mesh.nodes, result.mesh.triangles, c[:, 0])
-    print(f"filling tube: {seconds:.2f} s, {result.solved.accepted_steps} accepted and {result.solved.rejected_steps} "
-          f"rejected steps; amount of A {amounts[1]:.3g} to {amounts[-1]:.3g} mol/m")
-    assert seconds <= 5.0
+    steps = result.solved.accepted_steps + result.solved.rejected_steps
+    print(f"filling tube: {result.solved.accepted_steps} accepted and {result.solved.rejected_steps} rejected steps; "
+          f"amount of A {amounts[1]:.3g} to {amounts[-1]:.3g} mol/m")
+    assert steps <= FILLING_MAX_STEPS
     assert np.all(np.diff(amounts) > 0) and amounts[0] == 0.0
 
 
