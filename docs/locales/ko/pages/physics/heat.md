@@ -27,6 +27,7 @@ Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직
 - [열 문서의 면 사이 복사 교환(`enclosure_radiation`)](../packages/simcase/thermal_enclosure_radiation.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
+- [2D 문서의 자연 대류(`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
 - [다중물리 문서: 광 모드와 결합한 정상 상태 열](../packages/simcase/multiphysics_document.md)
 - [Studio 정상 열전도](../packages/simcase/thermal_studio.md)
 - [Studio 과도 열전도](../packages/simcase/thermal_transient_studio.md)

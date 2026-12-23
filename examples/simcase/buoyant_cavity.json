@@ -1,0 +1,78 @@
+{
+  "openphysics": "0.3",
+  "name": "Side-heated square air cavity, 50 mm (2D natural convection)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cavity": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 50,
+          "ymin": 0,
+          "ymax": 50
+        },
+        "background": {
+          "material": "air"
+        }
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "mass_density": "physmat:dry_air_vs_temperature",
+      "dynamic_viscosity": "physmat:dry_air_vs_temperature",
+      "specific_heat_capacity": "physmat:dry_air_vs_temperature",
+      "thermal_conductivity": "0.0257 W/(m K)",
+      "volumetric_expansion_coefficient": "0.003411 1/K",
+      "source": "density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at reference_temperature; thermal conductivity near 20 C and beta = 1/T_ref (an ideal gas): document values"
+    }
+  },
+  "physics": {
+    "convection": {
+      "type": "thermal.buoyant2d",
+      "load_step_count": 4,
+      "reference_temperature": "293.15 K",
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "-9.80665 m/s^2"
+      ],
+      "flow": {
+        "prescribed_velocity": {
+          "left": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "right": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "bottom": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "top": [
+            "0 m/s",
+            "0 m/s"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "left": "298.15 K",
+        "right": "288.15 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "4 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
