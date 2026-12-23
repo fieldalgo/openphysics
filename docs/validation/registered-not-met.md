@@ -2117,6 +2117,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Read R4's voltage after the ramp to about 1e-9 of its peak."
   - **Impact:** 3D transient eddy currents (time domain): not established: "R4 transformer"
 
+### [transient_navier_stokes.md](../packages/galerkin/transient_navier_stokes.md)
+
+- **Item** ([Convergence of the velocity in a step](../packages/galerkin/transient_navier_stokes.md#convergence-of-the-velocity-in-a-step)): Check (registered 2026-12-23 before the measurements): 138 random runs from rest with a jump in the driving velocity: a bulk with a channel 1 to 100 long and `1e-3` to `1e-1` high, Re 0.1 to 32, 3 or 5 steps; 82 with this solver (2 on a moving mesh), 56 [two-phase](../packages/galerkin/level_set.md); Criterion: the velocity at every time within `1e-7`, or ten times the rounding, of three more Newton solves in every step; Measured: 137: met; **one two-phase flow registered, not met**: `1.6e-7`, each step within `1e-8` but growing from step to step in a fast interface. The residual alone: 31 outside, up to `3.7e-4`
+  - **Cause:** "each step within `1e-8` but growing from step to step in a fast interface"
+  - **Next action:** not documented
+  - **Impact:** 2D transient Navier–Stokes flow (Taylor–Hood, BDF2): not established: "one two-phase flow registered, not met"
+
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_navier_stokes3d.md#validation)): Case: Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve; Criterion: velocity and vertex pressure at `t = 1` within `1e-10`; Measured: registered, not met: `4.3e-4` / `1.0e-3` against the first independent run, which under-integrated the convection term; post hoc, against the same tool's rerun with an exact rule: `4.0e-14` / `3.8e-14`
