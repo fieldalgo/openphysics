@@ -255,6 +255,8 @@ shape unchanged are taken:
   contact): air or a non-conducting region must separate them. A contact along an edge alone would let current cross
   where the velocity jumps (a bar moving under two blocks it touched along its top edges had its drag 1.6 times that
   with one cell of air between them).
+  Giving the moving body its own nodes on the contact gets past this rule; the solve then sees a gap with
+  n × H = 0 on both sides, and warns ([boundary faces that share no nodes](#boundary-faces-that-share-no-nodes)).
 - There is no permanent-magnet input: give a magnet as its equivalent current curl M (a stranded coil with
   σ = 0, `curl_current_density` of magnetostatics), at rest.
 
@@ -367,6 +369,30 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
   speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
   identity, which holds whatever C is, and moves the sphere's loss by only 0.2 points.
 
+## Boundary faces that share no nodes
+
+Two bodies meshed with their own nodes on a common face leave that face on the mesh boundary twice, once per body.
+Each copy then gets the natural condition n × H = 0, so no current and no tangential field cross the face: the
+solve sees a gap there. `solve_eddy_current_3d` (every ω, with or without motion), `solve_transient_eddy_current_3d`
+and `solve_circuit_eddy_current_3d` check the mesh once per call and warn with `CoincidentBoundaryFacesWarning`
+(importable from `galerkin.eddy_current3d`). The message gives the number of such faces, the regions on their two
+sides (up to three pairs) and their bounding box. It is a warning, not a refusal, as the gap may be intended; merge
+the nodes if the bodies touch. The results are the same with the warning ignored or recorded.
+
+- Two boundary nodes coincide when they are closer than 1e-9 of the mesh's bounding-box diagonal. A boundary face
+  counts when another boundary face has its three vertices at the same points, including faces that share one or
+  two of their nodes.
+- Two copper bars end to end in a uniform 50 Hz field (1 cm Kuhn cells): with shared nodes the loss is 36.6 mW, with
+  bar2's joint nodes duplicated 27.1 mW and the warning (128 faces: 64 between the bars, 64 between bar2 and air),
+  with a 1 µm air layer at the joint 32.9 mW and no warning.
+- A moving body with its own nodes on a conductor at rest passes the contact rule of
+  [moving conductors](#moving-conductors) and gets this warning instead.
+- The check costs about 66 ms per 140,000–150,000 tetrahedra, one thread, against a registered 5 % of building
+  the mesh. On the rotating sphere of 136,325 tetrahedra built through simcase in 18 s it is 0.37 % (met). On the
+  structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %: **registered, not met**, because that
+  builder is far cheaper than the check. A direct solve of an 18,000-tetrahedron mesh takes about 1 s, against
+  3–4 ms for the check.
+
 ## Size limits
 
 Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
@@ -434,6 +460,9 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 - Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance
   is an input. The validated cases are z-invariant; no closed form checks a winding that turns in 3D.
   A voltage-driven stranded coil is available only through `Y = Z^-1` (no bordered solve).
+- The check for [boundary faces that share no nodes](#boundary-faces-that-share-no-nodes) finds faces whose vertices
+  match. Two faces that coincide as surfaces but are triangulated differently on the two sides are not found, nor
+  are cracks along an edge or at a node alone (tetrahedra that touch there without sharing the edge or node).
 - Not offered: nonlinear B–H, displacement current, external circuit coupling, motion that changes a
   conductor's shape, sliding contacts, stabilised advection, a coil over a conducting plate (Dodd–Deeds) reference.
   Moving conductors: see [their section](#moving-conductors) for what misses its criteria.
