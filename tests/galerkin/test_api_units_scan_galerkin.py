@@ -93,6 +93,7 @@ def _thermoelectric_3d():
     _, kwargs = _steady_heat_3d()
     kwargs.pop("heat_source_density")
     return solve_steady_thermoelectric_3d, dict(kwargs, electrical_conductivity=2.0, seebeck_coefficient=1e-4,
+                                                electrical_contact_conductance={}, thermal_contact_conductance={},
                                                 prescribed_electric_potential={"x0": 0.0}, inward_current={"x1": 1.0},
                                                 initial_temperature=300.0, temperature_tolerance=1e-8)
 
