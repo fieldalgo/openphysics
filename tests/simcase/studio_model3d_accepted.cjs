@@ -37,3 +37,26 @@ test('of two reasons for one value the first of the list holds',()=>{
  const {doc,accepted}=A.withoutAcceptances(DOC);
  assert.equal(A.withAcceptances(doc,[newer,...accepted]).physics.te.inward_current.z0.accept['W-MAGNITUDE'],'newer');
 });
+
+// every 3D document of the shipped examples and of the stored run records, each unit text annotated
+const documents=()=>{
+ const from=(dir,pick)=>fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>[f,pick(JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')))]);
+ return [...from(path.join(__dirname,'..','..','examples','simcase'),d=>d),...from(path.join(__dirname,'studio_session_fixtures'),d=>d.document)]
+  .filter(([,d])=>d?.physics&&Object.values(d.geometry?.components??{}).some(c=>c.dimension==='3d'));};
+const annotated=node=>Array.isArray(node)?node:typeof node==='string'&&/^[-+]?[\d.]+(e[-+]?\d+)? \S/i.test(node)?as(node):
+ node!==null&&typeof node==='object'?Object.fromEntries(Object.entries(node).map(([k,v])=>[k,annotated(v)])):node;
+test('the tree of every 3D kind the page runs reads the same with every quantity annotated, its element size included',async()=>{
+ const M=await load('workspace-model3d.mjs'),{MODEL3D_KINDS}=await load('workspace-model3d-session.mjs'),seen=new Set();
+ for(const [name,plain] of documents()){
+  const kind=Object.values(plain.physics)[0].type;if(!MODEL3D_KINDS.includes(kind))continue;
+  const written={...plain,...Object.fromEntries(['materials','physics','mesh'].filter(k=>plain[k]).map(k=>[k,annotated(plain[k])]))};
+  const {doc,accepted}=A.withoutAcceptances(written);if(accepted.length)seen.add(kind);
+  assert.equal(text(doc),text(plain),name);assert.equal(text(A.withAcceptances(doc,accepted)),text(written),name);
+  const rows=M.treeRows(doc,null,null,{});assert.ok(rows.length>4&&!/\[object|undefined/.test(rows.map(r=>`${r.label} ${r.note}`).join('\n')),name);
+ }
+ console.log([...seen].sort().join(' '));assert.ok(seen.size>=20,[...seen].join(' '));
+});
+test('the page sends and compares the written document, never the plain one',()=>{
+ const view=fs.readFileSync(path.join(DIR,'workspace-model3d-view.mjs'),'utf8');
+ for(const plain of ['keptRunFor(doc','{doc,component','{doc:next','writeModel3dSession(doc','documentDigest(doc','model3dSequenceHeading(doc'])assert.ok(!view.includes(plain),`${plain} in workspace-model3d-view.mjs: use written()`);
+});

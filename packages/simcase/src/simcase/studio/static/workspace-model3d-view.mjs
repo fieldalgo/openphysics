@@ -908,7 +908,7 @@ export function createModel3dView(ctx){
  const vonMisesLine=r=>vonMisesNote(r.values)?`<p class="muted" id="m3-von-mises">${esc(vonMisesNote(r.values))}</p>`:'';
  /** A spinning component's run: how it ended and what to check first, then its numbers. */
  function rotatingRunPage(i,r,u){
-  const live=heat.live[i],same=keptRunFor(doc,heat.records)===i,language=chosenLanguage(),T=ROTATING_STRINGS[language];
+  const live=heat.live[i],same=keptRunFor(written(),heat.records)===i,language=chosenLanguage(),T=ROTATING_STRINGS[language];
   const found=rotatingAttention(r,language),state=rotatingState(r),mode=shownMode(i),field=waveFieldOf(r);
   const link=(name,words)=>`<a href="/api/model3d/runs/${esc(live)}/export/${name}" download>${esc(words)}</a> · `;
   return `<h3>Run ${i+1} · ${esc(waveRunWords(r))}</h3>`+stateHtml(finishedState(found),{n:i+1,count:found.length},language)+attentionHtml(found,language)+
@@ -2294,7 +2294,7 @@ export function createModel3dView(ctx){
   sessionFile:()=>isCadDocument(doc)?cadSessionFile(doc):doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
   active:()=>shown,inProject:()=>inProject,
   /** Q1: the dock heading: the state of the model and its last run. */
-  sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),
+  sequenceHeading:()=>model3dSequenceHeading(written(),heat.records),
   open,
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
