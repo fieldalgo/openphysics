@@ -26,7 +26,8 @@ from .diagnostics import DocumentError
 from .mechanics import COMPONENTS, PLANES, default_traction_free_03, displacement_components_03, single_study_03, \
     vector_03
 from .registry import PhysicsKind, register
-from .topology3d import DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, check_step, parameters
+from .topology3d import (DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, check_step, flag_filter_radius, mean_neighbours,
+                         parameters)
 
 TYPE = "mechanics.topology2d"
 KIND_NAME = "topology2d"
@@ -36,6 +37,9 @@ MAXIMUM_TRIANGLES = 200_000
 #: entries of the density filter (``filter_pairs``), about 110 to 120 bytes each while the engine builds it: 2.4 GB
 #: at the limit
 MAXIMUM_FILTER_ENTRIES = 20_000_000
+#: W-FILTER-RADIUS below this mean number of neighbouring triangles within the filter radius. From it on, the final
+#: compliance of two plates changed by less than 5 % when the element was halved; at 1.5 and fewer it changed by up to 13 %.
+LEAST_NEIGHBOURS = 3
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y"]),
     "triangles": (None, "triangle_connectivity", None),
@@ -223,6 +227,8 @@ def run_topology2d(doc, verbose=True):
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     t0 = time.perf_counter()
     kwargs = solver_arguments(doc, mesh, region_materials)
+    flag_filter_radius(doc, path, mean_neighbours(mesh.nodes, mesh.triangles, kwargs["filter_radius"]),
+                       LEAST_NEIGHBOURS, "triangles")
     try:
         opt = optimize_compliance(mesh, **kwargs)
     except ValueError as exc:
