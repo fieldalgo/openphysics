@@ -966,9 +966,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # warnings, also refused by --strict): 134 and 58 until then.
     # W-MOVING-PECLET, W-MOVING-FLUX-WALL-EXIT, W-MOVING-SKIN-CELLS, W-MOVING-LORENTZ-ONLY, W-MOVING-WALL-IMAGE and
     # W-MOVING-ENGINE of em.moving_conductor3d (the moving-conductor engine's warnings): 137 and 61 until then.
-    assert len(codes) == 143
+    # W-MOVING-COINCIDENT-FACES of em.moving_conductor3d (boundary faces that share no nodes): 143 and 67 until
+    # then.
+    assert len(codes) == 144
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 67
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 68
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

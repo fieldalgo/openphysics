@@ -28,6 +28,7 @@ number, the flux-wall exits, the skin cells, the walls' image) whether or not a 
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings as _warnings
 from types import SimpleNamespace
@@ -376,6 +377,8 @@ def warning_code(text):
             return code
     if text.startswith("motion[") and "relative permeability != 1" in text:
         return "W-MOVING-LORENTZ-ONLY"
+    if re.match(r"\d+ boundary faces lie on other boundary faces without sharing their nodes", text):
+        return "W-MOVING-COINCIDENT-FACES"
     return "W-MOVING-ENGINE"
 
 
