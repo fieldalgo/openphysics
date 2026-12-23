@@ -30,3 +30,21 @@ test('a sweep: the largest advisory memory of its points above their estimate; r
  assert.match(R.estimateText(a).en,/While solving, a point may use up to about 240 MB \(advice only; each point is refused on the figure above\)\.$/);
  assert.doesNotMatch(R.estimateText({...a,points:[a.points[0]]}).en,/advice/);
 });
+
+test('an order 2 run with both solver paths: the iteration\'s use, and the factorization\'s cap at the limit or its estimate below it',async()=>{
+ const R=await import(base+'workspace-cad-run.mjs');
+ // the factorization's figure equals the memory limit: a cap, not an expected use; memory_advice_mb is not shown
+ const a={ok:true,tetrahedra:120000,nodes:24000,memory_mb:900,memory_advice_mb:8192,memory_iterative_mb:2400,memory_factor_mb:8192,time_s:300,limits,
+  element_order:2,quadratic_nodes:160000,unknowns:552000};
+ const t=R.estimateText(a);
+ assert.match(t.en,/ While solving it should use about 2,400 MB when its iteration is accepted; if it is factored instead, up to 8,192 MB if it factors within the limit, and often much less \(advice only; the run is refused on the 900 MB above\)\.$/);
+ assert.doesNotMatch(t.en,/up to about 8,192/);
+ assert.match(t.ko,/풀이 중에는 반복이 받아들여지면 약 2,400 MB를 쓸 것입니다\. 대신 인수분해하면 한도 안에서 인수분해될 때 8,192 MB까지이며, 흔히 그보다 훨씬 적습니다\(참고용이며, 거부는 위의 900 MB로 합니다\)\.$/);
+ // below the limit the factorization's figure is an estimate
+ const b={...a,memory_advice_mb:3100,memory_factor_mb:3100};
+ assert.match(R.estimateText(b).en,/when its iteration is accepted; if it is factored instead, about 3,100 MB \(advice only;/);
+ assert.match(R.estimateText(b).ko,/대신 인수분해하면 약 3,100 MB입니다\(참고용이며/);
+ // without the path keys, as before
+ const {memory_iterative_mb,memory_factor_mb,...old}=a;
+ assert.match(R.estimateText(old).en,/While solving it may use up to about 8,192 MB \(advice only; the run is refused on the 900 MB above\)\.$/);
+});
