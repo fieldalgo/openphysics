@@ -3,10 +3,13 @@
 """Conductor motion in the 3D eddy-current engine: the motion checks and the motional matrix."""
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 from galerkin._eddy3d_motion import (
     Motion,
+    MovingConductorBoundaryWarning,
     MovingConductorPecletWarning,
     Rotation,
     Translation,
@@ -330,3 +333,57 @@ def test_solve_refusals():
         solve_eddy_current_3d(mesh, angular_frequency=0.0, conductors=[Conductor("body", term)], **kw)
     with pytest.raises(ValueError, match=r"angular_frequency must be a real scalar >= 0"):
         solve_eddy_current_3d(mesh, angular_frequency=-1.0, **kw)
+
+
+def test_a_motion_given_as_a_generator_is_read_once():
+    mesh, sigma, coil = plate_and_coil()
+    kw = dict(angular_frequency=0.0, electrical_conductivity=sigma, flux_walls=WALLS, stranded_coils=[coil])
+    a = solve_eddy_current_3d(mesh, motion=[Translation("body", (0.01, 0.0, 0.0))], **kw)
+    b = solve_eddy_current_3d(mesh, motion=(m for m in [Translation("body", (0.01, 0.0, 0.0))]), **kw)
+    assert a.lorentz_force.tobytes() == b.lorentz_force.tobytes()
+
+
+def test_a_rotating_body_cut_by_the_domain_boundary_is_refused():
+    """Half of a regular prism on the plane y = 0 through its axis: the cut faces have v_hat . n = 1."""
+    full = polar_prism()
+    keep = centroids(full)[:, 1] > 0
+    used = np.unique(full.tets[keep])
+    remap = np.full(full.num_nodes, -1)
+    remap[used] = np.arange(len(used))
+    half = Mesh3D(full.nodes[used], remap[full.tets[keep]], regions=full.regions[keep],
+                  region_names=full.region_names)
+    with pytest.raises(ValueError, match="body of revolution about the axis"):
+        check_motion(half, [Rotation("body", (0, 0, 0), (0, 0, 1), 30.0)], _sigma(half))
+
+
+def test_a_flux_wall_the_conductor_crosses_warns_and_a_natural_face_does_not():
+    mesh, sigma, coil = plate_and_coil()
+    kw = dict(angular_frequency=0.0, electrical_conductivity=sigma, stranded_coils=[coil],
+              motion=[Translation("body", (0.01, 0.0, 0.0))])
+    with pytest.warns(MovingConductorBoundaryWarning, match="crosses a flux wall on 64 faces"):
+        r = solve_eddy_current_3d(mesh, flux_walls=WALLS, **kw)
+    assert r.motion_info["flux_wall_exits"] == 64
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MovingConductorBoundaryWarning)
+        warnings.filterwarnings("ignore", "a moving conductor's skin layer")
+        r = solve_eddy_current_3d(mesh, flux_walls=["y0", "y1", "z0", "z1"], **kw)
+    assert r.motion_info["flux_wall_exits"] == 0 and np.isfinite(r.motion_info["skin_cells"])
+
+
+def test_separate_flux_walls_float_at_omega_zero_as_they_do_at_low_frequency():
+    """Walls x0 and x1 only (two components, not shorted to each other), the plate moving along y: the steady
+    force equals twice the time average of the AC force at a/delta -> 0."""
+    mesh, sigma, coil = plate_and_coil()
+    kw = dict(electrical_conductivity=sigma, flux_walls=["x0", "x1"], stranded_coils=[coil],
+              motion=[Translation("body", (0.0, 0.01, 0.0))])
+    steady = solve_eddy_current_3d(mesh, angular_frequency=0.0, **kw).lorentz_force[0, :, 0]
+    omega = 2 / (mu_0 * 4.0e5 * (0.25 / 0.005) ** 2)                # a/delta = 0.005 over the plate's thickness
+    ac = 2 * solve_eddy_current_3d(mesh, angular_frequency=omega, **kw).lorentz_force[0, :, 0]
+    assert np.max(np.abs(ac - steady)) <= 1e-3 * np.max(np.abs(steady))
+
+
+def test_a_wall_potential_that_is_not_finite_is_refused_by_name():
+    mesh, sigma, _ = plate_and_coil(n=4)
+    with pytest.raises(ValueError, match="wall_vector_potential returned values that are not finite"):
+        solve_eddy_current_3d(mesh, angular_frequency=1.0, electrical_conductivity=sigma, flux_walls=WALLS,
+                              wall_vector_potential=lambda p: np.full(p.shape, np.nan))
