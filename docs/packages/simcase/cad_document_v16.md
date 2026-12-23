@@ -529,6 +529,11 @@ budget is the request's time left (section 7's worker time, derived as the serve
 18 s where the request records no limit. A refusal with `"complete": false` can differ between machines, so
 neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
 
+**Kept results.** The import cache ([version 7 section 4](cad_document_v7.md)) also holds the result of
+each `defeature` that succeeds (the body, its faces' sources and the reply), keyed by the worker's build,
+the kernel and the document up to and including the command, and a later replay that agrees up to there
+takes it instead of searching and removing again; refusals are not kept, and no reply depends on the cache.
+
 **Recognition (Q4, Q4a).** The pinned kernel has no public feature recognition. The rules above are the
 worker's, on the kernel's public face classification, adjacency and tangency (`face_surface`,
 `face_neighbours`, `face_edge_indices`, `edge_circle`, `common_axis`, `classify_point`, `tangent_joins`) and
