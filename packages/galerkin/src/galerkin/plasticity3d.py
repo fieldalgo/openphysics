@@ -73,6 +73,11 @@ class J2Plasticity3DResult(ResultSurface):
 
     With load_cases, load_case_names lists the C cases, load_factor is (K, C) and applied_force
     (C, N, 3), each case at factor 1.
+
+    stopping_correction_history has one entry per converged load factor: () for a step that met the residual
+    tolerance; for one whose residual stalled at rounding, the Newton correction left, a pair relative to the largest
+    displacement and, for its strain, to the largest strain among similar elements. The first estimates the error of
+    the displacement.
     """
 
     displacement: np.ndarray
@@ -92,6 +97,7 @@ class J2Plasticity3DResult(ResultSurface):
     residual_history: tuple
     geometry_nodes: np.ndarray
     load_case_names: tuple = ()
+    stopping_correction_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -99,7 +105,7 @@ class J2Plasticity3DResult(ResultSurface):
         "equivalent_plastic_strain": "1", "von_mises_stress": "Pa", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m",
         "equivalent_plastic_strain_history": "1", "reaction_force_history": "N", "residual_history": "N",
-        "geometry_nodes": "m"})
+        "geometry_nodes": "m", "stopping_correction_history": "1"})
 
 
 def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress, isotropic_hardening_modulus=None,
@@ -125,7 +131,9 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
     residual and the norm of the elastic force of the total strain (the rounding of a stress-free
     plastic state; at most the larger of that norm and the norm of the elastic force 2G |eps_p| of
     the plastic strain at the converged start of the increment, so that a diverging iterate does not
-    raise its own floor), or once 1e-9 below the first residual and no longer halving. An update takes the
+    raise its own floor), or once 1e-9 below the first residual and no longer halving. A residual that
+    stalls at the rounding of the displacements is accepted by the Newton correction left
+    (stopping_correction_history). An update takes the
     first fraction 1, 1/2, ..., 1/256 that lowers the free-residual norm by 1e-4 times the
     fraction. An increment that fails, or does not converge in iteration_limit updates, is
     halved, at most 8 times in a row (STEP_CUT_LIMIT); then PlasticityConvergenceError is raised.
@@ -211,4 +219,5 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
         residual_force=residual.reshape(-1, 3), load_factor=_recorded_factors(factors, path.names),
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
-        geometry_nodes=np.array(body.geometry, dtype=float), load_case_names=path.names)
+        geometry_nodes=np.array(body.geometry, dtype=float), load_case_names=path.names,
+        stopping_correction_history=tuple(newton.corrections))
