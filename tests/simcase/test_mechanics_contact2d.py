@@ -669,7 +669,6 @@ def test_r_mesh_level_refusals():
     assert "constraints leave a rigid-body motion free in the body made of regions ['upper']" in text
 
 
-@pytest.mark.filterwarnings("ignore::scipy.linalg.LinAlgWarning")   # the redundant pairs, before the refusal
 def test_r_engine_refusals_keep_the_engine_reason(monkeypatch):
     # a negative friction coefficient stops at the reader (the quantity's domain), before the engine's own refusal
     code, path, _text = refusal(coarse(friction_coefficient=-0.1))
