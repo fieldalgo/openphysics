@@ -1096,7 +1096,7 @@ const ACCEPTED_TESTS: [(&str, u32, &str); 11] = [
 
 /// A failed test's class, number, name and label from its name as the check prints it
 /// (`<class>::Test #<n> <name>: <message>`, the label being `<name>: <message>`); `None` for another form.
-fn test_parts(printed: &str) -> Option<(&str, u32, &str, &str)> {
+pub(crate) fn test_parts(printed: &str) -> Option<(&str, u32, &str, &str)> {
     let (class, rest) = printed.split_once("::Test #")?;
     let digits = rest.find(|c: char| !c.is_ascii_digit())?;
     let number: u32 = rest[..digits].parse().ok()?;
@@ -1169,7 +1169,7 @@ struct Ask {
     acceptable: bool,
 }
 
-/// SmBrep's gap tests (`SmBrep::Test #0` to `#3`, "Bad Gap": an edge or vertex apart from the faces it
+/// SmBrep's gap tests (`SmBrep::Test #0` to `#3`, named "Bad Gap": an edge or vertex apart from the faces it
 /// bounds), which a closed solid handed to a `repair` may fail beside the tolerance tests (v16 section 4.4;
 /// NIST FTC-11 fails only these).
 const GAP_TESTS: [u32; 4] = [0, 1, 2, 3];
@@ -1177,7 +1177,7 @@ const GAP_TESTS: [u32; 4] = [0, 1, 2, 3];
 /// What a closed solid that fails the check is handed to a `repair` with (v16 section 4.4): the names of
 /// the tests SMLib's check fails on `body`, in its order, and the largest gap the kernel finds, in mm,
 /// when every failing test is a gap test or a tolerance test of section 5.1's Q14 (SmBrep's #0 to #3, #5,
-/// #6, #59 and #82, by class and number), the record itself is valid, and the kernel's gap repair, asked
+/// #6, #59 and #82, by class, number and name), the record itself is valid, and the kernel's gap repair, asked
 /// up to a repair's largest `gap_mm`, certifies a gap: the largest it covers. Else `None`.
 fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
     if kernel::validity(body).record.is_err() {
@@ -1186,7 +1186,8 @@ fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
     let failure = kernel::failing_check(body).ok()??;
     let names: Vec<String> = failure.tests.iter().map(|t| t.name.clone()).collect();
     let counted = |t: &kernel::FailedTest| {
-        crate::repair::brep_number(&t.name, t.number).is_some_and(|n| GAP_TESTS.contains(&n) || crate::repair::TOLERANCE_TESTS.contains(&n))
+        crate::repair::brep_number(&t.name, t.number, "Bad Gap").is_some_and(|n| GAP_TESTS.contains(&n))
+            || crate::repair::brep_number(&t.name, t.number, "Tolerance").is_some_and(|n| crate::repair::TOLERANCE_TESTS.contains(&n))
     };
     if failure.tests.is_empty() || !failure.tests.iter().all(counted) {
         return None;
