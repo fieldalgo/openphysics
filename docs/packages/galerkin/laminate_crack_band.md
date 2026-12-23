@@ -76,7 +76,8 @@ so the limit for the matrix is lower: 0.39 mm with compression and 0.67 mm with 
 
 The method therefore suits coupons, holes and details of some centimetres, not whole panels.
 `oversized_facets="lower_strength"` lowers the strength of a large triangle until it fits, with a warning. Damage then
-starts too early there. `size_ratio` gives the largest size over the limit for every ply and mode.
+starts too early there. `size_ratio` gives the largest size over the limit for every ply and mode, and
+`strength_factor` the lowest strength used over the one given.
 
 ### Reading the result
 

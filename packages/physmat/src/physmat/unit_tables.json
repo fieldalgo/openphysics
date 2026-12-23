@@ -4524,6 +4524,7 @@
   "strain_yz": "strain",
   "strain_zz": "strain",
   "strength": "strength",
+  "strength_factor": "strength_factor",
   "stress": "stress",
   "stress_free_temperature": "temperature",
   "stress_hoop": "stress",

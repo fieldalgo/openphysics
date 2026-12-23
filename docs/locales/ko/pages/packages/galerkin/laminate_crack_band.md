@@ -73,7 +73,8 @@ result.matrix_damage, result.size_ratio
 
 그래서 이 방법은 시편, 구멍, 몇 cm 크기의 세부에 맞고 패널 전체에는 맞지 않습니다. `oversized_facets="lower_strength"`는 큰 삼각형의
 강도를 맞는 값까지 낮추고 경고합니다. 그러면 그곳에서는 손상이 너무 일찍 시작됩니다. `size_ratio`는 층과 모드마다 가장 큰 크기를
-한계로 나눈 값입니다.
+한계로 나눈 값입니다. `strength_factor`는 실제로 쓴
+가장 낮은 강도를 준 강도로 나눈 비입니다.
 
 ### 결과 읽기
 

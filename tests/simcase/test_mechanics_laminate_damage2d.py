@@ -284,6 +284,21 @@ def test_d8_every_warning_is_in_the_summary_the_log_and_the_text(tmp_path, monke
     assert "16 to 29 % above" in summary["largest_force_so_far"]["how_far_to_trust_it"]
 
 
+@pytest.mark.parametrize("criterion", ["hashin_rotem", "maximum_stress"])
+def test_the_lowered_strength_that_is_said_is_the_one_the_engine_used(criterion, monkeypatch):
+    real, used = cb._sized, []
+
+    def watched(strength, *args):
+        out = real(strength, *args)
+        used.append(float((out[0]/strength).min()))
+        return out
+    monkeypatch.setattr(cb, "_sized", watched)
+    r = run(changed(HOLE, {"mesh.element_size": "1 mm", PULL+"oversized_facets": "lower_strength", PULL+"step_limit": 2,
+                           PULL+"failure.criterion": criterion}))
+    (said,) = [d.message for d in r.doc.diagnostics if d.code == "W-STRENGTH-LOWERED"]
+    assert used[0] < 0.95 and f"at the least {100*used[0]:.3g} % of a strength of carbon" in said
+
+
 def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it_pass(tmp_path, capsys):
     from simcase.cli import main
     tree = changed(HOLE, {"mesh.element_size": "1 mm", PULL+"oversized_facets": "lower_strength",

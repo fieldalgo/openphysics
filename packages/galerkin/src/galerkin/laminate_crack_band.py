@@ -116,10 +116,11 @@ class CrackBandFailure(ResultSurface):
     facets whose strength was lowered because they are too large (``oversized_facets="lower_strength"``), and
     ``size_ratio`` (plies, 5) is the largest facet's extent across a crack over the allowed one (2 E G / X^2, or less
     with "maximum_stress") with the strengths given, for fibre tension and compression, matrix tension and compression,
-    and shear; above 1 a facet is too large."""
+    and shear; above 1 a facet is too large. ``strength_factor`` (plies, 5) is the lowest strength that a facet had at the
+    start over the one given: 1 unless strengths were lowered."""
     UNITS = MappingProxyType({"load_factor": "1", "load_carried": "1", "maximum_displacement": "m",
                               "external_work": "J", "strain_energy": "J", "dissipated_energy": "J",
-                              "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1", "size_ratio": "1",
+                              "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1", "size_ratio": "1", "strength_factor": "1",
                               "first_ply_load_factor": "1", "ultimate_load_factor": "1", "intact_load": "J"})
     BASIS = "3d"
 
@@ -143,6 +144,7 @@ class CrackBandFailure(ResultSurface):
     lowered_facets: int
     size_ratio: np.ndarray
     intact_load: float | None
+    strength_factor: np.ndarray
 
 
 def _per_ply(name, value, kind, count):
@@ -322,13 +324,13 @@ def _allowed(strength, energy, plies, criterion):
 
 
 def _sized(strength, energy, plies, length, oversized_facets, criterion):
-    """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, and the
-    largest extent over the allowed one (plies, 5)."""
+    """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, the largest
+    extent over the allowed one and the lowest strength used over the one given (both (plies, 5))."""
     modulus, single, allowed = _allowed(strength, energy, plies, criterion)
     band = length[..., [0, 0, 1, 1, 1]]
     over = band > allowed * (1.0 + 1e-12)
     if not over.any():
-        return np.broadcast_to(strength, band.shape).copy(), 0, (band / allowed).max(axis=0)
+        return np.broadcast_to(strength, band.shape).copy(), 0, (band / allowed).max(axis=0), np.ones(allowed.shape)
     t, i, j = np.unravel_index(np.argmax(band / allowed), band.shape)
     count = int(over.any(axis=(1, 2)).sum())
     text = (f"{count} of {len(band)} triangles are too large to soften: their stored energy at failure exceeds the "
@@ -345,7 +347,7 @@ def _sized(strength, energy, plies, length, oversized_facets, criterion):
     if criterion == "maximum_stress":                                 # the stored energy goes with the strength squared
         excess = np.maximum(band / _joint_extent(lowered ** 2 / (2.0 * modulus), energy), 1.0)
         lowered = lowered / np.sqrt(excess)
-    return lowered, count, (band / allowed).max(axis=0)
+    return lowered, count, (band / allowed).max(axis=0), (lowered / strength).min(axis=0)
 
 
 def _material(layers, strengths, fracture_energies, criterion):
@@ -418,7 +420,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     plies = _Plies(layers, correction)
     energy = _table(energies, [f.name for f in fields(PlyFractureEnergy)])
     length = _band_lengths(shell, plies.theta)
-    strength, lowered, size = _sized(_table(strengths, _STRENGTHS), energy, plies, length, oversized_facets, criterion)
+    strength, lowered, size, factor_used = _sized(_table(strengths, _STRENGTHS), energy, plies, length, oversized_facets, criterion)
     count = (len(length), len(layers), 2)                             # the last axis: fibre, matrix
     tooth, last = np.zeros(count, dtype=int), np.ones(count)
     relative, stiffness = np.ones(count), np.ones(count)
@@ -546,4 +548,4 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         path[:, 0], path[:, 1] / (intact if driven else 1.0), *path[:, 2:].T, step, facet, ply,
         np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
         at_peak if passed else None, end, reason, lowered, size,
-        intact if driven else None)
+        intact if driven else None, factor_used)

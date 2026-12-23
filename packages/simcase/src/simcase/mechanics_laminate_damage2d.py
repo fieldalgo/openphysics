@@ -586,11 +586,10 @@ def _diagnose(doc, result, texts):
               f"depends on the triangle that lies there: {length}. Between two models of one coupon with a hole of 1 mm "
               "radius it differed by -7 to +6 % over five meshes with elements of 0.25 to 0.5 mm. Compare more than one mesh")
     if s.lowered_facets:
-        ratio = np.asarray(s.size_ratio)
         plies, _index = solved_plies(written_plies(doc))
         least = {}
-        for (_, ply), row in zip(plies, ratio):
-            least[ply["material"]] = min(least.get(ply["material"], 1.0), float(np.maximum(row, 1.0).max()) ** -0.5)
+        for (_, ply), row in zip(plies, np.asarray(s.strength_factor)):
+            least[ply["material"]] = min(least.get(ply["material"], 1.0), float(row.min()))
         mechanics_laminate.note(doc, "W-STRENGTH-LOWERED", f"{path}.oversized_facets", f"{s.lowered_facets} of {len(result.mesh.triangles)} "
               f"triangles ({100 * s.lowered_facets / len(result.mesh.triangles):.3g} %) are too large for the fracture "
               "energies and have lower strengths, at the least "
