@@ -707,14 +707,15 @@ fracture energy, but its input gives the half model the full 0.9 N/mm; the whole
 
 ### A square pad on a large block
 
-A uniform pressure acts on a square of side 2a on the flat top of an elastic block (ν = 0.3). **Compared with Steinbrenner's factors for a half-space as tabulated by Bowles, *Foundation Analysis and Design*, table 5-2.** The table was read in a copy of
-its pages, not in the book. The adaptive solver starts from cells of 4a, so the first meshes do not even resolve the pad. Settlements are in units of a p (1 − ν²)/E.
+A uniform pressure acts on a square of side 2a on the flat top of an elastic block (ν = 0.3). **Compared with Steinbrenner's factors for a half-space as tabulated by Bowles, *Foundation Analysis and Design*, table 5-2.** The book itself was not checked: the table was read as text in a copy of its pages at slideshare.net
+(document 120123880), and its rows used here agree with Steinbrenner's closed form. The adaptive solver starts from cells of 4a, so the first meshes do not even resolve the pad. Settlements are in units of a p (1 − ν²)/E.
 
 | Difference of settlement | Published | 5,592 nodes | 18,071 | 60,337 | Difference |
 |---|---|---|---|---|---|
 | centre minus the point a below it | 0.7577 | 0.7592 | 0.7582 | 0.7585 | +0.10 % |
 | centre minus the point 2a below it | 1.2863 | 1.2819 | 1.2858 | 1.2867 | +0.03 % |
 | centre minus corner | 1.120 | 1.1190 | 1.1210 | 1.1218 | +0.16 % |
+| the same, closed form for infinite depth (our own) | 1.1222 | 1.1190 | 1.1210 | 1.1218 | −0.03 % |
 
 | Criterion, fixed before the run | Measured on the finest | Verdict |
 |---|---|---|
@@ -724,7 +725,7 @@ its pages, not in the book. The adaptive solver starts from cells of 4a, so the 
 | S1-d: the change of each falls | 0.0010 to 0.0003; 0.0039 to 0.0009; 0.0020 to 0.0009 | met |
 
 The block is 32a in each direction and held at its base, so it is not a half-space. Differences between nearby points hardly feel that; a settlement itself would be about 2 % too small, by an estimate. The factors have three digits, which is up to 0.4 % of the
-smallest. The full ladder takes 100 s. The test stops at 5,000 nodes and allows 1 %.
+smallest. The table's last row, used for the corner, is for a depth of 500 times the side. The full ladder takes 100 s. The test stops at 5,000 nodes and allows 1 %.
 
 ## Heat
 
@@ -1376,7 +1377,8 @@ A polysilicon beam, 45 µm long and 2 µm thick, is held at both ends 0.1985 µm
 | R1-d: the change of the pull-in voltage falls, the last below 0.2 % | 0.036, then 0.017 V (0.03 %) | met |
 
 - **The bounds were written after a calculation by hand had been seen.** Beam elements with shear gave 63.30 V, 11.17 nm and 8.54 MHz.
-- **The material is our reading.** The reference names polysilicon without its constants. 160 GPa, 0.22 and 2320 kg/m³ come from another paper that uses the program and lists them for polysilicon.
+- **The material is our reading.** The reference names polysilicon without its constants. 160 GPa, 0.22 and 2320 kg/m³ come from another paper that uses the program and lists them for polysilicon: L. Pasqualetto Cassinis,
+  "Feasibility Study of Thermal Actuators for MEMS Variable Emittance Radiators Using COMSOL Multiphysics", table 2, read at comsol.com/paper/download/357091. An independent reviewer could not open that paper.
 - The reference prints two or three digits, so most of the differences are within its rounding. The full ladder takes three minutes. The test runs the first two meshes with the bounds of the criteria.
 
 ### Thermal expansion of an alloy filled with ceramic spheres
@@ -1401,6 +1403,8 @@ sits in the middle of a cube.
 
 **How much the arrangement matters.** A second regular array, face-centred cubic, was solved for comparison only: 21.588, 19.591, 17.683 and 16.903 · 10⁻⁶/K. The two arrays differ by 0.01 % at 10 and 20 % and by 0.12 and 0.14 % at 30 %. In the paper,
 evenly and closely packed random cells differ by up to 0.8 %. So the agreement above is closer than the arrangement allows one to claim; it supports about 0.1 % at 30 %, not 0.02 %.
+
+**The bound of 0.5 % is weak.** Two formulas without any finite elements also meet it: the Hashin–Shtrikman lower bound (100.910 GPa for Al₂O₃ at 30 %) and Levin's relation with it (17.691 · 10⁻⁶/K) lie 0.13 % and 0.15 % from the paper's values.
 
 The expansion and the bulk modulus are not independent: Levin's exact relation ties them. The full ladder takes 14 minutes, nearly all of it on 24 elements. The test runs Al₂O₃ at 30 % on 8 and 16 elements and allows 1.5 % on the expansion.
 
@@ -1430,7 +1434,7 @@ the glass data that the documentation names. The test runs 16 cells and allows 5
 ### Focal lengths of an achromatic doublet
 
 Newport's lens PAC052 joins an N-BK7 and an N-SF5 lens. **Compared with the manufacturer's design data:** focal length 100 mm, back focal length 96.5 mm, front focal length 98.8 mm. The indices follow from Schott's coefficients as listed by
-refractiveindex.info. Rays 0.5 mm from the axis pass a mesh whose layers follow the three spheres.
+refractiveindex.info. The manufacturer prints no paraxial values and no colour shift; those marked "our own" were computed without `galerkin`. Rays 0.5 mm from the axis pass a mesh whose layers follow the three spheres.
 
 | Length at 589 nm, mm | Design data | Paraxial (our own) | 4 cells | 8 | 16 |
 |---|---|---|---|---|---|
@@ -1442,7 +1446,7 @@ refractiveindex.info. Rays 0.5 mm from the axis pass a mesh whose layers follow 
 |---|---|---|
 | O1-a: within 0.1 % of the design data | 0.023, 0.057, 0.038 % | met |
 | O1-b: within 0.03 % of our own paraxial trace | 0.0015, 0.0003, 0.0067 % | met |
-| O1-c: back focal length, 656.3 minus 486.1 nm, within 0.01 mm of 0.064 mm | 0.06396 mm | met |
+| O1-c: back focal length, 656.3 minus 486.1 nm, within 0.01 mm of our own paraxial 0.064 mm | 0.06396 mm | met |
 | O1-d: the errors against the paraxial trace fall | focal length 0.00146 mm with 8 cells, 0.00148 with 16 | **registered, not met** |
 
 The errors stop falling because the rays run 0.5 mm from the axis, not along it: that distance alone shortens the lengths by up to 0.007 mm. No change is planned: against an exact trace of the same rays, made afterwards, the errors fall at every
