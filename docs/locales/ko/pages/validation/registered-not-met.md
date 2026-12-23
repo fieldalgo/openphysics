@@ -810,7 +810,7 @@
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
-- **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 보 4~9 %, 층 11~20 %; 판정: 층은 **등록, 미충족**
+- **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 잴 때마다 보 3~11 %, 층 8~20 %; 판정: **등록, 미충족**
   - **원인:** "잔물결 층은 메시의 모든 운동으로 구한 한계도 함께 찾느라 더 걸립니다"
   - **다음 조치:** 문서에 없음
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "늘어난 실행 시간"
