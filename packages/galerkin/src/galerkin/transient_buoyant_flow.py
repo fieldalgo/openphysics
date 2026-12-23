@@ -97,8 +97,9 @@ class TransientBuoyantFlowResult(ResultSurface):
     step whose free rows leave a gross residual (half the sum of |residual|) above 1e-3 of it. probe_points {name: (2,)} m; probe_velocity {name: (S+1, 2)}, probe_temperature
     {name: (S+1,)}, probe_pressure {name: (S,)} (at time[1:]), evaluated in the P2/P1 fields (velocity zero and
     pressure NaN at a probe outside the fluid). newton_residuals: per step, the normalized residual at its start and
-    after each Newton solve; newton_solves (S,). rayleigh_number and warnings as BuoyantFlowResult, at the last
-    level.
+    after each Newton solve; newton_solves (S,). rayleigh_number and warnings as BuoyantFlowResult: the Rayleigh
+    estimates and the temperature warnings (non-Boussinesq, turbulence likely) at the step where each is largest,
+    the rest at the last level; then the warnings of this engine (jumps, the heat balance, Newton's residual).
     """
     mesh: Mesh
     fluid_mesh: Mesh
@@ -765,6 +766,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
     sample(levels_u[-1], levels_t[-1])
     histories, solves = [], []
     fixed_u, fixed_t = system.fixed_u, system.fixed_tt
+    extremes = _Extremes(system)
     initial_speed = max(float(np.max(np.abs(level))) if len(level) else 0.0 for level in levels_u)
     initial_spread = max(float(np.max(np.abs(level - system.t_ref))) for level in levels_t)
     for n in range(1, S + 1):
@@ -817,6 +819,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
             series[name].append(value)
         for tag, dofs in temperatures.tag_dofs.items():
             tags[tag].append(float(np.sum(residual[dofs])))
+        extremes.record(tn, temperature)
         levels_u, levels_t = (levels_u + [u])[-2:], (levels_t + [temperature])[-2:]
         heat.append(float(np.sum(system.mass_t @ temperature)))
         energy.append(system.kinetic_energy(u))
@@ -824,7 +827,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         keep(n, u, p_fluid, temperature)
         sample(u, temperature, p_fluid)
     return _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories,
-                   solves, levels_u[-1], levels_t[-1], () if watch is None else watch.found)
+                   solves, levels_u[-1], levels_t[-1], () if watch is None else watch.found, extremes)
 
 
 def _free_fall(system, spread):
@@ -836,6 +839,52 @@ def _free_fall(system, spread):
         return 0.0
     extent = float(np.ptp(np.asarray(system.fluid.nodes, dtype=float) @ (system.g / g)))
     return float(np.sqrt(g * beta * spread * extent))
+
+
+class _Extremes:
+    """The temperature warnings of galerkin.buoyant_flow (non-Boussinesq, turbulence likely) and the Rayleigh
+    estimates at the step where each is largest: a run whose temperatures pass a limit and come back is still
+    warned."""
+
+    def __init__(self, system):
+        self.system, self.worst = system, {}        # kind -> (value, time, message)
+        self.rayleigh = {}
+        self.fluid_dofs = np.unique(np.concatenate([part.cells_t.ravel() for part in system.parts]))
+        self.beta = float(np.max(system.beta)) if len(system.beta) else 0.0
+
+    def record(self, time, temperature):
+        warnings, rayleigh = flow_warnings(self.system, temperature)
+        for name, ra in rayleigh.items():
+            self.rayleigh[name] = max(self.rayleigh.get(name, ra), ra)
+        spread = self.beta * float(np.max(np.abs(temperature[self.fluid_dofs] - self.system.t_ref)))
+        for message in warnings:
+            kind, value = self.kind(message, rayleigh, spread)
+            if kind is not None and (kind not in self.worst or value > self.worst[kind][0]):
+                self.worst[kind] = (value, time, message)
+
+    @staticmethod
+    def kind(message, rayleigh, spread=None):
+        """(kind, value) of a temperature warning, (None, None) for the others."""
+        if message.startswith("non-Boussinesq:"):
+            return "non-Boussinesq", spread
+        if message.startswith("turbulence likely:"):
+            for name, ra in rayleigh.items():
+                if f"fluid region {name!r} " in message:
+                    return f"turbulence {name}", ra
+        return None, None
+
+    def merge(self, warnings, rayleigh):
+        """The last level's warnings with each temperature warning replaced by its largest over the steps."""
+        def worst(kind):
+            _value, time, message = self.worst[kind]
+            return f"{message} (the largest over the steps, at t = {time:.6g} s)"
+        out, done = [], set()
+        for message in warnings:
+            kind = self.kind(message, rayleigh)[0]
+            out.append(message if kind is None or kind not in self.worst else worst(kind))
+            done.add(kind)
+        out[:0] = [worst(kind) for kind in self.worst if kind not in done]
+        return out, {name: max(ra, self.rayleigh.get(name, ra)) for name, ra in rayleigh.items()}
 
 
 def _scheme(levels_u, levels_t, dt):
@@ -884,10 +933,12 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
 
 
 def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories, solves,
-            u_last, t_last, jumps=()):
+            u_last, t_last, jumps=(), extremes=None):
     steps = np.array(sorted(stored), dtype=int)
     whole = system.P @ u_last
     warnings, rayleigh = flow_warnings(system, t_last, np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1))
+    if extremes is not None:
+        warnings, rayleigh = extremes.merge(warnings, rayleigh)
     if jumps:
         at = ", ".join(f"t = {where:.6g} s (step to {reached:.6g} s, inputs change by {size:.3g})"
                        for reached, where, size in jumps[:3]) + (f" and {len(jumps) - 3} more" if len(jumps) > 3 else "")

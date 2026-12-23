@@ -144,7 +144,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   evaluated in the P2/P1 fields (velocity 0 and pressure NaN at a probe outside the fluid).
   `fields_at(points, level)` evaluates a stored level the same way (used to pass a state to another mesh).
 - `newton_residuals` per step (at its start, then after each solve), `newton_solves` (S,), and `rayleigh_number`,
-  `warnings` as the steady result, at the last level.
+  `warnings` as the steady result. The Rayleigh estimates and the temperature warnings (non-Boussinesq, turbulence
+  likely) are the largest over the steps, with the instant in the message: a wall raised by 40 K for 10 s in the
+  20 mm air square is warned at t = 5 s (0.133) though the cavity is back at 300 K by 40 s, and its Ra is 3.22e4,
+  not the last level's 5e-6. The at-rest warning is the last level's; the jump, heat-balance and Newton's-residual
+  warnings follow.
 
 ## Validation
 
