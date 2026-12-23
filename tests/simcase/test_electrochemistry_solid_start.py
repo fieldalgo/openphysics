@@ -194,3 +194,54 @@ def test_post_hoc_both_set_by_currents_far_from_0_volts_converge_at_their_roundi
     right = np.asarray(far.electrode_potential) - np.asarray(near.electrode_potential)
     finite = np.isfinite(right) & (right > shift / 2)
     assert finite.any() and np.allclose(right[finite], shift, rtol=1e-6, atol=1e-6)
+
+
+# ---- the floor's excess, reported, and its warning (WARN_EXCESS) ----------------------------------------------
+
+def test_the_floor_excess_is_reported_and_warns_above_warn_excess(monkeypatch):
+    """B at U = 3.9 V: the solid rows' floor is 3055 times their scale (results), reported per row; below
+    _rounding_floor.WARN_EXCESS (1e6) there is no warning. The same cell with a 1e6 S/m solid shrinks the solid's
+    potential differences 1e4 times: 3.05e7, and the warning names the electrode and the resolution."""
+    from galerkin._rounding_floor import WARN_EXCESS
+    b = solved(engine(cell("0.1 V", "3.9 V", None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
+    assert set(b.rounding_floor_excess) == {"electric_potential", "electrode_potential"}
+    assert 2.9e3 < b.rounding_floor_excess["electrode_potential"] < 3.2e3, dict(b.rounding_floor_excess)
+    assert b.rounding_floor_excess["electric_potential"] < 1 and b.warnings == ()
+    stiff = cell("0.1 V", "3.9 V", None, None)
+    for pe in next(iter(stiff["physics"].values()))["porous_electrodes"].values():
+        pe["electrical_conductivity"] = "1e6 S/m"
+    s = solved(engine(stiff, (-1.0, 1.0), "top"), "collector", monkeypatch)
+    assert s.rounding_floor_excess["electrode_potential"] > WARN_EXCESS
+    (text,) = s.warnings
+    assert text.startswith("rounding limits the resolution: solid (electrode) potential differences of ")
+    assert "in 'electrode' at a level of 3.99" in text and "eps |phi| / dphi = " in text
+
+
+def test_a_shipped_example_reports_no_binding_floor_and_no_rounding_warning():
+    """The shipped secondary cell: the floor does not bind (excess below 1), no warning, no W-ROUNDING-RESOLUTION."""
+    from simcase import run
+    doc = json.loads((EXAMPLE.parent / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8"))
+    result = run(Document.from_dict(doc), verbose=False)
+    summary = result.summary()
+    excess = summary["rounding_floor_excess"]
+    assert excess and all(v["value"] < 1 for v in excess.values()), excess
+    assert result.solved.warnings == ()
+    assert not [d for d in result.doc.diagnostics if d.code == "W-ROUNDING-RESOLUTION"]
+    assert "rounding floor over scale" not in "\n".join(result.log)
+
+
+def test_the_kind_raises_w_rounding_resolution_from_the_engine_warning(monkeypatch):
+    """The kind carries the engine's warning as W-ROUNDING-RESOLUTION at porous_electrodes (the buoyant kinds' code)."""
+    from simcase import run
+    text = ("rounding limits the resolution: solid (electrode) potential differences of 6.1e-11 V in 'electrode' at a "
+            "level of 3.99 V are below the rounding of its current rows")
+    original = ec.solve_tertiary_current_distribution
+
+    def solve(*args, **kwargs):
+        r = original(*args, **kwargs)
+        import dataclasses
+        return dataclasses.replace(r, states=tuple(dataclasses.replace(s, warnings=(text,)) for s in r.states))
+    monkeypatch.setattr(ec, "solve_tertiary_current_distribution", solve)
+    result = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == "W-ROUNDING-RESOLUTION"]
+    assert len(found) == 1 and found[0].path.endswith(".porous_electrodes") and str(found[0].message) == text

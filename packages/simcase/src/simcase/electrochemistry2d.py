@@ -639,6 +639,7 @@ def run(doc, verbose=True):
         else Electrochemistry2DRunResult
     result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
     result.flag_negative_concentration()
+    result.flag_rounding()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -838,6 +839,23 @@ class Electrochemistry2DRunResult:
                 self.doc.diagnostics.append(found)
                 self.diagnostics.append(found)
 
+    def flag_rounding(self):
+        """W-ROUNDING-RESOLUTION for each engine warning that a current row's rounding floor is above WARN_EXCESS times
+        its own scale (the buoyant kinds' code and words), at the porous electrodes or the physics entry."""
+        from physmat.units import Diagnostic
+        states = self.solved.states if self.transient else (self.solved,)
+        name = common.entry(self.doc)[0]
+        said = []
+        for state in states:
+            for text in getattr(state, "warnings", ()):
+                if text.startswith("rounding limits the resolution") and text not in said:
+                    said.append(text)
+        for text in said:
+            where = f"physics.{name}.porous_electrodes" if "solid (electrode) potential" in text else f"physics.{name}"
+            found = Diagnostic("W-ROUNDING-RESOLUTION", where, text)
+            self.doc.diagnostics.append(found)
+            self.diagnostics.append(found)
+
     def result_lines(self) -> list:
         phi = self.electric_potential
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); "
@@ -847,8 +865,11 @@ class Electrochemistry2DRunResult:
                                                           self.inward_current_per_depth().items())]
         for nm, c in self.concentration.items():
             lines.append(f"concentration {nm}: {float(c.min()):.8g} to {float(c.max()):.8g} mol/m^3")
+        excess = dict(getattr(self.final, "rounding_floor_excess", None) or {})
         lines.append(f"Newton: {self.final.iteration_count} iterations, relative residual "
-                     f"{self.final.relative_residual:.3g}")
+                     f"{self.final.relative_residual:.3g}"
+                     + ("; rounding floor over scale " + ", ".join(f"{k} {v:.3g}" for k, v in excess.items())
+                        if any(v > 1 for v in excess.values()) else ""))
         return lines
 
     def arrays(self) -> dict:
@@ -904,6 +925,9 @@ class Electrochemistry2DRunResult:
                                             for nm, c in state.concentration.items()}
         out["iteration_count"] = int(state.iteration_count)
         out["relative_residual"] = vo(float(state.relative_residual), "relative_residual")
+        excess = getattr(state, "rounding_floor_excess", None) or {}
+        if excess:
+            out["rounding_floor_excess"] = {row: vo(float(v), "rounding_floor_excess") for row, v in excess.items()}
         return out
 
     def _envelope(self) -> dict:
