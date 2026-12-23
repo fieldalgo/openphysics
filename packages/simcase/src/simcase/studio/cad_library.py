@@ -3,7 +3,9 @@
 
 """The physmat values a CAD material can take, for the Studio materials picker.
 
-Only what physmat holds is offered. A material without a thermal conductivity cannot be a CAD
+Only what physmat holds is offered: its optical and electrical library (``physmat.names()``) and then its
+thermal and mechanical constants (``physmat.thermomechanical_names()``, for one "aluminum" with its
+Young's modulus, Poisson's ratio and expansion, each with its own source). A material without a thermal conductivity cannot be a CAD
 material (section 4 of the CAD document makes it required), so it is listed under ``left_out``
 with that reason instead of being offered with a made-up value. Each value comes with its unit,
 its source and the temperature it stands for:
@@ -76,7 +78,8 @@ def library(temperature_k: float = 300.0) -> dict:
     if not (isinstance(temperature_k, (int, float)) and math.isfinite(temperature_k) and lo <= temperature_k <= hi):
         raise ValueError(f"temperature_k is the temperature in K at which a law is evaluated, from {lo:g} to {hi:g}")
     offered, left_out = [], []
-    for name in physmat.names():
+    library_names = list(physmat.names())
+    for name in library_names + [n for n in physmat.thermomechanical_names() if n not in library_names]:
         m = physmat.material(name)
         props, missing = {}, {}
         for key, (cad_key, _, _) in PROPERTIES.items():
