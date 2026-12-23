@@ -117,10 +117,11 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
 - **What the data cannot determine.** The fit judges J with each column scaled to unit length. Its
   singular values do not change with the bounds, the units or a parameter's size; they are reported, and
   `identifiability` holds the smallest ratio s_min / s_max and the threshold it is judged against.
-  - **The threshold** is τ = max(1e-6, 10 ε / h), ε the output noise and h the step. A forward difference of
+  - **The threshold** is τ = max(1e-6, ε / h), ε the output noise and h the step. A forward difference of
     an output with relative noise ε carries an error of about ε / h in each column, so a fixed threshold
     would let that noise hide a direction. With a callable's defaults τ = 1e-6; for a solve iterated to
-    1e-6 (h = 1e-3), τ = 1e-2.
+    1e-6 (h = 1e-3), τ = 1e-3. A larger factor than 1 would withhold well-determined pairs: at ε = 1e-4 an
+    exponential with ratio 0.085 keeps its intervals with τ = 1e-2 (F15).
   - A direction whose singular value is below τ times the largest is reported as not determined. It is
     given as a combination of parameters (unit-column and in SI). The parameters whose weight in it is
     above 1e-3 are flagged `not determined` and get no standard error and no interval. A parameter the data
@@ -128,10 +129,13 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
   - A pair with |ρ| > 0.99 is reported as strongly correlated.
   - These flags do not change the optimum.
-- **A parameter at a bound** is one whose distance to its nearer bound is at most its standard error (taken
-  with every determined parameter free); one without a standard error only when it lies on the bound. It is
-  flagged `at the lower bound` or `at the upper bound` and gets no standard error and no interval, because the
+- **A parameter at a bound** is one whose bound is active (the Gauss–Newton step from the estimate, every
+  determined parameter free, would carry it beyond the bound), or whose distance to the bound is below the
+  finite-difference step taken relative to its own size, h · max(|θ|, |bound|). It is flagged
+  `at the lower bound` or `at the upper bound` and gets no standard error and no interval, because the
   linearized covariance holds only at an interior optimum. How wide the bounds are does not matter.
+- **An interval that reaches past a bound** (the parameter not at it) keeps the full covariance; its entry gets
+  the flag `interval reaches the lower bound` (or `upper`) and `interval_reaches` lists the sides.
 - **Conditional intervals.** The covariance of the other parameters comes from their own columns, with every
   parameter not determined or at a bound held at its fitted value, and m − n_free degrees of freedom for s².
   Each of their entries says so: `conditional_on` lists those parameters and the flag reads
@@ -202,8 +206,8 @@ is evaluated in this process and takes no workers.
   step is large; a nonlinear parameter then gets a coarse difference. Keep the bounds of a nonlinear
   parameter within a few orders of magnitude of its value, or state `jacobian.step`.
 - **Strongly curved models.** For y = θ² at five points with θ = 0.1 and σ = 0.05 (400 draws, no gate), the
-  fit put θ at the lower bound in 50 % of the draws and gave no interval there; the linearized intervals given
-  covered the truth in 84 % of their draws, not 95 %.
+  fit put θ at the lower bound in 31 % of the draws and gave no interval there; the linearized intervals given
+  covered the truth in 88 % of their draws, not 95 %.
 - **No Studio page**, no command-line command and no MCP tool yet.
 
 ## Validation
@@ -222,7 +226,7 @@ gates were registered with their thresholds before the code.
 | F3 | y = a b x + 0.1 a x²: ρ against the closed form | 1e-6 | ρ = −0.9999558, error 3.5e-12, flagged |
 | F3-doc | both faces at 300 K with a source: fitting the source and k | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined (ratio 1.0e-10 against τ = 1e-5) |
 | F3-doc | k alone with the source known | truth inside; within 1 % | k = 1.99944 (−0.03 %), inside |
-| F3-doc | a Joule heated rectangle iterated to a relative tolerance of 1e-6: the reference electrical conductivity and the thermal conductivity, which only show as a ratio | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined: ratio 1.4e-5 against τ = 1e-2 (ε = 1e-6 read from the tolerance, h = 1e-3) |
+| F3-doc | a Joule heated rectangle iterated to a relative tolerance of 1e-6: the reference electrical conductivity and the thermal conductivity, which only show as a ratio | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined: ratio 1.4e-5 against τ = 1e-3, a margin of 71 (ε = 1e-6 read from the tolerance, h = 1e-3) |
 | F4 | against `least_squares` called directly (forward and central); this checks the wiring, not that the optimum is right | θ 1e-8, cost 1e-12 relative | θ 1.8e-10 / 1.6e-13, cost 4.4e-16 |
 | F5 | a bump at 2 and a lower one at −2: one start from −2.5; eight starts | the local and the global minimum | p = −1.84 and 1.95; eight starts listed |
 | F6 | an optimum on a bound; a modulus in GPa against Pa; a failed run; refusals | flagged, no interval; 1e-12 | flagged `at the lower bound`, no interval; the other flagged `conditional on a`; equal; `run_failed` with the words |
@@ -230,9 +234,13 @@ gates were registered with their thresholds before the code.
 | F14 | the bound case against the F1 model on one draw | the interval warning in the report and the result for the bound case; neither for F1 | shown (and in b's entry; "90 %" at level 0.9); none for F1 |
 | F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6, three data seeds: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld, each seed; chosen (h = 1e-3): 2.66e-3, 2.65e-3, 2.68e-3 |
 | F10 | m − n = 3, σ unknown: interval half-width / standard error | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ given 1.95996 (1.960) |
-| F11 | y = a b x with relative output noise ε = 0, 1e-8, 1e-6, 1e-4 (stated) | the direction reported, no interval, each time | reported each time: ratio 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3 against τ = 1e-6, 1e-3, 1e-2, 0.1 |
+| F11 | y = a b x with relative output noise ε = 0, 1e-8, 1e-6, 1e-4 (stated) | the direction reported, no interval, each time | reported each time: ratio 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3 against τ = 1e-6, 1e-4, 1e-3, 1e-2 (margins τ / ratio 1146, 2.78, 2.78, 2.74) |
+| F15 | y = a exp(−b t) on t ∈ [1, 2] (unit-column ratio 0.085) at output noise 1e-4 | both intervals given; standard errors within 10 % of the exact model's | given; τ = 1e-2; standard errors 2.8 % and 5.0 % from the exact ones |
+| F16 | y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws | b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies | **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged) |
 | F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
+
+F16, why b's coverage stays below 92 %: with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143.
 
 The Jacobian's steps equal SciPy's `approx_derivative` bit for bit inside the box and at its bounds, for
 both schemes. The tests run under OpenBLAS's SkylakeX and Haswell kernels at one thread.
