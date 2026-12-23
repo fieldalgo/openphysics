@@ -252,17 +252,21 @@ function libraryFiles(onOpenFile,extra=null){
 // Round 16: a name taken from a file name follows Save As; a name set here stays.
 export const RENAME_NOTE='The name is written to the project file on the next File › Save. A name set here stays when Save As uses another file name.';
 // Round 25: a re-render of the Library (a browser recovery update, for example) keeps a name being
-// typed, and its focus and selection, instead of putting the stored name back over it.
+// typed, and its focus and selection, instead of putting the stored name back over it. A field in use
+// whose name is not changed yet keeps its focus and selection too (value: null, the stored name), so
+// that what is typed next goes into it.
 function projectNameDraft(doc=globalThis.document){
  const prior=doc?.getElementById?.('project-name-input');
- if(!prior||prior.value===prior.dataset.kept)return null;
- return {value:prior.value,focused:doc.activeElement===prior,start:prior.selectionStart,end:prior.selectionEnd};
+ if(!prior)return null;
+ const typed=prior.value!==prior.dataset.kept,focused=doc.activeElement===prior;
+ if(!typed&&!focused)return null;
+ return {value:typed?prior.value:null,focused,start:prior.selectionStart,end:prior.selectionEnd};
 }
 export {projectNameDraft};
 function projectNameForm(project,draft=null){
  const form=document.createElement('form');form.id='project-name-form';form.className='project-name';
  const label=document.createElement('label');label.htmlFor='project-name-input';label.textContent='Project name';
- const input=document.createElement('input');input.id='project-name-input';input.type='text';input.maxLength=80;input.autocomplete='off';input.spellcheck=false;input.placeholder='Untitled project';input.dataset.kept=project.name||'';input.value=draft?draft.value:project.name||'';input.setAttribute('aria-describedby','project-name-note');
+ const input=document.createElement('input');input.id='project-name-input';input.type='text';input.maxLength=80;input.autocomplete='off';input.spellcheck=false;input.placeholder='Untitled project';input.dataset.kept=project.name||'';input.value=draft?.value??(project.name||'');input.setAttribute('aria-describedby','project-name-note');
  if(draft?.focused)queueMicrotask(()=>{if(input.isConnected){input.focus({preventScroll:true});try{input.setSelectionRange(draft.start,draft.end);}catch{}}});
  const button=document.createElement('button');button.type='submit';button.id='project-rename';button.textContent='Rename';
  const note=document.createElement('span');note.id='project-name-note';note.className='visually-hidden';note.textContent=RENAME_NOTE;form.title=RENAME_NOTE;
