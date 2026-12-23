@@ -225,7 +225,12 @@ The n = 8 rows of G1 and G2 run only with `OPENPHYSICS_PLASTIC_MODELS_GATES=1`.
 - Linear tetrahedra lock when plastic flow (isochoric) dominates; prefer ten-node tetrahedra.
   Straight-sided meshes of curved surfaces also carry a geometric error (Q2); curve spherical
   faces with `curved_faces` (C1, C2). Other curved surfaces (cylinders, splines) are not supported.
-- One sparse LU per Newton update. JAX and PyTorch values are refused (TypeError).
+- One sparse LU per Newton update. An increment whose starting tangent is bitwise that of the previous
+  increment (while the body stays elastic) reuses that factor instead, with the same answers bit for bit. The
+  kept factor is released before any other, so one factor is alive at a time. It is kept only up to an
+  estimated 512 MiB: while kept, it is alive during the next tangent's assembly, which raised peak memory by
+  about 17 % at 7,776 and 24,336 unknowns. A larger factor is freed after its solve. JAX and PyTorch values
+  are refused (TypeError).
 - Beyond the limit load of a perfectly plastic body there is no equilibrium: the solve raises
   `PlasticityConvergenceError` with the last converged factor, which lies below the limit by the
   last halved increment, not at it. The floor of the rounding clause is a bound of the rounding of
