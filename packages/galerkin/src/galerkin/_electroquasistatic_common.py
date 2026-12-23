@@ -46,6 +46,15 @@ LEAST_RATIO = 1.0 / (GAMMA * (1.0 - 2.0 * GAMMA))
 REVERSAL = 0.01
 
 
+# A step reuses the held factorization of step size k when |dt - k| <= STEP_GROUPING k + TIME_ROUNDING eps
+# max(|t_0|, |t_end|), with t_end the end of that step, and only while this tolerance is at most GROUPING_CAP k:
+# the rule and the constants of the transient heat solver (galerkin._thermal3d). The last time of the whole grid
+# must not enter: late instants would then make different early steps count as equal.
+STEP_GROUPING = 1e-12
+TIME_ROUNDING = 8
+GROUPING_CAP = 1e-8
+
+
 class Cells(NamedTuple):
     """P1 simplices: node ids (T, m), gradients (T, m, d), integration weights (T,), node count, and the
     component label of each node. The weight is the volume, times 2 pi r at the centroid in a revolution."""
@@ -425,6 +434,12 @@ def _warn_reversal(steps, eps, sigma):
                       "times, or 'backward_euler', which never reverses it", RuntimeWarning, stacklevel=4)
 
 
+def same_step(step, held, origin, end):
+    """Whether ``step``, which ends at ``end`` on a grid from ``origin``, may use the matrix built for ``held``."""
+    tolerance = STEP_GROUPING * held + TIME_ROUNDING * np.finfo(float).eps * max(abs(origin), abs(end))
+    return step == held or (tolerance <= GROUPING_CAP * held and abs(step - held) <= tolerance)
+
+
 def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, initial_load, scheme):
     """Histories of V, E, the nodal free charge, the terminals' delivered charge and conduction current, the loss
     power and the stored energy. The unknown of the scheme is the nodal charge ``q = D^T W_eps D V``, which obeys
@@ -471,7 +486,6 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
     store(0, system, u, gradient)
 
     implicit = GAMMA if scheme == "sdirk2" else 1.0
-    span = float(np.max(np.abs(time)))
     dt, system = 0.0, None
 
     def stage(instant, earlier):
@@ -484,7 +498,7 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
 
     for k in range(1, S):
         begin, step = float(time[k - 1]), float(time[k] - time[k - 1])
-        if system is None or abs(step - dt) > max(1e-12, 4.0 * np.finfo(float).eps * span / dt) * dt:
+        if system is None or not same_step(step, dt, float(time[0]), float(time[k])):
             dt = step
             system = ClusterSystem(mesh_cells, eps + implicit * dt * sigma, fixed)
         earlier = None
