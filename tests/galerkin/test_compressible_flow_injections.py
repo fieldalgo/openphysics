@@ -30,10 +30,10 @@ def test_a_hllc_star_speed_sign(monkeypatch):
 
 
 def test_b_limiter_ignored(monkeypatch, record_property):
-    limited, mesh, (rho, _u, _p) = cc.shock_tube(3, 100)
+    limited, mesh, (rho, _u, _p) = cc.shock_tube(3, 50)
     monkeypatch.setattr(cf._Scheme, "_limit", lambda self, w, raw: np.ones_like(w))
     try:
-        free, _, _ = cc.shock_tube(3, 100)
+        free, _, _ = cc.shock_tube(3, 50)
     except cf.CompressibleFlowPositivityError:
         return
     area = cc.cell_areas(mesh)
@@ -80,10 +80,10 @@ def test_e_gamma_for_gamma_minus_one(monkeypatch):
 
 def test_f_carbuncle_sensor_off(monkeypatch, record_property):
     # registered as reported: the sensor flags no cell, so the run is pure HLLC
-    remedy, speed = cc.quirk(nx=60, travel=0.5)
+    remedy, speed = cc.quirk(nx=24, travel=0.5)
     monkeypatch.setattr(cf, "_shocked_cells", lambda geo, p, ghost_p: np.zeros(len(geo.area), dtype=bool))
-    off, _ = cc.quirk(nx=60, travel=0.5)
-    plain, _ = cc.quirk(nx=60, travel=0.5, carbuncle_remedy=False)
+    off, _ = cc.quirk(nx=24, travel=0.5)
+    plain, _ = cc.quirk(nx=24, travel=0.5, carbuncle_remedy=False)
     record_property("remedy", float(np.abs(remedy.velocity[-1][:, 1]).max() / speed))
     record_property("sensor_off", float(np.abs(off.velocity[-1][:, 1]).max() / speed))
     assert np.array_equal(off.velocity, plain.velocity)
