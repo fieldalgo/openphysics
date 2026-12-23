@@ -112,8 +112,8 @@ export function removeSolidSupport(doc,name){
  if(isObject(e.supports))delete e.supports[name];return out;
 }
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const P_UNITS=['Pa','kPa','MPa','GPa','N/m^2'];
-const F_UNITS=['N/m^3','kN/m^3','MN/m^3'];
+const P_UNITS=['Pa','kPa','MPa','GPa','psi','ksi'];           // units the document reader takes (test_studio_model3d_units.py)
+const F_UNITS=['N/m^3','kN/m^3','N/mm^3'];
 function quantity(raw,units,what){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
