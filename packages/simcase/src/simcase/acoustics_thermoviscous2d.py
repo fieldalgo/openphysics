@@ -181,8 +181,8 @@ def _check_gas(doc, h, p, where):
                 "not hold (was it meant in degC?)", f"{common.entry(doc)[2]}.ambient_temperature", "E-DOMAIN")
     ratio = 1 + record["speed_of_sound"] ** 2 / (record["specific_heat_capacity"] * t0)
     if record.get("isobaric_expansion_coefficient") is None and ratio > LARGEST_GAS_RATIO:
-        _refuse(f"{at}.isobaric_expansion_coefficient: the ideal gas's 1/T0 gives a ratio of specific heats of {ratio:.3g}, "
-                "which no gas has; give the fluid's own coefficient", f"{at}.isobaric_expansion_coefficient",
+        _refuse(f"{at}.isobaric_expansion_coefficient: with ambient_temperature {t0:g} K the ideal gas's 1/T0 gives a ratio of "
+                f"specific heats of {ratio:.3g}, which no gas has; check the temperature, or give the fluid's own coefficient", f"{at}.isobaric_expansion_coefficient",
                 "E-PROPERTY-MISSING")
 
 
@@ -233,10 +233,16 @@ def _check_boundaries(doc, h, p, path, name):
                   "transmission_loss is not the usual quantity, which has an anechoic end")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    rc = h.complex()
+    curves = {side: {i for i in rc.exterior_curves() if rc.curves[i].tag == side}
+              for side in {*(s for s in exterior_sides(h)[1] if s != axis), *tags, *owner} - set(rc.selections)}
+    named = set().union(*(set(rc.selections[t][1]) if t in rc.selections else curves[t] for t in owner), set())
     for side in [*(s for s in exterior_sides(h)[1] if s != axis), *tags]:
-        if side not in owner:
-            _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.{side}",
-                  f"boundary {side!r} has no condition: it is a rigid, no-slip wall at the ambient temperature")
+        if side in owner or curves[side] and curves[side] <= named:          # by its own name, or through selections
+            continue
+        what = f"the part of boundary {side!r} outside the named selections" if curves[side] & named else f"boundary {side!r}"
+        _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.{side}",
+              f"{what} has no condition: it is a rigid, no-slip wall at the ambient temperature")
 
 
 # ----------------------------------------------------------------------------- mesh and its checks

@@ -71,6 +71,7 @@ Berggren, Bernland, Noreland, *J. Comput. Phys.* **371**, 633 (2018)의 식 (26b
 - 전체 모델의 임피던스 끝은 고른 속도를 요구하지만, 끝이 점착 벽과 만나는 모서리에서 기체는 멈춰 있습니다. 풀이가 그 모서리 요소의 흐름을 메우므로, 끝에서
   이어진 조각마다 고른 압력 p가 어떤 메시에서나 평균 속도 p/Z를 만듭니다.
 - 서로 닿은 압력 경계는 공유하는 절점의 흐름을 나누어 가지며, 각 흐름의 합은 전체 흐름과 같습니다.
+- 구동과 장은 실효값이 아니라 복소 최댓값(진폭)이고, 파워는 시간 평균입니다.
 - `coordinate_system="axisymmetric"`은 메시를 (r, z)로 읽습니다. 축 r = 0에는 조건이 필요 없습니다. 파워는 깊이 1 m당
   값(`viscous_dissipation_per_depth`, W/m)이 아니라 한 바퀴 전체의 합(`viscous_dissipation`, W)입니다.
 - `bulk_viscosity` μ_B를 생략하면 0입니다. `isobaric_expansion_coefficient` α를 생략하면 이상 기체의 1/T0를 씁니다. 이 값이 어떤 기체에도 없는
