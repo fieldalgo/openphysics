@@ -40,6 +40,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `physics.<n>.flux_walls` | n × A = 0인 경계 이름. 도체가 있으면 필수(단자가 그 위에 있음). 나머지 바깥 면은 자연 조건(n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | BDF2를 시작하기 전의 후진 Euler 걸음 수, 1(기본)부터 걸음 수까지의 정수. 정지 상태의 전류 계단에는 2(아래 `W-CURRENT-STEP`) |
+| `physics.<n>.accept` | `{"W-CURRENT-STEP": "이유"}`: 그 경고를 인정하며, 그러면 `simcase run --strict`가 통과시킵니다 |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 코일 영역에는 없음 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격([반올림까지](../galerkin/transient_eddy_current.md#시간-격자)), 시각 최대 20,001개 |
