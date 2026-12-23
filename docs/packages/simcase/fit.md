@@ -174,7 +174,8 @@ is evaluated in this process and takes no workers.
 - **No geometry parameters** in this version (they remesh).
 - **The output noise** is read from `relative_tolerance` slots only; a kind whose iteration stops by
   another tolerance (`temperature_tolerance`, for one) needs `jacobian.output_noise` stated.
-- **No Studio page**, no command-line command and no MCP tool yet.
+- **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
+  `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
 ## Validation
 

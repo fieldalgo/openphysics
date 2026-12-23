@@ -168,7 +168,8 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
 - 이 버전에는 **형상 매개변수가 없습니다**(다시 메시합니다).
 - **출력 잡음**은 `relative_tolerance` slot에서만 읽습니다. 다른 허용오차(`temperature_tolerance` 등)로
   반복을 멈추는 kind는 `jacobian.output_noise`를 밝혀야 합니다.
-- 아직 **Studio 페이지, 명령줄 명령, MCP 도구는 없습니다**.
+- **Studio:** `/fit`의 [매개변수 맞춤 페이지](studio_fit.md)가 `thermal.steady2d` 또는 `mechanics.elasticity2d`
+  문서의 맞춤을 실행합니다. 명령줄 명령과 MCP 도구는 아직 없습니다.
 
 ## 검증
 
