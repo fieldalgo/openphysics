@@ -57,7 +57,8 @@ result.radiated_power[0], result.input_power[0]             # W
   water 5 m, so the solid sets the mesh.
 - **Slow iterations.** A solid whose shear wavelength is shorter than the body has many resonances close together. A block of
   1e8 Pa in water took 152, 122 and 44 iterations with damping ratios 0, 0.1 and 0.5; on edges half as long, 179 and 51, and
-  without damping it did not converge. Give the solid its real damping. The message says which case applies.
+  without damping it did not converge. Give the solid its real damping. The message says which case applies; it
+  compares each region of each body with its own size.
 
 Not in this version: a fluid inside cavities, coupled modes, shell elements, non-matching meshes and matrix compression.
 
@@ -118,6 +119,9 @@ The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
   resonance at 1.906. Refine until the response stops moving.
 - **No warning does not mean a fine enough mesh.** The solid's warning looks at its shear wavelength only. It does not see a
   bending wave, which is shorter in a thin part, nor the fluid's force on a coarse surface near a resonance.
+  Other shapes than the block of the table are affected too. Measured after the registered cells (3 GPa, damping ratio 0.1),
+  without any warning: a plate of 0.6 × 0.6 × 0.06 m on 8 × 8 × 2 cells at 900 Hz is 35 % off, a cube of 0.4 m on 4 × 4 × 4
+  cells at 1,600 Hz 28 %, against meshes two and three times finer.
 - P1 tetrahedra bend too stiffly; check a second mesh.
 - Thin shells (thickness under 0.05 of the radius) were not tested.
 - Bodies far apart need many directions for the far field; their matrices are in the memory estimate.
