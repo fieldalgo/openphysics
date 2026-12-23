@@ -263,6 +263,10 @@
   "W-DEPTH-RATIO": {"severity": "warning", "en": "Depth over in-plane size is outside the usual range.", "ko": "깊이와 면내 크기의 비가 흔한 범위를 벗어남."},
   "W-TIME-SCALE": {"severity": "warning", "en": "The time scale of a transient looks wrong.", "ko": "과도 해석의 시간 축척이 이상해 보임."},
   "W-INFLOW-NO-INLET": {"severity": "warning", "en": "The velocity enters a boundary where a species has no inlet value.", "ko": "화학종의 유입 값이 없는 경계로 속도가 들어옴."},
+  "W-RADIATION-THIN": {"severity": "warning", "en": "The P1 approximation is used in an optically thin medium.", "ko": "광학적으로 얇은 매질에 P1 근사를 씀.", "raised_by": ["simcase.participating_radiation2d"]},
+  "W-RADIATION-LAYER": {"severity": "warning", "en": "The cells are coarse for the boundary layers of the radiation in a medium.", "ko": "셀이 매질 속 복사의 경계층에 비해 거침.", "raised_by": ["simcase.participating_radiation2d"]},
+  "W-RADIATION-NEGATIVE": {"severity": "warning", "en": "A solved incident radiation or emissive power is negative.", "ko": "풀이한 입사 복사나 방사도가 음수임.", "raised_by": ["simcase.participating_radiation2d"]},
+  "W-RADIATION-ENGINE": {"severity": "warning", "en": "Another warning of the radiation solver.", "ko": "복사 해석기의 그 밖의 경고.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
   "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
@@ -343,6 +347,8 @@
   "cell_peclet_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Cell Peclet number |u_K| h_K/(2 D_min) of a triangle carried by a given velocity, h_K its longest edge (output).", "ko": "주어진 속도로 실려 가는 삼각형의 셀 Péclet 수 |u_K| h_K/(2 D_min), h_K는 가장 긴 변(출력)."}},
   "stoichiometric_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document"], "description": {"en": "Stoichiometric number nu of a species in an electrode reaction, per n electrons of the anodic reaction: the species enters the electrolyte at nu i_n/(n F).", "ko": "전극 반응에서 화학종의 화학량론 수 nu(양극 반응 전자 n개당): 화학종은 nu i_n/(n F)로 전해질에 들어간다."}},
   "reaction_order": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document"], "description": {"en": "Order of an electrode reaction's anodic or cathodic rate in a species concentration (Butler-Volmer: the exponent of c/c_ref).", "ko": "전극 반응의 양극 또는 음극 속도가 화학종 농도에 대해 갖는 차수(Butler-Volmer에서 c/c_ref의 지수)."}},
+  "polar_direction_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "1"}, "band": null, "places": ["document"], "description": {"en": "Half the points of the Gauss-Legendre rule in the third direction cosine of discrete ordinates.", "ko": "구분종좌표에서 셋째 방향 코사인의 Gauss-Legendre 규칙 점 수의 절반."}},
+  "azimuthal_direction_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "4"}, "band": null, "places": ["document"], "description": {"en": "Number of equal angles in the plane of discrete ordinates, a multiple of 4.", "ko": "구분종좌표에서 평면 안 등간격 각도의 수, 4의 배수."}},
   "electron_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document"], "description": {"en": "Number n of electrons transferred in one electrode reaction (a positive integer).", "ko": "전극 반응 한 번에 옮겨지는 전자 수 n(양의 정수)."}},
   "overpotential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["mV", "V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Activation overpotential eta = V_electrode - phi_electrolyte - U of an electrode reaction at its reference concentrations (output).", "ko": "기준 농도에서 전극 반응의 활성화 과전압 eta = V_electrode - phi_electrolyte - U(출력)."}},
   "relative_charge_balance": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Sum of the currents entering a domain over the largest of them: zero for exact charge conservation (output).", "ko": "영역에 들어가는 전류의 합을 그중 가장 큰 값으로 나눈 값. 전하가 정확히 보존되면 0(출력)."}},
@@ -1151,7 +1157,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "document", "api"],
    "description": {"en": "Thermal (total, grey) absorption coefficient of a medium that absorbs and emits heat radiation; not the optical absorption coefficient at one wavelength.", "ko": "열복사를 흡수하고 방출하는 매질의 열적(전 파장, 회색) 흡수 계수. 한 파장에서의 광학 흡수 계수가 아니다."}
   },
   "scattering_coefficient": {
@@ -1162,7 +1168,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "document", "api"],
    "description": {"en": "Thermal (total, grey) coefficient of isotropic scattering of heat radiation in a medium.", "ko": "매질 안 열복사의 등방 산란에 대한 열적(전 파장, 회색) 산란 계수."}
   },
   "incident_radiation": {
@@ -1221,7 +1227,7 @@
    "domain": {"min": "0", "max": "1"},
    "band": null,
    "places": ["material", "api", "result"],
-   "description": {"en": "Hemispherical total emissivity of a grey surface radiating to its surroundings, q = emissivity sigma (T^4 - ambient_temperature^4) in absolute K.", "ko": "주변으로 복사하는 회색 표면의 반구 전방사율, q = emissivity sigma (T^4 - ambient_temperature^4)(절대 온도 K)."}
+   "description": {"en": "Hemispherical total emissivity of a grey surface radiating to its surroundings, q = emissivity sigma (T^4 - ambient_temperature^4) in absolute K. In a participating medium every exterior edge that is no symmetry line needs one.", "ko": "주변으로 복사하는 회색 표면의 반구 전방사율, q = emissivity sigma (T^4 - ambient_temperature^4)(절대 온도 K). 참여 매질에서는 대칭선이 아닌 모든 바깥 변에 필요함."}
   },
   "time": {
    "dimension": {"T": 1},

@@ -326,3 +326,7 @@ EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
 from .thin_film2d_examples import THIN_FILM_JOURNAL_BEARING, THIN_FILM_SQUEEZED_PLATE, THIN_FILM_THRUST_PAD
 EXAMPLES.update(thin_film_journal_bearing=THIN_FILM_JOURNAL_BEARING, thin_film_thrust_pad=THIN_FILM_THRUST_PAD,
                 thin_film_squeezed_plate=THIN_FILM_SQUEEZED_PLATE)
+from .participating_radiation2d_examples import (PARTICIPATING_FIBROUS_INSULATION, PARTICIPATING_FURNACE_SQUARE,
+                                                 PARTICIPATING_GAS_SLAB)
+EXAMPLES.update(participating_gas_slab=PARTICIPATING_GAS_SLAB, participating_furnace_square=PARTICIPATING_FURNACE_SQUARE,
+                participating_fibrous_insulation=PARTICIPATING_FIBROUS_INSULATION)

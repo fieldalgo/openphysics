@@ -96,7 +96,8 @@ at optical thickness 1e3 and albedo 0.99.
 ## Limits
 
 Planar 2D and steady; grey; refractive index 1; isotropic scattering; opaque diffuse walls; no opaque solid
-inside the mesh; constant k; NumPy values only; no document type and no Studio screen.
+inside the mesh; constant k; NumPy values only; no Studio screen. The document kind is
+[`thermal.participating_radiation2d`](../simcase/participating_radiation2d.md).
 
 - **Very thick cells:** at optical thickness 1e5 on 16 cells (`beta h` = 6e3) the coupled discrete-ordinates solve stops
   with `HeatNewtonError`, because GMRES stalls. P1 solves the case.

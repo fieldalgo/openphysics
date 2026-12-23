@@ -113,6 +113,7 @@ MATERIAL_PROPERTIES = {
     "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
+    "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -136,6 +137,11 @@ MATERIAL_READERS["critical_energy_release_rate"] = {
     "read_types": ["mechanics.phase_field_fracture2d"],
     "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
                       "the physics reads"}
+MATERIAL_READERS.update({
+    name: {"read_types": ["thermal.participating_radiation2d"],
+           "unread_message": f"{name} is the thermal coefficient of a participating medium, read by "
+                             "thermal.participating_radiation2d only; give the property the physics reads"}
+    for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d only (the gas of a narrow duct); give "
