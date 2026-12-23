@@ -165,9 +165,6 @@ to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles
     the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which a Green–Lagrange strain of order one rounds.
   The rounding level applies only after one Newton update. A load whose residual at the start guess is already below it
   is still solved; an earlier version accepted the start guess there, and a light load left the solid at rest.
-A step
-    stops at this level only after a Newton solve. Before 2026-12-23 it could stop without one, and a solid under a
-    very small load (1e-6 of its weight for a 1 m steel cantilever) stayed at rest.
 - **Prescribed displacements.** A callable `(X, Y, t)` is allowed. Its velocity and acceleration are taken by central
   differences of step Δt/100, so it is also evaluated up to Δt/50 before the first instant and after the last. Make it
   defined and constant before the first instant: a jump or an undefined value there gives a wrong start velocity
