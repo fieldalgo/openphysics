@@ -78,11 +78,11 @@ from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edg
 from ._cavity_common import wall_mass as _wall_mass
 from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
 from . import _maxwell3d_pml as _pml
-from ._maxwell3d_pml import PMLBox
+from ._maxwell3d_pml import AbsorbingLayerWarning, PMLBox
 from .mesh3d import Mesh3D
 
-__all__ = ["PMLBox", "TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult", "ModalPorts3DResult",
-           "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
+__all__ = ["AbsorbingLayerWarning", "PMLBox", "TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult",
+           "ModalPorts3DResult", "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
            "solve_modal_ports_3d", "sweep_scattering_3d", "tangential_face_mass_3d"]
 
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
@@ -412,6 +412,7 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, 
     else:
         layer = _pml.Layer(mesh, pml, eps, ports + absorbing)
         if order == 1:
+            _pml.warn_thin_layer(layer, mesh, stacklevel=4)
             space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance,
                                                layer)
         else:
