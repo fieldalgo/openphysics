@@ -11,7 +11,8 @@ uniform ``body_force_density``, solved by ``galerkin.solve_elasticity_3d``.
 
 The geometry, mesh routes and heat keys are those of ``thermal.steady3d`` (``thermal3d``), plus
 ``inward_heat_flux`` and ``convection`` on outer faces. Each material gives ``youngs_modulus``,
-``poisson_ratio`` and ``linear_expansion_coefficient`` besides ``thermal_conductivity``; the physics
+``poisson_ratio`` and ``linear_expansion_coefficient`` besides ``thermal_conductivity``, or an ``orthotropic``
+record in their place (both kinds, ``anisotropic3d``); the physics
 entry gives ``stress_free_temperature`` and ``supports`` ({boundary: "fixed" | "roller"}). A fixed
 boundary holds all three displacement components of its nodes at zero; a roller holds the normal
 component of a plane face normal to x, y or z. Every other outer face is traction free.
@@ -31,7 +32,7 @@ import warnings
 
 import numpy as np
 
-from . import _small_strain, _stiff_cells, fatigue_life, thermal3d as t3, thermal3d_natural
+from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -125,6 +126,7 @@ def _slots():
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+           *anisotropic3d.physics_slots(p),
            refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a prescribed nonzero displacement is not taken yet"),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
@@ -207,6 +209,7 @@ def validate_mechanics3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
+    anisotropic3d.check_axes(doc, plan, path)
     for key, need in _BOUNDARY_KEYS:
         for boundary in p.get(key) or {}:
             _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
@@ -253,14 +256,23 @@ _PROPERTY_WORDS = {"linear_expansion_coefficient": "thermal expansion coefficien
 
 def check_materials(doc, plan, keys, kind):
     """Refuse a meshed region whose material ``materials`` does not give, or that gives no ``keys`` property
-    (in that order), in the words of ``kind``."""
+    (in that order), in the words of ``kind``. An ``orthotropic`` record, which only the kinds that read it get
+    past the reader, stands for the elastic constants and the expansion."""
     materials = doc.si["materials"]
+    for mname, material in materials.items():
+        if anisotropic3d.RECORD in material:
+            anisotropic3d.check_record(mname, material)
     for region, mname in plan.regions.items():
         where = f"materials.{mname}"
         if mname is None or mname not in materials:
             _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
                     where, "E-MATERIAL-UNKNOWN")
+        orthotropic = anisotropic3d.RECORD in materials[mname]
+        if orthotropic and "linear_expansion_coefficient" in keys:
+            anisotropic3d.check_expansion(mname, materials[mname], kind)
         for key in keys:
+            if orthotropic and key in anisotropic3d.REPLACED:
+                continue
             if key not in materials[mname]:
                 _refuse(f"{where}.{key}: {mname} gives no {_PROPERTY_WORDS[key]}; {kind} needs {key} for every "
                         "material", f"{where}.{key}", "E-PROPERTY-MISSING")
@@ -524,16 +536,10 @@ def check_anchors(doc, heat_mesh, route, heat_kwargs):
 def mechanics_inputs(doc, mesh, fixed):
     """The keyword arguments of ``galerkin.solve_thermoelasticity_3d`` besides the temperature."""
     name, p = next(iter(doc.si["physics"].items()))
-    materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
-
-    def by_region(key):
-        return {r: float(materials[m][key]) for r, m in table.items()}
-
     return {"stress_free_temperature": float(p["stress_free_temperature"]),
-            "linear_expansion_coefficient": by_region("linear_expansion_coefficient"),
-            "youngs_modulus": by_region("youngs_modulus"), "poisson_ratio": by_region("poisson_ratio"),
-            "prescribed_displacement": fixed}
+            "linear_expansion_coefficient": anisotropic3d.expansion(doc, table),
+            **anisotropic3d.elastic_kwargs(doc, table), "prescribed_displacement": fixed}
 
 
 def von_mises(stress):
@@ -607,8 +613,9 @@ def check_thermoelastic3d_supports(document, mesh) -> None:
 
 def load_scale(mesh, temperature, mech) -> float:
     """The size of the nodal forces of the thermal load: max over tetrahedra of 3K alpha |T - T0| V^(2/3)
-    (3K = E / (1 - 2 nu); T the tetrahedron's mean). galerkin's applied_force holds only body force and
-    traction, which this kind has none of."""
+    (3K = E / (1 - 2 nu); T the tetrahedron's mean), with the largest component of |C alpha| for 3K alpha when the
+    stiffness is a tensor. galerkin's applied_force holds only body force and traction, which this kind has
+    none of."""
     names = list(mesh.region_names)
     regions = np.asarray(mesh.regions)
 
@@ -618,6 +625,10 @@ def load_scale(mesh, temperature, mech) -> float:
     x = np.asarray(mesh.nodes, dtype=float)[tets]
     volume = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6
     rise = np.abs(np.asarray(temperature, dtype=float)[tets].mean(axis=1) - mech["stress_free_temperature"])
+    if "elasticity_tensor" in mech:
+        size = np.array([np.max(np.abs(mech["elasticity_tensor"][n] @ mech["linear_expansion_coefficient"][n]))
+                         for n in names])[regions]
+        return float(np.max(size * rise * volume ** (2 / 3), initial=0.0))
     bulk = per_tet("youngs_modulus") / (1 - 2 * per_tet("poisson_ratio"))
     return float(np.max(bulk * np.abs(per_tet("linear_expansion_coefficient")) * rise * volume ** (2 / 3), initial=0.0))
 
@@ -1083,6 +1094,7 @@ class Mechanics3DRunResult(_SolidResult):
                                     "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
                                 for t, c in (p.get("convection") or {}).items()}
         result["supports"] = dict(p["supports"])
+        result.update(anisotropic3d.summary_entries(doc, table))
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
         result["thermal_prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
@@ -1198,6 +1210,7 @@ def summary_mechanics3d(doc) -> str:
     out.append(f"  supports {dict(p.get('supports') or {})}; other exterior faces traction free")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
+    out += anisotropic3d.text_lines(doc)
     out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
     return "\n".join(out)
 
@@ -1248,6 +1261,7 @@ def _slots_elastic():
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
+           *anisotropic3d.physics_slots(p),
            refused("prescribed_displacement", f"{ELASTIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a prescribed nonzero displacement is not taken yet"),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
@@ -1336,6 +1350,7 @@ def validate_elasticity3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, ELASTIC_KEYS, ELASTIC)
+    anisotropic3d.check_axes(doc, plan, path)
     if not p.get("supports"):
         _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
                 "E-KEY-MISSING")
@@ -1472,11 +1487,9 @@ def _load_scale(mesh, solid) -> float:
 def elastic_inputs(doc, mesh, fixed):
     """The keyword arguments of ``galerkin.solve_elasticity_3d`` besides the loads."""
     name, p = next(iter(doc.si["physics"].items()))
-    materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
     body = p.get("body_force_density")
-    return {"youngs_modulus": {r: float(materials[m]["youngs_modulus"]) for r, m in table.items()},
-            "poisson_ratio": {r: float(materials[m]["poisson_ratio"]) for r, m in table.items()},
+    return {**anisotropic3d.elastic_kwargs(doc, table),
             "prescribed_displacement": fixed,
             "body_force_density": None if body is None else [float(v) for v in body]}
 
@@ -1646,6 +1659,7 @@ class Elasticity3DRunResult(_SolidResult):
         result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
         body = p.get("body_force_density")
         result["body_force_density"] = None if body is None else ta(body, "body_force_density")
+        result.update(anisotropic3d.summary_entries(doc, table))
         self._solid_summary(result, arrays)
         result["applied_force"] = ta(np.asarray(self.solid.applied_force).sum(axis=0), "applied_force")
         result["strain_energy"] = vo(self.strain_energy, "strain_energy")
@@ -1676,6 +1690,7 @@ def summary_elasticity3d(doc) -> str:
     body = p.get("body_force_density")
     out.append("  no body_force_density" if body is None
                else f"  body_force_density {_authored(doc, where + '.body_force_density')}")
+    out += anisotropic3d.text_lines(doc)
     out.append(f"  result: {RESULT_FORMAT_ELASTIC}; layout: {FIELD_LAYOUT_ELASTIC}")
     return "\n".join(out)
 

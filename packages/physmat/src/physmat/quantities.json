@@ -319,7 +319,8 @@
   "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
   "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The work the fluid and the solid exchange across the interface parts: the coupled energy may not be conserved.", "ko": "유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-RICHARDS-PONDING": {"severity": "warning", "en": "An infiltration raises the pressure head above zero on an upward-facing surface: the soil cannot take the water there and would pond, but ponding is not modelled and the flux is still forced in, so the head there is not physical.", "ko": "침투가 위를 향한 면의 압력 수두를 0 위로 올림: 토양이 그곳의 물을 받지 못해 고일 것이지만 고임은 모델링하지 않고 유속은 그대로 강제로 들어가므로 그곳의 수두는 물리적이지 않음.", "raised_by": ["simcase.richards2d"]},
-  "W-RICHARDS-HEAD-NOT-LEVEL": {"severity": "warning", "en": "One pressure head is held along a side that is not level: water standing against it would hold a head that varies with height, so the condition is not a pool or a water table.", "ko": "수평이 아닌 변을 따라 하나의 압력 수두를 유지함: 그 변에 고인 물은 높이에 따라 달라지는 수두를 가지므로 이 조건은 고인 물이나 지하수면이 아님.", "raised_by": ["simcase.richards2d"]},  "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
+  "W-RICHARDS-HEAD-NOT-LEVEL": {"severity": "warning", "en": "One pressure head is held along a side that is not level: water standing against it would hold a head that varies with height, so the condition is not a pool or a water table.", "ko": "수평이 아닌 변을 따라 하나의 압력 수두를 유지함: 그 변에 고인 물은 높이에 따라 달라지는 수두를 가지므로 이 조건은 고인 물이나 지하수면이 아님.", "raised_by": ["simcase.richards2d"]},
+  "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
   "W-RICHARDS-RESOLUTION": {"severity": "warning", "en": "The infiltrated amount changes by more than 5 % on the same document with the mesh refined once and the time steps halved; the run on this mesh may be off by about 2 to 3 times that change.", "ko": "메시를 한 번 다듬고 시간 간격을 반으로 줄인 같은 문서에서 침투량이 5 % 넘게 바뀜. 이 메시의 해석은 그 변화의 2–3배쯤 틀릴 수 있음.", "raised_by": ["simcase.richards2d"]},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
@@ -362,6 +363,7 @@
   "I-LIBRARY-TEMPERATURE": {"severity": "info", "en": "A constant library property holds at a temperature more than 1 K from the reference temperature.", "ko": "라이브러리의 상수 물성이 기준 온도와 1 K 넘게 다른 온도의 값임.", "raised_by": ["simcase.buoyant2d", "simcase.transient_buoyant2d"]},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
+  "I-DEFAULT-AXES": {"severity": "info", "en": "Orthotropic regions without material axes get the global axes.", "ko": "재료 축을 주지 않은 직교이방성 영역에 전체 좌표축을 씀."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
   "I-DATUM-ASSUMED": {"severity": "info", "en": "A library datum is assumed.", "ko": "라이브러리 기준 조건을 가정함."},
@@ -3154,6 +3156,18 @@
    "refused_aliases": ["poissons_ratio", "poisson"],
    "description": {"en": "Poisson's ratio nu.", "ko": "푸아송 비 nu."}
   },
+  "orthotropic_poisson_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar", "vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "Poisson's ratio of an orthotropic material on its axes (nu12, or nu12, nu13, nu23): the moduli set its limit, not 0.5.", "ko": "직교이방성 재료의 재료 축 푸아송 비(nu12, 또는 nu12, nu13, nu23): 한계는 0.5가 아니라 탄성계수가 정함."}
+  },
   "friction_coefficient": {
    "dimension": {},
    "unit": "1",
@@ -3729,7 +3743,7 @@
    "band": null,
    "places": ["document"],
    "hint": false,
-   "description": {"en": "The direction of a laminated shell's material axis in global components: projected on each facet it is the fibre angle zero.", "ko": "적층 쉘 재료 축의 방향(전역 성분): 각 면에 투영하면 섬유 각 0."}
+   "description": {"en": "The direction of a material axis in global components. On a laminated shell its projection on each facet is the fibre angle zero; an orthotropic 3D solid gives two.", "ko": "재료 축의 방향(전역 성분). 적층 쉘에서는 각 면에 투영하면 섬유 각 0이고, 직교이방성 3D 고체는 둘을 줌."}
   },
   "orientation_vector": {
    "dimension": {},
@@ -7144,6 +7158,5 @@
   "size_ratio": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Extent of an element across a crack over the largest one that can soften, 2 E G / X^2 (output).", "ko": "균열을 가로지르는 요소 크기를, 연화할 수 있는 가장 큰 크기 2 E G / X^2로 나눈 비(출력)."}},
   "strength_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Lowest strength that an element was given over the ply's own, below 1 where an element is too large to soften (output).", "ko": "요소에 준 가장 낮은 강도를 층의 강도로 나눈 비. 요소가 연화하기에 너무 크면 1보다 작음(출력)."}},
   "parallel_cracks": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Mean number of cracks side by side in touching damaged elements, weighted by crack length (output).", "ko": "서로 맞닿은 손상 요소에서 나란한 균열의 평균 개수. 균열 길이로 가중(출력)."}}
-
  }
 }

@@ -4,8 +4,9 @@
 
 [Documentation home](../../README.md)
 
-`mechanics.elasticity3d` solves small-strain isotropic linear elasticity on one `3d` component of
-a version 1 geometry block, under surface tractions, gauge pressures and a uniform body force, with
+`mechanics.elasticity3d` solves small-strain linear elasticity on one `3d` component of
+a version 1 geometry block, with isotropic or
+[orthotropic](mechanics_thermoelastic3d.md#orthotropic-materials) materials, under surface tractions, gauge pressures and a uniform body force, with
 no heat. It is the kind `mechanics3d`. Geometry, mesh routes, boundary names and supports are
 those of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md), which lives in the same
 module. The solve is [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md) on linear
@@ -72,6 +73,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 |---|---|
 | `materials.<m>.youngs_modulus` | E > 0, such as `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | a bare number, −1 < ν < 0.5 (both exclusive; outside is `E-DOMAIN`) |
+| `materials.<m>.orthotropic`, `physics.<name>.material_axes` | in place of E and ν: [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials) and their axes per region |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
@@ -79,7 +81,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
-Every used material gives E and ν; a missing one is `E-PROPERTY-MISSING`, for example
+Every used material gives E and ν or an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for example
 "copper gives no Young's modulus; mechanics.elasticity3d needs youngs_modulus for every
 material". Other material constants, such as a thermal conductivity, are ignored. Refused by
 name: E and ν on the physics entry ("… takes it from materials.<m>"); `prescribed_displacement`;
@@ -180,7 +182,7 @@ the theory it was solved with. Results do not change.
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
 | `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
 | `mechanics.plate2d` with a temperature | also a deflection above half the thickness |
-| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d`, `mechanics.shell3d` and `mechanics.plate2d` without a temperature | also when large-deformation theory would change the deflection by more than about 10 % |
+| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d`, `mechanics.shell3d` and `mechanics.plate2d` without a temperature | also when large-deformation theory would change the deflection by more than about 10 %; not checked with an orthotropic material |
 
 A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
 deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
@@ -273,7 +275,7 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
   per-region body force, no gravity from density, no point loads, no prescribed nonzero
   displacement.
 - Rollers only on plane faces normal to x, y or z, as in `mechanics.thermoelastic3d`. Bonded at
-  every interface, small strain, constant isotropic materials.
+  every interface, small strain, constant isotropic or orthotropic materials.
 - The size bound of 1,500,000 displacement unknowns (`E-MESH-COUNT`) is that of
   `mechanics.thermoelastic3d`, and so is the rule above 100,000 unknowns: the elastic system is
   solved by iteration alone, and a model the iteration does not solve is refused

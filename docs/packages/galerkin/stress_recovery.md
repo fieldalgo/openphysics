@@ -70,7 +70,8 @@ A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elast
 document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.9, or below 0.95 from a Poisson ratio of 0.45 on, where the estimate is too mild. The message
 gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
 that the material is nearly incompressible. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
-that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
+that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra, nor a
+3D document with an orthotropic material: compare two meshes there.
 
 ## Limits
 

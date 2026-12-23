@@ -78,7 +78,8 @@ The surfaces map the parameters (u along x, v along y, both lengths) to space: a
 (u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
 (R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
 whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
-two types only; any other physics refuses it by name.
+two types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
+of each; any other physics refuses it by name.
 
 **A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
 number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR, or off only by rounding to twelve

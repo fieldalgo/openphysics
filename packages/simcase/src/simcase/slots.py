@@ -432,24 +432,25 @@ def _materials() -> list[dict]:
     out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
     out += phase_change_slots(f"{m}.phase_change")
-    out += orthotropic_ply_slots(f"{m}.orthotropic")
+    out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
     out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
     return out
 
 
-#: the physics types that read a material's ``orthotropic`` ply record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
+#: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
+ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d"]
 
 
-def orthotropic_ply_slots(m: str) -> list[dict]:
-    """A material's ``orthotropic`` ply record (galerkin's ``OrthotropicPly``), read by the plate and shell
-    documents only: [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; the kind checks the counts."""
-    return [_obj(m, read_types=ORTHOTROPIC_PLY_TYPES,
-                 unread_message="orthotropic (a ply record) is read by mechanics.plate2d, mechanics.shell3d and "
-                                "mechanics.laminate_damage2d only; give the properties the physics reads"),
+def orthotropic_slots(m: str) -> list[dict]:
+    """A material's ``orthotropic`` record. A ply of the plate and shell documents (galerkin's ``OrthotropicPly``)
+    gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
+    (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
+    return [_obj(m, read_types=ORTHOTROPIC_TYPES,
+                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.elasticity3d "
+                                "and mechanics.thermoelastic3d only; give the properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
-            _q(f"{m}.poisson_ratio", "poisson_ratio", ("BD",), required=True),
+            _q(f"{m}.poisson_ratio", "orthotropic_poisson_ratio", ("BD", "SL"), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
             _q(f"{m}.linear_expansion_coefficient", "linear_expansion_coefficient", ("SL",))]
 

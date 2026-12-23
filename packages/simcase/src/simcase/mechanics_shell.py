@@ -224,6 +224,9 @@ def _ply(doc, where, layer):
         for key in ("youngs_modulus", "poisson_ratio", "shear_modulus"):
             if key not in o:
                 _refuse(f"an orthotropic ply needs {key}", f"{mpath}.orthotropic.{key}", "E-KEY-MISSING")
+        if isinstance(o["poisson_ratio"], (list, tuple)):
+            _refuse("an orthotropic ply takes one poisson_ratio (nu12), not a list; three values are for a 3D solid",
+                    f"{mpath}.orthotropic.poisson_ratio", "E-VALUE-FORM")
         for key, n in (("youngs_modulus", 2), ("shear_modulus", 3), ("linear_expansion_coefficient", 2)):
             if key in o and len(o[key]) != n:
                 _refuse(f"give {n} values ({'E1, E2' if n == 2 and key == 'youngs_modulus' else ''}"

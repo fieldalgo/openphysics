@@ -5,7 +5,7 @@
 [문서 홈](../../index.md)
 
 `mechanics.elasticity3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 표면 견인력, 게이지 압력, 균일한 체적력을
-받는 소변형률 등방 선형 탄성을 풉니다. 열은 없습니다. 종류 이름은 `mechanics3d`입니다. 형상, 메시 경로, 경계 이름,
+받는 소변형률 선형 탄성을 풉니다. 재료는 등방이거나 [직교이방성](mechanics_thermoelastic3d.md#직교이방성-재료)입니다. 열은 없습니다. 종류 이름은 `mechanics3d`입니다. 형상, 메시 경로, 경계 이름,
 지지는 같은 모듈에 있는 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)와 같습니다. 풀이는 선형
 사면체 위의 [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md)입니다. 2D 짝은
 [`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio의
@@ -68,6 +68,7 @@ result.save("out/")                                           # summary.json, fi
 |---|---|
 | `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | 맨 숫자, −1 < ν < 0.5(양쪽 모두 제외, 밖이면 `E-DOMAIN`) |
+| `materials.<m>.orthotropic`, `physics.<name>.material_axes` | E와 ν 대신: [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)와 영역별 재료 축 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
@@ -75,7 +76,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
-쓰이는 재료마다 E와 ν를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no Young's modulus;
+쓰이는 재료마다 E와 ν, 또는 `orthotropic` 기록을 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no Young's modulus;
 mechanics.elasticity3d needs youngs_modulus for every material". 열전도율 같은 다른 재료 상수는 무시합니다.
 이름으로 거부하는 키: physics 항목의 E와 ν("… takes it from materials.<m>"), `prescribed_displacement`,
 `gravitational_acceleration`(무게는 `["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`처럼 `body_force_density`로 줍니다),
@@ -165,7 +166,7 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d`(처짐이 가장 클 때) | 부피의 1 %가 0.3 rad보다 크게 돌거나 5 %보다 크게 변형됨 |
 | `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | 회전이 0.3 rad보다 큼 |
 | 온도가 있는 `mechanics.plate2d` | 처짐이 두께의 절반보다 클 때도 |
-| `mechanics.elasticity2d`(지지가 0), `mechanics.elasticity3d`, 온도가 없는 `mechanics.shell3d`와 `mechanics.plate2d` | 큰 변형 이론이 처짐을 10 %쯤보다 크게 바꿀 때도 |
+| `mechanics.elasticity2d`(지지가 0), `mechanics.elasticity3d`, 온도가 없는 `mechanics.shell3d`와 `mechanics.plate2d` | 큰 변형 이론이 처짐을 10 %쯤보다 크게 바꿀 때도. 직교이방성 재료가 있으면 보지 않음 |
 
 끝에 하중을 받는 외팔보의 처짐은 끝 회전 0.3 rad에서 약 4 %, 0.5 rad에서 10 % 틀립니다. 전에는 처짐이 길이의 95 %에 이른 문서도
 말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
@@ -248,7 +249,7 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
   상수 견인력 벡터 하나, 메시 전체에 체적력 하나입니다. 영역별 체적력, 밀도에서 오는 중력, 점 하중, 0이 아닌
   고정 변위는 없습니다.
 - 롤러는 `mechanics.thermoelastic3d`처럼 x, y, z 중 하나에 수직인 평면에서만 받습니다. 모든 경계면은 붙어 있고,
-  소변형률이며, 재료는 상수이고 등방입니다.
+  소변형률이며, 재료는 상수이고 등방 또는 직교이방성입니다.
 - 변위 미지수 1,500,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같고, 미지수 100,000개를 넘을
   때의 규칙도 같습니다: 탄성 연립방정식을 반복만으로 풀며, 반복이 풀지 못한 모델은 거절합니다
   ([한계](mechanics_thermoelastic3d.md#한계)).
