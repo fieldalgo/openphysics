@@ -4,6 +4,9 @@
 
 An FMU must hold every common function of the standard and every function of its interface type, also those that it does not support. FMPy
 0.3.32 loads only units that hold the functions of the other interface types too, so they are all here.
+
+No header or schema of FMI is shipped. The signatures of the functions were generated from ``fmi3FunctionTypes.h`` of FMI 3.0.2 (BSD-2-Clause);
+its notice is in the C text, in NOTICE and in docs/third-party.md.
 """
 
 #: exact step of x' = -decay_rate x + f
@@ -69,6 +72,37 @@ SOURCE = r"""/* @DESCRIPTION@
  *
  * FMI 3.0 Co-Simulation. Inputs are constant over a communication step and the equations are then solved exactly, so the
  * step size does not change the accuracy. The FMI headers are supplied by the importing tool.
+ *
+ * The signatures of the FMI functions below were generated from fmi3FunctionTypes.h of FMI 3.0.2:
+ *
+ * Copyright (C) 2011 MODELISAR consortium,
+ *               2012-2024 Modelica Association Project "FMI"
+ *               All rights reserved.
+ *
+ * That file is licensed by the copyright holders under the 2-Clause BSD License
+ * (https://opensource.org/licenses/BSD-2-Clause):
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * - Redistributions of source code must retain the above copyright notice,
+ *  this list of conditions and the following disclaimer.
+ *
+ * - Redistributions in binary form must reproduce the above copyright notice,
+ *  this list of conditions and the following disclaimer in the documentation
+ *  and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+ * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ * PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+ * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+ * OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 #define FMI3_FUNCTION_PREFIX @ID@_
 #include "fmi3Functions.h"
