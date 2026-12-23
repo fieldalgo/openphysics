@@ -88,7 +88,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | 태그별 힘 대 지정 자유도 전체의 반력(태그가 공유하는 모서리 절점은 한 번만) | 반력 크기 합의 `1e-12`(전체 값 자체는 대칭으로 약 `1e-15`) | 통과 |
 | 사후(2026-12-22, 이동 메시가 엔진에 들어온 뒤): `wall_force_per_depth` 대 같은 태그의 `galerkin.fsi.fluid_boundary_force_history`, 체적력 없는 뚜껑 구동 상자, 고정 메시와 이동 메시 | 가장 큰 힘의 `1e-10` | `1.2e-15`(고정), `1.1e-15`(이동), 힘 `0.44` N/m 대비 |
 
-공간 차수 시험은 한 코어에서 약 한 시간 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
+공간 차수 시험은 한 코어에서 약 7분 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
 `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`일 때만 정의되며, main 전용 job `galerkin-order-gates`가 main push마다와
 수동 dispatch에서 필수 검사 `tests` 안에서 실행합니다([개발 안내](../../development.md)).
 pull request CI는 이 시험을 돌리지 않고, 파일의 다른 시험을 돌립니다.
