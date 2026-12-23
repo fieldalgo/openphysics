@@ -1470,7 +1470,7 @@ thread_local! {
 /// search starts from trees over the whole body. A smaller body keeps the whole body's answer, so its
 /// replies are as before; its copies cost little to make and save little (a query copies the body,
 /// 13.6 ms a call at 663 faces, about 2 µs a face).
-const FACE_COPY_FACES: usize = 400;
+pub(crate) const FACE_COPY_FACES: usize = 400;
 
 /// Face `face` of `cut` alone: a body of one open shell holding that face, with its surface, its
 /// loops and their edges and vertices as `cut` has them. A kernel query copies the whole body it
@@ -1490,7 +1490,7 @@ fn face_body(cut: &kernel::Body, face: usize) -> Option<std::rc::Rc<kernel::Body
 }
 
 /// The body of face `face` of `cut` alone ([`one_face_record`]); `None` when the kernel refuses it.
-fn face_alone(cut: &kernel::Body, face: usize) -> Option<kernel::Body> {
+pub(crate) fn face_alone(cut: &kernel::Body, face: usize) -> Option<kernel::Body> {
     kernel::shared_brep_record(cut).ok().and_then(|r| one_face_record(&r, face)).and_then(|r| kernel::Body::from_record(r).ok())
 }
 
