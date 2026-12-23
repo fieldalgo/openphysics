@@ -29,7 +29,7 @@ result.velocity, result.pressure, result.newton_residuals
 ## 입력
 
 `dynamic_viscosity`, `prescribed_velocity`, `traction`, `body_force_density`, `element_order`는
-[`solve_stokes_3d`](stokes3d.md)와 같고, 경계 처리, 거부와 압력 게이지도 같습니다. 전 경계에서 모든 성분을 지정하면
+[`solve_stokes_3d`](stokes3d.md)와 같고, 경계 처리, 거부와 압력 게이지도 같습니다. 전 경계에서 법선 속도를 고정하면
 압력은 평균 0으로 맞춥니다. 나머지 입력은 다음과 같습니다.
 
 | 인자 | 뜻 |

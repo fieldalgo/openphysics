@@ -31,7 +31,7 @@ A tetrahedron whose four vertices all lie on fully prescribed faces is refused, 
 
 `dynamic_viscosity`, `prescribed_velocity`, `traction`, `body_force_density` and `element_order` are
 those of [`solve_stokes_3d`](stokes3d.md), with the same boundary handling, refusals and pressure gauge
-(zero mean when every component is prescribed on the whole boundary). The remaining inputs:
+(zero mean when the normal velocity is held on the whole boundary). The remaining inputs:
 
 | Argument | Meaning |
 |---|---|

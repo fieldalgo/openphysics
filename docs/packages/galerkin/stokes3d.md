@@ -29,8 +29,11 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
 - **Prescribed velocity.** `prescribed_velocity` fixes every P2 node of a tag's faces, from a constant vector or
   a callable of the node points. A component given as `None` stays free, with a natural traction component;
   on an axis-aligned face `(None, None, 0)` is a slip wall.
-- **Pressure gauge.** With every component prescribed on the whole boundary, the pressure has a zero mean (one
-  Lagrange multiplier), and a non-zero net boundary flux is refused.
+- **Pressure gauge.** With the normal velocity held on the whole boundary (every component prescribed, or slip walls
+  with the normal component held), the pressure has a zero mean (one Lagrange multiplier), and a non-zero net
+  boundary flux is refused. A free component counts as lying in the face when its part along the face normal is at
+  most 1e-3. Until 2026-12-23 only fully prescribed boundaries counted: a box with slip walls on every face had a
+  pressure of arbitrary level.
 - **Viscosity, mesh and loads.** `dynamic_viscosity` is a positive constant or a region table. `mesh` is a
   `Mesh3D` (lifted internally) or a `QuadraticMesh3D`. Body forces and tractions are integrated by collapsed
   Gauss–Legendre rules (5 × 5 × 5 in volume, 6 × 6 on faces).
