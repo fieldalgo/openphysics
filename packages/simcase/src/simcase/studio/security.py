@@ -45,7 +45,7 @@ OPTICAL_BODY_BYTES = 1 << 20
 #: the 3D routes that read a JSON body, under the same cap (a run's cut and probe: _MODEL3D_RUN_BODY)
 MODEL3D_BODY_ROUTES = frozenset({"/api/model3d/display", "/api/model3d/section", "/api/model3d/check",
                                  "/api/model3d/selection", "/api/model3d/mesh/estimate", "/api/model3d/mesh",
-                                 "/api/model3d/run"})
+                                 "/api/model3d/run", "/api/model3d/material/add"})
 #: the 2D transient magnetics routes that read a body (``magnetics2d_runs``)
 MAGNETICS2D_BODY_ROUTES = frozenset({"/api/magnetics2d/run", "/api/magnetics2d/check"})
 #: the plate and shell routes that read a body (``shell_runs``)
