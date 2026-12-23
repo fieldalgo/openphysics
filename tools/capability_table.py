@@ -387,6 +387,8 @@ ROWS: tuple[Row, ...] = (
         G + "thermoviscous_acoustics.md#validation"),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
+    Row("acoustics", "Solid vibrating in an unbounded fluid", "무한 유체 속 고체의 진동", ("vibroacoustics3d_exterior",), (),
+        "3D", "frequency", "linear", G + "vibroacoustics3d_exterior.md#validation"),
     # Piezoelectricity
     Row("piezo", "Piezoelectricity", "압전", ("piezoelectric",), (),
         "2D", "steady", "linear", G + "piezoelectric.md#validation"),

@@ -107,7 +107,7 @@ def _solve_with(surface, k, alpha, q, wave):
     matrix, loads = elements.assemble(surface.geometry, k, alpha, None if q is None else q[:, None])
     loads = np.zeros((surface.num_nodes, 1), complex) if loads is None else loads
     if wave is not None:
-        loads[:, 0] += module._incident_load(surface.geometry, k, alpha, wave)
+        loads[:, 0] += module.incident_load(surface.geometry, k, alpha, wave)
     return np.linalg.solve(matrix, loads[:, 0])
 
 
@@ -260,7 +260,7 @@ def pair(m, distance):
             result = _public(surface, k, q @ [1, sign] / (-1j * k * cases.C * cases.RHO))
             seconds = time.perf_counter() - start
             exact = cases.monopole_pair_power(k, np.linalg.norm(sources[0] - sources[1]), 1, sign)
-            by_surface = module._surface_power(surface, result.acoustic_pressure, result.outward_normal_velocity)
+            by_surface = module.surface_power(surface, result.acoustic_pressure, result.outward_normal_velocity)
             print(f"nodes={surface.num_nodes} apart={distance:g} k={k:g} sign={sign}: {result.radiated_power / exact - 1:.3e}"
                   f", surface integral {by_surface / exact - 1:.3e}; power {spent.pop():.2f} s of {seconds:.1f} s",
                   flush=True)

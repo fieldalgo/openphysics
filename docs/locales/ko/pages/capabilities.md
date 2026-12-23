@@ -128,6 +128,7 @@
 | 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
 | 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
+| 무한 유체 속 고체의 진동 | 3D | 주파수 | 선형 | `vibroacoustics3d_exterior` | Python만 | 아니요 | [문서](packages/galerkin/vibroacoustics3d_exterior.md#검증) |
 | **압전** | | | | | | | |
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
 | 압전 | 3D | 정상, 모드, 주파수 | 선형 | `piezoelectric3d` | `piezoelectric.static3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d` | 일부 | [문서](packages/galerkin/piezoelectric3d.md#검증) |
