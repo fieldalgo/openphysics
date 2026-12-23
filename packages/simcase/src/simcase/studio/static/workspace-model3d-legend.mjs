@@ -12,6 +12,7 @@ import {QUANTITIES as MODES_QUANTITIES} from './workspace-model3d-modes.mjs';
 import {isNonlinearRecord,quantitiesOf as nlQuantitiesOf,unitWords as nlUnitWords} from './workspace-model3d-nonlinear.mjs';
 import {isWaveRecord,quantitiesOf as waveQuantitiesOf} from './workspace-model3d-wave.mjs';
 import {isExplicitRecord,quantitiesOf as exQuantitiesOf} from './workspace-model3d-explicit.mjs';
+import {isPrestressedRecord,quantitiesOf as prestressedQuantitiesOf,quantityOf as prestressedQuantityOf} from './workspace-model3d-prestressed.mjs';
 
 export const NO_UNIT='(no unit known)';
 export const UNKNOWN_TITLE='Surface values';
@@ -25,6 +26,7 @@ export function quantitiesFor(rec){
  if(isWaveRecord(rec))return waveQuantitiesOf(rec);
  if(isNonlinearRecord(rec))return nlQuantitiesOf(rec);
  if(isExplicitRecord(rec))return exQuantitiesOf(rec);
+ if(isPrestressedRecord(rec))return ['mode','static'].flatMap(view=>prestressedQuantitiesOf(view));
  return FIXED[rec?.result]??[];
 }
 /**
@@ -32,7 +34,8 @@ export function quantitiesFor(rec){
  * temperature only for a kind that has one (heat, Joule heating, thermoelasticity, induction heating, conjugate heat).
  */
 export function legendQuantity(rec,field){
- return quantitiesFor(rec).find(q=>q.field===(field||'temperature'))??null;
+ const q=quantitiesFor(rec).find(q=>q.field===(field||'temperature'))??null;
+ return q&&isPrestressedRecord(rec)?prestressedQuantityOf(q.field,undefined,rec):q;   // its title says when the static state has buckled
 }
 /** The colour bar's {title, unit, quantity} (a dimensionless quantity is named so). */
 export function legendOf(rec,field){
