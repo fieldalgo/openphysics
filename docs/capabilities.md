@@ -54,7 +54,10 @@ Studio runs those documents. The last column links the page that holds its valid
 | Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | Python only | no | [page](packages/galerkin/core_loss.md#validation) |
 | Transient eddy currents | 2D | transient | linear | `transient_eddy_current` | `em.transient_eddy2d` | yes | [page](packages/galerkin/transient_eddy_current.md#validation) |
 | Transient eddy currents | 3D | transient | linear; nonlinear B-H (Python) | `transient_eddy_current3d` | `em.transient_eddy3d` | no | [page](packages/simcase/em_transient_eddy3d.md#validation) |
+| Transient eddy currents with an electric circuit | 2D, axisymmetric | transient | linear | `circuit_eddy_current` | Python only | no | [page](packages/galerkin/circuit_eddy_current.md#validation) |
+| Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | Python only | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
 | Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
+| Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | Python only | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
 | Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | Python only | no | [page](packages/galerkin/induction_heating.md#validation) |
 | Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
 | Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
