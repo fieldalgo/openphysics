@@ -69,7 +69,12 @@ _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
-_NORMAL_PART = 1e-9                 # |n_c| above which a free component c has a part along the edge normal n
+_TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this is tangential (the edge does not fix p)
+_NORMAL_PART = 0.25                # from this |n_c| on, the free component's normal stress fixes the pressure;
+                                   # between the two the edge is refused. Measured 2026-12-23 (post hoc): a channel
+                                   # turned by up to 1e-3 with a (None, 0.0) symmetry line keeps Poiseuille's shear to
+                                   # 2e-3 with the gauge; a (None, 0.0) outlet fixes p for |n_x| 0.27 to 1 and does not
+                                   # converge for |n_x| 0.07, 0.01 and 0.002
 _CIP_GAMMA = 1.0                    # the edge-gradient-jump coefficient gamma (amendment 2)
 
 
@@ -438,6 +443,40 @@ class _Problem:
             raise ValueError(f"{name} tag {tag!r} has no edges")
         return np.asarray(idx, dtype=int), edges
 
+    def held_flux(self):
+        """(net, absolute, rounding): int u . n ds over the exterior (m^2/s per metre of depth) of the given velocity
+        data, each tag's value on its own edges by 5-point Gauss quadrature (a component free on an edge left out;
+        walls carry none), int |u . n| ds, and the flux that rounded coordinates alone can make (4 eps times the root of
+        the summed squares of |u| |x| L per edge, as galerkin.navier_stokes). The given data, not their P2
+        interpolant: a divergence-free field given as a callable carries no net flux, while its interpolant does to
+        the interpolation error."""
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        xi, wi = np.polynomial.legendre.leggauss(5)
+        xi, wi = (xi + 1) / 2, wi / 2
+        net = absolute = squares = 0.0
+        for tag, value in self.prescribed_velocity.items():
+            idx, _e = self.tag_edges(tag, "prescribed_velocity")
+            a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]            # (K, 2), counterclockwise
+            pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]                 # (K, 5, 2)
+            comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
+                     else None)
+            if comps is not None and any(c is None for c in comps):
+                u = np.stack([np.zeros(pts.shape[:2]) if comp is None else
+                              _field_values(comp, pts[..., 0], pts[..., 1], (), f"prescribed_velocity[{tag!r}]")
+                              for comp in comps], axis=-1)
+            else:
+                u = _field_values(value, pts[..., 0], pts[..., 1], (2,), f"prescribed_velocity[{tag!r}]")
+            u = np.where(self.free_components[idx][:, None, :], 0.0, u)
+            tangent = b - a
+            length = np.linalg.norm(tangent, axis=1)
+            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]  # outward
+            un = np.einsum("kqc,kc->kq", u, normal)
+            net += float(np.sum(length * (un @ wi)))
+            absolute += float(np.sum(length * (np.abs(un) @ wi)))
+            reach = np.maximum(np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1))
+            squares += float(np.sum((np.linalg.norm(u, axis=2).max(axis=1) * reach * length) ** 2))
+        return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares)
+
     def _edge_dofs(self, k):
         a, b = self.exterior[k]
         return a, b, self.space.edge_dof[(min(a, b), max(a, b))]
@@ -464,7 +503,9 @@ class _Problem:
             raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
         partial = np.zeros(len(self.exterior), dtype=bool)
         free_normal = np.zeros(len(self.exterior), dtype=bool)
+        free_components = np.zeros((len(self.exterior), 2), dtype=bool)   # per edge: the components left free
         nodes = np.asarray(self.mesh.nodes, dtype=float)
+        self.prescribed_velocity = dict(prescribed_velocity or {})
         for tag, value in (prescribed_velocity or {}).items():
             idx, _e = self.tag_edges(tag, "prescribed_velocity")
             comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
@@ -476,11 +517,20 @@ class _Problem:
                     if comp is None:
                         # a free component with a part along the edge normal leaves the normal stress natural there,
                         # which fixes the pressure as a natural boundary does
+                        free_components[idx, c] = True
                         for k in idx.tolist():
                             a, b = nodes[self.exterior[k][0]], nodes[self.exterior[k][1]]
                             tangent = (b - a) / np.linalg.norm(b - a)
-                            if abs(tangent[1 - c]) > _NORMAL_PART:
+                            part = abs(tangent[1 - c])                                   # |n_c|
+                            if part >= _NORMAL_PART:
                                 free_normal[k] = True
+                            elif part > _TANGENTIAL_PART:
+                                raise ValueError(
+                                    f"prescribed_velocity[{tag!r}] leaves component {'xy'[c]} free on an edge from "
+                                    f"{a.tolist()} to {b.tolist()} whose normal has |n_{'xy'[c]}| = {part:.3g}: neither "
+                                    f"tangential (up to {_TANGENTIAL_PART:g}) nor normal enough (from {_NORMAL_PART:g}) "
+                                    "to fix the pressure reliably; make the edge parallel to an axis or hold the whole "
+                                    "velocity there")
                         continue
                     vals = _field_values(comp, x, y, (), f"prescribed_velocity[{tag!r}]")
                     for dof, v in zip(dofs, vals.tolist()):
@@ -502,6 +552,7 @@ class _Problem:
                 put(held_nt, dof, v, "prescribed_spalart_allmaras_working_variable")
         self.natural_edges = np.flatnonzero(~covered & ~partial)
         self.free_normal_edges = np.flatnonzero(free_normal & ~covered)
+        self.free_components = free_components & ~covered[:, None]
         self.held_u = [np.array(sorted(h), dtype=int) for h in held_u]
         self.held_u_values = [np.array([h[d] for d in sorted(h)]) for h in held_u]
         self.held_nt = np.array(sorted(held_nt), dtype=int)
@@ -707,6 +758,14 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                        body_force_density, spalart_allmaras_source)
     if len(problem.held_nt_values) and np.any(problem.held_nt_values < 0):
         raise ValueError("prescribed_spalart_allmaras_working_variable must be >= 0")
+    if problem.gauge:
+        # the gauge's multiplier would take up any defect of the held boundary flux and remove the mass silently
+        net, absolute, rounding = problem.held_flux()
+        if abs(net) > 1e-12 * max(absolute, np.finfo(float).tiny) and abs(net) > rounding:
+            raise ValueError("with velocity held on every boundary edge (at least its normal part) the held velocities "
+                             f"must carry zero net flux (they carry {net:.3e} m^2/s per metre of depth of "
+                             f"{absolute:.3e} through the boundary): incompressible flow has nowhere to go; leave an "
+                             "outlet natural or give it the velocity that balances the inflow")
     n1, n2 = problem.n1, problem.n2
     base = 3 * n2 + n1
     size = base + (1 if problem.gauge else 0)

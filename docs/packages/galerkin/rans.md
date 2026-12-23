@@ -104,7 +104,11 @@ Other boundaries are natural: the do-nothing traction and zero ν̃ flux.
 
 The pressure is fixed by a natural boundary or by an edge whose free velocity component has a part along the edge
 normal (an outlet held only tangentially, `(None, 0.0)` on x = const). Only without either does the solve add a
-mean-zero pressure gauge. Until 2026-12-23 the gauge was added whenever no edge was fully natural; with an outlet held
+mean-zero pressure gauge. A free component counts as tangential when its normal part |n_c| is at most 1e-3 and as
+normal from 0.25; an edge between the two is refused (measured: a symmetry line turned by up to 1e-3 keeps the
+expected wall shear to 2e-3 with the gauge, and an outlet with |n_x| = 0.07 or less does not converge without it).
+With the gauge, the held velocities must carry zero net flux, as in `galerkin.navier_stokes`; otherwise the solve is
+refused, since the gauge's multiplier would take up the defect and remove the mass. Until 2026-12-23 the gauge was added whenever no edge was fully natural; with an outlet held
 only tangentially its multiplier removed mass (a laminar channel carried 1.0 in and −0.15 out, with wall shear 0.106
 for Poiseuille's 0.3).
 
