@@ -30,7 +30,7 @@ class SplitMesh:
         """Exterior triangles of the original mesh in the split mesh's numbers, their winding kept."""
         faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
         keys, old, new = self._slots
-        wanted = _keys(faces, self.size)
+        wanted = _face_numbers(faces, self.size)
         row = np.minimum(np.searchsorted(keys, wanted), len(keys) - 1)
         if np.any(keys[row] != wanted):
             raise ValueError("a face is no exterior triangle of the mesh that was split")
@@ -45,7 +45,7 @@ class SplitMesh:
         return out
 
 
-def _keys(faces, size):
+def _face_numbers(faces, size):
     """One sortable number per triangle, the same for every order of its nodes."""
     low, middle, high = np.sort(np.asarray(faces, dtype=np.int64), axis=1).T
     if size > 2_000_000:                                     # size^3 stays inside an int64
@@ -76,7 +76,7 @@ def split_regions(mesh, pairs) -> SplitMesh:
 
     slots = tets[:, OUTWARD_FACES].reshape(-1, 3)            # four outward triangles per tetrahedron
     owner = np.repeat(np.arange(count), 4)
-    keys = _keys(slots, size)
+    keys = _face_numbers(slots, size)
     order = np.argsort(keys, kind="stable")
     same = np.flatnonzero(keys[order][1:] == keys[order][:-1])
     one, two = order[same], order[same + 1]
