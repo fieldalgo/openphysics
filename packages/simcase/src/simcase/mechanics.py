@@ -27,6 +27,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from .schema import DocumentError
 from .steady_boundary_contract import SIDES, boundary_kwargs, natural_conditions_03, rect_geometry_03, rectangle_03
 from .thermal import _OwnedOutput, _authored, model_bytes_03, log_lines_03
@@ -282,13 +284,15 @@ def crack_geometry(doc):
     reach = min(tip[0] - x0, x0 + w - tip[0], tip[1] - y0, y0 + h - tip[1])
     for r_in, r_out in radii.tolist():
         if not r_in > diagonal:
-            _refuse(f'{where}: r_in {r_in:.12g} m must exceed the grid cell diagonal {diagonal:.12g} m (the largest '
+            told = told_apart(r_in, diagonal, spec=".12g")
+            _refuse(f'{where}: r_in {told[0]} m must exceed the grid cell diagonal {told[1]} m (the largest '
                     'edge of the triangles at the tip)', where, 'E-DOMAIN')
         if not r_out > r_in:
             _refuse(f'{where}: r_out must exceed r_in (got {r_in:.12g} m, {r_out:.12g} m)', where, 'E-DOMAIN')
         if not r_out < reach:
-            _refuse(f'{where}: r_out {r_out:.12g} m must stay below the distance from the tip to the nearest side '
-                    f'({reach:.12g} m)', where, 'E-DOMAIN')
+            told = told_apart(r_out, reach, spec=".12g")
+            _refuse(f'{where}: r_out {told[0]} m must stay below the distance from the tip to the nearest side '
+                    f'({told[1]} m)', where, 'E-DOMAIN')
     return dict(side=side, direction=direction, mouth=(x0 + i * dx, y0 + j * dy), tip=tip, mouth_index=(i, j),
                 tip_index=(ti, tj), steps=n, radii=radii, grid=(nx, ny), spacing=(dx, dy))
 

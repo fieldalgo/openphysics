@@ -31,6 +31,7 @@ from scipy.constants import mu_0
 from . import _si
 from ._material import Material, Property
 from .dispersion import OutOfRange
+from ._wording import told_apart
 
 KINDS = ("magnetization_curve", "hyperelastic_ogden")
 #: the uniaxial stretches at which two hyperelastic fits are compared: 1.25, 1.5, ... (step 0.25)
@@ -63,7 +64,8 @@ def _refuse_outside(name: str, key: str, what: str, unit: str, x: np.ndarray, lo
     _refuse_nan(name, key, what, x)
     if np.any(x < lo) or np.any(x > hi):
         bad = float(x[(x < lo) | (x > hi)].flat[0])
-        raise OutOfRange(f"{name}.{key}: {what} {bad:g} {unit} outside the source's range [{lo:g}, {hi:g}] {unit}; "
+        told = told_apart(bad, lo, hi)
+        raise OutOfRange(f"{name}.{key}: {what} {told[0]} {unit} outside the source's range [{told[1]}, {told[2]}] {unit}; "
                          f"{note}")
 
 
