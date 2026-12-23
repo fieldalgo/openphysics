@@ -344,7 +344,7 @@ def structure_values(lifted, inputs, el, solved, load_time):
                      max_displacement_mm=float(np.linalg.norm(u[nodes], axis=1).max()) * 1e3,
                      max_von_mises_pa=float(vm[mine].max()), min_principal_pa=float(principal[mine, 2].min()),
                      max_principal_pa=float(principal[mine, 0].max()))
-        if lifted.curved:                                # section 17.5: beside the element's mean, on curved edges only
+        if lifted.curved:                                # section 17.4: beside the element's mean, on curved edges only
             value, node = lifted.nodal[i]
             entry = dict(list(entry.items())[:3], max_von_mises_nodal_pa=value,
                          max_von_mises_nodal_at_mm=[float(x) * 1e3 for x in lifted.nodes[node]],
