@@ -15,6 +15,8 @@ edges under that name, which is the tag the solver receives. Materials are local
 
 from __future__ import annotations
 
+from physmat.kernels import told_apart
+
 from . import velocity_profile
 from .diagnostics import DocumentError
 
@@ -221,9 +223,10 @@ def warn_potential_jump(doc, path, pairs, volts, grows, results,
     element size, and the field itself goes as its inverse: ``results`` are numbers of the mesh. Nothing is refused or changed."""
     from physmat.units import Diagnostic
     for a, b in pairs:
+        told = told_apart(volts[a], volts[b])
         found = Diagnostic(
             "W-POTENTIAL-JUMP", f"{path}.{b}",
-            f"{a!r} ({volts[a]:.6g} V) and {b!r} ({volts[b]:.6g} V), {abs(volts[a] - volts[b]):.6g} V apart, meet with no "
+            f"{a!r} ({told[0]} V) and {b!r} ({told[1]} V), {abs(volts[a] - volts[b]):.6g} V apart, meet with no "
             "gap between them: near the corner "
             f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
             f"the problem. Leave a gap between the two boundaries, or {advice}")
@@ -241,7 +244,8 @@ def warn_concentration_jump(doc, given, results):
     pairs = {}
     for species, held in given.items():
         for a, b in meeting_potentials({t: (nodes, c) for t, (_path, nodes, c) in held.items()}):
-            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {held[a][2]:.6g} and {held[b][2]:.6g} mol/m^3")
+            told = told_apart(held[a][2], held[b][2])
+            pairs.setdefault((a, b, held[b][0]), []).append(f"{species}: {told[0]} and {told[1]} mol/m^3")
     for (a, b, path), values in pairs.items():
         found = Diagnostic(
             "W-CONCENTRATION-JUMP", path,

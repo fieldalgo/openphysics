@@ -48,6 +48,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
@@ -627,9 +629,10 @@ class FlowRunResult:
         for tag, flow in flows.items():
             off = flow["actual"] / flow["requested"] - 1.0
             if abs(off) > FLOW_RATE_LIMIT:
+                told = told_apart(flow['actual'], flow['requested'])
                 self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
-                           f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
-                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
+                           f"the solved flow rate through {tag!r} is {told[0]} {unit}, {100 * abs(off):.3g} % "
+                           f"{'below' if off < 0 else 'above'} the {told[1]} {unit} of its prescribed "
                            "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
                            "to make up for it; use a smaller element_size")
 

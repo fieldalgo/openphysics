@@ -28,6 +28,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -438,8 +440,9 @@ def _validate_model(doc, plan, path, model):
             e = float(materials[mname]["youngs_modulus"])
             mu, lam = e / (2 * (1 + nu)), e * nu / ((1 + nu) * (1 - 2 * nu))
             if r > 0 and lam - 2 * r * mu < 0:
+                told = told_apart(nu, r / (1 + 2 * r))
                 _refuse(f"{where}.c01_fraction: a Mooney-Rivlin model with c01_fraction {r:g} needs a Poisson ratio of "
-                        f"at least {r / (1 + 2 * r):.6g} (lambda - 4 C01 >= 0); {mname} has {nu:g}",
+                        f"at least {told[1]} (lambda - 4 C01 >= 0); {mname} has {told[0]}",
                         f"{where}.c01_fraction", "E-DOMAIN")
     elif kind == "ogden":
         terms = model["terms"]

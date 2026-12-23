@@ -36,6 +36,7 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, LaminatedPlateResult, OrthotropicPly
 from .shell import FacetLaminates, ShellResult
+from ._wording import told_apart
 
 __all__ = ["CRITERIA", "PlyStrength", "PlyStresses", "laminate_ply_stresses", "recover_ply_stresses", "PlyFailure",
            "ply_failure", "DiscountStep", "ProgressiveFailure", "progressive_failure", "ShellDiscountStep",
@@ -502,7 +503,8 @@ def _warn_units(layers, strengths, stacklevel):
                               "strengths are in Pa, so check that it was not given in MPa", UserWarning, stacklevel=stacklevel)
                 return
             if value > modulus:
-                warnings.warn(f"{name} = {value:g} Pa of ply {i} is above its modulus ({modulus:g} Pa), a strain of more "
+                told = told_apart(value, modulus)
+                warnings.warn(f"{name} = {told[0]} Pa of ply {i} is above its modulus ({told[1]} Pa), a strain of more "
                               "than 100 % at failure; check its unit", UserWarning, stacklevel=stacklevel)
                 return
 

@@ -23,6 +23,7 @@ doubles (an inter-package contract: simcase pins physmat to one version).
 - ``fit_drude_lorentz`` and its ``FitResult``;
 - ``CiddorAir`` and the module ``air`` with Ciddor's component equations and constants
   (``air.refractive_index``, ``air.refractivity``, ``air.density``, ``air.STANDARD_CO2_PPM``, ...);
+- ``told_apart``, the numbers of a refusal that compares them;
 - ``HustLankford``, ``thermal_conductivity``, ``conductivity_property``, ``METALS``,
   ``DEFAULT_RRR`` and ``LORENZ_NUMBER``.
 """
@@ -33,7 +34,8 @@ from .dispersion import (HC_EV_UM, Composite, Constant, Dispersion, Drude, Drude
                          Tabulated, ev_to_um, um_to_ev)
 from .fit import FitResult, fit_drude_lorentz
 from .thermal import DEFAULT_RRR, LORENZ_NUMBER, METALS, HustLankford, conductivity_property, thermal_conductivity
+from ._wording import told_apart
 
 __all__ = ["Dispersion", "Constant", "Sellmeier", "Tabulated", "Composite", "Drude", "DrudeLorentz", "RIIFormula",
            "HC_EV_UM", "ev_to_um", "um_to_ev", "fit_drude_lorentz", "FitResult", "CiddorAir", "air", "HustLankford",
-           "thermal_conductivity", "conductivity_property", "METALS", "DEFAULT_RRR", "LORENZ_NUMBER"]
+           "thermal_conductivity", "conductivity_property", "METALS", "DEFAULT_RRR", "LORENZ_NUMBER", "told_apart"]

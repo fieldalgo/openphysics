@@ -39,6 +39,8 @@ import numpy as np
 import simcase
 from simcase import Document
 
+from physmat.kernels import told_apart
+
 from .physics2d_runs import b64
 
 ID = "porous2d"
@@ -170,8 +172,9 @@ def bound(document, meshed):
     size = record_bytes(len(meshed[0].nodes), len(meshed[0].triangles), instants, kind, row_names(document, meshed))
     if size <= RECORD_BYTES:
         return None
+    told = told_apart(size / 1000000.0, RECORD_BYTES / 1000000.0, spec=".3g")
     return {"detail": f"the record of {instants} instants on this mesh ({len(meshed[0].triangles)} triangles) would "
-                      f"hold about {size / 1e6:.3g} MB; Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer "
+                      f"hold about {told[0]} MB; Studio keeps at most {told[1]} MB (fewer "
                       "study times or a coarser mesh); the document still runs in full from Python and the "
                       "command line",
             "code": "E-MESH-COUNT", "path": "study.time.values"}

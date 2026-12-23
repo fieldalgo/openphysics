@@ -100,3 +100,8 @@ def test_a_bulk_that_meets_a_prescribed_concentration_warns():
                                   "electrochemistry_binary_layer", "electrochemistry_porous_transient"])
 def test_no_shipped_example_warns(name):
     assert solve(json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8")))[1] == []
+
+
+def test_two_concentrations_that_differ_are_not_shown_as_the_same_number():
+    _result, (warning,) = solve(strip({"left": {"A": 1, "B": 1}, "bottom": {"A": 1.0000001, "B": 1}}, size="0.5 mm"))
+    assert "A: 1 and 1.0000001 mol/m^3" in warning.message or "A: 1.0000001 and 1 mol/m^3" in warning.message

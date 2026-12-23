@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import em_electrostatics3d as electrostatics
 from . import flow3d
@@ -318,7 +320,8 @@ def _check_speed(p, path):
         at = f"{path}.releases.{name}.initial_velocity"
         speed = float(np.linalg.norm(_vector(spec["initial_velocity"], at, "initial_velocity")))
         if speed > SPEED_LIMIT:
-            _refuse(f"{at}: {speed:.6g} m/s is above a tenth of the speed of light ({SPEED_LIMIT:.6g} m/s); the "
+            told = told_apart(speed, SPEED_LIMIT)
+            _refuse(f"{at}: {told[0]} m/s is above a tenth of the speed of light ({told[1]} m/s); the "
                     "solve is not relativistic", at, "E-DOMAIN")
 
 
@@ -345,7 +348,8 @@ def fluid(doc, regions):
                 _refuse(f"{at}: {DRAG} needs {key} for every material", at, "E-PROPERTY-MISSING")
             value = float(materials[mname][key])
             if value != out.setdefault(key, value):
-                _refuse(f"{at}: {value:g} differs from the {out[key]:g} of material {first[key]!r}; {DRAG} takes the "
+                told = told_apart(value, out[key])
+                _refuse(f"{at}: {told[0]} differs from the {told[1]} of material {first[key]!r}; {DRAG} takes the "
                         "same fluid in every region", at)
             first.setdefault(key, mname)
     return out
@@ -364,7 +368,8 @@ def _check_drag(doc, p, path, plan):
     for name, spec in p["releases"].items():
         at = f"{path}.releases.{name}"
         if spec["particle_density"] < density:
-            _refuse(f"{at}.particle_density: {spec['particle_density']:g} kg/m^3 is below the fluid's {density:g}; a "
+            told = told_apart(spec['particle_density'], density)
+            _refuse(f"{at}.particle_density: {told[0]} kg/m^3 is below the fluid's {told[1]}; a "
                     "particle lighter than the fluid needs the added mass, which is not modelled",
                     f"{at}.particle_density", "E-DOMAIN")
         if p.get("electric_field") is not None and spec.get("particle_charge") is None:

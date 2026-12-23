@@ -15,6 +15,7 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 from .core.checks import finite_scalar
+from ._wording import told_apart
 
 #: relative residual of the reduced system above which a solve is refused
 RESIDUAL_LIMIT = 1e-9
@@ -31,9 +32,10 @@ def fraction(value, name, *, low, high, low_open, high_open):
 def check_step(move, tolerance):
     """Refuse a move limit no update can exceed the tolerance with: the first update would stop as converged."""
     if move <= tolerance:
-        raise ValueError(f"move_limit {move:g} must be above relative_tolerance {tolerance:g}: no update can change a "
+        told = told_apart(move, tolerance)
+        raise ValueError(f"move_limit {told[0]} must be above relative_tolerance {told[1]}: no update can change a "
                          "density by more than move_limit, so the run would stop as converged after one update, whatever "
-                         f"the design. Raise move_limit (default 0.2) or give a relative_tolerance below {move:g}")
+                         f"the design. Raise move_limit (default 0.2) or give a relative_tolerance below {told[0]}")
 
 
 def density_filter(centroids, areas, radius):

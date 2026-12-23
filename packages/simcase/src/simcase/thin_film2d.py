@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
@@ -237,7 +239,8 @@ def _check_gap(doc, gap, at, regions):
     else:
         around, length = 2 * math.pi * float(gap["radius"]), x1 - x0
         if length > around * (1 + CLOSED_SLACK):
-            _refuse(f"{at}.radius: the component is {length:.9g} m long in x, more than the circumference 2 pi R = {around:.9g} m",
+            told = told_apart(length, around, spec=".9g")
+            _refuse(f"{at}.radius: the component is {told[0]} m long in x, more than the circumference 2 pi R = {told[1]} m",
                     f"{at}.radius", "E-DOMAIN")
 
 

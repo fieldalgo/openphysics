@@ -9,6 +9,7 @@ from ._public import refuse_text
 from .core.checks import contains_live, finite_scalar, positive_real, real_array
 from .core.materials import evaluate_conductivity
 from .mesh3d import Mesh3D
+from ._wording import told_apart
 
 
 def refuse_live_3d(value, name):
@@ -92,8 +93,9 @@ def positive_tensor(value, label, unit):
     gap = np.abs(tensor - tensor.T)
     if np.max(gap) > SYMMETRY_TOLERANCE * size:
         row, column = np.unravel_index(int(np.argmax(gap)), (3, 3))
-        raise ValueError(f"{label} must be symmetric: entry ({row}, {column}) is {tensor[row, column]:.6g} {unit} and "
-                         f"({column}, {row}) is {tensor[column, row]:.6g} {unit}")
+        told = told_apart(tensor[row, column], tensor[column, row])
+        raise ValueError(f"{label} must be symmetric: entry ({row}, {column}) is {told[0]} {unit} and "
+                         f"({column}, {row}) is {told[1]} {unit}")
     tensor = tensor / 2 + tensor.T / 2
     lowest = float(np.linalg.eigvalsh(tensor / (size or 1.0))[0])
     if not lowest > DEFINITE_TOLERANCE:

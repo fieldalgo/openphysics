@@ -58,6 +58,7 @@ from ._mechanics_kernels import PLANES, constitutive as _constitutive
 from ._public import ResultSurface, refuse_text
 from .core.checks import one_of
 from .mesh import Mesh
+from ._wording import told_apart
 
 __all__ = ["CrackTipResult", "crack_tip_integrals"]
 
@@ -358,8 +359,9 @@ def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modul
     j_values, k1_values, k2_values = [], [], []
     for r_in, r_out in rings:
         if not (r_in > tip_size):
-            raise ValueError(f"annulus ({r_in:g}, {r_out:g}): r_in must exceed the largest edge of the triangles "
-                             f"at the tip ({tip_size:g} m)")
+            told = told_apart(r_in, tip_size)
+            raise ValueError(f"annulus ({told[0]}, {r_out:g}): r_in must exceed the largest edge of the triangles "
+                             f"at the tip ({told[1]} m)")
         if not (r_out > r_in):
             raise ValueError(f"annulus ({r_in:g}, {r_out:g}): r_out must exceed r_in")
         q = np.clip((r_out - radius) / (r_out - r_in), 0.0, 1.0)

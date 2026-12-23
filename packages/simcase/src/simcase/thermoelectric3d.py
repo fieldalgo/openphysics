@@ -23,6 +23,8 @@ import time
 
 import numpy as np
 
+from physmat.kernels import told_apart
+
 from . import thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -222,8 +224,9 @@ def model_range(record):
 
 
 def _range_refusal(value, low, high, material, prop, path, what="") -> DocumentError:
+    told = told_apart(value, low, high)
     return DocumentError(
-        f"{value:.6g} K lies outside the {low:g} to {high:g} K of material {material}'s {prop}{what}; the property is "
+        f"{told[0]} K lies outside the {told[1]} to {told[2]} K of material {material}'s {prop}{what}; the property is "
         f"not extrapolated.{celsius_hint(value, low, high)}", path=path, code="E-OUTSIDE-VALID")
 
 
@@ -378,7 +381,8 @@ def _check_study(doc, p, path) -> None:
         if any(not b > a for a, b in zip(steps, steps[1:])):
             _refuse("the times of a stepped current increase strictly", f"{where}.times", "E-DOMAIN")
         if steps[0] != times[0]:
-            _refuse(f"a stepped current starts at the first study time ({times[0]:g} s), not at {steps[0]:g} s",
+            told = told_apart(times[0], steps[0])
+            _refuse(f"a stepped current starts at the first study time ({told[0]} s), not at {told[1]} s",
                     f"{where}.times")
         for i, t in enumerate(steps):
             if not any(t == s for s in times):
@@ -570,9 +574,10 @@ def refusal(doc, mesh, exc) -> DocumentError:
         low, high, lo, hi = (float(re.sub(r"^np\.float64\(|\)$", "", v)) for v in (low, high, lo, hi))
         material = t3._region_materials(doc, mesh).get(region, region)
         reached = high if high > hi else low
+        told = told_apart(lo, hi, reached, spec=(".6g", ".6g", ".4g"))
         return DocumentError(
-            f"{when}the solution leaves the {lo:g} to {hi:g} K of material {material}'s {prop} (a Newton step reached "
-            f"{reached:.4g} K in region {region}); the property is not extrapolated. Give values that cover the "
+            f"{when}the solution leaves the {told[0]} to {told[1]} K of material {material}'s {prop} (a Newton step reached "
+            f"{told[2]} K in region {region}); the property is not extrapolated. Give values that cover the "
             f"temperatures, or lower the current or voltage.{celsius_hint(reached, lo, hi)}",
             path=f"materials.{material}.{prop}", code="E-OUTSIDE-VALID")
     limit = int(p["iteration"]["iteration_limit"])
