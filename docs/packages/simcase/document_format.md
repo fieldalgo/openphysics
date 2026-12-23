@@ -240,7 +240,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-INFLOW-NO-INLET` | a `species.transport2d` document or result in which the velocity enters a boundary where a species has neither a prescribed concentration nor a mass transfer; at the boundary's `prescribed_concentration` path, naming the species ([species transport](species_transport2d.md#results)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | the engine's warnings on a `thermal.participating_radiation2d` solve: P1 in a thin medium, cells coarse for the boundary layers, negative radiation, any other ([refusals and warnings](participating_radiation2d.md#refusals-and-warnings)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | a `flow.mhd_duct2d` or `flow.mhd2d` solve: too few cells across a Hartmann or side layer, with the `mesh.controls` entry to add; laminar flow not certain; a thin wall that conducts too well for the arithmetic; any other engine warning ([liquid-metal documents](mhd2d.md#diagnostics)) |
-| `W-ENCLOSURE-BALANCE` | a `thermal.steady3d` result with `enclosure_radiation` in which an almost closed enclosure exchanges with its ambient temperature more than 3 % of the heat its surfaces exchange with each other; at `physics.<name>.enclosure_radiation` ([radiation exchange](thermal_enclosure_radiation.md#results)) |
+| `W-ENCLOSURE-BALANCE` | a `thermal.steady3d` result with `enclosure_radiation` in which a closed or almost closed enclosure exchanges with its ambient temperature more than 3 % of the heat its surfaces exchange with each other; at `physics.<name>.enclosure_radiation` ([radiation exchange](thermal_enclosure_radiation.md#results)) |
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve; or, after it, a boundary whose mean velocity or end impedance is over 1 % from the one given ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-WAVELENGTH-MESH` | an `em.driven3d` document whose elements are too long for the guided wave, so that the scattering parameters may be off by more than 0.05; at `mesh.element_size`, once the scattering matrix is solved ([driven guides](em_driven3d.md#is-the-mesh-fine-enough)) |
@@ -259,7 +259,9 @@ millimetres-as-metres pattern show a mis-declared rectangle.
 ## Diagnostics
 
 The diagnostics of a document form one append-only list (`doc.diagnostics`): no stage
-removes or replaces an entry, and validating a document again appends only what is new.
+removes or replaces an entry of another, and validating a document again appends only what is new.
+A run of `thermal.steady3d` works on a copy (`result.doc`); running that again takes back the `W-ENCLOSURE-BALANCE` of its
+last run before the solve.
 Codes are physmat's closed list. A **fix** keeps every SI value and may be applied
 without asking (`"25K"` → `"25 K"`, `"12 ppm/degC"` → `"12 ppm/K"`, `2.0` → `2` for a count,
 and a character alias `"1 µm"` → `"1 um"`); a **suggestion** may change the meaning (`"10 mPa"`

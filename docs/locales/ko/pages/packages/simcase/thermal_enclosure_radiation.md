@@ -54,8 +54,9 @@ thermal.steady2d (planar region documents) and thermal.steady3d; <사유>*입니
 닫힙니다.
 
 3D 실행은 galerkin이 `EnclosureBalanceWarning`을 내면 `physics.<n>.enclosure_radiation`에 진단
-`W-ENCLOSURE-BALANCE`를 더합니다. 시야의 2 % 이하만 빼고 서로 닫힌 면들이, 서로 교환하는 열의 3 %를 넘는 열을 주변
-온도와 주고받는 경우입니다. 실제로 그만큼 작은 틈이 있는지 묻습니다. 없다면 그 열은 시야 인자의 오차입니다
+`W-ENCLOSURE-BALANCE`를 더합니다. 공동을 완전히 둘러싸거나 시야의 2 % 이하만 빼고 서로 닫힌 면들이, 서로 교환하는
+열의 3 %를 넘는 열을 주변 온도와 주고받는 경우입니다. 완전히 둘러싸지 않으면 실제로 그만큼 작은 틈이 있는지 묻습니다.
+그 밖에는 그 열이 시야 인자의 오차입니다. `result.doc`을 다시 실행하면 이 항목을 먼저 거둡니다
 ([규칙과 측정한 오차](../galerkin/enclosure_radiation_3d.md#닫힌-함체의-열수지)).
 
 ## Studio
