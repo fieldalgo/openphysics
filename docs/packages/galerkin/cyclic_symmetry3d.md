@@ -97,5 +97,7 @@ accuracy against a closed form.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
 - Parts of a sector that share no node are refused in modes, with the number of extra rigid motions. Two parts that share only
   nodes along a straight line form a hinge and are refused too.
+- Rounding limits very slender wheels. `relative_rounding_bound` bounds its effect on each frequency; above 1 % the solve is refused.
+  This happens near a rim thickness of 1/1000 of the radius, whatever the length of the elements.
 
 [Structural modes](structural_modes3d.md) · [Elasticity](elasticity3d.md) · [Substructuring](substructuring3d.md)
