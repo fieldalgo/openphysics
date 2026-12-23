@@ -6,7 +6,7 @@
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
 import {W,words,EDDY,MACHINE,STATIC,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
- setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
+ setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,warningLines,
  instantsOf,sig} from './workspace-magnetics2d.mjs';
 import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName} from './workspace-magnetics2d-session.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
@@ -136,6 +136,8 @@ export function createMagnetics2dView(ctx){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
   if(record){
+   const found=warningLines(record);
+   if(found.length)html+=`<section class="mag-warnings" data-mag-warnings aria-label="${esc(W.warnings)}"><h3>${esc(W.warnings)}</h3><ul>${found.map(w=>`<li>${esc(w.text)}</li>`).join('')}</ul></section>`;
    const menu=menuOf(record);if(instant===null||!record.kept.includes(instant))instant=record.kept.at(-1);
    if(!field||!record.fields[field])field=record.default_field;
    html+=`<div class="mag-menus"><label>${esc(W.field)} <select data-mag-field>${Object.entries(record.fields).map(([k,s])=>`<option value="${k}"${k===field?' selected':''}>${esc(s.title)} (${esc(s.unit)})</option>`).join('')}</select></label>`+
