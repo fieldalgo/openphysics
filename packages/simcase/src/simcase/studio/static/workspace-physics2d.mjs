@@ -44,6 +44,7 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
+  frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
   why_wall:'at a boundary',why_steps:'after the step limit',why_length:'after the length limit',why_stagnation:'where the velocity vanishes'}),
@@ -76,6 +77,7 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
+  frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
   why_wall:'경계에서',why_steps:'단계 한도에서',why_length:'길이 한도에서',why_stagnation:'속도가 없는 곳에서'}),
@@ -156,15 +158,20 @@ export function checkRecord(r,what='The record'){
  const given=k=>r[k]!==undefined&&r[k]!==null;
  if(given('time')&&given('sweep'))fail(`${what} has a time axis or a sweep, not both.`);
  if(given('path')&&(given('time')||given('sweep')))fail(`${what} has one axis: a time axis, a sweep or a load path, not two.`);
+ // S15: a frequency axis {values (Hz above 0), unit, of?}, the only axis of its record
+ if(given('frequency')&&(given('time')||given('sweep')||given('path')))fail(`${what} has one axis: a time axis, a sweep, a load path or a frequency, not two.`);
+ if(given('frequency')){const f=r.frequency;
+  if(!isObject(f)||!Array.isArray(f.values)||!f.values.length||!f.values.every(v=>Number.isFinite(v)&&v>0)||typeof f.unit!=='string')
+   fail(`${what}'s frequency gives its frequencies (numbers above 0) and their unit.`);}
  if(given('path')){const p=r.path.points,finite=v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite);
   if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&x.index>=1&&Number.isFinite(x.load_factor)&&isObject(x.translations??{})&&Object.values(x.translations??{}).every(finite)))
    fail(`${what}'s load path gives its steps, each with its number (from 1), its load factor and its surfaces' translations (x, y).`);}
  if(r.sweep!==undefined&&r.sweep!==null){const p=r.sweep.points;
   if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&isObject(x.voltages)&&Object.values(x.voltages).every(Number.isFinite)))
    fail(`${what}'s sweep gives its points, each with an index and its contacts' voltages.`);}
- if(given('time')||given('sweep')||given('path')){
-  const t=r.time?.values,k=r.sweep?r.sweep.points.length:r.path?r.path.points.length:Array.isArray(t)?t.length:0;
-  if(!r.sweep&&!r.path&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
+ if(given('time')||given('sweep')||given('path')||given('frequency')){
+  const t=r.time?.values,k=r.sweep?r.sweep.points.length:r.path?r.path.points.length:r.frequency?r.frequency.values.length:Array.isArray(t)?t.length:0;
+  if(!r.sweep&&!r.path&&!r.frequency&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
   const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
   for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
   count(s.vector,'vector');count(s.deformation,'deformation');count(s.contact,'contact');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
@@ -277,7 +284,7 @@ export function fieldModel(record,name,{range='all'}={}){
   ...(f.absent?{absent:true,absentNote:words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
-  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
@@ -412,9 +419,9 @@ export function vectorAt(record,p,hit=null){
 // (base64 as the field's values), steps.vector, steps.boundary_rows and steps.values. Its top-level fields, vector,
 // boundary rows and values are the last instant's, so a reader without time shows the run's end. A field with
 // `of_vector` ('magnitude', 'x' or 'y') is computed from the vector at the instant and stores no steps.
-export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.path?.points)?record.path.points.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
-/** The record's axis: 'sweep', 'path' (a load path, S13), 'time', or null for a record of one state. */
-export const axisOf=record=>record?.sweep?'sweep':record?.path?'path':Array.isArray(record?.time?.values)?'time':null;
+export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.path?.points)?record.path.points.length:Array.isArray(record?.frequency?.values)?record.frequency.values.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
+/** The record's axis: 'sweep', 'path' (a load path, S13), 'frequency' (S15), 'time', or null for a record of one state. */
+export const axisOf=record=>record?.sweep?'sweep':record?.path?'path':record?.frequency?'frequency':Array.isArray(record?.time?.values)?'time':null;
 const INSTANTS=new WeakMap();
 function ofVector(vector,which){
  const v=f32(vector.values),m=v.length/2,out=new Float32Array(m);
@@ -446,7 +453,7 @@ export function atInstant(record,k){
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
 /** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
-export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.path??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.path?'kept_steps':'kept_instants',{n,m}):'';};
+export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.path??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.path?'kept_steps':record.frequency?'kept_frequencies':'kept_instants',{n,m}):'';};
 /** The words of a load path's step (S13): "step k of K: load factor f; top moved (x, y) mm" (k the run's own step
  * number, K its steps; a translation in m shown in mm). */
 export function pathText(record,k){
@@ -454,6 +461,8 @@ export function pathText(record,k){
  const moved=Object.entries(p.translations??{}).map(([pair,[x,y]])=>words('path_moved',{pair,x:sig(x*1e3),y:sig(y*1e3)}));
  return [words('path_label',{k:p.index,m,f:sig(p.load_factor)}),...moved].join('; ');
 }
+/** The words of a frequency (S15): "f = 500 Hz (frequency 2 of 4)". */
+export const frequencyText=(record,k)=>words('frequency_label',{f:sig(record.frequency.values[k]),unit:record.frequency.unit,k:k+1,n:instantsOf(record)});
 /** The words of a sweep's point: "equilibrium (every contact at 0 V)" or "bias point k of m: anode 0.4 V, cathode 0 V"
  * (k the run's own point number, m its bias points). */
 export function pointText(record,k){
@@ -461,7 +470,7 @@ export function pointText(record,k){
  const voltages=Object.entries(p.voltages).map(([c,v])=>`${c} ${sig(v)} V`).join(', ');
  return words('sweep_label',{k:p.index,m:(record.sweep.of??record.sweep.points.length)-1,voltages});
 }
-export const instantText=(record,k)=>record.sweep?pointText(record,k):record.path?pathText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
+export const instantText=(record,k)=>record.sweep?pointText(record,k):record.path?pathText(record,k):record.frequency?frequencyText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
 /** A sweep that stopped (a refusal's `stopped`: the failed point's number and voltages, the last converged point's,
  * the bias points, the contact that moved most and whether it is a gate): what failed, the last converged voltages and
  * one next step, in the sweep's direction (a sweep towards negative voltages ends at or above the last converged one);
