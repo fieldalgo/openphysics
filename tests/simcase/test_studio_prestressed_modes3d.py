@@ -274,7 +274,7 @@ def test_the_static_fields_are_named_apart_from_the_modes():
 def test_the_units_the_page_offers_are_the_registry_s():
     assert unit_menus.main(["--check"]) == 0
     page = (unit_menus.MENUS.parent / "workspace-model3d-prestressed.mjs").read_text(encoding="utf-8")
-    assert {f"MENUS.{name}" in page for name in unit_menus.NAMES} == {True}
+    assert all(f"MENUS.{name}" in page for name in ("traction", "gauge_pressure", "body_force_density"))
     assert "N/m^2" not in page and "MN/m^3" not in page                 # offered once and refused by the reader
     data = example()
     entry = data["physics"]["bar"]

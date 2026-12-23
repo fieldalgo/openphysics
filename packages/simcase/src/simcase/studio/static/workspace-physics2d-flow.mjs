@@ -8,6 +8,7 @@
 
 import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {unchangedForm} from './workspace-form.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const ID='flow2d';
 export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d';
 export const TYPES=Object.freeze([STOKES,NAVIER_STOKES]);
@@ -47,8 +48,8 @@ export const componentNames=doc=>isAxisymmetric(doc)?['r','z']:['x','y'];
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- viscosity:{'Pa s':1,'Pa*s':1},density:{'kg/m^3':1,'g/cm^3':1000},velocity:{'m/s':1,'mm/s':1e-3},
- stress:{Pa:1,kPa:1e3,MPa:1e6},body:{'N/m^3':1,'kN/m^3':1e3},length:{m:1,mm:1e-3,cm:1e-2}});
+ viscosity:{...unitsOf(['dynamic_viscosity'],['Pa s']),'Pa*s':1},density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),velocity:unitsOf(['prescribed_velocity'],['m/s','mm/s']),
+ stress:unitsOf(['traction'],['Pa','kPa','MPa']),body:unitsOf(['body_force_density'],['N/m^3','kN/m^3']),length:unitsOf(['element_size'],['m','mm','cm'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){
