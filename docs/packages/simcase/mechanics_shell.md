@@ -74,6 +74,13 @@ The surfaces map the parameters (u along x, v along y, both lengths) to space: a
 whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
 two types only; any other physics refuses it by name.
 
+**A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
+number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR is taken as ±πR: for R = 1 m write
+±3.14159265359 with `length_unit` m, or ±3141.59265359 with mm. Fewer digits would leave a gap and solve a slit
+tube, so a gap below 1/1000 of the circumference is refused, and the message gives the numbers to write. The summary's
+`mesh.closed` says whether the seam was joined. For a slit tube leave a wider gap. `held` on `bottom` or `top` of a
+closed surface holds the seam line.
+
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
   section; a ply whose material is unknown, gives neither isotropic properties nor `orthotropic`, or gives both; an
@@ -82,7 +89,8 @@ Refused before any solve, each with one error diagnostic:
 - in the loads and supports: temperatures or `membrane_supports` without layers; an unknown side or component;
   `held` entries that repeat a component or mix `"clamped"` with components; a point force not at a mesh vertex
   (within 1e-9 of the domain's size), or two at one vertex; a surface without its radius, a plane with one, or a
-  parameter range beyond the surface (a cylinder's v outside ±πR, a sphere's u outside [0, πR]); `material_axis`
+  parameter range beyond the surface (a cylinder's v outside ±πR, a sphere's u outside [0, πR]) or almost closed;
+  `material_axis`
   on an isotropic shell, or a laminated shell without it;
 - other keys: the other type's keys (`supports` on shells, `held`, `traction`, `surface` on plates),
   `element_order`, `prescribed_displacement`, `body_force_density`, `frequency`; a mesh key other than
@@ -125,6 +133,11 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
+| post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
+
+Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
+thick, 12 × 32 cells) written with ±3.14159265 m deflected 75 times as much under a sideways traction and 917 times
+under pressure as the closed one; a sphere under the traction, 13 times.
 
 The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 
@@ -135,6 +148,10 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 - Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
   rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity, no ply stresses.
 - One section for the whole plate or shell.
+- A plate's grid has all its cell diagonals in one direction, so on a coarse mesh a mirrored load does not give exactly the
+  mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
+  [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
+  cells. A shell on a plane has alternating diagonals.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).
