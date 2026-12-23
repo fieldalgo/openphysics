@@ -401,11 +401,25 @@ Data* **15**, 967과 **16**, 91; © 미국 상무장관, 미국물리학회와 �
 | `liquid_water_vs_temperature` | 밀도 | Thiesen 1904, NBS Circular 19 (1924), Table 31 | 273.15–314.15 K | Chappuis 1907, 같은 Circular, Table 32: 0.001 % | 밝히지 않음 (0.5 % 표시) |
 | `liquid_water_vs_temperature` | 점도 | Bingham & Jackson 1918, Table 6 (1 °C 간격) | 278.15–368.15 K | Hardy & Cottington 1949: 95 °C에서 0.30 % (독립이 아닐 수 있음: 척도를 비교하지 않는 20 °C의 Bingham & Jackson 값 1.0050 cP에 맞춤); Swindells, Coe & Godfrey 1952, 20 °C 절대 측정: 0.31 % | 밝히지 않음 (2 % 표시) |
 | `liquid_water_vs_temperature` | c_p | Osborne, Stimson & Ginnings 1939, Table 6 | 278.15–368.15 K | Barnes 1909 (같은 논문 Table 9에 실린 값): 95 °C에서 0.28 % | 밝히지 않음 (1 % 표시) |
+| `liquid_water_vs_temperature` | 정적 비유전율 | Malmberg & Maryott 1956, J. Res. NBS 56, Table 2 (5 °C 간격) | 283.15–363.15 K | Fernández 등의 브리지 측정, JPCRD 24, 33 (1995)에 실린 값: 온도 열 곳에서 비교, 10 °C에서 0.20 % | ±0.05 (0.09 %; 차이를 표시) |
 
 공기 밀도의 두 번째 출처는 NASA 몰질량(28.9651 g/mol)의 이상 기체 식이므로, 이 쌍은 Circular 564의 몰질량과 1 atm의
 작은 비이상성만 확인합니다. 공기 c_p는 이상 기체 값과 비교하며, 1 atm의 실제 기체 부분은 보정하지 않습니다. 온도는
 출처 자신의 척도(수소 척도, ITS-27, IPTS-48)이며 ITS-90으로 바꾸지 않습니다. 물 밀도는 1901년 리터의 그램/밀리리터
 (1 ml = 1.000028 cm³)이며 정확히 변환합니다.
+
+물의 비유전율은 `dielectric_tables.json`에 있습니다. 이 파일은 물 레코드에 `relative_permittivity`를 더하며, R등급 허용
+오차는 0.5 %입니다. 이 값은 **정적** 값입니다. 손실은 주지 않으며, 물의 유전율이 떨어지고 손실이 커지는 마이크로파
+주파수에서는 성립하지 않습니다. 출처에는 0–5 °C와 95–100 °C도 있지만, 두 번째 출처에 짝이 없거나 출처에 측정이 없어
+넣지 않았습니다. 허용 오차를 등록하기 전에 두 출처의 값을 이미 보았습니다. 두 출처의 온도는 ITS-90에서 0.005 K 안으로
+짝지었습니다. 1956년 논문 본문의 식에는 오식이 있어(초록에는 0.40008, 본문에는 0.4008) 식이 아니라 표를 저장합니다.
+이 표를 읽는 시뮬레이션 문서는 없습니다. 표를 계산해 그 수를 넣으십시오.
+
+```python
+water = physmat.material("liquid_water_vs_temperature").properties
+float(water["relative_permittivity"](temperature=298.15))     # 78.304
+water["relative_permittivity"](temperature=373.15)            # OutOfRange: 표는 363.15 K에서 끝남
+```
 
 **등록했으나 넣지 않음.** 각 항목은 이유와, 있으면 수치를 `not_entered`에 남깁니다.
 
