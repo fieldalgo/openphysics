@@ -1371,7 +1371,8 @@ POROUS_MENUS = {"airflow_resistivity": ("Pa s/m^2", "kPa s/m^2"), "tortuosity": 
                 "static_thermal_permeability": ("m^2",), "frame_mass_density": ("kg/m^3", "g/cm^3")}
 POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m",
                       "sound_absorption_coefficient": "1"}
-# The registry addition of the moving frame of galerkin.porous_acoustics (output only).
+# The registry addition of the moving frame of galerkin.porous_acoustics.
+MOVING_FRAME_MENUS = {"surface_mass_density": ("kg/m^2", "g/m^2")}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
@@ -1771,7 +1772,8 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY,
-              PLATE_HOLE_MENUS, PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY)
+              PLATE_HOLE_MENUS, PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_MENUS,
+              MOVING_FRAME_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1796,7 +1798,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2493,8 +2495,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
             name, ("document", "api", "result")), name
     for name in (*PLATE_HOLE_OUTPUT_ONLY, *MOVING_FRAME_OUTPUT_ONLY):
         assert units.quantity(name).places == ("result",), name
-    # the moving frame of a porous absorber adds two results: 743 and 938 until then.
-    assert len(units._ENTRIES) == 745 and len(names) == 940
+    # the moving frame of a porous absorber adds two results and the mass per area of a sheet: 743 and 938 until then.
+    assert units.quantity("surface_mass_density").places == ("api",)
+    assert len(units._ENTRIES) == 746 and len(names) == 941
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
