@@ -758,7 +758,7 @@ def test_c_a_refusal_names_the_skeletons_row():
         "skeleton.entry", "mechanics.top", "mechanics.bottom"]
 
 
-# --------------------------------------------------------------------------- S4 follow-ups (2026-12-22, coordinator)
+# --------------------------------------------------------------------------- S4 follow-ups (2026-12-22)
 
 @pytest.mark.parametrize("name", ["layer", "terzaghi"])
 def test_s4_the_default_colour_range_is_over_all_kept_instants(client, name):
