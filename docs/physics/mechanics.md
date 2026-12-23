@@ -13,6 +13,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
 - [Cyclic symmetry: a wheel from one sector](../packages/galerkin/cyclic_symmetry3d.md)
+- [Submodelling: a fine piece of a coarse model](../packages/galerkin/submodel3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
