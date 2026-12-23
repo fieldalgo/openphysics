@@ -243,8 +243,13 @@ def _reserve(fixed, scaled, fiber_strength, matrix_strength, criterion):
         return (a[..., i] * b[..., i]).mean(axis=-1)
 
     def root(terms, sided, strengths):
-        """Load factor and index of ``strengths`` (plus, minus) for the sum of (component, strength or None) terms."""
+        """Load factor and index of ``strengths`` (plus, minus) for the sum of (component, strength or None) terms.
+
+        A sign holds from ``low`` to ``high``, between 0, the factor at which the mean stress changes sign, and infinity.
+        The sum of squares is convex in the factor, so it reaches 1 at ``low`` or at its larger root. A residual stress above
+        the strength of the other sign puts the smaller root before the change of sign, where it means nothing."""
         f, s = fixed[..., sided].mean(axis=-1), scaled[..., sided].mean(axis=-1)
+        turn = np.where(s != 0, -f / s, np.inf)
         best, side = np.full(f.shape, np.inf), np.zeros(f.shape, dtype=int)
         for number, (sign, strength) in enumerate(zip((1.0, -1.0), strengths)):
             a2 = a1 = a0 = 0.0
@@ -253,16 +258,15 @@ def _reserve(fixed, scaled, fiber_strength, matrix_strength, criterion):
                 a2, a1, a0 = a2 + w * mean(scaled, scaled, i), a1 + w * mean(fixed, scaled, i), \
                     a0 + w * mean(fixed, fixed, i)
             a0 = a0 - 1.0
+            enters = sign * s > 0                                     # the load drives the stress towards this sign
+            low = np.where(enters, np.maximum(turn, 0.0), 0.0)
+            high = np.where(enters, np.inf, np.where(s == 0, np.where(sign * f >= 0, np.inf, -np.inf), turn))
             q = np.sqrt(np.maximum(a1 * a1 - a2 * a0, 0.0))
-            r = np.where(a0 >= 0, 0.0, np.where(a1 > 0, -a0 / (a1 + q), (q - a1) / a2))
-            r = np.where(np.isfinite(r), r, np.inf)
-            at = np.where(np.isfinite(r), f + r * s, 0.0)
-            size = np.abs(f) + np.where(np.isfinite(r), np.abs(r * s), 0.0)
-            take = np.isfinite(r) & (sign * at >= -1e-9 * size) & (r < best)
+            r = np.where((a1 > 0) & (a0 < 0), -a0 / (a1 + q), (q - a1) / a2)
+            r = np.where((a2 * low + 2.0 * a1) * low + a0 >= 0, low, np.where(np.isfinite(r), np.maximum(r, low), np.inf))
+            take = (r <= high * (1.0 + 1e-9)) & (r < best)
             best, side = np.where(take, r, best), np.where(take, number, side)
-        turn = -f / s                                                 # tension and compression change places here
-        jump = ~np.isfinite(best) & np.isfinite(turn) & (turn > 0) & (mean(scaled, scaled, sided) > 0)
-        return np.where(jump, turn, best), np.where(jump, s < 0, side).astype(int)
+        return best, side
 
     with np.errstate(all="ignore"):
         fiber = root(((0, None),), 0, (fiber_strength[..., 0], fiber_strength[..., 1]))

@@ -118,6 +118,8 @@ Every run of the crack band below used `"hashin_rotem"`.
 | One square cell, five modes, two sizes, two mesh orientations, 2 to 20 teeth | D = G V/l within 1e-5; peak stress is the strength within 1e-9 | 1e-13; 1e-15 |
 | One cell with `"maximum_stress"`, transverse stress and shear at their strengths together, 0.3, 0.58, 0.9 mm (post hoc) | D is the mix of the two energies | within 1e-5; the two larger ones need lowered strengths. Before the stricter limit the 0.58 mm cell passed unlowered and dissipated 1742 J/m² where 1309 and 788 were given |
 | Force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30], with and without cooling, against Σ t Q̄ (ε − α ΔT) (post hoc) | 1e-9 | met |
+| First damage of [0] and [0/90]s sheets heated or cooled first, both criteria, against laminate theory (post hoc) | 1e-9 | met. Before, a ply whose residual stress was above the strength of the opposite sign broke where its stress changed sign, up to 43 % too early |
+| The load factor of the criterion for 400 random states, against a scan (post hoc) | the scan's step | met |
 | Every run: work = strain energy + released energy | 1e-6 | 1e-9 or better |
 | Notched strip, (released − dissipated)/work with 5, 10, 20, 40 teeth | not negative, falling | 0.188, 0.099, 0.051, 0.027 |
 | Strip, weak row along the mesh lines, tension on matrix and on fibres, 0.5, 0.25, 0.125 mm | D/(G w t) within 2 % of 1 | 1.000 at all sizes |

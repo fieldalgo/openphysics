@@ -188,6 +188,75 @@ def test_updates_equal_a_fresh_factorization():
         assert np.abs(a - b).max() <= 1e-7 * np.abs(b).max()
 
 
+GLASS = dict(youngs_modulus=(38.6e9, 8.27e9), poisson_ratio=0.26, shear_modulus=(4.14e9, 4.14e9, 3e9),
+             linear_expansion_coefficient=(8.6e-6, 22.1e-6))
+GLASS_STRENGTH = PlyStrength(longitudinal_tensile_strength=1062e6, longitudinal_compressive_strength=610e6,
+                             transverse_tensile_strength=31e6, transverse_compressive_strength=118e6,
+                             in_plane_shear_strength=72e6)
+
+
+@pytest.mark.parametrize("criterion", ["hashin_rotem", "maximum_stress"])
+@pytest.mark.parametrize("angles, heating", [((0,), 110.0), ((0,), 150.0), ((0,), 200.0), ((0, 90, 90, 0), 110.0),
+                                             ((0, 90, 90, 0), 200.0), ((0, 90, 90, 0), -40.0)])
+def test_a_heated_ply_breaks_at_its_strength_and_not_where_its_stress_changes_sign(angles, heating, criterion):
+    """A sheet held at its sides is heated, then pulled along y. Laminate theory: with strain (0, r e) every ply's stress is
+    f + r s, and the first damage is the smallest r at which a component reaches the strength of its own sign."""
+    width, height, move = 4e-3, 4e-3, 1e-5
+    c, d = (np.array(GLASS[k]) for k in ("youngs_modulus", "linear_expansion_coefficient"))
+    n12 = GLASS["poisson_ratio"]
+    q = np.array([[c[0], n12 * c[1]], [n12 * c[1], c[1]]]) / (1 - n12 ** 2 * c[1] / c[0])
+    limits = np.array([[1062e6, 610e6], [31e6, 118e6]])
+    factors, force = [], [0.0, 0.0]
+    for angle in angles:
+        order = [0, 1] if angle == 0 else [1, 0]                         # the ply's axes 1 and 2 along x and y, or y and x
+        fixed, scaled = -q @ d * heating, q @ np.array([0.0, move / height])[order]
+        factors += [((limits[i, 0] if scaled[i] > 0 else -limits[i, 1]) - fixed[i]) / scaled[i] for i in (0, 1)]
+        for j, v in enumerate((fixed, scaled)):
+            force[j] += v[order][1] * width * T
+    exact = min(factors)
+    assert exact > 0
+    sides = {side: ("ux", "uz", "rx", "ry", "rz") for side in ("left", "right")}
+    r = solve(flat(4, 4, width, height), [ply(a, **GLASS) for a in angles], strengths=GLASS_STRENGTH, criterion=criterion,
+              temperature_change=heating, step_limit=2, held={"all": ("uz", "rx", "ry"), "bottom": "clamped", **sides},
+              oversized_facets="lower_strength",
+              fracture_energies=cb.PlyFractureEnergy(**{f"{k}_fracture_energy": 1e5 for k in (
+                  "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")}),
+              prescribed={"top": (lambda p: np.tile([0.0, move, 0.0], (len(p), 1)), np.zeros_like)})
+    assert abs(r.first_ply_load_factor / exact - 1) <= 1e-9
+    assert abs(r.load_carried[0] * r.intact_load / move / (force[0] + exact * force[1]) - 1) <= 1e-9
+
+
+@pytest.mark.parametrize("fixed, scaled, exact, mode", [
+    ((1500e6, 0, 0), (-1000e6, 0, 0), 2.7, 1), ((-1300e6, 0, 0), (1000e6, 0, 0), 0.0, 1),
+    ((-1300e6, 0, 0), (-1000e6, 0, 0), 0.0, 1), ((1500e6, 0, 0), (1000e6, 0, 0), 0.8, 0)])
+def test_the_reserve_of_a_residual_stress_above_the_opposite_strength(fixed, scaled, exact, mode):
+    points = lambda v: np.tile(np.array(v, dtype=float), (1, 3, 1))                                     # noqa: E731
+    (factor, found), _ = cb._reserve(points(fixed), points(scaled), np.array([[2300e6, 1200e6]]),
+                                     np.array([[60e6, 200e6, 90e6]]), "hashin_rotem")
+    assert abs(factor[0] - exact) <= 1e-12 * max(exact, 1) and found[0] == mode
+
+
+def test_the_reserve_against_a_scan_of_the_load_factor():
+    """Random stresses at three points: the smallest factor of a fine scan at which the criterion holds with the strength of
+    the mean's sign."""
+    rng, count = np.random.default_rng(4), 400
+    fixed, scaled = (rng.normal(size=(count, 3, 3)) * [1.0, 0.6, 0.3] * 1.5 for _ in range(2))
+    fixed, scaled = (0.2 * v + v.mean(axis=1, keepdims=True) for v in (fixed, scaled))
+    fiber, matrix = np.tile([1.4, 0.5], (count, 1)), np.tile([0.3, 1.1, 0.5], (count, 1))
+    (rf, _), (rm, _) = cb._reserve(fixed, scaled, fiber, matrix, "hashin_rotem")
+    grid = np.linspace(0.0, 12.0, 24001)
+    at = fixed[:, None] + grid[:, None, None] * scaled[:, None]
+    mean, square = at.mean(axis=2), (at ** 2).mean(axis=2)
+    side = lambda i, plus, minus: np.where(mean[..., i] >= 0, plus, minus) ** -2                        # noqa: E731
+    for found, value in ((rf, square[..., 0] * side(0, 1.4, 0.5)),
+                         (rm, square[..., 1] * side(1, 0.3, 1.1) + square[..., 2] / 0.25)):
+        hit = value >= 1.0
+        first = np.where(hit.any(axis=1), grid[hit.argmax(axis=1)], np.inf)
+        seen = np.isfinite(first)
+        assert seen.sum() > 100 and np.abs(np.where(seen, np.minimum(found, 1e9) - first, 0.0)).max() <= 1.01 * grid[1]
+        assert np.all(found[~seen] >= 12.0 - grid[1])
+
+
 def test_first_damage_is_the_first_ply_failure():
     """Uniform stress, so that the mean over a triangle is the stress: the factor of solve_progressive_shell."""
     mesh, layers = planar_shell_mesh(rectangle_mesh(2e-3, 2e-3, 6, 6)), [ply(a) for a in (0, 90, 90, 0)]
