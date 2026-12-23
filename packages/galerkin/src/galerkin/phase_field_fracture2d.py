@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Quasi-static brittle fracture of planar P1 bodies by the phase-field (variational) regularisation.
 
-The crack path is not given in advance: a damage field d (P1, 0 intact, 1 broken) minimises, together with
-the displacement u (P1), the regularised Griffith energy per metre of depth (Bourdin, Francfort and Marigo,
+The crack path is not given in advance: a damage field d (P1, 0 intact, 1 broken) and the displacement u (P1)
+are a stationary point (reached by alternate minimisation; not necessarily a minimum) of the regularised
+Griffith energy per metre of depth (Bourdin, Francfort and Marigo,
 J. Mech. Phys. Solids 48 (2000) 797):
 
     E(u, d) = int [ g(d) psi+(eps) + psi-(eps) ] dA + Gc / c_w int [ w(d) / l + l |grad d|^2 ] dA - W(u),

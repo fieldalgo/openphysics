@@ -4,7 +4,8 @@
 
 `galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d` follows quasi-static brittle fracture in a
 planar P1 body where the crack path is not given in advance. A damage field d (0 intact, 1 broken) and the
-displacement minimise the regularised Griffith energy along a sequence of load factors. A crack is a band of
+displacement are a stationary point of the regularised Griffith energy, reached by alternate minimisation,
+along a sequence of load factors (a stationary point, not necessarily a minimum: see Limits). A crack is a band of
 width about the length scale l where d reaches 1. Small strain, plane strain or plane stress, one isotropic
 linear elastic material. As a document: [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
@@ -189,5 +190,13 @@ test are marked `slow` (5 tests, about 70 s) and run with the full suite on main
 - Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
   displacement matrix. The registered shear case took hours on one thread; see
   [Cost and practical size](#cost-and-practical-size).
+- A uniform state can stay where it is unstable: alternate minimisation stops at a stationary point of E, not
+  necessarily a minimum, and a perfectly uniform bar has no place to localise. A bar 20 l × 2 l (100 × 10 cells,
+  rollers, plane strain, 20 load factors to twice e_c = √(Gc/(E l))) pulled without a seed stays uniform: AT2 ends
+  at d = 0.81 everywhere with 22 % of its peak reaction and a total energy of 44.0 J/m; AT1 damages the whole bar
+  (d ≥ 0.87, energy 35.4 J/m). With a seed, `initial_damage` 0.5 on the nodes of the mid-section, both localise
+  into one crack and break (reaction 1e-3 of the peak, energy 6.6 and 5.9 J/m). No warning is raised. Seed a
+  homogeneous body where a crack should start, for example
+  `initial_damage=np.where(np.isclose(mesh.nodes[:, 0], x_mid), 0.5, 0.0)`.
 - Non-proportional loads (a moving boundary field) are a sequence of solves chained through `initial_damage`;
   the solver itself multiplies one load pattern by the load factors.
