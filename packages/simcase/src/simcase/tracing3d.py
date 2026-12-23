@@ -553,6 +553,18 @@ class SolvedField:
     summary: dict = field(default_factory=dict)
 
 
+def _flag_potential_jump(doc, faces_by):
+    """``W-POTENTIAL-JUMP`` where the faces of two names at different potentials share a node. The electric field there
+    is the jump over the distance, at a common vertex as along a common edge."""
+    _name, p, path = common.entry(doc)
+    volts = {tag: float(v) for tag, v in p[POTENTIAL].items()}
+    held = {tag: (np.unique(np.asarray(faces_by[tag], dtype=np.int64)).tolist(), v) for tag, v in volts.items()}
+    common.warn_potential_jump(
+        doc, f"{path}.{POTENTIAL}", common.meeting_potentials(held), volts, "electric field",
+        "the largest field and the path of a particle that passes close to the corner",
+        "release and collect the particles away from the corner")
+
+
 def _solve_potential(doc, view, mesh, built):
     """The electrostatic field of ``prescribed_electric_potential``, solved as an ``em.electrostatics3d`` document."""
     from galerkin.electrostatics3d import solve_electrostatics_3d
@@ -560,6 +572,7 @@ def _solve_potential(doc, view, mesh, built):
     electrostatics.check_size(mesh)
     kwargs, _matrix, taken, faces = electrostatics.solver_arguments(view, mesh, built)
     electrostatics._insulated(view, mesh, faces)
+    _flag_potential_jump(doc, faces)
     _take_defaults(doc, view)
     try:
         solved = solve_electrostatics_3d(mesh, **kwargs)
