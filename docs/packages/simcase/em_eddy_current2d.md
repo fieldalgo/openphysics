@@ -92,8 +92,9 @@ solve; no field changes. This type and [`em.transient_eddy2d`](em_transient_eddy
   `relative_permeability`. Above one skin depth `W-LAMINATION-THICK` says by how much the classical part is too large, and the frequency below which the
   law fits: 0.16 % at 1 skin depth, 14 % at 3.1 and 3.3 times at 9.8. The loss is not corrected, because the hysteresis and excess parts leave
   out the uneven flux as well. Give the material the permeability of the steel; with the default of 1 the skin depth comes out far too long and nothing is
-  said. `accept` it at `core_loss.regions.<region>.thickness`.
-- A sheet thicker than its region is wide (the shorter side of the box around the region) is refused: usually a thickness in the wrong unit.
+  warned about; the log and the summary say that it was 1. `accept` it at `core_loss.regions.<region>.thickness`.
+- A sheet thicker than its region is wide (the shorter side of the box around the region) raises the same warning: usually a thickness in the
+  wrong unit. Sheets stacked along the depth of a narrow region can be that thick; the classical part, that of a wide sheet, is then too large.
 - The permeability is constant, so the core never saturates: the log and `summary.json` give the largest flux density in the core regions. Electrical
   steel saturates near 2 T and ferrite near 0.4 T; a value above that is no result.
 - The core's material has `electrical_conductivity` 0. A region that conducts is refused: its eddy loss is already in the Joule loss, and
@@ -138,7 +139,8 @@ Thick sheets, `tests/simcase/test_em_core_loss_lamination.py`, registered on 202
 | L2 the warning at one frequency: silent at 0.99 skin depths, raised at 1.01 | as stated | pass |
 | L3 the warning in time for a settled sine: silent at 0.95, raised at 1.05; its factor at 3.11 against L2's | ≤ 1e-2 | equal to the digits printed |
 | L4 the factor of a triangular flux density against its series, 200 steps per period, 1 and 3 skin depths | ≤ 1e-2 | 2.1e-3, 4.2e-3 |
-| L5 a sheet thicker than its region refused; L6 the loss arrays against direct engine calls | refused; SHA-256 identical | pass |
+| L5 a sheet thicker than its region: registered as a refusal, a warning since the independent review | told | pass |
+| L6 the loss arrays against direct engine calls | SHA-256 identical | identical |
 
 A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because
 the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form
