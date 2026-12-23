@@ -455,11 +455,11 @@ try {
   // MB6b: the template as shipped: Δn_eff of the heater, exactly the engine's
   await page.click('nav [data-page=Applications]');
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page again');
-  // the cards line up: two rows of four since the Particles and rays card (four and three by decision before, the 2D physics piece, C7); in each
+  // the cards line up: five in a row, nine in all; in each
   // row the same tops and title tops, and every title above the fold at 1440 × 900 (one row of six before)
   const cards = await page.eval("[...document.querySelectorAll('.cards button')].map(b=>{const r=b.getBoundingClientRect(),t=b.querySelector('strong').getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),title:Math.round(t.top),titleBottom:Math.round(t.bottom)}})");
   const rows = [...new Set(cards.map(c => c.top))];
-  assert.deepEqual(rows.map(top => cards.filter(c => c.top === top).length), [4, 4], JSON.stringify(cards));
+  assert.deepEqual(rows.map(top => cards.filter(c => c.top === top).length), [5, 4], JSON.stringify(cards));
   for (const top of rows) assert.equal(new Set(cards.filter(c => c.top === top).map(c => c.title)).size, 1, JSON.stringify(cards));
   assert.ok(cards.every(c => c.titleBottom < 900), JSON.stringify(cards));
   await page.screenshot('mb6b-start-page');
