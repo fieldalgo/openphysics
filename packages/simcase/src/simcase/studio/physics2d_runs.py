@@ -368,6 +368,21 @@ def _refused_extra(doc) -> dict:
     return a.refused_extra(copy.deepcopy(doc)) if hasattr(a, "refused_extra") else {}
 
 
+#: seconds the child spends outside the adapter's solve, whatever the problem: reading the document, the record and
+#: its message (measured 2026-12-23: 0.10 to 0.18 s for the smallest shipped examples, 256 to 512 triangles, whose
+#: solves take 0.05 s); added to an adapter's estimated seconds (both ends of a range)
+CHILD_SECONDS = 0.08
+
+
+def with_child_seconds(extra: dict) -> dict:
+    """An adapter's check answer with CHILD_SECONDS added to its estimated seconds (and to the low end of a range)."""
+    out = dict(extra)
+    for key in ("estimated_seconds", "estimated_seconds_low"):
+        if isinstance(out.get(key), (int, float)):
+            out[key] = float(out[key]) + CHILD_SECONDS
+    return out
+
+
 @router.post("/api/physics2d/check")
 async def physics2d_check(request: Request):
     """The reader's verdict on a document (the page checks every edit): ``{ok, adapter}`` or the refusal."""
@@ -379,7 +394,7 @@ async def physics2d_check(request: Request):
         return JSONResponse({"ok": False, "detail": _found(found)}, headers=NO_STORE)
     try:
         a, document = await run_in_threadpool(read, tree["doc"])
-        extra = a.check_extra(document) if hasattr(a, "check_extra") else {}
+        extra = with_child_seconds(a.check_extra(document) if hasattr(a, "check_extra") else {})
         return JSONResponse({"ok": True, "adapter": a.ID, **extra}, headers=NO_STORE)
     except Refused as exc:
         return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path,

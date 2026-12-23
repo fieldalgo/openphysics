@@ -2517,7 +2517,9 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words.
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
-  estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
+  estimate; nothing is refused for them. Every type's time is its fitted solve cost plus 0.08 s the run spends
+  reading the document and writing its record; fitted on the shipped examples (post hoc, one thread, one machine),
+  each example's measured time is within a factor of 2 of its estimate (of the range, where a type gives one). A run belongs to the document it ran: when another document or session is
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
   document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
   Opening the other document also cancels that run, so **Run** runs the new document at once, and clears what belonged
@@ -3015,11 +3017,11 @@ tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with 
   - the stabilization (none or SUPG) and the element size;
   - in time, each species' initial concentration, the study times as an end and a number of intervals (uneven times
     are shown and kept as written), and the time stepping (adaptive or fixed). The tolerances are shown and kept.
-- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is the triangles times a fitted
-  cost (2e-4 s each, 1e-3 s with a flow block; one thread: the tube at 1,882 to 30,432 triangles, the channel at
-  6,863 and 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run. The
-  estimate is its fast end, one step for each study interval (6e-5 s per triangle and step), and the line under it
-  says so. Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
+- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is a fitted power of the triangles
+  (2.5e-6 T^1.4 s, 6.5e-6 T^1.5 s with a flow block; one thread: the tube at 1,882 to 30,432 triangles, the channel at
+  2,332 to 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run. The
+  estimate is its fast end, one step for each study interval (8e-5 s per triangle and step), and it reads "at least
+  about … s"; the line under it says why. Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
   refused after meshing and before the solve. So is a run in time whose record would exceed 8 MB, at
   `study.time.values`. The record's estimated size was measured within 2 % above the record on five runs.
 - **Results.** **Colour by** offers each species' concentration (mol/m³), in the document's order, the first shown
@@ -3080,7 +3082,9 @@ example** adds the edge-cracked steel plate below cracking (load factors 0.4 and
   The initial cracks, the mesh controls, the geometry's features and a list of load factors that is not a uniform
   ramp (uneven, or unloading) are shown and kept as written; they are edited in the document. The units are the
   reader's spellings (GPa, MPa, kPa, Pa; kJ/m^2, N/m, kN/m; mm, m, um, cm; MPa, kPa, Pa for a traction).
-- **Run.** The check gives the estimated triangles (4 A / h², a lower bound when `mesh.controls` refine) and a range
+- **Run.** The check gives the estimated triangles (4 A / h² outside a control that grades the size away from a line,
+  8 L r / (near far) inside its band of half-width r; a lower bound when another control refines; the shipped plate:
+  2,560 estimated, 3,024 meshed) and a range
   of seconds with one thread, both labelled estimates: one staggered iteration takes the larger of 3.3e-5 T and
   1.7e-12 T³ seconds on T triangles (measured on the shipped plate's mesh, 3,024 triangles, and on uniform meshes of
   6,930 and 19,716 triangles), and a load factor takes 5 (the crack stays put) to 40 (a running crack) iterations.
@@ -3153,9 +3157,10 @@ line. The generic `/api/validate` and `/api/run` still list the kind as headless
   temperature or a held side at the melting temperature, a held side that differs from the initial temperature at
   t = 0, conflicting corners, a flux or convection on a held side, a solidus at or above the liquidus and a table of
   another length than the study times.
-- **Run.** The check gives the triangles (2 nx ny, exactly) and the solve time as a range: 2e-6 to 2e-5 s per
-  triangle and step, labelled as an estimate (measured with one thread from 3.3e-6 to 1.05e-5 s on the strip and on
-  squares from 10 × 10 to 100 × 100 cells; the Newton iterations per step vary with the front). When the slow end is
+- **Run.** The check gives the triangles (2 nx ny, exactly) and the solve time as a range: per step 1.5e-3 s plus
+  1.4e-6 s per triangle at the low end, 2e-3 s plus 1.05e-5 s per triangle at the high end, labelled as an estimate
+  (fitted with one thread on the strip and the heated square at 800 and 3,200 triangles, the high end keeping
+  1.05e-5 s measured on squares up to 100 × 100 cells; the Newton iterations per step vary with the front). When the slow end is
   above two minutes, **Run** asks first (**Run** / **Not now**). After meshing, a mesh above 20,000 triangles, or a
   record that would exceed 8 MB (its size estimated from the mesh, the kept instants and the document), is refused
   before the solve, at `mesh.element_size` or `study.time.values`; the words say that the document still runs in full

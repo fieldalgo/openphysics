@@ -138,9 +138,9 @@ async function square(page, v) {
   await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
   d.reopened = await text(page, '[data-p2d-stale]');
   d.reopenedFront = await text(page, '[data-p2d-isoline]');
-  // the confirmation: 100 x 100 cells and 400 steps are estimated above two minutes at the slow end
+  // the confirmation: 100 x 100 cells and 800 steps are estimated above two minutes at the slow end
   await editRow(page, 'mesh', '[data-pc-subdivisions]', {nx: 100, ny: 100});
-  await editRow(page, 'times', '[data-pc-times]', {end: '1800 s', steps: 400});
+  await editRow(page, 'times', '[data-pc-times]', {end: '1800 s', steps: 800});
   d.bigEstimate = await text(page, '[data-p2d-check-line]');
   await page.click('[data-p2d-run]'); await settle(page, 400);
   d.asked = await text(page, '[data-p2d-confirm]');
@@ -155,7 +155,7 @@ async function square(page, v) {
   await page.waitForFunction(() => !document.querySelector('[data-p2d-running]'), null, {timeout: 20000}); await settle(page, 400);
   d.confirmedCancelled = await text(page, '[data-p2d-status]');
   d.noScrollEnd = await noScroll(page);
-  const ok = /Estimated solve time: 0\.16 to 1\.6 s/.test(d.estimate ?? '') &&
+  const ok = /Estimated solve time: 0\.34 to 1\.1 s/.test(d.estimate ?? '') &&
     /initial t0 mismatch/.test(d.wallRefused.refused ?? '') && /Temperature 295 K/.test(d.wall.row ?? '') && !d.wall.refused &&
     /1\.5e8 J\/m\^3/.test(d.latent.row ?? '') && /16 × 16/.test(kept.row ?? '') && /16 × 16/.test(d.countBack ?? '') &&
     /cancelled/i.test(d.cancelled ?? '') && !d.cancelledSlider && d.run === 'Run 1 matches the model' &&
@@ -167,7 +167,7 @@ async function square(page, v) {
     d.fields.join() === 'temperature,liquid_fraction,heat_flux,heat_flux_x,heat_flux_y' &&
     /A corner node belongs to two sides and counts in both/.test(d.note ?? '') && d.noScroll &&
     d.savedRuns === 1 && d.savedAdapter === 'phase_change2d' && d.reopened === 'Run 1 matches the model' &&
-    /^melt front/.test(d.reopenedFront ?? '') && /to 160 s/.test(d.bigEstimate ?? '') && /about 160 s/.test(d.asked ?? '') &&
+    /^melt front/.test(d.reopenedFront ?? '') && /to 170 s/.test(d.bigEstimate ?? '') && /about 170 s/.test(d.asked ?? '') &&
     d.declined === 'Not run.' && !d.declinedRunning && d.confirmedRunning && /cancelled/i.test(d.confirmedCancelled ?? '') && d.noScrollEnd;
   return {ok, d};
 }
