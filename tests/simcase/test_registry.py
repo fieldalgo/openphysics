@@ -48,6 +48,8 @@ BUILTIN = {
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
     "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d"},
+    "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
+                       "thermal.homogenization2d", "thermal.homogenization3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -106,6 +108,7 @@ def test_stage_refusals_keep_their_messages():
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+        "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -118,7 +121,7 @@ def test_stage_refusals_keep_their_messages():
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d", "structural_dynamics3d"]
+        "frame3d", "structural_dynamics3d", "homogenization"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -182,7 +185,7 @@ def test_unknown_type_error_lists_every_registered_type():
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
     # 57 until mechanics.finite_strain_plasticity3d
-    assert len(listed) == 60
+    assert len(listed) == 64
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
