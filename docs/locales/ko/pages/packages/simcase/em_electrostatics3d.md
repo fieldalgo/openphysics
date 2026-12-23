@@ -56,6 +56,11 @@
 그 절점을 뺍니다(galerkin은 절점을 공유하는 도체를 거부합니다). 요약의 `corner_nodes_taken_from`이 이름마다 그런
 절점 수를 셉니다. 자기 절점이 하나도 남지 않은 이름은 거부합니다.
 
+**`W-POTENTIAL-JUMP`**([2D](em_electrostatics2d.md)와 같음): 전위가 다른 두 이름의 면이 모서리를 함께 가지면, 요소가 작아질수록
+전하가 끝없이 커지고 저장 에너지와 가장 큰 |E|도 그렇습니다. `capacitance_matrix`는 적은 전위와 상관없이 도체들을 1 V 차이로
+두므로, 행렬의 도체끼리 또는 도체와 접지가 모서리를 함께 가지면 `capacitance_matrix`에 경고가 붙습니다. 꼭짓점 하나만 함께
+가지면 전하가 유한하므로 경고가 없습니다.
+
 ## 문서에서 받지 않는 것
 
 다음 키는 이름으로 거부합니다(`E-CONTRACT`). 이것들은 galerkin을 직접 쓰세요: `free_charge_density`,
