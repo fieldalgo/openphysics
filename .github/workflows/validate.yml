@@ -584,7 +584,7 @@ jobs:
     # browser recovery: RC6, RC7, RC9, RC10; 22-23 s in a cloud container, the Studio server's RSS
     # 168-171 MiB) the same way, on port 8768.
     # Since 2026-12-23 it also runs tools/studio_browser/open_document_browser.mjs (bare JSON documents opened
-    # with File › Open and run; 14 checks, 25 s in a cloud container) the same way, on port 8769.
+    # with File › Open and run, and every kind of file from every page; 15 checks, 52 s in a cloud container) the same way, on port 8769.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

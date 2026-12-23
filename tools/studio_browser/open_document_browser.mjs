@@ -16,6 +16,9 @@
 //  N   the thermo-mechanical document's entry "load" is renamed heat, and the notice says so.
 //  U   a linear buckling document opens without an error, is not runnable and names simcase run.
 //  K   a document with a duplicate key is refused in the reader's words and nothing replaces the start page.
+//  P   from every page (3D model, 2D physics, plates and shells, 2D magnetics, particles and rays, multiphysics, the
+//      optical workspace) every kind of file that another page opens, and its own, shows the page of the file and no
+//      other: a document, a session (3D, multiphysics) and a project file (3D, multiphysics, optical).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -108,6 +111,50 @@ for (const c of CASES) {
   const {page, errors} = await opened('twice', beam({type: 'mechanics.elasticity3d', supports: {left: 'fixed'}}).replace('"mesh":', '"mesh":{"element_size":"5 mm"},"mesh":'));
   const text = await body(page);
   record('K', errors.length === 0 && /Session open failed: .*mesh/.test(text) && text.includes('Choose a starting model'), {errors});
+  await page.close();
+}
+{
+  // the tree's rows say which page is drawn
+  const PAGES = {'3D model': 'm3-node', '2D physics': 'p2d-select', 'plates and shells': 'shell-select', '2D magnetics': 'mag-select',
+    'particles and rays': 'trace-select', multiphysics: 'mp-node', optical: 'node'};
+  const bar = await example('plasticity_bar_cycle'), wall = await example('layered_wall');
+  const optical = await readFile(join(examples, '..', '..', 'tests', 'simcase', 'studio_session_fixtures', 'inputs-v7-optical.json'), 'utf8');
+  const documents = {'3D model': bar, '2D physics': await example('flow_channel_post'), 'plates and shells': await example('plate_mindlin_square'),
+    '2D magnetics': await example('transient_eddy_busbar_pair'), 'particles and rays': await example('tracing_proton_cyclotron'), multiphysics: wall, optical};
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}}), errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="physics2d"]');
+  const shown = () => page.evaluate(pages => Object.keys(pages).filter(k => document.querySelector(`#tree [data-${pages[k]}]`)), PAGES);
+  let n = 0;
+  /** Opens the text as a file of a new name; true once the messages name the file and no question is open. */
+  async function open(text) {
+    const file = `file-${++n}.json`;
+    await page.setInputFiles('#session-file', {name: file, mimeType: 'application/json', buffer: Buffer.from(text)});
+    const said = await page.waitForFunction(name => {
+      for (const id of ['leave-go', 'confirm-load']) { const b = document.getElementById(id); if (b?.offsetParent) { b.click(); return false; } }
+      return document.querySelector('#file-status').textContent.includes(name) ||
+        /failed: |not opened: /.test(document.querySelector('#file-status').textContent) && 'refused';
+    }, file, {timeout: 15000}).then(async found => await found.jsonValue() === true, () => false);
+    await page.waitForTimeout(100);
+    return said;
+  }
+  const files = Object.entries(documents).map(([kind, text]) => ({kind, form: 'document', text}));
+  for (const kind of ['3D model', 'multiphysics', 'optical']) {
+    await open(documents[kind]);
+    await page.evaluate(() => document.querySelector('#save-session').click());      // it asks for the name
+    await page.waitForSelector('#save-name-dialog[open] input');
+    const [download] = await Promise.all([page.waitForEvent('download', {timeout: 15000}), page.press('#save-name-dialog input', 'Enter')]);
+    const text = await readFile(await download.path(), 'utf8');
+    files.push({kind, form: 'project', text});
+    if (kind !== 'optical') files.push({kind, form: 'session', text: JSON.stringify(JSON.parse(text).models[0].session)});
+  }
+  const wrong = [];
+  for (const [from, text] of Object.entries(documents)) for (const file of files) {
+    const start = await open(text), before = await shown(), said = await open(file.text), after = await shown();
+    if (!start || !said || before.join() !== from || after.join() !== file.kind)
+      wrong.push({from, to: `${file.kind}, ${file.form}`, before, after, said: said || (await page.textContent('#file-status')).slice(0, 200)});
+  }
+  record('P', wrong.length === 0 && errors.length === 0, {pairs: Object.keys(documents).length * files.length, wrong, errors});
   await page.close();
 }
 await browser.close();

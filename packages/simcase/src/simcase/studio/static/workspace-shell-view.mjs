@@ -7,14 +7,16 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
-import {chosenLanguage,warningsHtml} from './workspace-warnings.mjs';
+import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {chosenLanguage,earlierRunHtml,warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
+import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,PLANFORM_UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,sameCase,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName} from './workspace-shell-session.mjs';
+import {unchangedForm,unchangedFields} from './workspace-form.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -83,8 +85,9 @@ export function createShellView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={};
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},failed=false;
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
@@ -94,16 +97,16 @@ export function createShellView(ctx){
  }
  async function check(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
-  try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/shell/check',{doc:written()});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
+  entryOf(next);opened={};message='';checked=null;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
+  field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{doc=fn(doc);message=announce;check();}
+  try{doc=keeper.taken(fn(doc));message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped.
@@ -111,9 +114,9 @@ export function createShellView(ctx){
  async function run(){
   if(running)return say(W.running);
   if(refusal)return say(refusal.detail,'error');
-  const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
+  const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,sent:written()};render();
   try{
-   const start=await ctx.request('/api/shell/run',{doc:mine.doc});
+   const start=await ctx.request('/api/shell/run',{doc:mine.sent});
    const id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}`);
@@ -122,24 +125,24 @@ export function createShellView(ctx){
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
    if(mine.opened!==opened)return;
-   if(status.status!=='done'){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};
+   if(status.status!=='done'){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:keeper.shownPath(status.error.path),code:status.error.code};
     if(mine.doc===doc&&refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
    if(mine.opened!==opened)return;
    records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
-   viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
+   failed=false;viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){if(mine.opened===opened)say(e.message,'error');}
+  }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');}}
   finally{running=null;render();}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  function saveSession(){
-  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
   catch(e){say(e.message,'error');}
  }
  function saveDocument(){
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
-  download(documentText(doc),name);say(words('saved',{file:name}));
+  download(documentText(written()),name);say(words('saved',{file:name}));
  }
  async function openFile(file,asSession){
   try{
@@ -158,8 +161,8 @@ export function createShellView(ctx){
  const refusedAt=(row,inputName)=>{if(!refusal)return '';const f=fieldOfPath(doc,refusal.path);
   return f.row===row&&(inputName===undefined||f.input===inputName)?`<p class="m3-refused shell-refused" role="alert" data-shell-refused="${esc(f.input)}">${esc(refusal.detail)}</p>`:'';};
  function unitsForm(){
-  const kinds=[['length_unit',W.length_unit,Object.keys(UNITS.length),doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
-   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.pressure),null],
+  const kinds=[['length_unit',W.length_unit,[...new Set([...PLANFORM_UNITS,doc.geometry.length_unit??'m'])],doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
+   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.traction),null],
    ['force',W.point_forces,Object.keys(UNITS.force),null],['angle',W.rotation,Object.keys(UNITS.angle),null],['temperature_gradient',W.temperature_gradient,Object.keys(UNITS.temperature_gradient),null]];
   return `<form data-shell-units><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
  }
@@ -183,9 +186,9 @@ export function createShellView(ctx){
    svg+=`<rect x="10" y="${y0.toFixed(1)}" width="${Wd}" height="${Math.max(1,hh).toFixed(1)}" fill="${i%2?'#e8eef8':'#f6eee2'}" stroke="#4b5563"/>`+
     `<line x1="${(85-30*Math.cos(a)).toFixed(1)}" y1="${(y0+hh/2+8*Math.sin(a)).toFixed(1)}" x2="${(85+30*Math.cos(a)).toFixed(1)}" y2="${(y0+hh/2-8*Math.sin(a)).toFixed(1)}" stroke="#7a2e1f"/>`+
     `<text x="${Wd+16}" y="${(y0+hh/2+4).toFixed(1)}" font-size="11">${esc(`${i+1}: ${l.material}, ${l.rotation??'0 deg'}`)}</text>`;});
-  const record=viewed===null?null:records[viewed];
-  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(record.document))===String(z)){      // the plies that were run
-   const line=throughThickness(record,record.document,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
+  const record=viewed===null?null:records[viewed],ran=record&&keeper.plainly(record.document);
+  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(ran))===String(z)){      // the plies that were run
+   const line=throughThickness(record,ran,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
    const x=v=>250+60*v/m,y=zz=>top+H*(1-(zz-z[0])/h);
    for(const [c,colour] of [[0,'#0969da'],[1,'#1a7f37'],[2,'#d1242f']])svg+=`<polyline fill="none" stroke="${colour}" points="${line.map(p=>`${x(p.strain[c]).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')}"/>`;
    svg+=`<line x1="250" y1="${top}" x2="250" y2="${top+H}" stroke="#9ca3af"/></svg><p class="note" data-shell-strain-line>${esc(words('strain_line',{t:picked.triangle}))}: `+
@@ -229,7 +232,7 @@ export function createShellView(ctx){
   return parts.join('');
  }
  function bindSettings(host){
-  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,new FormData(f));});
   on('[data-shell-planform]',(f,d)=>edit(x=>setPlanform(x,{xmin:d.get('xmin'),xmax:d.get('xmax'),ymin:d.get('ymin'),ymax:d.get('ymax')})));
   on('[data-shell-cells]',(f,d)=>edit(x=>setCells(x,d.get('nx'),d.get('ny'))));
   on('[data-shell-surface]',(f,d)=>edit(x=>setSurface(x,d.get('type'),d.get('radius'))));
@@ -253,7 +256,7 @@ export function createShellView(ctx){
   const row=i=>host.querySelector(`[data-shell-ply="${i}"]`);
   const focusAfter=(attr,i)=>{requestAnimationFrame(()=>document.querySelector(`[${attr}="${i}"]`)?.focus());};
   host.querySelectorAll('[data-shell-ply-apply]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyApply),r=row(i);
-   edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
+   if(!unchangedFields(r))edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
   host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
   host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
   host.querySelectorAll('[data-shell-ply-add]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyAdd);edit(x=>addLayer(x,i),words('ply_added',{n:i+2}));focusAfter('data-shell-ply-add',i+1);});
@@ -291,10 +294,11 @@ export function createShellView(ctx){
   let html=toolbar();
   if(running&&running.opened!==opened)html+=told('data-shell-left-run','run_left');
   if(record){
-   if(!sameCase(record.document,doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
+   if(!sameCase(keeper.plainly(record.document),doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
+   if(failed)html+=earlierRunHtml(numbers[viewed]);
    html+=warningsHtml(record.warnings);
    html+=`<div class="mag-menus shell-menus"><label>${esc(W.field)} <select data-shell-field>${specs.map(f=>`<option value="${f.name}"${f.name===field?' selected':''}>${esc(f.title)} (${esc(f.unit)})</option>`).join('')}</select></label>`+
     `<label>${esc(W.component)} <select data-shell-component>${comps.map(c=>`<option value="${c}"${c===component?' selected':''}>${esc(c==='magnitude'?W.magnitude:c)}</option>`).join('')}</select></label>`+
@@ -353,10 +357,10 @@ export function createShellView(ctx){
   kind:'plates-shells',active:()=>visible,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
-  sessionText:()=>writeShellSession(doc,records),documentText:()=>documentText(doc),
+  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
+  sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
 }

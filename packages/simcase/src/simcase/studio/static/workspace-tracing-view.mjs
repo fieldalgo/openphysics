@@ -111,7 +111,7 @@ export function createTracingView(ctx){
  function open(next,{asTitle=null}={}){
   entryOf(next);if(running)cancel();stop();
   doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||words('app');record=model=picked=null;runs=0;instant=0;highlight='';by='status';
-  visible=true;selection='document';ctx.ui.page='Model';check();render();
+  visible=true;ctx.onShow?.();selection='document';ctx.ui.page='Model';check();render();
  }
  /** Cancel the run. Before the server has named it, the wish is kept and sent once it has. */
  async function cancel(){
@@ -273,7 +273,7 @@ export function createTracingView(ctx){
  return {
   kind:'tracing',active:()=>visible,open,run,cancel,renderPage,
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;stop();if(running)cancel();},
   document:()=>doc,record:()=>record,refusal:()=>refusal,
  };
