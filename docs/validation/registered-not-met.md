@@ -2522,6 +2522,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143."
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "b covered in at least 92 %"
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F18; Check: the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5; Threshold: converged, within 0.5 %, truth inside; the early stop `not_converged`; Measured: E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs (before the fix: E = 150 GPa after 2 runs, `converged`); the early stop: **converged within 0.1 standard error of the full fit, registered, not met** since the polish of amendment 4 finishes the search
+  - **Cause:** "since the polish of amendment 4 finishes the search"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the early stop `not_converged`"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
