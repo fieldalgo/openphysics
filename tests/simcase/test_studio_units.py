@@ -97,7 +97,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # variably saturated flow documents are for the command line and the API (simcase.richards2d)
             "flow.richards2d",
             # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
-            "flow.compressible2d"}
+            "flow.compressible2d", "em.electrostatic_actuation2d"}
 
 
 @pytest.fixture
