@@ -2779,7 +2779,7 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
   file of this page. Before another frame takes the place of runs or edits that no file holds, the page asks. File › Save
   (Ctrl+S) saves the session when there are runs and the document otherwise, unless the tab holds a project, whose
-  file has no frame in it. **Save document** (on the document row) writes the file's own text while the document is
+  file has no frame in it; the save dialog and its message say so. **Save document** (on the document row) writes the file's own text while the document is
   unedited, and two-space JSON with a final newline after an edit.
 - **Fields from the slot table.** The page has no rules of its own about values. `GET /api/form/{type}` answers, for
   any registered physics type, the slots that apply to its documents: each path pattern, its slot kind, value forms,
