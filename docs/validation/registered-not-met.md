@@ -1550,6 +1550,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "There BDF2, which is not monotone, still undershoots by 2.3 % of the first voltage; C2b's tolerance was set after the probe."
   - **Next action:** "Where strict non-negativity matters, use `time_integration="backward_euler"` (C2c), which is first order."
   - **Impact:** 3D transient eddy currents (time domain): not established: "on the saturating core with two start steps"
+- **Item** ([Iterative solve (hx-pcg)](../packages/galerkin/transient_eddy_current_3d.md#iterative-solve-hx-pcg)): Case: R4 transformer; Largest difference (Haswell / SkylakeX): 5.6e-12 / 9.0e-12; voltage 7.2e-10 / 8.0e-10; Largest iterations per step: 43; ports 103–104; Gate 1e-10: **not met** (voltage)
+  - **Cause:** "the direct solve itself moves by 7.6e-10 when σ changes by one part in 2^52"
+  - **Next action:** "Read R4's voltage after the ramp to about 1e-9 of its peak."
+  - **Impact:** 3D transient eddy currents (time domain): not established: "R4 transformer"
 
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 

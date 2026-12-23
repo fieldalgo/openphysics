@@ -69,6 +69,8 @@ Displacement current is neglected. `sigma` and `mu_r` are real, linear and const
 | `time_integration` | `"bdf2"` (default) or `"backward_euler"`. |
 | `backward_euler_steps` | Under BDF2, the backward-Euler steps before BDF2 starts: an integer from 1 (default) to the number of steps. 2 for a current step from rest. |
 | `tree` | `"bfs"` (default) or `"dfs"`. The results do not depend on it (G12). |
+| `solver` | `"direct"` (default: the tree–cotree gauge and sparse LU) or `"hx-pcg"` (an iterative solve, linear materials only; see [Iterative solve (hx-pcg)](#iterative-solve-hx-pcg)). |
+| `fallback` | On the `"hx-pcg"` path, when a step solve is not accepted: `"auto"` (default), `"direct"` or `"raise"` (see the iterative solve). |
 
 Refused with a named error:
 - a time grid that is not uniform, not increasing, not finite or shorter than two instants;
@@ -79,7 +81,9 @@ Refused with a named error:
 - conductor terminals off the walls;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;
-- a singular cotree block (a domain with a hole).
+- a singular cotree block (a domain with a hole);
+- an unknown `solver` or `fallback`, `solver="hx-pcg"` with `magnetic_material`, and `"hx-pcg"` without PyAMG
+  (an `ImportError` that names the option and `galerkin[amg]`).
 
 ## Results
 
@@ -96,6 +100,7 @@ Refused with a named error:
 | `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
 | `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current step](#a-current-step)) |
 | `backward_euler_steps`, `time_integration` | The step rule used |
+| `solver_info` | `None` on the direct path; with `"hx-pcg"`: `path` (`"hx-pcg"` or `"direct-fallback"`), the iterations and corrections of every step solve, the port columns' iterations, the AMG levels, and the setup, solve, matrix-product, preconditioner and projection times |
 | `potentials`, `coil_load`, `conductance`, `stiffness`, `gauge`, `space` | For post-processing: the unit DC potentials, the coil loads, the sigma edge mass, `K`, the gauge and the edge space |
 
 ## Validation
@@ -281,7 +286,8 @@ scheme's integral of its current, so the magnetic part is ½ (I_{k−1} + I_k)(�
 jump of a linear inductance and second order under BDF2. A solid conductor has no flux linkage of its own; ψ serves
 every port alike.
 
-**Validation (registered before the code, 2026-12-22, with one amendment before the code).** The gates came after a
+**Validation (registered before the code, 2026-12-22, with one amendment before the code; the increment solve is a
+second amendment, post hoc, after the first judged run).** The gates came after a
 probe that patched the step schedule in memory on the unchanged engine. C2b's bound was set from that probe. The
 amendment replaced the work formula ½ (I_{k−1} + I_k) V_k Δt, which is first order on BDF2 steps, with the one above,
 and added C7b. Cases: RL, the air toroid coil (R = 1 mΩ) under a 1 A current step, 100 steps to 5 µs; wire, the
@@ -337,6 +343,104 @@ saturated surface cells (μ_d the differential permeability there), which can be
 unsaturated time constant. Otherwise drive a short ramp instead of a step, and do not read the loss of the first
 interval to the accuracy of the rest of the run.
 
+## Iterative solve (hx-pcg)
+
+`solver="hx-pcg"` solves each step's system K + c M_σ (c = 1/Δt for backward Euler, 1.5/Δt for BDF2) on every edge
+off the flux walls, without the tree gauge, by conjugate gradients. It needs the optional PyAMG dependency
+(`galerkin[amg]`) and takes linear materials only.
+
+- **Kernel.** The matrix is singular on the gradients of potentials that are constant on each conductor-and-wall
+  group, as in the time-harmonic `hx-pcg` (σM_σ/Δt removes the gradient kernel inside a conductor). Every load the
+  engine builds is orthogonal to it. The residual and the preconditioner output are projected off it at every
+  iteration.
+- **Preconditioner.** The real auxiliary-space (Hiptmair–Xu) operator of the time-harmonic solve, built on the step
+  matrix itself: one symmetric Gauss–Seidel sweep, the nodal vector interpolation with one smoothed-aggregation
+  V-cycle, and a gradient correction on the vertices of conducting tetrahedra. It is set up once per step
+  coefficient, so twice at most, and one is held at a time.
+- **Tolerances.** Those of the time-harmonic solve in real arithmetic: power-of-two scaling, relative tolerance
+  1e-13 against the norm of the load, the iteration cap ceil(100 n^(1/3)), and up to three corrections accepted on B
+  (max |curl e| ≤ 1e-12 max |B|).
+- **Ports.** Current-driven conductors and voltage-driven coils border the direct system. Here they are eliminated
+  by a Schur complement: once per coefficient their columns A_c⁻¹[−M_σ d, b] are solved; each step then needs one
+  solve and a small dense system of the port equations.
+- **Increments.** Each step solves for the change from the previous step, δ = a₀,k − a₀,k−1, from the load
+  f_k − A a₀,k−1. The relative tolerance then applies to the change itself, with an absolute floor of
+  2^-52 ‖|A||a₀,k−1| + |f_k|‖ on its residual. A step whose change is already below the floor keeps the previous
+  solution and is listed in `solver_info["floor_steps"]`. Corrections are accepted on the full field's B.
+  This was added after the first judged run (post hoc, below). A plain warm start, starting each step's full solve
+  from the previous solution, saved only 6–7 % of the iterations on the selection cases and is not used.
+- **Fallback.** When a step solve is not accepted (the cap, a breakdown, a failed projection, no accepted
+  correction):
+  - `fallback="auto"` (default) solves the whole run directly, unless the direct solve's estimated peak memory
+    exceeds the memory available. The estimate is about 2.88e-6 N^1.20 GiB for N cotree unknowns, a fit on box
+    meshes; other geometries fill differently. The memory available is the smaller of `MemAvailable` and the room
+    under a cgroup limit. If it exceeds that, the run raises `TransientEddyCurrent3DConvergenceError` naming the
+    estimate, the memory and the failed step. If neither memory reading is available, it solves directly.
+  - `"direct"` always solves directly.
+  - `"raise"` always raises `TransientEddyCurrent3DConvergenceError`.
+
+`solver_info["path"]` says which ran.
+
+**Validation (registered before the code, 2026-12-22, with one amendment before the code; the increment solve is a
+second amendment, post hoc, after the first judged run).** The agreement bound 1e-10 is the time-harmonic
+`hx-pcg`'s, fixed from the tolerances before any comparison. Cases:
+- R1: G1's slab;
+- R2: G6's wire driven by current;
+- R3: G8's air toroid driven by voltage;
+- R4: G9's current transformer;
+- R5: a unit box with a conducting cube in its middle, all faces walls with a stepped uniform field, `box_mesh(n, n, n)`.
+
+Measured with the increment solve, on Linux with the Haswell and SkylakeX OpenBLAS kernels (one thread). Each
+difference is max |hx-pcg − direct| / max |direct| over the run; the largest over B, the loss, the energy, the source
+work, the port currents and the port voltages is listed, with the port voltage separately where it is larger.
+
+| Case | Largest difference (Haswell / SkylakeX) | Largest iterations per step | Gate 1e-10 |
+|---|---|---|---|
+| R1 slab, BDF2 and backward Euler | 2.2e-14 / 2.2e-14 | 45 | met |
+| R2 wire, three step rules | 5.3e-13 / 5.2e-13 (voltage) | 29; ports 48 | met |
+| R3 air toroid, two step rules | 7.9e-14 / 1.0e-13 | 0; ports 48 | met |
+| R4 transformer | 5.6e-12 / 9.0e-12; voltage 7.2e-10 / 8.0e-10 | 43; ports 103–104 | **not met** (voltage) |
+| R5 box, n = 12, 16 | 1.1e-13 / 1.2e-13 | 84, 89 | met |
+
+- The default `solver="direct"` is unchanged: G14's digest per kernel is the same, the default never imports PyAMG.
+- Iteration growth on R5 from n = 12 to 24: 84, 89, 94, 100 (SkylakeX 101), 1.19 times, against the bound 2.
+- The energy balance (source work against the trapezoid loss) of R2–R4 agrees with the direct solve's to 1.7e-13
+  (the gate 1e-8).
+- G1, G2's slab and G4's sphere meet their own analytic bounds on the hx-pcg path. Two runs, in one process and in a
+  fresh one, give identical bytes.
+- R4's secondary voltage goes to about 1e-13 V after the ramp. There the difference is 7.2e-10 of its peak against
+  the bound 1e-10, and the direct solve itself moves by 7.6e-10 when σ changes by one part in 2^52 (see
+  [Limits](#limits)). Read R4's voltage after the ramp to about 1e-9 of its peak. The registered solve, before
+  the increments, missed by 7.3e-10 / 8.6e-10.
+- The increment solve against the registered one (Haswell, iterations of all step solves and solve time):
+
+  | Case | Registered | Increments | Steps at the floor |
+  |---|---|---|---|
+  | R1 | 1,147 its, 1.6 s | 569 its, 0.7 s | 23 of 25 |
+  | R2 | 4,752 its, 9.3 s | 1,743 its, 3.5 s | 97 of 100 |
+  | R4 | 20,513 its, 142 s | 5,947 its, 43 s | 172 of 200 |
+  | R5 n = 24 | 302 its, 54 s | 199 its, 39 s | 0 of 3 |
+
+  R3 needs no iterations (σ = 0: its load comes from the port alone). A step stopped at the floor leaves a residual
+  of at most 7.6e-15 of its full load. R4's whole field at the last instant differs from the direct solve by
+  5.4e-13, 6.0e-13 and 8.6e-13 (relative) over 50, 100 and 200 steps: the floor does not accumulate.
+
+**Robustness and size**, on the registered solve before the increments unless stated (judged only as solved
+without a fallback; all were):
+- On R5's box at n = 12: Δt = 1e-4, 1e-2, 1 and 100 times the cube's diffusion time take 91–93, 67–73, 50–52 and
+  49 iterations per step; σ = 1e3, 1e6 and 6e7 S/m take 49, 67–73 and 89–91; two conductors in contact at 1e6 and
+  1e2 S/m take 67–71; a mesh stretched 20 : 1 : 1 takes 467–491.
+- A load with a kernel component of rounding size (64 · 2^-52 of its norm) is accepted with the projection and
+  refused without it.
+- At `box_mesh(40, 40, 40)` (383,661 cotree unknowns, 433,720 edges), where the direct solve ran out of 12 GiB,
+  hx-pcg solved three steps in 544 s at a peak of 1.6 GiB with the increments (121, 59, 59 iterations; 712 s and
+  121, 124, 124 before). The direct solve at n = 24 (81,685 cotree unknowns) took 231 s and 2.6 GiB; hx-pcg took
+  52 s and 0.39 GiB.
+- The fallback's memory estimate against the measured direct peak: 0.79–1.06 on the boxes, 0.27–0.39 on the slab,
+  the wire, the toroid and the transformer, so it underestimates other geometries by up to a factor of 3.7.
+- On R1 the preconditioner takes 82 % of the solve time and the matrix products 2 %; on the box at n = 20 the
+  projections take 70 %.
+
 ## Limits
 
 - **TEAM problems are not evaluated.** TEAM 7 (a plate with a hole) and TEAM 4 (a brick with a hole) make the air
@@ -346,7 +450,14 @@ interval to the accuracy of the rest of the run.
 - Lowest-order edges: `B` is piecewise constant and first order in `h`. The edge dofs and the loss converge at
   second order on the slab.
 - The direct sparse LU limits the mesh size as for the time-harmonic engine (see its
-  [size limits](eddy_current_3d.md#size-limits)). There is no iterative solve.
+  [size limits](eddy_current_3d.md#size-limits)); on a fully 3D box mesh here it stopped between 279,019 and
+  383,661 cotree unknowns (12 GiB). `solver="hx-pcg"` goes further, for linear materials only (it refuses saturable
+  iron). On a mesh stretched 20 : 1 : 1 it needs about seven times the iterations (467–491 per step against
+  67–73), and a conductivity contrast of 1e4 between conductors in contact takes 67–71.
+- A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
+  current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ
+  by one part in 2^52 moves the direct solve's value there by 7.6e-10 of the peak voltage. Read such a voltage to
+  about 1e-9 of the peak, not closer.
 - Saturable iron through single-valued isotropic B–H curves ([Saturable iron](#saturable-iron)). Not offered:
   hysteresis, anisotropy, laminated cores (no homogenisation), temperature dependence, rejected or adaptive steps.
   A current step into a conducting saturating core misses the energy bound (N6, and C1 with
