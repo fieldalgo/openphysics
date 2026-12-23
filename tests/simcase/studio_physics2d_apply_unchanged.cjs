@@ -62,7 +62,7 @@ const examplesOf=a=>JSON.parse(fs.readFileSync(path.join(STATIC,path.basename(a.
 test('every adapter: every shipped example, every row, every form submitted unchanged leaves the document byte-identical',()=>{
  const helpers=V.settingsHelpers(),seen=[],found=[];
  const adapters=P.adapters();
- assert.ok(adapters.length>=4,`the adapters are registered (${adapters.map(a=>a.id)})`);
+ assert.ok(adapters.length>=5,`the adapters are registered (${adapters.map(a=>a.id)})`);
  for(const a of adapters){
   for(const ex of examplesOf(a)){
    const doc=JSON.parse(JSON.stringify(ex.document)),text=JSON.stringify(doc);
