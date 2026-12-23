@@ -68,7 +68,9 @@ use exp(+iωt).
 | `slip_walls` (tags) | rigid without shear or heat flux: symmetry lines and lossless walls; parallel to an axis |
 | `adiabatic_walls` (tags) | rigid no-slip walls without heat flux; the second model keeps the viscous part of its condition only |
 
-- A tag takes one condition, and two tags with a condition may not share an edge. At a shared corner a no-slip wall wins over a drive, and a drive over a slip wall.
+- A tag takes one condition, and two tags with a condition may not share an edge. At a corner a drive shares with a no-slip wall it keeps its component along the
+  wall, so a piston delivers its full volume velocity; the component into the wall is stopped. A drive wins over a slip wall. The delivered flow is
+  in `acoustic_volume_velocity`.
 - `coordinate_system="axisymmetric"` reads the mesh as (r, z). The axis r = 0 needs no condition, and powers are totals
   over the revolution (`viscous_dissipation`, W) instead of per metre of depth (`viscous_dissipation_per_depth`, W/m).
 - `bulk_viscosity` μ_B is 0 when omitted. `isobaric_expansion_coefficient` α is the ideal gas's 1/T0 when omitted. That is
