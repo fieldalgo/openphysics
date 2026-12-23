@@ -1756,18 +1756,49 @@ pub fn build(
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
-    // The faces laid on their lattice as before. Only where a cone or sphere face then has a triangle under
-    // the lattice's smallest angle (which cad_mesh refuses: version 9 section 7) is the model sampled again,
-    // those faces laid at their boundary's spacing; where one still has such a triangle, again with their
-    // rims sampled alike. The first sampling that leaves no such face is the answer; failing that, the
-    // first, so a model is answered as before unless a face it refused is now laid within the angle.
-    let first = build_with(ids, bodies, meeting, name, sizing, &Relay::default())?;
+    // The faces sampled as before. Where that refuses a sphere face (`surface`, its kernel triangles folded
+    // across an edge: NIST CTC-04 face 14302, a concave corner of three fillets whose kernel points lie in a
+    // cluster up to 0.16 mm outside the face), the model is sampled again with that face seeded from its edge
+    // samples and the kernel's points on it alone (`Relay::seed`), as long as each sampling refuses another
+    // such face. Then, only where a cone or sphere face has a triangle under the lattice's smallest angle
+    // (which cad_mesh refuses: version 9 section 7), the model is sampled again, those faces laid at their
+    // boundary's spacing; where one still has such a triangle, again with their rims sampled alike. The first
+    // sampling that leaves no such face is the answer; failing that, the one before, so a model is answered as
+    // before unless a face it refused is now sampled.
+    let mut seed: HashSet<String> = HashSet::new();
+    let plain = build_with(ids, bodies, meeting, name, sizing, &Relay::default())?;
+    let mut seeded: Option<Result<Value, Unsampled>> = None;
+    loop {
+        let Err(Unsampled(k, f, None, ..)) = seeded.as_ref().unwrap_or(&plain) else { break };
+        let (k, f) = (*k, *f);
+        if seed.len() >= SEED_TRIES || !seed.insert(name(k, f)) {
+            break;
+        }
+        let again = build_with(ids, bodies, meeting, name, sizing, &Relay { seed: seed.clone(), ..Relay::default() })?;
+        let next = match &again {
+            Ok(_) => true,
+            Err(Unsampled(k2, f2, None, ..)) => (*k2, *f2) != (k, f),
+            Err(_) => false,
+        };
+        if !next {
+            break;
+        }
+        seeded = Some(again);
+    }
+    // the first sampling's own answer unless a seeding made the model sampled
+    let first = match seeded {
+        Some(Ok(plc)) => Ok(plc),
+        _ => {
+            seed.clear();
+            plain
+        }
+    };
     let Ok(plc) = &first else { return Ok(first) };
     let flat = flat_lattice(plc);
     if flat.is_empty() {
         return Ok(first);
     }
-    let mut relay = Relay { faces: flat.clone(), rims: HashSet::new() };
+    let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone() };
     let second = build_with(ids, bodies, meeting, name, sizing, &relay)?;
     let still = match &second {
         Ok(plc) => flat_lattice(plc),
@@ -1784,6 +1815,9 @@ pub fn build(
     }
     Ok(first)
 }
+
+/// The most faces seeded again ([`build`]) before the first sampling's answer stands.
+const SEED_TRIES: usize = 8;
 
 /// cad_mesh's LATTICE_MIN_ANGLE_DEG and ANGLE_SURFACES: a cone or sphere face laid on its lattice with a smaller
 /// angle is refused (version 9 section 7).
@@ -1808,6 +1842,9 @@ fn flat_lattice(plc: &Value) -> HashSet<String> {
 struct Relay {
     faces: HashSet<String>,
     rims: HashSet<String>,
+    /// Sphere faces seeded from their edge samples and the kernel's points on them alone, not from the kernel's
+    /// triangles (`lattice::sphere_patch`).
+    seed: HashSet<String>,
 }
 
 fn build_with(
@@ -2304,11 +2341,49 @@ fn build_with(
             collapsed(&triangles, &off, &mesh.positions)
         };
         let mut meshed = vec![false; points.len()];
+        // A sphere face seeded again (`Relay::seed`: the first sampling refused it): from its edge samples and the
+        // kernel's points that lie on it, triangulated in its stereographic plane (lattice::sphere_patch), each
+        // triangle turned to the face's outward side; its kernel triangles are not used. Every other face is
+        // seeded from the kernel's triangles as before.
+        let mut patched: HashSet<usize> = HashSet::new();
+        for (f, &piece) in pieces.iter().enumerate() {
+            let pc = &s.pieces[piece];
+            if !relay.seed.contains(&pc.tag) || !pc.kept || pc.lattice.is_some() {
+                continue;
+            }
+            let (Some(sf @ Surf::Sphere { center, radius }), sense) = (pc.surf, pc.sense) else { continue };
+            let Some(rings) = rings(&s, topo, &lines, f) else { continue };
+            let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+            let on_line: HashSet<u32> = s.lines.iter().flatten().copied().collect();
+            let mut inner: Vec<Vec3> = Vec::new();
+            let mut asked: HashSet<u32> = HashSet::new();
+            for (t, &g) in mesh.triangles.iter().zip(&mesh.tri_face) {
+                if g as usize != f {
+                    continue;
+                }
+                for &k in t {
+                    let q = mesh.positions[k as usize];
+                    if asked.insert(k) && !s.pool.find(q).is_some_and(|v| on_line.contains(&v)) && matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                        inner.push(q);
+                    }
+                }
+            }
+            let pool = &mut s.pool;
+            let Some(tris) = lattice::sphere_patch(center, radius, &loops, &inner, &mut |q| pool.at(q)) else { continue };
+            for [a, b, c] in tris {
+                let (pa, pb, pc3) = (s.p(a), s.p(b), s.p(c));
+                let Some((_, normal)) = sf.project(&s.cuts, (pa + pb + pc3) / 3.) else { continue };
+                let turned = if dot(cross(pb - pa, pc3 - pa), normal * sense) >= 0. { [a, b, c] } else { [a, c, b] };
+                s.add_tri(turned, piece);
+            }
+            patched.insert(f);
+            meshed[f] = true;
+        }
         for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
             let f = f as usize;
             let piece = pieces[f];
             meshed[f] = true;
-            if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept || s.pieces[piece].lattice.is_some() {
+            if s.pieces[piece].surf.is_none() || !s.pieces[piece].kept || s.pieces[piece].lattice.is_some() || patched.contains(&f) {
                 continue;
             }
             let v = t.map(|k| s.pool.at(mesh.positions[*stray.get(&k).unwrap_or(&k) as usize]));
