@@ -714,6 +714,13 @@
   - **다음 조치:** "바꿀 계획은 없습니다."
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "새 빠른 시험의 시간"
 
+### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
+
+- **항목** ([검증](../packages/galerkin/electrostatic_actuation3d.md#검증)): 확인: T14, 새 빠른 시험; 기준: ≤ 30 s; 결과: 판정할 때 28초; 검토 뒤 시험을 더해 36초; 판정: 등록, 미충족
+  - **원인:** "기우는 판의 시험과 자리를 찾지 못한 점의 시험은 독립 검토 뒤에 더했고 그대로 두었습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정전 구동과 풀인: 확립되지 않음: "새 빠른 시험"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **항목** ([검증](../packages/galerkin/electrostatics_3d_open.md#검증)): Id: K7; 경우: 원판 a = 0.5(두께 0), R = 1, h = 0.1, 0.07, 0.05, 8 eps0 a 대비; 기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2, 4.96e-2, 3.50e-2; 차수 1.04 (0.07에서 0.05); 판정: h = 0.1: registered, not met; 감소·차수: 충족
