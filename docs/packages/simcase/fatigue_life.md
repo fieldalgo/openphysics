@@ -78,7 +78,8 @@ tetrahedron, region and centroid, the same two per region (`by_region`), and the
 range, mean stress, count (1 or 0.5), damage and the two study times that bound it.
 
 With Goodman or Gerber, a cycle whose mean stress reaches S_u has infinite damage: that is a static failure,
-not fatigue. The run finishes, warns with `W-FATIGUE-UNBOUNDED`, and gives the number of such tetrahedra and
+not fatigue. A sum beyond the largest floating-point number is infinite too, with any correction: the stress is then
+far above the S-N curve. The run finishes, warns with `W-FATIGUE-UNBOUNDED` and the cause, and gives the number of such tetrahedra and
 the largest finite sum. The arrays hold the infinity; the summary writes `null`. With `--strict` the exit code
 is 3.
 

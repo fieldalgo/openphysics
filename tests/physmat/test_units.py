@@ -916,7 +916,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
     # W-MODES-INCOMPLETE of simcase's mechanics.response_spectrum3d and
     # mechanics.random_vibration3d (the modes leave out mass or the end of the band): 80 until then.
-    # W-FATIGUE-UNBOUNDED of results.fatigue (a mean stress at the ultimate tensile strength): 81 until then.
+    # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     assert len(codes) == 82
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 23

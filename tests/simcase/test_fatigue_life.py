@@ -258,6 +258,32 @@ def test_a_mean_stress_at_the_strength_is_infinite_reported_and_saved(tmp_path, 
     assert found["unbounded_tetrahedra"] == count and found["minimum_repeats_to_failure"]["value"] == 0
 
 
+def unbounded(result):
+    return [d.message for d in result.doc.diagnostics if d.code == "W-FATIGUE-UNBOUNDED"]
+
+
+@pytest.mark.parametrize("correction", ["none", "goodman"])
+def test_an_overflowing_sum_is_not_called_a_static_failure(correction):
+    """Added after the review: the message blamed the tensile strength even without a correction that reads it."""
+    data = insulated(mean_stress_correction=correction)
+    copper = data["materials"]["copper"]
+    copper.update(fatigue_strength_coefficient="1 Pa", fatigue_strength_exponent=-0.02)
+    if correction == "goodman":
+        copper["ultimate_tensile_strength"] = "1e6 MPa"                    # far above any mean stress
+    result = solved(data)
+    assert np.isinf(result.fatigue.miner_sum).all()
+    message, = unbounded(result)
+    assert "largest floating-point number" in message and "tensile strength" not in message
+
+
+def test_a_static_failure_is_named_as_one():
+    data = insulated(mean_stress_correction="gerber")
+    data["physics"]["cycle"]["stress_free_temperature"] = "400 K"
+    data["materials"]["copper"]["ultimate_tensile_strength"] = "100 MPa"
+    message, = unbounded(solved(data))
+    assert "reaches the ultimate tensile strength" in message and "floating-point" not in message
+
+
 # ----------------------------------------------------------------------------- refusals
 
 @pytest.fixture
