@@ -511,12 +511,23 @@ def test_a_loaded_end_face_spoils_only_its_own_vertex(monkeypatch, traction, qua
     assert np.array_equal(np.array(errors) > 1e-6, end)
 
 
-def test_a_loaded_end_is_no_symmetry_plane_and_not_oblique(straight):
-    mesh, result = straight                                             # its ends are symmetry planes
+def test_a_loaded_end_is_no_symmetry_plane_and_not_oblique():
+    mesh = cylinder(0.25, 8, layers=3, growth=1.6)
+    result = solve_straight(mesh, (1.0, 0.6, 0.0), **MATERIAL)
+    assert _front(result, mesh).on_symmetry_plane.sum() == 2
     with pytest.warns(CrackEndWarning, match="carries a load"):         # told, though the result has no such load
         front = _front(result, mesh, traction={"z1": (0.0, 1.0, 0.0)})
     end = front.end_loaded[0]
-    assert end.sum() == 1 and not front.on_symmetry_plane[end].any() and np.isnan(front.j_integral[0, end]).all()
+    assert end.sum() == 1 and np.isnan(front.j_integral[0, end]).all()
+    assert np.array_equal(front.on_symmetry_plane, front.front_end & ~end)
+    # the averages of the other vertices use neither the end's own value nor a mirror image in its face
+    values = np.zeros((len(end), 4))
+    values[:, 0] = np.where(end, 1e6, front.vertex_j_integral[0])
+    edge = np.diff(front.arc_length).mean()
+    parity = [None if out else np.ones(4) for out in end[[0, -1]]]
+    alone = fracture3d._averages(values, front.arc_length, np.where(front.front_end, edge / 2, edge),
+                                 np.full(len(end), edge), None, None, parity)[:, 0]
+    assert np.allclose(front.j_integral[0, ~end], alone[~end], rtol=1e-9)
     base = cylinder(0.25, 8, layers=2, growth=1.6)
     nodes = base.nodes.copy()
     nodes[:, 0] += 0.5 * nodes[:, 2]
