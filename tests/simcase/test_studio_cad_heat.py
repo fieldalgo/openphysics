@@ -18,7 +18,7 @@ from simcase.studio import app, cad_replay
 # cad_document_v6.md section 9: a run of a version 1-4 document solves its upgrade, which the worker
 # makes (cad_replay.upgrade). These tests post version 2 and 3 documents.
 needs_upgrade = pytest.mark.skipif(not hasattr(cad_replay, "upgrade"),
-                                   reason="needs: the worker upgrade of version 1-4 documents (track A, v6 section 9)")
+                                   reason="needs: the worker upgrade of version 1-4 documents (v6 section 9)")
 
 URL = "/api/model3d/cad/heat"
 START, END = ("plate/pad/profile/" + side for side in ("start", "end"))

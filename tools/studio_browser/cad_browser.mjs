@@ -1164,7 +1164,7 @@ try {
     await tab.screenshot({path: join(out, 'z-structures.png')});
     await tab.close();
     const c = z.conditions;
-    check('Z version 11: elastic properties, structural conditions, structural studies and results with track A operations',
+    check('Z version 11: elastic properties, structural conditions, structural studies and results with the document operations',
       ['fixed', 'displacement', 'symmetry', 'pressure', 'force'].every(k => z.kinds.includes(k))
       && z.material.young_modulus === 2e11 && z.material.poisson_ratio === 0.3 && z.material.thermal_expansion === 1.2e-5
       && z.dispFields.join() === 'dx,dy,dz' && z.disp && z.disp.dx === 0.25 && !('dy' in z.disp) && !('dz' in z.disp)
@@ -2281,7 +2281,7 @@ try {
       && ko.box?.title === 'IGES 가져오기' && ko.inch?.units === '읽은 길이 단위: in, mm로 보임'
       && ko.compressed === '이 파일을 더할 수 없습니다: 이 파일은 압축 ASCII 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요.'
       && /^sg-box\.igs에서 솔리드 1개를 가져와 새 모델 sg-box을\(를\) 만들었습니다: body3\./.test(ko.imported ?? ''),
-      result.cards ? result : {cards: false, why: 'tests/simcase/cad_iges_cards.py (the worker track\'s IGES cards) is not in this tree'});
+      result.cards ? result : {cards: false, why: 'tests/simcase/cad_iges_cards.py (the worker\'s IGES cards) is not in this tree'});
     // cad_document_v16.md sections 3 and 4.6: a sequence number led by zeros is IGES too, and an assembly's
     // solids are placed along the file's own products (the translation's root is not shown)
     check('SG an IGES file numbered S0000001 lists as IGES, and an IGES assembly shows its solids under the file\'s products',
