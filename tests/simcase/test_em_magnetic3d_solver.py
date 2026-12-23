@@ -69,6 +69,7 @@ def test_hx_pcg_gives_the_direct_solves_fields(shape):
     report = iterated.summary()["solver"]
     assert report["requested"] == report["path"] == "hx-pcg" and report["iterations"] > 0
     assert report["last_correction"] <= report["largest_accepted_correction"] == 1e-12      # permeabilities of one size
+    assert report["last_correction"] < report["estimated_error"] < 2e-12
     assert any(line.startswith("solver hx-pcg: ") for line in iterated.log)
 
 
@@ -162,7 +163,8 @@ def test_an_iteration_that_fails_factors_only_when_the_memory_allows(monkeypatch
     memory(monkeypatch, 0.5)
     fallen = run(Document.from_dict(document(solver="hx-pcg")), verbose=False)
     assert fallen.summary()["solver"] == {"requested": "hx-pcg", "path": "direct-fallback", "iterations": None,
-                                          "last_correction": None, "largest_accepted_correction": None}
+                                          "last_correction": None, "largest_accepted_correction": None,
+                                          "estimated_error": None}
     assert "solver hx-pcg: not accepted; solved by the direct factorization instead" in fallen.log
     assert fallen.magnetic_flux_density.tobytes() == solved("solenoid", None).magnetic_flux_density.tobytes()
 

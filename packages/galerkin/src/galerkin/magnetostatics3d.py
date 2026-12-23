@@ -263,7 +263,7 @@ class Magnetostatics3DResult:
     reluctivity: np.ndarray | None = None             # (T,) nu = 1/(mu0 mu_r)
     current_density: np.ndarray | None = None         # (T, 3) or (T, 3, k), as given
     magnet_load: np.ndarray | None = None             # (E,) int nu B_r . curl W_e
-    solver_info: dict | None = None                   # solver="hx-pcg": path, iterations, corrections, acceptance, levels
+    solver_info: dict | None = None                   # solver="hx-pcg": path, iterations, estimated_error
 
 
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
@@ -397,8 +397,8 @@ def _not_accepted(info, nu):
     """What the iteration reached, for the refusal: nothing where it ended before a correction."""
     if info.get("last_correction") is None:
         return ""
-    return (f": its last correction was {info['last_correction']:.2g} of the largest B, above {info['acceptance']:.2g}; "
-            f"the permeabilities span a factor of {nu.max() / nu.min():.3g}, which limits what rounding allows")
+    return (f": its last correction was {info['last_correction']:.2g} of the largest B, above "
+            f"{info['acceptance']:.2g}; the permeabilities span a factor of {nu.max() / nu.min():.3g}, which limits what rounding allows")
 
 
 def _solve_hx(space, gauge, K, a, b, curls, nu, vol):
@@ -429,6 +429,8 @@ def _solve_hx(space, gauge, K, a, b, curls, nu, vol):
     info = dict(counts, path="hx-pcg" if x is not None else "direct-fallback")
     if x is None:
         return a, info
+    if info["last_correction"] is not None:                                      # None: every load is zero
+        info["estimated_error"] = _curl_iterate.estimated_error(info["last_correction"], nu)
     a = a.copy()
     a[free] = x
     G = gauge.incidence
