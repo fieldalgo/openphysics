@@ -45,10 +45,12 @@ result.velocity, result.pressure, result.newton_residuals
 ## 결과
 
 `NavierStokes3DResult`는 `Stokes3DResult`의 필드(`velocity`, `edges`, `pressure`, `volumetric_flow_rate`,
-`wall_shear_stress`, `viscous_dissipation`)에 두 필드를 더합니다.
+`wall_shear_stress`, `viscous_dissipation`)에 세 필드를 더합니다.
 
 - `newton_residuals`: 비선형 단계마다의 정규화 잔차입니다. Picard 단계가 먼저, 그다음 Newton 단계입니다.
 - `iteration_count`: 그 단계의 수입니다.
+- `linear_iterations`: `solver="gmres"`이면 선형 풀이마다의 GMRES 반복 수를 차례로 줍니다. Stokes 시작 풀이가
+  있으면 맨 앞입니다. `"direct"`이면 `None`입니다.
 
 ## 풀이
 

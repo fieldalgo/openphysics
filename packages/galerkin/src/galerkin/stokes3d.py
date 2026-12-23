@@ -70,7 +70,9 @@ class Stokes3DResult(ResultSurface):
     volumetric_flow_rate {tag: m^3/s}, the outward flux int u . n dS through each face tag;
     wall_shear_stress {tag: (F_tag, 3) Pa}, the tangential part of the traction -sigma n that the fluid exerts
     on the wall (n the fluid's outward normal) at the centroid of each face of the tag, in the order of
-    mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W. Arrays are read-only.
+    mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W; linear_iterations and
+    linear_relative_residual, the MINRES iteration count and the true relative residual of solver="minres" and
+    "minres-amg" (None for "direct"). Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -80,11 +82,14 @@ class Stokes3DResult(ResultSurface):
     volumetric_flow_rate: dict
     wall_shear_stress: dict
     viscous_dissipation: float
+    linear_iterations: int | None = None
+    linear_relative_residual: float | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
-                              "wall_shear_stress": "Pa", "viscous_dissipation": "W"})
+                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "linear_iterations": "1",
+                              "linear_relative_residual": "1"})
 
 
 def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
@@ -144,7 +149,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     rhs = [(load - A @ u)[free], -(B @ u)]
     if solver != "direct":
         block = "amg" if solver == "minres-amg" else "ilu"
-        return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, block))
+        velocity_free, pressure, iterations, residual = _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance,
+                                                                 block)
+        return _finish(problem, mesh, u, free, velocity_free, pressure, int(iterations), float(residual))
     if enclosed:
         c = sp.csr_matrix(problem.mean[None, :])
         blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
@@ -180,17 +187,17 @@ def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_blo
     pressure = x[len(free):]
     if enclosed:
         pressure = pressure - (problem.mean @ pressure)/np.sum(problem.mean)
-    return x[:len(free)], pressure
+    return x[:len(free)], pressure, iterations, residual
 
 
-def _finish(problem, mesh, u, free, velocity_free, pressure):
+def _finish(problem, mesh, u, free, velocity_free, pressure, iterations, residual):
     u[free] = velocity_free
-    return _result(problem, mesh, u, np.array(pressure))
+    return _result(problem, mesh, u, np.array(pressure), iterations, residual)
 
 
-def _result(problem, mesh, u, pressure):
+def _result(problem, mesh, u, pressure, iterations=None, residual=None):
     velocity, flow, shear, dissipation = common.summaries(problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return Stokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
-                          dissipation)
+                          dissipation, iterations, residual)

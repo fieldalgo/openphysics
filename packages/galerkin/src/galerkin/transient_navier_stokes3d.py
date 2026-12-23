@@ -82,8 +82,9 @@ class TransientNavierStokes3DResult(ResultSurface):
     of the boundary at time[k+1], from the consistent reactions of its prescribed velocity components (a node
     shared by two tags counts in both); newton_residuals (S,) the final normalized residual of every step;
     iteration_count the number of Newton solves over all steps; volumetric_flow_rate {tag: (S+1,) m^3/s} for every
-    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant. Arrays are
-    read-only.
+    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant;
+    linear_iterations, with solver="gmres", the GMRES iteration count of every linear solve in order over all steps,
+    None for "direct". Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -95,11 +96,12 @@ class TransientNavierStokes3DResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     volumetric_flow_rate: Mapping = MappingProxyType({})
+    linear_iterations: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "wall_force": "N",
-                              "iteration_count": "1", "volumetric_flow_rate": "m^3/s"})
+                              "iteration_count": "1", "volumetric_flow_rate": "m^3/s", "linear_iterations": "1"})
 
 
 def _at(value, t):
@@ -334,4 +336,5 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     for array in (t, velocity, pressures, *wall.values(), *flow.values()):
         array.setflags(write=False)
     return TransientNavierStokes3DResult(mesh, t, velocity, mesh.edges, pressures, MappingProxyType(wall),
-                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow))
+                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow),
+                                         tuple(int(k) for k in LAST["gmres_iterations"]) if solver == "gmres" else None)
