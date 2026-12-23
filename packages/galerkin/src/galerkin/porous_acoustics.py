@@ -42,6 +42,9 @@ PERMEABILITY_RANGE = (0.05, 1e4)
 GAS_TOLERANCE = 1e-2
 #: |k| h of an element in a porous region, k the material's wavenumber, above which a solve warns: linear, quadratic
 LARGEST_MATERIAL_STEP = {1: 0.3, 2: 1.0}
+#: kg/m^3 of the solid a frame is made of, its bulk density over 1 - porosity, above which a warning comes: nickel and copper, the
+#: densest of the usual metal foams, have 8900. The porosity may be this much too high, which counts in very open foams
+LARGEST_SOLID_DENSITY, POROSITY_ALLOWANCE = 1e4, 0.005
 #: of a MovingFrame; displacement elements lock where the frame hardly changes its volume
 LARGEST_POISSON_RATIO = 0.45
 #: -Im Z over Re Z of a thin layer on an absorber from which it is taken for a sheet with a mass
@@ -50,6 +53,15 @@ SHEET_RATIO = 10.0
 
 class PorousMaterialWarning(UserWarning):
     """A porous material outside its model's range, or a mesh too coarse for it."""
+
+
+def _check_bulk_density(density, porosity, stacklevel):
+    """Warn where the density of the solid was perhaps given for that of the frame."""
+    solid = density / (1 - porosity + POROSITY_ALLOWANCE)
+    if solid > LARGEST_SOLID_DENSITY:
+        warnings.warn(f"frame_mass_density, {density:.4g} kg/m^3, with a porosity of {porosity:g} makes the solid of the frame about {solid:.3g} kg/m^3 "
+                      f"heavy, more than any usual one: it is the bulk density of the dry material, its mass over its whole volume. If {density:.4g} is the "
+                      f"density of the solid itself, the frame has {density * (1 - porosity):.3g}", PorousMaterialWarning, stacklevel=stacklevel)
 
 
 def _positive(name, value):
@@ -152,6 +164,8 @@ class JohnsonChampouxAllard(_Porous):
             warnings.warn(("static_thermal_permeability" if own else "porosity thermal_characteristic_length^2 / 8") + f" is {ratio:.3g} "
                           "times dynamic_viscosity / airflow_resistivity, 1 for round pores and 0.1 to 600 for measured foams: check the "
                           f"units ({'m^2' if own else 'm'}, Pa s/m^2)", PorousMaterialWarning, stacklevel=2)
+        if self.frame_mass_density is not None:
+            _check_bulk_density(self.frame_mass_density, self.porosity, 3)
 
     def _thermal_permeability(self):
         given = self.static_thermal_permeability
@@ -213,6 +227,7 @@ class MovingFrame:
                 raise ValueError(f"{name} must lie in 0 to {most:g}, not {value:g}" + (
                     ": a frame that keeps its volume needs elements this solver does not have" if name == "poisson_ratio" and value > most else ""))
             object.__setattr__(self, name, value)
+        _check_bulk_density(self.frame_mass_density, absorber.porosity, 3)
 
 
 def _biot(material, density, mass_density):
@@ -241,7 +256,8 @@ def moving_frames(porous_regions, porous, frequency, mass_density, longest_edge,
         k, step, limit = float(np.sqrt(np.abs(squares).max())), longest_edge(cells), LARGEST_MATERIAL_STEP[2]
         if k * step > limit * (1 + 1e-9):
             warnings.warn(f"the longest edge in porous region {name!r}, {step:.3g} m, is {k * step:.3g} times 1/|k| of the slowest wave in "
-                          f"its moving frame, {1 / k:.3g} m (at most {limit:g}): use edges of at most {limit / k:.3g} m there",
+                          f"its moving frame, {1 / k:.3g} m (at most {limit:g}): use edges of at most {limit / k:.3g} m there. If that is far finer than "
+                          f"you expect, check youngs_modulus, {material.youngs_modulus:.4g} Pa: a foam has 10^4 to 10^6 Pa",
                           PorousMaterialWarning, stacklevel=stacklevel)
         out.append((cells, r, g, lam, n))
     return out
