@@ -4,6 +4,11 @@
 
 [Suite documentation](https://github.com/fieldalgo/openphysics/blob/main/docs/README.md)
 
+```bash
+pip install physmat           # Python 3.12 or later; numpy and scipy
+pip install "physmat[rii]"    # with the refractiveindex.info database reader (PyYAML)
+```
+
 Optical dispersion first (complex refractive index and permittivity versus
 wavelength), with a slot for the thermal and mechanical constants a
 multiphysics solver will need later. Independent of any solver: numpy + scipy,

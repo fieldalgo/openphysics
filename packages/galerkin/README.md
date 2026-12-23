@@ -4,6 +4,10 @@
 
 [Suite documentation](https://github.com/fieldalgo/openphysics/blob/main/docs/README.md)
 
+```bash
+pip install galerkin          # Python 3.12 or later; numpy and scipy
+```
+
 A finite-element solver engine written in pure Python (numpy + scipy.sparse),
 built with an analytical-validation-first approach. It covers 2D
 electromagnetics, 3D cavity eigenmodes, steady and transient 2D heat

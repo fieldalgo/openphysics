@@ -4,6 +4,10 @@
 
 [Suite documentation](https://github.com/fieldalgo/openphysics/blob/main/docs/README.md)
 
+```bash
+pip install sipi              # Python 3.12 or later; brings galerkin and meshine
+```
+
 Per-unit-length parameters of printed-circuit-board transmission lines from
 their cross-section: layered dielectrics, rectangular traces, quasi-static
 (quasi-TEM) analysis on the galerkin finite-element engine with meshes from

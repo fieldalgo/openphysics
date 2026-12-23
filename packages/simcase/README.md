@@ -12,8 +12,7 @@ results. The browser UI that edits the document is
 depends on it.
 
 ```bash
-# From the repository root; installs the local runtime packages together.
-python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
+pip install simcase                    # Python 3.12 or later; brings galerkin, meshine and physmat
 python -m simcase example soi_strip > model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
@@ -26,13 +25,11 @@ electric conduction and Joule heating, mechanics, waveguide modes (`em.modes2d`)
 cavities (`em.cavity3d`). No kind reads format 0.2 any more: a 0.2 document is refused by name
 (`E-FORMAT`): [document format 0.3](../../docs/packages/simcase/document_format.md). The separate
 `openphysics` distribution is the complete product from 0.0.2: it installs the
-OpenPhysics packages with Studio and provides the `openphysics` command; the 0.0.1
-on PyPI is an empty name reservation. See the
-[repository setup](https://github.com/fieldalgo/openphysics/blob/main/README.md)
-for the full development install. The editable paths above require a monorepo
-checkout; an individual sdist does not contain sibling packages or the repository
-root. When installing downloaded artifacts, pass their paths to pip together with
-local artifacts for the sibling dependencies.
+OpenPhysics packages with Studio and provides the `openphysics` command. Version 0.0.1 of every name was an empty name
+reservation. To work on the code, see the
+[repository setup](https://github.com/fieldalgo/openphysics/blob/main/README.md). When
+installing downloaded files instead, pass their paths to pip together with those of
+galerkin, meshine and physmat.
 
 `model_results/` contains `summary.json` (SI values with their units: the vacuum wavelength
 and effective index per study point, group index, mesh statistics, timings, diagnostics),
@@ -510,7 +507,7 @@ panel on the right, a log at the bottom. It edits the same document a script
 edits and asks a local server to mesh and run it with the same engine.
 
 ```bash
-python -m pip install -e "packages/simcase[studio]"  # from the repository root, after the runtime install
+pip install "simcase[studio]"
 simcase-studio                # http://127.0.0.1:8765, opens the browser
 simcase-studio --workspace    # experimental model workspace at /workspace
 python -m simcase.studio --port 9000 --no-browser
