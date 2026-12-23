@@ -95,8 +95,8 @@ class BuoyantFlow3DResult(ResultSurface):
     sum of the absolute generated, reaction, prescribed-flux and convective rates per dof and of the enthalpy flows
     through the exterior faces, plus |int rho_c T div u|); plain_energy_balance: |heat in - enthalpy out| over the
     same gross heat, without the divergence term (Taylor-Hood's discrete divergence makes it nonzero). newton_residuals: the normalized residual after every
-    Newton step of the last continuation step; continuation: one entry per step tried, (fraction of g, Newton
-    iterations, final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the
+    Newton step of the last continuation step, against the rows' own scale; continuation: one entry per step tried,
+    (fraction of g, Newton iterations, final residual, converged, stalled linear solves); continuation_requested: the step limit asked for. rayleigh_number: the
     estimate g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
     peclet_number: the cell Peclet number per tetrahedron; warnings: strings.
     """
@@ -142,23 +142,42 @@ def _refuse_two_conditions(first, a, second, b):
 
 
 def _newton(system, state, s, iterations, krylov=None):
+    """One Newton attempt at fraction s of gravity: (state, history, converged, record).
+
+    Stopping rule: Newton goes on while the normalized residual against the rows' own scale (``own_norm``, without
+    the rounding floor) is above the tolerance. The floor (galerkin._rounding_floor) only decides whether a stalled
+    iteration is accepted: one whose own residual no longer falls to at most half of the last, or the last step
+    allowed; it is accepted as converged at rounding when the floored residual meets the tolerance. A stalled
+    linear solve (solver="gmres") ends the attempt as not converged, so the accepted last step is never one.
+    The history is of the own residual; record holds the stalled linear solves and whether the attempt was
+    accepted at rounding."""
     u, pressure, temperature = state
-    history = []
-    norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
-    history.append(norm)
-    for it in range(iterations):
-        if norm <= TOLERANCE:
+    history, record = [], {"linear_stalls": 0, "at_rounding": False}
+    floored, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
+    history.append(system.own_norm)
+    converged = False
+    for it in range(iterations + 1):
+        own = history[-1]
+        if own <= TOLERANCE:
+            converged = True
             break
-        if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
+        stalled = (len(history) >= 2 and own > 0.5 * history[-2]) or it == iterations
+        if stalled and floored <= TOLERANCE:
+            converged = record["at_rounding"] = True             # at the rounding level of the rows' terms
+            break
+        if it == iterations:
+            break
+        if it >= STALL_AFTER and own > STALL_DROP * history[0]:
             break                                                  # stalled: the caller ramps gravity instead
-        if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
+        if not (np.isfinite(own) and np.all(np.isfinite(J.data))):
             break
         if krylov is not None:
             try:
-                step, count = krylov.solve(J, -vector, _bkrylov.forcing(norm))
+                step, count = krylov.solve(J, -vector, _bkrylov.forcing(own))
             except _bkrylov.LinearStall as exc:
-                # ends this Newton attempt as a failed one: the caller ramps gravity, and the error names the stall
+                # ends this attempt as not converged: the caller ramps gravity, and the error names the stall
                 system.linear_stall = exc
+                record["linear_stalls"] += 1
                 LAST.setdefault("gmres_stalls", []).append((s, exc.iterations, exc.residual))
                 break
             LAST.setdefault("gmres_iterations", []).append(count)
@@ -170,9 +189,10 @@ def _newton(system, state, s, iterations, krylov=None):
             step = lu.solve(-vector)
             step += lu.solve(-vector - J @ step)                   # one refinement step
         u, pressure, temperature = system.update(u, pressure, temperature, step)
-        norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
-        history.append(norm)
-    return (u, pressure, temperature), history, norm <= TOLERANCE
+        floored, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
+        history.append(system.own_norm)
+    LAST["floored_residual"] = floored
+    return (u, pressure, temperature), history, converged, record
 
 
 def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
@@ -292,21 +312,24 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
         temperature[system.fixed_tt] = t0[system.fixed_tt]
         start = (u, pressure, temperature)
     path = []
-    state, history, ok = _newton(system, start, 1.0, newton_iterations, krylov)
+    state, history, ok, record = _newton(system, start, 1.0, newton_iterations, krylov)
     part_norms = list(system.part_norms)
-    path.append((1.0, len(history) - 1, history[-1], ok))
+    path.append((1.0, len(history) - 1, history[-1], ok, record["linear_stalls"]))
+    last_record = record
     reached = 1.0 if ok else 0.0
     if not ok and steps_limit > 1:
         fractions = [2.0 ** -(steps_limit - 1 - i) for i in range(steps_limit)]
         state, reached = start, 0.0
         for fraction in fractions:
-            trial, history, ok = _newton(system, state, fraction, newton_iterations, krylov)
-            path.append((fraction, len(history) - 1, history[-1], ok))
+            trial, history, ok, record = _newton(system, state, fraction, newton_iterations, krylov)
+            path.append((fraction, len(history) - 1, history[-1], ok, record["linear_stalls"]))
+            last_record = record
             part_norms = list(system.part_norms)
             if not ok:
                 break
             state, reached = trial, fraction
         ok = ok and reached == 1.0
+    LAST["linear_stalls"] = sum(p[4] for p in path)
     if not ok:
         where = ""
         if len(system.parts) > 1:
@@ -328,6 +351,8 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
             + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
                if getattr(system, "at_rounding", False) else ""), reached, path[-1][2], path)
     LAST["newton_residuals"] = tuple(history)
+    LAST["at_rounding"] = last_record["at_rounding"]
+    system.accepted_at_rounding = last_record["at_rounding"]
     u, pressure, temperature = state
     if system.gauge:
         pressure = system.zero_mean(pressure)
@@ -524,6 +549,10 @@ def _warnings(system, temperature, velocity, heat):
                    "to about 1000 times worse with it, so the velocity can be wrong by percent; solve with "
                    "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with "
                    "larger differences")
+    if getattr(system, "accepted_at_rounding", False):
+        out.append(f"converged at the rounding level: the last Newton steps no longer halved the residual, which "
+                   f"stayed at {LAST['newton_residuals'][-1]:.2e} of the rows' own scale (above {TOLERANCE:g}) "
+                   "but within the rounding of their terms at the absolute temperature level")
     rayleigh = {}
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
