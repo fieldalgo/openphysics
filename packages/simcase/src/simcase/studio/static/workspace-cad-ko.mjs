@@ -278,7 +278,7 @@ const labels = new Map(Object.entries({
   'Provide a positive finite conductivity in W/(m K).': '열전도율은 0보다 큰 유한한 값(W/(m·K))으로 입력하세요.',
   'Provide a nonnegative finite heat source in W/m³.': '체적 발열률은 0 이상의 유한한 값(W/m³)으로 입력하세요.',
   'Reselect every unresolved temperature face before solving.': '해석하기 전에 미해결 온도 경계의 면을 모두 다시 선택하세요.',
-  // the worker's CAD_UNRESOLVED sentence from version 10 on (thermal and electric conditions alike; track B)
+  // the worker's CAD_UNRESOLVED sentence from version 10 on (thermal and electric conditions alike)
   'Reselect unresolved boundary conditions before meshing or solving': '풀리지 않은 경계 조건을 메시를 만들거나 풀기 전에 다시 고르세요',
   'Assign a fixed face temperature before running.': '해석하기 전에 면에 고정 온도를 지정하세요.',
   'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
@@ -305,7 +305,7 @@ const labels = new Map(Object.entries({
   'The STEP file is not valid UTF-8 text.': 'STEP 파일이 올바른 UTF-8 텍스트가 아닙니다.',
   'The STEP file holds a control character (U+0000 to U+001F) other than CR, LF and TAB.': 'STEP 파일에 CR, LF, TAB 밖의 제어 문자(U+0000–U+001F)가 들어 있습니다.',
   // version 13: the server's STEP refusal of an assembly (cad_replay.step_export), in Studio's words and
-  // in the earlier sentence of track C's first version
+  // in the earlier sentence of the server's first version
   'An assembly cannot be exported to STEP in this version. Export each part from a part document of its own; the mesh and results of the assembly export as usual.':
     '이 버전에서는 조립체를 STEP으로 내보낼 수 없습니다. 각 부품은 자기 부품 문서에서 내보내세요. 조립체의 메시와 결과는 보통처럼 내보낼 수 있습니다.',
   'An assembly is not exported as STEP in this version.': '이 버전에서는 조립체를 STEP으로 내보내지 않습니다.',
@@ -775,7 +775,7 @@ const V6_MESH_REASONS = {
         `${ko} 나눌 수 없습니다: CAD 커널이 그 면을 전혀 그리지 못합니다. 이 곡면 모양은 지원하지 않습니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)이 이렇습니다. 모양을 바꾸세요. 예를 들어 프로파일을 축에서 떼어 놓으세요`];
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
-  // stage 8 (track C's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other
+  // stage 8 (the server's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other
   // closer than a fraction of the smaller body size without touching. The limit scales with the mesh size
   // used for the pair (the target size, or a body's smaller mesh_size), so a target size below that size
   // times gap_mm / limit_mm resolves the gap; without the size the run used, no number is given.
@@ -784,7 +784,7 @@ const V6_MESH_REASONS = {
     const bk = bodies.length === 2 ? `${bodies[0]}와(과) ${bodies[1]}` : list(bodies);
     const g = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm) : null, lim = Number.isFinite(p.limit_mm) ? sig3(p.limit_mm) : null;
     const faces = (p.faces ?? []).map(String), area = Number.isFinite(p.area_mm2) && p.area_mm2 > 0 ? String(Number(p.area_mm2.toPrecision(2))) : null;
-    // a face without a fixed reference comes as "?<body>/<n>" (track C): named by its body, not by the tag
+    // a face without a fixed reference comes as "?<body>/<n>" from the server: named by its body, not by the tag
     const faceEn = f => f.startsWith('?') ? `a face without a name on ${f.slice(1).split('/')[0]}` : f;
     const faceKo = f => f.startsWith('?') ? `${f.slice(1).split('/')[0]}의 이름 없는 면` : f;
     const where = faces.length ? [` (${faces.every(f => f.startsWith('?')) ? '' : 'faces '}${faces.map(faceEn).join(', ')}${area ? `, about ${area} mm²` : ''})`,
@@ -813,7 +813,7 @@ const QUALITY_REASONS = {
   volume: ['the mesh volume of the body differs from the model', '바디의 메시 부피가 모델과 다릅니다'],
   area: ['the mesh area of the face differs from the model', '면의 메시 넓이가 모델과 다릅니다'],
 };
-// CAD_MESH_QUALITY reason mesher: the mesher failed on a valid model, at this stage (track C's list,
+// CAD_MESH_QUALITY reason mesher: the mesher failed on a valid model, at this stage (the server's list,
 // by meshloom's error kind). The first three depend on the size and the tolerance; plc, regions and
 // internal are defects of Studio's own, which the user reports rather than works around.
 const MESHER_STAGES = {
@@ -829,7 +829,7 @@ const MESH_REASONS = {
   curved: ['it has a face that is not planar', '평면이 아닌 면이 있습니다'],
   inner_loop: ['it has a face with a hole in it', '구멍이 있는 면이 있습니다'],
 };
-// CAD_REVOLVE and CAD_HOLE reasons as approved for track C (params.reason)
+// CAD_REVOLVE and CAD_HOLE reasons as the server gives them (params.reason)
 const REVOLVE_REASONS = {
   axis: ['the axis must be a construction line of the sketch, or its x or y axis', '축은 스케치의 보조선이거나 스케치 x·y축이어야 합니다'],
   crosses: ['the profile crosses the axis; it must lie on one side of it and may touch it', '윤곽이 축을 가로지릅니다. 윤곽은 축의 한쪽에 있어야 하며 축에 닿는 것은 됩니다'],
@@ -1657,7 +1657,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 16 section 15.6: an order 2 solve above the direct solver's bound whose iteration was not accepted
       if (p.reason === 'unsolved') {
         const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
-        // track C's fallback rule: the iteration was not accepted and the factorization would pass the memory
+        // the server's fallback rule: the iteration was not accepted and the factorization would pass the memory
         // limit ({unknowns, factor_mb, limit_mb, element_order}); the earlier params named the direct bound instead
         if (Number.isFinite(p.factor_mb) && Number.isFinite(p.limit_mb))
           return pair(`The second-order structural solve did not converge${Number.isFinite(p.unknowns) ? ` on its ${n(p.unknowns)} unknowns` : ''}: its iteration was not accepted, and factoring it would need about ${n(Math.round(p.factor_mb))} MB, over the ${n(Math.round(p.limit_mb))} MB limit. Use a larger mesh size or element order 1.`,

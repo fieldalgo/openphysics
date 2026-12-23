@@ -6,8 +6,8 @@
 // entry with an English and a Korean label. A refused operation records nothing; the panel keeps the
 // last valid model and names the command or workplane by the refusal's path.
 //
-// The document side of the operations belongs to the feature list (track A,
-// workspace-cad-features.mjs): the panel passes them in as `ops` {addSketch, addFeature,
+// The document side of the operations belongs to the feature list
+// (workspace-cad-features.mjs): the panel passes them in as `ops` {addSketch, addFeature,
 // editFeature, moveFeature, deleteFeature}. Without them the tree is shown read-only.
 import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
 import {transferThroughEdit} from './workspace-cad-changes.mjs';
@@ -115,7 +115,7 @@ export function directionText(d){
 }
 
 /**
- * The tree's operations from the feature list module (track A, workspace-cad-features.mjs). Each
+ * The tree's operations from the feature list module (workspace-cad-features.mjs). Each
  * returns the edited document with the conditions of its input; the view carries the conditions
  * across on the one path (transferThroughEdit, contract section 9) before it replays and records.
  */
@@ -126,7 +126,7 @@ export function treeOperations(features){
   editFeature:(doc,id,set)=>features.editFeature(doc,id,set),
   moveFeature:(doc,id,to)=>features.moveFeature(doc,id,to),
   deleteFeature:(doc,id)=>features.deleteFeature(doc,id),
-  // version 7 (section 7): a drag's offset of one face; absent before track A's stage 5a operations
+  // version 7 (section 7): a drag's offset of one face; absent before the stage 5a operations
   ...(features.offsetFaceDrag?{offsetFaceDrag:(doc,face,distance)=>features.offsetFaceDrag(doc,face,distance)}:{}),
   // version 8 (cad_document_v8.md section 3): a workplane added with the first feature that names it
   ...(features.addWorkplane?{addWorkplane:(doc,plane)=>features.addWorkplane(doc,plane)}:{}),
@@ -151,7 +151,7 @@ export function movesGeometry(before,after){
  * document recorded. A refused edit leaves the history and the document as they were; the caller
  * keeps the last valid reply on screen and words the refusal from its code, params and path.
  * An assembly (version 13) is not carried across this way: its references are qualified by instance and
- * kept by track A's operations themselves (cad_document_v13.md section 6: a replacement or part edit
+ * kept by the document operations themselves (cad_document_v13.md section 6: a replacement or part edit
  * leaves its items to confirm; a unit change or a placement leaves every reference as it was).
  */
 export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true,contacts=null},candidate){
@@ -187,7 +187,7 @@ export const treeLabels={
 };
 
 /**
- * Mount the tree in `host`. options: word, apply(next, label), ops (track A's operations; null: read-only),
+ * Mount the tree in `host`. options: word, apply(next, label), ops (the document operations; null: read-only),
  * openSketch(id) (shows the sketcher), selected (the sketch shown), refusal ({code, params, path}
  * of the last refused operation, to mark its row), facePick (true while a face is being picked).
  */

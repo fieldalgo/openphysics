@@ -3,7 +3,7 @@
 """Structural study runs of a CAD document (cad_document_v11.md sections 6, 9 and 10, draft) through
 cad_study.run: static linear elasticity and the thermal strain of a heat solve.
 
-The models are track E's stage 6a fixtures (data/cad_physics_fixtures.json): a 20 x 10 x 5 mm plate
+The models are the stage 6a acceptance fixtures (data/cad_physics_fixtures.json): a 20 x 10 x 5 mm plate
 (faces left x = 0, right x = 20, bottom y = 0, top y = 10, start z = 0, end z = 5 mm) and two such
 blocks stacked. Closed forms exact for P1 tetrahedra, since the exact displacement is linear in each:
 a bar held by axial supports (one component on each of three orthogonal faces) under an end force

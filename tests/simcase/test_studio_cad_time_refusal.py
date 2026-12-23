@@ -63,7 +63,7 @@ def points(id, coords):
 
 def model(extra, holes=True):
     """A 262 x 12 x 2 mm plate, a hole of 16 points patterned 25 times: F = 16 + 24 x 16 = 400; ``extra``
-    adds a hole of one point, F = 401 (track B's worker test, as a version 12 document with a study);
+    adds a hole of one point, F = 401 (the worker's test, as a version 12 document with a study);
     without ``holes``, the plate alone (F = 0)."""
     grid = [[2 + 2 * (i % 4), 3 + 2 * (i // 4)] for i in range(16)]
     commands = [rect("sketch1", "XY", 0, 0, L, W, "a"),

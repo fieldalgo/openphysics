@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // A first-order structural or thermo-structural study says, beside its Element order, that first-order elements can
-// give much too small a bending deflection (track H's public parts; the numbers are in the guide); other studies and
+// give much too small a bending deflection (measured on public parts; the numbers are in the guide); other studies and
 // second order do not get the line, and the default order is unchanged.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';

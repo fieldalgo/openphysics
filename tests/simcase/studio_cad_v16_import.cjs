@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD document version 16 (cad_document_v16.md sections 4.1 and 11): an import's display `name` and
-// `appearance` as track A's reader takes them, and a saved run that stays current when only they change.
+// `appearance` as Studio's reader takes them, and a saved run that stays current when only they change.
 // The same documents read alike in the worker, with the same codes and paths, in
 // test_studio_cad_upgrade.py::test_a_version_16_import_name_and_appearance_read_alike.
 const test=require('node:test'),assert=require('node:assert/strict');

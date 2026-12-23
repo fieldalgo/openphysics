@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // The bodies a study map shows (workspace-cad-body-surface.mjs bodyFieldSurface): with every body of a one-body
-// record, the surface built from the kept field is the server's own surface, value for value (track C's records of
+// record, the surface built from the kept field is the server's own surface, value for value (the server's records of
 // structural, thermo-structural, transient heat, electric and Joule runs); with some bodies of two, each stress is the
 // volume-weighted mean over its own body's tetrahedra, with a vertex per body where bodies meet, and the ranges are the
 // shown surface's.

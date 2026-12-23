@@ -20,7 +20,7 @@ const {CORPUS,STATIC,load,begin,step}=require('../lib/cad_parametric_apply.cjs')
   process.stdout.write(JSON.stringify(R.isCadHeatType(at)));return;
  }
  if(id==='--material'){                 // a version 6 or 7 document with one material of conductivity <k> on
-  // every body, through track A's operations (cad_document_v6.md section 7): what Studio holds once
+  // every body, through Studio's document operations (cad_document_v6.md section 7): what Studio holds once
   // the user gives the model a material
   const P=await import(STATIC+'workspace-cad-physics.mjs');
   const doc=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
