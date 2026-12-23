@@ -347,6 +347,17 @@ def test_d14_a_quarter_section_stands_for_the_full_one():
     assert b.axial_velocity.max() == pytest.approx(a.axial_velocity.max(), rel=1e-3)
 
 
+COARSE = {"mesh": {"element_size": "10 mm"}}
+
+
+def test_the_potential_of_a_symmetry_side_need_not_be_written():
+    half = {**COARSE, "geometry.components.duct.domain": {"xmin": 0, "xmax": 50, "ymin": -50, "ymax": 50},
+            FLOW+"velocity_symmetry": ["left"]}
+    given = run(changed(INSULATED, {**half, FLOW+"prescribed_electric_potential": {"left": "0 V"}}))
+    found = run(changed(INSULATED, half))
+    assert np.array_equal(given.solved.axial_velocity, found.solved.axial_velocity)
+
+
 def test_d15_thick_walls_do_not_change_the_numbers_of_the_liquid(solved):
     thin = run(changed(INSULATED, {FLOW+"wall_sheet_conductance": {"bottom": "15000 S", "top": "15000 S"}}))
     thick = solved["mhd_duct_thick_walls"]
@@ -356,14 +367,15 @@ def test_d15_thick_walls_do_not_change_the_numbers_of_the_liquid(solved):
 
 # -- D8: refusals that need the mesh or the solve -----------------------------------------------------------------
 
-COARSE = {"mesh": {"element_size": "10 mm"}}
-
-
 @pytest.mark.parametrize("tree, changes, code, path, message", [
     (INSULATED, {**COARSE, FLOW+"prescribed_electric_potential": {"top": "1 V", "left": "0 V"}}, "E-CONTRACT",
      "physics.flow", "touches another electrode"),
     (INSULATED, {**COARSE, FLOW+"velocity_symmetry": ["bottom", "top", "left", "right"]}, "E-CONTRACT",
      "physics.flow", "no wall"),
+    (INSULATED, {**COARSE, FLOW+"velocity_symmetry": ["bottom"],
+                 FLOW+"prescribed_electric_potential": {"bottom": "0 V"}}, "E-CONTRACT", "physics.flow", "'bottom', which the field crosses"),
+    (INSULATED, {**COARSE, FLOW+"magnetic_flux_density": ["1 mT", "20 mT"], FLOW+"velocity_symmetry": ["left"]},
+     "E-CONTRACT", "physics.flow", "part through and a part along"),
     (INSULATED, {**COARSE, FLOW+"wall_sheet_conductance": {"top": "1 S", "lid": "2 S"},
                  "geometry.components.duct.selections": {"lid": {"boundary": "top"}}}, "E-CONTRACT",
      FLOW+"wall_sheet_conductance.lid", "share an edge"),
