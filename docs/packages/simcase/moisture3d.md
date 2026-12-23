@@ -50,11 +50,12 @@ The geometry, [mesh routes](thermal_steady3d.md#mesh-routes) and boundary names 
 
 | Key | Meaning |
 |---|---|
-| `materials.<m>.diffusion_coefficient` | D > 0, such as `"1e-12 m^2/s"` |
+| `materials.<m>.diffusion_coefficient` | D > 0, such as `"1e-12 m^2/s"`, or three values along the material axes 1, 2, 3, such as `["8e-12 m^2/s", "8e-12 m^2/s", "1e-12 m^2/s"]` |
 | `materials.<m>.saturated_moisture_concentration` | C_sat > 0, what the material holds at 100 % relative humidity, such as `"4 kg/m^3"` |
 | `materials.<m>.hygroscopic_expansion_coefficient` | swelling strain per concentration, such as `"2e-4 m^3/kg"`; `mechanics.hygrothermal3d` |
 | `materials.<m>.impermeable` | `true` in place of those three; 0 is not taken for D or C_sat |
 | `materials.<m>.youngs_modulus`, `poisson_ratio`, or `orthotropic` | `mechanics.hygrothermal3d`; [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials) with `material_axes` |
+| `physics.<name>.material_axes` | optional: `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`, the axes of three diffusion values and of an `orthotropic` record alike; the global x, y, z without it (`I-DEFAULT-AXES`) |
 | `materials.<m>.linear_expansion_coefficient` | needed for every material when `temperature` is given |
 | `physics.<name>.initial_relative_humidity` | required, uniform: `"0 %"`, `"40 %"` or a number from 0 to 1 |
 | `physics.<name>.prescribed_relative_humidity` | required: `{boundary: humidity}`, held from the first study time on |
@@ -107,6 +108,7 @@ were fixed before the implementation (2026-12-23). The convergence of the equati
 | mass balance with an impermeable post; its humidity and swelling | ≤ 1e-10; 0 | 1.2e-16; 0 |
 | 1 mm of saturated compound on 0.5 mm of copper, 30 mm square, ten-node: curvature 0.79646 1/m | ≤ 1 % | 0.002 % |
 | scikit-fem weak forms on the same mesh and steps (no evidence of convergence) | ≤ 1e-9 | 7.2e-16 (w), 2.1e-14 |
+| D of three values, in turned regions, regions on the global axes and beside a scalar one, both types, against galerkin called directly (`test_moisture3d_anisotropic_documents.py`) | identical bits | identical |
 | `maximum_step` ignored; `impermeable` ignored | caught | 15 % off the series; humidity 0.23 in the post |
 
 The bent plate is a quarter model on a soft pad under its centre, whose influence is part of the error.
