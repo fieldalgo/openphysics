@@ -140,6 +140,11 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     the scaled coordinates, whatever the parameter does; under a large output (300 K) that noise can look like
     a determined column. A parameter whose column norm is at most 3 ε ‖y / σ‖ / h (two runs per difference, and
     the scatter of a norm) is not determined alone; `identifiability.column_noise` holds ε ‖y / σ‖ / h.
+  - **A column not seen is checked with larger steps.** Such a column is taken again with the step ×10, ×100, … up
+    to 0.1 of the range. If the data then see the parameter, the fit is `not_converged` ("the data see b with a
+    step of h′ but not at h; fit again with jacobian.step h′ or other starts"). If they never do and no parameter
+    moved from its start (a flat start: y = a exp(−b (x + 0.1)) from b = 500), the fit is `not_converged` ("a, b
+    are not visible at this point; try other starts"); it is never `converged` there.
   - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
   - A pair with |ρ| > 0.99 is reported as strongly correlated.
   - These flags do not change the optimum.
@@ -274,6 +279,7 @@ gates were registered with their thresholds before the code.
 | F19 | y = 300 + a x with an unused b, σ = 0.05, output noise 1e-5 stated | b not determined, no interval; a's interval holds the truth | as required (before the fix: b got a standard error and the fit ended `not_converged`) |
 | F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs (before the fix: E = 150 GPa after 2 runs, `converged`); the early stop: **converged within 0.1 standard error of the full fit, registered, not met** since the polish of amendment 4 finishes the search |
 | F20 | y = 101325 + a x, a ∈ [1, 3], start 1.5, no σ | a = 1 at the bound and converged, or not_converged; never the start | a = 1.0 at the lower bound, converged (before the fix: a = 1.5, converged after 2 runs) |
+| F21 | y = a exp(−b (x + 0.1)) from b = 500; with eight starts; and y = 300 + a x + 0.1 b x (ε 1e-5) | not_converged with "try other starts"; converged with b within 3 SE of 3.03; not_converged naming a larger step | as required: b = 2.997 ± 0.027 from eight starts (before the fix: the start returned `converged`) |
 | R1 | 200 random linear fits, offsets 0, 300, 1e6, random bounds, σ or none (seeds 0–19 by default, 20–199 slow) | each at the brute-force constrained optimum (cost within 1e-6) or not_converged | 200 of 200 (before the fix: 30 failed) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
