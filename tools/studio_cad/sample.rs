@@ -1612,6 +1612,9 @@ pub fn build(
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
+    // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before
+    // its neighbours' steps are taken into account (below, where a neighbour samples a rim far finer).
+    let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
     for (i, body) in bodies.iter().enumerate() {
         let neighbours: Vec<usize> = meeting
             .contacts
@@ -2047,6 +2050,7 @@ pub fn build(
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
+                        own_step.insert((piece, l), edge_step);
                         // a cone's seam: sampled on the cone's graded rows
                         if let (Surf::Cone { .. }, Curve::Line { .. }) = (surf, s.curves[l]) {
                             let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
@@ -2181,6 +2185,43 @@ pub fn build(
     for l in 0..s.lines.len() {
         let g = root(&mut group, l);
         step[g] = step[g].min(s.line_step[l]);
+    }
+    // A lattice face on a surface of revolution one of whose rims a neighbour samples far finer than the
+    // face itself would, under a third of the face's own step for it (a band under a fillet of small
+    // radius: NIST FTC-07 faces 657 and 1406, a cone band 2.2 mm wide whose lower rim the fillet samples in
+    // pieces of 0.35 or 0.58 mm, while its upper rim kept the band's own step of 1.4 or 2.3 mm beside rows
+    // at the fine spacing): every rim of the face is sampled at no more than twice that finest rim's step,
+    // so its rows meet both rims alike. Rims only (circles about the axis): sampling the sides along the
+    // meridian finer too made thin triangles on the planar faces beside them. A rim the face itself
+    // samples finely (a frustum's narrow end) changes nothing.
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        let topo = s.cuts[i].topology();
+        for (f, &piece) in pieces.iter().enumerate() {
+            if !matches!(s.pieces[piece].lattice, Some(lattice::Domain::Revolution(_))) {
+                continue;
+            }
+            let rims: Vec<usize> = topo
+                .face_edge_loops(f)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|(e, _)| body_lines[i].get(e as usize).copied().flatten())
+                .filter(|&l| matches!(s.curves[l], Curve::Circle { .. }))
+                .collect();
+            let fine = rims
+                .iter()
+                .filter_map(|&l| {
+                    let now = step[root(&mut group, l)];
+                    own_step.get(&(piece, l)).filter(|&&own| 3. * now < own).map(|_| now)
+                })
+                .fold(f64::INFINITY, f64::min);
+            if fine.is_finite() {
+                for &l in &rims {
+                    let g = root(&mut group, l);
+                    step[g] = step[g].min(2. * fine);
+                }
+            }
+        }
     }
     for l in 0..s.lines.len() {
         let g = root(&mut group, l);
