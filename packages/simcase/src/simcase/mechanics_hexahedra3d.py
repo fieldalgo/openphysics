@@ -14,7 +14,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural as natural_faces
+from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural
+as natural_faces
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
