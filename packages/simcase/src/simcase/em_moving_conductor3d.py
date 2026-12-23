@@ -727,7 +727,7 @@ def summary_text(doc) -> str:
 
 
 KIND = register(PhysicsKind(
-    name=TYPE, types=frozenset({TYPE}), precedence=88,
+    name=TYPE, types=frozenset({TYPE}), precedence=96,
     validate=validate, run=run, summary=summary_text, result_types=(MovingConductor3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a stage of em.moving_conductor3d; use run(document)",
     slots=all_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
