@@ -1070,10 +1070,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
     # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
     # 100 and 30 until then.
-    assert len(codes) == 226
+    # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
+    assert len(codes) == 227
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1550,6 +1551,8 @@ ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relati
 # The registry additions of galerkin.moisture3d (api inputs; the concentration is also a result, with a saturated_
 # role) and its outputs (inward_moisture_mass_rate has the inward_ direction).
 MOISTURE_MENUS = {"moisture_concentration": ("kg/m^3",), "hygroscopic_expansion_coefficient": ("m^3/kg",)}
+# The orthotropic record of simcase's plates, shells and 3D solids (document): its ratios may exceed 0.5.
+ORTHOTROPIC_DOCUMENT_MENUS = {"orthotropic_poisson_ratio": ("1",)}
 MOISTURE_OUTPUT_ONLY = {"moisture_mass": "kg", "exposure_mass": "kg", "moisture_mass_rate": "kg/s"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
 REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
@@ -1962,25 +1965,74 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS, FRAME_DOCUMENT_MENUS,
-              FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
-              CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, THERMOELECTRIC_MENUS, MOISTURE_MENUS,
-              MOISTURE_OUTPUT_ONLY, STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, DUCT_FLOW_MENUS, FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
-              EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
-              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, CRACK_BAND_MENUS, CRACK_BAND_OUTPUT_ONLY,
-              FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
+              EXPLICIT_DYNAMICS_MENUS,
+              EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+              SEMICONDUCTOR_MENUS,
+              FRAME_DOCUMENT_MENUS,
+              FINITE_PLASTICITY_DOCUMENT_MENUS,
+              PARTICLE_MENUS,
+              RAY_MENUS,
+              RAY_OUTPUT_ONLY,
+              APPLIED_FIELD_MENUS,
+              CORE_LOSS_MENUS,
+              CORE_LOSS_OUTPUT_ONLY,
+              PLASTIC_MODELS_MENUS,
+              THERMOELECTRIC_MENUS,
+              MOISTURE_MENUS,
+              MOISTURE_OUTPUT_ONLY,
+              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+              DUCT_FLOW_MENUS,
+              FRAME_SPRING_MENUS,
+              TRANSIENT_FLOW_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_MENUS,
+              TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_CAP_MENUS,
+              PHASE_CHANGE_DOCUMENT_MENUS,
+              FSI_MENUS,
+              EXPLICIT_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_MENUS,
+              REACTING_SPECIES_OUTPUT_ONLY,
+              PHASE_FIELD_MENUS,
+              PHASE_FIELD_OUTPUT_ONLY,
+              PARTICIPATING_RADIATION_MENUS,
+              PARTICIPATING_RADIATION_OUTPUT_ONLY,
+              LAMINATE_FAILURE_MENUS,
+              LAMINATE_FAILURE_OUTPUT_ONLY,
+              CRACK_BAND_MENUS,
+              CRACK_BAND_OUTPUT_ONLY,
+              FRACTURE_ANGLE_MENUS,
+              THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
-              THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-              MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
-              FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
-              EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
-              EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY)
+              THIN_FILM_OUTPUT_ONLY,
+              THIN_FILM_DOCUMENT_MENUS,
+              THERMOVISCOUS_MENUS,
+              THERMOVISCOUS_OUTPUT_ONLY,
+              EXPLICIT_PLASTICITY_MENUS,
+              FSI_DOCUMENT_OUTPUT_ONLY,
+              RICHARDS_MENUS,
+              RICHARDS_DOCUMENT_MENUS,
+              RICHARDS_DOCUMENT_OUTPUT_ONLY,
+              COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+              MOVING_CONDUCTOR3D_MENUS,
+              MOVING_CONDUCTOR3D_OUTPUT_ONLY,
+              MHD_DUCT_MENUS,
+              MHD_DUCT_OUTPUT_ONLY,
+              DUCT_HEAT_MENUS,
+              DUCT_HEAT_OUTPUT_ONLY,
+              MHD_FLOW_MENUS,
+              MHD_FLOW_OUTPUT_ONLY,
+              FLOW3D_LINEAR_OUTPUT_ONLY,
+              STATE_SPACE_MENUS,
+              FRAME_LARGE_DISPLACEMENT_MENUS,
+              EXPLICIT_PAIR_CONTACT_MENUS,
+              EXPLICIT_BULK_VISCOSITY_MENUS,
+              EXPLICIT_ENERGY_CHECK_MENUS,
+              EHL_MENUS,
+              EHL_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
+              ORTHOTROPIC_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2000,18 +2052,43 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
-                       **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS, **EXPLICIT_DOCUMENT_MENUS,
-                       **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
-                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **CRACK_BAND_MENUS,
+                       **APPLIED_FIELD_MENUS,
+                       **CORE_LOSS_MENUS,
+                       **PLASTIC_MODELS_MENUS,
+                       **THERMOELECTRIC_MENUS,
+                       **MOISTURE_MENUS,
+                       **FRAME_SPRING_MENUS,
+                       **EXPLICIT_CONTACT_MENUS,
+                       **TRANSIENT_EDDY3D_MENUS,
+                       **PHASE_CHANGE_DOCUMENT_MENUS,
+                       **FSI_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS,
+                       **COMPRESSIBLE_FLOW_MENUS,
+                       **EXPLICIT_CONTACT_CAP_MENUS,
+                       **PHASE_FIELD_MENUS,
+                       **PARTICIPATING_RADIATION_MENUS,
+                       **LAMINATE_FAILURE_MENUS,
+                       **CRACK_BAND_MENUS,
                        **FRACTURE_ANGLE_MENUS,
-                       **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
-                       **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
-                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
-                       **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS}.items():
+                       **THIN_FILM_MENUS,
+                       **THIN_FILM_DOCUMENT_MENUS,
+                       **THERMOVISCOUS_MENUS,
+                       **EXPLICIT_PLASTICITY_MENUS,
+                       **RICHARDS_MENUS,
+                       **RICHARDS_DOCUMENT_MENUS,
+                       **DESIGN_AMENDMENTS,
+                       **COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
+                       **MOVING_CONDUCTOR3D_MENUS,
+                       **MHD_DUCT_MENUS,
+                       **MHD_FLOW_MENUS,
+                       **DUCT_HEAT_MENUS,
+                       **STATE_SPACE_MENUS,
+                       **FRAME_LARGE_DISPLACEMENT_MENUS,
+                       **EXPLICIT_PAIR_CONTACT_MENUS,
+                       **EXPLICIT_BULK_VISCOSITY_MENUS,
+                       **EXPLICIT_ENERGY_CHECK_MENUS,
+                       **EHL_MENUS,
+                       **ORTHOTROPIC_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2837,7 +2914,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
     # then.
     assert units.quantity("contact_impulse").places == ("result",)
-    assert len(units._ENTRIES) == 826 and len(names) == 1084
+    # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
+    assert len(units._ENTRIES) == 827 and len(names) == 1085
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
