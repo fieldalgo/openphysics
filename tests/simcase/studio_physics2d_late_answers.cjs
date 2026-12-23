@@ -10,7 +10,8 @@
 //  T5  a refusal that arrives after an edit marks no row of the edited document, and Run then runs the edited one;
 //  T6  after another document is opened during a run, Run runs the new document at once and the old run is cancelled;
 //      the old run's late answer leaves the new run alone;
-//  T7  a run whose start is answered after another document was opened is cancelled at once.
+//  T7  a run whose start is answered after another document was opened is cancelled at once;
+//  T8  opening another document clears the old failure text and the time index (the electrochemistry review).
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -125,4 +126,16 @@ test('T7: a run whose start is answered after another document was opened is can
  assert.ok(calls.includes('/api/physics2d/runs/p2d-A/cancel'));
  assert.deepEqual(view.records(),[]);
  assert.equal(view.status(),P.W.run_elsewhere);
+});
+
+test('T8: opening another document clears the old failure text and the time index',async()=>{
+ const {view,routes}=harness();
+ view.open(docA());await tick();
+ routes.status=()=>({run:'p2d-1',status:'failed',error:{detail:'The run failed for A.',code:'E-SOLVE-STOPPED',path:null}});
+ await view.run();
+ assert.equal(view.status(),'The run failed for A.');
+ view.showInstant(2);assert.equal(view.instant(),2);
+ view.open(docB());await tick();
+ assert.equal(view.status(),'');
+ assert.equal(view.instant(),null);
 });
