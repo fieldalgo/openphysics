@@ -137,7 +137,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
         reaction = None
     history = []
     r = problem.residual(u, pressure, multiplier, gauge, free)
-    settled = _flow_residual.Settled(problem, "Navier–Stokes")
+    settled = _flow_residual.Settled(problem)
     if initial_velocity is None and r <= _TOLERANCE and settled(u):
         reaction = problem.A @ u + problem.oseen(u) @ u + problem.B.T @ pressure - problem.load
         return problem, u, pressure, multiplier, reaction, history
