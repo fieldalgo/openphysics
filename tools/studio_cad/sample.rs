@@ -2503,7 +2503,7 @@ pub fn build(
     }
     // cad_document_v16.md section 17.2: each locked facet edge's point on the exact geometry, nearest
     // its chord's midpoint, read on the final vertices (after the snaps above), by its vertices.
-    let edge_points = s.sizing.edge_points.then(|| edge_points(&s, &facets, &locked, &facet_piece));
+    let edge_points = s.sizing.edge_points.then(|| edge_points(&s, &facets, &locked, &facet_piece, &used));
     let mut renumber = vec![u32::MAX; used.len()];
     let mut vertices: Vec<[f64; 3]> = Vec::new();
     for (v, p) in s.pool.points.iter().enumerate() {
@@ -2544,10 +2544,21 @@ const EDGE_POINT_RESIDUAL_MM: f64 = 1e-9;
 
 /// Each edge of a locked facet (pool vertices `a < b`) once, with the point of the exact geometry nearest
 /// its chord's midpoint: on the model edge's curve where the edge is a segment of one, else on the surface
-/// of the facet's face; `None` where the projection fails or the point does not project onto itself
-/// within [`EDGE_POINT_RESIDUAL_MM`].
-fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_piece: &[usize]) -> std::collections::BTreeMap<(u32, u32), Option<[f64; 3]>> {
+/// of the facet's face; then every other segment of a curved model edge whose ends are PLC vertices (a
+/// circle that bounds or splits a planar face, an imprinted round contact on a flat face), on its curve.
+/// `None` where the projection fails or the point does not project onto itself within
+/// [`EDGE_POINT_RESIDUAL_MM`].
+fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_piece: &[usize], used: &[bool]) -> std::collections::BTreeMap<(u32, u32), Option<[f64; 3]>> {
+    let on_curve = |curve: &Curve, m: Vec3| -> Option<Vec3> {
+        curve.project(&s.cuts, m).filter(|q| curve.project(&s.cuts, *q).is_some_and(|r| len(r - *q) <= EDGE_POINT_RESIDUAL_MM))
+    };
     let mut out = std::collections::BTreeMap::new();
+    for (&(u, v), lines) in &s.segs {
+        let Some(&l) = lines.iter().find(|&&l| s.curved_line[l]) else { continue };
+        if used.get(u as usize) == Some(&true) && used.get(v as usize) == Some(&true) && u != v {
+            out.insert(key(u, v), on_curve(&s.curves[l], mid(s.p(u), s.p(v))).map(|q| [q.x, q.y, q.z]));
+        }
+    }
     for &k in locked {
         let tri = &facets[k][0];
         let surf = s.pieces[facet_piece[k]].surf;
@@ -2559,10 +2570,7 @@ fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_pi
             }
             let m = mid(s.p(u), s.p(v));
             let found = match s.segs.get(&edge).and_then(|lines| lines.first()) {
-                Some(&l) => {
-                    let curve = &s.curves[l];
-                    curve.project(&s.cuts, m).filter(|q| curve.project(&s.cuts, *q).is_some_and(|r| len(r - *q) <= EDGE_POINT_RESIDUAL_MM))
-                }
+                Some(&l) => on_curve(&s.curves[l], m),
                 None => surf.and_then(|surf| {
                     let q = surf.project(&s.cuts, m)?.0;
                     surf.project(&s.cuts, q).filter(|r| len(r.0 - q) <= EDGE_POINT_RESIDUAL_MM).map(|_| q)
