@@ -13,7 +13,7 @@ import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {ELEMENT_MEANS,recordOrderText,recordSolverText} from './workspace-cad-element-order.mjs';
-import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT} from './workspace-cad-body-surface.mjs';
+import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
 // cad-structural-v1 and, version 14, cad-structural-v3 too
@@ -281,8 +281,8 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   state.viewers??={};
   // stage 8: the bodies drawn. All: the run's outer surface. Some: their own boundary from the kept field, each
   // stress averaged over their tetrahedra, coloured over that surface's range, which the legend says
-  state.hidden??={};state.hidden[key]??=new Set();
-  const hidden=state.hidden[key];
+  // stage 8 (item 9, step d): one set of hidden bodies for every result shown
+  const hidden=HIDDEN_BODIES;
   const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
    words();timeWords();
