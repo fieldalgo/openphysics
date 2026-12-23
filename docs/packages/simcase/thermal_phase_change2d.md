@@ -199,7 +199,9 @@ H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ. Here wᵢʳ is the node's lumped weight fr
 its own temperature. The node's value is not set from a temperature, so a node shared by regions can start partly
 melted on an isothermal plateau. The result's temperature and liquid fraction at the first time are the node law's
 values for that H̄. An inert region's H is c (T − T_ref), with T_ref its own initial temperature. A region's value
-exactly at its own isothermal melting temperature is refused, with the region named.
+exactly at its own isothermal melting temperature is refused, with the region named. A region's own initial heat can
+be checked only on the nodes it does not share: at a shared node all regions have one temperature, so the start
+moves some heat between regions there, and only the total is kept.
 
 **A wall at the start.** At the first time, a prescribed value must agree, within 32 eps, with the start of every
 region that touches the boundary's nodes. Otherwise the document is refused before the solve. When those regions
@@ -256,21 +258,23 @@ mode.
 
 Not registered and added with the tests: a fault injection (the two regions' materials swapped) that makes K1 fail,
 and a second document checked against the engine like K1. That document has a wall temperature per time, convection,
-a source, a start by region and a tabled k. Its wall is 299 K: a 306 K wall, chosen first, failed to converge within
-the Newton iteration limit at those steps.
+a source, a start by region and a tabled k, with a 306 K wall. With galerkin's earlier cap of 50 Newton iterations
+that wall failed to converge, and a 299 K wall was used. With the cap raised the 306 K wall converges (at most 63
+iterations in a step), and it is the one tested.
 
-**The example's settings were chosen after failed runs.** The first draft used 20 kW/m² and steps of 10 s. The
-Newton iteration did not converge in the step ending at 20 s; the engine page describes this failing range. At
-2 kW/m² on a 1 mm mesh, 10 s steps failed at 160 s, and 5 s steps converged but needed 43 iterations in one step. The
-shipped 2.5 s steps need at most 17.
+**The example's settings were chosen after failed runs that were the iteration cap.** With galerkin's earlier cap
+of 50 Newton iterations, the first draft (20 kW/m², 10 s steps) stopped in the step ending at 20 s. At 2 kW/m² on a
+1 mm mesh, 10 s steps stopped at 160 s, and a 0.5 mm mesh with 5 s steps stopped at 155 s. With the cap raised, every
+one of these runs converges: at most 130, 82 and 131 iterations in a step. The 20 kW/m² draft melts the whole slab,
+so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
 
 ### Limits of the region form
 
 - One temperature per node at an interface: no contact resistance, and a node's region shares are mixed.
 - Boundary data on exterior names only; one source for the whole domain; constant k per phase in a phase-change
   record.
-- The engine's Newton limits apply: a step that does not converge is refused by name. Smaller steps or a coarser
-  mesh are what the engine page measured, not a guarantee.
+- A step near an isothermal front can need many Newton iterations, more on finer meshes. A step that reaches the
+  engine's cap (1000 plus 8 per free node) is refused by name.
 - No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
 
 ## Limits
