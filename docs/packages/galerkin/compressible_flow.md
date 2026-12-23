@@ -96,10 +96,25 @@ depends on the mesh:** in the 1 × 0.1 channel of 40 × 4 split squares the shoc
 1.03 times that pressure (1.02 times: at x = 0.975 after t = 3 and after t = 6, exact 0.942 and 0.885), and moves
 without the remedy (0.899 at t = 6); on 20 × 1 and 20 × 2 cells it stays at 1.05 times (0.975 and 0.959 at t = 3,
 exact 0.857), and at Mach 1.2 on 40 × 2 cells too (0.973 at t = 6, exact 0.84); on 80 × 4 cells it is exact
-(0.857). **The run warns then:** at the end, a `SubsonicOutflow` whose pressure is above the normal-shock pressure
-of gas still supersonic toward it within two cell layers of its edges raises a `RuntimeWarning` with the tag, that
-the shock may be held by the mesh; a finer mesh at the outlet lets it move. A shock that has moved away, and a
-supersonic exit below its normal-shock pressure, are not warned. At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+(0.857). **The run warns then:** at the end, where a `SubsonicOutflow`'s pressure acts at an edge (its boundary cell is
+subsonic toward it, or the pressure is above that cell's normal-shock pressure) while gas within two cell layers is
+still supersonic toward it, and the pressure is above 0.95 times the smallest normal-shock pressure of that gas, a
+`RuntimeWarning` with the tag says that the shock may be held by the mesh; a finer mesh at the outlet lets it move.
+The margin is needed: a held shock over-expands the gas just upstream of it, which raises that gas's own shock
+pressure. In a 1 × 0.05 channel of 40 × 2 squares at 1.02 times the shock pressure the cells next to the held shock
+were at Mach 2.56 and 0.68 of the inflow pressure (Mach 2 inflow), their shock pressure 1.11 times the given one, and
+the first form of this check (without the margin) stayed silent while the shock sat at 0.977 (exact 0.909 at t = 4;
+Mach 1.2: 0.981 at t = 12, exact 0.847). Measured with the margin (that channel, ρ 1, p 1; held means the shock
+stays within two cells of the exit):
+
+- warned and held: Mach 2 at 1.01, 1.02 and 1.05 times; Mach 1.2 at 1.02; Mach 1.5 at 1.01, 1.02, 1.05; Mach 3 at
+  1.02 (0.976, exact 0.896); Mach 5 at 1.02 on 20 × 2 (0.953, exact 0.883);
+- not warned: a moving shock at 1.1 times on 40 × 1, 40 × 2, 40 × 8 and 100 × 2 cells; stronger back pressures
+  (1.5 and 3 times; the shock leaves through the inlet, with the backflow warning); supersonic exits at 0.9 and 0.97
+  times and a 10° wedge with a `SubsonicOutflow` below its shock pressure (only the "no effect" warning); the nozzle
+  started supersonic at pb/p0 = 0.752.
+
+A shock that has moved away, and a supersonic exit below its normal-shock pressure, are not warned. At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
 `ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.

@@ -785,28 +785,38 @@ def _field(value, centroids, shape, name):
     return out
 
 
+_HELD_MARGIN = 0.95   # a held shock over-expands the gas just upstream: compare with this share of its shock pressure
+
+
 def _held_shock_edges(geo, w, idx, pb, g):
-    """Edges of a SubsonicOutflow (indices ``idx`` into the boundary edges, pressure pb) next to gas that is still
-    supersonic toward the edge within two cell layers of it, with pb above that gas's normal-shock pressure: a
-    shock driven by pb that the mesh holds at the exit (the final state w (T, 4) of rho, u, v, p)."""
+    """Edges of a SubsonicOutflow (indices ``idx`` into the boundary edges, pressure pb) where pb acts at the edge
+    (the boundary cell is subsonic toward it, or pb is above that cell's normal-shock pressure) while gas within two
+    cell layers is still supersonic toward the edge, with pb above _HELD_MARGIN times the smallest normal-shock
+    pressure of that gas: a shock driven by pb that the mesh holds at the exit (the final state w (T, 4) of rho, u,
+    v, p). The margin: a held shock over-expands the cells just upstream of it (on 40 x 2 cells at Mach 2 and 1.02
+    times the shock pressure, Mach 2.56 at 0.68 of the inflow pressure), which raises their own shock pressure above
+    pb although pb is above that of the gas arriving."""
     neighbours = [set() for _ in range(len(geo.area))]
     for a, b in zip(geo.f_l, geo.f_r):
         neighbours[a].add(b)
         neighbours[b].add(a)
     rho, u, v, p = w.T
     c = np.sqrt(g * p / rho)
+    shock = lambda k, mach_n: p[k] * (1.0 + 2.0 * g / (g + 1.0) * (mach_n * mach_n - 1.0))
     held = 0
     for e in idx:
         cell, n = geo.b_cell[e], geo.b_n[e]
+        own = (u[cell] * n[0] + v[cell] * n[1]) / c[cell]
+        if own >= 1.0 and pb <= shock(cell, own):
+            continue                                           # a supersonic exit that ignores pb
         near = set(neighbours[cell])
         for k in list(near):
             near |= neighbours[k]
         near.discard(cell)
-        for k in near:
-            mach_n = (u[k] * n[0] + v[k] * n[1]) / c[k]
-            if mach_n >= 1.0 and pb > p[k] * (1.0 + 2.0 * g / (g + 1.0) * (mach_n * mach_n - 1.0)):
-                held += 1
-                break
+        pressures = [shock(k, m) for k in near
+                     for m in [(u[k] * n[0] + v[k] * n[1]) / c[k]] if m >= 1.0]
+        if pressures and pb > _HELD_MARGIN * min(pressures):
+            held += 1
     return held
 
 
