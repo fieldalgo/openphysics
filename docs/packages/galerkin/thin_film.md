@@ -84,7 +84,7 @@ uses Newton's method with the exact Jacobian and, if needed, a ramp of the wall 
 
 ## Limits
 
-- No heat, no pressure-dependent viscosity, no elastic walls, no film inertia, no perforated plates, no correction for open edges.
+- No heat, no pressure-dependent viscosity, no elastic walls (the lubricated contact of two cylinders is in [`galerkin.elastohydrodynamic`](elastohydrodynamic.md)), no film inertia, no perforated plates, no correction for open edges.
 - No gas film in time and no dynamic coefficients of gas bearings. The squeeze film is linearised about rest at uniform pressure.
 - `theta` is first order in the cell size, and the front lies somewhere inside one cell. The transient solver is first order in time.
 - Obtuse triangles can push `theta` slightly outside 0 to 1 (down to -0.009 was seen); the liquid balance still holds. Use right or acute triangles in a ruptured film.

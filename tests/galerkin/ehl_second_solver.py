@@ -246,11 +246,12 @@ class Spike(Contact):
         self.value = self.value[:, 1:-1]
         self.top = int(np.flatnonzero(t == 0)[0]) * DEGREE - 1                                         # the spike among the interior values
 
-    def integrals(self, spike, end):
-        """X, the logarithmic integrals (Gauss points, spike, outlet), the slope and the load of the interior values."""
+    def integrals(self, spike, end, places=None):
+        """X, the logarithmic integrals (at the Gauss points, or at ``places``, then the spike and the outlet), the slope and the load of
+        the interior values."""
         edges = self.place(self.edges, spike, end)
         half, middle = 0.5 * np.diff(edges), 0.5 * (edges[1:] + edges[:-1])
-        where = np.append(self.place(self.gauss, spike, end), [0.0, edges[-1]])
+        where = np.append(self.place(self.gauss if places is None else places, spike, end), [0.0, edges[-1]])
         size = len(half) * DEGREE + 1
         log, slope, area = np.zeros((len(where), size)), np.zeros((size - 1, size)), np.zeros(size)
         for j, (r, c) in enumerate(zip(half, middle)):
@@ -365,10 +366,12 @@ class Spike(Contact):
                 step = min(1.5 * step, 0.3)
 
     def report(self, y):
-        x, log, _, _ = self.integrals(*y[-3:-1])
+        fine = np.linspace(-1, 1, 21)[:-1]
+        half, middle = 0.5 * np.diff(self.edges), 0.5 * (self.edges[1:] + self.edges[:-1])
+        x, log, _, _ = self.integrals(*y[-3:-1], (middle[:, None] + half[:, None] * fine).ravel())
         film = y[-4] + x**2 / 2 - log @ y[:-4] / PI
         order = np.argsort(x)
-        p = np.concatenate([self.value @ y[:-4], [y[self.top], 0.0]])
+        p = np.concatenate([(self.modes(y) @ legendre.legvander(fine, DEGREE).T).ravel(), [y[self.top], 0.0]])
         return {"smallest": film_moes(film.min(), self.m), "central": film_moes(np.interp(0.0, x[order], film[order]), self.m),
                 "outlet": float(y[-2]), "largest": float(p.max()), "spike": (float(y[-3]), float(y[self.top])), "lowest": float(p.min()),
                 "panels": len(self.edges) - 1, "x": x[order], "p": p[order], "h": film[order]}

@@ -333,6 +333,8 @@ ROWS: tuple[Row, ...] = (
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
+    Row("fluids", "Elastohydrodynamic lubrication: the line contact", "탄성유체윤활: 선접촉",
+        ("elastohydrodynamic",), (), "2D", "steady", "nonlinear", G + "elastohydrodynamic.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), ("fsi.steady2d", "fsi.transient2d"),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
