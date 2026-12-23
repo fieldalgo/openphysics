@@ -45,8 +45,8 @@ required. `physics.<n>`:
 | `iteration_limit` | 0 to 1000, default 200 |
 
 A document needs a load. `supports` (a 3D key), `gauge_pressure`, point loads, imposed motion and heat keys are refused
-by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple about 5e7 pairs of triangles
-(`E-DOMAIN` at `filter_radius`).
+by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple 5e7 pairs of triangles, which
+are counted on the mesh (`E-DOMAIN` at `filter_radius`); that many take about 6 GB.
 
 ## Results
 

@@ -33,8 +33,7 @@ KIND_NAME = "topology2d"
 RESULT_FORMAT = "mechanics.topology2d-result-v1"
 FIELD_LAYOUT = "topology2d-p1-regions-v1"
 MAXIMUM_TRIANGLES = 200_000
-#: stored entries of the density filter (one per pair of triangles closer than filter_radius), about 50 bytes
-#: each while the engine builds it
+#: entries of the density filter (``filter_pairs``): 5.5e7 of them took 6.6 GB while the engine built it
 MAXIMUM_FILTER_ENTRIES = 50_000_000
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y"]),
@@ -183,6 +182,15 @@ def validate_topology2d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solver inputs and run
 
+def filter_pairs(mesh, radius) -> int:
+    """How many entries the engine's density filter gathers: ordered pairs of triangles, each with itself included,
+    whose centroids lie within ``radius``. Counted, not estimated: a mesh refined in one place has most of them
+    there."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles)].mean(axis=1))
+    return int(tree.count_neighbors(tree, radius))
+
+
 def solver_arguments(doc, mesh, region_materials) -> dict:
     """The keyword arguments of ``optimize_compliance`` on the document's mesh, after the size and support checks."""
     from .mechanics_regions import region_mechanics_inputs
@@ -191,11 +199,11 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
     if len(mesh.triangles) > MAXIMUM_TRIANGLES:
         _refuse(f"mesh.element_size: {len(mesh.triangles):,} triangles; {TYPE} optimizes at most "
                 f"{MAXIMUM_TRIANGLES:,}. Use a larger mesh.element_size", "mesh.element_size", "E-MESH-COUNT")
-    area = float(mesh.areas().sum())
-    entries = len(mesh.triangles) ** 2 * min(1.0, math.pi * v["filter_radius"] ** 2 / area)
+    entries = filter_pairs(mesh, v["filter_radius"])
     if entries > MAXIMUM_FILTER_ENTRIES:
-        _refuse(f"{path}.filter_radius: the density filter would couple about {entries:.2g} pairs of triangles; the "
-                f"limit is {MAXIMUM_FILTER_ENTRIES:.2g}. Use a smaller filter_radius or a larger mesh.element_size",
+        _refuse(f"{path}.filter_radius: the density filter would couple {entries:,} pairs of triangles; the limit is "
+                f"{MAXIMUM_FILTER_ENTRIES:,}. Use a smaller filter_radius, or larger triangles where the mesh "
+                "is finest",
                 f"{path}.filter_radius", "E-DOMAIN")
     inputs = region_mechanics_inputs(doc, mesh, region_materials)
     material = doc.si["materials"][next(iter(set(region_materials.values())))]
