@@ -873,6 +873,13 @@ are those of the judged runs.
   The second amendment registered the rule and its tolerance and asked for runs at 1e-4 and 1e-2 of the reference
   length: D3 (with and without friction), D5 and D1 at 40 cells gave the same numbers to every printed digit as
   at 1e-3.
+- **No rim hysteresis.** Amendment 3 (after D15) held a pair formed at the step before at the plane distance of its
+  master face when its node went off the footprint, while it stayed penetrated and within RELEASE = 1 reference
+  length of that face, and released it past that with its spring energy booked and named in a warning. A review
+  found that a body sliding off an edge then no longer tips over: the nodes past the edge that press down as the
+  block starts to turn are formed, penetrated and within one reference length, so they are held, and the table
+  reaches one master cell too far (D17 below). The hold is not in the engine; the runs "with the hold" on this page
+  used the code of amendment 3.
 - **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
   within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
   Beyond 0.5 of it the run stops by name.
@@ -984,6 +991,51 @@ by the half-space approach of the centre planes):
 - A fair D2 needs the patch resolved; D2b, registered after this, has a patch uniform to 2.5 a*. D2's verdict does
   not change.
 
+**D15 and D16, measured (post hoc).**
+- D15, the balance of two 0.1 m cubes meeting at 2 % of the bar speed (registered 2026-12-23, no bound): without the
+  hysteresis 2.92, 3.01, 3.10 and 3.24 % of K0 at fixed steps 1, 1/2, 1/4 and 1/8 of the automatic one; 11.1, 9.8,
+  2.9, 9.9 and 9.3 % at kappa = 0.25 to 4; 6.0, 2.9 and 1.7 % on 2, 4 and 8 cells. It is not the step: pairs dropped
+  at the rim while penetrated and found again penetrated carried it (net +2.9 % of K0 against an end error of
+  2.90 %; 0.36 % with the rim tolerance off).
+- Under amendment 3 the gate (n = 4, kappa = 1: <= 5e-3 K0, not growing as the step is refined) is
+  **registered, not met**: 4.45, 4.44 and 4.48 % at steps 1, 1/2 and 1/4. The hold removes the losses (0.06 % of K0
+  left) and uncovers late first detections: nodes off the footprint and below the other face's plane slide under
+  its rim as the faces spread and arrive penetrated (+4.6 %). Reported: 2.90 % (n = 2), 3.20 % (n = 8), 0.11 %
+  (kappa = 0.25), 3.66 % (kappa = 4).
+- D16, a block sliding off a table's edge under gravity: support force +0.58 % of m g while its centre of mass is
+  over the table (bound 2 %; +0.22 % without the hysteresis), free fall after the last pair to 5e-12, balance 1.9e-5
+  of the work of gravity, three pairs released with 1.1e-6 J. The registered sentence for b was ambiguous: read as
+  "no force once the footprints overlap by at most RELEASE", forces of up to 1.9 N remain while the block pivots on
+  the edge (not met; 2.2 N without the hysteresis); read as "no force once the footprints are apart by more than
+  RELEASE", it is met (the last force at 0.757 s, as the trailing edge clears the table's edge).
+- These D15 and D16 numbers under amendment 3 are with the hold. Without it (the engine), D16 gives a support
+  force of +0.22 % of m g, 2.2 N while the block pivots on the edge, free fall to 5e-12 and a balance of 3.9e-5 of the
+  work of gravity; D15 is the "without the hysteresis" line above.
+
+**D17, a block tipping off a table's edge (post hoc, after the review of the hold).** Registered before its runs,
+with D17a the review's case (its tolerance set knowing the review's numbers) and D17b held out. D16's table
+(0.2 x 0.1 x 0.05 m, frictionless, gravity ramped in) at 25 and 12.5 mm cells; D17a a 50 mm cube (4 x 4 x 4 cells)
+at 0.2 m/s, D17b a 100 x 50 x 50 mm block (8 x 4 x 4 cells) at 0.5 m/s. Measured: the tilt (the rotation of the
+best rigid fit of the block's nodes) 40, 80, 120 and 140 ms after its centre of mass passes the edge, against a
+rigid block on a fixed frictionless edge (planar dynamics, stiff penalty, RK4). Gate:
+|theta - theta_rigid| <= max(0.1 theta_rigid, 0.5 deg) at all four times on both tables.
+
+| case | rigid (deg) | engine, 25 / 12.5 mm cells | with the hold of amendment 3, 25 / 12.5 mm cells |
+|---|---|---|---|
+| D17a, 40 ms | 2.62 | 2.42 / 2.40 | 0.29 / 0.23 |
+| D17a, 80 ms | 16.14 | 14.85 / 14.83 | 0.85 / 1.97 |
+| D17a, 120 ms | 40.29 | 38.71 / 37.75 | 2.17 / 17.88 |
+| D17a, 140 ms | 53.43 | 52.32 / 50.53 | 3.36 / 30.66 |
+| D17b, 40 ms | 2.38 | 2.48 / 2.51 | 0.13 / 1.02 |
+| D17b, 80 ms | 12.67 | 12.61 / 12.61 | 3.58 / 9.47 |
+| D17b, 120 ms | 27.83 | 27.64 / 27.59 | 16.69 / 26.42 |
+| D17b, 140 ms | 35.67 | 35.49 / 35.41 | 24.70 / 38.85 |
+
+- The engine meets the gate in both cases on both tables; the hold fails it in both. The rigid reference matches
+  the review's independent one (2.6, 16.1, 40.2, 53.4 deg for D17a).
+- Energy balance in the engine: <= 2.5e-4 of the work of gravity. With the hold, 2 to 13 pairs are released past the
+  rim, and D17b on the fine table reaches 4.1e-3.
+
 **D13, measured.**
 - Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
 - Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4
@@ -1056,6 +1108,11 @@ Post hoc, after the first review:
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
+- **Pairs dropped at a rim.** Without rim hysteresis (above), a pair whose node slides off the other face's
+  footprint while penetrated is dropped and may be found again penetrated: two cubes meeting at 2 % of the bar speed
+  keep a balance error of 2.9 % of their kinetic energy at the step of the run, 6.0 % on 2 cells (D15). The
+  off-centre spinning cubes of D3 keep 1.3e-3 and 8.8e-4 of theirs on 2 and 4 cells (over three transits). The energy
+  balance of pair runs is not checked by a warning: read `energy_balance_error`.
 - **Spheres smaller than the faces.** A sphere whose radius is below twice the largest edge of its contact faces is
   checked against the faces as well as the nodes: the closest point of each triangle to the centre, frictionless.
   It then cannot enter between the nodes. Its force is not accurate on such a mesh: a 0.1 m cube with 0.05 m cells,
