@@ -136,6 +136,24 @@ the outward normals).
     step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
     The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
     current with P only at −0.008 mol/m³, above the threshold.
+  - **The first step against two half steps.** Where the first step was restarted, or a species fell below its start
+    by more than half of it at a free node (`HALVING_FALL`), the same interval is also taken as two half steps from
+    the same initial state, and each electrode's current is compared. Porous electrodes are compared by their faradaic
+    current, boundary electrodes by their inward current. A second solution of the full step is in general not one of
+    the halves.
+    - They disagree where an electrode's currents have opposite signs or differ by more than half of the larger
+      (`HALVING_TOLERANCE`, a factor of two); electrodes within 1e-9 of the largest current are skipped.
+    - A disagreement on a restarted step is a stop (`reason = "step-halving"`); on an ordinary step it is a
+      `UserWarning` and a state warning.
+    - The halves only judge: the run keeps the full step's states. `first_step_halved` says whether they were
+      computed. Other runs solve nothing extra.
+    - In the accelerating cell, with the collector 0.4 V below U and one step of 1 to 100 s, every step was refused
+      or warned. At 5 s the full step gave +0.0021 A/m and its halves −0.107 A/m; at 10 s +0.0011 against
+      +0.00011 A/m. The check doubled to tripled those runs' time (1 s: 5.1 s against 0.7 s, its halves not
+      converging).
+    - There is no single safe step size. Over 4 to 64 equal steps, the cathodic answer (−0.06 to −0.12 A/m, P ≥ 0.25)
+      was reached at 2.5 s steps over 10 and 20 s, and at most steps of 0.16 s or less, but not at every one of them;
+      other step sizes were refused or warned.
   - **Line search.** A line-search trial whose porous kinetics are not finite (the
     Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
     makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did
