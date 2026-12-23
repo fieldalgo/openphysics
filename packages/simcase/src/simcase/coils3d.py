@@ -14,11 +14,15 @@ construction.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from . import thermal3d as t3
 from .diagnostics import DocumentError
 
+#: a coil whose moment on the mesh differs from the exact one by more than this fraction warns (W-COIL-RESOLUTION)
+COIL_MOMENT_TOLERANCE = 2e-2
 #: the most ports (coils and conductors) one document gives
 MAXIMUM_PORTS = 8
 #: a coil's current density must vanish in conducting tetrahedra to this fraction of its largest value (galerkin's)
@@ -125,5 +129,43 @@ def coil_current_densities(doc, mesh, sigma):
             names = sorted({mesh.region_names[r] for r in np.asarray(mesh.regions)[leak].tolist()})
             _refuse(f"{where}: the winding passes through the conducting region(s) {t3.plain(names)}; a stranded "
                     "coil lies in non-conducting material", where)
+        _moment_check(doc, where, spec, nodes, tets, density, size, top)
         out[coil] = density
     return out, space
+
+
+def exact_moment(spec) -> float:
+    """The magnetic moment (A m^2 per ampere) of the winding: uniform azimuthal current over the annulus,
+    ``pi N (c^3 - b^3) / (3 (c - b))``."""
+    b, c = float(spec["inner_radius"]), float(spec["outer_radius"])
+    return math.pi * int(spec["turns"]) * (c ** 3 - b ** 3) / (3.0 * (c - b))
+
+
+def mesh_moment(nodes, tets, density, center) -> float:
+    """The z moment 1/2 int ((x - cx) J_y - (y - cy) J_x) dV of a per-tetrahedron current density."""
+    p = nodes[tets]
+    mid = p.mean(axis=1)
+    volume = np.abs(np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6.0
+    cx, cy = center
+    return 0.5 * float(np.sum(volume * ((mid[:, 0] - cx) * density[:, 1] - (mid[:, 1] - cy) * density[:, 0])))
+
+
+def _moment_check(doc, where, spec, nodes, tets, density, size, top):
+    """``W-COIL-RESOLUTION`` when the winding's moment on the mesh is off its exact value by more than
+    ``COIL_MOMENT_TOLERANCE``: the mesh does not resolve the winding's cross-section."""
+    from physmat.units import Diagnostic
+    center = tuple(float(v) for v in spec["center"])
+    ratio = mesh_moment(nodes, tets, density, center) / exact_moment(spec)
+    if abs(ratio - 1.0) <= COIL_MOMENT_TOLERANCE:
+        return
+    carrying = tets[size > COIL_LEAK * top]
+    p = nodes[carrying]
+    h = float(np.mean([np.linalg.norm(p[:, i] - p[:, j], axis=1).mean()
+                       for i, j in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))]))
+    width = float(spec["outer_radius"]) - float(spec["inner_radius"])
+    found = Diagnostic("W-COIL-RESOLUTION", where,
+                       f"the winding's magnetic moment on the mesh is {ratio:.3g} times the exact one (the winding is "
+                       f"{width:.3g} m wide, the cells carrying it {h:.3g} m on average): forces and fields scale with "
+                       "it. Mesh the winding finer than its width, or widen the winding")
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)

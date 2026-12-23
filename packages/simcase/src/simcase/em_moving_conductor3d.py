@@ -441,8 +441,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
+    before = len(list(doc.diagnostics))
     inputs = solver_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
+    # the warnings the inputs added (W-COIL-RESOLUTION): the result lists them before the engine's
+    early = [d for d in list(doc.diagnostics)[before:] if d.code.startswith("W-")]
     t0 = time.perf_counter()
     with _warnings.catch_warnings(record=True) as caught:
         _warnings.simplefilter("always")
@@ -465,7 +468,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         notes.append(Diagnostic(code, where, text))
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
-                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, notes)
+                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
+                                        [*early, *notes])
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
