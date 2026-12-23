@@ -345,6 +345,31 @@ def test_w1_w2_a_split_that_must_cross_the_mesh_lines_is_wider_than_one_crack(mo
     assert "% of the dissipated energy)" in said[0]["message"]
 
 
+def test_lines_along_the_fibres_let_a_split_cost_one_crack(monkeypatch):
+    """The same strip in shear with segments along the fibres, 0.8 element sizes apart: one straight row, D = G w t."""
+    real, engine = cb._sized, ld.engine()
+    lines = [{"name": f"fibre{i}", "type": "segment", "points": [[0, 0.4*i], [4, 0.4*i]]} for i in range(1, 5)]
+    tree = changed(STRIP, {CARBON+"orthotropic.poisson_ratio": 0.0, COUPON+"domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+                           COUPON+"features": lines, PULL+"end_load_ratio": 0.0, PULL+"step_limit": 100000,
+                           PULL+"prescribed_displacement": {"top": ["0.01 mm", "0 mm"]}})
+    y = np.asarray((mesh := ld.laminate_damage2d_mesh(tree)).nodes)[np.asarray(mesh.triangles)][..., 1]
+    row = (y.min(axis=1) < 1e-3) & (y.max(axis=1) > 1e-3)
+
+    def weaker(*args):
+        strength, *rest = real(*args)
+        strength[row] *= 0.8
+        return strength, *rest
+
+    monkeypatch.setattr(cb, "_sized", weaker)
+    monkeypatch.setattr(ld, "engine", lambda: lambda m, **kw: engine(
+        m, **{**kw, "held": {**kw["held"], ld.EVERY: ("uy", "uz", "rx", "ry")}}))
+    result = run(tree)
+    assert set(result.solved.event_facet) == set(np.flatnonzero(row))
+    assert abs(result.solved.dissipated_energy[-1]/(787.9*4e-3*0.131e-3)-1) <= 1e-3
+    assert abs(result.parallel_cracks()[0, 1]-1) <= 1e-6
+    assert "W-CRACKS-SIDE-BY-SIDE" not in {d.code for d in result.doc.diagnostics}
+
+
 # -- D9, D10 ------------------------------------------------------------------------------------------------------
 
 def test_d9_half_a_coupon_against_the_whole_one(solved):

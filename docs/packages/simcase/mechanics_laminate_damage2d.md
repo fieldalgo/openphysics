@@ -132,6 +132,29 @@ larger difference in strength does not help, and neither did a smaller element s
 
 Many cracks side by side can also be real, as in a 90° ply before it breaks. The count cannot tell the two apart.
 
+**With one fibre angle in the laminate, draw lines along the fibres.** The mesh has no key for fibre directions, but its lines
+follow every `segment` of the geometry. Draw parallel segments from side to side, closer together than `mesh.element_size`: at
+0.8 of it no other node lay between them, at an equal distance some did. For fibres along x and an `element_size` of 0.5 mm:
+
+```json
+"features": [
+  {"name": "fibre1", "type": "segment", "points": [[0, 0.4], [12, 0.4]]},
+  {"name": "fibre2", "type": "segment", "points": [[0, 0.8], [12, 0.8]]}
+]
+```
+
+and so on up to the other side. What this gave with 0.5 mm elements (post hoc):
+
+| Strip of one ply | Without lines | Lines 0.4 mm apart |
+|---|---|---|
+| pure shear along the fibres, weak row: D over G times the straight crack's area | 11.8 to 12.0 | **1.000** (1.95 with lines 0.5 mm apart) |
+| pulled at 30° to the fibres: cracks side by side; strength | 0.98; 83.0 MPa | 0.96; 83.5 MPa |
+| pulled at 15° to the fibres: cracks side by side; strength | 2.9; 316 MPa | **2.9**; 293 MPa |
+
+- It is for unidirectional strips; those tried were sheared or pulled at 15°, 30° and 90°. It is not a guarantee: at 15° the
+  damage stayed wider than one crack. Look at `parallel_cracks` after the run.
+- It does not cover a laminate with several fibre angles, such as a cross-ply or [0/±45/90]: one mesh can follow one of them.
+
 ## Validation
 
 The criteria were registered before the first run; "registered, not met" marks one that was measured and is reported, not
@@ -150,6 +173,16 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D9 | half a coupon by `symmetry` against the whole one: force at the first damage, five meshes | 2 % | **registered, not met: −7 to +6 %** |
 | D9 | half a coupon by `symmetry` against the whole one: largest force | 5 % | **registered, not met: 8.7 %** (2 × 2346 N against 5100 N) |
 | D10 | saved, repeated, and repeated in a new process | equal but for the times | equal |
+| D11 | strip with a weak row, D over G times the straight crack's area, 0.5 and 0.25 mm: matrix tension | reported | 1.100, 1.061 |
+| D11 | the same, fibre tension | reported | 1.010, 1.006 |
+| D11 | the same, pure shear along the fibres | reported | **11.8, 11.8** |
+| W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
+| W2 | `W-CRACKS-SIDE-BY-SIDE` for the loaded family of the six strips | in shear only | met |
+| W3 | `parallel_cracks` of made-up rows: one, two apart, two touching, one half broken | 1, 1, 2, 0.5 within 1e-12 | met |
+
+W1 to W3 were registered after D11 was known, before `parallel_cracks` was first computed. In shear a row 20 % and 50 % weaker
+still gave 12.0 and 9.7, and 7.0 with E₁ = E₂ instead of 19 times it, so the fibres' stiffness is a large part of the cause.
+At 0.25 mm the strip in shear broke beside a grip and not in the weak row, for the reason given under [Limits](#limits).
 
 The misses of D9 come from the mesh, not from the symmetry: stiffness and thermal force agree within 2e-4 on the same meshes.
 The first damage is that of whichever triangle lies at the edge of the hole.
@@ -159,7 +192,10 @@ The first damage is that of whichever triangle lies at the edge of the hole.
 - **The largest force is too high for larger holes, and it changes by several per cent from one mesh to another** (D9). Run more
   than one mesh.
 - No bending, no delamination, small displacements. A closed crack stays soft.
-- The mesh does not follow the fibres, and no key makes it.
+- The mesh does not follow the fibres, and no key makes it: [a split can cost about 12 times its energy](#damage-wider-than-one-crack).
+- **A grip that moves sideways starts damage about 8 % too early** in the triangles beside it, at every mesh size tried (0.5,
+  0.25, 0.125 mm). A grip also holds the elements' in-plane rotation, which it should not. The force before damage was 1.4 %,
+  0.7 % and 0.3 % too high. `at_grip` of the first damage says when it began there.
 - One laminate and one moving side. No edge traction: the grips load the part.
 - At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes.
 - No Studio page and no plot. The engine's [limits](../galerkin/laminate_crack_band.md#limits) apply.

@@ -812,7 +812,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({DAMAGE}), precedence=87, validate=validate, run=run, summary=summary_text,
+    name=KIND_NAME, types=frozenset({DAMAGE}), precedence=99, validate=validate, run=run, summary=summary_text,
     result_types=(LaminateDamageResult,), fresh_output=True,
     stage_refusal="{stage} is not a stage of laminate damage documents; use run(document)", slots=_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
