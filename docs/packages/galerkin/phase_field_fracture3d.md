@@ -1,0 +1,144 @@
+# Phase-field brittle fracture of 3D bodies
+
+`galerkin.phase_field_fracture3d.solve_phase_field_fracture_3d` follows quasi-static brittle fracture in a 3D P1
+tetrahedral body where the crack path is not given in advance: the 3D counterpart of
+[phase-field fracture of planar bodies](phase_field_fracture2d.md). A damage field d (0 intact, 1 broken) and the
+displacement are a stationary point of the regularised Griffith energy, reached by alternate minimisation along a
+sequence of load factors (a stationary point, not necessarily a minimum: see Limits). Small strain, one isotropic
+linear elastic material.
+
+## Functional
+
+E(u, d) = ∫ [g(d) ψ⁺(ε) + ψ⁻(ε)] dV + (Gc/c_w) ∫ [w(d)/l + l |∇d|²] dV − W(u), g(d) = (1 − d)² + k.
+
+- AT2: w = d², c_w = 2. AT1: w = d, c_w = 8/3 (an elastic stage below the uniform strength).
+- ∫ (1 − d)² ψ⁺ over a tetrahedron is exact for P1 damage: ψ⁺ V (Σ aᵢ² + (Σ aᵢ)²)/20, a = 1 − d at the four nodes.
+- Splits (`split`): `"none"`; `"volumetric-deviatoric"`, ψ⁺ = K⟨tr ε⟩₊²/2 + μ|dev ε|², ψ⁻ = K⟨tr ε⟩₋²/2;
+  `"spectral"`, ψ⁺ = λ⟨tr ε⟩₊²/2 + μ Σ⟨εᵢ⟩₊² over the three principal strains (batched `numpy.linalg.eigh`). The
+  spectral tangent is the derivative of ε⁺ = Q diag(⟨λ⟩₊) Qᵀ by the divided differences of the eigenvalues; two
+  eigenvalues within 1e-8 of the element's largest |λ| take the limit H at their mean, H = 1 for λ > 0, 0 for
+  λ < 0 and 1/2 at an eigenvalue exactly on its kink (λ = 0, and zero strain), where ε⁺ has no derivative: 1/2
+  keeps the tangent between the two one-sided derivatives in every direction (T3).
+- Irreversibility: the bound d_n ≥ d_(n−1) at every node (and d ≤ 1). The damage subproblem at fixed u is the
+  convex QP of the planar engine, solved by the same primal–dual active set with the hysteresis band 1e-12, the
+  interior-point start and the KKT check 1e-10.
+
+## Algorithm and linear solves
+
+Per load factor, from the previous converged (u, d), alternate minimisation: u at fixed d by Newton's method with
+energy backtracking, d at fixed u by the QP, until the largest damage change is at most `damage_tolerance` and the
+energy decrease of the iteration is at most `energy_tolerance` of the energy (the planar stopping rule and limit).
+Every half-step must not raise E beyond 1e-12 of E or 16 machine epsilons of the absolute energy terms.
+The strain of a tetrahedron is computed from its displacements less their element mean, and Newton also stops at
+the rounding floor of the force, which counts the stresses and |B| |u − ū_e| (|λ| + 2μ): a large rigid motion
+converges, and a thin element is not held to more digits than its strain carries.
+
+The displacement systems:
+- **direct** (SuperLU, symmetric ordering) up to `DIRECT_LIMIT` = 60,000 free displacement unknowns (`"auto"`),
+  refused above `DIRECT_FORCED_LIMIT` = 120,000 when forced (`linear_solver="direct"`);
+- **AMG-CG** above it (`"auto"`) or when asked (`"amg-cg"`): conjugate gradients with galerkin's smoothed-aggregation
+  AMG for elasticity (rigid-body modes, PyAMG, `galerkin[amg]`), run to the Newton tolerance of the step and
+  accepted only at a backward error ‖Kx − b‖ ≤ 1e-12 (‖K‖ ‖x‖ + ‖b‖), ‖K‖ the largest absolute row sum. A solve that
+  is not accepted after three corrections raises `PhaseFieldConvergenceError`; there is no fallback to the direct
+  solver (its factor can exhaust memory).
+
+## Inputs and refusals
+
+- `prescribed_displacement` {(node or boundary tag, component 0, 1 or 2): m} and `traction` {tagged face: (3,) Pa}
+  are multiplied by each load factor. `prescribed_damage` {node or tag: value} is held from the start;
+  `initial_damage` (N,) starts the damage, which then only grows.
+- Refused before the solve (ValueError): more than `MAX_TETS` = 600,000 tetrahedra or `MAX_FREE_DOFS` = 300,000
+  free displacement unknowns; saved histories (load factors × nodes × 7 × 8 bytes) above `HISTORY_LIMIT_BYTES` =
+  2 GiB; a forced direct solve above 120,000 unknowns; no tetrahedron with a longest edge of at most l/2; a node in
+  no tetrahedron; a part of the body free to move rigidly (the six rigid motions of every connected part must be
+  held, a rank test); the value checks of the planar engine (l, Gc, k, model, split, damage values, a
+  `prescribed_damage` below `initial_damage`, tolerances, `damage_tolerance` ≤ 1, the iteration limit).
+- `PhaseFieldResolutionWarning` after a step that leaves a damaged tetrahedron (d ≥ 0.5 at a node) longer than l/2;
+  `UserWarning` when l is more than 10 times the body (a unit slip).
+- `PhaseFieldStrengthWarning` when the mean largest principal stress of the intact tetrahedra exceeds 0.8 of
+  `uniform_strength` (AT1 √(3 E Gc/(8 l)), AT2 (9/16) √(E Gc/(3 l)), the peak stress of a homogeneous uniaxial bar):
+  the load may be governed by strength rather than by a crack's toughness. `result.uniform_strength` reports it.
+- `PhaseFieldConvergenceError` (the planar class): the staggered limit, an active-set cycle, a KKT residual, an
+  unaccepted AMG-CG solve, or a converged step under a traction that has separated: the residual stiffness carries
+  more than half of the strain energy, k Σ vol ψ⁺ / Σ vol (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`, the planar rule),
+  so k alone carries the load. A closed through crack in compression with either split (the reaction equals the
+  traction to 1e-9) and a crack mouth on the loaded face converge; a through crack under a small tension traction
+  and a uniform bar past its peak stop. With k = 0 a separated body has no solution and the displacement Newton
+  step fails instead. Without a traction nothing is checked (a crack opened by a prescribed displacement and a
+  large rigid motion converge).
+
+## Validation
+
+Registered on 2026-12-23 before the code, with three amendments (answers to the open questions and the planar
+review's fixes; T1, T3, T5 and the solver acceptance; the hysteresis band and the separation check under a
+traction, judged by the planar strain-energy share rule). Tests:
+`tests/galerkin/test_phase_field_fracture3d.py`, `test_phase_field_fracture3d_planes.py`,
+`test_crosscheck_skfem_phase_field_fracture3d.py`; long cases: `studies/phase_field_fracture3d_gates.py`.
+
+E = 210 GPa, ν = 0.3, Gc = 2.7 kN/m unless stated; meshes are Kuhn boxes (six tetrahedra per cell) or one-layer
+prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1e-9 and energy_tolerance 1e-13
+(amendment 2). Measured on 2026-12-23 (Linux, one thread). "Post hoc" marks what was decided after registration.
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| T1 | thin prism (t = 1e-3 h_min, uz = 0 at every node) against the planar engine in plane strain: a 40 × 40 plate with interior nodes moved by ±2 %, an edge crack to x = 0.3, l = 0.1; AT1 and AT2 with the splits none and spectral; two steps before the onset and three after | reaction and energies per thickness ≤ 1e-6 relative, damage on both layers ≤ 1e-6, staggered iterations ±2 | before the onset, all four cases: ≤ 1.9e-7 relative, damage ≤ 1.0e-6 (9.97e-7 AT2 spectral). After it: AT2 spectral 2.4e-7, damage 9.3e-7; AT2 none 3.5e-6; AT1 none 1.0e-4, damage 2.4e-6; AT1 spectral 8.1e-5, damage 1.8e-6. As the plate breaks the reaction falls by two to three orders (AT1 breaks along the held bottom edge) and its relative difference grows. The 3D solves stop 1 to 35 staggered iterations earlier | met before the onset and on the whole path for AT2 spectral; **registered, not met** after the onset for AT2 none, AT1 none and AT1 spectral, and for the iteration counts |
+| T2 | homogeneous bar (ν = 0, L = l/2, side rollers) against the AT1 and AT2 closed forms: loading to 4 ε_c, unloading to 0, reloading to 4.5 ε_c; held, reloaded and reversed paths of the planar review | stress and damage ≤ 1e-8; damage uniform to 1e-10; AT1 d = 0 below ε_c; held paths keep the first step's damage | stress 2.7e-13, damage 4.1e-14, uniform to 2.1e-15, AT1 d exactly 0 below ε_c; held, reloaded and reversed paths within 8.1e-15 of 1/2 (AT2) and 5/8 (AT1) | met |
+| T3 | splits: (a) stress and tangent against central differences (26,000 random strains with nearly equal eigenvalues at gaps 1e-4, 1e-8, 1e-12; the registration asked for 1e5); at the kinks the one-sided limits; (b) equitriaxial compression to 10 ε_c; (c) uniaxial-strain compression; (d) no split; (e) the plane-strain state against the planar `energy_density` | (a) 1e-5 away from the kinks, symmetric and between the one-sided differences at them (amendment 2); (b) d ≤ 1e-12 with both splits; (c) spectral d ≤ 1e-12; (d) compression equals tension to 1e-10; (e) 1e-12 | (a) within 1e-5 of the largest stress and tangent away from the kinks, between the one-sided differences at them (at worst 0.27 of the slack 1e-6), with H = 1/2 at a kink; (b) and (c) d exactly 0; (c) measured only, volumetric–deviatoric: d = 0.98 (AT1), 0.94 (AT2), the deviatoric part is degraded; (d) within 1e-10; (e) 2.8e-16 (energies), 3.0e-16 (stresses) | met |
+| T4 | 3D toughness of an opening crack (bar 8 l × 2 l × 20 l, c = l/4, 122,880 tetrahedra, a broken element row, 200 steps) | reported only: Gc_eff/Gc − 1 (planar 0.1375 at c = l/4) | running, not judged: started on 2026-12-23 with `OPENBLAS_NUM_THREADS=1 python studies/phase_field_fracture3d_gates.py t4 --out FILE` (AT2, 200 steps) | running, not judged |
+| T5 | penny-shaped crack, 1/8 model, l/a = 0.1, against the compliance of the same body | run only at or below 50,000 tetrahedra (amendment 2); AT1 within 10 % | the structured (r, θ, z) mesh with h = l/4 on a ≤ r ≤ a + 3 l, 0 ≤ z ≤ 2 l and the angular spacing that keeps the longest edge at l/2 has 226,560 tetrahedra (`studies/phase_field_fracture3d_gates.py t5mesh`); not run | **registered, not met** (mesh above the limit; no verdict on the load) |
+| T6 | independent scikit-fem 12.0.2 implementation (stored values; its own splits, Newton and L-BFGS-B bounds; damage change 1e-9): the T2 bars and a notched block (2,880 tetrahedra, AT2, spectral, k = 1e-6, 10 steps) | damage ≤ 1e-5, reactions and energies ≤ 1e-6 | bars: reaction 5.9e-9 (AT2), 9.0e-10 (AT1); damage 2.0e-9, 1.1e-9. Notched block: reaction 1.8e-9, strain energy 1.5e-9, fracture energy 4.3e-10, damage 3.3e-8 (the generator took 4,473 s, galerkin 10 s) | met |
+| T7 | energy: (a) every half-step; (b) balance in stable growth; (c) brutal jumps | (a) no increase beyond 1e-12; (b) ≤ 0.02 W; (c) measured | (a) no increase in any run (it would raise); (b) the notched block of T6: at most 1.2e-3 W (post hoc case); the registered growth of T4 and T5: T4 is running and T5 was not run; (c) not measured | (a) met; (b) not decidable for the registered cases |
+| T8 | resolution and size | (a) refuse every longest edge > l/2; (b) warn on a damaged coarse tetrahedron, `resolution` > 0.5; (c) no warning in the runs of T1–T6; (d) the size, history and memory refusals come before the solve | (a) refused (longest edges √3 l); (b) warned, resolution above 0.5; (c) the test files turn the warning into an error; (d) refused with lowered limits before any assembly | met |
+| T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
+| T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
+| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 60 passed in each | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 37–53 s for 60 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
+
+Post hoc notes:
+
+- The strain of an element is computed from its displacements less their element mean (B maps a translation to
+  zero), and the Newton floor counts the rounding |B| |u − ū_e| (|λ| + 2μ). With |B| |u| the floor of the thin T1
+  prism, whose z-derivatives are 1/t, rose a thousandfold and stopped Newton early: T1 before the onset read
+  1.3e-6 and damage 9.4e-6. The large rigid shift still converges.
+- The separation check under a traction is the planar strain-energy share rule. Amendment 3 had registered a
+  topological check (broken nodes cutting a loaded part from its supports); in the planar engine it stopped a
+  closed crack in compression and a crack mouth on a loaded edge, and the share rule replaced it there and here.
+- The kinks of the spectral tangent use H = 1/2 (amendment 2 left the value open); at zero strain d ε⁺ = I/2.
+
+## Cost and practical size
+
+One load step below cracking of a unit cube on a uniform Kuhn mesh (bottom held, top raised by 1e-4, l = 2.5 times
+the cell diagonal, AT2), one thread (Linux, OpenBLAS), measured on 2026-12-23 with
+`python studies/phase_field_fracture3d_gates.py cost` (`--cells 20 32 44`, then `--cells 32 --solver direct` and
+`--cells 32 --solver amg-cg --split spectral`). The memory is the peak of the process up to that case.
+
+| Tetrahedra (nodes) | Split | Solver | Wall time | Staggered iterations | Per iteration | CG iterations of the step | Peak memory |
+|---|---|---|---|---|---|---|---|
+| 48,000 (9,261) | none | direct (auto) | 81.0 s | 8 | 10.1 s | – | 0.8 GB |
+| 196,608 (35,937) | none | AMG-CG (auto) | 113.7 s | 6 | 19.0 s | 247 | 2.1 GB |
+| 196,608 | none | direct (forced) | 1,072.9 s | 6 | 178.8 s | – | 5.0 GB |
+| 196,608 | spectral | AMG-CG | 120.8 s | 4 | 30.2 s | 248 | 2.0 GB |
+| 511,104 (91,125) | none | AMG-CG (auto) | 599.9 s | 5 | 120.0 s | 258 | 5.4 GB |
+
+A step in which a crack starts takes hundreds to thousands of staggered iterations (planar G4 probes: up to 2,041),
+so at 10 to 20 s per iteration such a step takes hours at 50,000 to 200,000 tetrahedra; the crack-onset step of
+the registered cost table was not measured. The AMG-CG solve keeps its iteration count as the mesh grows (247 to
+258); above 60,000 free unknowns the forced direct solve is 9 times slower at 197k tetrahedra and uses 2.4 times
+the memory.
+
+## Limits
+
+- 3D, P1 tetrahedra, small strain, quasi-static, one isotropic material; no dynamics, plasticity, cohesive or
+  anisotropic toughness, thermal loads, adaptive meshing or P2; no simcase document type.
+- Alternate minimisation stops at a stationary point, not necessarily a minimum; a perfectly uniform body has no
+  place to localise and can stay in an unstable uniform state past its peak (a long bar pulled without a seed stays
+  uniform). Seed a homogeneous body where a crack should start with `initial_damage`, for example 0.5 on the nodes
+  of a cross-section.
+- The external work is the trapezoidal rule over the load steps; a large first step that already grows damage
+  misses part of it (planar G3): load the first step in smaller ramps.
+- The staggered loop is slow at a crack's onset (hundreds to thousands of iterations, each one to several
+  displacement solves): see the cost table; a practical size today is about 50,000 tetrahedra on one thread, using
+  symmetry.
+- A traction cannot follow a crack through the body (the separation check stops the step): prescribe a displacement.
+- The thin-prism equivalence with the planar engine holds in the thin limit only: a one-layer prism is not
+  independent of z, its layer difference falling as (t/h)² (T1 uses t = 1e-3 h_min).

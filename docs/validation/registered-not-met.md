@@ -1080,6 +1080,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of planar bodies: not established: "≤ 6 min in all"
 
+### [phase_field_fracture3d.md](../packages/galerkin/phase_field_fracture3d.md)
+
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture3d.md#validation)): T1; Check: thin prism (t = 1e-3 h_min, uz = 0 at every node) against the planar engine in plane strain: a 40 × 40 plate with interior nodes moved by ±2 %, an edge crack to x = 0.3, l = 0.1; AT1 and AT2 with the splits none and spectral; two steps before the onset and three after; Criterion: reaction and energies per thickness ≤ 1e-6 relative, damage on both layers ≤ 1e-6, staggered iterations ±2; Measured: before the onset, all four cases: ≤ 1.9e-7 relative, damage ≤ 1.0e-6 (9.97e-7 AT2 spectral). After it: AT2 spectral 2.4e-7, damage 9.3e-7; AT2 none 3.5e-6; AT1 none 1.0e-4, damage 2.4e-6; AT1 spectral 8.1e-5, damage 1.8e-6. As the plate breaks the reaction falls by two to three orders (AT1 breaks along the held bottom edge) and its relative difference grows. The 3D solves stop 1 to 35 staggered iterations earlier; met before the onset and on the whole path for AT2 spectral; **registered, not met** after the onset for AT2 none, AT1 none and AT1 spectral, and for the iteration counts
+  - **Cause:** "As the plate breaks the reaction falls by two to three orders (AT1 breaks along the held bottom edge) and its relative difference grows"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "reaction and energies per thickness ≤ 1e-6 relative"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture3d.md#validation)): T5; Check: penny-shaped crack, 1/8 model, l/a = 0.1, against the compliance of the same body; Criterion: run only at or below 50,000 tetrahedra (amendment 2); AT1 within 10 %; Measured: the structured (r, θ, z) mesh with h = l/4 on a ≤ r ≤ a + 3 l, 0 ≤ z ≤ 2 l and the angular spacing that keeps the longest edge at l/2 has 226,560 tetrahedra (`studies/phase_field_fracture3d_gates.py t5mesh`); not run; **registered, not met** (mesh above the limit; no verdict on the load)
+  - **Cause:** "has 226,560 tetrahedra"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "AT1 within 10 %"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture3d.md#validation)): T7; Check: energy: (a) every half-step; (b) balance in stable growth; (c) brutal jumps; Criterion: (a) no increase beyond 1e-12; (b) ≤ 0.02 W; (c) measured; Measured: (a) no increase in any run (it would raise); (b) the notched block of T6: at most 1.2e-3 W (post hoc case); the registered growth of T4 and T5: T4 is running and T5 was not run; (c) not measured; (a) met; (b) not decidable for the registered cases
+  - **Cause:** "T4 is running and T5 was not run"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "(b) ≤ 0.02 W"
+
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 
 - **Item** ([Validation](../packages/galerkin/piezoelectric.md#validation)): Case: Stored values of an independent scikit-fem mixed `(u, phi)` solve on the same mesh, P1 and P2 (a `20 mm × 2 mm` strip, a driven, a grounded and a floating electrode, traction and surface charge; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`); Criterion: displacement, potential, electrode charges, floating potential: `max; Measured: difference; / max; stored; <= 1e-10`; P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, met. P2: potential `5.4e-11`, charges `3.1e-12`, floating `6.8e-12`, met; **displacement `1.18e-10`, not met** (reported, not asserted)
