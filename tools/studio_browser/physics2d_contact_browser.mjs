@@ -17,6 +17,13 @@
 //      shows no run and the status line says the earlier run's result was not kept.
 //  B17 (a run that does not settle, with its step words and next step) is registered, not met: no document that does
 //      not settle was found; the node tests and the pytest file check the words on a forced refusal.
+//  B18 a refusal reached by an edit: a block on a rigid line, opened from a file; the pair's form turns the line
+//      end-on (Point and Normal), Run: the kind's E-DOMAIN words in that pair's form, its tree row marked and selected;
+//      then the line held at a contact node (left x, right x and y, the line moved up to the block): the redundant
+//      refusal on the converged sets in the same form.
+//  B19 the warnings on their pair rows: a half disk drawn from a 32-sided circle (W-CONTACT-CIRCLE-SIDES on the row
+//      arc) and two blocks whose master faces away (W-CONTACT-NO-PAIRED on the row face): the boundary table's notes
+//      and the tree's mark, on that row only.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=14,15,16 runs a subset.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -26,7 +33,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-contact-browser';
-const only = (process.env.B || '14,15,16').split(',');
+const only = (process.env.B || '14,15,16,18,19').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -174,12 +181,120 @@ async function b16(browser, v) {
   record(`B16 late answer ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
   await page.close();
 }
+const MM = '0 mm';
+function blockOnLine(point = [MM, MM], normal = [0, 1]) {
+  return {openphysics: '0.3', name: 'block on a line',
+    geometry: {version: 1, components: {block: {dimension: '2d', length_unit: 'mm', depth: null,
+      domain: {xmin: 0, xmax: 10, ymin: 0, ymax: 4}, background: {material: 'steel'}, features: [], finalize: 'later_wins', boundary_tags: []}}},
+    materials: {steel: {youngs_modulus: '200 GPa', poisson_ratio: 0.3}}, mesh: {element_size: '1 mm'},
+    physics: {press: {type: 'mechanics.contact2d', plane: 'strain', prescribed_displacement: {top: {y: '-0.004 mm'}, left: {x: MM}},
+      contact: {floor: {slave: 'bottom', rigid_line: {point, normal}}}}}};
+}
+function heldOnLine(point) {
+  const d = blockOnLine(point), p = d.physics.press;
+  p.prescribed_displacement = {left: {x: MM}, right: {x: MM, y: MM}}; p.traction = {top: ['0 MPa', '-100 MPa']};
+  return d;
+}
+function halfDisk(sides) {
+  return {openphysics: '0.3', name: 'half disk',
+    geometry: {version: 1, components: {c: {dimension: '2d', length_unit: 'mm', depth: null, domain: {xmin: -4, xmax: 4, ymin: 0, ymax: 4},
+      background: {material: 'steel'}, features: [{name: 'air', type: 'rect', x: -5, y: -1, w: 10, h: 6, material: null},
+        {name: 'disk', type: 'circle', cx: 0, cy: 4, r: 4, material: 'steel'}], finalize: 'later_wins',
+      boundary_tags: [{tag: 'arc', select: {boundary: {between: ['disk', 'air']}}}]}}},
+    materials: {steel: {youngs_modulus: '200 GPa', poisson_ratio: 0.3}},
+    mesh: {element_size: '0.1 mm', controls: [{select: 'disk', circle_segment_count: sides}]},
+    physics: {pair: {type: 'mechanics.contact2d', plane: 'strain', prescribed_displacement: {top: {x: MM, y: '-0.05 mm'}},
+      contact: {arc: {slave: 'arc', rigid_line: {point: [MM, MM], normal: [0, 1]}}}}}};
+}
+function noPaired() {
+  return {openphysics: '0.3', name: 'two blocks',
+    geometry: {version: 1, components: {c: {dimension: '2d', length_unit: 'mm', depth: null, domain: {xmin: 0, xmax: 10, ymin: 0, ymax: 5.5},
+      background: {material: 'steel'}, features: [
+        {name: 'gap', type: 'rect', x: -1, y: 2.5, w: 12, h: 0.5, material: null},
+        {name: 'upper', type: 'rect', x: 2, y: 3, w: 6, h: 2.5, material: 'brass'},
+        {name: 'air_left', type: 'rect', x: -1, y: 3, w: 3, h: 3, material: null},
+        {name: 'air_right', type: 'rect', x: 8, y: 3, w: 3, h: 3, material: null}], finalize: 'later_wins',
+      boundary_tags: [{tag: 'lower_face', select: {boundary: {between: ['background', 'gap']}}},
+        {tag: 'upper_face', select: {boundary: {between: ['upper', 'gap']}}}]}}},
+    materials: {steel: {youngs_modulus: '200 GPa', poisson_ratio: 0.3}, brass: {youngs_modulus: '100 GPa', poisson_ratio: 0.34}},
+    mesh: {element_size: '0.5 mm'},
+    physics: {pair: {type: 'mechanics.contact2d', plane: 'strain',
+      prescribed_displacement: {bottom: {x: MM, y: MM}, top: {x: MM, y: '-0.502 mm'}}, contact: {face: {slave: 'upper_face', master: 'bottom'}}}}};
+}
+async function editRow(page, row, values) {
+  await page.click(`[data-p2d-select="${row}"]`); await settle(page, 300);
+  for (const [name, value] of Object.entries(values)) await page.fill(`[data-ct-row="${row}"] input[name="${name}"]`, value);
+  await page.click(`[data-ct-row="${row}"] button[type="submit"]`); await settle(page, 800);
+}
+const refusedAt = async (page, row) => ({form: await page.textContent(`[data-p2d-refused="${row}"]`).catch(() => null),
+  others: await page.$$eval('[data-p2d-refused]', ps => ps.map(p => p.dataset.p2dRefused)),
+  selected: await page.$eval(`[data-p2d-select="${row}"]`, l => l.getAttribute('aria-selected')),
+  marked: await page.$$eval('[data-p2d-select]', ls => ls.filter(l => /⚠$/.test(l.textContent.trim())).map(l => l.dataset.p2dSelect))});
+const refusalOf = (seen) => seen.statuses.filter(s => s.status === 'failed').at(-1)?.error ?? null;
+
+async function b18(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  seen.statuses = [];
+  page.on('response', async r => { if (/\/api\/physics2d\/runs\/[^/]+$/.test(r.url())) seen.statuses.push(await r.json()); });
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b18-line-${v.name}.json`, blockOnLine())); await settle(page, 1500);
+  await editRow(page, 'contact.floor', {'Point (x, y)': '12 mm, 0 mm', 'Normal (x, y)': '-1, 0'});
+  const d = {checked: await page.$('[data-p2d-refused]') === null};
+  await runAndWait(page);
+  const endOn = refusalOf(seen);
+  d.endOn = {...await refusedAt(page, 'contact.floor'), code: endOn?.code, path: endOn?.path};
+  await page.screenshot({path: join(out, `b18-end-on-${v.name}.png`), fullPage: true});
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b18-held-${v.name}.json`, heldOnLine([MM, '-1 mm']))); await settle(page, 1500);
+  await runAndWait(page);
+  d.before = await page.textContent('[data-p2d-stale]').catch(() => null);
+  await editRow(page, 'contact.floor', {'Point (x, y)': '0 mm, 0 mm'});
+  await runAndWait(page);
+  const held = refusalOf(seen);
+  d.held = {...await refusedAt(page, 'contact.floor'), code: held?.code, path: held?.path};
+  d.noScroll = await noScroll(page);
+  await page.screenshot({path: join(out, `b18-held-${v.name}.png`), fullPage: true});
+  const ok = d.checked && d.endOn.code === 'E-DOMAIN' && d.endOn.path === 'physics.press.contact.floor.rigid_line.normal' &&
+    d.endOn.form === endOn.detail && /the line is perpendicular to the slave \('bottom' has no extent along it\)/.test(d.endOn.form ?? '') &&
+    JSON.stringify(d.endOn.others) === '["contact.floor"]' && d.endOn.selected === 'true' && JSON.stringify(d.endOn.marked) === '["contact.floor"]' &&
+    d.before === 'Run 1 matches the model' && d.held.code === 'E-CONTRACT' && d.held.path === 'physics.press.contact' && d.held.form === held.detail &&
+    /singular active-set system on the converged sets: redundant contact constraints/.test(d.held.form ?? '') &&
+    JSON.stringify(d.held.others) === '["contact.floor"]' && d.held.selected === 'true' && JSON.stringify(d.held.marked) === '["contact.floor"]' &&
+    d.noScroll && !seen.pageErrors.length;
+  record(`B18 refusals reached by an edit ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
+  await page.close();
+}
+async function warnedRow(page, row, pair) {
+  return {notes: await page.$eval(`[data-p2d-boundaries] tr[data-p2d-row="${pair}"]`, r => r.lastElementChild.textContent),
+    rows: await page.$$eval('[data-p2d-boundaries] tr.p2d-warned', rs => rs.map(r => r.dataset.p2dRow)),
+    tree: await page.$$eval('[data-p2d-select][data-p2d-warned]', ls => ls.map(l => [l.dataset.p2dSelect, l.dataset.p2dWarned]))};
+}
+async function b19(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b19-disk-${v.name}.json`, halfDisk(32))); await settle(page, 1500);
+  await runAndWait(page);
+  const disk = seen.records.at(-1).warnings;
+  const d = {disk: await warnedRow(page, 'contact.arc', 'arc'), diskErrors: seen.pageErrors.slice()};
+  await page.screenshot({path: join(out, `b19-disk-${v.name}.png`), fullPage: true});
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b19-blocks-${v.name}.json`, noPaired())); await settle(page, 1500);
+  await runAndWait(page);
+  const blocks = seen.records.at(-1).warnings;
+  d.blocks = await warnedRow(page, 'contact.face', 'face');
+  d.noScroll = await noScroll(page);
+  await page.screenshot({path: join(out, `b19-blocks-${v.name}.png`), fullPage: true});
+  const one = (got, w, row, pair) => w.length === 1 && got.notes === `${w[0].code}: ${w[0].message}` && JSON.stringify(got.rows) === JSON.stringify([pair]) &&
+    JSON.stringify(got.tree) === JSON.stringify([[row, w[0].code]]);
+  const ok = disk[0]?.code === 'W-CONTACT-CIRCLE-SIDES' && one(d.disk, disk, 'contact.arc', 'arc') &&
+    blocks[0]?.code === 'W-CONTACT-NO-PAIRED' && one(d.blocks, blocks, 'contact.face', 'face') && d.noScroll && !seen.pageErrors.length;
+  record(`B19 warnings on their pair rows ${v.name}`, ok, {...d, diskWarnings: disk, blocksWarnings: blocks, pageErrors: seen.pageErrors});
+  await page.close();
+}
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
     if (only.includes('14')) await b14(browser, v);
     if (only.includes('15')) await b15(browser, v);
     if (only.includes('16')) await b16(browser, v);
+    if (only.includes('18')) await b18(browser, v);
+    if (only.includes('19')) await b19(browser, v);
   }
   report.checks.B17 = {ok: null, note: 'registered, not met: no document that does not settle was found'};
   console.log('NOT RUN B17 (registered, not met: no document that does not settle was found)');
