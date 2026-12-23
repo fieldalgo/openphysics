@@ -40,6 +40,7 @@ The summary starts with `stability`:
 | `limit_of_all_mesh_motions` | the limit when single-element motions count too, and its ratio to `usable_limit`: how wrong this mesh is for short ripples |
 | `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out, or that it judged no edge at all: points near corners; no independent reference for nonuniform states |
 | `symmetry_note` | with a `sliding_boundary`, or a side of the solid held in one direction only: "stable" means stable within that symmetry. **Motions without it, such as tilting, are not judged and may come at a lower voltage**; check the whole structure. Otherwise null |
+| `unjudged_motion_electric_potential` | the voltage from which a motion has lost its stiffness that this mesh resolves too poorly to judge, with the warning `W-ACTUATION-UNJUDGED-MOTION`: **it may be a tilt, and the limit too high**. Refine the mesh. Usually null |
 | `curve_end` | where the search ended. `reason` is `maximum_travel`, or `solver_stopped` with the message in `detail` when the solver could not go on after the limit had been found. When no limit was found up to `maximum_travel`, `usable_limit` is null, never a large number; a solver that stops before any limit is an error |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | how far the limit is known, see below |
 

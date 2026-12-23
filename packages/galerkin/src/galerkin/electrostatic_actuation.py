@@ -54,7 +54,7 @@ from .core.checks import positive_integer, readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 
-__all__ = ["ActuationConvergenceError", "PullInError", "ElectrostaticActuation2DResult",
+__all__ = ["UnjudgedMotionWarning", "ActuationConvergenceError", "PullInError", "ElectrostaticActuation2DResult",
            "ElectrostaticActuationModes2DResult", "solve_electrostatic_actuation_2d", "electrostatic_actuation_path_2d",
            "solve_electrostatic_actuation_modes_2d"]
 
@@ -72,6 +72,15 @@ _RULE = triangle_symmetric_rule(6)
 SYMMETRY_NOTE = ("stable within the symmetry of the model only: a sliding_boundary, or a side of the solid held in some directions only, may be "
                  "a plane of symmetry. Motions that are not symmetric about it, such as tilting, are not judged and may lose their stability "
                  "at a lower voltage; the whole structure shows them")
+
+
+#: a motion with an unresolved share from here on, where it is first lost, is one of single elements
+_SINGLE_ELEMENTS = 0.5
+
+
+class UnjudgedMotionWarning(RuntimeWarning):
+    """A state is called stable although a motion has lost its stiffness that this mesh resolves too poorly to tell a motion of the solid
+    from an error of the mesh. The limit may be too high, on the unsafe side; refine the mesh, first where cells are long."""
 
 
 class ActuationConvergenceError(RuntimeError):
@@ -121,7 +130,9 @@ class ElectrostaticActuation2DResult(ResultSurface):
     degrees, where short waves are not judged (the field or the stress is singular there); longest_surface_element_edge (m):
     of the elements at the surface, on both of its sides, and their neighbours. symmetry_note: with a sliding_boundary or a
     side of the solid held in one direction only, that
-    "stable" means stable within that symmetry; otherwise None."""
+    "stable" means stable within that symmetry; otherwise None. unjudged_motion_electric_potential (V): the voltage
+    from which a motion has lost its stiffness that is neither resolved nor one of single elements, or None: states above it are
+    called stable and the limit may be too high (UnjudgedMotionWarning)."""
     mesh: Mesh
     edges: np.ndarray
     electric_potential: np.ndarray
@@ -143,11 +154,13 @@ class ElectrostaticActuation2DResult(ResultSurface):
     surface_edges_near_corners: int
     longest_surface_element_edge: float
     symmetry_note: object = None
+    unjudged_motion_electric_potential: object = None
 
     PER_DEPTH_KIND = "charges"
     UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge_per_depth": "C/m",
                               "reaction_force_per_depth": "N/m", "gap": "m",
-                              "mesh_stability_limit_electric_potential": "V", "longest_surface_element_edge": "m"})
+                              "mesh_stability_limit_electric_potential": "V", "longest_surface_element_edge": "m",
+                              "unjudged_motion_electric_potential": "V"})
 
     @property
     def pull_in_electric_potential(self):
@@ -637,7 +650,8 @@ class _Model:
             lowest = min(lowest, float(values[0]))
             if values[0] < 0:
                 count = max(count, int(np.sum(share <= _vibration.UNRESOLVED)))
-        return _Check(interior + int(np.sum(values < 0)), float(values[0]), interior + count, lowest, self.short_waves(z, beta))
+        return _Check(interior + int(np.sum(values < 0)), float(values[0]), interior + count, lowest, self.short_waves(z, beta),
+                      float(share[0]))
 
     def unresolved_share(self, vectors):
         """Ascending, for the span of orthonormal surface motions: the shares of the squared motion outside the resolved ones."""
@@ -666,6 +680,7 @@ class _Check(NamedTuple):
     resolved: int
     smooth: float
     short: float
+    share: float                    # the smallest unresolved share among the lost motions, or of the softest one
 
     @property
     def lost(self):
@@ -674,6 +689,11 @@ class _Check(NamedTuple):
     @property
     def lost_on_mesh(self):
         return self.modes > 0
+
+    @property
+    def unjudged(self):
+        """Just past the first loss over the mesh: whether the lost motion is neither counted nor one of single elements."""
+        return self.modes > 0 and not self.lost and self.share < _SINGLE_ELEMENTS
 
 
 # ============================================================================= the curve
@@ -858,26 +878,32 @@ def _path(model, states, pull_in, mesh_limit=True):
     """The result of a curve: the check of every state, with the state where stability is first lost before pull-in located
     on the curve and put into it. mesh_limit: also locate the loss over all motions of the mesh."""
     checks = [model.check(s.z, s.beta) for s in states]
-    on_mesh = None
-    if mesh_limit:
-        found = _loss(model, states, checks, pull_in, lambda c: c.lost_on_mesh, lambda c: c.value)
-        if found is not None:
-            on_mesh = _volts(model, (found[1] or states[found[0]]).beta)
+    on_mesh = unjudged = first = None
+    # judged where the motion is first lost: its unresolved share grows with the voltage
+    if mesh_limit or any(c.modes > 0 and not c.lost for c in checks):
+        first = _loss(model, states, checks, pull_in, lambda c: c.lost_on_mesh, lambda c: c.value)
+        if first is not None:
+            at = _volts(model, (first[1] or states[first[0]]).beta)
+            on_mesh = at if mesh_limit else None
+            unjudged = at if first[2] is not None and first[2].unjudged else None
     found = _loss(model, states, checks, pull_in, lambda c: c.lost, lambda c: _stiffness(c, checks[0]))
+    if first is not None and first[2] is not None and first[2].lost and (
+            found is None or _volts(model, (found[1] or states[found[0]]).beta) > at*(1 + 1e-4)):
+        found = first                       # counted where it is lost, and not at the next state, where its share has grown
     if found is None:
-        return _result(model, states, None, None, checks, mesh_limit=on_mesh)
+        return _result(model, states, None, None, checks, mesh_limit=on_mesh, unjudged=unjudged)
     k, limit, beyond = found
     if beyond is None:
-        return _result(model, states, pull_in, k, checks, "pull_in", on_mesh)
+        return _result(model, states, pull_in, k, checks, "pull_in", on_mesh, unjudged)
     kind = "resolved_motions" if beyond.resolved else "short_waves"
     if limit is not None:
         states = states[:k] + [limit] + states[k:]
         checks = checks[:k] + [model.check(limit.z, limit.beta)] + checks[k:]
         pull_in = None if pull_in is None else pull_in + 1
-    return _result(model, states, pull_in, k, checks, kind, on_mesh)
+    return _result(model, states, pull_in, k, checks, kind, on_mesh, unjudged)
 
 
-def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None):
+def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None, unjudged=None):
     n = model.n
     beta = np.array([max(s.beta, 0.0) for s in states])
     volts = np.sqrt(beta/epsilon_0*model.E)*model.L
@@ -902,7 +928,8 @@ def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None):
         surface_edge_count=len(model.surface_points.left_out),
         surface_edges_near_corners=int(np.sum(model.surface_points.left_out)),
         longest_surface_element_edge=model.surface_element_size, 
-        symmetry_note=SYMMETRY_NOTE if model.slides or model.partly_held else None)
+        symmetry_note=SYMMETRY_NOTE if model.slides or model.partly_held else None,
+        unjudged_motion_electric_potential=unjudged)
 
 
 def _step(value):
@@ -935,8 +962,10 @@ def solve_electrostatic_actuation_2d(mesh, *, youngs_modulus, poisson_ratio, gro
                    relative_permittivity=relative_permittivity, prescribed_displacement=prescribed_displacement,
                    solid_region=solid_region, gap_region=gap_region, sliding_boundary=sliding_boundary,
                    mesh_stiffness=mesh_stiffness)
-    found, checks = _stable_states(model, volts, _step(arc_step))
-    return _result(model, found, None, None, checks)
+    found, checks, unjudged = _judged_states(model, volts, _step(arc_step))
+    result = _result(model, found, None, None, checks, unjudged=unjudged)
+    _warn_unjudged(result)
+    return result
 
 
 def _requested(electric_potential):
@@ -948,8 +977,23 @@ def _requested(electric_potential):
     return volts
 
 
+def _warn_unjudged(result, stacklevel=3):
+    volts = result.unjudged_motion_electric_potential
+    if volts is not None:
+        warnings.warn(f"from {volts:.6g} V on a motion has lost its stiffness that this mesh resolves too poorly to judge: it may be a tilt of "
+                      "the solid. States above that voltage are called stable and the limit may be too high, on the unsafe side; refine the "
+                      "mesh, first where cells beside the solid are long",
+                      UnjudgedMotionWarning, stacklevel=stacklevel)
+
+
 def _stable_states(model, volts, step):
-    """(states, checks) at the voltages, all of them stable; the errors of solve_electrostatic_actuation_2d otherwise."""
+    """(states, checks) of _judged_states."""
+    return _judged_states(model, volts, step)[:2]
+
+
+def _judged_states(model, volts, step):
+    """(states, checks, the voltage from which a motion is not judged when one of them is at or above it, or None) at the voltages, all of the
+    states stable; the errors of solve_electrostatic_actuation_2d otherwise."""
     targets = epsilon_0/model.E*(volts/model.L)**2
     states, pull_in, reason, found = _trace(model, stop_beta=None, stop_travel=None, targets=targets.tolist(),
                                             step=step)
@@ -960,7 +1004,8 @@ def _stable_states(model, volts, step):
     refused = next((k for k in range(len(volts)) if k >= len(found) or checks[k].lost
                     or (limit is not None and volts[k] >= limit)), None)
     if refused is None:
-        return found, checks
+        unjudged = path.unjudged_motion_electric_potential
+        return found, checks, None if unjudged is None or volts[-1] < unjudged else unjudged
     if limit is not None and volts[refused] >= limit or refused < len(found):
         if path.stability_limit_index == path.pull_in_index and limit is not None:
             raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the pull-in voltage {limit:.6g} V: "
@@ -989,7 +1034,8 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
     maximum up to the end of the curve: that says nothing about what lies beyond. The last state before stability is
     first lost is also one of them (``stability_limit_index``). For a thick, soft solid it comes before pull-in (surface
     ripples): a RuntimeWarning says so, and ``stability_limit_electric_potential`` is then the usable limit.
-    ActuationConvergenceError when the curve cannot be continued to an end, with the converged part in ``path``."""
+    ActuationConvergenceError when the curve cannot be continued to an end, with the converged part in ``path``. An UnjudgedMotionWarning
+    when a state is called stable although a motion has lost its stiffness that the mesh resolves too poorly to judge."""
     if isinstance(maximum_travel, bool) or not 0.0 < maximum_travel < 1.0:
         raise ValueError("maximum_travel must lie in (0, 1)")
     model = _Model(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, ground=ground,
@@ -1002,6 +1048,7 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
     states, pull_in, reason, _ = _trace(model, stop_beta=stop, stop_travel=float(maximum_travel), targets=[],
                                         step=_step(arc_step))
     result = _path(model, states, pull_in)
+    _warn_unjudged(result)
     if result.stability_limit_index != result.pull_in_index:
         limit, top = result.stability_limit_electric_potential, result.pull_in_electric_potential
         where = "before the voltage has a maximum" if top is None else f"below the voltage maximum {top:.6g} V"
@@ -1040,8 +1087,11 @@ def solve_electrostatic_actuation_modes_2d(mesh, *, youngs_modulus, poisson_rati
                    relative_permittivity=relative_permittivity, prescribed_displacement=prescribed_displacement,
                    solid_region=solid_region, gap_region=gap_region, sliding_boundary=sliding_boundary,
                    mesh_stiffness=mesh_stiffness)
-    states, checks = _stable_states(model, volts, _step(arc_step))
+    states, checks, unjudged = _judged_states(model, volts, _step(arc_step))
     for v, check in zip(volts, checks):
+        if unjudged is not None and v >= unjudged:
+            raise ValueError(f"no frequencies at {v:.6g} V: a motion has lost its stiffness there that this mesh resolves too poorly to judge; it "
+                             "may be a tilt of the solid. Refine the mesh, first where cells beside the solid are long")
         if check.lost_on_mesh:
             raise ValueError(f"no frequencies at {v:.6g} V: the solid is stable there, but this mesh is already unstable to "
                              "motions of single elements (surface ripples that no mesh resolves), so its lowest modes would be "

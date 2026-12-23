@@ -40,6 +40,7 @@
 | `limit_of_all_mesh_motions` | 요소 하나 크기의 운동까지 셌을 때의 한계와 `usable_limit`에 대한 비. 이 메시가 짧은 잔물결에 얼마나 틀리는지 보여 줌 |
 | `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | 잔물결 한계가 뺀 것, 또는 아무 변도 판정하지 못했다는 사실: 모서리 근처의 점. 균일하지 않은 상태에는 독립 참조가 없음 |
 | `symmetry_note` | `sliding_boundary`가 있거나 고체의 한 변을 한 방향으로만 잡았을 때: «안정»은 그 대칭 안에서 안정하다는 뜻. **기움처럼 그 대칭이 없는 움직임은 판정하지 않으며 더 낮은 전압에서 올 수 있음.** 온 구조로 확인할 것. 없으면 null |
+| `unjudged_motion_electric_potential` | 메시가 거칠어 판정하지 못한 운동이 강성을 잃는 전압. `W-ACTUATION-UNJUDGED-MOTION` 경고가 함께 나옴. **기움일 수 있고, 그러면 한계가 너무 높음.** 메시를 줄일 것. 보통은 null |
 | `curve_end` | 찾기를 끝낸 곳. `reason`은 `maximum_travel`이거나, 한계를 찾은 뒤 풀이가 더 나아가지 못했으면 `solver_stopped`이고 `detail`에 그 메시지가 있음. `maximum_travel`까지 한계를 찾지 못했으면 `usable_limit`은 큰 수가 아니라 null. 한계를 찾기 전에 풀이가 멈추면 오류 |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | 한계를 얼마나 아는지. 아래 참고 |
 
