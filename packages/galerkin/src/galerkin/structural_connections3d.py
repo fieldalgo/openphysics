@@ -320,7 +320,8 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
     load = system.load(*loads)
     fields, points, spring_loads, sections = system.fields(system.solve(load), load)
     return ConnectedElasticity3DResult(
-        **fields, points=MappingProxyType({name: ConnectionPoint(**values) for name, values in points.items()}),
+        **fields, _rounding=(system.answer_change, system.answer_change),
+        points=MappingProxyType({name: ConnectionPoint(**values) for name, values in points.items()}),
         springs=MappingProxyType({name: SpringLoad(**values) for name, values in spring_loads.items()}),
         pretension_sections=MappingProxyType({name: PretensionState(**values) for name, values in sections.items()}))
 
