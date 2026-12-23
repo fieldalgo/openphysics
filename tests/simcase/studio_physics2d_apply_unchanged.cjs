@@ -59,34 +59,60 @@ global.FormData=class{
 const firstChange=(a,b)=>{let i=0;while(i<a.length&&a[i]===b[i])i++;return `…${a.slice(Math.max(0,i-40),i+60)}… became …${b.slice(Math.max(0,i-40),i+60)}…`;};
 const examplesOf=a=>JSON.parse(fs.readFileSync(path.join(STATIC,path.basename(a.examplesUrl)),'utf8'));
 
-test('every adapter: every shipped example, every row, every form submitted unchanged leaves the document byte-identical',()=>{
- const helpers=V.settingsHelpers(),seen=[],found=[];
- const adapters=P.adapters();
- assert.ok(adapters.length>=4,`the adapters are registered (${adapters.map(a=>a.id)})`);
- for(const a of adapters){
-  for(const ex of examplesOf(a)){
-   const doc=JSON.parse(JSON.stringify(ex.document)),text=JSON.stringify(doc);
-   for(const [row] of a.treeRows(doc,null,null)){
-    const h=host(a.settingsOf(doc,row,helpers,null)??'');
-    if(!h.forms.length)continue;
-    const results=[];
-    a.bindSettingsOf(h,(fn)=>{try{results.push({doc:fn(JSON.parse(text))});}catch(e){results.push({error:e.message});}});
-    for(const f of h.forms){
-     const submit={preventDefault(){},target:f,currentTarget:f};
-     const before=results.length;
-     if(typeof f.onsubmit==='function')f.onsubmit(submit);
-     for(const fn of f.listeners.submit??[])fn(submit);
-     const where=`${a.id} · ${ex.name} · row ${row} · form ${Object.keys(f.attrs).join(' ')}`;
-     assert.ok(results.length>before,`${where}: the form is bound to an edit`);
-     for(const r of results.slice(before)){
-      if(r.error!==undefined)found.push(`${where}: Apply alone refused: ${r.error}`);
-      else if(JSON.stringify(r.doc)!==text)found.push(`${where}: Apply alone changed the document: ${firstChange(text,JSON.stringify(r.doc))}`);
-     }
-     seen.push(where);
-    }
+/** Every row's forms of one document, submitted as shown: what changed or was refused goes to `found`. */
+function submitAll(a,name,document,seen,found){
+ const helpers=V.settingsHelpers(),doc=JSON.parse(JSON.stringify(document)),text=JSON.stringify(doc);
+ for(const [row] of a.treeRows(doc,null,null)){
+  const h=host(a.settingsOf(doc,row,helpers,null)??'');
+  if(!h.forms.length)continue;
+  const results=[];
+  a.bindSettingsOf(h,(fn)=>{try{results.push({doc:fn(JSON.parse(text))});}catch(e){results.push({error:e.message});}});
+  for(const f of h.forms){
+   const submit={preventDefault(){},target:f,currentTarget:f};
+   const before=results.length;
+   if(typeof f.onsubmit==='function')f.onsubmit(submit);
+   for(const fn of f.listeners.submit??[])fn(submit);
+   const where=`${a.id} · ${name} · row ${row} · form ${Object.keys(f.attrs).join(' ')}`;
+   assert.ok(results.length>before,`${where}: the form is bound to an edit`);
+   for(const r of results.slice(before)){
+    if(r.error!==undefined)found.push(`${where}: Apply alone refused: ${r.error}`);
+    else if(JSON.stringify(r.doc)!==text)found.push(`${where}: Apply alone changed the document: ${firstChange(text,JSON.stringify(r.doc))}`);
    }
+   seen.push(where);
   }
  }
+}
+
+test('every adapter: every shipped example, every row, every form submitted unchanged leaves the document byte-identical',()=>{
+ const seen=[],found=[];
+ const adapters=P.adapters();
+ assert.ok(adapters.length>=4,`the adapters are registered (${adapters.map(a=>a.id)})`);
+ for(const a of adapters)for(const ex of examplesOf(a))submitAll(a,ex.name,ex.document,seen,found);
  assert.deepEqual(found,[],found.join('\n'));
  assert.ok(seen.length>=20,`forms submitted: ${seen.length}`);
+});
+
+const PROFILES=[
+ [{profile:'fully_developed',mean_velocity:['1 mm/s','0 mm/s']},'(fully developed, mean (1 mm/s, 0 mm/s))'],
+ [{profile:'fully_developed',mean_velocity:{unit:'mm/s',values:[1,0]}},'(fully developed, mean (1, 0 mm/s))'],
+ [{profile:'table',position:[['0 mm','0 mm'],['0 mm','1 mm']],values:[['0 m/s','0 m/s'],['1 m/s','0 m/s']]},'(a table of 2 points)']];
+test('a velocity profile is shown in words, survives an unchanged form and is replaced by a velocity entered there',()=>{
+ for(const [id,row,flow] of [['flow2d','boundaries.left',e=>e],['conjugate2d','flow.left',e=>e.flow]]){
+  const a=P.adapters().find(x=>x.id===id),ex=examplesOf(a).find(x=>Array.isArray(flow(Object.values(x.document.physics)[0]).prescribed_velocity.left));
+  for(const [value,words] of PROFILES){
+   const doc=JSON.parse(JSON.stringify(ex.document)),found=[],seen=[];
+   flow(Object.values(doc.physics)[0]).prescribed_velocity.left=value;
+   submitAll(a,ex.name,doc,seen,found);
+   assert.deepEqual(found,[]);
+   const text=a.treeRows(doc,null,null).find(r=>r[0]===row)[2];
+   assert.ok(text.endsWith(words)&&!text.includes('undefined'),text);
+   const html=a.settingsOf(doc,row,V.settingsHelpers(),null),h=host(html);
+   assert.ok(html.includes('A velocity profile.')&&!html.includes('undefined'),html);
+   for(const c of h.forms[0].children)if(c.attrs.name==='c0')c.value='2 m/s';else if(c.attrs.name==='c1')c.value='0 m/s';
+   let out=null;
+   a.bindSettingsOf(h,fn=>{out=fn(doc);});
+   h.forms[0].onsubmit({preventDefault(){}});
+   assert.deepEqual(flow(Object.values(out.physics)[0]).prescribed_velocity.left,['2 m/s','0 m/s']);
+  }
+ }
 });

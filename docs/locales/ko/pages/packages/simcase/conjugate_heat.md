@@ -52,7 +52,7 @@ s["energy_balance"]["relative_energy_balance"]
 |---|---|
 | `type` | `thermal.conjugate2d` 또는 `thermal.conjugate3d` |
 | `flow.model` | `flow.navier_stokes2d`/`3d`(기본) 또는 `flow.stokes2d`/`3d` |
-| `flow.prescribed_velocity` | 필수: `{boundary: [x, y(, z)]}`, 유체의 입구와 움직이거나 미끄럼 없는 벽 |
+| `flow.prescribed_velocity` | 필수: `{boundary: [x, y(, z)]}`, 유체의 입구와 움직이거나 미끄럼 없는 벽. 2D의 입구는 [분포](flow2d.md#속도-분포)도 됨 |
 | `flow.traction` | `{boundary: [x, y(, z)]}`, 출구(표면력 0은 열린 출구) |
 | `flow.body_force_density` | `[x, y(, z)]` N/m³, 상수 |
 | `prescribed_temperature` | `{boundary: T}` |

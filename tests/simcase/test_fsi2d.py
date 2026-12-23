@@ -671,7 +671,8 @@ def turek_hron(h=0.03, bar=0.01, cylinder=0.01, kind="fsi.steady2d"):
                                 "displacement_probes": {"A": ["0.6 m", "0.2 m"]},
                                 "force_boundaries": {"body": ["outer", "interface"]}}},
             "mesh": {"element_size": f"{h} m", "controls": [{"select": "bar", "element_size": f"{bar} m"},
-                                                            {"select": "cylinder", "element_size": f"{cylinder} m"}]},
+                                                            {"select": "cylinder", "near": f"{cylinder} m",
+                                                             "far": f"{h} m", "refinement_distance": "0.01 m"}]},
             "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
 
 

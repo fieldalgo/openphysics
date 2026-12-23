@@ -35,7 +35,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import flow2d
-from . import results_common
+from . import results_common, velocity_profile
 from . import shared_nodes
 from ._shared_boundaries import edge_keys, refuse_contradictions
 from .diagnostics import DocumentError, forget
@@ -99,7 +99,8 @@ def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "trac
            {"pattern": f"{p}.flow.model", "kind": "enum", "values": models, "default": models[0],
             "default_reason": "the flow has inertia unless the document asks for creeping flow"},
            obj("flow.prescribed_velocity", required=True),
-           q("flow.prescribed_velocity.*", velocity, ("SL", "TA")),
+           *(velocity_profile.slots(f"{p}.flow.prescribed_velocity.*", velocity) if type_name == TYPE else
+             [q("flow.prescribed_velocity.*", velocity, ("SL", "TA"))]),
            obj("flow.traction"), q("flow.traction.*", traction, ("SL", "TA")),
            q("flow.body_force_density", body, ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
@@ -200,7 +201,7 @@ def validate(doc) -> None:
             if bname in owner:
                 common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
-            flow2d._vector(value, at, key)
+            (flow2d.check_velocity if key == "prescribed_velocity" else flow2d._vector)(value, at, key)
     if flow.get("body_force_density") is not None:
         flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
     if not flow.get("prescribed_velocity"):
@@ -229,7 +230,8 @@ def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS, h=None):
         normal = normals.get(bname)
         if normal is None:
             continue
-        inward = -sum(float(v) * n for v, n in zip(value, normal))
+        inward = max(-sum(c * n for c, n in zip(v, normal, strict=False)) for v in velocity_profile.vectors(value)) \
+            if velocity_profile.is_profile(value) else -sum(float(v) * n for v, n in zip(value, normal))
         if inward > 0 and open_boundaries(h, [bname], prescribed):
             at = f"{path}.prescribed_temperature"
             common.refuse(f"{at}: fluid enters through {bname!r} (its prescribed velocity points into the domain) and "
@@ -308,14 +310,20 @@ def fluid_velocities(doc, fluid_mesh) -> dict:
     """The velocities of the fluid's borders in the order that settles a shared point: the interface and the borders
     without a flow condition at rest first, then the document's (``slowest_first``)."""
     prescribed = {tag: (0.0, 0.0) for tag in (INTERFACE, DEFAULT_WALLS) if tag in fluid_mesh.boundary_edges}
-    given = common.entry(doc)[1]["flow"]["prescribed_velocity"]
-    return prescribed | slowest_first({tag: tuple(float(c) for c in v) for tag, v in given.items()})
+    _name, p, path = common.entry(doc)
+    given = prescribed | slowest_first(p["flow"]["prescribed_velocity"])
+    return flow2d.velocities_on(fluid_mesh, given, f"{path}.flow.prescribed_velocity")
 
 
 def slowest_first(velocities) -> dict:
-    """``{name: velocity}`` by speed, then by components and name: a point two names hold keeps the first one's value,
-    a wall's before an inlet's, and the order of the document's keys decides nothing."""
-    return dict(sorted(velocities.items(), key=lambda item: (sum(c * c for c in item[1]), item[1], item[0])))
+    """``{name: velocity or profile}`` by speed (the largest one of a profile's vectors), then by components and name: a
+    point two names hold keeps the first one's value, a wall's before an inlet's, and the order of the document's keys
+    decides nothing."""
+    def rank(item):
+        name, value = item
+        rows = velocity_profile.vectors(value)
+        return max(sum(c * c for c in row) for row in rows), rows, name
+    return dict(sorted(velocities.items(), key=rank))
 
 
 def flow_arguments(doc, fluid_mesh, region_materials):
