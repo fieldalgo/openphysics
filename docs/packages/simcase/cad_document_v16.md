@@ -182,8 +182,9 @@ deferred and the `repair` closes the body or is refused with its own reason. No 
 repaired body passes the kernel's whole check outright, or the refusal is the import's own `invalid` at the
 import's path, byte for byte as without the `repair`; any other refusal of the `repair` stays the `repair`'s.
 Section 5.1's excuse (Q14) does not apply here: it excuses only a body that did not fail those tests before the
-repair, and this body did. The body handed over is the one the import's repair leaves, or the body as read
-where that repair fails in the kernel. A solid that also fails another test
+repair, and this body did. The body handed over is the one the import's repair leaves. Where that repair
+fails in the kernel, nothing is handed over and the import is refused as before, since there is then no list
+of failing tests to give the user (the coordinator's decision). A solid that also fails another test
 (a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
 `repair`, nothing changes, byte for byte. The listing gives such a solid, beside its five keys of this
 section (all `null`, as for a closed solid), `"hand_over": "tolerance"` and `checks`, the names of the
