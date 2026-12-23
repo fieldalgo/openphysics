@@ -65,8 +65,9 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
 - A permeability tensor that is not symmetric positive definite is refused, and so are `mu <= 0` and `S < 0`.
 - So are a tag that is both prescribed and a flux tag, and shared corners with different prescribed values.
 - So is a non-uniform grid under BDF2.
-- So is a singular system: no prescribed pressure in a steady solve, or `S = 0` everywhere with no prescribed
-  pressure.
+- So is a separate part of the mesh whose pressure level nothing sets, before the solve and with its region and place: a part without a
+  prescribed pressure in a steady solve, or without both a prescribed pressure and a region of `S > 0` in a transient one. Parts that share a
+  node share its pressure and count as one.
 
 ## Numerics
 
