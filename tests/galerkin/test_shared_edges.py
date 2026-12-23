@@ -1,0 +1,92 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A load, flux or electrode given under two tags that hold the same edge is refused; it used to be applied twice without a word."""
+import numpy as np
+import pytest
+
+from galerkin.electrochemistry import (ElectrodeReaction, ElectrolyteBulk, Species, solve_secondary_current_distribution,
+                                       solve_tertiary_current_distribution)
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.navier_stokes import solve_navier_stokes
+from galerkin.poroelasticity import solve_poroelasticity
+from galerkin.porous_flow import solve_darcy, solve_transient_darcy
+from galerkin.stokes import solve_stokes
+from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+
+BASE = rectangle_mesh(1.0, 1.0, 4, 4)
+RIGHT = BASE.boundary_edges["right"]
+#: "all" holds the edges of "right" the other way round, "part" two of the four, "low" and "high" one half each
+MESH = Mesh(BASE.nodes, BASE.triangles, BASE.boundary, {
+    **BASE.boundary_edges, "all": RIGHT[:, ::-1], "part": RIGHT[1:3], "low": RIGHT[:2], "high": RIGHT[2:]})
+
+
+def darcy(**flux):
+    return solve_darcy(MESH, permeability=1e-12, dynamic_viscosity=1e-3, prescribed_pore_pressure={"left": 0.0}, inward_volumetric_flux=flux)
+
+
+def transient_darcy(**flux):
+    return solve_transient_darcy(MESH, permeability=1e-12, dynamic_viscosity=1e-3, storage_coefficient=1e-9, time=[0.0, 1.0],
+                                 initial_pore_pressure=0.0, prescribed_pore_pressure={"left": 0.0}, inward_volumetric_flux=flux)
+
+
+def porous(held=None, **traction):
+    return solve_poroelasticity(MESH, youngs_modulus=1e7, poisson_ratio=0.25, biot_coefficient=1.0, storage_coefficient=1e-9, permeability=1e-12,
+                                dynamic_viscosity=1e-3, time=[0.0, 1.0], prescribed_displacement=held or {("left", 0): 0.0, ("left", 1): 0.0},
+                                prescribed_pore_pressure={"left": 0.0}, traction={k: (v, 0.0) for k, v in traction.items()})
+
+
+def flow(solve, **traction):
+    more = {} if solve is solve_stokes else {"mass_density": 1.0}
+    if solve is solve_transient_navier_stokes:
+        more |= {"time": np.array([0.0, 0.1]), "initial_velocity": lambda x, y: np.zeros(np.shape(x) + (2,))}
+    return solve(MESH, dynamic_viscosity=1.0, prescribed_velocity={"bottom": (0.0, 0.0)}, traction={k: (v, 0.0) for k, v in traction.items()}, **more)
+
+
+def cell(name, **tags):
+    data = {"electrodes": {t: ElectrodeReaction(electrode_potential=0.01 * v, exchange_current_density=1.0) for t, v in tags.items()},
+            "inward_current_density": dict(tags)}[name]
+    return solve_secondary_current_distribution(MESH, electrical_conductivity=1.0, temperature=300.0, prescribed_electric_potential={"left": 0.0},
+                                                **{name: data})
+
+
+def species(**tags):
+    a, b = (Species(name=n, charge_number=z, diffusion_coefficient=1e-9) for n, z in (("A", 1), ("B", -1)))
+    return solve_tertiary_current_distribution(MESH, species=[a, b], temperature=300.0, inward_species_flux={t: {"A": 1e-6 * v} for t, v in tags.items()},
+                                               bulk={"left": ElectrolyteBulk(concentration={"A": 1.0, "B": 1.0}, electric_potential=0.0)})
+
+
+CASES = {
+    "darcy": (darcy, "inward_volumetric_flux"), "transient darcy": (transient_darcy, "inward_volumetric_flux"), "poroelasticity": (porous, "traction"),
+    "stokes": (lambda **t: flow(solve_stokes, **t), "traction"), "navier-stokes": (lambda **t: flow(solve_navier_stokes, **t), "traction"),
+    "transient navier-stokes": (lambda **t: flow(solve_transient_navier_stokes, **t), "traction"),
+    "electrodes": (lambda **t: cell("electrodes", **t), "electrodes"),
+    "inward current": (lambda **t: cell("inward_current_density", **t), "inward_current_density"),
+    "species flux": (species, "inward_species_flux of 'A'")}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_a_load_under_two_tags_on_one_edge_is_refused(case):
+    solve, name = CASES[case]
+    for other, count in (("all", "4 mesh edges"), ("part", "2 mesh edges")):
+        with pytest.raises(ValueError, match=rf"^{name}: tags 'right' and '{other}' share {count}, such as the one of nodes \(\d+, \d+\)"):
+            solve(**{"right": 1.0, other: 1.0})
+    solve(low=1.0, high=1.0)                                                               # two tags that share a node only
+
+
+def test_two_halves_equal_the_side():
+    whole, halves = darcy(right=1e-6), darcy(low=1e-6, high=1e-6)
+    np.testing.assert_allclose(halves.pore_pressure, whole.pore_pressure, rtol=1e-12)
+
+
+def test_a_flux_on_an_edge_of_prescribed_pressure():
+    with pytest.raises(ValueError, match="inward_volumetric_flux tag 'part' and prescribed_pore_pressure tag 'right' share 2 mesh edges"):
+        solve_darcy(MESH, permeability=1e-12, dynamic_viscosity=1e-3, prescribed_pore_pressure={"right": 0.0}, inward_volumetric_flux={"part": 1.0})
+
+
+def test_a_traction_on_an_edge_of_prescribed_displacement():
+    """By component, as for one tag that is in both."""
+    held = {("left", 0): 0.0, ("left", 1): 0.0, ("part", 0): 0.0}
+    with pytest.raises(ValueError, match="traction tag 'right' and prescribed_displacement component 0 tag 'part' share 2 mesh edges"):
+        porous(held, right=1.0)
+    porous({**held, ("part", 1): 0.0} | {("part", 0): 0.0}, low=0.0)
+    porous({("left", 0): 0.0, ("left", 1): 0.0, ("part", 1): 0.0}, right=1.0)

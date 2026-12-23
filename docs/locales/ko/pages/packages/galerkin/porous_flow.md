@@ -25,7 +25,7 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 | `permeability` | m² 단위의 `kappa`입니다. `> 0`인 스칼라, 대칭 양의 정부호 `(2, 2)` 배열, 또는 `{영역 이름: 그중 하나}`를 받습니다. |
 | `dynamic_viscosity` | Pa s 단위의 `mu`(`> 0`)입니다. 스칼라 또는 영역 표를 받습니다. |
 | `prescribed_pore_pressure` | `{mesh.boundary_edges의 태그: Pa 또는 콜백}`입니다. 태그의 변 위 모든 압력 자유도(절점, P2이면 변 중점까지)에 값이 고정됩니다. 콜백은 점 `(Q, 2)`를 받고, 과도 해석기에서는 `(t)` 또는 `(points, t)`도 받습니다. |
-| `inward_volumetric_flux` | `{태그: m/s 또는 콜백}`이며 몸체로 들어가는 쪽이 양수입니다. 콜백은 `(points, outward_normals)`를 받고, 과도 해석기에서는 `(t)` 또는 `(points, outward_normals, t)`도 받습니다. 한 태그에 압력과 유속을 함께 줄 수 없습니다. 태그가 없는 외곽 변은 불투수입니다. |
+| `inward_volumetric_flux` | `{태그: m/s 또는 콜백}`이며 몸체로 들어가는 쪽이 양수입니다. 콜백은 `(points, outward_normals)`를 받고, 과도 해석기에서는 `(t)` 또는 `(points, outward_normals, t)`도 받습니다. 한 태그에 압력과 유속을 함께 줄 수 없습니다. 태그가 없는 외곽 변은 불투수입니다. 같은 변을 가진 두 태그에 유속을 함께 주거나, 하나에 압력을 다른 하나에 유속을 줄 수도 없습니다. |
 | `fluid_source_density` | 1/s 단위의 `Q_f`(초당 체적당 유체 체적)입니다. 스칼라, 영역 표 또는 콜백을 받으며, `None`은 0입니다. |
 | `fluid_mass_density`, `gravitational_acceleration` | kg/m³ 단위의 `rho_f`(스칼라 또는 영역 표)와 m/s² 단위의 `(2,)` 벡터 `g`입니다. 둘이 함께 유속의 중력 항을 이룹니다. 둘 다 주거나 둘 다 생략합니다. |
 | `element_order` | `1`(P1, 기본값) 또는 `2`(P2)입니다. |
