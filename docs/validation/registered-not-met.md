@@ -1597,6 +1597,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "This model and the target do not have the same answer."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
+- **Item** ([MacNeal–Harder curved beam with hexahedra](../packages/galerkin/verification_collection.md#macnealharder-curved-beam-with-hexahedra)): Criterion, fixed before the run: H1-c: the change falls at every refinement, 27-node, both loads; Measured: across the plane 0.0072, 0.0194, 0.0008; Verdict: **registered, not met**
+  - **Cause:** "our ladder changes the section at n = 24"
+  - **Next action:** "Use at least two."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "H1-c: the change falls at every refinement, 27-node, both loads"
+- **Item** ([NAFEMS R0031 test 2: a wrapped thick cylinder](../packages/galerkin/verification_collection.md#nafems-r0031-test-2-a-wrapped-thick-cylinder)): Criterion, fixed before the run: N2-a: the seven values within 2 %; Measured on 4 cells a layer: 2.06 % at most; Verdict: **registered, not met**; Quadratic reading, *post hoc*: 0.39 % at most
+  - **Cause:** "In the winding the stress falls along a curve, so that reading stays about 1.6 % below the closed form on any mesh."
+  - **Next action:** "A parabola, chosen after we had seen the result, follows it."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "N2-a: the seven values within 2 %"
+- **Item** ([Plastic flow on a bent path of tension and shear](../packages/galerkin/verification_collection.md#plastic-flow-on-a-bent-path-of-tension-and-shear)): Criterion, fixed before the run: P1-b: kinematic hardening within 0.5 %; Measured at 100 steps: 1.86 % at most; Verdict: **registered, not met**
+  - **Cause:** "the published values may themselves contain the error of finite steps"
+  - **Next action:** "After a bend in the path, refine the load steps"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "P1-b: kinematic hardening within 0.5 %"
+- **Item** ([NAFEMS FV2: a pin-ended double cross](../packages/galerkin/verification_collection.md#nafems-fv2-a-pin-ended-double-cross)): Criterion, fixed before the run: V2-a: all 16 frequencies within 1 %; Measured with 8 members an arm: 1.15 % at most; Verdict: **registered, not met**
+  - **Cause:** "The quoted numbers are those of slender beams that do not bend in shear"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "V2-a: all 16 frequencies within 1 %"
+- **Item** ([NAFEMS FV2: a pin-ended double cross](../packages/galerkin/verification_collection.md#nafems-fv2-a-pin-ended-double-cross)): Criterion, fixed before the run: V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 %; Measured with 8 members an arm: 0.16 % and 0.55 %; Verdict: **registered, not met**
+  - **Cause:** "its hub can move because the arms stretch"
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "V2-b: groups of 1, 7, 1 and 7 modes, each spread over at most 0.5 %"
 - **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
   - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
   - **Next action:** not documented
