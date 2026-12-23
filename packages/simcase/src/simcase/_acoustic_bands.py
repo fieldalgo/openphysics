@@ -25,6 +25,8 @@ LEAST_POINTS = 8
 #: the fit stops at this residual over the largest value; it is settled at or below the second with at most half as many
 #: terms as there are frequencies
 FIT_TOLERANCE, SETTLED = 1e-9, 1e-5
+#: a fitted amplitude above 1 by more, where the solved ones are not, is no wave: the band is not judged
+LARGEST_EXCESS = 1e-3
 #: most steps in a band that are ever advised
 MOST_STEPS = 1000
 
@@ -133,11 +135,13 @@ def _breaks(low, high, poles):
 
 
 def _fitted_mean(fit, low, high, poles):
+    """(the mean of the fitted amplitude's square over the band, its largest size at the points of that mean)."""
     x, w = np.polynomial.legendre.leggauss(12)
     ends = _breaks(low, high, poles)
     half, middle = np.diff(ends) / 2, (ends[1:] + ends[:-1]) / 2
     points = (middle[:, None] + half[:, None] * x).ravel()
-    return float(np.sum(np.abs(fit(points)) ** 2 * (half[:, None] * w).ravel())) / (high - low)
+    size = np.abs(fit(points))
+    return float(np.sum(size ** 2 * (half[:, None] * w).ravel())) / (high - low), float(size.max())
 
 
 def _trapezoid(x, y):
@@ -180,8 +184,9 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
     each band be judged. With ``transmission_loss`` the result is -10 log10 of the mean and carries the unit dB.
 
     A list with one entry per band that the frequencies touch, each ``{"nominal", "midband", "lower", "upper", "value", "reason",
-    "resolution", "fitted_value", "resonances", "advised_steps"}``: ``value`` is None with a ``reason`` where the frequencies do not cover the
-    band; ``resolution`` is "resolved", "unresolved" or "not judged"."""
+    "resolution", "fitted_value", "resonances", "advised_steps", "impossible"}``: ``value`` is None with a ``reason`` where the frequencies do
+    not cover the band; ``resolution`` is "resolved", "unresolved" or "not judged", the last also where the fitted wave is
+    larger than the one that arrives (``impossible``)."""
     f = np.asarray(frequency, dtype=float)
     if f.ndim != 1 or len(f) != len(coefficient) or len(f) and not (np.isfinite(f).all() and (f > 0).all()) or len(set(f.tolist())) != len(f):
         raise ValueError("band_average: frequency holds different finite values above 0 Hz, one for each coefficient")
@@ -198,6 +203,7 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
         if good.sum() >= LEAST_POINTS:
             fit = RationalFit(f[good], a[good])
             poles = fit.poles() if fit.settled else None
+            passive = np.abs(a[good]).max() <= 1 + LARGEST_EXCESS
     slack = 1e-9
     first = math.floor(10 * math.log10(f[0] / 1000.0) + 0.5)
     last = math.floor(10 * math.log10(f[-1] / 1000.0) + 0.5)
@@ -207,7 +213,7 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
         if not np.any((f > low * (1 + slack)) & (f < high * (1 - slack))):
             continue                                                         # at most an edge of it
         row = {"nominal": nominal(x), "midband": midband(x), "lower": low, "upper": high, "value": None, "reason": None, "resolution": None,
-               "fitted_value": None, "resonances": [], "advised_steps": None}
+               "fitted_value": None, "resonances": [], "advised_steps": None, "impossible": False}
         out.append(row)
         if f[0] > low * (1 + slack) or f[-1] < high * (1 - slack):
             row["reason"] = f"the frequencies do not reach from edge to edge, {low:.6g} to {high:.6g} Hz"
@@ -226,7 +232,10 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
             continue
         # like with like: the amplitude's own band mean from the same frequencies, against that of its fit
         power = np.interp(held, f[good], np.abs(a[good]) ** 2)
-        own, size = _trapezoid(held, power), _fitted_mean(fit, low, high, poles)
+        own, (size, largest) = _trapezoid(held, power), _fitted_mean(fit, low, high, poles)
+        if largest > 1 + LARGEST_EXCESS and passive:
+            row["resolution"], row["impossible"] = "not judged", True
+            continue
         own, fitted = (own, size) if transmission_loss else (1 - own, 1 - size)
         row["fitted_value"] = _value(mean * fitted / own if own > 0 else fitted, True) if transmission_loss else mean + fitted - own
         row["resolution"] = "unresolved" if _far(own, fitted, transmission_loss) > 1 else "resolved"
@@ -329,6 +338,7 @@ def rows(doc, p, path, key, frequency, coefficient, amplitude):
         where, what = f"{path}.frequency", f"{NAMES[key]} in the {r['nominal']:g} Hz band"
         if r["resolution"] == "not judged":
             message = (f"{what} is {r['value']:.4g}{unit}, not judged: " + (f"fewer than {LEAST_POINTS} frequencies" if len(frequency) < LEAST_POINTS else
+                       "the fit between the frequencies is larger than the wave that arrives" if r["impossible"] else
                        "no fit through the frequencies settles") + ", so a resonance between two of them would go unseen")
         else:
             message = f"{what} is {r['value']:.4g}{unit} from the frequencies solved, but about {r['fitted_value']:.4g}{unit} with what lies between them"
@@ -366,4 +376,6 @@ def lines(held):
         out.append(f"{NAMES[key].replace('_', ' ')} per one-third octave band:")
         out += [f"  {r['nominal']:g} Hz: " + (f"no value ({r['reason']})" if r["value"] is None else f"{r['value']:.4g}{unit}"
                                               + ("" if r["resolution"] == "resolved" else f" ({r['resolution']}, see W-BAND-RESOLUTION)")) for r in found]
+        held_rows = [r["resolution"] for r in found if r["value"] is not None]
+        out.append("  of these " + ", ".join(f"{held_rows.count(what)} {what}" for what in ("resolved", "unresolved", "not judged")))
     return out
