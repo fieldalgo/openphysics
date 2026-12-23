@@ -358,6 +358,11 @@ class System:
         self.fixed = fixed
         self.free = np.flatnonzero(~fixed)
         self.q = np.zeros(self.size)                      # the reference load, set by load_vector
+        # the mechanism test of galerkin.frame3d (set by it): on the undeformed tangent, the message or None; on a
+        # Jacobi-scaled symmetric tangent, the message; and its pivot threshold
+        self.mechanism_initial = None
+        self.mechanism_message = None
+        self.singular_pivot = 0.0
         beams = [i for i, p in enumerate(model.props) if p.beam]
         bars = [i for i, p in enumerate(model.props) if not p.beam]
         self.beams = Beams(model, beams, local_matrices)
@@ -474,11 +479,13 @@ class Factor:
             diag = np.diag(self.lu[0])
             swaps = int(np.sum(self.lu[1] != np.arange(self.n)))
             self.singular = not np.all(np.isfinite(diag)) or np.any(diag == 0)
+            self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
             self.sign = int(np.prod(np.sign(diag)) * (-1) ** swaps) if not self.singular else 0
         else:
             self.lu = spla.splu(sp.csc_matrix(kff))
             diag = self.lu.U.diagonal()
             self.singular = np.any(diag == 0) or not np.all(np.isfinite(diag))
+            self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
             parity = _parity(self.lu.perm_r) * _parity(self.lu.perm_c)
             self.sign = int(np.prod(np.sign(diag)) * parity) if not self.singular else 0
 
@@ -516,6 +523,15 @@ def asymmetry(system, kff):
     ks = kff * s[:, None] * s[None, :]
     norm = float(np.linalg.norm(ks))
     return float(np.linalg.norm(ks - ks.T)) / norm if norm > 0 else 0.0
+
+
+def jacobi_scaled(kff):
+    """J = S K S with S = |diag K|^(-1/2) (zero where the diagonal is zero): the Jacobi scaling of
+    ``galerkin.frame3d``'s mechanism test, with a unit diagonal. Returns (J, s)."""
+    d = np.abs(np.diag(kff))
+    s = np.zeros_like(d)
+    s[d > 0] = 1.0 / np.sqrt(d[d > 0])
+    return kff * s[:, None] * s[None, :], s
 
 
 def inertia(ksym):
@@ -735,6 +751,30 @@ def indicators(system, conv, enabled):
     conv.count = inertia(scaled_symmetric(system, kff))
 
 
+def check_singular(system, conv):
+    """StateError when a recorded converged state's tangent is singular by ``galerkin.frame3d``'s mechanism test:
+    a pivot of the Jacobi-scaled tangent (unit diagonal) at or below its threshold. The tangent K itself is tested,
+    by its LU (with fixed-axis moments K is not symmetric, and its symmetric part may be singular where K is not).
+    The motions are named from the Jacobi-scaled symmetric part when K is symmetric to 1e-8 (dead loads), else
+    from JᵀJ, whose null vectors are K's right null vectors."""
+    if system.singular_pivot <= 0.0:
+        return
+    kff = conv.k[np.ix_(system.free, system.free)]
+    jac, s = jacobi_scaled(kff)
+    pivot = 0.0 if np.any(s == 0) else Factor(jac).smallest_pivot
+    if pivot <= system.singular_pivot:
+        if system.mechanism_message is None:
+            why = "singular"
+        elif conv.asymmetry <= 1e-8:
+            why = system.mechanism_message(0.5 * (jac + jac.T))
+        else:
+            jtj = jac.T @ jac
+            why = system.mechanism_message(jtj / max(float(np.abs(jtj).sum(axis=1).max()), 1e-300))
+        raise StateError(f"the tangent stiffness at the converged state at load factor {conv.load_factor:.9g} is "
+                         f"singular by the linear solver's mechanism test ({why}); the path cannot be continued "
+                         "from it (the state is in the error's path)")
+
+
 def changed(a, b):
     return a.count != b.count or a.sign != b.sign
 
@@ -826,9 +866,13 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
     s0 = State(x0, quat0)
     f, k, local = system.evaluate(s0)
     c0 = Converged(s0, 0.0, f, k, local, 0, [system.free_force_norm(f[system.free])], system.floors(s0))
-    indicators(system, c0, critical)
     out.append(system, c0)
     try:
+        if system.mechanism_initial is not None:
+            why = system.mechanism_initial(c0.k[np.ix_(system.free, system.free)])
+            if why is not None:
+                raise PathError(why)
+        indicators(system, c0, critical)
         fac = c0.free_factor(system)
         if fac.singular:
             raise PathError("the frame is a mechanism or not supported enough (the undeformed tangent is singular)")
@@ -865,6 +909,7 @@ def _load_path(system, out, load_factors, linear, tol, limit, critical, check_st
                                 "load control (use control='arc_length')")
         rate_prev = rate
         out.append(system, c)
+        check_singular(system, c)
 
 
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
@@ -897,6 +942,7 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
             _critical_point(system, out, a, c, tol, limit)
         previous = increment(system, c.state, a.state)
         out.append(system, c)
+        check_singular(system, c)
         ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
         if stop_lam is not None and (c.load_factor - stop_lam) * math.copysign(1.0, stop_lam) >= 0:
             return
