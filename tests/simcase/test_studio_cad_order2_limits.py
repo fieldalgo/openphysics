@@ -49,6 +49,10 @@ def test_the_unknowns_before_meshing_bound_every_measured_mesh():
     assert (refused["code"], refused["params"]["reason"], refused["params"]["limit"],
             refused["params"]["element_order"]) == ("CAD_MESH_LIMIT", "unknowns", 820_000, 2)
     assert refused["params"]["estimate"] == math.ceil(cad_limits.unknowns_before_meshing(lo * (1 + 1e-6)))
+    # the expected tetrahedra beside the unknowns; the volume term only when the caller gives it
+    assert refused["params"]["tetrahedra"] == math.ceil(lo * (1 + 1e-6)) and "volume_tetrahedra" not in refused["params"]
+    given = cad_limits.before_meshing_refusal(lo * (1 + 1e-6), ["structural_p2"], volume=1234.5)
+    assert given["params"] == dict(refused["params"], volume_tetrahedra=1235)
     assert cad_limits.before_meshing_refusal(lo * 2, ["structural"]) is None
 
 
@@ -126,6 +130,9 @@ def test_the_estimate_route_refuses_order_2_where_order_1_is_accepted(native, mo
     refused = estimate(0.3, 2)
     assert (refused["code"], refused["params"]["reason"], refused["params"]["element_order"]) == (
         "CAD_MESH_LIMIT", "unknowns", 2)
+    # the volume term 6.3 V / h³ of the 1000 mm³ plate at its target size, and the full estimate, never below it
+    assert refused["params"]["volume_tetrahedra"] == math.ceil(6.3 * 1000.0 / 0.3 ** 3)
+    assert refused["params"]["tetrahedra"] >= refused["params"]["volume_tetrahedra"]
     assert estimate(0.3, None)["ok"] and estimate(0.3, 1)["ok"]
 
 
