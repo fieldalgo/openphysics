@@ -25,7 +25,7 @@ const E=await import(process.argv[1]),V=await import(new URL('workspace-model3d-
 let text='';for await(const part of process.stdin)text+=part;
 console.log(JSON.stringify(JSON.parse(text).map(({doc,steps})=>{
  const before=JSON.stringify(doc);
- try{for(const [f,...a] of steps){const out=(E[f]??V[f])(doc,...a);doc=out.doc??out;}return {doc};}
+ try{for(const [f,...a] of steps){const out=f==='changed'?E.changedPhysics(doc,V.addWave(doc,...a)):(E[f]??V[f])(doc,...a);doc=out.doc??out;}return {doc};}
  catch(e){return {error:e.message,unchanged:JSON.stringify(doc)===before};}})));
 """
 
@@ -155,6 +155,18 @@ def test_e3_the_page_takes_what_the_reader_takes():
             assert reads(answer["doc"]) and reads(typed), said
     refused = sum("error" in a for a in found)
     assert 15 < refused < len(E3) - 15
+
+
+def test_taking_the_stress_off_an_orthotropic_model_leaves_a_document_the_reader_takes():
+    """The orthotropic record stayed and the reader refused it, with no field to remove it (found in review)."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    from test_moisture3d_documents import package
+    base = package()
+    assert reads(base)
+    (answer,) = page([{"doc": base, "steps": [["changed", "moisture.transient3d"]]}])
+    assert reads(answer["doc"])
 
 
 def test_temperatures_come_together_and_above_absolute_zero():

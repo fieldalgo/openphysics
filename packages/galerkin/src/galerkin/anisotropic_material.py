@@ -11,7 +11,8 @@ An ``orientation`` is a proper orthogonal (3, 3) matrix R whose columns are the 
 global coordinates: v_global = R v_material and C_abcd = R_ai R_bj R_ck R_dl C_ijkl. Both rotate functions
 go from material axes to global axes.
 
-A stiffness must be symmetric to 1e-12 of its largest entry and positive definite; in the engineering form
+A stiffness must be symmetric to 1e-12 of its largest entry and positive definite (its smallest eigenvalue
+above 1e-12 of that entry: a smaller one is not told from 0 once the axes are turned); in the engineering form
 that is the positivity of the strain energy. Differences between C and its transpose within that tolerance
 are rounding, and the mean of the two is used. Everything else is refused with a message that says what is
 wrong. NumPy values only, SI units.
@@ -19,7 +20,7 @@ wrong. NumPy values only, SI units.
 import numpy as np
 
 from ._public import refuse_text
-from ._tetra_materials import refuse_live_3d
+from ._tetra_materials import DEFINITE_TOLERANCE, refuse_live_3d
 from .core.checks import finite_scalar, real_array
 
 __all__ = ["isotropic_elasticity_tensor", "orthotropic_elasticity_tensor", "rotate_elasticity_tensor",
@@ -50,11 +51,11 @@ def checked_tensors(values, where):
     values = values / 2 + values.swapaxes(1, 2) / 2
     scale = np.where(size > 0, size, 1.0)
     lowest = np.linalg.eigvalsh(values / scale[:, None, None])[:, 0]
-    bad = ~(lowest > 0)
+    bad = ~(lowest > DEFINITE_TOLERANCE)
     if bad.any():
         i = int(np.argmax(bad))
         raise ValueError(f"{where(i)} must be positive definite: its smallest eigenvalue is "
-                         f"{lowest[i] * size[i]:.6g} Pa")
+                         f"{lowest[i] * size[i]:.6g} Pa, not above {DEFINITE_TOLERANCE:g} of its largest entry")
     return values
 
 
