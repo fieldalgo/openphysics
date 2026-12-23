@@ -319,6 +319,8 @@ const labels = new Map(Object.entries({
   'The installed CAD worker lacks the planar boundary adapter.': '설치된 CAD 작업기에 평면 경계 변환기가 없습니다.',
   'CAD replay exceeded its time limit.': 'CAD 재생성이 제한 시간을 넘었습니다.',
   'The SolidCore worker could not return a valid body.': 'SolidCore CAD 작업기가 유효한 입체를 만들지 못했습니다.',
+  'A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -.':
+   '정리할 형상 찾기는 바디를 ID로 지정합니다: 1~64자의 영문자, 숫자, _, . 또는 -.',
 }));
 
 // Match whole interface messages. Captures carry model identifiers, expressions and units verbatim.
