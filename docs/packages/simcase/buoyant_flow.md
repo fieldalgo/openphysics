@@ -18,12 +18,12 @@ Two examples:
 - [`examples/simcase/buoyant_cavity.json`](../../../examples/simcase/buoyant_cavity.json): a square air cavity,
   50 mm, its left wall at 298.15 K and its right wall at 288.15 K, top and bottom insulated. Air's density,
   viscosity and specific heat come from physmat's dry air table at the reference temperature 293.15 K. The
-  Rayleigh number on the width is about 1.3e5, and the Nusselt number is 4.90. 4 mm elements, about 5 s.
+  Rayleigh number on the width is about 1.3e5, and the Nusselt number is 4.90. 4 mm elements, a few seconds.
 - [`examples/simcase/buoyant_double_glazing.json`](../../../examples/simcase/buoyant_double_glazing.json): two
   20 mm air gaps on either side of a 4 mm pane (physmat's fused silica), 100 mm tall, the indoor surface at
   293.15 K and the outdoor one at 273.15 K. About 10 K across each gap gives a Rayleigh number near 1e4 on its
   width, and the flow raises the heat through each gap to about 2.2 times conduction. A 12 mm gap (near 2e3) would
-  be almost pure conduction. About 6 s.
+  be almost pure conduction. A few seconds.
 
 ```python
 from simcase import Document, run
@@ -126,10 +126,10 @@ amendments the same day). Measured on Linux, 2026-12-23.
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | S1 | the cavity example against a direct `solve_buoyant_flow` call on the run's mesh, inputs taken by the test from physmat | u, p, T and the continuation record bit for bit | equal (SUPG; without stabilization in the slow set) |
-| S2 | the cavity in SI against the engine's nondimensional cavity at the same Ra (1.31e5) and Pr, on the run's mesh scaled by 1/L | u, T and the pressure itself, scaled, ≤ 1e-9 of the range | u 5.1e-15, p 2.6e-14, T 1.0e-14 |
+| S2 | the cavity in SI against the engine's nondimensional cavity at the same Ra (1.31e5) and Pr, on the run's mesh scaled by 1/L | u, T and the pressure itself, scaled, ≤ 1e-9 of the range | u 4.6e-15, p 3.0e-14, T 9.0e-15 |
 | S3 | the values taken from physmat | equal to physmat's own table at T_ref to 1e-15; outside the table refused; a constant equal to physmat's; other kinds still refuse a table of these properties | as required |
 | S4 | refusals by name: missing T_ref, gravity or beta; beta from physmat; a fluid's linear expansion; `element_order`, `flow.model`, radiation, turbulence; `load_step_count` 0; fluid parts touching at a point | each code at its path; the beta message names the ideal-gas number | as required |
-| S5 | the codes: the cavity's continuation; beta dT 0.25; a stable stratification with a Rayleigh estimate of 2e8 (16 × 16); `load_step_count` 1 with `iteration_limit` 2 | each code exactly where the engine warns or stops | as required; the stopped run reports fraction 0 |
+| S5 | the codes: ten times the cavity's gravity (needs continuation); beta dT 0.25; a stable stratification with a Rayleigh estimate of 2e8 (16 × 16); `load_step_count` 1 with `iteration_limit` 2 | each code exactly where the engine warns or stops | as required; the stopped run reports fraction 0 |
 | S6 | the double glazing | two enclosed parts; hot = cold within the run's balance; each part's mean pressure ≤ 1e-12 of its range | hot 2.7708 W/m, cold 2.7701 W/m, balance 2.6e-4; Nu 2.16 per gap |
 | S7 | the saved results of both examples | registry quantities or structural arrays; the examples run in the smoke test | as required |
 | Injections | (a) T_ref = 0 passed to the engine; (b) gravity flipped; (c) tables at 300 K; (d) the two warning codes swapped; (e) beta read as ppm/K | each caught | (a) S2 pressure 1.0e2, while u and T do not move (3e-14): only the pressure sees T_ref in a closed cavity; (b) S2 1.0; (c) S3 2.3e-2; (d) S5; (e) S2 0.7 |
@@ -139,8 +139,7 @@ Notes:
 
 - The continuation keys are `load_step_count` and `iteration_limit`, the registry's names for the engine's
   `continuation_steps` and `newton_iterations`.
-- The examples set `load_step_count` 4. The first full-gravity attempt does not converge in either example, so the
-  runs ramp gravity (`I-CONTINUATION`).
+- Both examples converge at full gravity at once, so they carry no `I-CONTINUATION`.
 
 ## Limits
 
