@@ -446,7 +446,8 @@ result of that document says so.
   the bound A × c; any other solid gives `null`. A test's `label` is the text the check prints after `#<n> `, its
   name and its message, values included. The listing judges this only for a closed solid whose import report says
   `needs_repair`, as the import reads it, and the solid's record must be valid; a solid the import's own repair
-  makes valid gives `null`, since the import does not refuse it. Studio shows the tests in words before the user
+  makes valid gives `null`, since the import does not refuse it. A solid the listing had no time to judge
+  (section 4.4) gives `null` too. Studio shows the tests in words before the user
   imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
