@@ -16,6 +16,16 @@ Studio와 작업기는 같은 문서 문법을 읽습니다. 작업기는 SolidC
 바디·면과, 메시용 PLC를 돌려줍니다(작업기 프로토콜 8). 실행 사이에 상태를 두지 않으므로 실행마다,
 그리고 훑기의 점마다 문서 전체를 다시 만듭니다.
 
+### Studio가 실행하는 작업기
+
+Studio는 `OPENPHYSICS_CAD_WORKER`가 있으면 그것을, 없으면 설치된 `openphysics-cad-worker` 휠의 실행 파일을,
+그것도 없으면 PATH의 `openphysics-cad-worker`를 실행합니다. `GET /api/model3d/cad/worker`는 작업기를 실행하지
+않고 어느 것인지 알려 줍니다: `{ok, found, source, wheel_version, simcase_version, protocol, step_protocol, kernel_commit}`.
+`source`는 `variable`, `wheel`, `path`(찾지 못하면 null)이고, `wheel_version`은 설치된 `openphysics-cad-worker`
+휠의 버전, `simcase_version`은 simcase의 버전이며 설치되지 않았으면 각각 null입니다. `protocol`,
+`step_protocol`, `kernel_commit`은 작업기 응답이 가져야 할 값입니다. 실행 파일의 경로는 주지 않습니다.
+응답이 그 값들을 가지면 다른 릴리스의 작업기도 쓰이며, 두 버전이 다르면 그것이 드러납니다.
+
 ### 기능
 
 | 기능 | 버전 | 받는 것 |
