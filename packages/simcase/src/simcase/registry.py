@@ -95,8 +95,7 @@ class PhysicsKind:
     #: whose 0.3 documents are refused with ``E-CONTRACT``
     slots: tuple[dict, ...] | None = None
     #: the geometry forms (``simcase.slots.GEOMETRY_FORMS``) whose format 0.3 documents this
-    #: kind reads; None for every form. A 0.3 document of another form is refused with
-    #: ``E-CONTRACT`` while the kind still reads that form in format 0.2 only
+    #: kind reads; None for every form. A document of another form is refused with ``E-CONTRACT``
     forms_03: frozenset[str] | None = None
     #: a refusal by name, checked on the raw format 0.3 tree before its slots are walked: a
     #: ``(path, message)`` pair (``E-CONTRACT``), or ``(path, message, code)``, for a document
