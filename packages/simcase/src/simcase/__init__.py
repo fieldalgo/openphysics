@@ -28,7 +28,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_domain", "build_mesh", "MeshedModel", "study_points", "solve_point",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
-           "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
+           "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "need_meshloom", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
            "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_thermoelectric3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "LinearElastic3D", "solve_linear_elastic3d", "quadratic_mesh3d", "curved_mesh3d", "solve_linear_elastic3d_p2", "amg_available", "amg_status", "factor_entries_estimate_p2", "solve_steady_heat3d_p2", "heat_rates_by_name_p2", "FACE_LOAD_P2", "FACE_MASS_P2", "TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
@@ -85,7 +85,7 @@ def _import_runner() -> None:
     from .physics_pml_modes import ModeSelectionError
     from .geometry_document import GeometryError, parse as parse_geometry
     from .geometry_engine import evaluate as evaluate_geometry
-    from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, point_cap
+    from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, need_meshloom, point_cap
     from .geometry_display3d import Display3D, display_shapes3d
     from .mesh3d_estimate import Mesh3DEstimate, estimate_mesh3d, mesh3d_route
     from .thermal3d import build_thermal3d_mesh, heat_rates_by_name, mesh3d_from_mesher, solve_fixed_temperature_heat3d

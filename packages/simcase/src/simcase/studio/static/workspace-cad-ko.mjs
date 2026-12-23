@@ -46,6 +46,8 @@ const labels = new Map(Object.entries({
   'Run cancelled; nothing kept.': '해석을 취소했습니다. 결과를 저장하지 않았습니다.',
   'Fix 1 problem in Messages to mesh': '메시지에 표시된 문제를 해결한 뒤 메시를 생성하세요.',
   'Fix 1 problem in Messages to run': '메시지에 표시된 문제를 해결한 뒤 실행하세요.',
+  // meshloom installed without its compiled kernel (model3d_api.MESHER_NO_KERNEL)
+  'Meshing this model needs meshloom\'s compiled kernel, which this installation of meshloom lacks. Build it from a checkout with a Rust toolchain (python -m pip install maturin -e packages/meshloom), then restart Studio.': '이 모델의 메시를 만들려면 meshloom의 컴파일된 커널이 필요한데, 설치된 meshloom에 커널이 없습니다. 저장소를 내려받아 Rust 도구로 빌드한 뒤(python -m pip install maturin -e packages/meshloom) Studio를 다시 시작하세요.',
   'No model chosen · nothing to save yet': '선택한 모델 없음 · 아직 저장할 것 없음',
   'nothing to save yet': '아직 저장할 것 없음', 'browser recovery unavailable': '브라우저 복구를 쓸 수 없음',
   'Recent completed sessions can be restored from this browser only. Use File › Save for a file you can keep.':
@@ -416,6 +418,12 @@ const patterns = [
   [/^(.+) · not saved to a file · not in browser recovery yet$/, (_, title) =>
     (title === 'Untitled project' ? '제목 없는 프로젝트' : title) + ' · 파일에 저장되지 않음 · 브라우저 복구본 없음'],
   [/^Component (\d+) · 3D · (.+)$/, (_, n, u) => `구성요소 ${n} · 3D · ${u}`],
+  // the engine's refusal of a component that meshes through meshloom while meshloom is not installed
+  // (geometry_engine3d.need_meshloom), with its plain-box hint and the restart Studio adds (workspace-model3d.mjs)
+  [/^component '(.+)': meshing it needs meshloom, which is not installed \(build it from source: ([^)]*)\)(?:\. This plain box needs no meshloom as one layers feature: (.+)\. Its sides are then named left, right, bottom and top instead of x0, x1, y0 and y1; z0 and z1 keep their names, and the region is named after its material instead of background)?\.?(?: Restart Studio once it is installed\.)?$/,
+    (_, c, where, json) => `구성 요소 '${c}': 메시를 만들려면 meshloom이 필요한데 설치되어 있지 않습니다(소스에서 빌드: ${where}).`
+      + (json ? ` 이 평범한 상자는 layers 형상 하나로 쓰면 meshloom이 필요 없습니다: ${json}. 그러면 옆면 이름이 x0, x1, y0, y1 대신 left, right, bottom, top이 되고, z0과 z1은 그대로이며, 영역 이름은 background 대신 재료 이름이 됩니다.` : '')
+      + ' 설치한 뒤 Studio를 다시 시작하세요.'],
   // a problem in the tree, its component first: "Component 1: <the check's words>"
   [/^Component (\d+): (.+)$/, (_, n, m) => labels.has(m) ? `구성요소 ${n}: ${labels.get(m)}` : undefined],
   [/^problem: (.+)$/, (_, m) => labels.has(m) ? `문제: ${labels.get(m)}` : undefined],
