@@ -246,3 +246,24 @@ def test_explain_says_noise_for_a_datum_that_does_not_settle():
     assert judge(probe, 1.0, 0.5) is None
     text = probe.explain(1.2)
     assert "'q' not settling under 10 halvings" in text and "random values cannot converge" in text
+
+
+def test_a_re_test_that_localizes_below_the_tolerance_does_not_warn():
+    """Addendum 3 (post hoc): rounding noise for 8 s opens a window of 32 steps; after it a sparse spike of 1e-16
+    localizes in the re-test. Its unresolved part (about 1e-18 over the step) is below the tolerance 1e-12, so it does
+    not say that the datum changed; without a tolerance it does."""
+    def f(t):
+        return NOISE["sin^2 + cos^2 - 1"](t) if t < 8.0 else (1e-16 if 9.30 <= t <= 9.35 else 0.0)
+
+    def run(tolerance):
+        probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance=tolerance)
+        named = []
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for k in range(40):
+                named.append(probe.judge(k * 0.25, 0.25, k * 0.25 + STAGES * 0.25, WEIGHTS))
+                probe.step_accepted(k * 0.25, 0.25)
+        assert named[37] == "q"                    # the re-test of [9.25, 9.5] localizes the spike
+        return [w for w in caught if "changed within" in str(w.message)]
+    assert not run({"q": 1e-12})
+    assert len(run(None)) == 1

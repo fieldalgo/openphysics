@@ -268,7 +268,9 @@ class DataProbe:
         self._unresolved = (name, float(t), float(h), local)
         closed = self._closed.pop(name, None)
         if local:
-            if closed is not None and not closed["warned"]:
+            # a re-test that localizes warns of the closed window only when the step's unresolved part also exceeds
+            # the datum's tolerance (amendment 1, addendum 3): sparse rounding spikes localize, and are below it
+            if closed is not None and not closed["warned"] and (tol is None or diff_integral > tol):
                 self._changed(name, closed)
             return True
         self._windows[name] = {"t": float(t), "v": self._values(name, [t], update=False)[0], "steps": 0}

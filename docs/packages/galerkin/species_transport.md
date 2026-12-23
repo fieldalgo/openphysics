@@ -150,9 +150,11 @@ of nodes below zero.
     up to rounding (`sin(t)**2 + cos(t)**2 - 1` and `exp(-t)*exp(t) - 1`, values 0 and a few 1e-16) never resolved
     against their own scale, so every step was halved to the floor (t = 5.7e-7 s after 20 s of wall time); now
     0.1 s, no cut, no warning, adaptive or fixed. As the source of a species A beside 1 + 0.5 sin(0.5 t) on a species
-    B: 0.6 s, B within 4.4e-6 of exact; no warning there is **registered, not met** for `sin(t)**2 + cos(t)**2 - 1`,
-    whose sparse rounding spikes localize in one re-test after its 32-step window (4 cuts), which warns that it
-    changed within [2.14, 5.47] s; `exp(-t)*exp(t) - 1` gives none. 1e-18 sin² t (1 × 1 cell): no warning,
+    B: 0.6 s, B within 4.4e-6 of exact, no warning. For `sin(t)**2 + cos(t)**2 - 1` no warning there was first
+    **registered, not met**: its sparse rounding spikes localize in one re-test after its 32-step window (4 cuts),
+    which warned that it changed within [2.14, 5.47] s. It is met after addendum 3 (post hoc): such a re-test warns
+    only when the step's unresolved part also exceeds the datum's tolerance; the P6 pulses, 1e-18 sin² t and the
+    registered amounts are unchanged by it. 1e-18 sin² t (1 × 1 cell): no warning,
     −4.65e-4 of exact (−3.1e-3 without the probe). Square waves of 10 Hz and 1000 Hz warn that they switch often
     after 3.4 s and 3.9 s of wall time; the 10 Hz run goes on to its end in 18 s (11.8 s before), 1.96e-6 off. A
     pulse of 9 for 0.05 s in one region beside 1000 in the other: 34 cuts, the pulse's amount within 2.5e-5 (missed,
