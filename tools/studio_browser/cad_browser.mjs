@@ -59,7 +59,7 @@
 //    P = V² / R = 2.5 W and, every face insulated, a uniform 300 K + P t / (ρ c V) = 310 K at t = 4 s; the
 //    potential map runs 0–0.1 V. An electric study added in the Studies panel (one Undo step) runs
 //    for the same resistance, and a long run cancelled at once saves nothing and says so.
-// AS version 13 (cad_document_v13.md sections 4-8), needing the stage 7a worker and server: track A's
+// AS version 13 (cad_document_v13.md sections 4-8), needing the stage 7a worker and server: Studio's
 //    Heater block (a 20 x 10 x 5 mm plate inst3 fixed, a 10 x 10 x 5 mm heater inst4 on it, a second
 //    plate inst5 on that) opened from a session file shows 3 instances, 18 qualified faces and 6
 //    degrees of freedom (x, y and a turn about z for inst4 and inst5). inst5 picked in the list is the
@@ -72,7 +72,7 @@
 //    a tenth of its mm values, the assembly still solved to 6 degrees of freedom and nothing left to confirm.
 //    Duplicating inst4's part and replacing inst4's part by the copy, which no instance shows yet, offers
 //    each of its two mates its same-named face (the part definition replayed alone).
-// TB version 14 (cad_document_v14.md sections 4, 5 and 10) in the Studio page, through track A's version 14
+// TB version 14 (cad_document_v14.md sections 4, 5 and 10) in the Studio page, through Studio's version 14
 //    operations on a 20 x 10 x 5 mm bar: a conductivity table edited in the materials panel (a row added,
 //    applied as one labelled edit, a cell that is not a number named), the coupling of a Joule study
 //    (fields applied, the notice that no table is in use, a value out of range worded) and of a
@@ -140,7 +140,7 @@
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
 // SG IGES import (CAD stage 8b; cad_document_v16.md sections 3 and 4.6): files written card by card by
-//    tests/simcase/cad_iges_cards.py (the worker track's). A 20 x 10 x 5 mm box lists as "Import IGES" with
+//    tests/simcase/cad_iges_cards.py (the worker's). A 20 x 10 x 5 mm box lists as "Import IGES" with
 //    the unit read (mm), imports as a body of 1000 mm³ and meshes; the same box in inches lists "in" and is
 //    50.8 x 25.4 x 12.7 mm; a box sewn from trimmed surfaces says its faces carry the translation's numbers; a
 //    Compressed ASCII file, a model space scale of 2 and a mirroring transform are refused in words; English
@@ -310,7 +310,7 @@ try {
   const tree = await page.evaluate(() => {
     const {doc, T} = window.__v5, host = document.querySelector('#v5-check'), applied = [];
     host.replaceChildren();
-    // an injected stub of track A's delete (removes the feature and its sketch), to drive the tree's own button
+    // an injected stub of Studio's delete (removes the feature and its sketch), to drive the tree's own button
     const ops = {deleteFeature: (d, id) => ({...d, commands: d.commands.filter(c => c.id !== id && c.id !== d.commands.find(x => x.id === id).sketch)})};
     const readOnly = document.createElement('div');
     T.mountFeatureTree(readOnly, doc, null, {word: en => en, apply: () => applied.push('read-only'), openSketch: () => {}});
@@ -406,7 +406,7 @@ try {
     && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
   await page.evaluate(() => document.querySelector('#v6-check')?.remove());
 
-  // ---- ML: the physmat picker of the materials panel, on the real route and track A's operations ----
+  // ---- ML: the physmat picker of the materials panel, on the real route and Studio's operations ----
   {
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -464,7 +464,7 @@ try {
       && ml.kept.temperature === '600' && ml.kept.chosen === 'physmat:Al', ml);
   }
 
-  // ---- SB: the bodies a study map shows, on track C's two-body records ----
+  // ---- SB: the bodies a study map shows, on the server's two-body records ----
   {
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -515,7 +515,7 @@ try {
       && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas, sb);
   }
 
-  // ---- AM: what the conditions asked for and what the mesh gave them (section 16, track H), on a cylinder of radius
+  // ---- AM: what the conditions asked for and what the mesh gave them (section 16), on a cylinder of radius
   // 1 mm meshed at 2 mm: a flux on its round end, a convection on its side and a source in it come out smaller; a run
   // reopened from its session asks the server for the same table ----
   {
@@ -875,13 +875,13 @@ try {
       {...result, expected: {R, P, T}});
   }
 
-  // ---- Z: version 11 panels with track A's operations, and a structural record's results ----
+  // ---- Z: version 11 panels with Studio's operations, and a structural record's results ----
   {
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     tab.on('pageerror', e => errors.push(String(e)));
     await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
-    // track C's example record of a bar in tension, for the map on the deformed shape
+    // the server's example record of a bar in tension, for the map on the deformed shape
     const tension = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension;
     const z = await tab.evaluate(async (tension) => {
       const M = await import('/workspace-assets/workspace-cad-materials.mjs');
@@ -961,7 +961,7 @@ try {
       sHost.querySelector('#cad-study-list button[data-study="study93"]').click(); mountStudies();
       sHost.querySelector('#cad-study-delete').click();
       const inUse = sHost.querySelector('#cad-studies-note').textContent;
-      // a thermo-structural record (section 10's shape, written here, without maps) and track C's
+      // a thermo-structural record (section 10's shape, written here, without maps) and the server's
       // tension record in Results: tables, then a von Mises map on the deformed shape
       const record = {result: 'cad-structural-v1', run: 'z1', document: doc, study: added.id, maps: 'not kept', settings: {h_mm: 2},
         values: {heat: {times_s: [0, 4]}, structure: {reactions_n: {[doc.conditions[0].id]: [0, 500, 0]}, loads_n: {}, force_balance_n: [0, 0, 0],
@@ -1368,7 +1368,7 @@ try {
       /^An assembly cannot be exported to STEP in this version\./.test(result.step.status) && result.step.downloads === 0, result.step);
   }
 
-  // ---- TB: version 14 tables, coupling and coupled results, through track A's operations ----
+  // ---- TB: version 14 tables, coupling and coupled results, through Studio's operations ----
   {
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -1381,7 +1381,7 @@ try {
       const C = await import('/workspace-assets/workspace-cad-coupled-results.mjs');
       // Studio's current document version: the operations act on a model of that version only
       const {CAD_DOCUMENT_VERSION} = await import('/workspace-assets/workspace-cad-schema.mjs');
-      // a 20 x 10 x 5 mm bar (body3), so that track A's operations accept the document
+      // a 20 x 10 x 5 mm bar (body3), so that Studio's operations accept the document
       const k = (id, kind, f) => ({id, kind, ...f});
       const commands = [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
         lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
@@ -1393,7 +1393,7 @@ try {
           {id: 'mat5', name: 'Copper', thermal_conductivity: 390, electrical_conductivity: 5.8e7}],
         bodies: [{body: 'body3', material: 'mat5'}], interfaces: [], conditions: [],
         studies: [{id: 'study9', name: 'Heater at 5 V', kind: 'joule'}, {id: 'study11', name: 'Stress', kind: 'thermo_structural', reference_kelvin: 293.15}]};
-      // track A's version 14 operations (setMaterialProperty with tables, editStudy with coupling)
+      // Studio's version 14 operations (setMaterialProperty with tables, editStudy with coupling)
       const ops = await import('/workspace-assets/workspace-cad-physics.mjs');
       const labels = [];
       const host = document.createElement('div'); host.id = 'v14-check';
@@ -1440,8 +1440,8 @@ try {
         coupling: {iterations: [3, 2], temperature_change_k: [2e-7, 9e-8], displacement_change_rel: [4e-9, 1e-9]}}}, {word: e => e});
       r.results = {summary: out.querySelector('.cad-coupling-summary')?.textContent ?? '', tables: out.querySelectorAll('table').length,
         strain: out.querySelector('.cad-thermal-strain')?.textContent ?? ''};
-      // a coupled thermo-elastic record's structure at each saved time (track C's series of section 10): track
-      // C's bar in tension, its displacement and von Mises stress kept at 0, half and the full load
+      // a coupled thermo-elastic record's structure at each saved time (the server's series of section 10): the
+      // server's bar in tension, its displacement and von Mises stress kept at 0, half and the full load
       const SR = await import('/workspace-assets/workspace-cad-structure-results.mjs');
       const dec = b64 => { const x = atob(b64), b = new Uint8Array(x.length); for (let k = 0; k < x.length; k++) b[k] = x.charCodeAt(k); return new Float32Array(b.buffer); };
       const enc = a => { const b = new Uint8Array(a.buffer); let x = ''; for (const c of b) x += String.fromCharCode(c); return btoa(x); };
@@ -2019,7 +2019,7 @@ try {
 
   // ---- SG: IGES import ----
   {
-    // the IGES files of the worker track's cards (Python), written to the output folder
+    // the IGES files of the worker's cards (Python), written to the output folder
     let made = null;
     try {
       made = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', [
@@ -2107,7 +2107,7 @@ try {
 
   // ---- SO: version 16 sections 4.4 and 4.5, open entries, issues and presentation in the solid list ----
   {
-    // box_mm.step with its top face lifted 0.05 mm (the worker track's open-shell test), written to the output folder
+    // box_mm.step with its top face lifted 0.05 mm (the worker's open-shell test), written to the output folder
     let lifted = null;
     try {
       lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
@@ -2216,7 +2216,7 @@ try {
       result);
   }
 
-  // ---- GP: stage 8, two bodies 0.1 mm apart refused before meshing (track C's gap guard) ----
+  // ---- GP: stage 8, two bodies 0.1 mm apart refused before meshing (the server's gap guard) ----
   {
     const k = (id, kind, f) => ({id, kind, ...f});
     const box = (id, x, w, p) => { const n = ['a', 'b', 'c', 'd'].map(s => p + s), xy = [[x, 0], [x + w, 0], [x + w, 10], [x, 10]];

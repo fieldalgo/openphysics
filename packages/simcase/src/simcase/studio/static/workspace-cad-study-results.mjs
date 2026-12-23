@@ -68,7 +68,7 @@ export function electricRows(record){
 
 /**
  * The resistance between the two electrodes of a two-electrode study, as derived text (section 13,
- * track D): R = (V_a − V_b) / I_a, with I_a the current into the solid at electrode a. {ohms, en, ko}, or
+ * in Studio): R = (V_a − V_b) / I_a, with I_a the current into the solid at electrode a. {ohms, en, ko}, or
  * null when the study does not have exactly two electrodes or no current flows.
  */
 export function resistance(record){

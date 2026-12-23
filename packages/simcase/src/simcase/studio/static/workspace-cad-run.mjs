@@ -122,7 +122,7 @@ export function estimateText(a,{transient=false}={}){
  const meshes=meshesText(a),base=meshes?{en:`${base0.en} ${meshes.en}`,ko:`${base0.ko} ${meshes.ko}`}:base0;
  const order=orderText(a),ordered=order?{en:`${base.en} ${order.en}`,ko:`${base.ko} ${order.ko}`}:base;
  const advice=adviceText(a),words=advice?{en:`${ordered.en} ${advice.en}`,ko:`${ordered.ko} ${advice.ko}`}:ordered;
- // version 14 (cad_document_v14.md section 9, track C's names): a coupled study's time_s is the typical
+ // version 14 (cad_document_v14.md section 9, the server's names): a coupled study's time_s is the typical
  // time; `coupling` gives the typical and worst iteration counts and the worst time (a sweep: time_worst_s)
  const c=a.coupling,worst=Number.isFinite(c?.time_worst_s)?c.time_worst_s:Number.isFinite(a.time_worst_s)?a.time_worst_s:null;
  if(c&&Number.isFinite(c.iterations)&&Number.isFinite(c.iterations_worst)&&worst!==null)
@@ -132,7 +132,7 @@ export function estimateText(a,{transient=false}={}){
  return words;
 }
 /**
- * A second-order study's counts (cad_document_v16.md section 15.6, track C's estimate keys at element_order 2:
+ * A second-order study's counts (cad_document_v16.md section 15.6, the server's estimate keys at element_order 2:
  * element_order, quadratic_nodes, unknowns, limits.unknowns), {en, ko}, or null at order 1 or without them.
  */
 function orderText(a){
@@ -142,7 +142,7 @@ function orderText(a){
   ko:`2차 요소: 미지수 약 ${nk(a.unknowns)}개${nodes?`(모서리 절점을 더한 절점 ${nk(a.quadratic_nodes)}개)`:''}${Number.isFinite(lim)?`, 한도 ${nk(lim)}개`:''}.`};
 }
 /**
- * The meshes of a study on several meshes (cad_document_v15.md section 8, track C's `meshes` after
+ * The meshes of a study on several meshes (cad_document_v15.md section 8, the server's `meshes` after
  * `coupling`), {en, ko}, or null for one mesh: the size above is the largest mesh's, and each mesh gets its
  * parts, h, curve tolerance when set, tetrahedra and nodes.
  */
@@ -159,7 +159,7 @@ function meshesText(a){
   ko:`크기는 메시 ${a.meshes.length}개 가운데 가장 큰 것입니다: ${a.meshes.map(m=>one(m,true)).join('; ')}.`};
 }
 /**
- * The advisory memory of an estimate (cad_document_v14.md section 9, track C's `memory_advice_mb` after
+ * The advisory memory of an estimate (cad_document_v14.md section 9, the server's `memory_advice_mb` after
  * `memory_mb`, a run's and each sweep point's), {en, ko}, or null when it is not above `memory_mb`: the memory
  * the solve may reach by the per-path and coupled terms. It is advice only; the refusal before solving uses
  * `memory_mb`.
@@ -197,7 +197,7 @@ function estimateBase(a){
  * has one, is used as given; an answer without it gets the same rule from its numbers.
  */
 export function estimateWarning(a,{values=null,transient=false}={}){
- // the estimate route's own warning (track C, f39970756): its key and params, worded here
+ // the estimate route's own warning (f39970756): its key and params, worded here
  const w=a?.warning;
  if(w&&typeof w==='object'){
   if(w.key!=='time_over_limit'||!Number.isFinite(w.params?.time_s)||!Number.isFinite(w.params?.limit_s))return null;

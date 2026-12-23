@@ -3,7 +3,7 @@
 // STEP import and export in Studio (cad_document_v7.md sections 3, 4 and 9): the strict reading of a
 // chosen file, the size limit of a model's files, the solid list of the worker's --step-list reply,
 // and the export file name. The document operations (adding a file with its imports in one history
-// entry, reusing a file of the same SHA-256) are track A's.
+// entry, reusing a file of the same SHA-256) are the document module's.
 
 import {openShellWords} from './workspace-cad-ko.mjs';
 import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,unitLine,rowUnit,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
@@ -181,7 +181,7 @@ export function surfaceReadingText(checked,bodies){
 
 // ---- the File menu flows ---------------------------------------------------------------------------
 // Studio's DOM: a dialog listing the solids of a chosen file, then one history entry that adds the
-// file with an import per picked solid (track A's addImport). Refusals are worded from code and
+// file with an import per picked solid (addImport). Refusals are worded from code and
 // params (cadRefusal); a kernel message never enters the sentence.
 
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
@@ -208,7 +208,7 @@ function noteList(notes,word,className){
  * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
  * (in listed order) or null on Cancel. A single closed solid starts picked.
  */
-/** The gap Studio's offer to cover missing faces sews at: only the patch matters, so a small gap (as track F's tests use). */
+/** The gap Studio's offer to cover missing faces sews at: only the patch matters, so a small gap (as the worker's tests use). */
 export const PATCH_OFFER_GAP_MM=0.01;
 /** The repair Studio offers to import an open solid with (version 16 section 4.4), {gap_mm, patch_holes, holes?}, or
  * null: sewing at the listing's estimate repairable_at_mm (3 significant digits) when it is within the repair's 1 mm;
@@ -303,7 +303,7 @@ export function chooseSolids(reply,fileName,word,{repair=false}={}){
 /**
  * File › Import CAD file… (a STEP or IGES file): read the chosen file strictly, list its solids, and add the picked ones in one
  * history entry. into: the open CAD document, or null to make a new version 7 model named after the
- * file. ops: track A's operations ({addImport, blankCadDocument}). Returns nothing; reports through
+ * file. ops: the document operations ({addImport, blankCadDocument}). Returns nothing; reports through
  * say({en, ko}).
  */
 export async function importStepFile(file,{into,ops,request,word,apply,openNew,say,refusal,label}){
@@ -354,7 +354,7 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  * The STEP files a document keeps, each with Replace… (cad_stage7c.md section 1.4): the chosen file is
  * decoded strictly as on import and given to replaceCadFile (`ops.replaceCadFile`); the edit is applied
  * with its contact pairs matched in the same history entry (apply(next, label, {contacts})). In an
- * assembly each part definition's files are listed and replaced through the part edit (track A's
+ * assembly each part definition's files are listed and replaced through the part edit (
  * replaceCadPartFile: editCadPart with replaceCadFile, and a remapped import's faces unresolved on every
  * instance), and the match covers every instance of that part definition. say({en, ko}) reports a refusal, worded by refusal(e, doc). Both texts
  * are listed first through request('/api/model3d/cad/step-list', {name, text}) (stage 7c section 1.4:

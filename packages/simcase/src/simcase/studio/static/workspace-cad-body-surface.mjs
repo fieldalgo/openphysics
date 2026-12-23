@@ -134,7 +134,7 @@ export function bodyFieldSurface(record,shown){
  if(typeof f.potential_v==='string'){const p=atNodes(f.potential_v);out.potential=toBase64(p);[out.potential_min,out.potential_max]=range([p],'V');}
  if(f.displacement_m!==undefined)out.displacement=atAll(f.displacement_m,s=>toBase64(atNodes(s,3)));
  if(f.von_mises_pa!==undefined||f.principal_stress_pa!==undefined){
-  // volume-weighted means at each surface vertex over its own body's tetrahedra (track H's rule for the record's
+  // volume-weighted means at each surface vertex over its own body's tetrahedra (the rule for the record's
   // surface: a vertex per body where bodies meet)
   const local=new Map();for(let v=0;v<nv;v++)local.set(node[v]+'|'+body[v],v);
   const weight=new Float64Array(nv),vol=[];

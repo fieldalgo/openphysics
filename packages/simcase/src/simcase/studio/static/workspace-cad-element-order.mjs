@@ -11,7 +11,7 @@ export const ORDER_WORDS=Object.freeze({1:['First order (4-node tetrahedra)','1ì
 /** The engine's factored bound at order 2 (section 15.4): a direct factorization up to this many unknowns, the
  * iteration alone above it. */
 export const DIRECT_LIMIT=76000;
-/** A measured second-order solve (track H, a box, the direct factorization): its unknowns, seconds and memory. */
+/** A measured second-order solve (a box, the direct factorization): its unknowns, seconds and memory. */
 export const MEASURED={unknowns:70000,seconds:283,gib:4.8};
 
 /**
@@ -49,7 +49,7 @@ export function curvedConditionFaces(doc,reply){
  * gives it), and its curved faces that carry conditions. Nothing at order 1.
  */
 /**
- * Bending at first order (track H's measurements on public parts, whose numbers are in the guide with their parts and
+ * Bending at first order (measurements on public parts, whose numbers are in the guide with their parts and
  * conditions, not on the screen): the deflection can come out much too small. One line beside the Element order of a
  * first-order structural or thermo-structural study; the default order does not change.
  */

@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! The region features (CAD document version 16 section 6; owner: track F): `enclosure` (section
+//! The region features (CAD document version 16 section 6): `enclosure` (section
 //! 6.1), a new body around other bodies with a margin, and `cavity` (section 6.2), the void inside a
 //! body as a new body.
 //!

@@ -26,9 +26,9 @@ import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
 import {mountContactRows} from './workspace-cad-contacts.mjs';
 import {mountStepFiles} from './workspace-cad-import.mjs';
 
-/** The panel of a CAD document. ops: the feature tree's document operations (track A's
+/** The panel of a CAD document. ops: the feature tree's document operations (
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
- * operations on materials, body settings, interfaces and conditions (track A's
+ * operations on materials, body settings, interfaces and conditions (
  * workspace-cad-physics.mjs); without them the physics panels are read-only. */
 export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
@@ -180,7 +180,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // stage 7c section 1.5: the contact rows of the last replacement, flagged rows first, with their choices
   mountContactRows(tree,doc,{word,apply,setState:physics?.setInterfaceState});
   if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadPartFile:assembly?.replaceCadPartFile},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request,notice:physics?.cadOperationNotice?.(doc)??null});
-  // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
+  // the unit of every part, placement and offset at once (changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
    const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||reply.display;

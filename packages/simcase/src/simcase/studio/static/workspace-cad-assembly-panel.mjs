@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assembly panels of a version 13 CAD document (cad_document_v13.md sections 4 to 8): the instance
 // tree, the placement of the selected instance, the assembly constraints with the solve's diagnostics,
-// and the faces to confirm after a part replacement. Every edit is track A's operation of section 8
+// and the faces to confirm after a part replacement. Every edit is a document operation of section 8
 // (workspace-cad-assembly.mjs), passed in as `ops`, applied through the panel's apply(next, label) — one
 // history entry, Studio's runCadEdit path — and refused edits are worded from their code and params.
-// The panels never solve: the solve and its diagnostics are track A's (solveCadAssembly,
+// The panels never solve: the solve and its diagnostics are the document module's (solveCadAssembly,
 // cadAssemblyDiagnostics); an operation without `ops` leaves its control disabled.
 import {cadAssemblyDiagnostics,cadAssemblyNotice,cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {canonicalRotation,instanceRows,placementOf,splitQualified} from './workspace-cad-instances.mjs';
@@ -72,7 +72,7 @@ export function unresolvedItems(doc){
 }
 
 /**
- * Mount the assembly panels in host. options: word(en, ko), apply(next, label), ops (track A's
+ * Mount the assembly panels in host. options: word(en, ko), apply(next, label), ops (the
  * workspace-cad-assembly.mjs module; null: read-only), state ({selected}), selection ({faces}: the
  * instance-qualified faces picked in the view), faceTables (the worker's protocol 9 face tables, for the
  * diagnostics and for every operation that solves: setCadPlacement, addCadConstraint, editCadConstraint),
@@ -207,7 +207,7 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
    const why=u.reason==='replaced'?{en:`its instance's part was replaced (was ${u.part})`,ko:`인스턴스의 부품을 교체함(이전 ${u.part})`}:u.reason==='deleted'?{en:'its face no longer exists',ko:'면이 더 이상 없음'}:{en:'its face was split or merged',ko:'면이 나뉘거나 합쳐짐'};
    const li=el('li',{dataset:{owner:u.owner,index:String(u.index)}});const s=el('span',{});cadText(s,{en:`${u.owner}: ${why.en}`,ko:`${u.owner}: ${why.ko}`});li.append(s);
    if(u.candidates.length)li.append(el('span',{translate:false},` · ${word('candidates','후보')}: ${u.candidates.join(', ')}`));
-   // the face selected in the view resolves the item (track A's resolveItem / resolveCadConstraintItem)
+   // the face selected in the view resolves the item (resolveItem / resolveCadConstraintItem)
    const op=u.kind==='constraint'?'resolveCadConstraintItem':'resolveConditionItem';
    const use=el('button',{type:'button',dataset:{resolve:`${u.owner}/${u.index}`}},word('Use the selected face','고른 면 사용'));
    use.disabled=!has(op);

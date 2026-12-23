@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A sweep run as a job (cad_document_v12.md sections 9 and 10): the points in the order of their values, a
 refused point recorded and the next run, progress, cancelling, mesh reuse, and the cad-sweep-v2 record that
-track A's reader (isCadSweepRecord) accepts. Needs the pinned CAD worker and the compiled mesher."""
+Studio's reader (isCadSweepRecord) accepts. Needs the pinned CAD worker and the compiled mesher."""
 import copy
 import json
 import shutil

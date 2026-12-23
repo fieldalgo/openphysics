@@ -4,7 +4,7 @@
 // `repair` and the region features `enclosure` and `cavity`, and what their preview shows. A feature is added only
 // through its preview (the replay of the document with the feature), whose bar shows the body's measures before and
 // after, the groups a defeature found (each can be kept), what a repair did, and asks for a confirmation before a
-// large change is applied. The commands are built here; adding them is track A's addFeature.
+// large change is applied. The commands are built here; adding them is addFeature's.
 //
 // A feature's own reply is on its body's entry (contract version 16 sections 5.1, 5.2 and 6.2): `bodies[i].repairs`
 // [{id, nothing, method, repaired}], `bodies[i].defeatures` [{id, groups}], and each body's number of voids
@@ -12,7 +12,7 @@
 import {cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 
-/** Studio's proposal of the defeature sizes from the mesh size h: 0.05 h each (section 5.2, track C's measure). */
+/** Studio's proposal of the defeature sizes from the mesh size h: 0.05 h each (section 5.2, the server's measure). */
 export const DEFEATURE_SIZE_FACTOR=0.05;
 /** A preview whose body volume or area changes by more than this fraction needs the user's confirmation before
  * Apply (section 5: a threshold of Studio, not of the document). */

@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// cad_document_v16.md section 16 (track H): a run's `amounts` worded beside its results only where the meshed amount
+// cad_document_v16.md section 16: a run's `amounts` worded beside its results only where the meshed amount
 // differs from the asked one by more than 1 % (`differs`); a heat flux, a convection's area, a pressure's force and a
 // body's heat source each have their sentence; partly covered faces (asked null) and amounts within 1 % say nothing.
 const test=require('node:test'),assert=require('node:assert/strict');

@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 7d Studio (cad_document_v15.md section 8): the estimate of a study on several meshes, its
-// `meshes` (track C), worded after the size of the largest mesh; a study on one mesh reads as version 14.
+// `meshes` (from the server), worded after the size of the largest mesh; a study on one mesh reads as version 14.
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';

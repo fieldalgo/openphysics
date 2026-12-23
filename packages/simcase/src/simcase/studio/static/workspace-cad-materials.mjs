@@ -3,7 +3,7 @@
 // Materials, body settings, interfaces between bodies, condition kinds and steady heat results of a
 // version 6 CAD document (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9). This part is
 // pure: what Studio shows and offers is read from the document and the worker's protocol 5 reply
-// (contacts, exposed_area_mm2). The document edits are track A's operations, passed in by the panel.
+// (contacts, exposed_area_mm2). The document edits are the document operations, passed in by the panel.
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
@@ -188,7 +188,7 @@ const physicsOnly=doc=>({materials:doc.materials??[],
 
 /**
  * Whether a saved run is the current result (section 9; cad_document_v10.md section 10): the record
- * view of its document (track A's cadRecordView: without names, next_id, other studies, the
+ * view of its document (cadRecordView: without names, next_id, other studies, the
  * conditions of categories the run does not read and the material properties it does not use, an
  * older version read as the current one) equals that view of the current document, and its settings
  * equal the run settings shown. Otherwise it is an earlier run, and `differs` says what changed:
@@ -262,7 +262,7 @@ const idText=text=>el('span',{translate:false},text);
 
 /**
  * Mount the physics panels of a version 6 document in host. options: word(en, ko), apply(next,
- * label), ops (track A's workspace-cad-physics.mjs module; null: read-only), state (kept across renders:
+ * label), ops (the workspace-cad-physics.mjs module; null: read-only), state (kept across renders:
  * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
  * render of next), selection ({faces}: the face selection of the boundary editor), library (the
