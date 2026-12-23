@@ -480,15 +480,38 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         delta[free] = splu(J.tocsc()[free][:, free].tocsc()).solve(-R[free])
         return delta
 
+    def balance(R, scale, storage, conv):
+        """(imbalance, bound) of a step: storage - (generated + reaction - outward flux - outward convection)
+        against the summed absolute rates plus a rounding floor of the conduction term."""
+        out_c = conv if conv is not None else np.zeros(n)
+        reaction = R[fixed].sum() if len(fixed) else 0.0
+        imbalance = storage.sum() - (F.sum() + reaction - G.sum() - out_c.sum())
+        bound = (np.abs(storage).sum() + np.abs(F).sum() + (np.abs(R[fixed]).sum() if len(fixed) else 0.0)
+                 + np.abs(G).sum() + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum())
+        return float(imbalance), float(bound)
+
+    def balanced(R, scale, storage, conv):
+        imbalance, bound = balance(R, scale, storage, conv)
+        return abs(imbalance) <= BALANCE_TOLERANCE * bound
+
+    def unbalanced(i, R, scale, storage, conv, r, norms):
+        imbalance, bound = balance(R, scale, storage, conv)
+        raise PhaseChangeConvergenceError(
+            i, time=times[i], history=norms,
+            reason=f"the residual reached its rounding floor ({float(r):.3g}) but the step's heat balance "
+                   f"{imbalance:.3g} is outside {BALANCE_TOLERANCE:g} of its bound {bound:.6g}")
+
     def step(i, H_old, d):
         dt = times[i] - times[i - 1]
         H = H_old.copy()
         H[fixed] = law.enthalpy(d)
-        R, scale, *_ = residual(H, H_old, dt)
+        R, scale, storage, conv, *_ = residual(H, H_old, dt)
         r = normalized(R, scale)
         norms, iterations, relaxing = [r], 0, 0
         cap = MAX_ITERATIONS + ITERATIONS_PER_NODE * len(free)
-        while r > RESIDUAL_TARGET and len(free):
+        # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
+        # its sum still outside the balance tolerance; it then iterates on)
+        while len(free) and (r > RESIDUAL_TARGET or not balanced(R, scale, storage, conv)):
             if iterations >= cap:
                 raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                                   reason=f"{cap} iterations (normalized residual {float(r):.3g})")
@@ -496,7 +519,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             if relaxing:
                 relaxing -= 1
                 H = H + relax(H, H_old, dt, R)
-                R, scale, *_ = residual(H, H_old, dt)
+                R, scale, storage, conv, *_ = residual(H, H_old, dt)
                 r = normalized(R, scale)
                 norms.append(r)
                 continue
@@ -505,24 +528,26 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             alpha, accepted = 1.0, False
             for _ in range(MAX_HALVINGS + 1):
                 trial = H + alpha * delta
-                R_t, scale_t, *_ = residual(trial, H_old, dt)
+                R_t, scale_t, storage_t, conv_t, *_ = residual(trial, H_old, dt)
                 if np.linalg.norm(R_t[free]) <= (1.0 - 1e-4 * alpha) * base:
                     accepted = True
                     break
                 alpha *= 0.5
             if not accepted:
                 if r <= FLOOR_TARGET:
+                    if not balanced(R, scale, storage, conv):
+                        unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = RELAXATION_STEPS    # globalize: a few relaxation steps, then Newton again
                 iterations -= 1
                 norms.append(r)
                 continue
             r_new = normalized(R_t, scale_t)
-            H, R, scale = trial, R_t, scale_t
+            H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
             stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r
             r = r_new
-            if stalled:
+            if stalled and balanced(R, scale, storage, conv):
                 break                          # stagnating at the rounding floor
         if r > FLOOR_TARGET:
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms, reason="residual above 1e-8")
@@ -546,7 +571,8 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
         if not abs(imbalance) <= BALANCE_TOLERANCE * bound:
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
-                                              reason=f"heat balance {imbalance!r} outside {BALANCE_TOLERANCE} of {bound!r}")
+                                              reason=f"heat balance {float(imbalance):.3g} outside "
+                                                     f"{BALANCE_TOLERANCE:g} of {float(bound):.6g}")
         history["T"].append(law.temperature(H)[0])
         history["H"].append(H.copy())
         history["f"].append(law.liquid_fraction(H))
