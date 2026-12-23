@@ -1248,14 +1248,14 @@ Checks: `tests/simcase/test_studio_homogenization3d.py`, `studio_model3d_cell.cj
 **Materials** has a section **From a periodic cell**. Choose `summary.json` and `fields.npz` of the results folder of a
 [3D homogenization document](homogenization.md#use-the-result-as-a-material): the entry is the one `simcase material` prints,
 and a cell it refuses is refused here in the same words, with "the result" in place of the folder's name. If the conductivity
-is left out, the reason is shown.
+is left out, from the entry or from a document that reads one value only, the reason is shown.
 
 - The material stays in the tab, up to eight of them with those kept from runs, also when another document is opened. It is not saved in a project or
   session; **Download as JSON** gives the entry as a file.
 - **Add to this document** adds it under the name you type, as one edit that Undo takes back. A name in use is refused and
   the document stays as it is. No region uses the material until you name it in the feature.
 - `POST /api/model3d/material/files` takes a line `{"summary_bytes": n}`, the summary and the archive, at most 128 MB
-  together; `POST /api/model3d/material/add` takes `{doc, name, material}` and answers `{doc}`. The archive is not trusted:
+  together; `POST /api/model3d/material/add` takes `{doc, name, material}` and answers `{doc, omitted}`. The archive is not trusted:
   its directory is bounded before it is opened, only the tensors are unpacked, and nothing is written to disk.
 
 Checks: `tests/simcase/test_studio_homogenized_material.py` (the entry and the document against the command line, letter for

@@ -42,8 +42,8 @@ export function createKeptMaterials(ctx){
   keep(answer){kept.push({name:'cell',...answer});if(kept.length>MAX_KEPT)kept.shift();},
   forget(i){kept.splice(i,1);},
   async fromFiles(files){this.keep(await ctx.upload('/api/model3d/material/files',filesBody(resultFiles(files))));},
-  /** The document with kept material i as `name`; the server refuses a name in use. */
-  async added(doc,i,name){kept[i].name=name;return (await ctx.request('/api/model3d/material/add',{doc,name,material:kept[i].material})).doc;},
+  /** {doc, omitted}: the document with kept material i as `name`, and why its conductivity was left out, or null; the server refuses a name in use. */
+  async added(doc,i,name){kept[i].name=name;return ctx.request('/api/model3d/material/add',{doc,name,material:kept[i].material});},
  };
 }
 
@@ -68,9 +68,9 @@ export function bindKept(host,kept,page){
  files.addEventListener('change',()=>attempt(async()=>{await kept.fromFiles(files.files);return words('read');}));
  host.querySelectorAll('[data-m3-kept]').forEach(form=>form.addEventListener('submit',ev=>{ev.preventDefault();
   const name=form.elements.name.value.trim(),asked=page.doc();
-  return attempt(async()=>{const next=await kept.added(asked,+form.dataset.m3Kept,name);
+  return attempt(async()=>{const {doc:next,omitted}=await kept.added(asked,+form.dataset.m3Kept,name);
    if(page.doc()!==asked)throw new Error(words('changed'));
-   page.commit(next);return words('added',{name});});}));
+   page.commit(next);return words('added',{name})+(omitted?' '+words('missing',{why:omitted}):'');});}));
  host.querySelectorAll('[data-m3-kept-json]').forEach(b=>{b.onclick=()=>page.save('material.json',kept.list()[+b.dataset.m3KeptJson].text+'\n');});
  host.querySelectorAll('[data-m3-kept-forget]').forEach(b=>{b.onclick=()=>{kept.forget(+b.dataset.m3KeptForget);page.problem('');page.render();};});
 }
