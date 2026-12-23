@@ -11,7 +11,7 @@
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
- makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
+ makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
  instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
@@ -34,15 +34,19 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
 const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86'];
-/** A transient history: each series against time, a shared axis, a legend; the shown instant marked. */
-export function seriesSvg(h,{width=360,height=170,at=null}={}){
+/** A transient history: each series against time, a shared axis, a legend; the shown instant marked. `from` (S20, a
+ * time): only the points at or after it; a logarithmic history (`log`) draws log10 of its values. */
+export function seriesSvg(h,{width=360,height=170,at=null,from=null}={}){
  if(!h||!h.series?.length)return '';
+ if(from!==null){const kept=h.series.map(s=>({...s,points:s.points.filter(p=>p[0]>=from)})).filter(s=>s.points.length);
+  if(!kept.length)return '';h={...h,series:kept};}
+ if(h.log)h={...h,series:h.series.map(s=>({...s,points:s.points.map(([t,v])=>[t,Math.log10(Math.max(Math.abs(v),1e-300))])})),unit:`log10 ${h.unit||'1'}`};
  const all=h.series.flatMap(s=>s.points),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
- const x0=Math.min(...xs),x1=Math.max(...xs),lo=Math.min(...ys,0),hi=Math.max(...ys,0);
+ const x0=Math.min(...xs),x1=Math.max(...xs),lo=h.log?Math.min(...ys):Math.min(...ys,0),hi=h.log?Math.max(...ys):Math.max(...ys,0);
  const x=t=>40+(width-50)*(x1>x0?(t-x0)/(x1-x0):0.5),y=v=>10+(height-46)*(hi>lo?(hi-v)/(hi-lo):0.5);
  const label=`${h.title}: `+h.series.map(s=>`${s.name} from ${sig(s.points[0][1],3)} to ${sig(s.points.at(-1)[1],3)} ${h.unit}`).join('; ');
  return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
-  `<line x1="40" x2="${width-10}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#c8ccd2"/>`+
+  (h.log?'':`<line x1="40" x2="${width-10}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#c8ccd2"/>`)+
   h.series.map((s,i)=>`<polyline fill="none" stroke="${SERIES_COLOURS[i%SERIES_COLOURS.length]}" stroke-width="1.5" points="${s.points.map(([t,v])=>`${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${height-36}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
@@ -158,7 +162,7 @@ export function createPhysics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -196,7 +200,7 @@ export function createPhysics2dView(ctx){
   adapterFor(next);dropRun();opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -253,7 +257,7 @@ export function createPhysics2dView(ctx){
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere()){lateSay();return;}
-   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
+   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;historyFrom=null;
    say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)}));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{if(running===mine)running=null;render();}
@@ -344,7 +348,14 @@ export function createPhysics2dView(ctx){
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
   const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
   else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
-  else if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time?.values?.[instant]}):historySvg(h)}`;
+  else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
+   const from=historyFrom!==null&&count>1?historyFrom:null;
+   html+=`<h3>${esc(W.over_time)}</h3>`+(count>1?`<label>${esc(W.history_range)} <select data-p2d-history-range>`+
+    `<option value="all"${from===null?' selected':''}>${esc(W.history_all)}</option><option value="from"${from!==null?' selected':''}>${esc(W.history_from)}</option></select></label>`+
+    (from!==null?` <span class="note" data-p2d-history-from>${esc(words('history_from_note',{t:sig(from),unit:whole.time.unit}))}</span>`:''):'');
+   for(const one of historiesOf(rec))html+=`<p class="note" data-p2d-history-title>${esc(one.title)}</p>${seriesSvg(one,{at:whole.time.values[instant],from})}`;
+  }
+  else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   return html;
  }
@@ -427,6 +438,8 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-deform]')?.addEventListener('change',ev=>{const s=Number(ev.target.value);
    if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
+  host.querySelector('[data-p2d-history-range]')?.addEventListener('change',ev=>{const whole=record(),k=instant??instantsOf(whole)-1;
+   historyFrom=ev.target.value==='from'&&whole?.time?.values?whole.time.values[k]:null;render();});
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});

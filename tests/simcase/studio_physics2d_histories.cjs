@@ -1,0 +1,44 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// The 2D page's histories against time (S20): a record's history may be a list (each drawn with its own title and
+// unit), a record with one history reads as before, and the plot can start at the shown instant (`from`).
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const root='../../packages/simcase/src/simcase/studio/static/';
+let P,V;
+test.before(async()=>{P=await import(root+'workspace-physics2d.mjs');V=await import(root+'workspace-physics2d-view.mjs');});
+const t=[0,0.5,1,1.5,2];
+const rates={title:'Outward flow rate',unit:'m²/s',x:{values:t,unit:'s'},series:[{name:'left',values:[0,-1,-2,-3,-4]},{name:'right',values:[0,1,2,3,4]}]};
+const forces={title:'Wall force',unit:'N/m',x:{values:t.slice(1),unit:'s'},series:[{name:'bottom x',values:[1,2,3,4]}]};
+const newton={title:'Newton residual',unit:'1',log:true,x:{values:t.slice(1),unit:'s'},series:[{name:'end of step',values:[1e-12,1e-13,1e-11,1e-12]}]};
+const polylines=svg=>[...svg.matchAll(/<polyline[^>]*points="([^"]*)"/g)].map(m=>m[1].trim().split(' ').length);
+
+test('S20: one history reads as before; a list gives every history, in order', ()=>{
+ assert.equal(P.historiesOf({history:rates}).length,1);
+ assert.deepEqual(P.historyOf({history:rates}),P.historiesOf({history:rates})[0]);
+ const all=P.historiesOf({history:[rates,forces,newton]});
+ assert.deepEqual(all.map(h=>[h.title,h.unit]),[['Outward flow rate','m²/s'],['Wall force','N/m'],['Newton residual','1']]);
+ assert.deepEqual(P.historyOf({history:[rates,forces]}),all[0]);
+ assert.deepEqual(P.historiesOf({history:null}),[]);assert.deepEqual(P.historiesOf({history:[]}),[]);
+ assert.deepEqual(all[1].series[0].points,[[0.5,1],[1,2],[1.5,3],[2,4]]);
+});
+
+test('S20: the plot from the shown instant keeps the points at or after it', ()=>{
+ const h=P.historiesOf({history:rates})[0];
+ assert.deepEqual(polylines(V.seriesSvg(h)),[5,5]);
+ assert.deepEqual(polylines(V.seriesSvg(h,{from:1})),[3,3]);
+ assert.deepEqual(polylines(V.seriesSvg(h,{from:2})),[1,1]);
+ assert.equal(V.seriesSvg(h,{from:3}),'');
+ assert.match(V.seriesSvg(h,{from:1,at:1.5}),/t \(s\), 1 to 2; m²\/s/);
+ assert.match(V.seriesSvg(h,{at:1.5}),/data-p2d-history-at/);
+});
+
+test('S20: a logarithmic history is drawn on log10 of its values', ()=>{
+ const h=P.historiesOf({history:newton})[0];
+ const svg=V.seriesSvg(h);
+ assert.match(svg,/log10 1/);assert.match(svg,/>-11</);assert.match(svg,/>-13</);
+});
+
+test('S20: the words are in English and Korean', ()=>{
+ for(const k of ['history_range','history_all','history_from','history_from_note'])assert.ok(P.STRINGS.en[k]&&/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
+});
