@@ -496,13 +496,14 @@ def test_d13_free_motions_are_refused_as_on_tetrahedra(name):
     assert hexahedra.path == "physics.s.supports"
 
 
-def test_three_conductivities_are_refused():
-    """No 3D solid takes three conductivities yet, so the reader refuses them; the kind's own words are for when one does."""
+def test_three_conductivities_are_refused_by_name():
     hot = {"steel": {**HOT["steel"], "thermal_conductivity": ["50 W/(m K)", "50 W/(m K)", "10 W/(m K)"]}}
     data = document(THERMAL, 1, 1, (4, 1, 1), layers(("bar", 1, "steel")), {
         "supports": {"left": "fixed"}, "stress_free_temperature": "300 K", "prescribed_temperature": {"left": "310 K"}}, hot)
     found = refusal(data)
-    assert (found.path, found.code) == ("materials.steel.thermal_conductivity", "E-VALUE-FORM")
+    assert found.path == "materials.steel.thermal_conductivity" and "hexahedra take one value" in str(found)
+    del data["mesh"]["element_type"]
+    Document.from_dict(data).validate()                                     # tetrahedra take them
 
 
 @ORDERS
