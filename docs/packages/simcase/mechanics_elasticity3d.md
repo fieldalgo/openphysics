@@ -11,7 +11,7 @@ those of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md), which live
 module. The solve is [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md) on linear
 tetrahedra. The 2D sibling is [`mechanics.elasticity2d`](mechanics2d.md). Studio's
 [3D model](studio_3d.md#structure-and-natural-frequencies) builds and runs models of this
-kind; it does not open a JSON document of it.
+kind, and **File › Open** opens a JSON document of it there.
 
 ```json
 {
@@ -244,5 +244,4 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
   `mechanics.thermoelastic3d`, and so is the rule above 100,000 unknowns: the elastic system is
   solved by iteration alone, and a model the iteration does not solve is refused
   ([Limitations](mechanics_thermoelastic3d.md#limitations)).
-- Studio does not open a JSON document of this kind (its 3D model builds its own), and the results of
-  `run` are not exported to other formats.
+- The results of `run` are not exported to other formats.
