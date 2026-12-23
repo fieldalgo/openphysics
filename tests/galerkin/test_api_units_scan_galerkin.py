@@ -471,6 +471,11 @@ def _rigid_plane_3d():
                               friction_coefficient=0.3)
 
 
+def _surface_pair_3d():
+    from galerkin.explicit_dynamics3d import SurfacePair3D
+    return SurfacePair3D, dict(friction_coefficient=0.3)
+
+
 def _rigid_sphere_3d():
     from galerkin.explicit_dynamics3d import RigidSphere3D
     return RigidSphere3D, dict(center=[0.0, 0.0, 1.0], radius=0.5, displacement=[0.0, 0.0, -1e-3],
@@ -2362,6 +2367,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.explicit_dynamics3d:solve_explicit_dynamics_3d": _explicit_dynamics_3d,
                 "galerkin.explicit_dynamics3d:RigidPlane3D": _rigid_plane_3d,
                 "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
+                "galerkin.explicit_dynamics3d:SurfacePair3D": _surface_pair_3d,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
