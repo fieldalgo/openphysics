@@ -421,6 +421,24 @@ def test_a_ring_without_supply_drains_empty(cells):
     assert ring(cells=(60, 8), wall_velocity=None).force == 0                                               # nothing moves
 
 
+@pytest.mark.parametrize("cells", [4, 8, 16, 32])
+def test_an_open_film_without_supply_drains_empty(cells):
+    """A pad without its inlet and a bearing without its groove pressure: refused on every mesh, not solved as an empty film."""
+    pad = grid(np.linspace(0, 1, cells + 1), np.linspace(0, 1, cells + 1))
+    given = dict(gap=lambda p: 1e-3 * (2 - p[:, 0]), dynamic_viscosity=1e-6, wall_velocity={"lower": (1.0, 0.0)}, cavitation_pressure=0.0)
+    drains = dict.fromkeys(("right", "bottom", "top"), 0.0)
+    with pytest.raises(ValueError, match="runs empty"):
+        tf.solve_liquid_film(pad, prescribed_pressure=drains, **given)
+    with pytest.raises(ValueError, match="runs empty"):                                                     # an inlet that carries nothing in
+        tf.solve_liquid_film(pad, prescribed_pressure={**drains, "left": 0.0}, prescribed_film_fraction={"left": 0.0}, **given)
+    wrapped = grid(np.linspace(0, 2 * math.pi, 4 * cells + 1), np.linspace(0, 1, cells + 1))
+    with pytest.raises(ValueError, match="runs empty"):
+        tf.solve_liquid_film(wrapped, prescribed_pressure={"bottom": 0.0, "top": 0.0}, **{**given, "gap": journal_gap(0.6, math.pi)})
+    for fed in ({**drains, "left": 0.0}, {**drains, "right": 0.1}):
+        assert tf.solve_liquid_film(pad, prescribed_pressure=fed, **given).force > 0
+    assert tf.solve_liquid_film(pad, prescribed_pressure=drains, **{**given, "wall_velocity": None}).force == 0
+
+
 # -- gas -----------------------------------------------------------------------------------------------------------
 
 def gas_case(number, law="none", kn=0.0, cells=400):
