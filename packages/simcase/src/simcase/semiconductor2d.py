@@ -546,7 +546,34 @@ def _contacts(doc, g: Grid, regions, insulators):
                         f"{g.node_at(i, j)}; two contacts need a grid node between them",
                         f"{path}.contacts.{cname}.boundary", "E-CONTACT-SPAN")
             nodes[n] = cname
+    _floating_parts(g, insulator_codes, out, path)
     return out
+
+
+def _floating_parts(g: Grid, insulator_codes, contacts, path):
+    """Refuse a connected semiconductor part (cells joined across edges, not corners) that no ohmic contact
+    touches: its carriers have no reference, and the answer would depend on the bias path."""
+    from scipy.ndimage import label
+    semi = ~np.isin(g.cells, sorted(insulator_codes))
+    parts, count = label(semi)                       # 4-connected: across shared edges only
+    touched = set()
+    rows, cols = g.cells.shape
+    for kind, tag, _v, _phi in contacts.values():
+        if kind != "ohmic":
+            continue
+        for n in _span_nodes(g, g.spans[tag]).tolist():
+            i, j = n % len(g.x), n // len(g.x)
+            for jj in (j - 1, j):
+                for ii in (i - 1, i):
+                    if 0 <= jj < rows and 0 <= ii < cols and parts[jj, ii]:
+                        touched.add(int(parts[jj, ii]))
+    for k in range(1, count + 1):
+        if k not in touched:
+            names = sorted({g.names[c] for c in np.unique(g.cells[parts == k]).tolist()})
+            _refuse(f"{path}.contacts: the semiconductor part made of region(s) {names} touches no ohmic contact; "
+                    "its carriers would have no reference and the result would depend on the bias path (a floating "
+                    "region is not taken). Give it an ohmic contact or make it an insulator", f"{path}.contacts",
+                    "E-CONTACT-MATERIAL")
 
 
 def _heterojunction(doc, g: Grid, regions, insulators):
