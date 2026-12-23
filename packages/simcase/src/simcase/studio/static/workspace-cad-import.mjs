@@ -218,6 +218,20 @@ const ceil3=x=>{const e=10**(Math.floor(Math.log10(x))-2);return Number((Math.ce
  * a repair (the import refuses it whatever follows). A closed solid the listing hands over (`hand_over` "tolerance") is
  * offered {gap_mm, patch_holes: false, hand_over: true, checks}: the gap is hand_over_gap_mm rounded up at 3
  * significant digits, since a repair below it leaves the import's own refusal. */
+/** The failing tests a hand-over names, short: each kernel test as "Class::Test #n", the numbers of one class joined
+ * ("SmBrep::Test #0, #1, #2"), in the order first named; a check of another form is kept as it is. The kernel's full
+ * messages stay in the row's check note. */
+export function checkNames(checks){
+ const order=[],numbers=new Map();
+ for(const c of Array.isArray(checks)?checks:[]){
+  const m=/^(\S+?)::Test #(\d+)\b/.exec(String(c));
+  const key=m?m[1]:String(c);
+  if(!numbers.has(key)){numbers.set(key,[]);order.push(key);}
+  if(m&&!numbers.get(key).includes(m[2]))numbers.get(key).push(m[2]);
+ }
+ return order.map(k=>numbers.get(k).length?`${k}::Test ${numbers.get(k).map(n=>'#'+n).join(', ')}`:k).join('; ');
+}
+
 /** Whether a closed solid's hand-over is for its cones' apexes (version 16 section 4.4): every failing test is the
  * surface pole test SmSurface #5 or the generating-curve test SmSurfOfRevolution #10, matched by class and number. */
 export const apexHandOver=checks=>Array.isArray(checks)&&checks.length>0
@@ -279,7 +293,8 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
    box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;
     if(box.checked&&ways.accept?.checked){ways.accept.checked=false;r.acceptWith=false;}chosen();};
    const n=offer.holes;
-   const checks=(offer.checks??[]).join('; ');
+   // the tests by name and number; the kernel's own messages are in the row's check note
+   const checks=checkNames(offer.checks);
    nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over&&apexHandOver(offer.checks)
     ?word(`Import with a repair that sets the cones' apex rows exactly onto their apex, moving a point up to about ${offer.gap_mm} mm, which the kernel's check finds off the apex${checks?` (${checks})`:''}; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
      `커널 검사가 꼭짓점에서 벗어났다고 보는 원뿔의 꼭짓점 행을 꼭짓점에 정확히 옮기는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임)${checks?`(${checks})`:''}. 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
