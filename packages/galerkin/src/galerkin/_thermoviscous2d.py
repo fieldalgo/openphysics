@@ -130,6 +130,16 @@ class Boundary:
             self.groups["adiabatic_walls", tag] = index
         self.wall = np.flatnonzero(self.kind == "wall")
 
+    def back_with(self, cells):
+        """Make the walls beside the triangles ``cells`` (a porous region) plain rigid ones: no air layer there."""
+        beside = self.wall[np.isin(self.owner[self.wall], cells)]
+        self.kind[beside] = "porous wall"
+        self.wall = np.flatnonzero(self.kind == "wall")
+
+    def longest_edge_of(self, cells):
+        q = self.p[self.t[cells]]
+        return float(np.max(np.linalg.norm(q - np.roll(q, 1, axis=1), axis=2)))
+
     def tag(self, tag, name):
         """The indices into ``edges`` of a tag of mesh.boundary_edges or mesh.boundary."""
         mesh = self.mesh
@@ -286,7 +296,8 @@ class Boundary:
         mid = self.points[:, 2]
         out, round_axis = np.full(len(self.wall), np.inf), np.zeros(len(self.wall), dtype=bool)
         a, d = self.p[self.edges[:, 0]], self.p[self.edges[:, 1]] - self.p[self.edges[:, 0]]
-        factor = np.where(self.kind == "wall", 1.0, np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
+        factor = np.where(np.isin(self.kind, ("wall", "porous wall")), 1.0,
+                          np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
         for k, i in enumerate(self.wall.tolist()):
             ray = -self.normal[i]
             det = ray[0] * d[:, 1] - ray[1] * d[:, 0]
@@ -354,10 +365,13 @@ def _assemble(rows, cols, local, shape):
     return sp.csr_matrix((local.ravel(), (np.repeat(rows, m, axis=1).ravel(), np.tile(cols, (1, n)).ravel())), shape)
 
 
-def _scalar_matrices(b, vol):
-    """The P2 mass and stiffness matrices with the measure."""
+def _scalar_matrices(b, vol, light=None, soft=None):
+    """The P2 mass and stiffness matrices with the measure; ``soft`` and ``light`` (T,) weight them per triangle."""
     g, w, phi, _psi, _points = vol
     cells, shape = b.space.cells, (b.n2, b.n2)
+    if light is not None:
+        return (_assemble(cells, cells, np.einsum("t,tq,qi,qj->tij", soft, w, phi, phi, optimize=True), shape),
+                _assemble(cells, cells, np.einsum("t,tq,tqid,tqjd->tij", light, w, g, g, optimize=True), shape))
     mass = _assemble(cells, cells, np.einsum("tq,qi,qj->tij", w, phi, phi, optimize=True), shape)
     stiff = _assemble(cells, cells, np.einsum("tq,tqid,tqjd->tij", w, g, g, optimize=True), shape)
     return mass, stiff
@@ -556,9 +570,9 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
 
 # -- the boundary-layer condition --------------------------------------------------------------
 
-def _split_reactions(b, x, reaction, tags):
+def _split_reactions(b, x, reaction, tags, light):
     """{tag: int dp/dn} over touching prescribed-pressure boundaries: the reactions of the dofs of each, those shared by
-    two divided between their edges.
+    two divided between their edges. ``light`` (T,) or None weights dp/dn by the triangle's rho0 / rho.
 
     An edge's part is its own int dp/dn phi of the solution plus a share, by int phi, of what those parts miss of the
     reaction, so the parts add up to it exactly and a uniform flow divides exactly."""
@@ -578,6 +592,7 @@ def _split_reactions(b, x, reaction, tags):
             t = b.owner[e]
             bary = 1 / 3 + (b.points[e] - b.p[b.t[t]].mean(axis=0)) @ grad[t].T
             slope = np.einsum("sid,i,d->s", _p2.basis_gradients(grad[t:t + 1], bary)[0], x[b.space.cells[t]], b.normal[e])
+            slope = slope if light is None else light[t] * slope
             for local, d in enumerate(b.dofs[e].tolist()):
                 if d in parts:
                     size = b.measure[e] * _TRACE[:, local]
@@ -590,11 +605,22 @@ def _split_reactions(b, x, reaction, tags):
     return out
 
 
-def solve_layer(b, gas, velocity, pressure, impedance):
+def solve_layer(b, gas, velocity, pressure, impedance, porous=None):
     """(p (n2,), powers, {tag: int v_n}) of the Helmholtz equation with, on the walls (n outward),
-    dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p]."""
+    dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p].
+
+    ``porous`` {name: (cells, rho, K)}: triangles with their own complex fluid. The equation is div((rho0 / rho) grad p) +
+    k0^2 (K0 / K) p = 0, whose natural condition keeps p and the normal velocity continuous at their surface."""
     n2, w = b.n2, gas.omega
-    mass, stiff = _scalar_matrices(b, _volume(b))
+    vol, light = _volume(b), None
+    if porous:
+        light, soft = np.ones(len(b.t), dtype=complex), np.ones(len(b.t), dtype=complex)
+        for cells, rho, bulk in porous.values():
+            light[cells], soft[cells] = gas.rho / rho, gas.rho * gas.c ** 2 / bulk
+        mass, stiff = _scalar_matrices(b, vol, light, soft)
+        lossy_mass, lossy_stiff = _scalar_matrices(b, vol, light.imag, soft.imag)
+    else:
+        mass, stiff = _scalar_matrices(b, vol)
     k2 = (w / gas.c) ** 2
     wall_slope, wall_mass = b.edge_stiffness(b.wall), b.edge_mass(b.wall[~b.adiabatic[b.wall]])
     layer = gas.delta_v * wall_slope + (gas.gamma - 1) * gas.delta_t * k2 * wall_mass
@@ -622,9 +648,11 @@ def solve_layer(b, gas, velocity, pressure, impedance):
               "thermal_dissipation": (gas.gamma - 1) * gas.delta_t * w / (4 * gas.rho * gas.c ** 2)
               * _energy(x, wall_mass),
               "acoustic_input_power": -0.5 * _work(x, source / (1j * w * gas.rho)),
-              "impedance_absorbed_power": 0.5 * _energy(x, absorbed)}
+              "impedance_absorbed_power": 0.5 * _energy(x, absorbed),
+              "porous_dissipation": 0.0 if not porous else
+              0.5 * (w / (gas.rho * gas.c ** 2) * _energy(x, lossy_mass) - _energy(x, lossy_stiff) / (gas.rho * w))}
     flow = {}
-    reacted = _split_reactions(b, x, matrix @ x - load, pressure)
+    reacted = _split_reactions(b, x, matrix @ x - load, pressure, light)
     for (name, tag), index in b.groups.items():
         ones = b.edge_load(index, np.ones(len(index)))
         if name == "outward_normal_velocity":
