@@ -462,3 +462,22 @@ def test_points_near_a_corner_are_left_out_of_the_short_waves():
                              gap_region="gap", mesh_stiffness="area", **{"sliding_boundary": (), **conditions})
     assert int(np.sum(model.surface_points.left_out)) == 8                     # two edges on each side of two corners
     assert 0 < model.surface_points.count < 2*len(model.surface_points.left_out)
+
+
+def test_resolution_counts_the_elements_on_both_sides_of_the_surface():
+    """A fine surface next to long elements in the gap resolves no shorter waves than those elements do."""
+    from electrostatic_actuation_cases import tensor
+    kept = []
+    for ny in (1, 8):
+        side = lambda x, y: (x < 1e-9) | (x > 2 - 1e-9)                        # noqa: E731
+        m = tensor(np.linspace(0, 2, 17), np.concatenate([np.linspace(-1, 0, ny + 1), np.linspace(0, 1, 9)[1:]]),
+                   lambda x, y: (y < 0).astype(int),
+                   {"sides": (side, True), "walls": (side, False), "top": (lambda x, y: y > 1 - 1e-9, True),
+                    "ground": (lambda x, y: y < 1e-9 - 1, False)})
+        model = actuation._Model(m, youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
+                                 gap_region="gap", mesh_stiffness="area", ground=m.boundary["ground"],
+                                 prescribed_displacement={"sides": (0, None), "top": (0, 0)}, sliding_boundary="walls")
+        assert model.surface_element_size == pytest.approx(np.hypot(1/ny, 1/8), rel=1e-12)
+        kept.append(model.resolved.shape[1])
+    # u = sin(m pi x/2) for m >= 1 and v = cos(m pi x/2) for m >= 0, wavelengths 4/m of at least twice that edge (less 1 %)
+    assert kept == [1 + 2*int(np.sqrt(1.02)*2/np.hypot(1/ny, 1/8)) for ny in (1, 8)]
