@@ -17,6 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_support"))
 
 from lined_duct_reference import LinedDuct  # noqa: E402
+from foam_behind_hole import plate_impedance  # noqa: E402
 from perforated_plate_cell import Cell  # noqa: E402
 from porous_reference import MM, Foam, layered_mesh, plain, refined, stack_impedance, with_regions  # noqa: E402
 from thermoviscous_meshes import grid_mesh  # noqa: E402
@@ -24,7 +25,8 @@ from thermoviscous_reference import Air  # noqa: E402
 from galerkin import _p2_geometry as p2  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
 from galerkin.perforated_plates import (PerforatedPlate, PerforatedPlateWarning,  # noqa: E402
-                                        computed_sharp_edge_end_mass_factor, computed_sharp_edge_end_resistance_factor)
+                                        computed_sharp_edge_end_mass_factor, computed_sharp_edge_end_resistance_factor,
+                                        contact_impedance)
 from galerkin.porous_acoustics import JohnsonChampouxAllard  # noqa: E402
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics  # noqa: E402
 
@@ -354,17 +356,87 @@ def test_b9_interior_impedance_refusals_and_warnings():
         assert {w.filename for w in caught if issubclass(w.category, PerforatedPlateWarning)} == {__file__}
 
 
+# -- absorbers beside a plate --------------------------------------------------------------------------------------
+
+def touching(contact, **changes):
+    return PerforatedPlate(**{**SIZES, "end_resistance_factor": computed_sharp_edge_end_resistance_factor,
+                              "end_mass_factor": computed_sharp_edge_end_mass_factor, "porous_contact": contact, **changes})
+
+
+OTHER = FOAM.with_(sigma=6000.0, viscous=120e-6)
+BESIDE = {"behind": ("foam", {"foam": (FOAM, 24 * MM), "gap": (None, 27 * MM)}), "in front": ("gap", {"foam": (FOAM, 24 * MM), "gap": (None, 27 * MM)}),
+          "both sides": ("other", {"foam": (FOAM, 24 * MM), "other": (OTHER, 27 * MM)})}
+
+
 @pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
-def test_a_plate_that_touches_an_absorber_is_refused(coordinates):
-    front, foam, gap = (None, 30 * MM), (FOAM, 24 * MM), (None, 27 * MM)
-    for layers, tag in (({"front": front, "foam": foam, "gap": gap}, "foam"), ({"front": front, "foam": foam, "gap": gap}, "gap")):
-        with pytest.raises(ValueError, match=f"under {tag}.*touches the porous region 'foam'.*gap of gas"):
+@pytest.mark.parametrize("name", BESIDE)
+def test_an_absorber_that_touches_the_plate(name, coordinates):
+    """A1: the term written again; the stack with it against transfer matrices."""
+    tag, layers = BESIDE[name][0], {"front": (None, 30 * MM), **BESIDE[name][1]}
+    for frequency in (500.0, 2000.0):
+        air = AIR.at(frequency=frequency)
+        z, r = strip(layers, {tag: touching(True)}, air, coordinates)
+        heavier = {"behind": FOAM.fluid(air)[0] - air.rho, "in front": FOAM.fluid(air)[0] - air.rho,
+                   "both sides": FOAM.fluid(air)[0] + OTHER.fluid(air)[0] - 2 * air.rho}[name]
+        a = np.sqrt(0.02)
+        psi = (1 - 1.40925 * a + 0.33818 * a ** 3 + 0.06793 * a ** 5 - 0.02287 * a ** 6 + 0.03015 * a ** 7 - 0.01614 * a ** 8
+               + 0.01729 * a ** 9 - 0.01248 * a ** 10 + 0.01205 * a ** 11 - 0.00985 * a ** 12)
+        exact = of(PLATE, air) - 1j * air.omega * heavier * 0.85 / 2 * psi * 0.8e-3 / 0.02
+        assert abs(r.interior_transfer_impedance["under " + tag] / exact - 1) <= 1e-12
+        assert abs(z / stack(layers, {tag: exact}, air) - 1) <= 1e-3
+
+
+@pytest.mark.parametrize("diameter", [0.5 * MM, 1 * MM, 3 * MM])
+def test_a_meshed_hole_with_foam_behind_it(diameter):
+    """A2: what the foam adds, against a loss-free hole in its cell. The flow leaves the mouth at more nearly uniform pressure
+    than the formula's uniform velocity, which makes it 5 to 8 % less. The registered measure counts the spring of the gas in
+    the hole as part of Z and misses 10 % at 8 % open area and 500 Hz (printed)."""
+    for share in (0.01, 0.04, 0.08):
+        for frequency in (500.0, 2000.0):
+            air = AIR.at(frequency=frequency)
+            term = contact_impedance(touching(True, hole_diameter=diameter, open_area_ratio=share, end_resistance_factor=0.0,
+                                              end_mass_factor=0.0), air.omega, FOAM.fluid(air)[0] - air.rho)
+            added = [plate_impedance(diameter, share, air, material(), FOAM.fluid(air), hole_volume=v)
+                     - plate_impedance(diameter, share, air, None, plain(air), hole_volume=v) for v in (True, False)]
+            error, registered = (abs(z / term - 1) for z in added)
+            print(f"d {diameter:g} share {share} {frequency:g} Hz: {error:.4f}; as registered {registered:.4f}")
+            assert error <= 0.1
+
+
+@pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
+def test_porous_contact_is_asked_for(coordinates):
+    layers = {"front": (None, 30 * MM), "foam": (FOAM, 24 * MM), "gap": (None, 27 * MM)}
+    for tag in ("foam", "gap"):
+        with pytest.raises(ValueError, match=f"under {tag}.*lies on a porous region.*porous_contact=True"):
             strip(layers, {tag: PLATE}, AIR, coordinates)
-        strip(layers, {tag: of(PLATE, AIR)}, AIR, coordinates)                  # the caller's own number is the caller's
-    # one element of gas between them
-    spaced = {"front": front, "gap": (None, 3 * MM), "foam": foam}
-    z, _r = strip(spaced, {"gap": PLATE}, AIR, coordinates)
-    assert abs(z / stack(spaced, {"gap": of(PLATE, AIR)}, AIR) - 1) <= 1e-3
+        apart = strip(layers, {tag: touching(False)}, AIR, coordinates)[1]
+        number = strip(layers, {tag: of(PLATE, AIR)}, AIR, coordinates)[1]
+        assert apart.acoustic_pressure.tobytes() == number.acoustic_pressure.tobytes()
+        assert apart.interior_transfer_impedance == number.interior_transfer_impedance == {"under " + tag: of(PLATE, AIR)}
+    spaced = {"front": layers["front"], "gap": (None, 3 * MM), "foam": layers["foam"]}
+    for gas_only in (spaced, {"front": layers["front"], "gap": layers["gap"]}):
+        with pytest.raises(ValueError, match="no porous region lies beside"):
+            strip(gas_only, {"gap": touching(True)}, AIR, coordinates)
+        strip(gas_only, {"gap": PLATE}, AIR, coordinates)
+    for value in ("yes", 1, 0.0):
+        with pytest.raises(ValueError, match="porous_contact must be"):
+            touching(value)
+
+
+def test_a_plate_partly_on_an_absorber():
+    """Half on foam and half on gas, or on two foams, it has no single impedance; foam that changes sides has."""
+    grid = grid_mesh(np.linspace(0, 40 * MM, 9), np.linspace(0, 20 * MM, 5))
+    grid = add_tag(grid, "plate", np.isclose(grid.nodes[:, 1], 10 * MM))
+    quarter = lambda c: 2 * (c[:, 1] > 10 * MM) + (c[:, 0] > 20 * MM)
+    solve = lambda foams, contact: solve_boundary_layer_acoustics(
+        with_regions(grid, ["a", "b", "c", "d"], quarter), **AIR.arguments(True), prescribed_acoustic_pressure={"left": 1.0},
+        slip_walls=("top", "bottom", "right"), porous_regions={n: material(f) for n, f in foams.items()},
+        interior_impedances={"plate": touching(contact)}).interior_transfer_impedance["plate"]
+    for foams in ({"c": FOAM}, {"c": FOAM, "d": OTHER}):
+        with pytest.raises(ValueError, match="change along it"):
+            solve(foams, True)
+        assert solve(foams, False) == of(PLATE, AIR)
+    assert solve({"c": FOAM, "b": FOAM}, True) == solve({"c": FOAM, "d": FOAM}, True) != of(PLATE, AIR)
 
 
 def test_b10_without_interior_impedances_nothing_changes():
