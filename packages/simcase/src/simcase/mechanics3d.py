@@ -44,6 +44,8 @@ FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
 COMPONENTS = ("x", "y", "z")
+#: the two keys of an entry that hold a body: whole faces by word, and components of a face
+SUPPORT_KEYS = ("supports", "prescribed_displacement")
 #: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
 ELEMENT_ORDERS = (1, 2)
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
@@ -286,61 +288,59 @@ def component_support_refusal(kind) -> str:
             "neither zero components nor a moving support")
 
 
-def held_component_slots(p):
+def held_component_slots(p, keys=SUPPORT_KEYS):
     """The rows of ``supports`` and of ``prescribed_displacement`` ({boundary: {"x" | "y" | "z": length}}) of the
-    physics pattern ``p``, for a kind whose supports do not move: ``check_supports`` takes the value 0 only."""
-    return [{"pattern": f"{p}.supports", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
-            {"pattern": f"{p}.prescribed_displacement", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.prescribed_displacement.*", "kind": "quantity", "quantity": "prescribed_displacement",
+    physics pattern ``p``, for a kind whose supports do not move: ``check_supports`` takes the value 0 only. ``keys`` are
+    the two keys, for an entry that also holds the body in a static solve."""
+    words, single = keys
+    return [{"pattern": f"{p}.{words}", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.{words}.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+            {"pattern": f"{p}.{single}", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.{single}.*", "kind": "quantity", "quantity": single,
              "forms": ["CO"], "components": list(COMPONENTS)}]
 
 
-def check_supports(plan, comp, p, path, kind, components=True) -> list:
+def check_supports(plan, comp, p, path, kind, keys=SUPPORT_KEYS) -> list:
     """The boundary names that hold the body, in document order: those of ``supports``, then those of
-    ``prescribed_displacement``. Refused: neither key given, a name the geometry does not have, an entry without a
-    component, a name in both keys, and a displacement other than zero. ``components`` is False for a kind whose slots
-    refuse ``prescribed_displacement``."""
-    if not p.get("supports") and not p.get("prescribed_displacement"):
-        single = (", or hold single components with prescribed_displacement, such as {\"z0\": {\"x\": \"0 mm\"}}"
-                  if components else "")
-        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}{single}",
-                f"{path}.supports", "E-KEY-MISSING")
-    for boundary in p.get("supports") or {}:
-        _check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
-    for boundary, comps in (p.get("prescribed_displacement") or {}).items():
-        where = f"{path}.prescribed_displacement.{boundary}"
+    ``prescribed_displacement`` (``keys``). Refused: neither key given, a name the geometry does not have, an entry
+    without a component, a name in both keys, and a displacement other than zero."""
+    words, single = (p.get(key) or {} for key in keys)
+    if not words and not single:
+        _refuse(f"{path}.{keys[0]}: give at least one support, such as {{\"z0\": \"fixed\"}}, or hold single components with "
+                f"{keys[1]}, such as {{\"z0\": {{\"x\": \"0 mm\"}}}}", f"{path}.{keys[0]}", "E-KEY-MISSING")
+    for boundary in words:
+        _check_name(plan, comp, boundary, f"{path}.{keys[0]}.{boundary}", "A support")
+    for boundary, comps in single.items():
+        where = f"{path}.{keys[1]}.{boundary}"
         _check_name(plan, comp, boundary, where, "A support")
         if not comps:
             _refuse(f"{where}: give at least one of x, y and z", where, "E-KEY-MISSING")
-        if boundary in (p.get("supports") or {}):
+        if boundary in words:
             _refuse(f"{where}: {boundary!r} also has a support; give that boundary one entry", where)
         for axis, value in comps.items():
             if value != 0:
                 _refuse(f"{where}.{axis}: {kind} takes no moving support; the only value is 0 (it holds the "
                         "component)", f"{where}.{axis}", "E-DOMAIN")
-    return [*(p.get("supports") or {}), *(p.get("prescribed_displacement") or {})]
+    return [*words, *single]
 
 
-def supports_echo(p) -> dict:
-    """The supports as a result's summary writes them; ``prescribed_displacement`` only when the document has it."""
+def supports_echo(p, keys=SUPPORT_KEYS, names=SUPPORT_KEYS) -> dict:
+    """The supports as a result's summary writes them under ``names``; the components only when the document has some."""
     from . import results_common
-    out = {"supports": dict(p.get("supports") or {})}
-    if p.get("prescribed_displacement"):
-        out["prescribed_displacement"] = {
-            key: {c: results_common.value_object(float(v), "prescribed_displacement") for c, v in comps.items()}
-            for key, comps in p["prescribed_displacement"].items()}
+    out = {names[0]: dict(p.get(keys[0]) or {})}
+    if p.get(keys[1]):
+        out[names[1]] = {key: {c: results_common.value_object(float(v), names[1]) for c, v in comps.items()}
+                         for key, comps in p[keys[1]].items()}
     return out
 
 
-def supports_words(p) -> str:
+def supports_words(p, keys=SUPPORT_KEYS) -> str:
     """The supports as a document's text summary writes them."""
-    held = {key: "".join(c for c in COMPONENTS if c in comps)
-            for key, comps in (p.get("prescribed_displacement") or {}).items()}
-    supports = dict(p.get("supports") or {})
+    held = {key: "".join(c for c in COMPONENTS if c in comps) for key, comps in (p.get(keys[1]) or {}).items()}
+    supports = dict(p.get(keys[0]) or {})
     if not held:
-        return f"supports {supports}"
-    return f"supports {supports}, components held at zero {held}" if supports else f"components held at zero {held}"
+        return f"{keys[0]} {supports}"
+    return f"{keys[0]} {supports}, components held at zero {held}" if supports else f"components held at zero {held}"
 
 
 def support_notes(doc, plan, comp, named, path):
@@ -439,21 +439,21 @@ def support_inputs(doc, mesh, built, quadratic=None, supports_key="supports"):
     return {k: 0.0 for k in sorted(owned)}, by_key, axes
 
 
-def displacement_inputs(doc, mesh, built, quadratic=None):
+def displacement_inputs(doc, mesh, built, quadratic=None, keys=SUPPORT_KEYS):
     """``(prescribed_displacement {(node, component): m} sorted, {name: [(node, component)]}, {name: the
     components it holds})`` over ``supports`` (value 0) then ``prescribed_displacement`` (the given value at load
     factor 1), in document order. A (node, component) two names hold is taken once when their values agree and
     refused (``E-CONTRACT`` at the later name) when they do not. With ``quadratic`` the nodes are every ten-node
-    dof of each name's faces."""
+    dof of each name's faces. ``keys`` are the entry's two keys."""
     name, p = next(iter(doc.si["physics"].items()))
-    if p.get("supports"):
-        fixed, by_key, axes = support_inputs(doc, mesh, built, quadratic)
+    if p.get(keys[0]):
+        fixed, by_key, axes = support_inputs(doc, mesh, built, quadratic, keys[0])
     else:
         fixed, by_key, axes = {}, {}, {}
     owner = {pair: key for key, pairs in by_key.items() for pair in pairs}
     values = dict(fixed)
-    for key, comps in (p.get("prescribed_displacement") or {}).items():
-        where = f"physics.{name}.prescribed_displacement.{key}"
+    for key, comps in (p.get(keys[1]) or {}).items():
+        where = f"physics.{name}.{keys[1]}.{key}"
         faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
@@ -597,13 +597,13 @@ def _free_motions(rows, rank) -> str:
 
 def _advice(free, single, several) -> str:
     """What holds a body whose motions ``free`` (``_free_motions``) are left. Where only translations are, the body needs
-    one held component each, not a fixed face. ``single``: the document holds single components, so that a face of it may be
-    meant to turn; holding a whole face along its normal stops that and clamps the end."""
+    one held component each, not a fixed face. ``single``: the key by which the document holds single components, so that a
+    face of it may be meant to turn; holding a whole face along its normal stops that and clamps the end."""
     one = "one of its faces" if several else "one face"
     along = re.fullmatch(r"translation along ([xyz](?:(?:, | and )[xyz])*)", free)
     if along is None:
         return (f"fix {one}, or add rollers on three {'of its faces' if several else 'faces'}, normal to x, y and z"
-                + ("; prescribed_displacement holds single components, and a face held along its normal cannot turn" if single
+                + (f"; {single} holds single components, and a face held along its normal cannot turn" if single
                    else ""))
     axes = re.findall("[xyz]", along[1])
     said = f"hold {one} along " + " and one along ".join(axes)
@@ -622,10 +622,10 @@ def _loose(doc, mesh, route, of_tet, group, several):
     return f"{t3.body_label(doc, mesh, route, of_tet == group)}, a separate body of {doc.component.name},"
 
 
-def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
-    """Refuse supports (the entry's ``supports_key``) that leave the mesh free to move or turn, counted exactly
-    and named (``_free_motions``). The refusal is at ``supports_key``, or at ``prescribed_displacement`` when the entry
-    has only that.
+def check_rigid_motions(doc, mesh, fixed, route, keys=SUPPORT_KEYS, sliding=""):
+    """Refuse supports (the entry's ``keys``) that leave the mesh free to move or turn, counted exactly
+    and named (``_free_motions``). The refusal is at the first key, or at the second when the entry has only that.
+    ``sliding`` is added when components are held and a slide along one direction is the only free motion.
 
     The mesh falls into groups joined by shared nodes. A group that is one face-connected part has the six
     rigid motions as its only free motions: the supports hold it iff those six have rank 6 at the held
@@ -635,9 +635,10 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     name, p = next(iter(doc.si["physics"].items()))
-    given = supports_key if p.get(supports_key) or not p.get("prescribed_displacement") else "prescribed_displacement"
+    given = keys[0] if p.get(keys[0]) or not p.get(keys[1]) else keys[1]
     where = f"physics.{name}.{given}"
-    single = bool(p.get("prescribed_displacement"))
+    single = keys[1] if p.get(keys[1]) else ""
+    sliding = sliding if single else ""
     tets = np.asarray(mesh.tets)
     rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
     cols = tets[:, 1:].ravel()
@@ -668,6 +669,8 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
                 rank = np.linalg.matrix_rank(rows, tol=RIGID_RANK_TOLERANCE)
             if rank < 6:
                 free = _free_motions(rows, rank)
+                if sliding and rank == 5 and free.startswith("translation"):
+                    _refuse(f"Supports leave {who} free to move or turn {ways(1, free)}; {sliding}.", where)
                 _refuse(f"Supports leave {who} free to move or turn {ways(6 - rank, free)}; "
                         f"{_advice(free, single, several)}.", where)
             continue

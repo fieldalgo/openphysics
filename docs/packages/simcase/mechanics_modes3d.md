@@ -107,7 +107,8 @@ as `E-CONTRACT` at `physics.<name>` with its own sentence ("… the eigen solve 
 ```
 
 `mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d` and
-`mechanics.response_spectrum3d` take it. The components are those of the global axes, so the face need not be
+`mechanics.response_spectrum3d` take it, and so do [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md) and
+[`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md#supports-by-component). The components are those of the global axes, so the face need not be
 plane. `"fixed"` is the same as all three components, and `"roller"` as the normal one: the solutions are equal
 bit for bit.
 

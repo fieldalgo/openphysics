@@ -18,7 +18,8 @@ unchanged: a run and the direct engine call on the same mesh agree bit for bit.
 
 ``mechanics.prestressed_modes3d`` calls ``galerkin.prestressed_modes3d.solve_prestressed_modes_3d``: the natural
 frequencies under the stress of static loads. The loads, the steady heat of a thermal prestress and the element orders
-are those of ``mechanics.buckling3d``; ``prestress_supports`` replaces ``supports`` in the static solve.
+are those of ``mechanics.buckling3d``; ``prestress_supports`` and
+``prestress_displacement`` replace ``supports`` and ``prescribed_displacement`` in the static solve.
 
 ``mechanics.rotating_modes3d`` calls ``galerkin.rotating_modes3d``: the frequencies, growth rates and whirl of a body
 that spins at each speed of a list, its critical speeds, and its mode shapes at one speed. The mechanical loads and
@@ -75,6 +76,14 @@ MAXIMUM_CRITICAL_SPEEDS = 20
 #: a mode is a circular whirl of the whole section, whose frequency has one value in the stationary frame, from this
 #: |whirl|: a lateral whirl has 1, ring modes with two and three nodal diameters 0.8 and 0.6
 CIRCULAR_WHIRL = 0.95
+#: the two keys of an entry that hold the body in the static solve
+STATIC_KEYS = ("prestress_supports", "prestress_displacement")
+#: a component counts as along the rotation axis when the axis is within this of it (1 - cosine)
+AXIS_TOLERANCE = 1e-12
+#: what to do about a shaft whose ends are held across its axis only
+SLIDING = ("hold that direction on one face. A shaft on two pinned ends is written as half of its length with the middle face held "
+           "along the axis, and that model leaves out every mode antisymmetric about the middle, so the second and the fourth "
+           "bending frequency or critical speed are missing from its results")
 #: the two transverse moments of inertia of an ``axisymmetric_rotor`` agree within this fraction
 INERTIA_TOLERANCE = 0.01
 AXES = ("x", "y", "z")
@@ -270,22 +279,19 @@ def _slots_random():
 def _slots_prestressed():
     p = "physics.*{" + PRESTRESSED + "}"
     # the loads, the heat and their refusals are the rows of mechanics.buckling3d
-    own = {"type", "element_order", "linear_expansion_coefficient", "plane", "prescribed_displacement",
-           "gravitational_acceleration", *MATERIAL_KEYS}
+    own = {"type", "element_order", "linear_expansion_coefficient", "plane", "supports", "supports.*",
+           "prescribed_displacement", "gravitational_acceleration", *MATERIAL_KEYS}
     old = "physics.*{" + m3.BUCKLING + "}."
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PRESTRESSED], "required": True}]
     out += [{**row, "pattern": f"{p}.{row['pattern'][len(old):]}"} for row in m3._slots_buckling()
             if row["pattern"][len(old):] not in own]
-    out += [{"pattern": f"{p}.prestress_supports", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.prestress_supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
+    out += [*m3.held_component_slots(p), *m3.held_component_slots(p, STATIC_KEYS),
             {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS), "required": True}]
 
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    out += [refused("prescribed_displacement", f"{PRESTRESSED} takes supports and prestress_supports: {{boundary: "
-                    "\"fixed\" | \"roller\"}; a support holds its components at zero"),
-            refused("gravitational_acceleration", "give the weight as body_force_density: mass_density times the "
+    out += [refused("gravitational_acceleration", "give the weight as body_force_density: mass_density times the "
                     "gravitational acceleration"),
             refused("plane", f"{PRESTRESSED} solves the 3d body; plane is a 2D key"),
             refused("material_axes", anisotropic3d.axes_refusal(PRESTRESSED)),
@@ -394,7 +400,7 @@ def _validate_common(doc, kind):
     plan = t3._plan(doc)
     comp = doc.component
     m3.check_materials(doc, plan, MATERIAL_KEYS, kind)
-    held = m3.check_supports(plan, comp, p, path, kind, components=kind not in (PRESTRESSED, ROTATING))
+    held = m3.check_supports(plan, comp, p, path, kind)
     count = p["mode_count"]
     if not 1 <= count <= m3.MAXIMUM_MODES:
         _refuse(f"{path}.mode_count: give 1 to {m3.MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
@@ -489,19 +495,21 @@ def validate_random_vibration3d(doc) -> None:
         m3._vector3(position, f"{path}.response_points.{point}", "a response point")
 
 
-def _validate_static(doc, p, path, plan):
-    """The static supports and mechanical loads of an entry; returns every boundary name it gives."""
+def _validate_static(doc, p, path, plan, kind):
+    """The static supports and mechanical loads of an entry; returns the boundary names of its supports and loads."""
     comp = doc.component
-    if "prestress_supports" in p and not p["prestress_supports"]:
-        where = f"{path}.prestress_supports"
+    empty = [key for key in STATIC_KEYS if key in p and not p[key]]
+    if empty:
+        where = f"{path}.{empty[0]}"
         _refuse(f"{where}: name the supports of the static solve, or leave the key out to use supports", where,
                 "E-KEY-MISSING")
-    named = list(p["supports"])
-    for key, need in (("prestress_supports", "A support"), ("traction", "A load"), ("gauge_pressure", "Pressure")):
+    if static_keys(p) == STATIC_KEYS:                       # a face that only the static solve holds vibrates free
+        m3.check_supports(plan, comp, p, path, kind, STATIC_KEYS)
+    named = [*(p.get("supports") or {}), *(p.get("prescribed_displacement") or {})]
+    for key, need in (("traction", "A load"), ("gauge_pressure", "Pressure")):
         for boundary in p.get(key) or {}:
             m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
-            if key != "prestress_supports":                 # a face that only the static solve holds vibrates free
-                named.append(boundary)
+            named.append(boundary)
     m3._validate_loads(p, path)
     return named
 
@@ -509,27 +517,80 @@ def _validate_static(doc, p, path, plan):
 def validate_prestressed_modes3d(doc) -> None:
     p, path, plan = _validate_common(doc, PRESTRESSED)
     comp = doc.component
-    named = _validate_static(doc, p, path, plan)
+    named = _validate_static(doc, p, path, plan, PRESTRESSED)
     thermal = m3.buckling_thermal(doc)
     if not (m3._mechanical_load(p) or thermal):
         _refuse(f"{path}: {NO_LOAD}", path, "E-KEY-MISSING")
     if thermal:
         m3._validate_heat_keys(doc, p, path, plan, comp, PRESTRESSED)
     m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
-    prestress_notes.warn_released(doc, doc.sole_physics()[0], "prestress_supports", "supports", released_supports(p))
+    _warn_released(doc, p)
 
 
-def released_supports(p) -> dict:
-    """{boundary: words for the components} that ``prestress_supports`` holds there and ``supports`` does not. A roller
-    holds the component normal to its face."""
+def static_keys(p) -> tuple:
+    """The two keys of the entry that hold the body in the static solve: ``STATIC_KEYS`` when either is given (together
+    they then replace the supports of the vibration), else those of the vibration."""
+    return STATIC_KEYS if any(key in p for key in STATIC_KEYS) else m3.SUPPORT_KEYS
+
+
+def _given(p, keys) -> list:
+    return [key for key in keys if p.get(key)]
+
+
+def released_supports(p, rollers=None):
+    """{boundary: words for the components} that the static solve holds there and the vibration does not, compared name by
+    name. A roller holds the component normal to its face. ``rollers`` is {"supports" | "prestress_supports": {boundary: axis}} on a mesh;
+    without it the answer is None when a face has a roller in one solve and components in the other."""
     out = {}
-    for boundary, kind in (p.get("prestress_supports") or {}).items():
-        vibrating = p["supports"].get(boundary)
-        if vibrating is None:
-            out[boundary] = list(AXES) if kind == "fixed" else ["normal"]
-        elif kind == "fixed" and vibrating == "roller":
-            out[boundary] = ["tangential"]
+    if static_keys(p) != STATIC_KEYS:
+        return out
+
+    def hold(keys, boundary):
+        """"fixed", "roller", a set of components, or None."""
+        word = (p.get(keys[0]) or {}).get(boundary)
+        comps = (p.get(keys[1]) or {}).get(boundary)
+        return word if comps is None else set(comps)
+
+    def components(keys, boundary, held):
+        return {AXES[rollers[keys[0]][boundary]]} if held == "roller" else set(AXES) if held == "fixed" else held
+
+    for boundary in [*(p.get(STATIC_KEYS[0]) or {}), *(p.get(STATIC_KEYS[1]) or {})]:
+        static, vibrating = hold(STATIC_KEYS, boundary), hold(m3.SUPPORT_KEYS, boundary)
+        if vibrating is None and static == "roller":
+            out[boundary] = ["normal"]
+        elif isinstance(static, str) and isinstance(vibrating, str):
+            if static == "fixed" and vibrating == "roller":
+                out[boundary] = ["tangential"]
+        else:
+            if rollers is None and "roller" in (static, vibrating):
+                return None
+            free = components(STATIC_KEYS, boundary, static) - (
+                set() if vibrating is None else components(m3.SUPPORT_KEYS, boundary, vibrating))
+            if free:
+                out[boundary] = [axis for axis in AXES if axis in free]
     return out
+
+
+def _warn_released(doc, p, rollers=None) -> None:
+    """The warning of ``released_supports``: with the document, or with its mesh when a roller's axis is needed."""
+    released = released_supports(p, rollers)
+    if released:
+        prestress_notes.warn_released(doc, doc.sole_physics()[0], _given(p, STATIC_KEYS), _given(p, m3.SUPPORT_KEYS), released)
+
+
+def _check_axisymmetric_supports(p, path, axis) -> None:
+    """A face held by components in a declared axisymmetric rotor is held alike in every direction across the axis: its
+    held directions are none, the axis, all across the axis, or all three."""
+    size = math.hypot(*axis)
+    for key in (*m3.SUPPORT_KEYS[1:], *STATIC_KEYS[1:]):
+        for boundary, comps in (p.get(key) or {}).items():
+            odd = [c for c in AXES if (c in comps) == (len(comps) == 1)]          # the one held, or the one let go
+            if len(comps) < 3 and abs(axis[AXES.index(odd[0])]) < (1 - AXIS_TOLERANCE) * size:
+                where = f"{path}.{key}.{boundary}"
+                _refuse(f"{where}: holds {' and '.join(c for c in AXES if c in comps)}, so this support is not the same in "
+                        "every direction across rotation_axis, and axisymmetric_rotor declares that it is. The support turns "
+                        "with the body: it is not a stationary bearing. Hold both components across the axis, or leave "
+                        "axisymmetric_rotor out", where)
 
 
 def rotation_speeds(p) -> list:
@@ -548,12 +609,14 @@ def static_form(p) -> str:
 
 def validate_rotating_modes3d(doc) -> None:
     p, path, plan = _validate_common(doc, ROTATING)
-    named = _validate_static(doc, p, path, plan)
+    named = _validate_static(doc, p, path, plan, ROTATING)
     axis = m3._vector3(p["rotation_axis"], f"{path}.rotation_axis", "rotation_axis")
     if not (all(math.isfinite(v) for v in axis) and math.hypot(*axis) > 0):
         _refuse(f"{path}.rotation_axis: the direction is zero; give a vector such as [0, 0, 1]", f"{path}.rotation_axis",
                 "E-DOMAIN")
     m3._vector3(p["position"], f"{path}.position", "position (a point on the axis)")
+    if p.get("axisymmetric_rotor"):
+        _check_axisymmetric_supports(p, path, axis)
     where, speeds = f"{path}.angular_velocity", rotation_speeds(p)
     if not 1 <= len(speeds) <= MAXIMUM_SPEEDS:
         _refuse(f"{where}: give 1 to {MAXIMUM_SPEEDS} speeds (found {len(speeds)})", where, "E-DOMAIN")
@@ -573,12 +636,7 @@ def validate_rotating_modes3d(doc) -> None:
         _refuse(f"{where}: {float(shown):.9g} rad/s is not one of the angular_velocity values; give one of them", where,
                 "E-DOMAIN")
     m3.support_notes(doc, plan, doc.component, list(dict.fromkeys(named)), path)
-    prestress_notes.warn_released(doc, doc.sole_physics()[0], "prestress_supports", "supports", released_supports(p))
-
-
-def prestress_group(p) -> str:
-    """The key of the entry that holds the supports of the static solve."""
-    return "prestress_supports" if "prestress_supports" in p else "supports"
+    _warn_released(doc, p)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -738,27 +796,30 @@ def _prepared_prestressed(doc, mesh, route, built):
     """Everything before the solves: ``(quadratic mesh or None, the solve's mesh, engine keyword arguments, heat inputs
     or None, supports, prestress supports)``. The static supports carry the loads, so a load is checked against them."""
     _name, p = next(iter(doc.si["physics"].items()))
-    group, quadratic = prestress_group(p), None
+    group, quadratic = static_keys(p), None
     if m3.element_order(doc) == 2:
         from galerkin import QuadraticMesh3D
         quadratic = QuadraticMesh3D(mesh)
         m3.check_size(mesh, min(m3.MAXIMUM_UNKNOWNS_P2, m3.MAXIMUM_FACTORED_UNKNOWNS_P2), quadratic=quadratic)
     else:
         m3.check_size(mesh, m3._modes_bound())
-    fixed, supports, _axes = m3.support_inputs(doc, mesh, built)
-    m3.check_rigid_motions(doc, mesh, fixed, route)
-    held, held_by, axes = m3.support_inputs(doc, mesh, built, supports_key=group)
-    if group != "supports":
-        m3.check_rigid_motions(doc, mesh, held, route, group)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
+    fixed, supports, axes = m3.displacement_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route, sliding=SLIDING)
+    held, held_by, static_axes = m3.displacement_inputs(doc, mesh, built, keys=group)
+    if group == STATIC_KEYS:
+        m3.check_rigid_motions(doc, mesh, held, route, group, sliding=SLIDING)
+        if released_supports(p) is None:         # a roller against components: the mesh gives the roller's axis
+            _warn_released(doc, p, {keys[0]: {b: held_axes[b][0] for b, word in (p.get(keys[0]) or {}).items() if word == "roller"}
+                                    for keys, held_axes in ((m3.SUPPORT_KEYS, axes), (STATIC_KEYS, static_axes))})
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, static_axes)
     if quadratic is not None:                    # every ten-node dof of a support's faces
-        fixed, supports, _axes = m3.support_inputs(doc, mesh, built, quadratic)
-        held, held_by, _axes = m3.support_inputs(doc, mesh, built, quadratic, group)
+        fixed, supports, _axes = m3.displacement_inputs(doc, mesh, built, quadratic)
+        held, held_by, _axes = m3.displacement_inputs(doc, mesh, built, quadratic, group)
     m3._check_mode_count(doc, mesh, fixed, quadratic)
     body = p.get("body_force_density")
     kwargs = {**m3.modes_inputs(doc, mesh, fixed), "traction": traction or None,
               "body_force_density": None if body is None else [float(v) for v in body],
-              "prestress_displacement": held if group != "supports" else None}
+              "prestress_displacement": held if group == STATIC_KEYS else None}
     heat = m3.prestress_heat_inputs(doc, mesh, route, built, quadratic) if m3.buckling_thermal(doc) else None
     solve_mesh = load_mesh
     if quadratic is not None:
@@ -795,7 +856,7 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
         _refuse(f"{path}: the eigen solve under static load is not finite; check the materials and the loads", path,
                 "E-DOMAIN")
-    prestress_notes.warn_unstable(doc, name, "prestress_supports", modes.unstable_static_modes)
+    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), modes.unstable_static_modes)
     result = PrestressedModes3DRunResult(doc, mesh, modes, route, supports,
                                          {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
                                          quadratic, heat)
@@ -899,7 +960,7 @@ def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"{path}: the rotating eigen solve is not finite; check the materials, the speeds and the loads", path,
                 "E-DOMAIN")
     counts = [sweep.unstable_static_modes] + ([] if critical is None else [critical.unstable_static_modes])
-    prestress_notes.warn_unstable(doc, name, "prestress_supports", int(max(np.max(c) for c in counts)))
+    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), int(max(np.max(c) for c in counts)))
     result = RotatingModes3DRunResult(doc, mesh, sweep, route, supports,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, held_by, quadratic,
                                       shapes, critical, outside)
@@ -1238,7 +1299,7 @@ class _PrestressResult(_ModalResult):
     def _static_echo(self, result, p):
         """The summary's static supports, loads and element order."""
         import copy
-        result["prestress_supports"] = dict(p[prestress_group(p)])
+        result.update(m3.supports_echo(p, static_keys(p), STATIC_KEYS))
         for key in m3.BUCKLING_LOADS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
@@ -1483,15 +1544,15 @@ def summary_prestressed_modes3d(doc) -> str:
     loads = [key for key in m3.BUCKLING_LOADS if p.get(key) is not None]
     if "stress_free_temperature" in p:
         loads.append("steady heat, stress free at " + _authored(doc, f"physics.{name}.stress_free_temperature", "K"))
-    static = (f"the static solve is held by prestress_supports {dict(p['prestress_supports'])}"
-              if "prestress_supports" in p else "the static solve has the same supports")
+    static = (f"the static solve is held by {m3.supports_words(p, STATIC_KEYS)}"
+              if static_keys(p) == STATIC_KEYS else "the static solve has the same supports")
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component under static "
         "load",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
-        f"  supports {dict(p['supports'])}; {static}; other exterior faces free",
+        f"  {m3.supports_words(p)}; {static}; other exterior faces free",
         f"  static loads: {', '.join(loads)}",
         f"  result: {RESULT_FORMAT_PRESTRESSED}; layout: "
         f"{FIELD_LAYOUT_PRESTRESSED_P2 if p['element_order'] == 2 else FIELD_LAYOUT_PRESTRESSED}"])
@@ -1504,11 +1565,11 @@ def summary_rotating_modes3d(doc) -> str:
     comp, speeds = doc.component, rotation_speeds(p)
     route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
     loads = [key for key in m3.BUCKLING_LOADS if p.get(key) is not None]
-    static = (f"the static solve is held by prestress_supports {dict(p['prestress_supports'])}"
-              if "prestress_supports" in p else "the static solve has the same supports")
+    static = (f"the static solve is held by {m3.supports_words(p, STATIC_KEYS)}"
+              if static_keys(p) == STATIC_KEYS else "the static solve has the same supports")
     turned = f"{speeds[0]:.6g} rad/s" if len(speeds) == 1 else (
         f"{len(speeds)} speeds from {min(speeds):.6g} to {max(speeds):.6g} rad/s")
-    count = critical_speed_count(p)
+    count, turning = critical_speed_count(p), m3.supports_words(p).removeprefix("supports ")
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: the {p['mode_count']} rotating-frame modes of lowest |omega| of a spinning 3d component",
@@ -1516,7 +1577,7 @@ def summary_rotating_modes3d(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
         f"  spin: {turned} about {[float(v) for v in p['rotation_axis']]} through {[float(v) for v in p['position']]} m; "
         f"static_deformation {static_form(p)}" + (f"; {count} critical speed(s)" if count else ""),
-        f"  supports, turning with the body: {dict(p['supports'])}; {static}; other exterior faces free",
+        f"  supports, turning with the body: {turning}; {static}; other exterior faces free",
         f"  static loads: the centrifugal force{''.join(', ' + key for key in loads)}",
         f"  result: {RESULT_FORMAT_ROTATING}; layout: "
         f"{FIELD_LAYOUT_ROTATING_P2 if p['element_order'] == 2 else FIELD_LAYOUT_ROTATING}"])
