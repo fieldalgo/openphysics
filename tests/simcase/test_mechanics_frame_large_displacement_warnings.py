@@ -137,3 +137,27 @@ def test_the_secant_check_s_jump_still_lies_on_another_branch():
     (jump,) = found(result, "W-PATH-JUMP")
     assert "lies on another branch" in jump.message and "the path jumped" in jump.message
     assert [n["topic"] for n in result.summary()["notes"] if "jump" in n["topic"]] == ["jump"]
+
+
+# ------------------------------------------------------------------------------------------- a bifurcation below 1
+
+#: the perfect column at three times its Euler load by arc length to λ = 1 (the steps of the L13 column)
+OVER_EULER_ARC = {"control": "arc_length", "arc_length": {"initial": "0.00001 m", "maximum": "0.00004 m",
+                                                          "max_steps": 200, "stop_load_factor": 1}}
+
+
+def test_a_bifurcation_below_the_full_load_warns_without_saying_the_load_is_not_carried():
+    result = _run(cases.column_at(OVER_EULER_ARC, 3.0))
+    points = result.critical_points()
+    assert [c.kind for c in points] == ["bifurcation"] and 0 < points[0].load_factor < 1
+    assert points[0].load_factor == pytest.approx(1 / 3, rel=1e-2)
+    (warned,) = found(result, "W-BIFURCATION-BELOW-LOAD")
+    assert warned.path == "physics.frame.nodal_loads"
+    assert f"bifurcation at load factor {points[0].load_factor:.12g} (< 1)" in warned.message
+    assert "unbuckled branch" in warned.message and "imperfection" in warned.message
+    assert "does not carry" not in warned.message
+    assert not found(result, "W-LOAD-ABOVE-LIMIT")
+    s = result.summary()
+    assert s["full_load_reached"] is True and s["complete"] is True
+    assert s["bifurcation_below_full_load"] == {"load_factor": {"value": points[0].load_factor, "unit": "1"},
+                                                "after_step": points[0].after_step}
