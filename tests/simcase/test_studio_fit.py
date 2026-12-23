@@ -335,6 +335,8 @@ def test_g3_the_csv_limits_and_encoding(client):
     ("name,value,unit,sigma\nT0,300,K,0.05\n", "data", None),
     ("name,value,unit,sigma\nT0,300,K,0.05,extra\nT1,301,K,0.05\n", "data.csv[0]", 2),
     ("name,value,unit,sigma\nT0,300,K,0.05\nT1\n", "data.csv[1]", 3),
+    ("name,value,unit,sigma\nT0,300,K,0.05\n\nT1,abc,K,0.05\n", "data.csv[1]", 4),
+    ("name,value,unit,sigma\n\nT0,300,K,0.05\nT1,301,K,-1\n", "data[1].sigma", 4),
 ])
 def test_g3_each_fit_row_refusal_keeps_the_fit_path_and_adds_the_line(client, csv, path, line):
     answer = checked(client, csv=csv)

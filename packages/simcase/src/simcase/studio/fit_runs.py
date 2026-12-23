@@ -10,7 +10,8 @@ A request is ``{"doc": document, "spec": fit spec without model and rows, "csv":
 ``bodies.read_envelope`` (exact numbers, ``E-JSON``, ``E-KEY-DUPLICATE``). The CSV is ``fit``'s format; before ``fit``
 reads it the page refuses, at ``data.csv``, more than ``MAX_CSV_BYTES`` bytes or ``MAX_CSV_ROWS`` rows (``E-DOMAIN``)
 and bytes that are not UTF-8 (``E-CONTRACT``; a leading byte order mark is accepted). Then ``fit``'s own checks run,
-before any run: a refusal keeps ``fit``'s path and words, and a row refusal adds its CSV line (row i is line i + 2).
+before any run: a refusal keeps ``fit``'s path and words, and a row refusal adds its CSV line (the fit's
+``FitError.line``, blank lines counted).
 The page caps ``parameters`` at ``MAX_PARAMETERS``, ``max_evaluations`` at ``MAX_EVALUATIONS`` (when the spec gives
 none, ``fit``'s default 100 (n + 1) is written into the spec, at most ``MAX_EVALUATIONS``), ``starts.count`` at
 ``MAX_STARTS`` and ``max_nodes`` at ``fit``'s 50,000; over a cap is ``E-DOMAIN`` at its spec path.
@@ -132,9 +133,9 @@ def check_kind(doc) -> str:
 
 def _fit_refusal(exc: DocumentError) -> Refused:
     path = getattr(exc, "spec_path", None) or getattr(exc, "path", None)
-    line = None
+    line = getattr(exc, "line", None)                  # the row's real line, as the fit read the file
     found = _ROW_PATH.match(path or "")
-    if found:
+    if line is None and found:
         line = int(found.group(1)) + 2
     return Refused(400, str(exc), code=getattr(exc, "code", None) or "E-CONTRACT", path=path, line=line)
 
