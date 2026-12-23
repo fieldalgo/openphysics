@@ -310,6 +310,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     problem = _dd.Problem(device)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
+    problem.fallbacks = 0
     ok, iterations, norms = problem.solve(state, method)
     if not ok:
         raise DriftDiffusionConvergenceError(
@@ -321,6 +322,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         current, results, previous = state.copy(), [], zero
         for k in range(count):
             target = {tag: biases[tag][k] for tag in biases}
+            problem.fallbacks = 0
             its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
             results.append(_result(problem, current, target, its, last))
             previous = target
@@ -377,6 +379,17 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
             if ok:
                 break
             state.assign(saved)
+        last = dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12)
+        if not ok and last and method == "newton":
+            # amendment 1 of the elimination-order piece (post hoc): before the ramp gives up, the step is tried
+            # once with today's solve (a Newton call that used its whole budget with the symmetric order is not
+            # rerun in every halving, but one that would converge with the default order must not stop the ramp)
+            problem.set_bias(state, volts)
+            problem.fallbacks = getattr(problem, "fallbacks", 0) + 1
+            ok, its, norms = problem.newton_with_default_order(state)
+            iterations += its
+            if not ok:
+                state.assign(saved)
         if ok:
             t = t_new
             history = (history + [_snapshot(state, t)])[-2:]
@@ -384,7 +397,7 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
                 return iterations, norms
             dt = min(full, 2.0 * dt)
             continue
-        if dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12):
+        if last:
             here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
             raise DriftDiffusionConvergenceError(
                 f"bias step to point {index + 1} of {count} did not converge with {method}: from {here} V "
@@ -439,6 +452,7 @@ def _result(problem, state, volts, iterations, norms):
     info = problem.last_info or {}
     solver = MappingProxyType({
         "iterations": int(iterations), "update_norms": tuple(float(v) for v in norms),
+        "elimination_fallbacks": int(getattr(problem, "fallbacks", 0)),
         "rounding_floor": bool(info.get("rounding_floor", False)),
         "residual_ratio": float(info.get("residual_ratio", np.nan)),
         "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),
