@@ -122,11 +122,11 @@ ROW_SPLIT_MIN_ROWS = 20_000
 
 
 class RowSplitMatvec:
-    """``A @ x`` for a SciPy CSR matrix and a 1D float vector, split into contiguous row blocks on
-    worker threads. The blocks share A's data and indices (no copy). Each output entry is the sum
-    SciPy's serial CSR product computes, in the same order, so the result is the same bit for bit.
-    One thread, another sparse format, or fewer than ``ROW_SPLIT_MIN_ROWS`` rows: plain ``A @ x``.
-    Use as a context manager, so its threads end with the solve."""
+    """``A @ x`` for a SciPy CSR or BSR matrix and a 1D float vector, split into contiguous row blocks
+    (whole block rows for BSR) on worker threads. The blocks share A's data and indices (no copy). Each
+    output entry is the sum SciPy's serial product computes, in the same order, so the result is the
+    same bit for bit. One thread, another sparse format, or fewer than ``ROW_SPLIT_MIN_ROWS`` rows: plain
+    ``A @ x``. Use as a context manager, so its threads end with the solve (or ``close``)."""
 
     def __init__(self, A):
         import scipy.sparse as sp
@@ -135,9 +135,11 @@ class RowSplitMatvec:
         self.executor = None
         rows = A.shape[0]
         count = _threads_for(rows)
-        if count <= 1 or rows < ROW_SPLIT_MIN_ROWS or not (sp.issparse(A) and A.format == 'csr'):
+        if count <= 1 or rows < ROW_SPLIT_MIN_ROWS or not (sp.issparse(A) and A.format in ('csr', 'bsr')):
             return
-        bounds = np.linspace(0, rows, count + 1).astype(np.int64)
+        # a row of indptr is a row (CSR) or a block row of ``r`` rows (BSR)
+        r, c = A.blocksize if A.format == 'bsr' else (1, 1)
+        bounds = np.linspace(0, rows // r, count + 1).astype(np.int64)
         indptr = A.indptr
         cls = type(A)
         blocks = []
@@ -145,11 +147,13 @@ class RowSplitMatvec:
             start, stop = int(indptr[lo]), int(indptr[hi])
             # The constructor copies its arrays even with copy=False, so the block is made empty and then
             # given views of A's arrays (its rebased indptr is the only new array).
-            block = cls((int(hi - lo), A.shape[1]), dtype=A.dtype)
+            shape = (int(hi - lo) * r, A.shape[1])
+            block = cls(shape, dtype=A.dtype) if r == c == 1 and A.format == 'csr' else \
+                cls(shape, blocksize=(r, c), dtype=A.dtype)
             block.data = A.data[start:stop]
             block.indices = A.indices[start:stop]
             block.indptr = (indptr[lo:hi + 1] - start).astype(indptr.dtype, copy=False)
-            blocks.append((int(lo), int(hi), block))
+            blocks.append((int(lo) * r, int(hi) * r, block))
         try:
             self.executor = ThreadPoolExecutor(count)
         except RuntimeError:
@@ -160,9 +164,14 @@ class RowSplitMatvec:
         return self
 
     def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        """End the worker threads; later products are plain ``A @ x``."""
         if self.executor is not None:
             self.executor.shutdown(wait=True, cancel_futures=True)
             self.executor = None
+        self.blocks = None
 
     def __call__(self, x):
         if self.blocks is None:
