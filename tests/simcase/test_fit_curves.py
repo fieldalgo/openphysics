@@ -940,29 +940,44 @@ def check_random_multi(seed):
         assert [p["value_si"].hex() for p in result.parameters] == [p["value_si"].hex() for p in other.parameters]
         assert matrix_hex(result.covariance) == matrix_hex(other.covariance)
         assert result.residuals == other.residuals and result.evaluations == other.evaluations
-    if not any(p["flags"] and any(f.startswith(("at the", "not determined")) for f in p["flags"])
-               for p in result.parameters) and not result.conditional_on:
-        which = np.concatenate([[k] * (len(blk["y"]) - len(blk["drop"])) for k, blk in enumerate(blocks)])
-        w = np.array([blocks[k]["w"] for k in which])
-        X = A / np.sqrt(w)[:, None]
-        if result.sigma == "absolute":
-            Ainv = np.linalg.inv(X.T @ np.diag(w) @ X)
-            cov = Ainv @ X.T @ np.diag(w ** 2) @ X @ Ainv
-            if np.all(w == w[0]):
-                cov = np.linalg.inv(X.T @ X)
-        else:
-            cov = multi_reference_cov(X, b / np.sqrt(w), which, w, theta)
-        C = np.array(result.covariance)
-        assert np.all(np.abs(C - cov) <= 1e-6 * np.abs(cov) + 1e-12 * np.abs(cov).max()), (seed, C, cov)
+    # every converged fit without a parameter "not determined" (withheld, as registered). A parameter at a bound is
+    # held at its bound value: the fit reports None in its covariance row and column, and the covariance of the
+    # others conditional on it; the closed form is the same formula on the free columns, the residuals taken with the
+    # bound parameters at their values. Exactly that is compared.
+    if not any("not determined" in p["flags"] for p in result.parameters):
+        free = [j for j, p in enumerate(result.parameters) if p["at_bound"] is None]
+        held = [j for j in range(len(result.parameters)) if j not in free]
+        C = result.covariance
+        for j in held:
+            assert all(v is None for v in C[j]) and all(row[j] is None for row in C), (seed, j, C)
+        if free:
+            which = np.concatenate([[k] * (len(blk["y"]) - len(blk["drop"])) for k, blk in enumerate(blocks)])
+            w = np.array([blocks[k]["w"] for k in which])
+            X = A / np.sqrt(w)[:, None]
+            Xf = X[:, free]
+            if result.sigma == "absolute":
+                Ainv = np.linalg.inv(Xf.T @ np.diag(w) @ Xf)
+                cov = Ainv @ Xf.T @ np.diag(w ** 2) @ Xf @ Ainv
+                if np.all(w == w[0]):
+                    cov = np.linalg.inv(Xf.T @ Xf)
+            else:
+                cov = multi_reference_cov(X, b / np.sqrt(w), which, w, theta, free)
+            Cf = np.array([[C[a][c] for c in free] for a in free], dtype=float)
+            assert np.all(np.abs(Cf - cov) <= 1e-6 * np.abs(cov) + 1e-12 * np.abs(cov).max()), (seed, Cf, cov)
+        return True
+    return False
 
 
-def multi_reference_cov(X, y, which, w, theta):
+def multi_reference_cov(X, y, which, w, theta, free=None):
+    """The covariance without sigma of the ``free`` columns (all by default), the others held at their values."""
+    e = X @ theta - y
+    if free is not None:
+        X = X[:, free]
     W = np.diag(w)
     A = np.linalg.inv(X.T @ W @ X)
     P = X @ A @ X.T @ W
     M = np.eye(len(y)) - P
     dof_rows = np.diag(M @ M.T)
-    e = X @ theta - y
     m, n = X.shape
     if len(set(which.tolist())) == 1:
         return A * float((w * e ** 2).sum() / (m - n))
