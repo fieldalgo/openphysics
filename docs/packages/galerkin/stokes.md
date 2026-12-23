@@ -209,6 +209,10 @@ These diagnoses were made after results and do not replace the judgement:
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
+- Very flat cells lose pressure digits to rounding. In an enclosed axisymmetric pipe flow (`8 × 8` rectangles split into
+  triangles, radius over length raised) the relative pressure error is `4e-9` at a cell aspect ratio of 100, `8e-5` at
+  1,000 and `1e-2` at 3,000; the velocity stays within `3e-13`. Factorizing the mean-pressure condition with the rest
+  gives errors of the same size (`5e-9`, `5e-5`, `6e-3`).
 - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
   injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
   that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The
