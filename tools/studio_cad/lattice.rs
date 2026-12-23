@@ -480,6 +480,30 @@ pub fn fill(
     if let Shape::Torus { .. } = rev.shape {
         return fill_torus(rev, loops, h, tolerance, size, add);
     }
+    // A face whose boundary is sampled far finer than its step, its median segment under a quarter
+    // of it (a band whose rim a neighbour of small radius samples: NIST FTC-07 face 657, a cone band
+    // 2.2 mm wide under a fillet of 0.3 mm, its lower rim in 16 pieces of 0.35 mm against a step of
+    // 2.4 mm, one row of two points between, triangles of 9.2 degrees): laid at twice the median
+    // segment of its boundary instead, as a plane is (`fill_plane`). Every other face is laid as
+    // before.
+    {
+        let step = match tolerance {
+            Some(tol) => {
+                let found = unwrap(rev, loops, size)?;
+                let s0 = found[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+                let s1 = found[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
+                h.min((8. * rev.least_radius(s0, s1) * tol).sqrt())
+            }
+            None => h,
+        };
+        let mut sides: Vec<f64> = loops.iter().flat_map(|l| (0..l.len()).map(move |i| len(l[(i + 1) % l.len()].1 - l[i].1))).filter(|&d| d > 0.).collect();
+        sides.sort_by(f64::total_cmp);
+        if let Some(&median) = sides.get(sides.len() / 2) {
+            if 4. * median < step {
+                return fill(rev, loops, 2. * median, tolerance, size, add);
+            }
+        }
+    }
     let mut loops = unwrap(rev, loops, size)?;
     // Equal angles and equal meridian coordinates made exactly equal (a rim, a seam).
     {
