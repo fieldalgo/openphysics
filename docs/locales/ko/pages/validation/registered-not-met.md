@@ -911,6 +911,21 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 유도 가열: 와전류 손실 밀도를 3D 열로: 확립되지 않음: "`mu_r = 100`의 A(b)는 registered, not met**이다. `4.4 %` 차이다: `1.044e-3 > 1e-3`"
 
+### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
+
+- **항목** ([검증](../packages/galerkin/laminate_failure.md#검증)): 사례: 고정된 열응력이 있을 때의 여유 계수, 무작위 상태 20 000개; 기준: 그곳에서 지수가 1이고 그 아래에서는 1에 이르지 않음; 결과: 네 기준에서 1e-10 이내, **registered, not met(Hashin): 14 173개 가운데 7개**, 지수가 s11 = 0에서 뛰며 1을 지나가 1과 같아지는 곳이 없기 때문
+  - **원인:** "지수가 s11 = 0에서 뛰며 1을 지나가 1과 같아지는 곳이 없기 때문"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 복합재 적층판의 파손: 확립되지 않음: "그곳에서 지수가 1이고 그 아래에서는 1에 이르지 않음"
+- **항목** ([검증](../packages/galerkin/laminate_failure.md#검증)): 사례: 같은 그림의 Hashin 1980 포락선; 기준: 위와 같음; 결과: **registered, not met: 2.86 MPa(한계 1.0)**, 그림은 기지 모드만 그렸지만 기준 전체는 s11 = 0에서 전단 응력을 S로 막기 때문. 사후: 기지 모드만 보면 0.58 MPa 이내
+  - **원인:** "그림은 기지 모드만 그렸지만 기준 전체는 s11 = 0에서 전단 응력을 S로 막기 때문"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 복합재 적층판의 파손: 확립되지 않음: "같은 그림의 Hashin 1980 포락선"
+- **항목** ([검증](../packages/galerkin/laminate_failure.md#검증)): 사례: 압력을 받는 단순지지 직교 적층 판의 무게중심 층 응력, n = 16~32; 기준: 정확한 Navier 장, `refsol.laminated_plate`; 결과: **registered, not met: 차수 1.10, n = 32에서 2.2 %(한계 1.7, 1 %)**, 판 요소의 모멘트 자체가 1차로 수렴하며 복원이 더하는 오차는 1e-16
+  - **원인:** "판 요소의 모멘트 자체가 1차로 수렴하며 복원이 더하는 오차는 1e-16"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 복합재 적층판의 파손: 확립되지 않음: "압력을 받는 단순지지 직교 적층 판의 무게중심 층 응력, n = 16~32"
+
 ### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
 
 - **항목** ([검증](../packages/galerkin/laminated_plate.md#검증)): 사례: 등방 1층 대 `galerkin.mindlin_plate`, t = 0.1과 1e-3; 기준: 같은 메시·하중; 결과: t = 0.1 동일; **registered, not met: t = 1e-3에서 6.8e-11(한계 1e-12)**, 다른 연산 순서에서 얇은 판 전단 상쇄의 반올림
@@ -2308,6 +2323,8 @@
   - **항목이 아닌 이유:** 같은 문서에서 각자 개별 항목으로 기록된 미달 결과를 요약하는 문장입니다.
 - **줄** ([검증](../packages/galerkin/fracture2d.md#검증)): 두 번째 등록도 결과 전에 정했고 `tests/galerkin/test_fracture2d_thermal_retry.py`가 확인합니다. 위의 두 미달 항목을 대신하지 않습니다.
   - **항목이 아닌 이유:** 두 번째 등록과 그 시험 위치를 소개하고 앞의 미달 항목을 대신하지 않는다고 밝힐 뿐, 판정 결과를 기록하지 않습니다.
+- **줄** ([검증](../packages/galerkin/laminate_failure.md#검증)): 기준은 결과를 보기 전에 정했습니다. "registered, not met"은 측정해 적었으나 시험으로 강제하지 않는 기준입니다. 시험은 `tests/galerkin/test_laminate_failure*.py`입니다. 흑연/에폭시는 E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa입니다.
+  - **항목이 아닌 이유:** 표에서 "registered, not met"이 무엇을 뜻하는지 정의하는 줄. 못 미친 기준은 위에 있음.
 - **줄** ([검증](../packages/galerkin/laminated_plate.md#검증)): 판정 기준은 결과 전에 정했습니다. "registered, not met"는 측정해 보고하되 단언하지 않고 기준을 그대로 둔 항목, "not applicable"은 퇴화로 드러난 등록 사례, "post hoc"는 첫 결과 뒤 바꾼 것입니다. 재료 M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, 같은 두께 층, k = 5/6; 단위 정사각. 오차는 7점 규칙의 상대 L2(w, u)와 H1 반노름(β); 차수는 `rectangle_mesh` n = 32 → 64. 정확장: `refsol.laminated_plate`. 시험: `tests/galerkin/test_laminated_plate*.py`(수렴 행은 `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
   - **항목이 아닌 이유:** "registered, not met" 등 판정 표기의 뜻을 설명하는 머리말이며, 개별 결과는 표의 행으로 따로 기록됩니다.
 - **줄** ([명시적 모서리 멱함수 패널 적분](../packages/galerkin/laplace_boundary.md#명시적-모서리-멱함수-패널-적분)): `power_panel_shared_vertex_log(a, b, p, q)`는 공통 꼭짓점으로부터의 유한하고 길이가 양수인 평면 변위 벡터를 m 단위로 받는다. 두 패널은 그 꼭짓점에서만 만나야 하며 길이비는 64 이하이다. 겹치는 반직선은 거부한다. 결과는 `log(distance/1 metre)`의 이중 가중 평균이다. Duffy 분할로 반지름 방향의 로그 적분을 정확히 처리하고 각도 항에 Gauss–Jacobi 적분을 적용한다. 명시적 성긴 차수는 4–64, 기본값은 32이며 두 배 차수의 값을 반환한다. `abs(fine-coarse) <= 1e-12*max(1,abs(fine))`를 요구하고 미달하면 `ValueError`를 발생시킨다. 불변 결과는 두 값과 성긴 차수를 보존하며 `refinement_error`가 정규화 차이를 나타낸다. 비유한 입력, 표현 불가능한 Gram 값, 수렴하지 않은 적분을 거부한다.

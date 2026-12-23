@@ -909,6 +909,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D induction heating: eddy-current loss density to 3D heat: not established: "**A(b) for `mu_r = 100` is registered, not met** by `4.4 %`: `1.044e-3 > 1e-3`"
 
+### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
+
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Reserve factor beside a held thermal stress, 20 000 random states; Reference: the index is 1 there and nowhere below; Result: within 1e-10 for four criteria; **registered, not met for Hashin: 7 of 14 173 states**, because the index passes 1 in the jump at s11 = 0 and never equals it
+  - **Cause:** "because the index passes 1 in the jump at s11 = 0 and never equals it"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "the index is 1 there and nowhere below"
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Hashin's 1980 envelope, same figure; Reference: as above; Result: **registered, not met: 2.86 MPa (bound 1.0)**, because the figure draws the matrix mode alone while the whole criterion at s11 = 0 caps the shear stress at S. Post hoc: the matrix mode alone is within 0.58 MPa
+  - **Cause:** "because the figure draws the matrix mode alone while the whole criterion at s11 = 0 caps the shear stress at S"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "Hashin's 1980 envelope, same figure"
+- **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Ply stresses at the centroids of a simply supported cross-ply plate under pressure, n = 16 to 32; Reference: exact Navier field, `refsol.laminated_plate`; Result: **registered, not met: order 1.10 and 2.2 % at n = 32 (bounds 1.7 and 1 %)**; the plate element's own moments converge at first order and the recovery adds 1e-16
+  - **Cause:** "the plate element's own moments converge at first order and the recovery adds 1e-16"
+  - **Next action:** not documented
+  - **Impact:** Failure of composite laminates: not established: "Ply stresses at the centroids of a simply supported cross-ply plate under pressure, n = 16 to 32"
+
 ### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
 
 - **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: One isotropic ply against `galerkin.mindlin_plate`, t = 0.1 and 1e-3; Reference: the same mesh and loads; Result: identical at t = 0.1; **registered, not met at t = 1e-3: 6.8e-11 (bound 1e-12)**, rounding of the thin-plate shear cancellation in a different operation order
@@ -2221,6 +2236,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/fracture2d.md#validation)): A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows:
   - **Why not an item:** Introduces a second registration and records no new outcome; the two unmet rows it mentions are covered by the entry for the list introduction above.
+- **Line** ([Validation](../packages/galerkin/laminate_failure.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_failure*.py`. Graphite/epoxy is E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
+  - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminated_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "not applicable" marks a registered case found degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies, k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`. Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
   - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/level_set.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
