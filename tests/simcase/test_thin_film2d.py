@@ -427,3 +427,8 @@ def test_sealed_notes_follow_the_edges_and_not_the_names(selection, sealed):
     d.validate()
     notes = {x.path.rsplit(".", 1)[1]: x.message for x in d.diagnostics if x.code == "I-DEFAULT-BOUNDARY"}
     assert set(notes) == set(sealed) and all(words in notes[side] for side, words in sealed.items())
+
+
+def test_the_log_says_that_forces_are_totals():
+    r = quiet(document(liquid()))
+    assert "forces are totals" in r.log[0] and "per metre (null)" not in r.log[0]
