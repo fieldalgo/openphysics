@@ -60,7 +60,9 @@ class NavierStokes3DResult(ResultSurface):
     (vertices, then edge midpoints in the order of ``edges``), edges (E, 2), pressure (N,) Pa at the vertices,
     volumetric_flow_rate {tag: m^3/s} (outward flux), wall_shear_stress {tag: (F_tag, 3) Pa} and
     viscous_dissipation (W, ``int 2 mu eps:eps``); plus newton_residuals, the normalized residuals after every
-    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps. Arrays are read-only.
+    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps; linear_iterations, with
+    solver="gmres", the GMRES iteration count of every linear solve in order (the Stokes start, when there is one,
+    first), None for "direct". Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -72,11 +74,13 @@ class NavierStokes3DResult(ResultSurface):
     viscous_dissipation: float
     newton_residuals: tuple
     iteration_count: int
+    linear_iterations: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
-                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1"})
+                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1",
+                              "linear_iterations": "1"})
 
 
 def _forcing(r):
@@ -210,9 +214,14 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     system = ns_common.System(setup, density)
     krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
     u, pressure, history = _iterate(system, initial_velocity, krylov)
+    linear = None
+    if krylov is not None:
+        start = LAST.get("gmres_start_iterations")
+        linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return NavierStokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow),
-                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history))
+                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history),
+                                linear)
