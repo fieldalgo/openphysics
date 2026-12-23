@@ -11,7 +11,7 @@
   and a current under its rounding bound is flagged (amendment H2, at -2 V);
 * S4 the galerkin gates G1 (equilibrium), G2 (depletion width), G3 (ideal diode law) and G10 (MOS surface
   potential) through documents, at their thresholds;
-* S6 every refusal by code and path, with no solve started, and W-DEGENERATE.
+* S6 every refusal by code and path, with no solve started, W-DEGENERATE and W-DEBYE-MESH.
 
 S5, the stored DEVSIM record, is ``test_crosscheck_semiconductor2d_devsim.py``.
 """
@@ -593,3 +593,50 @@ def test_s6_w_degenerate_at_1e25_and_accepting_it():
     doc = Document.from_dict(below)
     doc.validate()
     assert not [d for d in doc.diagnostics if d.code == "W-DEGENERATE"]
+
+
+def debye_warnings(tree):
+    doc = Document.from_dict(tree)
+    doc.validate()
+    return [d for d in doc.diagnostics if d.code == "W-DEBYE-MESH"]
+
+
+def debye_length(n, eps=11.7):
+    return math.sqrt(eps * epsilon_0 * k * T / (e * e * n))
+
+
+def test_s6_w_debye_mesh_on_a_grid_coarser_than_the_debye_length():
+    # 1e22 m^-3: L_D = 40.9 nm; a 50 nm grid warns on both sides of the junction, naming the region, h and L_D
+    assert 4.08e-8 < debye_length(1e22) < 4.09e-8
+    found = debye_warnings(strip(1e22, 1e22, h=5e-8))
+    assert [d.path for d in found] == ["mesh.element_size"] * 2 and not any(d.acknowledged for d in found)
+    for d, region in zip(found, ("background", "n_side")):
+        assert f"region {region!r}" in d.message and "spacing, 5e-08 m" in d.message
+        assert f"L_D = sqrt(eps kT / (q^2 N)) = {debye_length(1e22):.4g} m" in d.message and "N = 1e+22" in d.message
+    # 1e24 m^-3 on the n side only (L_D = 4.09 nm), its rect at 10 nm and the rest at 50 nm: two warnings, the n
+    # side's at its own element size
+    tree = strip(1e22, 1e24, h=5e-8)
+    tree["geometry"]["components"]["dev"]["features"][0]["element_size"] = "1e-08 m"
+    found = debye_warnings(tree)
+    assert [d.path for d in found] == ["mesh.element_size", "geometry.components.dev.features[0].element_size"]
+    assert "spacing, 1e-08 m" in found[1].message and f"{debye_length(1e24):.4g} m" in found[1].message
+    # an erf profile: N is its largest |net| on the region's nodes
+    tree = strip(1e22, 1e22, h=1e-8)
+    del tree["physics"]["dev"]["doping"]
+    tree["physics"]["dev"]["doping_profile"] = {"type": "erf_junction", "peak_net_concentration": "1e24 1/m^3",
+                                                "junction": "1e-06 m", "transition_length": "1e-08 m", "axis": "x",
+                                                "donors": "above"}
+    found = debye_warnings(tree)
+    assert len(found) == 2 and all("N = 1e+24 m^-3" in d.message for d in found)
+    # acknowledged by accept
+    tree = strip(1e22, 1e22, h=5e-8)
+    tree["physics"]["dev"]["accept"] = {"W-DEBYE-MESH": "a coarse first look"}
+    assert [d.acknowledged for d in debye_warnings(tree)] == ["a coarse first look"] * 2
+
+
+def test_s6_no_w_debye_mesh_on_a_fine_grid_or_the_examples():
+    assert not debye_warnings(strip(1e22, 1e22, h=1e-8))           # 10 nm against 40.9 nm
+    assert not debye_warnings(strip(1e24, 1e24, h=4e-9))           # 4 nm against 4.09 nm
+    for name in ("semiconductor_pn_diode", "semiconductor_mos_capacitor"):
+        with open(f"examples/simcase/{name}.json", encoding="utf-8") as handle:
+            assert not debye_warnings(json.load(handle)), name

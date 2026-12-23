@@ -434,8 +434,10 @@ def test_w_the_degenerate_doping_warning_is_at_the_doping_row(client):
     entry(doc)["contacts"]["anode"]["voltage"] = "0 V"
     status, record, _ = route(client, doc)
     assert status["status"] == "done", status
-    assert [w["code"] for w in record["warnings"]] == ["W-DEGENERATE"]
+    # 1e25 m^-3 (L_D = 1.3 nm) on a 0.02 um grid also gives W-DEBYE-MESH on that region, at the element size
+    assert [w["code"] for w in record["warnings"]] == ["W-DEGENERATE", "W-DEBYE-MESH"]
     assert record["warnings"][0]["path"] == "physics.diode.doping"
+    assert record["warnings"][1]["path"] == "mesh.element_size" and "'n_side'" in record["warnings"][1]["message"]
     assert page({"action": "paths", "doc": doc, "paths": ["physics.diode.doping"]}) == ["doping.background"]
     assert page({"action": "tables", "record": record})["warnings"] == record["warnings"]
 
@@ -576,7 +578,12 @@ def test_l_the_record_bound_and_its_estimate(client, monkeypatch):
     _doc, _status, record, _ = routed(client, "mos")
     size = len(physics2d_runs.text_of(record))
     m = direct("mos").mesh
-    estimate = A.record_bytes(len(m.nodes), len(m.triangles), len(record["sweep"]["points"]), 2)
+    # the coarse MOS grid (0.05 um against L_D = 12.9 nm) carries a W-DEBYE-MESH warning, counted by warning_bytes
+    assert [w["code"] for w in record["warnings"]] == ["W-DEBYE-MESH"]
+    checked = Document.from_dict(mos_coarse())
+    checked.validate()
+    estimate = A.record_bytes(len(m.nodes), len(m.triangles), len(record["sweep"]["points"]), 2,
+                              A.warning_bytes(checked))
     assert size <= estimate <= 1.1 * size, (size, estimate)
     doc = Document.from_dict(mos())
     doc.validate()
