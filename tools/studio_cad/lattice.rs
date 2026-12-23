@@ -917,8 +917,8 @@ fn graded_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64
         None => h,
     };
     const SAMPLES: usize = 512;
-    // test branch (not for landing): a cone's rows along its generators spaced by AXIAL_STRETCH local steps, up to h
-    let gap = |at: f64| (AXIAL_STRETCH * local_step(at)).min(h).max(local_step(at)) * 3f64.sqrt() / 2.;
+    // test branch, cylinders only: a cone's rows as before (stretched, 7 corpus meshes failed the angle check)
+    let gap = |at: f64| local_step(at) * 3f64.sqrt() / 2.;
     let mut u = vec![0.; SAMPLES + 1];
     for i in 1..=SAMPLES {
         let (a, b) = (s0 + (s1 - s0) * (i - 1) as f64 / SAMPLES as f64, s0 + (s1 - s0) * i as f64 / SAMPLES as f64);
