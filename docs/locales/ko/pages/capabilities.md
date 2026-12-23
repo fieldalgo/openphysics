@@ -78,7 +78,7 @@
 | 육면체 메시의 정상 열전도, 선형 탄성, 열응력, 고유진동수 | 3D | 정상, 모드 | 선형 | `hexahedra` | Python만 | 아니요 | [문서](packages/galerkin/hexahedra.md#검증) |
 | 정상 열 후 열응력, 등방·직교 이방 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
 | 일반 이방 고체와 열팽창 | 3D | 정상 | 선형 | `anisotropic_material` | Python만 | 아니요 | [문서](packages/galerkin/anisotropic_elasticity3d.md#검증) |
-| 수분 확산과 흡습 팽윤 응력 | 3D | 정상, 과도 | 선형 | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | 아니요 | [문서](packages/simcase/moisture3d.md#검증) |
+| 수분 확산과 흡습 팽윤 응력 | 3D | 정상, 과도 | 선형 | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | 예 | [문서](packages/simcase/moisture3d.md#검증) |
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
 | 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | Python만 | 아니요 | [문서](packages/galerkin/prestressed_modes3d.md#검증) |

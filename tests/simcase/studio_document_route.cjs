@@ -37,6 +37,14 @@ test('the three structural kinds without a shipped example open on the 3D page',
  assert.equal(R.documentRoute({...doc,geometry:{},physics:{load:{type:'mechanics.elasticity3d'}}}),null);
 });
 
+test('the two moisture kinds open on the 3D page, their entry under its own name',()=>{
+ const doc=load('plasticity_bar_cycle.json');
+ for(const type of ['moisture.transient3d','mechanics.hygrothermal3d']){
+  const own={...doc,physics:{soak:{type}}};
+  assert.equal(R.documentRoute(own),'model3d');assert.deepEqual(R.model3dDocument(own),{doc:own,renamed:null});
+ }
+});
+
 test('a coupled document, several physics or a malformed one keeps the multiphysics view',()=>{
  const doc=load('flow_channel_post.json');
  for(const other of [{...doc,couplings:{}},{...doc,openphysics:'0.3/multiphysics.1'},{...doc,physics:{...doc.physics,b:{type:'flow.stokes2d'}}},{...doc,physics:[]},{...doc,physics:{a:3}},null,[]])
