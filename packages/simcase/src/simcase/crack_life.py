@@ -8,7 +8,8 @@ mean K_I along the front at each and integrates the Paris law over that table (`
 
 One length describes the crack only while its front keeps its shape. So a crack across the whole width (assumed to keep
 a straight front) and an embedded circular crack (assumed to stay a circle) are taken, and the run stops when K_I along
-the front differs by more than ``EVEN`` or K_II or K_III reach that part of K_I. Ellipses and surface cracks are refused.
+the front differs by more than ``EVEN`` or K_II or K_III reach that part of K_I. Embedded ellipses are refused. A
+surface crack has two lengths and a method of its own (``surface_crack_life``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import surface_crack_life as surface
 from .diagnostics import DocumentError
 
 WHERE = "results.crack_growth"
@@ -34,6 +36,7 @@ FIELDS = {
     "table_crack_length": ("crack_length", "crack_growth_table"),
     "table_mean_opening_stress_intensity_factor": ("opening_stress_intensity_factor", "crack_growth_table"),
     "table_largest_opening_stress_intensity_factor": ("opening_stress_intensity_factor", "crack_growth_table"),
+    **surface.FIELDS,
     "life_crack_length": ("crack_length", "crack_growth_curve"),
     "life_load_repeats": ("load_repeats", "crack_growth_curve"),
 }
@@ -53,7 +56,9 @@ def slots() -> list[dict]:
              "default_reason": "structural default: the crack lengths solved, spaced by a constant ratio"},
             {"pattern": f"{WHERE}.load_factor", "kind": "quantity", "quantity": "load_factor", "forms": ["SL", "TA"],
              "required": True},
-            {"pattern": f"{WHERE}.periodic", "kind": "bool", "required": True}]
+            {"pattern": f"{WHERE}.periodic", "kind": "bool", "required": True},
+            {"pattern": f"{WHERE}.{surface.RATIO_KEY}", "kind": "quantity", "quantity": surface.RATIO_KEY,
+             "forms": ["BD", "AV"]}]
 
 
 def requested(doc):
@@ -66,14 +71,32 @@ def _entry(doc):
     return p, f"physics.{name}.crack"
 
 
+def is_surface_crack(doc) -> bool:
+    """Whether the crack is a semi-ellipse that opens into a side which is not a symmetry plane."""
+    from . import mechanics_crack3d as c3
+    crack, mouths = c3.box_crack(doc)
+    return crack.across is None and len(mouths) > len(c3._halves(_entry(doc)[0], mouths))
+
+
+def _depth_and_surface(doc) -> tuple[str, str]:
+    """The names of the axes along a surface crack's depth and along the surface."""
+    from . import mechanics_crack3d as c3
+    crack, mouths = c3.box_crack(doc)
+    return tuple("xyz"[axis] for axis in surface.axes_of(mouths, c3._halves(_entry(doc)[0], mouths), crack))
+
+
 def assumption(doc) -> str:
+    if is_surface_crack(doc):
+        return surface.SurfaceCrackGrowth.assumption
     return ("the crack across the whole width keeps a straight front" if _entry(doc)[0]["crack"]["shape"] == "through"
             else "the circular crack stays a circle")
 
 
 def crack_length(doc) -> float:
-    """The length of a crack across the width, or the radius of a circular one, in m."""
+    """The length of a crack across the width, the radius of a circular one or the depth of a surface crack, in m."""
     crack = _entry(doc)[0]["crack"]
+    if is_surface_crack(doc):
+        return float(crack["semi_axes"][_depth_and_surface(doc)[0]])
     return float(crack["length"] if crack["shape"] == "through" else next(iter(crack["semi_axes"].values())))
 
 
@@ -97,15 +120,23 @@ def _scale(crack) -> float:
         r, *(room - r for room in (centre[a] - low[a], high[a] - centre[a]) if room > 0)))))
 
 
-def at_length(doc, length):
-    """A copy of the validated document with a crack of ``length``. The element size keeps its ratio to the smaller of
-    the crack's length and the distance from the front to the nearest side, within what the integration tubes take."""
+def at_length(doc, length, surface_half_length=None):
+    """A copy of the validated document with a crack of ``length``, for a surface crack the depth, with its half length
+    at the surface (by default the document's). The element size keeps its ratio to the smaller of the crack's length and
+    the distance from the front to the nearest side, within what the integration tubes take."""
     from . import mechanics_crack3d as c3
     out = doc.copy()                                    # the resolved values too; ``data`` stays what the author wrote
-    if length == crack_length(doc):
-        return out
     crack = _entry(out)[0]["crack"]
-    if crack["shape"] == "through":
+    if is_surface_crack(doc):
+        depth, along = _depth_and_surface(doc)
+        axes = {depth: float(length), along: float(crack["semi_axes"][along] if surface_half_length is None
+                                                   else surface_half_length)}
+        if axes == {k: float(v) for k, v in crack["semi_axes"].items()}:
+            return out
+        crack["semi_axes"] = {axis: axes[axis] for axis in crack["semi_axes"]}
+    elif length == crack_length(doc):
+        return out
+    elif crack["shape"] == "through":
         crack["length"] = float(length)
     else:
         crack["semi_axes"] = {axis: float(length) for axis in crack["semi_axes"]}
@@ -132,10 +163,13 @@ def validate(doc, mouths, halves) -> None:
                     "E-PROPERTY-MISSING")
     crack = p["crack"]
     instead = (f". Without {WHERE} the run gives K along the front of this crack; run it for each size you choose")
-    if crack["shape"] == "elliptical":
-        if [m for m in mouths if m not in halves]:
-            _refuse("a surface crack grows at different rates in depth and along the surface, so one length does not "
-                    "describe it; a crack across the whole width or an embedded circular crack is taken" + instead)
+    at_surface = is_surface_crack(doc)
+    if at_surface:
+        surface.validate(doc, spec, record, name, c3.box_crack(doc)[0], mouths, halves)
+    elif surface.RATIO_KEY in spec:
+        _refuse("read for a surface crack only; this crack meets no free surface that would slow it, or is taken to keep "
+                "a straight front", f"{WHERE}.{surface.RATIO_KEY}")
+    if crack["shape"] == "elliptical" and not at_surface:
         axes = [float(v) for v in crack["semi_axes"].values()]
         if max(axes) > min(axes) * (1 + 1e-9):
             _refuse("K differs along the front of an ellipse, so its shape changes as it grows and one length does not "
@@ -172,13 +206,18 @@ def summary_lines(doc) -> list[str]:
             f"{assumption(doc)}"]
 
 
-def mean_opening(front, ends_without_value) -> tuple[float, np.ndarray]:
-    """``(mean K_I along the front weighted by length, the vertices used)``, first tube. An end without a value and the
-    vertex next to it are left out."""
-    k = front.opening_stress_intensity_factor[0]
-    used = np.ones(len(k), dtype=bool)
-    for i in np.flatnonzero(ends_without_value):
+def vertices_used(front) -> np.ndarray:
+    """(P,) bool: every vertex of the front but the ends without a K and the vertices next to them."""
+    used = np.ones(len(front.position), dtype=bool)
+    no_value = front.front_end & ~front.on_symmetry_plane | np.isnan(front.opening_stress_intensity_factor[0])
+    for i in np.flatnonzero(no_value):
         used[max(i - 1, 0):i + 2] = False
+    return used
+
+
+def mean_opening(front) -> tuple[float, np.ndarray]:
+    """``(mean K_I along the front weighted by length, the vertices used)``, first tube."""
+    k, used = front.opening_stress_intensity_factor[0], vertices_used(front)
     if used.sum() < 2:
         _refuse("fewer than two vertices of the crack front have a K to average; use a smaller mesh.element_size",
                 "mesh.element_size", "E-DOMAIN")
@@ -267,7 +306,7 @@ def _row(result, length):
     """(mean K_I, largest K_I, variation, other modes) at one length; refused where the assumption does not hold."""
     front, at = result.front, f"at the crack length {length:.6g} m"
     k1, k2, k3 = (getattr(front, f"{m}_stress_intensity_factor")[0] for m in ("opening", "sliding", "tearing"))
-    mean, used = mean_opening(front, front.front_end & ~front.on_symmetry_plane | np.isnan(k1))
+    mean, used = mean_opening(front)
     if not mean > 0:
         _refuse(f"{at} the mean K_I along the front is {mean:.6g} N/m^(3/2): the document's loads close the crack. Give "
                 f"loads that open it, and the sign of the history in {WHERE}.load_factor", WHERE, "E-DOMAIN")
@@ -287,7 +326,7 @@ def prepare(doc) -> list:
     """``[(document, (mesh, front vertices))]`` of the lengths after the document's own: every mesh is made, and refused
     when it is too large, before the first solve. Empty when the document does not ask."""
     from . import mechanics_crack3d as c3
-    if requested(doc) is None:
+    if requested(doc) is None or is_surface_crack(doc):          # the shapes of a surface crack come from its solves
         return []
     out = []
     for a in lengths(doc)[1:]:
@@ -302,22 +341,28 @@ def prepare(doc) -> list:
     return out
 
 
-def grow(doc, first, longer, solve) -> CrackGrowth | None:
-    """``CrackGrowth`` from the run ``first`` at the document's own length and ``solve(document, mesh)`` at the others,
+def grow(doc, first, longer, solve):
+    """``CrackGrowth``, or ``SurfaceCrackGrowth`` for a surface crack, from the run ``first`` at the document's own length and ``solve(document, mesh)`` at the others,
     or None when the document does not ask."""
     spec = requested(doc)
     if spec is None:
         return None
     from galerkin.crack_growth import crack_growth_life
     start, a = time.perf_counter(), lengths(doc)
-    rows = [_row(first, a[0])]
-    for length, (document, (mesh, _front)) in zip(a[1:], longer):
-        rows.append(_row(solve(document, mesh), length))
-    mean, largest, variation, other = (np.array(v) for v in zip(*rows))
     record = doc.si["materials"][doc.component.background["material"]]
     history = np.asarray(spec["load_factor"], dtype=float)
     law = dict(load_factor=history, periodic=bool(spec["periodic"]),
                **{key: float(record[key]) for key in MATERIAL_KEYS if key in record})
+    if is_surface_crack(doc):
+        from . import mechanics_crack3d as c3
+        toughness = law.pop("fracture_toughness", None)
+        return surface.grow(doc, {**spec, "load_factor": history.tolist()}, a, first,
+                            lambda depth, half: at_length(doc, depth, half),
+                            lambda document: solve(document, c3.build_mesh(document)[0]), law, toughness)
+    rows = [_row(first, a[0])]
+    for length, (document, (mesh, _front)) in zip(a[1:], longer):
+        rows.append(_row(solve(document, mesh), length))
+    mean, largest, variation, other = (np.array(v) for v in zip(*rows))
     half = np.unique(np.append(np.arange(0, len(a), 2), len(a) - 1))
     lives = [crack_growth_life(crack_length=a[i], stress_intensity_factor=k[i], **law)
              for k, i in ((mean, slice(None)), (largest, slice(None)), (mean, half))]
