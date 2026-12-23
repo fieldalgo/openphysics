@@ -293,3 +293,35 @@ def test_an_edge_without_a_point_keeps_its_face_straight():
     listed = {f["face"]: (f["kept"], f["reason"]) for f in place(mesh).straight_faces}
     assert listed.pop(outer) == ("straight", "no_point")
     assert listed and set(listed.values()) == {("partly", "rim")}
+
+
+def test_nodes_that_fold_elements_are_placed_one_by_one():
+    """An inner node and an inner edge's node carried across an element, as an elastic move of the inside can do: both find
+    a place where nothing folds, and neither the skin nor the mesh farther off moves."""
+    mesh = built(quarter(), 3.0)
+    placed = place(mesh)
+    cells, n = mesh["tetrahedra"], len(placed.nodes)
+    code = placed.edges[:, 0] * n + placed.edges[:, 1]
+    pairs = np.sort(cells[:, cad_curved.EDGES].reshape(-1, 2), axis=1)
+    ten = np.column_stack((cells, n + np.searchsorted(code, pairs[:, 0] * n + pairs[:, 1]).reshape(-1, 6)))
+    points = np.vstack((placed.nodes, placed.edge_nodes))
+    fixed = np.zeros(len(points), dtype=bool)
+    for triangles in mesh["faces"].values():
+        fixed[triangles] = True
+        edges = np.sort(triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+        fixed[n + np.searchsorted(code, edges[:, 0] * n + edges[:, 1])] = True
+    vertex, middle = np.flatnonzero(~fixed[:n])[0], n + np.flatnonzero(~fixed[n:])[-1]
+    spoilt = points.copy()
+    for node in (vertex, middle):
+        around = points[ten[(ten == node).any(axis=1)]]
+        spoilt[node] += 0.5 * np.ptp(around, axis=(0, 1))
+    _, proof = cad_curved.jacobians(spoilt, ten)
+    assert (proof <= 0).any()
+    cured, found = cad_curved._settle(spoilt, ten, fixed, proof)
+    _, proof = cad_curved.jacobians(cured, ten)
+    assert (proof > 0).all() and np.array_equal(proof, found)
+    assert np.array_equal(cured[fixed], points[fixed])
+    near = np.isin(ten, ten[np.isin(ten, (vertex, middle)).any(axis=1)]).any(axis=1)        # and the elements round those
+    far = ~np.isin(np.arange(len(points)), ten[near])
+    assert far.any()
+    assert np.array_equal(cured[far], spoilt[far])
