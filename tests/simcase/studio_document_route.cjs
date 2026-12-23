@@ -13,7 +13,7 @@ test.before(async()=>{await import(root+'workspace-physics2d-view.mjs');R=await 
 const load=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8'));
 
 test('each shipped document opens on the page that runs its type, any other in the multiphysics view',()=>{
- const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d',
+ const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d','mechanics.rotating_modes3d':'model3d',
   'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
   'thermoelectric.steady3d':'model3d','thermoelectric.transient3d':'model3d',
   'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
