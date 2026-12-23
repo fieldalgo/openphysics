@@ -964,6 +964,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         v[k] = pv[k](t)
     try:
         f_int, energy = body.internal(u.reshape(-1, 3))
+        if plastic:
+            # an initial_displacement beyond yield is returned at the start: the returned state is the state of
+            # time[0] (its equivalent_plastic_strain is reported there) and the books start from its elastic
+            # energy; the plastic work of that return is done before time[0] and is not booked
+            body.commit()
         estimate = body.stable_step(u.reshape(-1, 3))
     except _InvertedNode as exc:
         raise ValueError(f"the initial state has a node with J_a <= 0 ({exc.node})") from None

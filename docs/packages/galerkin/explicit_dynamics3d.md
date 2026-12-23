@@ -817,6 +817,14 @@ Post hoc, after the first review:
   subcycling. Damping is mass-proportional only.
 - **Plasticity** is J2 with isotropic hardening (above): no kinematic hardening, no rate dependence, no heating from
   plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow.
+- **No artificial viscosity.** Behind a strong shock the ringing of the central-difference scheme is locked into
+  `equivalent_plastic_strain`, and the energy balance does not show it. In a review, aluminium in uniaxial strain
+  under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
+  two-shock solution, and at 150 m/s +14 % and +8.5 %. With the velocity ramped instead of stepped the error was
+  +0.5 %: ramp strong impacts over a few transit times of an element.
+- **A yielding start.** An `initial_displacement` beyond yield is returned at the start: its plastic strain is
+  `equivalent_plastic_strain[0]` and the books start from the returned elastic energy. The plastic work of that
+  return is done before `time[0]` and is not booked.
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
   between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
