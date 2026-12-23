@@ -49,6 +49,25 @@ if(a==='tables'){
  const view=V.createPhysics2dView(ctx);view.open(request.doc);await new Promise(r=>setTimeout(r,0));
  await view.run();const asked=view.asking();if(request.confirm)await view.run({confirmed:true});
  answer={asked,ran,records:view.records().length};
+}else if(a==='late_refusal'){
+ // a run refused after the document was edited ({doc, row, values, path}): what the edited document shows, and
+ // what the next Run sends
+ const ran=[];let release;const late=new Promise(r=>{release=r;});
+ const ctx={ui:{page:''},render(){},notice(){},$:()=>null,
+  async request(url,body){if(url==='/api/physics2d/check')return {ok:true,adapter:C.ID};
+   if(url==='/api/physics2d/run'){ran.push(body.doc);return {run:`p2d-${ran.length}`};}return {};},
+  async get(url){if(url.endsWith('/record'))return {result:P.RECORD,adapter:C.ID,document:ran.at(-1)};
+   return ran.length===1?late:{run:'p2d-2',status:'done',seconds:1};}};
+ const tick=()=>new Promise(r=>setTimeout(r,0));
+ const view=V.createPhysics2dView(ctx);view.open(request.doc);await tick();
+ const first=view.run();await tick();await tick();
+ view.edit(d=>C.setRow(d,request.row,request.values));await tick();
+ const before=view.selection();
+ release({run:'p2d-1',status:'failed',error:{detail:'refused for the earlier text.',code:'E-SOLVE-STOPPED',path:request.path}});await first;
+ const after={refusal:view.refusal(),selectionKept:view.selection()===before,status:view.status(),
+  rows:C.treeRows(view.document(),view.refusal())};
+ await view.run();
+ answer={...after,ran:ran.length,second:ran[1]??null,records:view.records().length};
 }else if(a==='check'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={error:e.message};}
 }else if(a==='edit'){
