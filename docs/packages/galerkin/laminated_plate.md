@@ -137,4 +137,4 @@ SHA-256 of all result arrays of three representative stage-one solves are unchan
   large constant (1.6 % at n = 64 in the case above); refine further for such loads.
 - One section for the whole plate (no region-wise layups), one shear correction factor, no
   interlaminar stresses or ply stresses, no membrane edge loads, no geometric nonlinearity.
-  [Natural frequencies](plate_shell_modes.md) use the same element.
+  [Natural frequencies](plate_shell_modes.md) and [linear buckling](plate_shell_buckling.md) use the same element.

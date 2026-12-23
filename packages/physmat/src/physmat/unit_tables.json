@@ -3847,6 +3847,7 @@
   "resonance_wavelength_squared": "resonance_wavelength_squared",
   "resonant_frequency": "resonant_frequency",
   "returned_mode_count": "returned_mode_count",
+  "reversed_load_factor": "reversed_load_factor",
   "rms_roughness": "rms_roughness",
   "rotation": "rotation",
   "rotor_angle": "rotor_angle",
