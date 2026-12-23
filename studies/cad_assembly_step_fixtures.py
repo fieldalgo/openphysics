@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Write the hand-made STEP assemblies of the CAD stage 10 acceptance cases IA1, IA2, IA5, IA6 and IA7.
+"""Write the hand-made STEP assemblies of the CAD stage 10 acceptance cases IA1-IA7 and IA13-IA16.
 
 Each file is a tree of products whose own solids are exact boxes, placed in their parents by AXIS2_PLACEMENT_3D
 pairs (ITEM_DEFINED_TRANSFORMATION) as the stage 5 assembly fixture places its box, written by this script and
@@ -18,13 +18,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cad_part_step_fixtures import OUT, Writer, encode
+from cad_part_step_fixtures import OUT, Writer, encode, real
 
 EXPECTED = OUT / "cad_assembly_step_expected.json"
 
 
 class Node:
-    """A product: its own boxes [(lo, size)] and its children [(usage name, Node, origin, z, x)]."""
+    """A product: its own boxes [(lo, size)] and its children, each (usage name, Node, origin, z, x) placed by an
+    AXIS2_PLACEMENT_3D pair, or (usage name, Node, operator) placed by a CARTESIAN_TRANSFORMATION_OPERATOR_3D with
+    ``operator`` = {"axis1", "axis2" (None for $), "axis3", "origin", "scale"}."""
 
     def __init__(self, name, boxes=(), children=(), colour=None):
         self.name, self.boxes, self.children, self.colour = name, list(boxes), list(children), colour
@@ -36,6 +38,23 @@ def frame(origin=(0, 0, 0), z=(0, 0, 1), x=(1, 0, 0)):
     xn = _unit([a - _dot(x, zn) * b for a, b in zip(x, zn)])
     y = _cross(zn, xn)
     return [[xn[i], y[i], zn[i]] for i in range(3)], list(origin)
+
+
+def operator_frame(op):
+    """ISO 10303-42 base_axis(3, axis1, axis2, axis3) scaled, as the geometry schema's first_proj_axis and
+    second_proj_axis define it: u3 = axis3, u1 = axis1 less its u3 part, u2 = axis2 less its u3 and u1 parts, a
+    missing axis2 taken as (0, 1, 0) (so a left-handed set stays left-handed either way)."""
+    u3 = _unit(op["axis3"])
+    a1 = op["axis1"]
+    u1 = _unit([a - _dot(a1, u3) * b for a, b in zip(a1, u3)])
+    a2 = (0, 1, 0) if op.get("axis2") is None else op["axis2"]
+    u2 = _unit([a - _dot(a2, u3) * b - _dot(a2, u1) * c for a, b, c in zip(a2, u3, u1)])
+    k = op.get("scale", 1.0)
+    return [[k * u1[i], k * u2[i], k * u3[i]] for i in range(3)], list(op.get("origin", (0, 0, 0)))
+
+
+def placement_of(spec):
+    return operator_frame(spec[0]) if len(spec) == 1 else frame(*spec)
 
 
 def _dot(a, b):
@@ -58,12 +77,13 @@ def compose(outer, inner):
     return r, t
 
 
-def assembly(root, description):
+def assembly(root, description, inch=False):
     """The Part 21 text of the tree under ``root``, and the expected listing: every product holding boxes once,
     every occurrence of one (depth first, child order) with its path and composed transform."""
     w = Writer()
     app = w.application()
-    ctx = w.context()
+    ctx = w.context(inch)
+    unit = 25.4 if inch else 1.0
     written = {}
 
     def write(node):
@@ -72,8 +92,8 @@ def assembly(root, description):
         definition = w.product(node.name, app)
         shape = w.add(f"PRODUCT_DEFINITION_SHAPE('','',{definition})")
         origin = w.axis()
-        places = [w.axis(o, z, x) for _, _, o, z, x in node.children]
-        rep = w.add(f"SHAPE_REPRESENTATION('{node.name}',({','.join([origin, *places])}),{ctx})")
+        places = [w.axis(*spec) if len(spec) == 3 else None for _, _, *spec in node.children]
+        rep = w.add(f"SHAPE_REPRESENTATION('{node.name}',({','.join([origin, *[p for p in places if p]])}),{ctx})")
         w.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{rep})")
         if node.boxes:
             solids = [w.box(lo, size, node.name) for lo, size in node.boxes]
@@ -82,11 +102,18 @@ def assembly(root, description):
             if node.colour:
                 _colour(w, ctx, solids, node.colour)
         written[id(node)] = (definition, rep, origin)
-        for (label, child, *_), place in zip(node.children, places):
+        for (label, child, *spec), place in zip(node.children, places):
             child_definition, child_rep, child_origin = write(child)
             usage = w.add(f"NEXT_ASSEMBLY_USAGE_OCCURRENCE('{label}','{label}','',{definition},{child_definition},$)")
             usage_shape = w.add(f"PRODUCT_DEFINITION_SHAPE('','',{usage})")
-            transform = w.add(f"ITEM_DEFINED_TRANSFORMATION('','',{child_origin},{place})")
+            if place:
+                transform = w.add(f"ITEM_DEFINED_TRANSFORMATION('','',{child_origin},{place})")
+            else:
+                op = spec[0]
+                axis2 = w.direction(op["axis2"]) if op.get("axis2") is not None else "$"
+                transform = w.add(f"CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',{w.direction(op['axis1'])},{axis2},"
+                                  f"{w.point(op.get('origin', (0, 0, 0)))},{real(op.get('scale', 1.0))},"
+                                  f"{w.direction(op['axis3'])})")
             relation = w.add(f"(REPRESENTATION_RELATIONSHIP('','',{child_rep},{rep})"
                              f"REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION({transform})"
                              "SHAPE_REPRESENTATION_RELATIONSHIP())")
@@ -102,12 +129,14 @@ def assembly(root, description):
                 products.append({"name": node.name, "boxes": len(node.boxes)})
             r, t = placed
             occurrences.append({"path": path, "product": node.name, "root": len(path) == 1, "usage": names[-1],
-                                "rotation_matrix": r, "translation_mm": t,
+                                "rotation_matrix": r, "translation_mm": [unit * c for c in t],
+                                "column_lengths": [math.sqrt(sum(r[i][j] ** 2 for i in range(3))) for j in range(3)],
                                 "determinant": _dot(_cross([row[0] for row in r], [row[1] for row in r]),
                                                     [row[2] for row in r]),
-                                "placed_boxes": [_placed_box(placed, lo, size) for lo, size in node.boxes]})
-        for k, (label, child, o, z, x) in enumerate(node.children):
-            walk(child, [*path, k], compose(placed, frame(o, z, x)), [*names, label])
+                                "placed_boxes_mm": [[unit * c for c in _placed_box(placed, lo, size)]
+                                                    for lo, size in node.boxes]})
+        for k, (label, child, *spec) in enumerate(node.children):
+            walk(child, [*path, k], compose(placed, placement_of(spec)), [*names, label])
 
     walk(root, [0], frame(), [root.name])
     return w.text(description), {"products": products, "occurrences": occurrences}
@@ -186,8 +215,88 @@ def ia7():
     return assembly(root, "IA7 root solid")
 
 
+def ia3_mirror():
+    """Part 'plate' (10 x 6 x 2) placed once as written, and once by an operator whose axes (1,0,0), (0,1,0),
+    (0,0,-1) are left-handed (axis2 given: ISO 10303-42 keeps the mirror), moved by (30, 0, 0)."""
+    plate = Node("plate", [((0, 0, 0), (10, 6, 2))])
+    op = {"axis1": (1, 0, 0), "axis2": (0, 1, 0), "axis3": (0, 0, -1), "origin": (30, 0, 0), "scale": 1.0}
+    return assembly(Node("ia3a", children=[("plate_1", plate, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                           ("plate_mirror", plate, op)]), "IA3a mirrored placement")
+
+
+def ia3_no_axis2():
+    """As IA3a with axis2 left out ($): ISO 10303-42's second_proj_axis takes (0, 1, 0) for it, so the set is
+    still left-handed, the same mirror."""
+    plate = Node("plate", [((0, 0, 0), (10, 6, 2))])
+    op = {"axis1": (1, 0, 0), "axis2": None, "axis3": (0, 0, -1), "origin": (30, 0, 0), "scale": 1.0}
+    return assembly(Node("ia3b", children=[("plate_1", plate, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                           ("plate_mirror", plate, op)]), "IA3b operator without axis2")
+
+
+def ia4_scale():
+    """Part 'plate' placed once as written, and once by an operator of unit right-handed axes and scale 2 at
+    (30, 0, 0)."""
+    plate = Node("plate", [((0, 0, 0), (10, 6, 2))])
+    op = {"axis1": (1, 0, 0), "axis2": (0, 1, 0), "axis3": (0, 0, 1), "origin": (30, 0, 0), "scale": 2.0}
+    return assembly(Node("ia4", children=[("plate_1", plate, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                          ("plate_scaled", plate, op)]), "IA4 scaled placement")
+
+
+def ia13():
+    """Deep nesting with a reused sub-assembly: 'fastener' (bolt + nut) is placed three times in 'bracket-assy'
+    (beside part 'bracket') and once directly in the root; 'bracket-assy' is placed twice in the root, the second
+    turned 180 degrees about z. Instance names inside 'fastener' (bolt_1, nut_1) repeat at every use."""
+    bolt = Node("bolt", [((0, 0, 0), (2, 2, 10))])
+    nut = Node("nut", [((0, 0, 0), (4, 4, 2))])
+    fastener = Node("fastener", children=[("bolt_1", bolt, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                          ("nut_1", nut, (-1, -1, 8), (0, 0, 1), (1, 0, 0))])
+    bracket = Node("bracket", [((0, 0, 0), (40, 10, 4))])
+    bracket_assy = Node("bracket-assy", children=[(f"fastener_{i + 1}", fastener, (5 + 15 * i, 4, -6), (0, 0, 1),
+                                                   (1, 0, 0)) for i in range(3)]
+                        + [("bracket_1", bracket, (0, 0, 0), (0, 0, 1), (1, 0, 0))])
+    root = Node("ia13", children=[("bracket_assy_1", bracket_assy, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("bracket_assy_2", bracket_assy, (100, 50, 0), (0, 0, 1), (-1, 0, 0)),
+                                  ("fastener_loose", fastener, (0, 80, 0), (0, 0, 1), (1, 0, 0))])
+    return assembly(root, "IA13 deep nesting with a reused sub-assembly")
+
+
+def ia14():
+    """One product 'trio' of three boxes in one shape representation, placed twice (the second at (0, 30, 0))."""
+    trio = Node("trio", [((0, 0, 0), (5, 5, 5)), ((10, 0, 0), (5, 5, 5)), ((20, 0, 0), (5, 5, 10))])
+    return assembly(Node("ia14", children=[("trio_1", trio, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                           ("trio_2", trio, (0, 30, 0), (0, 0, 1), (1, 0, 0))]),
+                    "IA14 one product of three solids")
+
+
+def ia15():
+    """Product identity: 'left' and 'right' have identical boxes but are two products; product 'shared' is placed
+    under two different sub-assembly products 'sub-a' and 'sub-b'."""
+    left = Node("left", [((0, 0, 0), (6, 6, 6))])
+    right = Node("right", [((0, 0, 0), (6, 6, 6))])
+    shared = Node("shared", [((0, 0, 0), (3, 3, 3))])
+    sub_a = Node("sub-a", children=[("shared_a", shared, (0, 0, 0), (0, 0, 1), (1, 0, 0))])
+    sub_b = Node("sub-b", children=[("shared_b", shared, (0, 0, 10), (0, 0, 1), (1, 0, 0))])
+    root = Node("ia15", children=[("left_1", left, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("right_1", right, (20, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("sub_a_1", sub_a, (0, 20, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("sub_b_1", sub_b, (20, 20, 0), (0, 0, 1), (1, 0, 0))])
+    return assembly(root, "IA15 product identity")
+
+
+def ia16():
+    """An inch assembly: part 'block' (2 x 1 x 0.5 in) at the origin and at (3, 0, 1) in turned 90 degrees about
+    z; every length in mm is the inch value times 25.4 exactly."""
+    block = Node("block", [((0, 0, 0), (2, 1, 0.5))])
+    root = Node("ia16", children=[("block_1", block, (0, 0, 0), (0, 0, 1), (1, 0, 0)),
+                                  ("block_2", block, (3, 0, 1), (0, 0, 1), (0, 1, 0))])
+    return assembly(root, "IA16 inch assembly", inch=True)
+
+
 CASES = {"ia1_two_levels.step": ia1, "ia2_three_turns.step": ia2, "ia5_65_instances.step": ia5_instances,
-         "ia5_33_parts.step": ia5_parts, "ia6_names_colours.step": ia6, "ia7_root_solid.step": ia7}
+         "ia5_33_parts.step": ia5_parts, "ia6_names_colours.step": ia6, "ia7_root_solid.step": ia7,
+         "ia3a_mirror.step": ia3_mirror, "ia3b_operator_no_axis2.step": ia3_no_axis2, "ia4_scale.step": ia4_scale,
+         "ia13_deep_nesting.step": ia13, "ia14_three_solids.step": ia14, "ia15_identity.step": ia15,
+         "ia16_inch.step": ia16}
 
 
 def main():
