@@ -16,6 +16,7 @@ docs/packages/galerkin/explicit_dynamics3d.md.
 """
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
+from math import isfinite
 from types import MappingProxyType
 from typing import Any
 
@@ -546,10 +547,15 @@ def _field_history(value, name, points):
     return lambda t, vector=vector, points=points: np.broadcast_to(vector, points.shape)
 
 
+_PLAIN_FLOATS = (float, np.float64)
+
+
 def _scalar_history(value, name):
     if callable(value):
         def history(t, value=value):
             v = value(float(t))
+            if type(v) in _PLAIN_FLOATS and isfinite(v):        # called per component and step: skip the checks below
+                return float(v)
             refuse_text(name, v)
             refuse_live(v, name)
             if isinstance(v, (bool, np.bool_)) or np.ndim(v) != 0 or np.iscomplexobj(v) or not np.isfinite(v):
