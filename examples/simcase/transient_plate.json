@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, transient response to a step load",
+  "name": "Aluminium cantilever plate, transient response to a step load (coarse mesh: first period 26 % too short)",
   "geometry": {
     "version": 1,
     "components": {

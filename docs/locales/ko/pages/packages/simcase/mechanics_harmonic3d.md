@@ -14,12 +14,13 @@
 열지 않습니다.
 
 예제 [`examples/simcase/harmonic_plate.json`](../../../../../../examples/simcase/harmonic_plate.json)은 한 끝을 고정하고 윗면에
-1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(이 메시에서 첫 고유진동수는 559 Hz):
+1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(이 메시에서 첫 고유진동수는
+559 Hz로 10절점 사면체의 415.7 Hz보다 34 % 높습니다. 예제는 문서를 보이는 것이지 판의 참 공진을 보이지 않습니다):
 
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, harmonic response",
+  "name": "Aluminium cantilever plate, harmonic response (coarse mesh: first resonance 34 % too high)",
   "geometry": {"version": 1, "components": {"plate": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5},
@@ -128,8 +129,10 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 ## 한계
 
 - **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 공진이 높게 나옵니다(예제의 첫
-  고유진동수는 이 메시에서 559 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz). 공진을 믿기 전에 두께 방향으로
-  메시를 줄이십시오.
+  고유진동수는 이 메시에서 559 Hz, 10절점 사면체에서 415.7 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz이므로 판이
+  45 % 너무 뻣뻣합니다). 1.25 mm에서는 458.6 Hz(18 % 너무 뻣뻣함, 약 17초), 1 mm에서는 445 Hz(13 %, 약 1분)이고, 더 고운
+  메시는 크기 상한을 넘습니다. 공진을 믿기 전에 첫 진동수를 예응력 없이 `QuadraticMesh3D`에서 푼
+  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)와 비교하십시오.
 - 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
 - Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.
 - 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합. 예응력 없음.

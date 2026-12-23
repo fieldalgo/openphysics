@@ -907,6 +907,7 @@
     "tests/simcase/test_enclosure_radiation_documents.py": 14.3,
     "tests/simcase/test_estimate_mesh3d.py": 4.9,
     "tests/simcase/test_estimate_mesh3d_extrude.py": 0.7,
+    "tests/simcase/test_example_stiffness3d.py": 12.2,
     "tests/simcase/test_example_tables.py": 0.0,
     "tests/simcase/test_exodus_vtu.py": 3.3,
     "tests/simcase/test_export.py": 1.2,

@@ -15,7 +15,8 @@
 Studio는 이 형식을 열지 않습니다.
 
 예제 [`examples/simcase/buckling_column.json`](../../../../../../examples/simcase/buckling_column.json)은 바닥을 고정하고
-윗면에 100 MPa 압력을 준 20 × 20 × 200 mm 강철 기둥입니다:
+윗면에 100 MPa 압력을 준 20 × 20 × 200 mm 강철 기둥이며 10절점 사면체에서 풉니다. 첫 하중 배수는 4.1079이고, 전단 보정
+기둥은 4.0866입니다(BT5):
 
 ```json
 {
@@ -29,8 +30,8 @@ Studio는 이 형식을 열지 않습니다.
                   "layers": [{"name": "column", "thickness": 200, "material": "steel"}]}]}}},
   "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
   "physics": {"buckling": {"type": "mechanics.buckling3d", "supports": {"z0": "fixed"},
-                           "gauge_pressure": {"z1": "100 MPa"}, "mode_count": 2}},
-  "mesh": {"element_size": "5 mm"},
+                           "gauge_pressure": {"z1": "100 MPa"}, "mode_count": 2, "element_order": 2}},
+  "mesh": {"element_size": "10 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }
@@ -125,6 +126,8 @@ compress any mode"), 0이거나 유한하지 않은 예응력은 `physics.<name>
 
 ## 검증
 
+이 검사에서 "예제"는 등록할 때의 선형 5 mm 메시입니다.
+
 `tests/simcase/test_mechanics_buckling3d.py`에 구현 전에 정한 검사(2026-12-15)가 있습니다. 이 형식은 자기 물리를
 더하지 않으므로 검사는 문서에서 엔진까지의 연결을 봅니다. 엔진의 물리는 엔진 시험이 확인합니다
 ([좌굴](../galerkin/buckling3d.md)). Linux에서 2026-12-15에 측정:
@@ -166,8 +169,8 @@ z 방향 체적력 −1e7 N/m³를 함께 주어 scikit-fem과 비교합니다: 
 
 ## 한계
 
-- **선형 사면체는 굽힘에서 잠기므로 가는 부재의 하중 배수가 크게 나옵니다.** 예제 기둥(고정-자유 기둥의 세장비 약
-  69)을 Euler 하중 π²EI/(4L²)(100 MPa에서 λ = 4.1123)와 비교한 extrude 경로의 첫 하중 배수(기록, 판정 아님):
+- **선형 사면체는 굽힘에서 잠기므로 가는 부재의 하중 배수가 크게 나옵니다.** `element_order: 1`로 푼 예제 기둥(고정-자유 기둥의
+  세장비 약 69)을 Euler 하중 π²EI/(4L²)(100 MPa에서 λ = 4.1123)와 비교한 extrude 경로의 첫 하중 배수(기록, 판정 아님):
 
   | `element_size` | 절점 | 사면체 | 첫 하중 배수 | Euler 대비 |
   |---|---|---|---|---|
@@ -175,8 +178,8 @@ z 방향 체적력 −1e7 N/m³를 함께 주어 scikit-fem과 비교합니다: 
   | 5 mm | 1,681 | 7,680 | 4.9101 | +19.4 % |
   | 2.5 mm | 11,745 | 61,440 | 4.3117 | +4.85 % |
 
-  첫 배수가 더 줄지 않을 때까지 두께 방향으로 메시를 줄인 뒤 믿거나 `element_order: 2`를 쓰십시오: 같은 기둥을
-  5 mm에서 풀면 전단 보정 기둥보다 0.32 % 높습니다(BT5).
+  첫 배수가 더 줄지 않을 때까지 두께 방향으로 메시를 줄인 뒤 믿거나 예제처럼 `element_order: 2`를 쓰십시오: 같은
+  기둥이 전단 보정 기둥보다 5 mm에서 0.32 %(BT5), 예제의 10 mm에서 0.52 % 높습니다.
 - 열 예응력은 한 방향이고 정상입니다: 온도에 무관한 상수 재료, 과도 상태의 열 좌굴 없음([`mechanics.transient_thermoelastic3d`](mechanics_transient_thermoelastic3d.md)는
   응력 이력을 주지 그 좌굴을 주지 않음).
 - 지지는 그 성분을 0으로 잡고, 예응력도 같은 지지로 풉니다. 가장 낮은 양의 하중 배수만 냅니다. 음의 배수는 하중을

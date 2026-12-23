@@ -29,7 +29,7 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "4 mm"}
+  "mesh": {"element_size": "1.6 mm"}
 }
 ```
 
@@ -119,6 +119,8 @@ refuses this layout; read `fields.npz`.
 
 ## Validation
 
+In these checks "the example" is on a 4 mm mesh, as when they were registered.
+
 `tests/simcase/test_mechanics_random_vibration3d.py` holds the checks fixed before implementation (2026-12-23).
 Measured on Linux, Python 3.12, one OpenBLAS thread, with the Haswell and SkylakeX kernels; both give the same
 verdicts. All are met.
@@ -143,7 +145,9 @@ given always or never.
   supports converge slowly with `mode_count`.
 - No von Mises RMS, peak factor or fatigue from a density.
 - Linear tetrahedra are stiff in bending; see the [measurements of
-  `mechanics.modes3d`](mechanics_modes3d.md#limitations).
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 701.2 Hz on its 1.6 mm
+  mesh (4.3 % too stiff) and 762.2 Hz on a 4 mm mesh (19 % too stiff, the largest RMS stress 22 % lower), against
+  686.1 Hz on ten-node tetrahedra.
 - The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.
