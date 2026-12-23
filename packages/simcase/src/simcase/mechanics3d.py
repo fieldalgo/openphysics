@@ -766,7 +766,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
-    _stiff_cells.note(doc, mesh, solid.stress, mech_kwargs, "mesh.element_size", "element_order 2",
+    _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", "element_order 2",
                       scale=_stiff_cells.thermal_stress(mech_kwargs, heat.temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
@@ -1554,7 +1554,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
-    _stiff_cells.note(doc, mesh, solid.stress, kwargs, "mesh.element_size",
+    _stiff_cells.note(doc, mesh, solid, kwargs, "mesh.element_size",
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
