@@ -79,7 +79,7 @@ back is nearly still for a moment. Most steps need no further solve. If 10 solve
 
 | Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
 |---|---|---|
-| 138 random runs from rest with a jump in the driving velocity: a bulk with a channel 1 to 100 long and `1e-3` to `1e-1` high, Re 0.1 to 32, 3 or 5 steps; 82 with this solver (2 on a moving mesh), 56 [two-phase](level_set.md) | the velocity at every time within `1e-7`, or ten times the rounding, of three more Newton solves in every step | 137: met; **one two-phase flow registered, not met**: `1.6e-7`, each step within `1e-8` but growing from step to step in a fast interface. The residual alone: 31 outside, up to `3.7e-4` |
+| 137 random runs from rest with a jump in the driving velocity: a bulk with a channel 1 to 100 long and `1e-3` to `1e-1` high, Re 0.1 to 32, 3 or 5 steps; 82 with this solver (2 on a moving mesh), 55 [two-phase](level_set.md) | the velocity at every time within `1e-7`, or ten times the rounding, of three more Newton solves in every step | 136: met; **one two-phase flow registered, not met**: `1.6e-7`, each step within `1e-8` but growing from step to step in a fast interface. The residual alone: 31 outside, up to `3.7e-4` |
 | 4 runs in [3D](transient_navier_stokes3d.md), a duct | the same | met, also with the residual alone |
 | 248 runs of the existing tests | none newly refused; changes over `1e-9` explained | 247 keep their bits; one, at the rounding of a weight, moves by `1e-6` of its speed: met |
 | CPU time added to 20 steps on `32 × 32`: cavities at Re 1 and 100, a two-phase flow | at most 5 % | at most 1.0 %, no Newton solve more: met |
