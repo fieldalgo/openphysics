@@ -12,6 +12,9 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
     solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
+문서로는 [압축성 유동 문서(`flow.compressible2d`)](../simcase/compressible_flow2d.md)가 있습니다. 경계 맵을 이 조건들에
+하나씩 대응시키고, 잘못 쓴 조건을 이름으로 알립니다.
+
 **왜 galerkin에 있는가.** 셀 중심 유한체적 기법은 차수 0의 불연속 Galerkin 방법입니다. 해는 조각별 상수로의 L2 투영이고,
 요소는 모서리의 수치 플럭스로 이어집니다. 2차 재구성은 재구성일 뿐 더 높은 차수의 공간이 아닙니다. 풀이기는 galerkin의
 `Mesh`, `rectangle_mesh`, `edge_table`, `triangle_geometry`, `read_msh`와 결과 규약을 쓰고, NumPy와 SciPy 말고는

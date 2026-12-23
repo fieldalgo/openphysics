@@ -2234,6 +2234,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
+
+- **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
+  - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "≤ 60 s"
+- **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): **K11, not met.** The registration estimated 2,420 triangles (2A/h²) and 12–27 s. The document mesher makes 4,713 triangles at h = 25 mm, and the run took 2,405 steps at 5.9e-6 s per cell-step (the registration's rate 4.8e-6), so the wedge takes about 67 s on this machine, with other jobs running on its other cores. The example keeps the registered element size and end time.
+  - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "the wedge takes about 67 s on this machine"
+
 ### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K4; Case: `relative_energy_balance`, 3D example at 0.4 mm (P2), the finest of its registered ladder; Threshold: ≤ 1e-3; Measured: 5.25e-3: registered, not met

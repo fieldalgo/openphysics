@@ -2296,6 +2296,17 @@
 
 ## simcase
 
+### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
+
+- **항목** ([검증](../packages/simcase/compressible_flow2d.md#검증)): Id: K11; 사례: 쐐기 예제 단독, 스레드 하나; 관문: ≤ 60 s; 측정: 네 번 실행에서 66.4–68.7 s, CPU 시간이 벽시계 시간과 같음(엔진 호출만 59.0 s): **등록했으나 미충족**
+  - **원인:** "문서 메셔는 h = 25 mm에서 삼각형 4,713개를 만들고"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 압축성 유동 문서(`flow.compressible2d`): 확립되지 않음: "≤ 60 s"
+- **항목** ([검증](../packages/simcase/compressible_flow2d.md#검증)): **K11 미충족.** 등록은 삼각형 2,420개(2A/h²)와 12–27 s로 추정했습니다. 문서 메셔는 h = 25 mm에서 삼각형 4,713개를 만들고, 실행은 셀-걸음당 5.9e-6 s(등록의 비율 4.8e-6)로 2,405걸음이 걸려, 다른 코어에서 작업이 도는 이 기계에서 쐐기는 약 67 s입니다. 예제는 등록한 요소 크기와 끝 시각을 그대로 둡니다.
+  - **원인:** "문서 메셔는 h = 25 mm에서 삼각형 4,713개를 만들고"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 압축성 유동 문서(`flow.compressible2d`): 확립되지 않음: "이 기계에서 쐐기는 약 67 s입니다"
+
 ### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
 
 - **항목** ([검증](../packages/simcase/conjugate_heat.md#검증)): 검사: K4; 경우: `relative_energy_balance`, 3D 예제 0.4 mm(P2), 등록한 단계 중 가장 고운 것; 기준: ≤ 1e-3; 측정: 5.25e-3: 등록했으나 미충족

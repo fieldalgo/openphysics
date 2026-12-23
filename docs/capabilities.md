@@ -132,7 +132,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | `flow.thin_film2d` | no | [page](packages/galerkin/thin_film.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Fluid-structure interaction | 3D | steady | nonlinear | `fsi3d` | Python only | no | [page](packages/galerkin/fsi3d.md#validation) |
-| Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | Python only | no | [page](packages/galerkin/compressible_flow.md#validation) |
+| Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
 | **Chemistry** | | | | | | | |
