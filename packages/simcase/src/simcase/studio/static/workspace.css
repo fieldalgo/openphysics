@@ -686,8 +686,8 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .mag-tree button{display:block;width:100%;text-align:left;margin:2px 0}
 .mag-tree button[aria-current="true"]{font-weight:600}
 .mag-toolbar,.mag-menus{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px}
-.mag-warnings{border-left:3px solid var(--warning);margin:0 0 8px;padding:4px 12px}.mag-warnings h3{margin:0}
-.mag-warnings ul{margin:4px 0;padding-left:18px}.mag-warnings li{overflow-wrap:anywhere}
+.run-warnings{border-left:3px solid var(--warning);margin:0 0 8px;padding:4px 12px}.run-warnings h3{margin:0}
+.run-warnings ul{margin:4px 0;padding-left:18px}.run-warnings li{overflow-wrap:anywhere}
 .mag-canvas{display:block;width:100%;max-width:960px;height:420px}
 .mag-series{display:flex;flex-wrap:wrap;gap:8px}
 .mag-series svg{max-width:100%;height:auto}
