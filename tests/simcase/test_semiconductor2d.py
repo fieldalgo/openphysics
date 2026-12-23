@@ -581,19 +581,19 @@ def test_s6_an_engine_value_error_keeps_its_words(monkeypatch):
 
 def test_h3_a_sweep_that_stops_names_its_points_and_returns_nothing(monkeypatch):
     """Amendment H3. The gate at 2 V stopped the first solver; the quasi-Fermi solver reaches it (the positive test
-    below), so the trigger is now the engine limited to one Newton iteration once point 1 has its result."""
+    below), so the trigger is now the engine limited to one Newton iteration on the ramp to point 2. (Until the
+    engine ran a stopped sweep again without its predictor, the limit was set once point 1 had its result and then
+    also held for the rerun's point 1.)"""
     import galerkin._drift_diffusion as dd
     import galerkin.semiconductor as engine
 
-    made = engine._result
+    ramp, limit = engine._ramp, dd.NEWTON_ITERATIONS
 
-    def after_point_one(problem, state, volts, iterations, norms):
-        result = made(problem, state, volts, iterations, norms)
-        if any(v != 0.0 for v in volts.values()):
-            monkeypatch.setattr(dd, "NEWTON_ITERATIONS", 1)
-        return result
+    def one_iteration_to_point_two(problem, state, start, target, method, step, index, count, predictor):
+        monkeypatch.setattr(dd, "NEWTON_ITERATIONS", 1 if index == 1 else limit)
+        return ramp(problem, state, start, target, method, step, index, count, predictor)
 
-    monkeypatch.setattr(engine, "_result", after_point_one)
+    monkeypatch.setattr(engine, "_ramp", one_iteration_to_point_two)
     tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5, 2.0])
     with pytest.raises(DocumentError) as caught:
         run(Document.from_dict(tree), verbose=False)

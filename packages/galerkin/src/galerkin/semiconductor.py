@@ -314,13 +314,26 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
             f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
     equilibrium = _result(problem, state, zero, iterations, norms)
-    results, previous = [], zero
-    for k in range(count):
-        target = {tag: biases[tag][k] for tag in biases}
-        iterations, norms = _ramp(problem, state, previous, target, method, step, k, count)
-        results.append(_result(problem, state, target, iterations, norms))
-        previous = target
-    return DriftDiffusionSweep(equilibrium, tuple(results))
+
+    def sweep(predictor):
+        current, results, previous = state.copy(), [], zero
+        for k in range(count):
+            target = {tag: biases[tag][k] for tag in biases}
+            its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
+            results.append(_result(problem, current, target, its, last))
+            previous = target
+        return tuple(results)
+
+    # The secant predictor of _ramp changes the path of every later point. Near a turning point, predicted steps
+    # can creep up to it and use up the halvings where plain steps jump past it, and which side a point lands on
+    # can depend on rounding. So a sweep that fails with the predictor is run again from the equilibrium without
+    # it, and only that run's failure is raised: it repeats the plain sweep operation for operation, so nothing
+    # that converges without the predictor stops converging.
+    try:
+        results = sweep(True)
+    except DriftDiffusionConvergenceError:
+        results = sweep(False)
+    return DriftDiffusionSweep(equilibrium, results)
 
 
 def _fmt(norms):
@@ -335,15 +348,15 @@ def _worst(problem):
             f"node {info['residual_node']})")
 
 
-def _ramp(problem, state, start, target, method, step, index, count):
+def _ramp(problem, state, start, target, method, step, index, count, predictor=True):
     """Move every contact linearly in one parameter t from ``start`` to ``target``; halve failed steps.
 
-    From the third step of a ramp on, each step starts from a secant predictor: psi at the free nodes and the
-    quasi-Fermi potentials ``phi = ref + delta`` extrapolated linearly in t from the last two converged points
-    (``phi`` is the quantity a change of reference leaves alone). In reverse bias a minority carrier's delta grows
-    by about dV / V_T per step, which Newton in delta otherwise covers at about 1 V_T per iteration. A predicted
-    step that does not converge is tried again from the last converged state, as without the predictor, before
-    the step is halved, so nothing that converged without it stops converging."""
+    With ``predictor``, each step from the third of a ramp on starts from a secant predictor: psi at the free
+    nodes and the quasi-Fermi potentials ``phi = ref + delta`` extrapolated linearly in t from the last two
+    converged points (``phi`` is the quantity a change of reference leaves alone). In reverse bias a minority
+    carrier's delta grows by about dV / V_T per step, which Newton in delta otherwise covers at about 1 V_T per
+    iteration. A predicted step that does not converge is tried again from the last converged state before the
+    step is halved. A sweep that still fails is run again without the predictor (``solve_drift_diffusion``)."""
     span = max(abs(target[tag] - start[tag]) for tag in target)
     full = 1.0 if span <= step else step / span
     t, dt, iterations = 0.0, full, 0
@@ -353,7 +366,7 @@ def _ramp(problem, state, start, target, method, step, index, count):
         volts = {tag: start[tag] + t_new * (target[tag] - start[tag]) for tag in target}
         saved = state.copy()
         ok = False
-        for predicted in ((True, False) if len(history) == 2 else (False,)):
+        for predicted in ((True, False) if predictor and len(history) == 2 else (False,)):
             problem.set_bias(state, volts)
             if predicted:
                 _predict(problem, state, history, t_new, volts)
