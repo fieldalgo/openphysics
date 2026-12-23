@@ -734,7 +734,7 @@ def _cutoff_distance(nodal, N, Mk):
     if m <= 2:
         mu = la_eig(Mk.toarray(), nodal.toarray(), right=False)
         return float(1.0 / np.max(np.abs(mu))) if np.all(np.isfinite(mu)) and np.max(np.abs(mu)) > 0 else 0.0
-    dtype = np.result_type(N.L.dtype, Mk.dtype)
+    dtype = np.result_type(core_solve.factor_dtype(nodal), Mk.dtype)
     operator = spla.LinearOperator((m, m), matvec=lambda x: N.solve(Mk @ x), dtype=dtype)
     mu = eigen.dominant_eigenvalue(operator, tol=1e-3)
     return float(1.0 / abs(mu)) if mu is not None and np.isfinite(mu) and mu != 0 else 0.0
@@ -827,14 +827,16 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
 
     # Shift-invert as a standard problem: nu = 1 / (lam - sigma), lam = -beta^2
     sigma = -(k0 * n_target) ** 2
-    lu = spla.splu((A - sigma * B).tocsc())
+    shifted = (A - sigma * B).tocsc()
+    dtype, lu = core_solve.factor_dtype(shifted), spla.splu(shifted)
+    del shifted
     project = _static_projector(B, free, n_e, k0, M)
     if project is None:     # no free node, or k0^2 near a TM cutoff: today's search
-        op = spla.LinearOperator((n, n), matvec=lambda x: lu.solve(B @ x), dtype=lu.L.dtype)
+        op = spla.LinearOperator((n, n), matvec=lambda x: lu.solve(B @ x), dtype=dtype)
         v0 = np.ones(n)
     else:                   # the static family is projected out of every Krylov vector
-        op = spla.LinearOperator((n, n), matvec=lambda x: project(lu.solve(B @ x)), dtype=lu.L.dtype)
-        v0 = project(np.ones(n, dtype=lu.L.dtype))
+        op = spla.LinearOperator((n, n), matvec=lambda x: project(lu.solve(B @ x)), dtype=dtype)
+        v0 = project(np.ones(n, dtype=dtype))
     nu, vecs = spla.eigs(op, k=num_modes, which="LM", v0=v0,
                          ncv=min(n, max(4 * num_modes, 40)), maxiter=20000, **arpack_rng())
 
