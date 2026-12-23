@@ -495,6 +495,60 @@ def test_sp7_cancel_ends_the_child_within_2_s_and_the_next_run_is_sp1(client):
     assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct("tube").arrays().items())}
 
 
+# --------------------------------------------------------------------------------------------------- progress
+
+def test_the_adapters_solve_reports_progress_and_reads_only():
+    """The shell's progress channel: ``solve(document, meshed, progress)`` calls it after each accepted step of a study
+    in time (the time increasing to ``end_time``), and the result's arrays are ``simcase.run``'s."""
+    assert physics2d_species.PROGRESS is True
+    doc = physics2d_species.read(filling())
+    assert physics2d_species.end_time(doc) == 120.0
+    assert physics2d_species.end_time(physics2d_species.read(tube())) is None
+    calls = []
+    result = physics2d_species.solve(doc, physics2d_species.mesh(doc), progress=lambda t, a, r: calls.append((t, a, r)))
+    assert physics2d_species.digests(result) == {k: sha(v) for k, v in sorted(direct("filling").arrays().items())}
+    times = [t for t, _a, _r in calls]
+    assert all(b > a for a, b in zip(times, times[1:])) and times[-1] == pytest.approx(120.0, rel=1e-14)
+    assert [a for _t, a, _r in calls] == list(range(1, result.solved.accepted_steps + 1))
+    assert all(isinstance(t, float) for t in times)
+    steady = physics2d_species.read(tube())
+    physics2d_species.solve(steady, physics2d_species.mesh(steady), progress=lambda *a: pytest.fail("steady progress"))
+
+
+def test_the_status_route_reports_progress_while_a_run_in_time_runs_and_cancel_ends_it(client):
+    """The shell's progress channel (the child's "progress" message beside "meshed"): while the filling tube runs at
+    the kind's default tolerances (about 35 s), the status route gives ``progress`` {time, end_time, accepted_steps,
+    rejected_steps} and ``elapsed_seconds``; 0 < time <= end_time, and neither the time nor the accepted steps go
+    back between polls. Cancel then ends the child within 2 s and keeps no record."""
+    doc = filling()
+    for key in ("relative_tolerance", "concentration_tolerance"):
+        del entry(doc)[key]
+    run_id = client.post("/api/physics2d/run", json={"doc": doc}).json()["run"]
+    seen, t0 = [], time.monotonic()
+    while len(seen) < 3:
+        status = client.get(f"/api/physics2d/runs/{run_id}").json()
+        assert status["status"] == "running", status
+        if "progress" in status and (not seen or status["progress"] != seen[-1][0]):
+            seen.append((status["progress"], status["elapsed_seconds"]))
+        assert time.monotonic() - t0 < 30, f"no progress in 30 s: {status}"
+        time.sleep(0.1)
+    for progress, elapsed in seen:
+        assert set(progress) == {"time", "end_time", "accepted_steps", "rejected_steps"}, progress
+        assert progress["end_time"] == 120.0 and 0 < progress["time"] <= progress["end_time"]
+        assert progress["rejected_steps"] >= 0 and elapsed > 0
+    for (a, ea), (b, eb) in zip(seen, seen[1:]):
+        assert b["time"] >= a["time"] and b["accepted_steps"] >= a["accepted_steps"] and eb >= ea
+    assert seen[-1][0]["accepted_steps"] > seen[0][0]["accepted_steps"]
+    process = physics2d_runs.runs.get(run_id).process
+    assert client.post(f"/api/physics2d/runs/{run_id}/cancel", json={}).status_code == 200
+    t1 = time.monotonic()
+    while process.is_alive() and time.monotonic() - t1 <= 2.0:
+        time.sleep(0.01)
+    assert not process.is_alive() and time.monotonic() - t1 <= 2.0
+    assert client.get(f"/api/physics2d/runs/{run_id}").json()["status"] == "cancelled"
+    assert client.get(f"/api/physics2d/runs/{run_id}/record").status_code != 200
+
+
 # --------------------------------------------------------------------------------------------------- P7
 
 @pytest.mark.parametrize("name", ["tube", "filling"])
