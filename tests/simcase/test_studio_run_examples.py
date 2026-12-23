@@ -28,7 +28,7 @@ NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("
 #: the long ones, about 4 to 26 s each on the machine that wrote this
 LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
-BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "frames": "frame", "model3d": "model3d", "tracing": "tracing",
+BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
 #: how the page of a route says that it does not run a document
 SAID = {"multiphysics": ("This workspace does not run ",
