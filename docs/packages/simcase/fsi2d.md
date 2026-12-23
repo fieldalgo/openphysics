@@ -66,14 +66,17 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   - the solid gives `youngs_modulus`, `poisson_ratio` (in (−1, 0.5)) and, in `fsi.transient2d`, `mass_density`. It
     may be a `physmat:` record with those properties (room temperature);
   - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
-- **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table,
-  in the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the
-  name written first. Where a prescribed velocity meets the solid, the interface's no-slip value wins (a clamped
-  corner does not move), so a flexible wall may start at an inlet side; the summary counts these points under
-  `interface`. In `fsi.transient2d` such a point that the solid can move is refused (`E-CONTRACT` at
-  `prescribed_velocity.<name>`): clamp the solid there. Every other fluid edge is stress free. The note (`I-DEFAULT-BOUNDARY`) is decided from the
-  meshed fluid edges that no prescribed velocity covers, so a side that only `prescribed_displacement` names, or that a
-  selection covers in part, is stated. The interface is a moving no-slip wall. `traction` is refused by name: the engines take none.
+- **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table, in
+  the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the name
+  written first. So the order of `left` and `top` still decides their shared corner: with the walls written before the
+  inlet, as in the examples, both inlet corners take the walls' zero, and the inflow is a little lower than U H: on n
+  P2 edges it is (1 − 1/(3n)) U H, 28/30 of U H with 5 inlet edges. Where a prescribed velocity meets the solid, the
+  interface's no-slip value wins (a clamped corner does not move), so a flexible wall may start at an inlet side; the
+  summary counts these points under `interface`. In `fsi.transient2d` such a point that the solid can move is refused
+  (`E-CONTRACT` at `prescribed_velocity.<name>`): clamp the solid there. Every other fluid edge is stress free. The
+  note (`I-DEFAULT-BOUNDARY`) is decided from the meshed fluid edges that no prescribed velocity covers, so a side
+  that only `prescribed_displacement` names, or that a selection covers in part, is stated. The interface is a moving
+  no-slip wall. `traction` is refused by name: the engines take none.
 - **Solid boundaries:** `prescribed_displacement {name: vector}`, constants. At least one is required, and every
   connected solid part needs one: a part that no prescribed displacement holds would float (`E-CONTRACT`). More than
   one part is accepted; the engine takes them as one system.
