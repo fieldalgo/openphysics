@@ -16,13 +16,18 @@ from __future__ import annotations
 from . import em_axisymmetric as common
 
 BLOCK = "circuit"
-#: element kind: (required value, optional value or None)
-ELEMENTS = {"resistor": ("resistance", None), "inductor": ("inductance", None),
-            "capacitor": ("capacitance", "electric_potential"), "voltage_source": ("electric_potential", None),
-            "current_source": ("current", None)}
-VALUES = ("resistance", "inductance", "capacitance", "electric_potential", "current")
-_LATER = {kind: f"a circuit block takes {', '.join(ELEMENTS)}; a {kind} is not read from a document yet "
-                "(galerkin.circuit_eddy_current has it)" for kind in ("diode", "switch")}
+#: element kind: (required keys, optional keys)
+ELEMENTS = {"resistor": (("resistance",), ()), "inductor": (("inductance",), ()),
+            "capacitor": (("capacitance",), ("electric_potential",)), "voltage_source": (("electric_potential",), ()),
+            "current_source": (("current",), ()),
+            "diode": (("resistance", "blocking_resistance"), ("electric_potential",)),
+            "switch": (("resistance", "blocking_resistance", "time"), ("closed",))}
+KEYS = ("resistance", "blocking_resistance", "inductance", "capacitance", "electric_potential", "current", "time",
+        "closed")
+#: what a constant electric_potential of an element is
+_CONSTANT = {"capacitor": "its voltage at the first time", "diode": "its forward threshold"}
+#: a switch acts from an instant this close to one of the study's, in steps (the engine's own rule)
+_ON_GRID = 1e-9
 
 
 def _refuse(message, path, code="E-CONTRACT"):
@@ -43,11 +48,12 @@ def circuit_slots(p, drive_slots):
            {"pattern": f"{c}.ground", "kind": "id", "default": "0", "default_reason": "the node at 0 V is named 0"},
            {"pattern": f"{c}.elements", "kind": "structural", "forms": ["OBJECT"], "required": True},
            {"pattern": e, "kind": "structural", "forms": ["OBJECT"]},
-           {"pattern": f"{e}.element", "kind": "enum", "values": list(ELEMENTS), "required": True,
-            "refused_values": dict(_LATER)},
-           *nodes_slots(e)]
+           {"pattern": f"{e}.element", "kind": "enum", "values": list(ELEMENTS), "required": True},
+           *nodes_slots(e),
+           {"pattern": f"{e}.time", "kind": "quantity", "quantity": "time", "forms": ["TA"]},
+           {"pattern": f"{e}.closed", "kind": "bool"}]
     out += [{"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["QS", "AV"]}
-            for key in ("resistance", "inductance", "capacitance")]
+            for key in ("resistance", "blocking_resistance", "inductance", "capacitance")]
     return out + drive_slots(e, "electric_potential", "electric_potential") + drive_slots(e, "current", "current")
 
 
@@ -64,8 +70,48 @@ def checked_nodes(spec, at, *, distinct):
     return tuple(nodes)
 
 
-def check(p, path, branches, check_drive):
-    """Refuse a block that cannot be solved; ``branches`` is ``{name: document path}`` of the field's sources."""
+def _check_values(spec, kind, at, check_drive, times):
+    """The values of one element, against its kind and the study's ``times``."""
+    needed, optional = ELEMENTS[kind]
+    for key in KEYS:
+        if key in spec and key not in needed + optional:
+            _refuse(f"{at}.{key}: a {kind} takes {', '.join(needed + optional)}", f"{at}.{key}", "E-KEY-UNKNOWN")
+    for key in needed:
+        if key not in spec:
+            _refuse(f"{at}.{key}: a {kind} needs its {key}", f"{at}.{key}", "E-KEY-MISSING")
+        if kind in ("voltage_source", "current_source"):
+            check_drive(spec[key], f"{at}.{key}")
+        elif key != "time" and not float(spec[key]) > 0:
+            _refuse(f"{at}.{key}: above 0", f"{at}.{key}", "E-DOMAIN")
+    if kind in _CONSTANT and "electric_potential" in spec:
+        where = f"{at}.electric_potential"
+        if isinstance(spec["electric_potential"], dict):
+            _refuse(f"{where}: a {kind}'s electric_potential is {_CONSTANT[kind]}, one number", where, "E-VALUE-FORM")
+        if kind == "diode" and float(spec["electric_potential"]) < 0:
+            _refuse(f"{where}: a forward threshold is not negative", where, "E-DOMAIN")
+    if "blocking_resistance" in needed and not float(spec["resistance"]) < float(spec["blocking_resistance"]):
+        _refuse(f"{at}.blocking_resistance: above the resistance ({float(spec['resistance']):g} Ohm)",
+                f"{at}.blocking_resistance", "E-DOMAIN")
+    if kind == "switch":
+        _check_instants([float(v) for v in spec["time"]], f"{at}.time", times)
+
+
+def _check_instants(instants, where, times):
+    if not instants:
+        _refuse(f"{where}: a switch gives at least one instant at which it turns over", where, "E-VALUE-FORM")
+    if any(not b > a for a, b in zip(instants, instants[1:])):
+        _refuse(f"{where}: the instants increase strictly", where, "E-DOMAIN")
+    step = (times[-1] - times[0]) / (len(times) - 1)
+    for instant in instants:
+        k = round((instant - times[0]) / step)
+        if not 0 <= k < len(times) or abs(instant - times[k]) > _ON_GRID * step:
+            _refuse(f"{where}: {instant:.9g} s is not one of study.time's instants (steps of {step:.6g} s); choose the "
+                    "step so that it divides them", where, "E-DOMAIN")
+
+
+def check(p, path, branches, check_drive, times):
+    """Refuse a block that cannot be solved; ``branches`` is ``{name: document path}`` of the field's sources and
+    ``times`` the study's instants (s)."""
     block, where = p[BLOCK], f"{path}.{BLOCK}"
     elements = block["elements"]
     used = set()
@@ -74,21 +120,7 @@ def check(p, path, branches, check_drive):
         if name in branches:
             _refuse(f"{at}: {name!r} is also the name of {branches[name]}; every name is used once", at)
         used.update(checked_nodes(spec, at, distinct=True))
-        kind = spec["element"]
-        needed, optional = ELEMENTS[kind]
-        for key in VALUES:
-            if key in spec and key not in (needed, optional):
-                _refuse(f"{at}.{key}: a {kind} takes {needed}" + (f" and {optional}" if optional else ""),
-                        f"{at}.{key}", "E-KEY-UNKNOWN")
-        if needed not in spec:
-            _refuse(f"{at}.{needed}: a {kind} needs its {needed}", f"{at}.{needed}", "E-KEY-MISSING")
-        if kind in ("voltage_source", "current_source"):
-            check_drive(spec[needed], f"{at}.{needed}")
-        elif not float(spec[needed]) > 0:
-            _refuse(f"{at}.{needed}: above 0", f"{at}.{needed}", "E-DOMAIN")
-        if optional in spec and isinstance(spec[optional], dict):
-            _refuse(f"{at}.{optional}: a capacitor's {optional} is its voltage at the first time, one number",
-                    f"{at}.{optional}", "E-VALUE-FORM")
+        _check_values(spec, spec["element"], at, check_drive, times)
     for name, at in branches.items():
         used.update(p_nodes(p, path, at))
     ground = block.get("ground", "0")
@@ -121,12 +153,54 @@ def build(p, branches, path, signal):
             start = spec.get("electric_potential")
             out.append(engine.Capacitor(name, a, b, capacitance=float(spec["capacitance"]),
                                         electric_potential=None if start is None else float(start)))
+        elif kind == "diode":
+            start = spec.get("electric_potential")
+            out.append(engine.Diode(name, a, b, resistance=float(spec["resistance"]),
+                                    blocking_resistance=float(spec["blocking_resistance"]),
+                                    electric_potential=None if start is None else float(start)))
+        elif kind == "switch":
+            out.append(engine.Switch(name, a, b, resistance=float(spec["resistance"]),
+                                     blocking_resistance=float(spec["blocking_resistance"]),
+                                     time=[float(v) for v in spec["time"]], closed=bool(spec.get("closed", False))))
         elif kind == "voltage_source":
             out.append(engine.VoltageSource(name, a, b, electric_potential=signal(spec["electric_potential"])))
         else:
             out.append(engine.CurrentSource(name, a, b, current=signal(spec["current"])))
     out += [engine.FieldBranch(name, *p_nodes(p, path, at)) for name, at in branches.items()]
     return engine.Circuit(out, ground=p[BLOCK].get("ground", "0"))
+
+
+# ----------------------------------------------------------------------------- solving
+
+def solve(call, doc, p, path):
+    """``call()``, an engine solve with a circuit, with its refusal of an interrupted current as
+    ``E-INTERRUPTED-CURRENT`` and its warning about an alternating diode as ``W-DIODE-CHATTER``, each at the element it
+    names. Other errors and warnings pass."""
+    import warnings
+
+    from galerkin.circuit_eddy_current import CircuitChatterWarning, CircuitInterruptionError
+    from physmat.units import Diagnostic
+    elements = p[BLOCK]["elements"]
+
+    def named(text, kind):
+        """The path of the only element of a kind that the text names, else that of the elements."""
+        found = [n for n, spec in elements.items() if spec["element"] == kind and repr(n) in text]
+        return f"{path}.{BLOCK}.elements" + (f".{found[0]}" if len(found) == 1 else "")
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = call()
+    except CircuitInterruptionError as exc:
+        where = named(str(exc).split(" at t = ")[0], "switch")
+        _refuse(f"{where}: {exc}", where, "E-INTERRUPTED-CURRENT")
+    for w in caught:
+        if issubclass(w.category, CircuitChatterWarning):
+            found = Diagnostic("W-DIODE-CHATTER", named(str(w.message), "diode"), str(w.message))
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return result
 
 
 # ----------------------------------------------------------------------------- results
@@ -141,20 +215,31 @@ SERIES = {"element_current": ("current", "element_current", "elements"),
 
 
 def columns(solved):
-    """``{"elements", "nodes", "windings", "storages": [names]}``: the order of each array's columns."""
+    """``{"elements", "nodes", "windings", "storages": [names]}``: the order of each array's columns; with diodes or
+    switches also ``"states"``."""
+    states = {"states": [n for n in solved.current if n in solved.conducting]} if solved.conducting else {}
     return {"elements": list(solved.current), "nodes": list(solved.node_electric_potential),
-            "windings": list(solved.flux_linkage), "storages": list(solved.stored_energy)}
+            "windings": list(solved.flux_linkage), "storages": list(solved.stored_energy), **states}
 
 
 def arrays(solved, stack):
     names, count = columns(solved), len(solved.time)
-    return {key: stack(getattr(solved, field), names[of], count) for key, (field, _q, of) in SERIES.items()}
+    out = {key: stack(getattr(solved, field), names[of], count) for key, (field, _q, of) in SERIES.items()}
+    if solved.conducting:
+        out["element_conducting"] = stack(solved.conducting, names["states"], count).astype("int64")
+        out["numerical_dissipation"] = stack({"": solved.numerical_dissipation}, [""], count)[:, 0]
+    return out
 
 
 def field_specs(solved):
     names, count = columns(solved), len(solved.time)
-    return {key: {"quantity": quantity, "location": f"times_circuit_{of}", "shape": [count, len(names[of])],
-                  "components": names[of]} for key, (_f, quantity, of) in SERIES.items()}
+    out = {key: {"quantity": quantity, "location": f"times_circuit_{of}", "shape": [count, len(names[of])],
+                 "components": names[of]} for key, (_f, quantity, of) in SERIES.items()}
+    if solved.conducting:
+        out["element_conducting"] = {"quantity": None, "location": "times_circuit_states",
+                                     "shape": [count, len(names["states"])], "components": names["states"]}
+        out["numerical_dissipation"] = {"quantity": "numerical_dissipation", "location": "times", "shape": [count]}
+    return out
 
 
 def summary(solved, ground, value_object):
@@ -171,4 +256,13 @@ def summary(solved, ground, value_object):
         elements[n].update(pair(solved.flux_linkage[n], "flux_linkage"))
     for n in names["storages"]:
         elements[n].update(pair(solved.stored_energy[n], "stored_energy"))
-    return {"ground": ground, "nodes": names["nodes"], "elements": elements}
+    for n in names.get("states", ()):
+        elements[n].update(conducting_at_end=bool(solved.conducting[n][-1]),
+                           state_change_count=int(solved.state_change_count[n]))
+    out = {"ground": ground, "nodes": names["nodes"], "elements": elements}
+    if solved.conducting:
+        lost = solved.numerical_dissipation
+        k = int(np.argmax(np.abs(lost)))
+        out["largest_numerical_dissipation"] = {**value_object(float(lost[k]), "numerical_dissipation"),
+                                                "time": value_object(float(solved.time[k]), "time")}
+    return out
