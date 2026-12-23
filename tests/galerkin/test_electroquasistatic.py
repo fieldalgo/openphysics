@@ -543,6 +543,33 @@ def test_c7b_a_floating_conductor_keeps_its_charge():
     assert net <= 1e-12 * np.abs(r.charge_per_depth["top"]).max()
 
 
+@pytest.mark.parametrize("scheme,second", [("sdirk2", -255.5), ("backward_euler", 54.1)])
+@pytest.mark.parametrize("floating", [False, True])
+def test_metal_has_not_settled_at_the_first_instants(floating, scheme, second):
+    """What the page and the result's description say of metal at indices 0 and 1 (post hoc, from the independent
+    review of the code): which values are not usable, and that the others are right."""
+    names = ["dielectric", "copper", "dielectric"] if floating else ["copper", "dielectric"]
+    mesh, layer, left, right = layered(2, len(names), scale=0.5e-3 * len(names))
+    copper = np.array([name == "copper" for name in names])[layer]
+    time = np.arange(21) * 0.05
+    r = transient(mesh, time=time, relative_permittivity=np.where(copper, 1.0, 3.0), time_integration=scheme,
+                  electrical_conductivity=np.where(copper, COPPER, 1e-11), conductors={"a": (left, 100.0)}, ground=right)
+    height, gap = np.ptp(mesh.nodes[:, 1]), 0.5e-3 * (len(names) - 1)
+    steady = 1e-11 * 100.0 / gap * height
+    current, loss, charge = r.current_per_depth["a"] / steady, r.joule_power_per_depth / (100.0 * steady), charges(r)["a"]
+    assert loss[0] > 1e18
+    within("loss from index 1", np.max(np.abs(loss[1:] - 1.0)), 1e-9)
+    within("current from index 2", np.max(np.abs(current[2:] - 1.0)), 1e-9)
+    if floating:
+        within("current at index 1, floating metal", abs(current[1] - 1.0), 1e-9)
+    else:
+        assert current[0] > 1e18 and current[1] == pytest.approx(second, rel=1e-3)
+    within("current from the charge", np.max(np.abs(np.diff(charge)[1:] / 0.05 / steady - 1.0)), 1e-9)
+    stored = r.stored_energy_per_depth
+    within("balance from index 1", abs((stored[-1] - stored[1] + np.trapezoid(r.joule_power_per_depth[1:], time[1:]))
+                                       / (100.0 * (charge[-1] - charge[1])) - 1.0), 1e-9)
+
+
 def test_c7d_energy_balance_is_second_order():
     mismatch = []
     for n in (40, 80, 160):
