@@ -36,7 +36,7 @@ from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
 from ._shared_boundaries import refuse_contradictions
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -690,6 +690,7 @@ class ConjugateRunResult:
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not a value you chose"))
         self.warnings = notes
+        forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
 
     def result_lines(self) -> list:
