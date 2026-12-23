@@ -20,6 +20,7 @@
       "galerkin.electrostatics3d",
       "galerkin.electrostatics3d_open",
       "galerkin.electrostatic_force",
+      "galerkin.electrostatic_actuation",
       "galerkin.magnetostatics",
       "galerkin.eddy_current",
       "galerkin.stokes",

@@ -1,0 +1,292 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Electrostatic actuation and pull-in in 2D (galerkin.electrostatic_actuation): the registered gates B1 to B9, B11, B12.
+
+The criteria were registered before the code. References: the scalar equation of a column (exact in P2), beam equations
+solved as boundary value problems, and an independent staggered scikit-fem solve whose values are stored below.
+"""
+import numpy as np
+import pytest
+from scipy.constants import epsilon_0
+from scipy.optimize import minimize_scalar
+
+import galerkin.electrostatic_actuation as actuation
+from electrostatic_actuation_cases import cantilever, column, graded_beam
+from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
+                                              solve_electrostatic_actuation_2d)
+
+E, NU = 1e6, 0.3
+# beta = eps0 V^2 L^4 / (2 E' I g^3) at pull-in, E' = E/(1 - nu^2): Euler-Bernoulli beams without fringe field
+CLAMPED = 70.99135711512346           # clamped-clamped, with mid-plane stretching, g/h = 1/3
+CANTILEVER = 1.6808408998270608
+# midpoint of a beam's lower surface over g at 14370 V and 25866 V (h = 1/20, g = h/3), scikit-fem, 160 x 16 cells
+SKFEM = np.array([0.0499875606, 0.2179765607])
+
+
+def orders(errors):
+    e = np.abs(np.asarray(errors))
+    return np.log2(e[:-1]/e[1:])
+
+
+def beam_ratio(model, reference, inverse_h, level, nu=NU, **options):
+    h = 1.0/inverse_h
+    g = h/3
+    m, conditions = model(h, g, level)
+    p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=nu,
+                                        maximum_travel=0.42 if reference == CLAMPED else 0.46, **conditions, **options)
+    beta = p.pull_in_electric_potential**2*epsilon_0/(2*E/(1 - nu**2)*h**3/12*g**3)
+    return np.sqrt(beta/reference) - 1, p
+
+
+def column_equation(x, r):
+    """eps V^2/(2 (lambda + 2 mu) g^2) at travel x, r = g/H."""
+    F = 1 + r*x
+    return (1 - x)**2*F*(F*F - 1)/2
+
+
+@pytest.mark.parametrize("r", [0.01, 0.1, 1.0])
+def test_b1_column_is_exact_through_pull_in(r):
+    g = 1e-3
+    M = E*(1 - NU)/((1 + NU)*(1 - 2*NU))
+    m, conditions = column(g/r, g, width=g)
+    p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.8, **conditions)
+    x = np.asarray(p.travel)
+    volts = np.sqrt(2*M*g*g*column_equation(x, r)/epsilon_0)
+    charge = epsilon_0*g/(g*(1 - x))*volts
+    best = minimize_scalar(lambda x: -column_equation(x, r), bounds=(0.05, 0.95), method="bounded",
+                           options=dict(xatol=1e-12))
+    i = p.pull_in_index
+    errors = (np.max(np.abs(p.electric_potential[1:]/volts[1:] - 1)), np.max(np.abs(p.charge_per_depth[1:]/charge[1:] - 1)),
+              p.pull_in_electric_potential/np.sqrt(-best.fun*2*M*g*g/epsilon_0) - 1, x[i] - best.x)
+    print("B1", r, errors, x[i])
+    assert errors[0] <= 1e-9 and errors[1] <= 1e-9 and abs(errors[2]) <= 1e-9 and abs(errors[3]) <= 1e-6
+    assert abs(x[-1] - 0.8) <= 1e-12 and x[0] == 0.0
+    assert not np.any(p.stable[i:])
+    if r < 1:
+        assert np.all(p.stable[:i])                          # g = H loses its stability to ripples first (test below)
+    assert p.gap == pytest.approx(g, rel=1e-12) and p.units["electric_potential"] == "V"
+
+
+def check_b2(level, nu):
+    ratios = [beam_ratio(graded_beam, CLAMPED, n, level, nu)[0] for n in (20, 40, 80)]
+    print(f"B2 level {level} nu {nu}", ratios, orders(ratios))
+    assert np.all(orders(ratios) >= 1.7) and abs(ratios[-1]) <= 0.003
+
+
+def test_b2_clamped_beam_approaches_the_beam_equation():
+    check_b2(2, NU)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("nu", [NU, 0.0])
+def test_b2_clamped_beam_approaches_the_beam_equation_fine(nu):
+    check_b2(3, nu)
+
+
+def check_b3(level):
+    ratios, tips = zip(*((r, p.travel[p.pull_in_index]) for r, p in
+                         (beam_ratio(cantilever, CANTILEVER, n, level) for n in (20, 40, 80))))
+    print(f"B3 level {level}", ratios, tips)
+    assert abs(ratios[0]) > abs(ratios[1]) > abs(ratios[2]) and abs(ratios[2]) <= 0.02
+
+
+def test_b3_cantilever_with_its_tip_field():
+    check_b3(1)
+
+
+@pytest.mark.slow
+def test_b3_cantilever_with_its_tip_field_fine():
+    check_b3(2)
+
+
+def small_model(**options):
+    m, conditions = graded_beam(0.05, 0.05/3, 1)
+    arguments = dict(youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
+                     gap_region="gap", sliding_boundary=(), mesh_stiffness="area")
+    return actuation._Model(m, **{**arguments, **conditions, **options})
+
+
+def test_b4_equations_follow_from_one_potential():
+    model = small_model()
+    state = actuation._State(model.start, 0.0, np.zeros(len(model.free)), 1.0)
+    for _ in range(4):
+        state = actuation._advance(model, state, 0.05)
+    rng = np.random.default_rng(0)
+    n = model.n
+    # a state off equilibrium whose gap still follows the extension, and a direction that keeps it so
+    z = state.z.copy()
+    beta = 1.3*state.beta
+    interface = np.zeros(model.size)
+    interface[model.surface + n] = -0.02*model.gap*np.sin(np.pi*model.points[model.surface, 0])
+    interface *= np.isin(np.arange(model.size), model.free)
+    gap = np.setdiff1d(model.free[model.free < 2*n], np.concatenate([model.solid.dofs.ravel()]))
+    C = model.C.tocsr()
+    follow = interface.copy()
+    from scipy.sparse.linalg import spsolve
+    follow[gap] = spsolve(C[gap][:, gap].tocsc(), -(C @ interface[:2*n])[gap])
+    potential = np.zeros(model.size)
+    inside = model.free[(model.free >= 2*n) & (model.free < 3*n)]
+    potential[inside] = 0.01*rng.normal(size=len(inside))
+    z[inside] += 0.1*rng.normal(size=len(inside))
+    z[3*n:] = 0.0
+
+    def total(z):
+        U, W = model.energy(z)
+        return U - beta*W
+    r = model.residual(z, beta)
+    for direction, scale in ((follow, 1.0), (potential, -beta)):       # the potential's rows are divided by -beta
+        t = 1e-4
+        slope = (total(z + t*direction) - total(z - t*direction))/(2*t)
+        gradient = scale*(r @ direction)
+        reference = max(abs(beta*model.field_vector(z)[:3*n] @ direction[:3*n]), abs(gradient))
+        print("B4", slope, gradient)
+        assert abs(slope - gradient) <= 1e-6*reference
+    # symmetry of the condensed tangent, through its inverse
+    K, _ = model.tangent(state.z, state.beta)
+    lu = model.factor(K)
+    a, b = rng.normal(size=(2, len(model.solid_free)))
+
+    def inverse(v):
+        full = np.zeros(len(model.free))
+        full[model.solid_free] = v
+        return lu.solve(full)[model.solid_free]
+    x, y = inverse(a), inverse(b)
+    print("B4 symmetry", abs(b @ x - a @ y)/(np.linalg.norm(x)*np.linalg.norm(b)))
+    assert abs(b @ x - a @ y) <= 1e-10*np.linalg.norm(x)*np.linalg.norm(b)
+
+
+def test_b5_pull_in_is_the_zero_of_the_stiffness():
+    m, conditions = graded_beam(0.05, 0.05/3, 1)
+    volts = [electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.48, arc_step=ds,
+                                             **conditions).pull_in_electric_potential for ds in (0.05, 0.031)]
+    model = small_model()
+    states, i, _reason, _ = actuation._trace(model, stop_beta=None, stop_travel=0.48, targets=[], step=0.05)
+    before = states[i - 1]
+    crossing = actuation._between(model, before, 0.05, lambda s: model.smallest_eigenvalue(s.z, s.beta)[0])
+    by_eigenvalue = np.sqrt(crossing.beta/epsilon_0*E)*model.L
+    print("B5", volts[1]/volts[0] - 1, by_eigenvalue/volts[0] - 1)
+    assert abs(volts[1]/volts[0] - 1) <= 1e-8 and abs(by_eigenvalue/volts[0] - 1) <= 1e-6
+
+
+def test_b6_independent_staggered_solve():
+    differences = []
+    for level in (1, 2, 3):
+        m, conditions = graded_beam(0.05, 0.05/3, level)
+        s = solve_electrostatic_actuation_2d(m, youngs_modulus=E, poisson_ratio=NU, electric_potential=[14370.0, 25866.0],
+                                             **conditions)
+        middle = np.argmin(np.hypot(m.nodes[:, 0] - 0.5, m.nodes[:, 1]))
+        differences.append(np.abs(-s.displacement[:, middle, 1]/s.gap/SKFEM - 1))
+        assert np.all(s.stable) and np.allclose(s.electric_potential, [14370.0, 25866.0], rtol=1e-12, atol=0)
+    print("B6", differences)
+    assert np.all(differences[2] <= 1e-3) and np.all(np.diff(differences, axis=0) < 0)
+
+
+@pytest.mark.slow
+def test_b7_b12_mesh_convergence_and_extension_stiffness():
+    volts = [beam_ratio(graded_beam, CLAMPED, 20, level)[1].pull_in_electric_potential for level in (2, 3, 4)]
+    uniform = beam_ratio(graded_beam, CLAMPED, 20, 4, mesh_stiffness="uniform")[1].pull_in_electric_potential
+    changes = np.abs(np.diff(volts))/volts[-1]
+    print("B7", volts, changes, "B12", uniform/volts[-1] - 1)
+    assert changes[1] < changes[0] and changes[1] <= 1e-4
+    assert abs(uniform/volts[-1] - 1) <= changes[1]
+
+
+def test_b12_extension_stiffness():
+    a, b = (beam_ratio(graded_beam, CLAMPED, 20, 1, mesh_stiffness=s)[1].pull_in_electric_potential
+            for s in ("area", "uniform"))
+    print("B12", b/a - 1)
+    assert abs(b/a - 1) <= 6e-5                              # B7's last mesh change
+
+
+def test_b8_voltages_around_pull_in():
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
+    p = electrostatic_actuation_path_2d(m, maximum_travel=0.5, **material)
+    limit, travel = p.pull_in_electric_potential, p.travel[p.pull_in_index]
+    s = solve_electrostatic_actuation_2d(m, electric_potential=[0.0, 0.5*limit, 0.999*limit], **material)
+    assert np.all(s.stable) and s.pull_in_index is None and s.travel[0] == 0.0 and s.travel[2] < travel
+    with pytest.raises(PullInError, match="above the pull-in voltage") as caught:
+        solve_electrostatic_actuation_2d(m, electric_potential=[0.5*limit, 1.001*limit], **material)
+    assert caught.value.path.pull_in_electric_potential == pytest.approx(limit, rel=1e-9)
+
+
+def test_unstable_states_before_the_maximum_are_refused():
+    """A soft layer as thick as the gap ripples before the voltage has its maximum: the curve says so, and a voltage
+    there is refused. Found while B1 was being tested; not a registered gate."""
+    m, conditions = column(1e-3, 1e-3, width=4e-3, n=8)
+    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
+    p = electrostatic_actuation_path_2d(m, maximum_travel=0.45, **material)
+    first = int(np.argmin(p.stable))
+    print("ripples from travel", p.travel[first], "V/V_max", p.electric_potential[first]/p.pull_in_electric_potential)
+    assert first < p.pull_in_index and 0.2 < p.travel[first] < 0.3
+    with pytest.raises(PullInError, match="not stable at a fixed voltage"):
+        solve_electrostatic_actuation_2d(m, electric_potential=0.97*p.pull_in_electric_potential, **material)
+    assert np.all(solve_electrostatic_actuation_2d(m, electric_potential=0.5*p.pull_in_electric_potential, **material).stable)
+
+
+def test_b8_unconverged_states_are_never_returned(monkeypatch):
+    model = small_model()
+    start = actuation._State(model.start, 0.0, np.zeros(len(model.free)), 1.0)
+    first = actuation._advance(model, start, 0.05)
+    assert actuation._advance(model, first, 3.0) is None      # the predictor pushes the surface through the ground
+    folded = model.start.copy()
+    folded[model.surface + model.n] = -1.5*model.gap
+    assert model.inverted(folded) and not model.inverted(first.z)
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
+    converged = actuation._advance
+
+    def stops(model, state, ds):
+        new = converged(model, state, ds)
+        return None if new is None or np.max(model.travel_of(new.z)) > 0.2 else new
+    monkeypatch.setattr(actuation, "_advance", stops)
+    with pytest.raises(ActuationConvergenceError) as caught:
+        electrostatic_actuation_path_2d(m, maximum_travel=0.5, **material)
+    path = caught.value.path
+    assert 0.19 < path.travel[-1] <= 0.2 and path.pull_in_index is None and np.all(path.stable)
+    with pytest.raises(ActuationConvergenceError, match="before electric_potential"):
+        solve_electrostatic_actuation_2d(m, electric_potential=2*path.electric_potential[-1], **material)
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-6, 1e3])
+def test_b9_units(scale):
+    curves = []
+    for s, modulus in ((1.0, E), (scale, 1.0), (scale, 1e12)):
+        m, conditions = graded_beam(0.05, 0.05/3, 1, scale=s)
+        p = electrostatic_actuation_path_2d(m, youngs_modulus=modulus, poisson_ratio=NU, maximum_travel=0.48, **conditions)
+        curves.append((p.pull_in_index, np.asarray(p.travel), np.asarray(p.electric_potential)/(s*np.sqrt(modulus)),
+                       np.asarray(p.charge_per_depth)/(s*np.sqrt(modulus))))
+    for c in curves[1:]:
+        assert c[0] == curves[0][0]
+        for a, b in zip(c[1:], curves[0][1:]):
+            assert np.max(np.abs(a - b)) <= 1e-9*np.max(np.abs(b))
+
+
+def test_b11_no_pull_in_is_reported_as_none():
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    material = dict(poisson_ratio=NU, **conditions)
+    limit = electrostatic_actuation_path_2d(m, youngs_modulus=E, maximum_travel=0.5, **material).pull_in_electric_potential
+    p = electrostatic_actuation_path_2d(m, youngs_modulus=1e4*E, maximum_travel=0.9, electric_potential=2*limit,
+                                        **material)
+    assert p.pull_in_index is None and p.pull_in_electric_potential is None and np.all(p.stable)
+    assert p.electric_potential[-1] == pytest.approx(2*limit, rel=1e-12) and p.travel[-1] < 1e-3
+    short = electrostatic_actuation_path_2d(m, youngs_modulus=E, maximum_travel=0.2, **material)
+    assert short.pull_in_index is None and short.travel[-1] == pytest.approx(0.2, rel=1e-12)
+
+
+def test_inputs_are_checked():
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    good = dict(youngs_modulus=E, poisson_ratio=NU, electric_potential=1.0, **conditions)
+    for change, message in ((dict(electric_potential=[2.0, 1.0]), "increasing"), (dict(electric_potential=-1.0), "increasing"),
+                            (dict(youngs_modulus=0.0), "youngs_modulus"), (dict(poisson_ratio=0.5), "poisson_ratio"),
+                            (dict(ground=[]), "ground"), (dict(ground=m.boundary["top"]), "gap region"),
+                            (dict(prescribed_displacement={"top": (0, 1.0)}), "pair of 0"),
+                            (dict(prescribed_displacement={"walls": (0, 0)}), "not on the solid"),
+                            (dict(sliding_boundary="top"), "exterior boundary of the gap"),
+                            (dict(prescribed_displacement={"sides": (0, None)}), "free to move rigidly"),
+                            (dict(gap_region="air"), "gap_region"), (dict(arc_step=0.5), "arc_step"),
+                            (dict(mesh_stiffness="stiff"), "mesh_stiffness")):
+        with pytest.raises(ValueError, match=message):
+            solve_electrostatic_actuation_2d(m, **{**good, **change})
+    with pytest.raises(TypeError):
+        solve_electrostatic_actuation_2d(m, **{**good, "youngs_modulus": "1e6"})
