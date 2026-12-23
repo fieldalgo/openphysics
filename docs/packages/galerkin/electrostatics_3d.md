@@ -94,8 +94,8 @@ the required nonempty `ground`.
 - Column `j` is the solve with conductor `j` at 1 V and every other conductor and the ground at 0 V.
 - One stiffness matrix and one SuperLU factor of its free block serve every column.
 - Entry `(i, j)` is the charge route, the reaction sum on conductor `i`.
-- The energy route `V_i^T K V_j` must agree with it to `1e-10` of the largest entry (`ValueError`
-  otherwise). Only then is the matrix symmetrised to `(C + C^T)/2` and returned.
+- The energy route `int E_i . D_j`, summed over the tetrahedra from their fields, reads neither the
+  stiffness nor the reactions. It must agree to `1e-10` of the largest entry (`ValueError` otherwise). Only then is the matrix symmetrised to `(C + C^T)/2` and returned.
 - A real permittivity gives a symmetric positive definite matrix. A lossy one gives a complex
   matrix whose loss matrix `Im C` is positive semidefinite.
 
@@ -149,7 +149,7 @@ to 1e-12. Measured 2026-12-04 on Linux, Python 3.12, a four-core Intel Xeon at 2
 
 | Gate | Criterion | Measured |
 |---|---|---|
-| EC1 energy vs charge route | `<= 1e-10` of `max|Q|`, before symmetrising, with `K` from `assemble_stiffness_3d`; a doctored energy stiffness must raise | `6.2e-16`; asymmetry `5.1e-17`; raises |
+| EC1 energy vs charge route | `<= 1e-10` of `max|Q|`, before symmetrising, with `K` from `assemble_stiffness_3d`; a stiffness 1% off, and held-node reactions 0.1% off, must raise | `6.2e-16`; asymmetry `5.1e-17`; raises |
 | EC2 layered plate, 1 × 1 × 0.3 m, eps 2 below the grid plane z = 0.1 and 5 above, exact in P1 | C, energy and nodal potential `<= 1e-12` | `2.2e-15`, `6.2e-15`, `2.2e-15 V` |
 | EC4(a) two shells (0.5, 0.75, 1.0 m), eps 2 and 5, h = 0.1 | `C12 = -C11`, and `C22 - C11` equal to a solve on the outer gap alone, `<= 1e-10` | `2.6e-17`; `0.0` |
 | EC5 scikit-fem `ElementTetP1` on the EC4 mesh | `<= 1e-9` of `max|C|` | `2.1e-16` |
@@ -229,4 +229,8 @@ At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh
 - No anisotropic permittivity, and no JAX or PyTorch derivatives (NumPy only).
 - Free charge is a prescribed density, constant on each tetrahedron.
 - Charges come from the assembled reactions, not from integrating `D.n` over faces.
+- A dense body that touches no conductor is still refused from a permittivity ratio of `1e11`: its potential, set
+  by a flux that much smaller than its stiffness, is lost to rounding. No wrong value is returned.
+- A ratio of `1e6` together with a gap of `1e-6` of the model's size or thinner is at the edge of the checks.
+  A few such problems are refused, and which ones depends on the factorization's ordering.
 - epsilon_0 is `scipy.constants.epsilon_0`, so its value follows the installed SciPy.
