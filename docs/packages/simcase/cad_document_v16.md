@@ -1246,9 +1246,9 @@ same as today. With it, the reply's `plc` (still version 2) gains one key, `edge
   of a model edge's samples, on that edge's curve (the kernel's curve projection); else on the surface of the face
   the facet belongs to (its surface projection). An edge between two faces is always such a segment; a contact
   area's facets lie on the same surface on both sides. The point is in millimetres, written with the full precision
-  of `vertices_mm`, and its distance to that curve or surface, as the kernel measures it, is at most 1e-9 times the
-  body's bounding-box diagonal.
-- **No point.** `null` where the kernel gives none: its projection fails, or does not reach that distance. This
+  of `vertices_mm`, and it projects onto itself within 1e-9 mm (the distance between the point and its own projection
+  onto that curve or surface). The reply with the option is about twice as long as without it.
+- **No point.** `null` where the kernel gives none: its projection fails, or does not reach 1e-9 mm. This
   happens on a face the kernel describes only by its own triangles, whose surface is reached through the kernel's
   face query. The worker does not fall back to the chord midpoint; what to do with such an edge is the server's
   (section 17.3).
