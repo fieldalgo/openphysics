@@ -385,7 +385,7 @@ def test_k2b_ii_a_shared_node_starts_half_melted_and_keeps_the_heat(record_prope
     for own, there in zip((heat_s, heat_p), now):
         assert abs(there[unshared].sum() - own[unshared].sum()) <= 1e-12 * max(abs(own[unshared].sum()), 1.0)
     names = list(r.mesh.region_names)
-    stored0 = a["region_stored_heat_per_depth"][0]
+    stored0 = a["latent_heat_per_depth"][0] + a["sensible_heat_per_depth"][0]
     moved = {"background": float(stored0[names.index("background")] - heat_s.sum()),
              "pcm": float(stored0[names.index("pcm")] - heat_p.sum())}
     print(f"K2b (ii) heat moved between regions at shared nodes at t0 (J/m): {moved}")
@@ -417,8 +417,9 @@ def test_k3_per_region_heat_written_here_and_the_step_balance():
     T = a["temperature"]
     laws = {"paraffin": lambda T: h_pcm(T, CS_P, CL_P, L_P, TS_P, TL_P),
             "background": lambda T: C_AL * (T - 295.0)}            # the inert region referred to its own start
-    stored, latent = a["region_stored_heat_per_depth"], a["latent_heat_per_depth"]
-    np.testing.assert_allclose(latent + a["sensible_heat_per_depth"], stored, rtol=1e-12, atol=0)
+    latent = a["latent_heat_per_depth"]
+    stored = latent + a["sensible_heat_per_depth"]                 # each region's stored heat
+    np.testing.assert_allclose(stored, r.region_arrays()["stored_heat_per_depth"], rtol=1e-12, atol=0)
     for k, name in enumerate(names):
         w = lumped(r.mesh, k)
         by_hand = np.array([np.sum(w * laws[name](T[n])) for n in range(len(T))])
@@ -453,7 +454,7 @@ def test_k4_units_round_trip_save_and_load(tmp_path):
     out = si.save(tmp_path / "out")
     from pathlib import Path
     with np.load(Path(out) / "fields.npz") as saved:
-        for key in ("liquid_fraction", "melted_area", "triangle_regions", "region_stored_heat_per_depth"):
+        for key in ("liquid_fraction", "melted_area", "triangle_regions", "sensible_heat_per_depth"):
             np.testing.assert_array_equal(saved[key], a[key])
     summary = json.loads((Path(out) / "summary.json").read_text(encoding="utf-8"))
     assert summary["result_format"] == "thermal.phase_change2d-regions-result-v1"

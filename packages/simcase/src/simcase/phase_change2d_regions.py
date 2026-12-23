@@ -457,7 +457,6 @@ class PhaseChangeRegionsRunResult:
                "volumetric_enthalpy": np.asarray(s.volumetric_enthalpy, dtype=float),
                "heat_flux": np.asarray(s.heat_flux, dtype=float),
                "stored_heat_per_depth": np.asarray(s.stored_heat_per_depth, dtype=float),
-               "region_stored_heat_per_depth": regional["stored_heat_per_depth"],
                "latent_heat_per_depth": regional["latent_heat_per_depth"],
                "sensible_heat_per_depth": regional["sensible_heat_per_depth"],
                "melted_area": regional["melted_area"],
