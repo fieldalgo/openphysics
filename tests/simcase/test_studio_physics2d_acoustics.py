@@ -533,3 +533,49 @@ def test_r_k_the_empty_form_for_another_boundary_changes_nothing():
         doc = shipped(name)
         got = page({"action": "edit", "doc": doc, "ops": [["addBoundary", "", "outward_normal_velocity", ""]]})
         assert got.get("doc") == doc, (name, got)
+
+
+# ----------------------------------------------------------------------------- post hoc: perforated plates
+
+PERFORATED = ("perforated_absorber", "perforated_lined_duct")
+
+
+def _example(name) -> dict:
+    return json.loads((ROOT / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", PERFORATED)
+def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_runs_and_applies_unchanged(client, name):
+    """Post hoc (not registered; asked for when the page moved onto the absorber commits): the page does not edit
+    perforated plates. A document with them opens, shows each as a read-only row, runs what simcase.run runs (N1),
+    closes its power balance with the plates' dissipation at or below 1e-9 (B), and Apply leaves it byte-identical."""
+    doc = _example(name)
+    plates = entry(doc)["perforated_plates"]
+    ok = client.post("/api/physics2d/check", json={"doc": doc}).json()
+    assert ok["ok"] is True and ok["adapter"] == "acoustics2d", ok
+    rows = {key: text for key, _label, text in page({"action": "rows", "doc": doc})}
+    for plate, p in plates.items():
+        assert f"plate.{plate}" in rows and p["hole_diameter"] in rows[f"plate.{plate}"]
+        html = page({"action": "settings", "doc": doc, "row": f"plate.{plate}"})
+        assert "data-ac-plate" in html and "[" not in html, html          # a note and a list: no input, no form
+        assert page({"action": "paths", "doc": doc, "paths": [f"physics.sound.perforated_plates.{plate}.hole_diameter"]}) \
+            == [f"plate.{plate}"]
+    menus = client.get("/api/quantities").json()["quantities"]
+    forms = page({"action": "apply_unchanged", "doc": doc, "menus": menus})
+    assert forms and all(f.get("same") is True for f in forms), [f for f in forms if not f.get("same")]
+    assert not any(f["row"].startswith("plate.") for f in forms)
+    status, rec, _s = route(client, doc)
+    assert status["status"] == "done", status
+    result = run(Document.from_dict(_example(name)), verbose=False)
+    assert rec["result_sha256"] == A.digests(result)
+    rows_by_frequency = {r["frequency"]["value"]: r for r in result.summary()["frequencies"]}
+    for j, f in enumerate(rec["frequency"]["values"]):
+        bal = rec["steps"]["balance"][j]
+        want = sum(p["interior_impedance_dissipation_per_depth"]["value"] for p in rows_by_frequency[f]["perforated_plates"].values())
+        assert bal["plates"] == want and bal["ratio"] <= A.CLOSURE_BOUND, bal
+        values = {label: v for label, v, _u in rec["steps"]["values"][j]}
+        for plate in plates:
+            got = values[f"Dissipation in the perforated plate {plate} per metre of depth"]
+            assert got == rows_by_frequency[f]["perforated_plates"][plate]["interior_impedance_dissipation_per_depth"]["value"]
+    assert "balances" in page({"action": "tables", "record": rec})["balance"]
+    assert not any(w["code"] == "W-POWER-BALANCE" for w in rec["warnings"])

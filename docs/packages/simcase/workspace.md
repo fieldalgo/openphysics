@@ -2843,6 +2843,8 @@ foam layer on a rigid wall (its absorption coefficient).
   that model) and the element size. Each field's label lists the reader's units, and the check route answers each
   edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
   warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
+  [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
+  values, the run uses them as written and Apply keeps them.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the graph keeps every frequency.
@@ -2858,8 +2860,9 @@ foam layer on a rigid wall (its absorption coefficient).
   impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
   pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
-  with the cut-on frequency of its boundary, and each porous region's effective density and bulk modulus.
-- **Balance.** input = viscous + thermal + absorbed (+ porous) and its relative closure: "balances" at or below 1e-9
+  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
+  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model.
+- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) and its relative closure: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
   defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
