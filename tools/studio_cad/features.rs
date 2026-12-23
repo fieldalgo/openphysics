@@ -1616,7 +1616,19 @@ impl Features {
         let names: Vec<Value> = (0..target.body.face_count())
             .map(|f| json!(refs.get(f).cloned().flatten().unwrap_or_else(|| format!("?{body}/{f}"))))
             .collect();
-        let (solid, mut reply) = defeature::remove(&target, &groups, &|f| kept.contains(&f), &|f| names[f].clone()).map_err(|e| at(&path, e))?;
+        let keep = |f: usize| kept.contains(&f);
+        let name = |f: usize| names[f].clone();
+        let (solid, mut reply) = match defeature::remove(&target, &groups, &keep, &name) {
+            Ok(done) => done,
+            // the kernel refused groups found at the asked sizes: once more with the survey's groups (section 5.2)
+            Err(e) if e.params.as_ref().is_some_and(|p| p["reason"] == "kernel" && p["complete"] == true) => {
+                match defeature::regrouped(&target, &groups, &sizes, diagonal, &e, &keep, &name) {
+                    Some(done) => done,
+                    None => return Err(at(&path, e)),
+                }
+            }
+            Err(e) => return Err(at(&path, e)),
+        };
         reply["id"] = json!(id);
         if let Some(key) = key.as_deref() {
             defeature::keep(key, &solid, &reply);
