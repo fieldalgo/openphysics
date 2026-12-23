@@ -36,9 +36,11 @@ class PlateModesResult(ResultSurface):
 
     mode_displacement (mode, N + E, 3) [u_x, u_y, w] at the vertices, then the midpoints of ``edges`` (w is linear
     along an edge; u is zero when it is not an unknown); mode_rotation (mode, N + E, 2) beta (1/m); modal_mass
-    (kg) of each mode on that scale."""
+    (kg) of each mode on that scale. relative_residual: |K x - w^2 M x| / (|K x| + |w^2 M x|); it can be large for a very
+    thin structure, whose forces are small differences, while the frequency is right. rounding_error_estimate: what rounding
+    leaves in the squared frequency, relative; it says nothing about the mesh."""
     UNITS = MappingProxyType({"frequency": "Hz", "mode_displacement": "1", "mode_rotation": "1/m",
-                              "modal_mass": "kg", "relative_residual": "1"})
+                              "modal_mass": "kg", "relative_residual": "1", "rounding_error_estimate": "1"})
     BASIS = "3d"
 
     frequency: np.ndarray
@@ -47,6 +49,7 @@ class PlateModesResult(ResultSurface):
     modal_mass: np.ndarray
     edges: np.ndarray
     relative_residual: np.ndarray
+    rounding_error_estimate: np.ndarray
 
 
 @dataclass(frozen=True, eq=False)
@@ -62,17 +65,18 @@ class ShellModesResult(ResultSurface):
     modal_mass: np.ndarray
     edges: np.ndarray
     relative_residual: np.ndarray
+    rounding_error_estimate: np.ndarray
 
 
 def _solve(model, density, inertia, count):
     """``inertia``: scaled I0, I1, I2 (density over ``density``)."""
-    squared, x, residual = _p.lowest_frequencies(model, _p.mass_matrix(model, *inertia), count)
+    squared, x, residual, estimate = _p.frequencies(model, _p.mass_matrix(model, *inertia), count)
     frequency = np.sqrt(squared) * np.sqrt(model.modulus / density) / model.length / (2 * np.pi)
     displacement, rotation, scale = model.fields(x)
     # the solved modes have unit scaled mass; the scaled unit of mass is density length^3
     kind = ShellModesResult if model.kind == "shell" else PlateModesResult
     return kind(frequency, displacement, rotation, scale ** 2 * density * model.length ** 3, model.geo.edges.copy(),
-                residual)
+                residual, estimate)
 
 
 def _layer_inertia(layers, densities, density, length):

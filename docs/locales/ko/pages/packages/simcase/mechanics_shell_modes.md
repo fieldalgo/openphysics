@@ -109,7 +109,9 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
   `buckling_scope`에 이 말이 나옵니다.
 - 압력이 있으면 `pressure_load`와 `pressure_load_note`가 방향이 고정된 압력임을 다시 알려 줍니다.
 
-모든 요약에 가장 큰 고유값 잔차 `maximum_relative_residual`과 메시 개수가 있고, 닫힌 원통과 구면에는 `mesh.closed: true`, 적층에는 층과
+모든 요약에 `rounding_error_estimate`와 `maximum_relative_residual`, 메시 개수가 있습니다. 앞의 것은 진동수의 제곱이나 하중계수에 반올림이
+남긴 가장 큰 상대 오차이고(메시의 오차가 아님), 뒤의 것은 가장 큰 고유값 잔차로, [아주 얇은 구조](../galerkin/plate_shell_modes.md#아주-얇은-구조)에서는 값이
+맞아도 클 수 있습니다. 닫힌 원통과 구면에는 `mesh.closed: true`, 적층에는 층과
 강성이 있습니다.
 
 ## 결과
