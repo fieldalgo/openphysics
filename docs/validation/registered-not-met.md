@@ -1882,6 +1882,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The default order's two contact currents disagree with each other"
   - **Next action:** not documented
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "currents within 1e-9 plus their rounding scales"
+- **Item** ([Resolution check](../packages/galerkin/semiconductor.md#resolution-check)): Id: D1; Case: G10's four cases at -1, 0, 0.5, 1, 2 V on the uniform (2, 1, 0.5 nm) and graded (0.08–0.02 nm) strips; Gate: every point off by more than 1 mV warned; none of the graded finest level; Measured: **threshold 1 (registered): registered, not met.** Points of 1.2–4.2 mV are silent; errors above 1 mV start at ratio 0.38. Threshold 0.25 (amendment 2): met (graded finest at most 0.12)
+  - **Cause:** "errors above 1 mV start at ratio 0.38"
+  - **Next action:** "Threshold 0.25 (amendment 2): met"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "every point off by more than 1 mV warned"
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
 
