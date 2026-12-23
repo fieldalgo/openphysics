@@ -98,8 +98,8 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
 
 - 2D, P1, 작은 변형, 끝 둘레의 균질 등방 선형 탄성, 고리 안의 곧은 균열입니다.
 - 계면(이종 재료) 균열, 곧 박리의 경우는 다루지 않습니다.
-- 균열 성장과 피로 법칙이 없습니다.
-- 3D 균열 앞선이 없습니다.
+- 여기에는 균열 진전이 없습니다. [crack_growth](crack_growth.md)가 K 표를 받습니다.
+- 2D 전용입니다. 3D 균열 앞면은 [fracture3d](fracture3d.md)를 쓰십시오.
 - 준균일 메시에서 J와 K는 h에 대해 1차로 수렴합니다. 균열 끝 특이점이 어느 요소 차수든 제한합니다. 1/4점 요소나 보강 요소는 제공하지 않습니다.
 
 ## 검증
