@@ -45,7 +45,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
-from . import flow2d, flow3d, results_common
+from . import flow2d, flow3d, results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -94,7 +94,9 @@ def _entry_slots(type_name):
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
            {"pattern": f"{p}.prescribed_velocity", "kind": "structural", "forms": ["OBJECT"], "required": True},
-           *_value_slots(f"{p}.prescribed_velocity.*", "velocity", d),
+           *(velocity_profile.slots(f"{p}.prescribed_velocity.*", "velocity",
+                                    lambda at: _value_slots(at, "velocity", 2)) if d == 2 else
+             _value_slots(f"{p}.prescribed_velocity.*", "velocity", d)),
            {"pattern": f"{p}.traction", "kind": "structural", "forms": ["OBJECT"]},
            *_value_slots(f"{p}.traction.*", "traction", d),
            *_value_slots(f"{p}.body_force_density", "body_force_density", d),
@@ -264,7 +266,8 @@ class BoundaryVelocities:
 
     def values(self, t) -> dict:
         """``{tag: (u, v (, w))}`` of the document at a time."""
-        return {tag: tuple(vector_at(parts, t).tolist()) for tag, parts in self.prescribed.items()}
+        return {tag: parts.at(t) if isinstance(parts, velocity_profile.Profile) else tuple(vector_at(parts, t).tolist())
+                for tag, parts in self.prescribed.items()}
 
     def at(self, t):
         """``rule``'s ``(velocities, taken, changed)`` at a time."""
@@ -280,7 +283,8 @@ class BoundaryVelocities:
         """``({tag: velocity or callback of the engine}, {tag: {earlier tag: points}})``. A tag that shares no point and
         has no table is handed on as its constant; which points are shared does not depend on the time ``start``."""
         taken = self.at(start)[1]
-        return {tag: self._callback(tag) if tag in taken or timed(parts) else tuple(parts)
+        return {tag: self._callback(tag) if tag in taken or isinstance(parts, velocity_profile.Profile) or timed(parts)
+                else tuple(parts)
                 for tag, parts in self.prescribed.items()}, taken
 
     def _callback(self, tag):
@@ -312,7 +316,10 @@ def _check_entry_values(p, path, d):
             if bname in owner:
                 _refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
-            check_vector(value, at, key, d)
+            if key == "prescribed_velocity" and d == 2 and velocity_profile.is_profile(value):
+                velocity_profile.check(value, at, lambda v, where, name: check_vector(v, where, name, 2))
+            else:
+                check_vector(value, at, key, d)
     if p.get("body_force_density") is not None:
         check_vector(p["body_force_density"], f"{path}.body_force_density", "body_force_density", d)
     if p.get("initial_velocity") is not None:
@@ -451,13 +458,20 @@ def _loads(doc, d):
             np.zeros(d) if initial is None else np.array([float(v) for v in initial]))
 
 
+def boundary_parts(mesh, given, path) -> dict:
+    """``{name: parts of its vector, or velocity_profile.Profile}`` of a document's 2D ``prescribed_velocity`` (``given``)."""
+    return {b: v if isinstance(v, velocity_profile.Profile) else parts_of(v, 2)
+            for b, v in velocity_profile.on_mesh(mesh, given, path).items()}
+
+
 def boundary_velocities(doc, mesh, tag_of=None) -> BoundaryVelocities:
     """The document's ``BoundaryVelocities`` on its solve mesh: the triangle mesh, or the ``QuadraticMesh3D`` with
     ``tag_of``."""
-    given = _entry(doc)[1]["prescribed_velocity"]
+    _name, p, path, _kind = _entry(doc)
+    given = p["prescribed_velocity"]
     if tag_of is None:
         return BoundaryVelocities(lambda values: flow2d.boundary_values(mesh, values),
-                                  {b: parts_of(v, 2) for b, v in given.items()})
+                                  boundary_parts(mesh, given, f"{path}.prescribed_velocity"))
     return BoundaryVelocities(lambda values: flow3d.boundary_values(mesh, values),
                               {tag_of[b]: parts_of(v, 3) for b, v in given.items()})
 
@@ -483,7 +497,9 @@ def solver_arguments2d(doc, mesh, region_materials):
     materials = doc.si.get("materials") or {}
     traction, body, initial = _loads(doc, 2)
     _name, p, path = common.entry(doc)
-    refuse_contradictions(mesh.boundary_edges.__getitem__, p["prescribed_velocity"], f"{path}.prescribed_velocity")
+    where = f"{path}.prescribed_velocity"
+    refuse_contradictions(mesh.boundary_edges.__getitem__, velocity_profile.on_mesh(mesh, p["prescribed_velocity"], where),
+                          where)
     velocity, taken = boundary_velocities(doc, mesh).arguments(study_times(doc)[0])
 
     def initial_velocity(x, y, v=initial):
