@@ -739,15 +739,24 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         return R, scale
 
     parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
+    momentum_free = np.zeros(size, dtype=bool)
+    momentum_free[:2 * n2] = True
+    momentum_free &= free
+    control_scale = []
 
     def normalized(R, scale):
         return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
                     for part in parts), default=0.0)
 
-    def control_norm(R):
-        # the step control uses the plain residual norm: it grows with a diverging state, which the
-        # self-normalized residual (bounded by 1) does not show
-        return float(np.linalg.norm(R[free]))
+    def control_norm(R, scale):
+        # the step control uses the momentum residual over the momentum rows' largest term at the first assembly,
+        # held fixed: it grows with a diverging state, which the self-normalized residual (bounded by 1) does not
+        # show, and it does not depend on the units. Chosen after measurement (post hoc): the plain 2-norm of all
+        # rows summed different units, and a combination of the three blocks' norms took 37 to 140 steps on the
+        # flat plate M1 depending on the CPU kernel; the momentum block alone takes the old 26 and 34
+        if not control_scale:
+            control_scale.append(max(float(np.max(scale[momentum_free])), np.finfo(float).tiny))
+        return float(np.linalg.norm(R[momentum_free])) / control_scale[0]
 
     def gauge_matrix():
         return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
@@ -780,7 +789,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
-        control = control_norm(R)
+        control = control_norm(R, scale)
         if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
             if saved is None:
                 raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
