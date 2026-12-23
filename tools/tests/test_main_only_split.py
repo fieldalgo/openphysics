@@ -638,7 +638,7 @@ def test_the_order_gates_run_tests_the_default_run_does_not_define():
         found = set(SWITCH_READ.findall(text))
         assert len(found) == 1, (path, found)
         switches |= found
-        assert f"def {name}(" in text, node
+        assert f"def {name.split('[')[0]}(" in text, node
     assert all(step.get("env", {}).get(s) == "1" for s in switches), (switches, step.get("env"))
     clean = {k: v for k, v in os.environ.items() if not k.startswith("OPENPHYSICS_")}
     for env, expected in ((clean, set()), ({**clean, **{s: "1" for s in switches}}, set(nodes))):
@@ -650,7 +650,7 @@ def test_the_order_gates_run_tests_the_default_run_does_not_define():
         assert {n for n in nodes if n in collected} == expected, (expected, sorted(collected))
 
 
-def test_the_order_gates_run_at_once_and_any_failure_counts(tmp_path):
+def test_the_order_gates_run_four_at_once_and_any_failure_counts(tmp_path):
     # The step as written, with a stand-in for pytest: each node in its own process, all results checked.
     if os.name == "nt":
         pytest.skip("the step runs in bash on Linux")
@@ -665,13 +665,20 @@ if sys.argv[1] == "-":
     sys.exit()
 out = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--junitxml="))
 name = next(a for a in sys.argv if "::" in a).split("::")[-1]
-open(os.environ["RUNNER_TEMP"] + "/started-" + name, "w").close()
-for _ in range(200):  # each waits until all have started: one after another they would never all be there
-    if len([f for f in os.listdir(os.environ["RUNNER_TEMP"]) if f.startswith("started-")]) == {len(nodes)}:
+folder = os.environ["RUNNER_TEMP"]
+count = lambda kind: len([f for f in os.listdir(folder) if f.startswith(kind)])
+open(folder + "/running-" + name, "w").close()
+open(folder + "/started-" + name, "w").close()
+for _ in range(200):  # each waits until four have started: one after another they would never be there
+    if count("started-") >= 4:
         break
     time.sleep(0.05)
 else:
     sys.exit("not at once")
+time.sleep(0.1)
+if count("running-") > 4:
+    open(folder + "/too-many", "w").close()
+os.remove(folder + "/running-" + name)
 bad = os.environ.get("BAD") == name
 skipped = int(os.environ.get("SKIPPED") == name)
 open(out, "w").write(f'<testsuites><testsuite skipped="{{skipped}}" failures="{{int(bad)}}" errors="0" tests="1"><testcase name="{{name}}"/></testsuite></testsuites>')
@@ -685,7 +692,9 @@ sys.exit(int(bad))
         folder = tmp_path / label
         folder.mkdir()
         env = dict(os.environ, RUNNER_TEMP=str(folder), PATH=f"{stub.parent}{os.pathsep}{os.environ['PATH']}", **extra)
-        return subprocess.run([BASH, "-e", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        done = subprocess.run([BASH, "-e", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        assert not (folder / "too-many").exists()
+        return done
 
     good = run("good")
     assert good.returncode == 0, good.stdout + good.stderr
