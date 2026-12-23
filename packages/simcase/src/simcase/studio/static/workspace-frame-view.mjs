@@ -8,7 +8,7 @@
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,setLanguage,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
+import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,setLanguage,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
@@ -266,7 +266,7 @@ export function createFrameView(ctx){
 
  // -- graphics
  function toolbar(){
-  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:(checked.estimated_seconds??0)<1?'under 1 s':`${shown(checked.estimated_seconds)} s`,max:checked.run_bound}):'';
+  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:solveTimeText(checked.estimated_seconds),max:checked.run_bound}):'';
   return `<div class="mag-toolbar frame-toolbar"><label>${esc(words('open_example'))} <select data-frame-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
    `<label>${esc(words('open_file'))} <input type="file" accept=".json,application/json" data-frame-file></label>`+
    `<label>${esc(words('open_session'))} <input type="file" accept=".json,application/json" data-frame-session></label>`+
