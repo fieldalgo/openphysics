@@ -171,7 +171,8 @@ export function setSurface(doc,type,radiusRaw){
  if(e.type!==SHELL)fail('A plate lies in its rectangle; a surface belongs to a shell.');
  if(!SURFACES.includes(type))fail(`A surface is ${SURFACES.join(', ')}.`);
  if(type==='plane'){e.surface={type};return out;}
- e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text};
+ const closed=e.surface?.type!=='plane'&&e.surface?.closed!==undefined?{closed:e.surface.closed}:{};
+ e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text,...closed};
  return out;
 }
 /** Between an isotropic section and a ply stack, keeping what carries over. */
