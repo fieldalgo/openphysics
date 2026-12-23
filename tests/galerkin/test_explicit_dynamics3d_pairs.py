@@ -138,3 +138,53 @@ def test_d14_repeated_runs_are_bit_identical():
     two = cases.cubes(friction=0.3)
     for key in ("linear", "angular", "angular_change", "angular_bound", "contact_energy_max", "energy"):
         assert one[key] == two[key]
+
+
+def test_edge_to_edge_contact_is_not_detected_a_stated_limit():
+    # amendment 1, scope: two crossing edges with no node inside a face pass each other without force. Two square
+    # bars, each turned 45 degrees about its own axis so that an edge faces the other, cross at right angles with
+    # the edges 2 mm into each other; each bar is one cell long, so no node lies near the crossing. The diagnostic
+    # asserts that the crossing is not detected: no pair, no force, no negative gap. It asserts no bound.
+    from galerkin.mesh3d import Mesh3D
+
+    def bar(axis):
+        m = box_mesh(1.0, 0.1, 0.1, 1, 1, 1)
+        x = m.nodes - [0.5, 0.05, 0.05]
+        c, s = np.cos(np.pi/4), np.sin(np.pi/4)
+        x = x @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]]).T          # an edge of the square section on top
+        if axis == "y":
+            x = x[:, [1, 0, 2]]*[1, 1, -1]                               # along y, an edge at the bottom
+        m.nodes[:] = x
+        return m
+
+    a = bar("x")
+    b = bar("y")
+    half = 0.05*np.sqrt(2)
+    off = a.num_nodes
+    nodes = np.concatenate([a.nodes, b.nodes + [0.0, 0.0, 2*half - 2e-3]])
+    tets = np.concatenate([a.tets, b.tets + off])
+    tags = {f"a_{k}": v for k, v in a.tagged_faces.items()}
+    tags.update({f"b_{k}": v + off for k, v in b.tagged_faces.items()})
+    mesh = Mesh3D(nodes, tets, tagged_faces=tags)
+    # the facing faces: a's two faces at its top edge and b's two at its bottom edge
+    x = mesh.nodes
+    def facing(prefix, want_top):
+        best = []
+        for k, f in mesh.tagged_faces.items():
+            if not k.startswith(prefix):
+                continue
+            centre = x[f].mean(axis=1)[:, 2].mean()
+            best.append((centre, k))
+        best.sort()
+        return [k for _, k in (best[-2:] if want_top else best[:2])]
+    pairs = {}
+    for ka in facing("a_", True):
+        for kb in facing("b_", False):
+            pairs[(ka, kb)] = ed.SurfacePair3D()
+    # the edges overlap by 2 mm at the crossing: a's top edge above b's bottom edge
+    assert np.isclose(x[:off, 2].max() - x[off:, 2].min(), 2e-3)
+    assert len(pairs) == 4
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
+                                      time=[0.0, 1e-4, 2e-4], contact=pairs)
+    assert not np.any(r.contact_force) and not np.any(r.contact_energy)
+    assert np.all(np.isnan(r.minimum_gap) | (r.minimum_gap > 0))
