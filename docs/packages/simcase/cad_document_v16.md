@@ -1475,3 +1475,7 @@ A record of a run with the key gives, besides the fields of section 15.5:
   a held face, the value grows without bound as the mesh is refined, since the exact stress there is infinite; at
   8 pieces a circle, the default, the plate's hole reads 8.3 % low, and 12 pieces are advised. The surface colours
   and `von_mises_pa` stay per tetrahedron.
+
+Key order: in `field`, `edge_nodes_m` comes right after `quadratic_edges`; in `mesh`, after the mesher's `stats` and
+section 15.5's `element_order` and `quadratic_nodes`, `moved` and then `straight_faces` (section 17.3), both always
+present with the key (`straight_faces` empty when every middle node is at its exact point).
