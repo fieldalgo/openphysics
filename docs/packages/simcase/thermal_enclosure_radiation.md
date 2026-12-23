@@ -28,7 +28,7 @@ exchange, with the view factors it computes; its physics is validated there.
   absent key.
 - Every exterior face, listed or not, is opaque. A listed face may also carry `convection`,
   `natural_convection` or an `inward_heat_flux`, but not `radiation`: a boundary takes one radiation
-  model.
+  model, also where two names share mesh edges or faces.
 - The exchange does not count as an anchor: a document still needs a prescribed temperature, or a
   `convection`, `natural_convection` or `radiation` that holds the temperature.
 

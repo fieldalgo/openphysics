@@ -186,10 +186,10 @@ def validate(doc) -> None:
 def conductor_nodes(doc, mesh, built):
     """``({name: (node ids, volts)}, {name: {earlier name: count}}, {name: faces})``: each name's conductor is
     the nodes of the exterior faces it selects; a node an earlier name holds stays with that name (the first
-    written keeps it)."""
-    from .thermal3d_natural import selection_faces
+    written keeps it). Two names that share a face and give it different potentials are refused."""
+    from .thermal3d_natural import face_keys, selection_faces
     _name, p, path = common.entry(doc)
-    claimed, out, taken, faces_by = {}, {}, {}, {}
+    claimed, out, taken, faces_by, keys_by = {}, {}, {}, {}, {}
     for tag, volts in p[KEY].items():
         where = f"{path}.{KEY}.{tag}"
         if built is None:
@@ -199,6 +199,13 @@ def conductor_nodes(doc, mesh, built):
         if not len(faces):
             _refuse(f"{where}: {tag!r} selects no mesh face", where, "E-SELECTION-UNKNOWN")
         faces_by[tag] = faces
+        keys = face_keys(faces)
+        for other, held in keys_by.items():
+            shared = held & keys
+            if shared and float(p[KEY][other]) != float(volts):
+                _refuse(f"{where}: {tag!r} and {other!r} share {len(shared)} mesh face(s) and give them different potentials; "
+                        "give the shared faces one value (or one name)", where)
+        keys_by[tag] = keys
         counts, own = {}, []
         for node in np.unique(faces).tolist():
             owner = claimed.get(node)
