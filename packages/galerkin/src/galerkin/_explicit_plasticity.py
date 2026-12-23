@@ -113,8 +113,8 @@ class J2Plasticity:
     element volume ratio.
 
     There is no artificial (bulk) viscosity: behind a strong shock the ringing of the central-difference scheme is
-    locked into equivalent_plastic_strain, and the energy balance does not show it. In a review, aluminium in
-    uniaxial strain under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells
+    locked into equivalent_plastic_strain, and the energy balance does not show it. Measured in a review (inputs
+    not kept): aluminium in uniaxial strain under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells
     against 0.04665 of the two-shock solution (at 150 m/s +14 % and +8.5 %); with the velocity ramped instead of
     stepped the error was +0.5 %. An initial_displacement beyond yield is returned at the start; the work of that
     return is done before time[0] and is not booked.

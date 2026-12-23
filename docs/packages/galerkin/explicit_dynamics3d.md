@@ -840,8 +840,9 @@ Post hoc, after the first review:
   - There is no stress output: the results give `pressure`, `equivalent_plastic_strain` and the energies, not the
     stress tensor or the von Mises stress.
 - **No artificial viscosity.** Behind a strong shock the ringing of the central-difference scheme is locked into
-  `equivalent_plastic_strain`, and the energy balance does not show it. In a review, aluminium in uniaxial strain
-  under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
+  `equivalent_plastic_strain`, and the energy balance does not show it. Measured in a review, inputs not kept
+  (the material and mesh data of that run were not recorded, so these numbers cannot be reproduced from this
+  page): aluminium in uniaxial strain under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
   two-shock solution, and at 150 m/s +14 % and +8.5 %. With the velocity ramped instead of stepped the error was
   +0.5 %: ramp strong impacts over a few transit times of an element.
 - **A yielding start.** An `initial_displacement` beyond yield is returned at the start: its plastic strain is
