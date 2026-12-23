@@ -44,6 +44,15 @@ SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 20.522}
 #: to 5 MB. Every measured order 2 run is then at most 0.90 of its estimate (tests/simcase/data/
 #: cad_memory_route_p2.json and cad_memory_calibration_p2.json)
 BASE_MB_P2 = 190.0
+#: MB per 1000 tetrahedra of an order 2 structure iterated with AMG (where PyAMG loads), in the advice only: its
+#: hierarchy adds to the iteration's memory, which SLOPES_P2 (fitted when the iteration used the diagonal) leaves
+#: out. By the rule of BASE_MB_P2: every accepted AMG run measured is at most 0.90 of BASE_MB_P2 + s T / 1000
+#: (17 runs of the calibration's fixtures need s = 32.3, the job route's runs, among them a multi-body chip package
+#: at h 0.2, need 35.5; tests/simcase/data/cad_memory_amg_p2.json). The refusing memory_mb keeps SLOPES_P2: with
+#: this slope a 4,096 MB limit would refuse a 112,416-tetrahedron cantilever that peaked at 3,282 MB, and a 2,048
+#: MB one a 56,023-tetrahedron beam at 1,658 to 1,732 MB; a run that outgrows the refusing line is stopped by the
+#: watchdog and solved again (section 15.4)
+AMG_SLOPE_P2 = 36.0
 #: section 15.6 and mechanics.thermoelastic3d (Limitations): the displacement unknowns of an order 2 solve, at most
 MAXIMUM_UNKNOWNS_P2 = 820_000
 #: section 15.4: the peak memory of factoring an order 2 elastic system of n unknowns, ADVICE_BASE_MB + c n^e MB,
@@ -293,14 +302,28 @@ def advice_paths_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None)
     return tuple(advice_mb(kinds, tetrahedra, nodes, steps, coupled, kept, path=p) for p in ("iterative", "direct"))
 
 
+def amg_line_mb(kinds, tetrahedra):
+    """The advice's line of an order 2 structure iterated with AMG, ``BASE_MB_P2 + AMG_SLOPE_P2 T / 1000`` MB, where
+    the solve is one and PyAMG loads (``simcase.amg_available``); None otherwise (the diagonal's line is
+    ``memory_mb``'s)."""
+    if "structural_p2" not in kinds:
+        return None
+    from simcase import amg_available
+    return BASE_MB_P2 + AMG_SLOPE_P2 * float(tetrahedra) / 1000.0 if amg_available() else None
+
+
 def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, path=None):
     """The advisory memory of a run before meshing in MB (v12 section 15, v14 section 9): the largest of
     ``memory_mb``, the per-path term of each of its solves (``path_mb``) and, for a coupled run,
     ``coupled_mb`` (with ``kept``, a coupled thermo-elastic run's ``(saved intervals, steps)``). Advice only:
     nothing is refused for it. The estimate route never has a mesh, so the after-meshing form of the per-path
     term (the real free unknowns and path) is not computed. ``path`` (``"iterative"``, ``"direct"``) takes
-    that path of a structure whose path is not decided (``advice_paths_mb``)."""
+    that path of a structure whose path is not decided (``advice_paths_mb``). An order 2 structure iterated with
+    AMG adds its line (``amg_line_mb``) on every path: the factorization, where it follows, follows the iteration."""
     values = [memory_mb(kinds, tetrahedra, nodes, steps, path=path)]
+    amg = amg_line_mb(kinds, tetrahedra)
+    if amg is not None:
+        values.append(amg)
     for kind in kinds:
         term = path_mb(kind, tetrahedra, nodes, path)
         if term is not None:
