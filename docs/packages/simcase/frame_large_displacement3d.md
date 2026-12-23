@@ -54,8 +54,22 @@ and members, read and built by the same code, so the same block gives the same n
   to another one, and no test of the engine proves that it did not. On the shallow arch of the tests (span 2 m, rise
   0.15 m, 20 chords), fixed steps of 30 mm leave the branch after state 2: the critical point there cannot be placed
   (`W-CRITICAL-POINT-UNPLACED`) and the path reaches λ ≥ 1, which the arch with steps of 20 mm never does (its one
-  limit point is λ = 0.8931). Limit `maximum`, and compare two step sizes: run the path again with `maximum`
-  halved, and trust the part where the two agree (the critical points and the path).
+  limit point is λ = 0.8931). Two step sizes that agree are not proof either: both can be on the wrong branch.
+  Check a path in three ways:
+  - **The end state.** An arc-length path that ends on an unstable state raises `W-PATH-END-UNSTABLE` (see
+    Results), and the summary's `end_state` says whether the end is stable. A structure loaded slowly to the end
+    load factor is not in an unstable state; but an unstable end can be right (a path stopped on a descending
+    branch), and a path that left its branch and came back to a stable one is not seen this way.
+  - **Load control below the first limit point.** Up to the first limit point, load control follows the one stable
+    branch; the arc-length states there must agree with it.
+  - **A fine `maximum`.** Run the path again with a small `maximum` (a few millimetres for the arches here) and
+    compare the critical points and the end state.
+
+  Worked example: the arch with 12 kN at the crown and 1 % of it sideways, `{"stop_load_factor": 1}`, `max_steps`
+  600. With the default steps the path finds limits at λ = 0.7364, 0.8670 and −2.1952 and ends at λ = 1 with the
+  crown at u_y = −0.092 m on a state with 3 negative eigenvalues: `W-PATH-END-UNSTABLE`. With `maximum` 5 mm it
+  finds 0.7364 and −0.3924 and ends at λ = 1 with u_y = −0.314 m on a stable state, the snapped-through arch. The
+  first limit agrees; the end does not, and the warning says which end to doubt.
 
 ## The document
 
