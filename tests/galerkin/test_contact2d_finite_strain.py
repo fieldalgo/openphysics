@@ -968,11 +968,12 @@ def _small_contact_force_step(ratio, a=1.3):
 
 
 def test_a_small_contact_force_under_a_large_bulk_stress_is_exact():
-    """The stop rule's force scale includes sum_e A |P| |grad N| (stage-1 decision; this check is post hoc): it must
-    not mask a small contact force. The contact pressure is 1e-5 of the lateral Cauchy stress (lateral stretch 1.3):
-    multipliers, contact force and sigma_yy exact to 1e-9 relative to the contact pressure (P_f's threshold;
-    measured 4.7e-11 for the multipliers). At 3e-6 the multipliers are still within (3.3e-10), but the element
-    sigma_yy, formed from F with |u| ~ 0.15 m, carries 1.4e-9 of round-off relative to the pressure."""
+    """The stop rule's force scale must not mask a small contact force (stage-2 review; post hoc). P_f's pair
+    stretched laterally by 1.3, pressed to a contact pressure 1e-5 of the lateral Cauchy stress: multipliers,
+    contact force and sigma_yy exact to 1e-9 relative to the pressure (P_f's threshold). With one force scale for
+    all rows (the largest sum_e A |P| |grad N|) a pressure 3e-6 of the stress came out 8.1e-7 wrong at a scaled
+    residual below 1e-12; each free row is therefore scaled by its own load, contact force and absolute internal
+    force."""
     ratio = 1e-5
     step, p, stresses = _small_contact_force_step(ratio)
     st = solve_finite_strain_contact_2d([step]).steps[0]
@@ -986,9 +987,9 @@ def test_a_small_contact_force_under_a_large_bulk_stress_is_exact():
 
 
 def test_a_contact_force_below_the_round_off_floor_is_refused():
-    """Post hoc: at a contact pressure 1e-6 of the bulk stress the multipliers' round-off floor (eps c max|x| max w
-    over the multiplier scale, 1.9e-9) exceeds FLOOR_LIMIT (1e-9): the solve raises ContactConvergenceError after
-    its halvings instead of returning a force it cannot resolve."""
+    """Post hoc: at a contact pressure 1e-6 of the bulk stress the round-off floor of the rows that carry it exceeds
+    FLOOR_LIMIT (1e-9): the solve raises ContactConvergenceError after its halvings instead of returning a force it
+    cannot resolve (the same holds from 3e-6 down)."""
     step, _, _ = _small_contact_force_step(1e-6)
     with pytest.raises(ContactConvergenceError, match="did not settle"):
         solve_finite_strain_contact_2d([step])
