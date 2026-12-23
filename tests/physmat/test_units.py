@@ -1137,8 +1137,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-INLET-CONDUCTION of the conjugate heat kinds (an inlet's temperature that conducts much of the heat): 279 and 184 until then.
     # W-INLET-TEMPERATURE of the same kinds (fluid that enters partly at a solid's temperature): 275 and 180 until then.
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 281 and 186 until then.
-    assert len(codes) == 282
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
+    # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
+    assert len(codes) == 283
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():

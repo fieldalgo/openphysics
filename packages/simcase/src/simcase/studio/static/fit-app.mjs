@@ -44,7 +44,7 @@ function leftOutOf(){
 }
 function specOf(){
  return M.specOf({parameters:parametersOf(),result:$('result-list').value,level:$('level').value,scheme:$('scheme').value,
-  starts:$('starts').value,maxEvaluations:$('max-evaluations').value,leftOut:leftOutOf()});
+  starts:$('starts').value,maxEvaluations:$('max-evaluations').value,leftOut:leftOutOf(),strict:$('strict').checked});
 }
 function renderLeftOut(){
  $('left-out').innerHTML=M.csvNames(state.csvText).map(r=>{const c=state.leftOut.get(r.name)??{on:false,reason:''};
@@ -94,7 +94,7 @@ async function openDocument(doc,{title=null,spec=null,csvText='',runs=[]}={}){
  state.viewed=runs.length?runs.length-1:null;state.chosen=new Map();state.units={};
  state.csvText=csvText;state.csvBytes=null;$('csv').value=csvText;
  $('result-list').value=spec?.data?.result??'';$('level').value=String(spec?.level??0.95);
- $('scheme').value=spec?.jacobian?.scheme??'forward';$('starts').value=String(spec?.starts?.count??1);$('max-evaluations').value=spec?.max_evaluations!==undefined?String(spec.max_evaluations):'';
+ $('scheme').value=spec?.jacobian?.scheme??'forward';$('starts').value=String(spec?.starts?.count??1);$('max-evaluations').value=spec?.max_evaluations!==undefined?String(spec.max_evaluations):'';$('strict').checked=spec?.strict===true;
  for(const p of spec?.parameters??[])state.chosen.set(p.path,{on:true,name:p.name,lower:p.lower,upper:p.upper,start:p.start??''});
  state.leftOut=new Map((spec?.left_out??[]).map(e=>[e.row,{on:true,reason:e.reason??''}]));renderLeftOut();
  $('save-session').disabled=false;
@@ -177,7 +177,7 @@ function renderTable(){
  const body=rows.map(p=>`<tr data-fit-parameter="${esc(p.name)}"><th>${esc(p.name)}</th>`+cell(p.value,'data-fit-value')+
   `<td><select data-fit-unit="${esc(p.name)}" aria-label="${esc(`${M.words('unit')} ${p.name}`)}">${p.units.map((u,i)=>`<option value="${i?'si':'unit'}"${(i?'si':'unit')===(state.units[p.name]??'unit')?' selected':''}>${esc(u)}</option>`).join('')}</select></td>`+
   cell(p.standardError,'data-fit-se')+
-  `<td class="num" data-fit-interval>${p.interval?`<span title="${esc(p.interval[0].title)}">${esc(p.interval[0].text)}</span> … <span title="${esc(p.interval[1].title)}">${esc(p.interval[1].text)}</span>`:'—'}${p.conditional?`<span class="conditional" data-fit-conditional>${esc(p.conditional.text)}</span>`:''}${p.boundNotes.map(t=>`<span class="conditional" data-fit-bound-note>${esc(t)}</span>`).join('')}${p.warning?`<span class="conditional" data-fit-interval-warning>${esc(p.warning)}</span>`:''}${p.reach.map(f=>`<span class="conditional" data-fit-reach="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td>`+
+  `<td class="num" data-fit-interval>${p.interval?`<span title="${esc(p.interval[0].title)}">${esc(p.interval[0].text)}</span> … <span title="${esc(p.interval[1].title)}">${esc(p.interval[1].text)}</span>`:'—'}${p.conditional?`<span class="conditional" data-fit-conditional>${esc(p.conditional.text)}</span>`:''}${p.boundNotes.map(t=>`<span class="conditional" data-fit-bound-note>${esc(t)}</span>`).join('')}${p.warning?`<span class="conditional" data-fit-interval-warning>${esc(p.warning)}</span>`:''}${p.runWarning?`<span class="conditional" data-fit-run-warning>${esc(p.runWarning)}</span>`:''}${p.reach.map(f=>`<span class="conditional" data-fit-reach="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td>`+
   `<td data-fit-flags>${p.flags.map(f=>`<span class="flag" data-fit-flag="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td></tr>`).join('');
  $('table').innerHTML=`<table data-fit-table>${head}${body}</table>`;
 }
@@ -196,6 +196,10 @@ function renderDetails(){
  if(good.length||misfit)html+=`<h3>${esc(M.words('goodness'))}</h3>`+good.map(l=>`<p data-fit-goodness>${esc(l)}</p>`).join('')+
   (misfit?`<p class="misfit" data-fit-misfit>${esc(misfit)}</p>`:'');
  html+=`<h3>${esc(M.words('left_out_heading'))}</h3><p data-fit-left-out-line>${esc(M.leftOutLine(r))}</p>`;
+ const warned=M.runWarningLines(r);
+ if(warned.length)html+=`<h3>${esc(M.words('run_warnings'))}</h3>`+warned.map(l=>`<p data-fit-run-warning-line>${esc(l)}</p>`).join('');
+ const note=M.intervalNoteOf(r);
+ if(note)html+=`<p class="note" data-fit-interval-note>${esc(note)}</p>`;
  const ident=M.identifiabilityLines(r);
  if(ident.length)html+=`<h3>${esc(M.words('identifiability'))}</h3>`+ident.map(l=>`<p data-fit-identifiability>${esc(l)}</p>`).join('');
  html+=M.summaryLines(r).map(l=>`<p class="note" data-fit-summary>${esc(l)}</p>`).join('');

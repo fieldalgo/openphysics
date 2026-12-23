@@ -207,12 +207,21 @@ def page_spec(spec) -> dict:
     if isinstance(count, int) and not isinstance(count, bool) and count > MAX_STARTS:
         raise Refused(400, f"starts.count: {count} starts; the page allows at most {MAX_STARTS}", code="E-DOMAIN",
                       path="starts.count")
+    if "strict" in spec and not isinstance(spec["strict"], bool):
+        raise Refused(400, "strict: true or false (stop the fit at a run warning the document does not acknowledge)",
+                      code="E-CONTRACT", path="strict")
     if "max_nodes" in spec:
         nodes = spec["max_nodes"]
         if nodes is None or (isinstance(nodes, int) and not isinstance(nodes, bool) and nodes > MAX_NODES):
             raise Refused(400, f"max_nodes: the page meshes each run under at most {MAX_NODES} nodes",
                           code="E-DOMAIN", path="max_nodes")
     return spec
+
+
+def page_strict(spec: dict) -> tuple[dict, bool]:
+    """The spec ``fit`` is given, without the page's ``strict``, and that flag (``fit``'s ``strict`` argument)."""
+    out = copy.deepcopy(spec)
+    return out, out.pop("strict", False) is True
 
 
 def with_file(spec: dict, path) -> dict:
@@ -228,7 +237,7 @@ def pre_check(doc: dict, spec: dict, csv_text: str) -> dict:
     folder = Path(tempfile.mkdtemp(prefix="studio-fit-check-"))
     try:
         (folder / "data.csv").write_text(csv_text, encoding="utf-8", newline="")
-        full = with_file(spec, folder / "data.csv")
+        full = with_file(page_strict(spec)[0], folder / "data.csv")
         try:
             checked = fit_check(full, doc)
         except DocumentError as exc:
@@ -510,7 +519,8 @@ def child(doc, spec, csv_text, conn, folder) -> None:
         start = time.monotonic()
         from simcase import fit, run_points
         (folder / "data.csv").write_text(csv_text, encoding="utf-8", newline="")
-        full = with_file(spec, folder / "data.csv")
+        bare, strict = page_strict(spec)
+        full = with_file(bare, folder / "data.csv")
         recorded, count = {}, [0]
 
         def ran(point, summary):
@@ -525,7 +535,7 @@ def child(doc, spec, csv_text, conn, folder) -> None:
             if entry["status"] != "ok":
                 raise RuntimeError(entry["error"])
             return entry["summary"]
-        result = fit(full, model=doc, on_run=ran)
+        result = fit(full, model=doc, on_run=ran, strict=strict)
         fitted = None
         if result.document is not None:
             result.save(folder / "out")
