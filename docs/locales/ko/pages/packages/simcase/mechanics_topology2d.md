@@ -47,7 +47,7 @@ result.reason                    # "converged" 또는 "iteration_limit"
 **변의 일부에만 거는 하중이나 지지.** 그 부분을 변 위의 `segment` 피처로 그리고 `boundary_tags`로 이름을 붙이면, 그 태그가 변처럼 견인력이나 지지를 받습니다.
 
 ```json
-"features": [{"name": "pad", "type": "segment", "points": [[0, 50], [5, 50]]}],
+"features": [{"name": "pad", "type": "segment", "points": [[0, 100], [5, 100]]}],
 "boundary_tags": [{"tag": "load", "select": {"boundary": {"feature": "pad"}}}]
 ```
 

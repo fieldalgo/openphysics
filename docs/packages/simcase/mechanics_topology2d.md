@@ -62,7 +62,7 @@ at one radius.
 `boundary_tags`; the tag then takes a traction or a support like any side:
 
 ```json
-"features": [{"name": "pad", "type": "segment", "points": [[0, 50], [5, 50]]}],
+"features": [{"name": "pad", "type": "segment", "points": [[0, 100], [5, 100]]}],
 "boundary_tags": [{"tag": "load", "select": {"boundary": {"feature": "pad"}}}]
 ```
 

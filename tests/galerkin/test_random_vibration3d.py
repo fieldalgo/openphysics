@@ -13,6 +13,7 @@ import pytest
 from scipy import integrate, linalg
 
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin import random_vibration3d
 from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
 from galerkin.structural_modes3d import solve_structural_modes_3d
@@ -356,6 +357,40 @@ def test_r6_automatic_grid_converges_to_the_quadrature():
     values = list(errors.values())
     assert all(b <= a for a, b in zip(values, values[1:])), errors
     assert errors[2] <= 1e-2 and errors[8] <= 1e-5
+
+
+def _single_mode_closed_form(ratio, start, end):
+    """Integral from start to end of dw/((1 - w^2)^2 + (2 ratio w)^2) by partial fractions over its four roots."""
+    roots = np.roots([1, 0, 4 * ratio ** 2 - 2, 0, 1]).astype(complex)
+    return sum(np.log((end - r) / (start - r)) / np.prod([r - s for j, s in enumerate(roots) if j != i])
+               for i, r in enumerate(roots)).real
+
+
+@pytest.mark.parametrize("ratio", [.02, .1, .3, 1.001, 3., 8., 50.])
+def test_the_automatic_grid_resolves_heavily_damped_modes(ratio):
+    """Before the bound on the ratio that sets the spacing the RMS was 0.4 % off at 1, 2.7 % at 3 and 11 % at 8."""
+    band = np.array([.01, 100.])
+    grid = random_vibration3d._automatic_grid(band, ratio, 8)
+    response = random_vibration3d._trapezoid_weights(grid) @ (1 / ((1 - grid ** 2) ** 2 + (2 * ratio * grid) ** 2))
+    assert abs(np.sqrt(response / _single_mode_closed_form(ratio, *band)) - 1) <= 1e-4
+    step = 1 + 2 * min(ratio, .1) / 8
+    assert grid[1] == band[0] * step            # a ratio up to 0.1 keeps its grid bit for bit
+
+
+def test_a_mode_overdamped_by_rayleigh_damping():
+    mesh, _band, lightly = _first_mode_response(8)
+    natural = lightly.natural_frequency[0]
+    band = np.array([natural / 100, 100 * natural])
+    result = solve_random_vibration_3d(
+        mesh, youngs_modulus=YOUNG, poisson_ratio=0., mass_density=DENSITY,
+        prescribed_displacement=clamp(mesh.boundary["x0"]), excitation_direction=(0., 0., 1.), frequency=band,
+        base_acceleration_spectral_density=[1., 1.], mode_count=1,
+        mass_proportional_damping_coefficient=2 * 3. * 2 * np.pi * natural)           # a ratio of 3
+    assert result.modal_damping_ratio[0] == pytest.approx(3., rel=1e-12)
+    # both runs respond with the same shape, so their RMS values stand as the roots of the two integrals
+    tip = mesh.boundary["x1"][0]
+    expected = np.sqrt(_single_mode_closed_form(3., .01, 100.) / _single_mode_closed_form(.02, .01, 100.))
+    assert result.rms_displacement[tip, 2] / lightly.rms_displacement[tip, 2] == pytest.approx(expected, rel=1e-4)
 
 
 # ---- R7 log-log input ----------------------------------------------------------------------------------------------

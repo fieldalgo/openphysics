@@ -96,8 +96,8 @@ print("nu_xy, nu_xz", -S[1, 0] / S[0, 0], -S[2, 0] / S[0, 0])
 print("G_yz, G_xz, G_xy", 1 / np.diag(S)[3:] / 1e9, "GPa")
 ```
 
-It prints 33.0, 33.0 and 8.67 GPa, Poisson ratios 0.344 and 0.386, and 1.91, 1.91 and 12.3 GPa; the in-plane modulus,
-ν_xy and the three shear moduli are those of the exact laminate. A cell that is not orthotropic along the axes has more
+It prints 33.0, 33.0 and 8.67 GPa, Poisson ratios 0.344 and 0.386, and 1.91, 1.91 and 12.3 GPa. All of them, E_z and
+ν_xz included, are those of the exact laminate. A cell that is not orthotropic along the axes has more
 constants than these. On a 2D cell the inverse of the 3 × 3 tensor gives E_x, E_y and G_xy of the sheet in plane stress; in
 plane strain it gives the constrained moduli, not the material's.
 
