@@ -293,6 +293,8 @@ finite volume solver, whose error at this Hartmann number was measured and publi
 - **`dp_3D` is 0.0470 (c = 0) and 0.0511 (c = 0.1)** in units of `sigma U B0² L`, against 0.0608 and 0.0646 at Hartmann number 20. It moves
   toward the published 0.032 (c = 0.1) and is still far from it.
 - With the field free of curl and divergence `dp_3D` was 3.8 % and 11.8 % larger, the pressure drop 1.4 and 1.0 %.
+- **G6 along the insulating duct in a uniform field** has no scale: the current along it is itself only 2e-4 there, a mesh error, and the gap
+  is 2e-11.
 - Where a part eliminated its pressures among its velocities, the residual test failed with a residual of 1 and partial pivoting answered.
 
 ## Cost
@@ -306,7 +308,8 @@ factorization and the peak memory were
 | Time | 33 s | 146 s | 142 s | 286 s | 189 s | 6.4 min for the whole solve |
 | Memory | 1.9 GB | 5.1 GB | 6.2 GB | 9.8 GB | 8.2 GB | 11.8 GB |
 
-The limit is 280,000; 3.4e5 unknowns did not fit in 14.8 GB. A quarter section between symmetry planes puts the same cells across a
+The limit is 280,000, which needs about 12 GB: from 120,000 on `MhdSizeWarning` names the memory before the solve, because a machine that runs
+out of it may stop the program without a message. 3.4e5 unknowns did not fit in 14.8 GB. A quarter section between symmetry planes puts the same cells across a
 layer for about a quarter of the unknowns.
 
 ## Limits
