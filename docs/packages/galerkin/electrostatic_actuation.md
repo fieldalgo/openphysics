@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/electrostatic_actuation.md)
 
+New here? Start with the guided example: [First electrostatic actuator: a beam that snaps down](electrostatic_actuation_tutorial.md).
+
 [Documentation home](../../README.md)
 
 `galerkin.electrostatic_actuation` couples an elastic electrode with the electric field in the gap below it, per metre
