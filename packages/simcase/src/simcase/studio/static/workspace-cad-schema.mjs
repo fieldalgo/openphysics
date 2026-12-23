@@ -117,7 +117,7 @@ export const CAD_ACCEPT_VERSION=16;
  * the three, as in the worker's reader.
  */
 export const CAD_STEP_ASSEMBLY_SINCE=16;
-export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['accept',CAD_ACCEPT_VERSION],['unplaced',CAD_STEP_ASSEMBLY_SINCE],['name',16],['appearance',16]]);
+export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['accept',CAD_ACCEPT_VERSION],['name',16],['appearance',16],['unplaced',CAD_STEP_ASSEMBLY_SINCE]]);
 const importOptional=grammar=>CAD_IMPORT_OPTIONAL_KEYS.filter(([,from])=>grammar>=from).map(([k])=>k);
 /** The keys of an import's appearance (version 16 section 4.1). */
 export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
