@@ -6,6 +6,7 @@
 // has one of them, or neither: stress-free) and their order, the body force, the element size, the type.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
+import {writtenNumber} from './workspace-number.mjs';
 export const ID='flow2d';
 export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d';
 export const TYPES=Object.freeze([STOKES,NAVIER_STOKES]);
@@ -57,7 +58,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- return {text:`${m[1]} ${u}`,si:v*units[u]};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
 const vector=(raw,kind,what)=>{
  if(!Array.isArray(raw)||raw.length!==2)fail(`${what[0].toUpperCase()+what.slice(1)} has two components.`);
