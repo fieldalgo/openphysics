@@ -68,7 +68,8 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
   recorded in. Give `sigma` on every row or on none: without it every row has weight 1 and the noise
   scale is estimated.
 - **A CSV file** has the columns `name,value,unit,sigma` (an empty `sigma` for none) and either a `result`
-  column or the spec's `data.result`, a list path whose entries the rows are, in order.
+  column or the spec's `data.result`, a list path whose entries the rows are, in order. It must be UTF-8
+  text (a leading byte-order mark is taken); another encoding is refused with `FitError` at `data.csv`.
 
 ## How it fits
 
@@ -113,20 +114,35 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
 - **σ not given:** s² = 2 cost / (m − n), C = s² (JᵀJ)⁻¹, and the intervals use the Student t quantile of
   m − n degrees of freedom (3.182 at 95 % for 3).
 - **Correlations:** ρ_ij = C_ij / √(C_ii C_jj).
-- **What the data cannot determine.** The singular values of J with each column scaled by its parameter's
-  range (the Jacobian in the scaled coordinates) are reported.
-  - A direction whose singular value is below 1e-6 of the largest is reported as not determined. It is
-    given as a combination of parameters (scaled and in SI). The parameters whose weight in it is above
-    1e-3 are flagged `not determined` and get no standard error and no interval. The covariance of the
-    others is the pseudo-inverse on the determined directions.
+- **What the data cannot determine.** The fit judges J with each column scaled to unit length. Its
+  singular values do not change with the bounds, the units or a parameter's size; they are reported, and
+  `identifiability` holds the smallest ratio s_min / s_max and the threshold it is judged against.
+  - **The threshold** is τ = max(1e-6, 10 ε / h), ε the output noise and h the step. A forward difference of
+    an output with relative noise ε carries an error of about ε / h in each column, so a fixed threshold
+    would let that noise hide a direction. With a callable's defaults τ = 1e-6; for a solve iterated to
+    1e-6 (h = 1e-3), τ = 1e-2.
+  - A direction whose singular value is below τ times the largest is reported as not determined. It is
+    given as a combination of parameters (unit-column and in SI). The parameters whose weight in it is
+    above 1e-3 are flagged `not determined` and get no standard error and no interval. A parameter the data
+    do not see at all (a zero column) is not determined alone.
   - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
   - A pair with |ρ| > 0.99 is reported as strongly correlated.
   - These flags do not change the optimum.
-- **A parameter at a bound** (SciPy's `active_mask`) is flagged `at the lower bound` or `at the upper
-  bound`. It gets no standard error and no interval, because the linearized covariance holds only at an
-  interior optimum. The covariance of the others is that of the free parameters, conditional on the
-  bound values (`conditional_on`), with m − n_free degrees of freedom for s².
-- **A fit that did not converge** gets no uncertainty.
+- **A parameter at a bound** is one whose distance to its nearer bound is at most its standard error (taken
+  with every determined parameter free); one without a standard error only when it lies on the bound. It is
+  flagged `at the lower bound` or `at the upper bound` and gets no standard error and no interval, because the
+  linearized covariance holds only at an interior optimum. How wide the bounds are does not matter.
+- **Conditional intervals.** The covariance of the other parameters comes from their own columns, with every
+  parameter not determined or at a bound held at its fitted value, and m − n_free degrees of freedom for s².
+  Each of their entries says so: `conditional_on` lists those parameters and the flag reads
+  `conditional on a, b`. The top-level `conditional_on` lists them too.
+- **Goodness of fit** (`goodness_of_fit`, also in `as_dict()`), with dof = m − n_free:
+  - σ given: `chi_square` = Σ r_i² (2 cost), `reduced_chi_square` = chi_square / dof and `probability`, the
+    chi-square survival function at chi_square with dof degrees of freedom (`scipy.stats.chi2.sf`). Below a
+    probability of 0.01 the report adds "the residuals are larger than sigma explains; the intervals assume
+    that the model is right".
+  - σ not given: `residual_standard_deviation` s = √(Σ r_i² / dof), the s the intervals use.
+- **A fit that did not converge** gets no uncertainty and no goodness of fit.
 
 ## The result
 
@@ -134,12 +150,14 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
 |---|---|
 | `status` | `converged`; `not_converged` (the run budget was spent, or SciPy reported none of its tolerances met); `run_failed` (a run raised; the fit stopped there) |
 | `message` | why: SciPy's message, the budget, or the failed run and its error |
-| `parameters` | for each: `name`, `path`, `unit`, `value` (in `unit`), `value_si`, `text` (as written into the document), `standard_error` and `interval` (in `unit`, and `_si`), `at_bound`, `flags` |
+| `parameters` | for each: `name`, `path`, `unit`, `value` (in `unit`), `value_si`, `text` (as written into the document), `standard_error` and `interval` (in `unit`, and `_si`), `at_bound`, `conditional_on`, `flags` |
 | `covariance`, `correlation` | n × n, in SI; `None` where a parameter has no standard error |
 | `singular_values`, `not_determined`, `strongly_correlated` | the identifiability block |
 | `residuals` | per row: `name`, `result`, `unit` (SI), `data`, `sigma`, `model`, `residual` |
 | `cost`, `sigma`, `dof`, `scale`, `quantile`, `level`, `conditional_on` | as above (`scale` is s², `None` with σ given) |
 | `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
+| `identifiability` | `ratio` (s_min / s_max of the unit-column Jacobian), `threshold`, `output_noise`, `step`, `factor`, `floor` |
+| `goodness_of_fit` | `dof`, `chi_square`, `reduced_chi_square`, `probability` (σ given) or `residual_standard_deviation` (σ not given) |
 | `starts`, `evaluations`, `history`, `timings` | every start; the run count; every run (scaled point, SI values, cost, status); seconds |
 
 `result.save(out)` writes `fit.json` and, for a document model, the fitted document as `model.json`.
@@ -174,6 +192,12 @@ is evaluated in this process and takes no workers.
 - **No geometry parameters** in this version (they remesh).
 - **The output noise** is read from `relative_tolerance` slots only; a kind whose iteration stops by
   another tolerance (`temperature_tolerance`, for one) needs `jacobian.output_noise` stated.
+- **The step is a fraction of each parameter's range.** For a parameter with very wide bounds the absolute
+  step is large; a nonlinear parameter then gets a coarse difference. Keep the bounds of a nonlinear
+  parameter within a few orders of magnitude of its value, or state `jacobian.step`.
+- **Strongly curved models.** For y = θ² at five points with θ = 0.1 and σ = 0.05 (400 draws, no gate), the
+  fit put θ at the lower bound in 50 % of the draws and gave no interval there; the linearized intervals given
+  covered the truth in 84 % of their draws, not 95 %.
 - **No Studio page**, no command-line command and no MCP tool yet.
 
 ## Validation
@@ -184,20 +208,24 @@ gates were registered with their thresholds before the code.
 
 | Gate | Check | Threshold | Measured |
 |---|---|---|---|
-| F1 | y = a exp(−b t), 20 points t ∈ [0, 2], σ = 0.02, truth (1, 2), 400 seeded draws: coverage of each 95 % interval, σ known and unknown | 91.7 % to 98.3 % | known: a 97.25 %, b 94.75 %; unknown: a 96.0 %, b 94.75 % |
+| F1 | y = a exp(−b t), 20 points t ∈ [0, 2], σ = 0.02, truth (1, 2), a ∈ [0, 10], b ∈ [0.5, 4], 400 seeded draws: coverage of each 95 % interval, σ known and unknown | 91.7 % to 98.3 % | known: a 97.25 %, b 94.75 %; unknown: a 96.0 %, b 94.75 % |
 | F1 | mean of the 400 estimates against the truth | within 3 standard errors of the mean | −0.30 (a) and −0.06 (b) standard errors; no flag in any draw |
 | F1-doc | slab, 300 K on the left, a source of 1e6 W/m³, an inward flux on the right; the material conductivity (2 W/(m K)) and the flux (2e4 W/m²) from five probes with 0.05 K noise | truth in each 95 % interval; within 1 % | k = 1.99744 (−0.13 %), q = 19958 W/m² (−0.21 %); both inside |
 | F2 | y = A θ, A 20 × 3, σ per row: the normal equations and (AᵀWA)⁻¹; σ unknown with s² | 1e-9 (θ), 1e-6 (C) relative | θ 2.4e-15; C 1.1e-9 (σ known), 3.0e-9 (σ unknown) |
 | F3 | y = a b x: one direction not determined, along (a, −b) | ratio < 1e-6; angle ≤ 1e-3 | ratio 8.7e-10; angle 0 |
 | F3 | y = a b x + 0.1 a x²: ρ against the closed form | 1e-6 | ρ = −0.9999558, error 3.5e-12, flagged |
-| F3-doc | both faces at 300 K with a source: fitting the source and k | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined (ratio 7.9e-11) |
+| F3-doc | both faces at 300 K with a source: fitting the source and k | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined (ratio 1.0e-10 against τ = 1e-5) |
 | F3-doc | k alone with the source known | truth inside; within 1 % | k = 1.99944 (−0.03 %), inside |
-| F4 | against `least_squares` called directly (forward and central) | θ 1e-8, cost 1e-12 relative | θ 1.3e-10 / 2.7e-13, cost 6.7e-16 |
+| F3-doc | a Joule heated rectangle iterated to a relative tolerance of 1e-6: the reference electrical conductivity and the thermal conductivity, which only show as a ratio | not determined, or ρ beyond ±0.99 with intervals wider than the bounds | not determined: ratio 1.4e-5 against τ = 1e-2 (ε = 1e-6 read from the tolerance, h = 1e-3) |
+| F4 | against `least_squares` called directly (forward and central); this checks the wiring, not that the optimum is right | θ 1e-8, cost 1e-12 relative | θ 1.8e-10 / 1.6e-13, cost 4.4e-16 |
 | F5 | a bump at 2 and a lower one at −2: one start from −2.5; eight starts | the local and the global minimum | p = −1.84 and 1.95; eight starts listed |
-| F6 | an optimum on a bound; a modulus in GPa against Pa; a failed run; refusals | flagged, no interval; 1e-12 | flagged `at the lower bound`, no interval; equal; `run_failed` with the words |
+| F6 | an optimum on a bound; a modulus in GPa against Pa; a failed run; refusals | flagged, no interval; 1e-12 | flagged `at the lower bound`, no interval; the other flagged `conditional on a`; equal; `run_failed` with the words |
 | F7 | workers 1 and 2 against a serial run (two at most on the test machine) | bit for bit | identical, 33 runs each |
-| F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld; chosen (h = 1e-3): 2.5e-3 |
+| F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6, three data seeds: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld, each seed; chosen (h = 1e-3): 2.66e-3, 2.65e-3, 2.68e-3 |
 | F10 | m − n = 3, σ unknown: interval half-width / standard error | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ given 1.95996 (1.960) |
+| F11 | y = a b x with relative output noise ε = 0, 1e-8, 1e-6, 1e-4 (stated) | the direction reported, no interval, each time | reported each time: ratio 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3 against τ = 1e-6, 1e-3, 1e-2, 0.1 |
+| F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
+| F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
 The Jacobian's steps equal SciPy's `approx_derivative` bit for bit inside the box and at its bounds, for
 both schemes. The tests run under OpenBLAS's SkylakeX and Haswell kernels at one thread.
