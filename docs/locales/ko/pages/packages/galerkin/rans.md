@@ -125,10 +125,19 @@ for mesh in meshes[1:]:
 - P2 자유도에서: `velocity`, `spalart_allmaras_working_variable`, `eddy_viscosity`(Pa s), `wall_distance`;
 - 절점에서 `pressure`;
 - 벽 태그마다 모서리 중점(`wall_points`)에서: `wall_shear_stress`(유체가 벽에 주는 전단, 나열된 모서리 방향)와
-  `skin_friction_coefficient`;
+  `skin_friction_coefficient`, `wall_y_plus`(첫 벽 꼭짓점의 y⁺: 그 모서리 삼각형의 셋째 꼭짓점의 벽 거리에
+  u_τ = (|τ_w|/ρ)^½를 곱하고 ν로 나눈 값);
 - `residual_history`와 `iteration_count`.
 
 `evaluate(points)`는 점에서 속도, 압력, ν̃를 보간합니다.
+
+`RansExperimentalWarning` 밖의 경고:
+- `RansInflowWarning`: 속도가 들어오는 태그를 `prescribed_spalart_allmaras_working_variable`이 이름으로 대지 않을 때.
+  그곳의 ν̃는 자연(플럭스 0) 조건으로 남아 난류가 들어오지 않고, 유동이 층류로 남을 수 있습니다. 평판 M1에서 유입 ν̃가 없으면
+  c_f(0.97)이 층류 값 3.1e-4로, ν̃ = 3ν일 때의 2.68e-3보다 9배 작습니다. 0도 주어진 값으로 셉니다.
+- `RansResolutionWarning`: 가장 큰 `wall_y_plus`가 `WALL_Y_PLUS_LIMIT` = 5를 넘을 때. 벽은 모형으로 대신하지 않고
+  해상합니다. 첫 간격을 2.7–10.8배 늘린 평판 M3(가장 큰 첫 꼭짓점 y⁺ 3.0–11.3)에서 c_f(0.97)은 행진 풀이와 1.4 % 안이고,
+  y⁺ 20.9에서 6.5 % 높습니다(사후). 5는 두 배의 여유를 둡니다.
 
 ## 검증
 
