@@ -764,7 +764,7 @@ export function cadAssemblyDiagnostics(d = {}) {
 
 /**
  * The notice of an assembly edit (cad_document_v13.md section 8, cadOperationNotice), {en, ko} or null:
- * {instances, bodies, interfaces, unresolved, contacts: {appeared, lost}}, the keys that apply.
+ * {instances, bodies, interfaces, studies, unresolved, contacts: {appeared, lost}}, the keys that apply.
  */
 export function cadAssemblyNotice(n) {
   if (!n) return null;
@@ -772,6 +772,8 @@ export function cadAssemblyNotice(n) {
   if ((n.instances ?? []).length) { en.push(`The part edit changed instance ${list(n.instances)}.`); ko.push(`부품 편집이 인스턴스 ${list(n.instances)}을(를) 바꿨습니다.`); }
   if ((n.bodies ?? []).length) { en.push(`Body settings dropped: ${list(n.bodies)}.`); ko.push(`없어진 바디 설정: ${list(n.bodies)}.`); }
   if ((n.interfaces ?? []).length) { en.push(`Contact settings dropped: ${pairs(n.interfaces)}.`); ko.push(`없어진 접촉 설정: ${pairs(n.interfaces)}.`); }
+  const studies = cadStudyBodiesNotice(n.studies);
+  if (studies) { en.push(studies.en); ko.push(studies.ko); }
   if ((n.unresolved ?? []).length) { en.push(`Faces to confirm: ${list(n.unresolved)}; nothing meshes until each is resolved.`); ko.push(`확인할 면: ${list(n.unresolved)} · 모두 정할 때까지 메시를 만들지 않습니다.`); }
   const c = n.contacts ?? {};
   if ((c.appeared ?? []).length) { en.push(`New contacts (bonded): ${pairs(c.appeared)}.`); ko.push(`새 접촉(접합): ${pairs(c.appeared)}.`); }
@@ -1964,6 +1966,28 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
  * each body and the material it had, read from the document before the edit. Not a refusal: the edit
  * is recorded. removed: the body entries the operation returned. Null when nothing was removed.
  */
+/**
+ * The notice of an edit that took bodies out of studies' `bodies` (cad_document_v16.md section 18.1), {en, ko} or
+ * null: `studies` the notice's [{study, name, bodies, emptied}]. A study whose list went says in words that it now
+ * takes every body, so that the change is not missed.
+ */
+export function cadStudyBodiesNotice(studies) {
+  const items = (studies ?? []).filter(s => s?.study && (s.bodies ?? []).length);
+  if (!items.length) return null;
+  const en = [], ko = [];
+  for (const s of items) {
+    const name = s.name ? `${s.name} (${s.study})` : s.study, gone = list(s.bodies);
+    if (s.emptied) {
+      en.push(`Study ${name} now takes every body: the bodies it named are gone (${gone}).`);
+      ko.push(`연구 ${name}은(는) 이제 모든 바디를 씁니다: 지정했던 바디가 없어졌습니다(${gone}).`);
+    } else {
+      en.push(`Study ${name} no longer names ${gone}, since ${s.bodies.length === 1 ? 'that body no longer exists' : 'those bodies no longer exist'}.`);
+      ko.push(`연구 ${name}은(는) 더 이상 ${gone}을(를) 지정하지 않습니다. 그 바디가 더 이상 없기 때문입니다.`);
+    }
+  }
+  return {en: en.join(' '), ko: ko.join(' ')};
+}
+
 export function cadRemovedNotice(removed, before) {
   const entries = (removed ?? []).filter(e => e?.body);
   if (!entries.length) return null;
