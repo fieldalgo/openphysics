@@ -37,6 +37,7 @@ z의 응력은 Q̄ (ε⁰ − z κ − α ΔT(z))이고, 층 축으로 돌려 `[
 줍니다. N과 M이 만든 `mechanical_stress`와 N = M = 0에서 온도가 만든 `thermal_stress`를 따로 두며, `stress`는 둘의 합입니다.
 
 `temperature_change`는 응력이 없는 온도(보통 경화 온도)부터 잽니다. 따라서 식은 뒤에는 **음수**입니다.
+`linear_expansion_coefficient`가 없는 층은 팽창하지 않는 것으로 보고 경고를 냅니다.
 
 `recover_ply_stresses`에는 층, 온도, 쉘의 축을 다시 줍니다. 함수는 이 값을 확인합니다. 결과의 변형률과 곡률에서 합력이 1e-8
 이내로 다시 나오지 않으면 거절합니다. 솔버에 callable로 준 온도는 무게중심에서의 값으로 줍니다.
@@ -64,12 +65,31 @@ z의 응력은 Q̄ (ε⁰ − z κ − α ΔT(z))이고, 층 축으로 돌려 `[
   것으로 붙인 이름표입니다.
 - `fracture_angle`은 Puck 모드 C의 파손면 각이고, `notes`는 기준이 다루지 않는 것을 적습니다.
 
-기준의 두 성질은 조심해야 합니다.
+세 가지는 조심해야 합니다.
 
 - **Puck에서 섬유 응력에 따른 약화를 뺐습니다.** 섬유 방향 응력이 크면 섬유 사이 기지가 약해집니다. 이것을 넣지 않았으므로 |s11|이 X에
   가까운 곳에서 섬유 사이 파손의 여유는 **안전하지 않은 쪽**입니다.
+- **구속된 열팽창.** 지지가 데워지거나 식은 판을 붙잡으면 합력 N과 모멘트 M에 온도의 반력이 들어 있습니다. `recover_ply_stresses`는 합친 값만
+  보므로 여유 계수가 그 반력에도 곱해집니다. 이것은 **안전하지 않을 수** 있습니다. 0.1 MPa와 +60 K를 받는 검증의 고정 [0/90]s 판(32 × 32)에서 이 값은
+  5.12이지만, 압력은 4.69배까지만 커질 수 있습니다. 올바른 계수는 다음 절에 있습니다.
 - **Hashin의 섬유 인장**은 s11이 인장이 되는 순간 전단 항을 모두 가집니다. 그래서 횡방향 압축이 있어도 |s12|가 S에서 막히고, 지수가 s11 = 0에서
   뜁니다. 여유 계수는 그 자리에서 멈춥니다.
+
+### 열팽창이 구속될 때의 여유 계수
+
+하중과 온도를 따로 풀고, 온도가 만든 응력을 고정합니다.
+
+```python
+from galerkin.laminate_failure import PlyStresses, recover_ply_stresses
+
+by_loads = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, gauge_pressure=1e5, **supports), layers)
+by_heat = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, temperature_change=60.0, **supports), layers,
+                               temperature_change=60.0)
+stresses = PlyStresses(by_loads.stress + by_heat.stress, by_loads.stress, by_heat.stress, by_loads.position, layers)
+ply_failure(stresses, strength, criterion="maximum_stress").mechanical_reserve_factor
+```
+
+`solve_progressive_shell`의 첫 단계도 같은 계수를 줍니다. 지지가 팽창을 구속하지 않으면 한 번만 풀어도 됩니다.
 
 ## 층 강성 저감
 
@@ -80,7 +100,12 @@ z의 응력은 Q̄ (ε⁰ − z κ − α ΔT(z))이고, 층 축으로 돌려 `[
    탄성계수에 `fiber_stiffness_retention`을 곱하고 그 층을 끝냅니다. `discount="ply"`이면 어떤 파손이든 층을 끝냅니다.
 3. 열응력까지 다시 풉니다. 더 낮은 하중에서 파손됐을 층은 지금 하중에서, 따로 한 단계로 파손됩니다.
 
-기지가 파손된 층도 섬유는 계속 확인합니다. 모든 재료에 맞는 값이 없으므로 두 비율은 꼭 주어야 하고, 빠뜨리면 흔한 선택과 출처를
+기지가 파손된 층도 섬유는 계속 확인합니다. Tsai–Hill과 Tsai–Wu는 식 하나로 섬유와 기지를 가릴 수 없으므로 이때 |s11| = X만
+봅니다. Hashin 기준에서는 섬유 인장 식에 전단 응력도 들어 있으므로, 어느 쪽이 파손되는지를 두
+규칙으로 정합니다. 전단 항이 섬유 항보다 크면 섬유가 아니라 기지가 파손됩니다. 기지가 파손된 뒤에는 섬유가 |s11| = X에서
+끊어집니다. 이 규칙이 없으면 순수 전단을 받는 층이 0이어야 할 s11의 반올림 오차에 따라 섬유를 잃기도 하고 잃지 않기도 합니다.
+
+모든 재료에 맞는 값이 없으므로 두 비율은 꼭 주어야 하고, 빠뜨리면 흔한 선택과 출처를
 알려 주며 거절합니다. `steps`에 단계마다 하중 배수와 파손된 것이 있고, `end`가 경로가 끝난 까닭을 말합니다.
 
 - `"all_plies"`: 모든 층이 끝났습니다.
@@ -117,7 +142,8 @@ result.first_ply_load_factor, result.ultimate_load_factor, result.end
 result.matrix_failed, result.fiber_failed        # (삼각형, 층)
 ```
 
-- 압력, 표면력, 집중하중, 지정한 변위에는 하중 배수를 곱하고 온도에는 곱하지 않습니다. 하중과 0이 아닌 지정 변위 가운데 하나만 줍니다.
+- 압력, 표면력, 집중하중, 지정한 변위에는 하중 배수를 곱하고 온도에는 곱하지 않습니다. 하중과, 그 경계에서 0이 아닌 지정 변위 가운데
+  하나만 줍니다.
 - `load_factor_window`는 지금 하중보다 그 비율만큼 위에 있는 층까지 같은 단계에서 파손시킵니다. 풀이 횟수가 줄고, 파손은 많아야 그만큼
   일찍 일어납니다. 0이면 하중이 같은 층만 함께 파손됩니다.
 - 파손되지 않은 강성만으로 처음보다 1000배 넘게 무르면 `"collapse"`로 끝납니다. `"step_limit"`은 `step_limit`에 먼저 걸려 최종 하중에 이르지
@@ -153,7 +179,8 @@ S = 68 MPa입니다.
 | [0/90/0]의 마지막 층 파손 하중, 완전 저감 | 15 MN/m, A. Choudhury 외, *IJAME* 24(3) (2019) 509 | 15.0000 MN/m |
 | [0/90]s의 두 단계 경로 | 분수로 한 손 계산 | 1e-10 이내 |
 | 여유 계수 × 하중, 하중 1e-6~1e6배, 모든 기준 | 일정 | 1e-12 이내 |
-| 적층과 하중을 함께 24개 각도로 회전 | 변하지 않음 | 응력과 여유 계수 1e-11 이내, 모드와 경로 같음 |
+| 적층과 하중을 함께 24개 각도로 회전, 일반 하중과 순수 전단 | 변하지 않음 | 응력과 여유 계수 1e-11 이내, 경로 같음. 순수 전단의 Hashin은 위의 두 규칙을 넣은 뒤에 성립하며, 그 전에는 최종 하중이 8 % 달라졌음 |
+| 순수 전단을 받는 판을 0°, 30°, 45° 돌린 `solve_progressive_shell` | 변하지 않음 | Hashin, Puck, 최대 응력에서 1e-9 이내 |
 | 고정된 열응력이 있을 때의 여유 계수, 무작위 상태 20 000개 | 그곳에서 지수가 1이고 그 아래에서는 1에 이르지 않음 | 네 기준에서 1e-10 이내, **registered, not met(Hashin): 14 173개 가운데 7개**, 지수가 s11 = 0에서 뛰며 1을 지나가 1과 같아지는 곳이 없기 때문 |
 | Puck의 모드, 무작위 상태 5000개 | 파손면 각도를 훑는 탐색 | 1e-8 이내, 각도 1e-3° 이내 |
 | s22 < 0과 전단에서 E-glass/LY556의 Hashin 1973 포락선 | C. G. Dávila, P. P. Camanho, NASA/TM-2003-212663, 그림 11의 벡터 도형에서 읽음 | 0.50 MPa 이내(한계 1.0) |

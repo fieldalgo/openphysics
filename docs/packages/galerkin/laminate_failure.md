@@ -41,7 +41,8 @@ at the bottom, middle and top of every ply. `mechanical_stress` (from N and M) a
 `thermal_stress` (from the temperature at N = M = 0) are kept apart; `stress` is their sum.
 
 `temperature_change` is measured from the stress-free temperature, usually the cure
-temperature, so it is **negative** after cooling.
+temperature, so it is **negative** after cooling. A ply without `linear_expansion_coefficient` counts as not
+expanding, with a warning.
 
 `recover_ply_stresses` needs the plies, the temperatures and a shell's axis again. It checks them:
 if they do not reproduce the result's forces from its strain and curvature to 1e-8, it refuses.
@@ -73,13 +74,34 @@ modulus raises a warning, because it was probably typed in MPa instead of Pa.
   the largest of |s11|/X, |s22|/Y and |s12|/S.
 - `fracture_angle` is Puck's mode C angle; `notes` lists what the criterion leaves out.
 
-Two properties of the criteria need care:
+Three things need care:
 
 - **Puck without fibre-stress weakening.** High stress along the fibres weakens the matrix between
   them. This is left out, so the inter-fibre reserve is **unconservative** where |s11| is close to X.
+- **Restrained thermal expansion.** Where supports hold a heated or cooled plate, its forces N and M contain the
+  reactions to the temperature. `recover_ply_stresses` sees only their sum, so the reserve factor multiplies those
+  reactions too. That can be **unsafe**: for the clamped [0/90]s plate of Validation (32 × 32) under 0.1 MPa and +60 K it
+  gives 5.12, while the pressure can grow by 4.69 only. The next section gives the right factor.
 - **Hashin's fibre tension** holds the whole shear term as soon as s11 is tensile. |s12| is then capped at
   S even beside transverse compression, and the index jumps at s11 = 0. The reserve factor stops at
   that jump.
+
+### Reserve factor with restrained thermal expansion
+
+Solve the loads and the temperature apart, and hold the stresses of the second:
+
+```python
+from galerkin.laminate_failure import PlyStresses, recover_ply_stresses
+
+by_loads = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, gauge_pressure=1e5, **supports), layers)
+by_heat = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, temperature_change=60.0, **supports), layers,
+                               temperature_change=60.0)
+stresses = PlyStresses(by_loads.stress + by_heat.stress, by_loads.stress, by_heat.stress, by_loads.position, layers)
+ply_failure(stresses, strength, criterion="maximum_stress").mechanical_reserve_factor
+```
+
+The first step of `solve_progressive_shell` gives the same factor. Without supports that restrain expansion, one
+solve is enough.
 
 ## Ply discount
 
@@ -93,7 +115,13 @@ Two properties of the criteria need care:
 3. Solve again, thermal stresses included. A ply that would have failed at a lower load fails at the
    present one, in a step of its own.
 
-A ply with a failed matrix is still checked for its fibres. Both retentions are required, because no
+A ply with a failed matrix is still checked for its fibres; with Tsai–Hill and Tsai–Wu by |s11| = X alone, because
+their one formula cannot tell the fibres from the matrix. With Hashin's criterion two rules decide which
+family fails, because its fibre tension also holds the shear stress. Where the shear term is larger than the
+fibre term, the matrix fails, not the fibres. Once the matrix has failed, the fibres break at |s11| = X.
+Without these rules a ply in pure shear would lose its fibres, or not, by the rounding of a zero s11.
+
+Both retentions are required, because no
 value fits every material; the refusal lists common choices with their sources. `steps` holds each
 load factor and what failed. `end` says why the path stopped:
 
@@ -133,7 +161,7 @@ result.matrix_failed, result.fiber_failed        # (triangles, plies)
 ```
 
 - Pressure, traction, forces and prescribed values take the load factor; temperatures do not. Give either
-  loads or nonzero prescribed values, not both.
+  loads or prescribed values that are nonzero on their boundary, not both.
 - `load_factor_window` lets plies within that fraction above the present load fail in the same step. It saves
   solves and puts a failure at most that much early. At 0, only ties fail together.
 - The path ends in `"collapse"` when the unfailed stiffness alone is more than 1000 times softer than the
@@ -170,7 +198,8 @@ E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
 | Last-ply load of [0/90/0], full discount | 15 MN/m, A. Choudhury et al., *IJAME* 24(3) (2019) 509 | 15.0000 MN/m |
 | Two-step path of [0/90]s | hand calculation in exact fractions | within 1e-10 |
 | Reserve factor times load, load scaled by 1e-6 to 1e6, all criteria | constant | within 1e-12 |
-| Laminate and load turned together, 24 angles | unchanged | stresses and reserve factors within 1e-11; same modes and path |
+| Laminate and load turned together, 24 angles, general load and pure shear | unchanged | stresses and reserve factors within 1e-11; same path. For Hashin in pure shear this holds since the two rules above; before them the ultimate load varied by 8 % |
+| A sheet in pure shear turned by 0°, 30° and 45°, `solve_progressive_shell` | unchanged | within 1e-9 for Hashin, Puck and maximum stress |
 | Reserve factor beside a held thermal stress, 20 000 random states | the index is 1 there and nowhere below | within 1e-10 for four criteria; **registered, not met for Hashin: 7 of 14 173 states**, because the index passes 1 in the jump at s11 = 0 and never equals it |
 | Puck's modes, 5000 random states | a search over the fracture plane's angle | within 1e-8; angle within 1e-3° |
 | Hashin's 1973 envelope of E-glass/LY556 under s22 < 0 and shear | C. G. Dávila and P. P. Camanho, NASA/TM-2003-212663, Fig. 11, read from the vector drawing | within 0.50 MPa (bound 1.0) |
