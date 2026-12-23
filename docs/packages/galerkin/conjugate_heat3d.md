@@ -28,7 +28,7 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callable of `(n, 3)` points returning `(n,)`; `None` is 0. |
 | `inward_heat_flux` | `{face tag: q}` in W/m², positive into the body. Scalars. A face with a prescribed temperature takes neither a flux nor a convection. |
 | `convection` | `{face tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
-| `element_order` | `1` (P1, the default) or `2` (P2). |
+| `element_order` | `1` (P1, the default) or `2` (P2). At equal unknowns `2` was faster, used less memory and was more accurate in all ten 2D and 3D cases measured; on the same mesh it takes 2 to 3 times as long. `temperature` then has N + E entries, the vertices first and then the edge midpoints, so `temperature.mean()` is no longer the mean over the nodes. |
 | `stabilization` | `"supg"` (the default) or `"none"`. |
 
 Exterior faces with no boundary data have zero conductive flux (an insulated wall; at an outlet, the usual outflow
@@ -129,6 +129,11 @@ were recorded — the wall perimeter average counted the corner cells' diagonal 
 the conjugate duct's axial gradient used the inner perimeter (V2e first gave 5.62); the series duct profile is set to
 exactly zero on the walls so that the flow solver accepts the inflow. V2e's solid inlet and outlet carry the
 developed conduction `-+k_s C`, as V2b's outlet does. A proposed helper for per-tag boundary heat flux was not added.
+
+**The reference of V2d and V2f is 0.12 % high** (found 2026-12-23; the verdicts stand). A cosine series of the developed problem, written apart
+from the engine, gives Nu = 3.08738 where the criteria use 3.091. Against it, at 3 mm, the quadratic errors with 4, 8 and 12 cells across are
+`-0.52%`, `-0.083%`, `-0.021%` and the linear ones with 8, 16 and 24 cells `+1.41%`, `+0.37%`, `+0.17%`. The linear values fall through 3.091 on their way
+down, so near it they looked better than the quadratic ones.
 
 ### Causes of the criteria not met
 
