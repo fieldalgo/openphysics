@@ -1579,7 +1579,8 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "delaminated_length": L_MENU, "process_zone_length": L_MENU,
                   "delaminated_area": ("m^2",), "process_zone_area": ("m^2",),
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
-                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
+                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
+                  "softening_zone_element_count": ("1",)}
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
@@ -2255,7 +2256,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
     # galerkin.cohesive_zone3d adds delaminated_area and process_zone_area (results): 625 and 868 until then.
     assert units.quantity("delaminated_area").places == ("result",)
-    assert len(units._ENTRIES) == 628 and len(names) == 871
+    # galerkin.cohesive_zone3d adds softening_zone_element_count (result): 628 and 871 until then.
+    assert units.quantity("softening_zone_element_count").places == ("result",)
+    assert len(units._ENTRIES) == 629 and len(names) == 872
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
