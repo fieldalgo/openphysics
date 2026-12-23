@@ -954,9 +954,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # level): 126 and 51 until then.
     # W-LOAD-ABOVE-LIMIT, W-PATH-JUMP and W-YIELD-EXCEEDED of mechanics.frame_large_displacement3d (a limit point below
     # the full load; a load-controlled step that jumped; an elastic fibre stress past yield): 127 and 52 until then.
-    assert len(codes) == 130
+    # W-COARSE-COMPRESSED-MEMBER of the same kind (a compressed beam in fewer elements than
+    # galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER): 130 and 55 until then.
+    assert len(codes) == 131
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 56
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
