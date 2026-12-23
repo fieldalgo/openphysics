@@ -10,7 +10,7 @@
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
- pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
+ pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
  roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
@@ -128,12 +128,21 @@ export function createFrameView(ctx){
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
+ // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
+ let past=[],future=[];const HISTORY=100;
  function change(fn,announce=''){
-  try{doc=fn(doc);message=announce;check();}
+  try{const next=fn(doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;message=announce;check();ctx.onState?.();}
   catch(e){say(e.message);render();}
+ }
+ function step(from,to,said){if(!from.length)return;to.push(doc);doc=from.pop();say(()=>words(said));check();ctx.onState?.();}
+ const undo=()=>step(past,future,'undone'),redo=()=>step(future,past,'redone');
+ function removeMember(name){
+  let found;try{found=memberRemoval(doc,name);}catch(e){say(e.message);return;}
+  const {loads,loose}=found;change(d=>editDoc(d,{op:'remove_member',name}));
+  say(()=>words(loose.length?'member_removed_loose':'member_removed',{name,loads,nodes:loose.join(', ')}));
  }
  async function switchUnits(group,unit){
   try{const f=form(),{items,request}=unitRequest(f,doc,group,unit);if(!items.length)return;
@@ -218,6 +227,7 @@ export function createFrameView(ctx){
    n.sections.map(x=>addKey([...BLOCK,'sections',x])).join('');
   if(group==='members')return `<form data-frame-op="add_member"><fieldset><legend>${esc(words('add_member'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>${esc(words('start'))} <select name="start">${opt(n.nodes)}</select></label><label>${esc(words('end'))} <select name="end">${opt(n.nodes)}</select></label><label>${esc(words('section'))} <select name="section">${opt(n.sections)}</select></label><label>${esc(words('material'))} <input name="material" value="physmat:structural_steel"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
    `<form data-frame-op="release"><fieldset><legend>${esc(words('releases'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('end'))} <select name="end"><option value="start">${esc(words('start'))}</option><option value="end">${esc(words('end'))}</option></select></label><label>${esc(words('component'))} <select name="component">${opt(fieldOf(form(),[...BLOCK,'members','x','released','start',0])?.values??[])}</select></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+   (n.members.length?`<p class="note" data-frame-remove-help>${esc(words('remove_member_help'))}</p>`:'')+n.members.map(x=>`<button type="button" data-frame-remove="member" data-name="${esc(x)}">${esc(words('remove_named',{what:x}))}</button>`).join(' ')+
    n.members.map(x=>addKey([...BLOCK,'members',x])).join('');
   if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('components'))} <input name="components" placeholder="clamped" list="frame-held-words"></label><button type="submit">${esc(words('add'))}</button><datalist id="frame-held-words"><option value="clamped"><option value="pinned"></datalist><p class="note" data-frame-held-help>${esc(words('held_help'))}</p></fieldset></form>`+
    `<form data-frame-op="add_spring"><fieldset><legend>${esc(words('add_spring'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('component'))} <select name="component">${opt(['ux','uy','uz','rx','ry','rz'])}</select></label><label>${esc(words('stiffness'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`;
@@ -264,7 +274,7 @@ export function createFrameView(ctx){
    if(op==='add_spring')o.value=d.value;if(op==='add_nodal_load')o.values={force:valueOfText({forms:['SL']},d.force)};
    if(op==='add_member_load'){const segs=[...entryPath(),'member_loads',0,d.key];o.values={[d.key]:valueOfText(fieldOf(form(),segs),d.value)};}
    change(x=>editDoc(x,o));});
-  host.querySelectorAll('[data-frame-remove]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:`remove_${b.dataset.frameRemove}`,name:b.dataset.name})));
+  host.querySelectorAll('[data-frame-remove]').forEach(b=>b.onclick=()=>b.dataset.frameRemove==='member'?removeMember(b.dataset.name):change(d=>editDoc(d,{op:`remove_${b.dataset.frameRemove}`,name:b.dataset.name})));
   host.querySelectorAll('[data-frame-remove-load]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'remove_load',list:b.dataset.frameRemoveLoad,index:Number(b.dataset.index)})));
   host.querySelectorAll('[data-frame-unit]').forEach(s=>s.onchange=()=>{if(s.value)switchUnits(s.dataset.frameUnit.split(','),s.value);});
   host.querySelector('[data-frame-save-document]')?.addEventListener('click',()=>saveDocument());
@@ -467,7 +477,7 @@ export function createFrameView(ctx){
   open,
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;view?.dispose();view=null;ctx.onState?.();},
-  renderPage,run,setLanguage,mayReplace,
+  renderPage,run,setLanguage,mayReplace,undo,redo,canUndo:()=>past.length>0,canRedo:()=>future.length>0,
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>{if(records.length)saveSession();else saveDocument();},
   saveState:()=>words(!doc?'state_empty':!records.length?'state_document':unsaved()?'state_unsaved':'state_saved',{count:unsaved()}),
