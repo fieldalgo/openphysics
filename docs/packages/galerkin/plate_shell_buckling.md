@@ -81,7 +81,8 @@ With θ = 1/λ a first short run takes the largest |θ| of −K_σ x = θ K x. T
 together, more so on fine meshes, and such a run then stalls; the solver moves beside the lowest factor (shift and
 invert) instead. **Either way the factors are counted:** the negative pivots of K + λK_σ are as many as the factors
 between 0 and λ, and that count, taken just above the last factor returned, must agree. The factor of the reversed load is
-counted in the same way. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
+counted in the same way only when the solver moved beside the lowest factor; the first short run and the search below
+report the reversed factor that they find, without counting it. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
 accepts a positive θ above the smallest |θ| of its set, and is counted too. If factors are missing then, or cannot be
 counted, the model is refused rather than answered in part. A prestress that is nowhere compressive
 is refused at once. The model is scaled as for the [frequencies](plate_shell_modes.md#method).
