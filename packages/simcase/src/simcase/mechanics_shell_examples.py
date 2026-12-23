@@ -43,7 +43,9 @@ SHELL_SCORDELIS_LO_ROOF = {'openphysics': '0.3',
                       'poisson_ratio': 0,
                       'thickness': '0.25 m',
                       'traction': ['0 Pa', '0 Pa', '-90 Pa'],
-                      'held': {'left': ['uy', 'uz'], 'right': ['ux', 'ry', 'rz'], 'bottom': ['uy', 'rx', 'rz']}}}}
+                      'held': {'left': ['uy', 'uz'], 'right': ['ux', 'ry', 'rz'], 'bottom': ['uy', 'rx', 'rz']},
+                      'accept': {'W-SMALL-STRAIN': 'a linear benchmark: its deflection is 1.2 thicknesses, and'
+                                                   ' a finite-deformation model gives 0.843 of it'}}}}
 
 SHELL_CROSS_PLY_PANEL = {'openphysics': '0.3',
  'name': 'Clamped cross-ply cylindrical panel under pressure',
