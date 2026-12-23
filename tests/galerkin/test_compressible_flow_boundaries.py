@@ -199,3 +199,28 @@ def test_a_shock_that_moves_or_a_supersonic_exit_is_not_warned():
                                       (2.0, 0.9, 40, 2, 1.0)):
         assert _stuck_tube(mach, factor, nx, ny, end) == [], (mach, factor, nx, ny)
 
+
+def test_misuse_counts_per_tag_add_up_to_the_totals():
+    mesh = rectangle_mesh(1.0, 0.1, 10, 2)
+    bc = {"left": cf.SupersonicOutflow(), "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(),
+          "top": cf.SlipWall()}
+    backward = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                             initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
+                                             boundary_conditions=bc, end_time=0.05)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ignored = _tube(cf.SubsonicOutflow(pressure=2.0))
+    inflow = cf.SubsonicInflow(total_pressure=1.0, total_temperature=1.0, flow_direction=(1.0, 0.0))
+    pushed = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                           initial_velocity=(-0.3, 0.0), initial_pressure=1.2,
+                                           boundary_conditions={**bc, "left": inflow}, end_time=0.05)
+    for result in (backward, ignored, pushed):
+        by_tag = result.misuse_edge_stages_by_tag
+        for name in ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
+                     "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages"):
+            assert sum(by_tag[name].values()) == getattr(result, name), name
+    assert set(backward.misuse_edge_stages_by_tag["outflow_backflow_edge_stages"]) == {"right"}
+    assert backward.outflow_backflow_edge_stages > 0
+    assert set(ignored.misuse_edge_stages_by_tag["ignored_outflow_pressure_edge_stages"]) == {"right"}
+    assert pushed.clipped_inflow_edge_stages > 0
+    assert set(pushed.misuse_edge_stages_by_tag["clipped_inflow_edge_stages"]) == {"left"}
