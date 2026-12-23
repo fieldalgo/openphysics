@@ -211,6 +211,17 @@ def placed_box(box, placement):
     return [min(m[k] for m in moved) for k in range(3)] + [max(m[k] for m in moved) for k in range(3)]
 
 
+def listing_size(key):
+    """Section 12's model size of a fixture's expected listing (cad_assembly_step_expected.json): the diagonal of the
+    bounding box of all its placed boxes, in mm."""
+    return model_size([dict(o, placed_bbox_mm=o["placed_boxes_mm"]) for o in EXPECTED[key]["occurrences"]])
+
+
+def boxes_size(boxes):
+    """The diagonal of the bounding box of `boxes` ([lo..., hi...]), in mm: the model size of a document's placed bodies."""
+    return model_size([{"placed_bbox_mm": list(boxes)}])
+
+
 def replacing_file():
     """IA1 with pin-pair and block moved, written at test time by the fixture script (not stored)."""
     spec = importlib.util.spec_from_file_location("cad_assembly_step_fixtures",
@@ -233,7 +244,7 @@ def test_a_replacing_file_lists_the_new_placements_and_kept_placements_replay(ca
         placement = found[name]["placement"]
         for row, w in zip(A.rotation_matrix(placement), want["rotation_matrix"]):
             assert row == pytest.approx(w, abs=1e-12)
-        assert placement.get("translation", [0.0, 0.0, 0.0]) == pytest.approx(want["translation_mm"], abs=1e-9 * 100)
+        assert placement.get("translation", [0.0, 0.0, 0.0]) == pytest.approx(want["translation_mm"], abs=1e-9 * listing_size(GENERATED))
     # the placements the case's rules give, put into the document built from the replacing file, replay to them
     # IA18 and IA19: no instance keeps its placement; IA20: the moved block_1 and pin_b without its fixed constraint
     keep = {n: c["expect"][n] for n in ("block_1", "pin_b")} if case == "IA20" else {}
@@ -243,13 +254,17 @@ def test_a_replacing_file_lists_the_new_placements_and_kept_placements_replay(ca
             instance["placement"] = {"translation": keep[instance["name"]]["translation_mm"],
                                      **({"rotation": instance["placement"]["rotation"]} if "rotation" in instance.get("placement", {}) else {})}
     boxes = dict(zip([i["name"] for i in doc["instances"]], replayed_boxes(doc)))
+    # the expected boxes of this document, and its model size: the diagonal of their bounding box
+    expected = {i["name"]: placed_box(PRODUCT_BOX[found[i["name"]]["product"]], keep.get(i["name"]) or new[i["name"]])
+                for i in doc["instances"]}
+    size = boxes_size(expected.values())
     for instance in doc["instances"]:
         name = instance["name"]
         want = keep.get(name) or new[name]
         rotation = A.rotation_matrix(instance.get("placement"))
         for row, w in zip(rotation, want["rotation_matrix"]):
             assert row == pytest.approx(w, abs=1e-12)
-        assert boxes[name] == pytest.approx(placed_box(PRODUCT_BOX[found[name]["product"]], want), abs=1e-9 * 100)
+        assert boxes[name] == pytest.approx(expected[name], abs=1e-9 * size)
 
 
 def test_ia21_a_unit_change_then_a_replacing_file():
@@ -262,7 +277,7 @@ def test_ia21_a_unit_change_then_a_replacing_file():
     by_name = {o["name"]: o for o in old["tree"]["occurrences"]}
     for name, translation in want["old_placements_in"].items():
         moved = [x / 25.4 for x in by_name[name]["placement"].get("translation", [0.0, 0.0, 0.0])]
-        assert moved == pytest.approx(translation, abs=1e-9 * 100 / 25.4)
+        assert moved == pytest.approx(translation, abs=1e-9 * listing_size("ia1_two_levels.step") / 25.4)
     text = replacing_file()
     assert hashlib.sha256(text.encode()).hexdigest() == c["replacing_sha256"]
     _, listing = listed("ia1_two_levels.step", text)
@@ -273,15 +288,19 @@ def test_ia21_a_unit_change_then_a_replacing_file():
             instance["placement"] = {"translation": want["block_1"]["translation_in"]}
     found = {o["name"]: o for o in listing["tree"]["occurrences"]}
     boxes = dict(zip([i["name"] for i in doc["instances"]], replayed_boxes(doc)))
+    in_mm = {name: {"rotation_matrix": want[name]["rotation_matrix"], "translation_mm": [x * 25.4 for x in want[name]["translation_in"]]}
+             for name in ("pin_a", "pin_b", "block_1")}
+    expected = {i["name"]: placed_box(PRODUCT_BOX[found[i["name"]]["product"]], in_mm[i["name"]]) for i in doc["instances"]}
+    # the model size in the document's unit: the diagonal of the placed boxes' bounding box, mm divided by 25.4
+    size_mm = boxes_size(expected.values())
     for instance in doc["instances"]:
         name = instance["name"]
         translation = instance.get("placement", {}).get("translation", [0.0, 0.0, 0.0])
-        assert translation == pytest.approx(want[name]["translation_in"], abs=1e-9 * 100 / 25.4)
+        assert translation == pytest.approx(want[name]["translation_in"], abs=1e-9 * size_mm / 25.4)
         rotation = A.rotation_matrix(instance.get("placement"))
         for row, w in zip(rotation, want[name]["rotation_matrix"]):
             assert row == pytest.approx(w, abs=1e-12)
-        in_mm = {"rotation_matrix": want[name]["rotation_matrix"], "translation_mm": [x * 25.4 for x in want[name]["translation_in"]]}
-        assert boxes[name] == pytest.approx(placed_box(PRODUCT_BOX[found[name]["product"]], in_mm), abs=1e-9 * 100)
+        assert boxes[name] == pytest.approx(expected[name], abs=1e-9 * size_mm)
 
 
 EXPECTED = json.loads((STEP / "stage10" / "cad_assembly_step_expected.json").read_text(encoding="utf-8"))
