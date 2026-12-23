@@ -389,8 +389,9 @@ the totals over the revolution `applied_charge`, `reaction_charge`,
 The rotating-machine document kinds added the results `torque` (N m, menu
 `N mm N m`; the torque on the rotor about its axis, counterclockwise positive) and
 `induced_voltage` (V, menu `mV V`; d lambda/dt of a winding's flux linkage), and gave
-`angular_velocity` (menu `deg/s rad/s`), `rotor_angle`, `arc_angle` and `radius`
-document places for `geometry.machine` and the rotor speed.
+`angular_velocity` (menu `deg/s rpm rad/s`), `rotor_angle`, `arc_angle` and `radius`
+document places for `geometry.machine` and the rotor speed. `rpm` is a unit of rotation only:
+`3000 rpm` is 314.159 rad/s, a frequency refuses it, and an angular velocity refuses `Hz`.
 The electrochemistry document kinds gave document places to the engine's inputs (the
 concentrations, `diffusion_coefficient`, `species_flux`, `exchange_current_density`, the
 transfer coefficients, `charge_number`, `equilibrium_potential`, `electrode_potential`,

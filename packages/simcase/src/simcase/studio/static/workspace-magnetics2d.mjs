@@ -71,7 +71,7 @@ export const kindWords=kind=>({[EDDY]:W.kind_eddy,[MACHINE]:W.kind_machine,[STAT
 const UNITS=Object.freeze({
  current:{A:1,mA:1e-3,kA:1e3},electric_potential:{V:1,mV:1e-3,kV:1e3},electric_field:{'V/m':1,'mV/m':1e-3,'V/mm':1e3},
  frequency:{Hz:1,kHz:1e3,MHz:1e6},phase:{deg:Math.PI/180,rad:1},resistance:{Ohm:1,mOhm:1e-3,kOhm:1e3},
- conductivity:{'S/m':1,'MS/m':1e6},remanence:{T:1,mT:1e-3},speed:{'rad/s':1,'deg/s':Math.PI/180},
+ conductivity:{'S/m':1,'MS/m':1e6},remanence:{T:1,mT:1e-3},speed:{'rad/s':1,'deg/s':Math.PI/180,rpm:Math.PI/30},
  time:{s:1,ms:1e-3,us:1e-6},angle:{deg:Math.PI/180,rad:1},potential:{'Wb/m':1}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */

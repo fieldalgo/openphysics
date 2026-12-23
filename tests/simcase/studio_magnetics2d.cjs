@@ -73,6 +73,7 @@ test('S1: the setters write the documents the route tests run; each setter and i
   const e=y.physics.field.prescribed_magnetic_vector_potential;y.physics.field.prescribed_magnetic_vector_potential=Object.fromEntries(order.map(k=>[k,e[k]]));return y;});
  const m=want.m1,mt=canon(m);
  const changed=M.setRotorSpeed(m,'18000 deg/s');assert.notEqual(canon(changed),mt);assert.equal(canon(M.setRotorSpeed(changed,'9000 deg/s')),mt);
+  assert.equal(M.entryOf(M.setRotorSpeed(m,'1500 rpm')).e.rotor_speed,'1500 rpm');
 });
 
 test('K1: the setters refuse values outside their form in named words before the document changes',()=>{
