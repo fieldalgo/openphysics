@@ -5,6 +5,7 @@
 An archive holds numbers and one JSON text; reading it runs no code. The FMU is an FMI 3.0 Co-Simulation unit with C sources only, which
 the importing tool compiles.
 """
+import errno
 import hashlib
 import json
 import os
@@ -52,6 +53,8 @@ def _kind(model):
 def _replacing(path):
     """A binary file that takes the place of ``path`` only when it was written completely."""
     path = Path(path)
+    if not path.parent.is_dir():                      # else the error would name the temporary file
+        raise FileNotFoundError(errno.ENOENT, "there is no such folder", str(path.parent))
     # Opened like any other file, so that it gets the usual permissions.
     name = path.parent / f".{path.stem[:40]}-{uuid.uuid4().hex}{path.suffix}"
     try:

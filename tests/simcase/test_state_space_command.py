@@ -64,6 +64,9 @@ def test_refusals(saved, tmp_path, capsys):
     assert "FMU only" in refused(saved, "--format", "mat", "--name", "x", "-o", tmp_path / "x.mat")
     assert "must end in .mat" in refused(saved, "--format", "mat", "-o", tmp_path / "x.npz")
     assert ".fmu" in refused(saved, "--format", "fmu", "-o", tmp_path / "x.zip")
+    for suffix in ("npz", "mat", "fmu"):                         # the folder that is missing, not a temporary file in it
+        message = refused(saved, "--format", suffix, "-o", tmp_path / "missing" / f"x.{suffix}")
+        assert f"there is no such folder: '{tmp_path / 'missing'}'" in message.replace("\\\\", "\\") and "x-" not in message
     other = tmp_path / "other"
     other.mkdir()
     (other / "state_space.npz").write_bytes((saved / "state_space.npz").read_bytes())
