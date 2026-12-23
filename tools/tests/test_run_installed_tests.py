@@ -112,3 +112,33 @@ def test_every_module_a_test_may_skip_on_is_installed():
     assert "wavebit" in modules
     missing = {m for m in modules - set(sys.stdlib_module_names) if provided.get(m, m) not in declared}
     assert not missing, f"add an extra, or a pin to TEST_ONLY in tools/run_installed_tests.py: {sorted(missing)}"
+
+
+def test_two_processes_per_part_still_cover_every_file_once():
+    tests = ROOT / "tests"
+    every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
+    parts = [installed.shard_files(tests, f"{k}/84", 2)[0] for k in range(1, 85)]
+    assert sorted(sum(parts, [])) == sorted(every)
+    alone, single = installed.load_shards().load_memory_files()
+    assert set(sum(parts[::3], [])) == alone & set(every) and not single & set(sum(parts[2::3], []))
+
+
+def test_commands_run_at_once_to_their_end_and_a_failure_of_any_raises(tmp_path, capfd):
+    wait = ("import pathlib, sys, time\nhere = pathlib.Path(sys.argv[1])\n(here / sys.argv[2]).touch()\n"
+            "for _ in range(200):\n    if len(list(here.glob('go-*'))) == 2: break\n    time.sleep(0.05)\n"
+            "else: sys.exit(9)\nprint('ran', sys.argv[2])\nsys.exit(int(sys.argv[3]))")
+
+    def run(label, first, second):
+        folder = tmp_path / label
+        folder.mkdir()
+        installed.run_at_once([[sys.executable, "-c", wait, folder, "go-1", first],
+                               [sys.executable, "-c", wait, folder, "go-2", second]], tmp_path, cwd=tmp_path, env=None)
+
+    run("good", 0, 0)
+    out = capfd.readouterr().out
+    assert "ran go-1" in out and "ran go-2" in out
+    for label, first, second, status in (("a", 3, 0, 3), ("b", 0, 4, 4)):
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            run(label, first, second)
+        assert caught.value.returncode == status
+        assert "ran go-1" in (out := capfd.readouterr().out) and "ran go-2" in out
