@@ -7,6 +7,7 @@
 //! array crate; the Python side wraps them in numpy arrays.
 
 mod bigint;
+mod curved;
 mod delaunay;
 mod demand;
 #[cfg(test)]
@@ -737,6 +738,49 @@ fn check_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Boun
         i64_bytes(c.open_subsegments.iter().flatten().copied().collect())?, c.pairs_tested))
 }
 
+/// Cuts anew the flat faces' triangles that fold under a curved arc (`curved::unfold`): `coords` n x 3
+/// doubles, `cells` T x 4 and `regions` T int64, `faces` S x 3 int64 with the facet of each in
+/// `facets` S int64, `free` per facet, `edges` M x 2 int64 with `middles` M x 3 doubles,
+/// `least_volume` per region. Returns None when none folds, else (coordinates, cells, regions, triangles, their
+/// facets, (flips, nodes added, triangles left)).
+#[pyfunction]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn unfold<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, cells: &Bound<'py, PyBytes>, regions: &Bound<'py, PyBytes>,
+               faces: &Bound<'py, PyBytes>, facets: &Bound<'py, PyBytes>, free: Vec<bool>, edges: &Bound<'py, PyBytes>,
+               middles: &Bound<'py, PyBytes>, least_volume: Vec<f64>)
+    -> PyResult<Option<(Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>,
+                        (u32, u32, u32))>> {
+    check_environment()?;
+    let x = points(coords.as_bytes())?;
+    let n = x.len() as u32;
+    let ids = |b: &Bound<'py, PyBytes>, k: usize| -> PyResult<Vec<u32>> {
+        let v = u32s(b.as_bytes(), "node number")?;
+        if v.len() % k != 0 || v.iter().any(|&i| i >= n) {
+            return Err(PyValueError::new_err("a node number is out of range, or a row is incomplete"));
+        }
+        Ok(v)
+    };
+    let cells: Vec<[u32; 4]> = ids(cells, 4)?.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+    let faces: Vec<[u32; 3]> = ids(faces, 3)?.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let edges = ids(edges, 2)?;
+    let at = points(middles.as_bytes())?;
+    let regions = u32s(regions.as_bytes(), "region")?;
+    let facets = u32s(facets.as_bytes(), "facet")?;
+    if regions.len() != cells.len() || 2 * at.len() != edges.len() || facets.len() != faces.len()
+        || regions.iter().any(|&r| r as usize >= least_volume.len()) || facets.iter().any(|&f| f as usize >= free.len()) {
+        return Err(PyValueError::new_err("regions, facets, curved edges and their middles must match in number"));
+    }
+    let middles = edges.chunks_exact(2).map(|e| (e[0].min(e[1]), e[0].max(e[1]))).zip(at).collect();
+    let facets: Vec<(u32, [u32; 3])> = facets.into_iter().zip(faces).collect();
+    let out = py.detach(move || curved::unfold(x, cells, regions, &facets, &free, &middles, &least_volume));
+    let i64_bytes = |xs: Vec<u32>| PyBytes::new(py, &xs.iter().flat_map(|&x| i64::from(x).to_le_bytes()).collect::<Vec<u8>>());
+    Ok(out.map(|(x, cells, regions, tri, c)| {
+        (PyBytes::new(py, &x.iter().flatten().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()),
+         i64_bytes(cells.into_iter().flatten().collect()), i64_bytes(regions), i64_bytes(tri.iter().flat_map(|t| t.1).collect()),
+         i64_bytes(tri.iter().map(|t| t.0).collect()), (c.flips, c.nodes, c.left))
+    }))
+}
+
 #[pymodule]
 fn _kernel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
@@ -752,6 +796,7 @@ fn _kernel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(verify_delaunay, m)?)?;
     m.add_function(wrap_pyfunction!(triangulate_facet, m)?)?;
     m.add_function(wrap_pyfunction!(check_plc, m)?)?;
+    m.add_function(wrap_pyfunction!(unfold, m)?)?;
     Ok(())
 }
 
