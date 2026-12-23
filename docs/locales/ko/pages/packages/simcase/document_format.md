@@ -214,7 +214,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
 | `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0입니다. `--strict`는 풀이 전의 문서를 보므로 거기서도 0입니다 |
-| `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤: 경계를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름. 먼저 적힌 경계와 함께 갖는 점이 그 경계의 속도를 갖기 때문입니다. `flow.stokes2d`와 `flow.navier_stokes2d`, `thermal.conjugate2d`, `thermal.buoyant2d`, `thermal.transient_buoyant2d`, `species.transport2d`에서는 입구의 요소가 너무 적을 때만 모자라니 `mesh.element_size`를 줄이세요. `flow.stokes3d`, `flow.navier_stokes3d`, `thermal.conjugate3d`에서는 입구를 벽보다 먼저 적거나 벽 근처 메시를 촘촘히 하세요. 결과는 돌려줍니다 |
+| `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤: 경계를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름. 먼저 적힌 경계와 함께 갖는 점이 그 경계의 속도를 갖기 때문입니다. 입구의 요소가 너무 적을 때만 모자라니 `mesh.element_size`를 줄이거나, 3D에서는 입구를 벽보다 먼저 적으세요. 결과는 돌려줍니다 |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |

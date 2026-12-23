@@ -70,13 +70,19 @@ to galerkin as a function that returns the earlier value at those points. The su
 points it took from each earlier name (`corner_points_taken_from`). The shipped ducts write the inlet first:
 the inlet then carries its full flow rate U a², and the walls' edges at the inlet move with it.
 
-**Write the inlet before the walls.** With the walls first, the inlet's edges are at rest, the quadratic velocity falls
-to zero across the faces beside them, and the inlet carries less than you prescribe. In a 1 × 1 mm duct it lost 20.8, 16.7,
-10.4 and 8.3 % at 0.5, 0.333, 0.25 and 0.167 mm, and the pressure gradient fell by as much. The summary's
-`prescribed_flow` gives the `requested` and the `actual` outward flow rate of each name whose velocity has a net flow, and a
-difference above 1 % adds the warning `W-PRESCRIBED-FLOW`. A leak through a wall, when the inlet is written first and its velocity is not
-parallel to that wall, shows only in the wall's own flow rate. The solution itself is not corrected, unlike in the
-[2D flow documents](flow2d.md#shared-corners-the-order-of-prescribed_velocity-decides).
+**The inlet carries the flow you prescribe in either order.** With the walls first, the inlet's edge is at rest, and that alone
+would lose 20.8, 16.7, 10.4 and 8.3 % of a 1 × 1 mm duct's flow at 0.5, 0.333, 0.25 and 0.167 mm. The velocity normal to the inlet
+is therefore multiplied, at all of the inlet's own points, by the one factor that restores its flow (1.26, 1.20, 1.12 and
+1.09 there); the fields show it. An inlet written first, and a boundary that moves along itself, are not changed at all.
+
+The summary's `prescribed_flow` gives, for each name whose velocity has a net flow, the `requested` and the `actual` outward
+flow rate, the `velocity_factor` and the number of `corrected_points`. A factor that would exceed 1.5, as with one element
+across the inlet, is not applied: the values stay as written and the run adds the warning `W-PRESCRIBED-FLOW`, as for any
+difference above 1 %. Write that inlet before the walls, or refine the mesh near them.
+
+**In a round pipe, write the wall first.** The mesh's wall is made of flat facets that are not all parallel to the axis. With
+the inlet first, the wall's edge points move with it and push fluid through those facets: 0.65 % of the flow at 0.25 mm in a
+1 mm pipe and 0.29 % at 0.167 mm, which the outlet then carries too much. With the wall first nothing crosses it.
 
 ## Corner tetrahedra are split
 
@@ -135,6 +141,11 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navier�
 - The Navier–Stokes duct at Re 10 against the same reference over 3 mm ≤ z ≤ 6 mm. Relative error 1.32e-3 at h = 0.25 mm (registered ≤ 2e-2), 4 nonlinear steps. The developed
   region is convection-free, so this checks the developed limit; the inertial entry flow is checked only
   through the direct galerkin call.
+- The inlet flow (2026-12-23, registered before the implementation): the solved flow is v A within 1e-12 for a duct and a
+  round pipe, three element sizes, both types, whichever name is first (met). The developed gradient of the two orders in
+  the duct differs by 1.8e-7 at h = 0.25 mm (registered ≤ 1e-3), 1.32e-3 above the series solution. A lid, a rigid
+  translation and an inlet written first are bit for bit what they were; the corrected solve equals a direct galerkin call
+  with values the test builds itself, bit for bit.
 - Refusals by code and path, the engine not called; save.
 
 ## Limits
