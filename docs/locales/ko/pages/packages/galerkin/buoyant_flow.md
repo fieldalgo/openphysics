@@ -97,7 +97,7 @@ Ra 1e6에서 Le Quéré(1991), Comput. Fluids 20(1), 29–41, 8.8252(2차 출처
 | B8b | Ra 1e9 공동, h = 1/64(보고) | — | BuoyantFlowConvergenceError: 어느 걸음도 수렴하지 않고 첫 걸음 g/128에서 이미 멈춤(잔차 0.23), 114 s |
 | B8c | Ra 1e6에서 continuation_steps=1, newton_iterations=4 | 오류가 도달한 비율과 잔차를 말하고 결과 없음 | 요구대로; 기본값은 수렴(g/128부터 8걸음) |
 | B9 | 위에서 데운 공동(정확한 해 u = 0), Ra 1e4와 1e6, h = 1/32, 1/64, 1/128 | 가짜 속도의 L2 차수 ≥ 2.5 | 4.00과 4.00; max\|u\|는 한계 절에 |
-| 고장 주입 | (a) 부력 부호; (b) 야코비안에서 d(부력)/dT 뺌; (c) rho_c 자리에 rho; (d) T_ref 무시; (e) 미끄러지는 경계면 | 각각 잡힘 | (a) B2(1.98)와 B1(u L2 4.4); B3은 보지 못함: Nu가 1e-4 움직여 허용 범위 안; (b) B8a: Newton이 멈춤(g의 1/64에서 BuoyantFlowConvergenceError); (c) B6a(u 1.0); (d) B6d(압력이 더는 바뀌지 않음); (e) B1(u L2 3.8e-2 대 9.8e-4) |
+| 고장 주입 | (a) 부력 부호; (b) 야코비안에서 d(부력)/dT 뺌; (c) rho_c 자리에 rho; (d) T_ref 무시; (e) 미끄러지는 경계면 | 각각 잡힘 | (a) B2(1.98)와 B1(u L2 4.4); B3은 보지 못함: Nu가 1e-4 움직여 허용 범위 안; (b) B8a: Newton이 멈춤(g의 1/64에서 BuoyantFlowConvergenceError); (c) B6a(u 1.0; Newton이 전도 해에서 시작한 뒤로는 주입한 실행이 수렴하지 않아 결과가 없음); (d) B6d(압력이 더는 바뀌지 않음); (e) B1(u L2 3.8e-2 대 9.8e-4) |
 | 경고 | beta dT = 0.5에서 비-Boussinesq; Ra 추정 2e8(안정 성층) | 그곳에서 나고 B3에서는 나지 않음 | 둘 다 |
 
 참고:
