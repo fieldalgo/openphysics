@@ -205,6 +205,35 @@ class ExactBeam:
         rates = rates[(rates.imag <= 0) & (rates.real >= -1e-6 * np.abs(rates))]
         return 1j * rates[np.argsort(np.abs(rates))][:count]
 
+    def critical_speeds(self, held, axis, count, *, highest, point=(0, 0, 0), samples=40):
+        """The ``count`` lowest speeds (rad/s) below ``highest`` at which a rotating-frame frequency is zero.
+
+        There K about the static shape loses one positive eigenvalue; the speeds are bracketed by that count on
+        ``samples`` speeds and bisected. For a straight beam, whose static shape stays straight.
+        """
+        axis = np.asarray(axis, float) / np.linalg.norm(axis)
+        free, start = np.setdiff1d(np.arange(6 * len(self.s)), held), (self.r, self.big, self.kappa)
+
+        def negative(speed):
+            self.r, self.big, self.kappa = start
+            self.settle(held, spin=speed * axis, point=point, steps=1)
+            k = self.assemble(speed * axis, point)[1][np.ix_(free, free)]
+            return int(np.sum(linalg.eigvalsh((k + k.T) / 2) < 0))
+
+        speeds = np.linspace(0, highest, samples + 1)
+        counts, found = [negative(speed) for speed in speeds], []
+        for low, high, below, above in zip(speeds, speeds[1:], counts, counts[1:]):
+            for target in range(below + 1, above + 1):
+                a, b = low, high
+                while b - a > 1e-10 * highest:
+                    middle = (a + b) / 2
+                    a, b = (a, middle) if negative(middle) >= target else (middle, b)
+                found.append((a + b) / 2)
+        self.r, self.big, self.kappa = start
+        if len(found) < count:
+            raise ValueError(f"only {len(found)} critical speeds below {highest}")
+        return np.array(found[:count])
+
 
 #: nodal components (r, theta) held at a clamped first node
 CLAMP = np.arange(6)
