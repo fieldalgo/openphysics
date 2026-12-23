@@ -133,7 +133,7 @@ def test_a_mesh_changed_between_calls_is_refused(change):
         solve_electrostatics_3d(mesh, **spec, shared_factor=shared)
     if change != "tetrahedra replaced":
         fresh = solve_electrostatics_3d(mesh, **spec, shared_factor=ElectrostaticFactor3D())
-        assert fresh.charge["top"] == pytest.approx(2 * before.charge["top"], rel=1e-12)
+        assert fresh.charge["top"] == pytest.approx(2 * before.charge["top"], rel=1e-12, abs=0)
 
 
 def test_the_held_matrices_cannot_be_reached_through_the_object():
