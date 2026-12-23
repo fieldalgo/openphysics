@@ -204,7 +204,7 @@ export function createPhysics2dView(ctx){
  function open(next,{asTitle=null,runs=[]}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(doc);
-  adapterFor(next);dropRun();opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();

@@ -132,6 +132,13 @@ async function check(browser, v) {
   await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
   d.reopened = await page.textContent('[data-p2d-stale]');
   d.reopenedSlider = await page.$eval('[data-p2d-time]', i => [i.min, i.max, i.value]).catch(() => null);
+  // another example opened in the same tab after the run: the earlier map's resize observer is gone, so a resize
+  // draws nothing of the earlier record (no page error)
+  const other = await page.$$eval('[data-p2d-example] option', os => os.map(o => [o.value, o.textContent]).find(([v, t]) => v && !/^Start-up of channel flow/.test(t)));
+  await page.selectOption('[data-p2d-example]', other[0]); await settle(page, 800);
+  await page.setViewportSize({width: v.viewport.width - 40, height: v.viewport.height}); await settle(page, 400);
+  await page.setViewportSize(v.viewport); await settle(page, 400);
+  d.otherExample = {title: other[1], errors: seen.pageErrors.length};
   const csp = await page.evaluate(() => window.__csp);
   const ok = /step 0\.025 s, 100 steps/.test(d.title) && /\(0\.01 m\/s, 0 m\/s\)/.test(d.initial) &&
     /from 0 s, step 0\.05 s, 50 steps \(to 2\.5 s\)/.test(d.study) && /cancelled/i.test(d.cancelled ?? '') && !d.cancelledTime &&
@@ -148,6 +155,7 @@ async function check(browser, v) {
     ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'flow2d' && d.reopened === 'Run 1 matches the model' &&
     JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '49', '49']) &&
+    d.otherExample.errors === 0 &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B transient flow ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();
