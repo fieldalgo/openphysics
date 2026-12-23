@@ -383,8 +383,9 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         fixed = dict(mech.rows.values(times[step]))
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
         x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(nominal or dt, a0), "solve_poroelasticity",
-                                           apply=lambda v, a0=a0, dt=dt: _apply(products, H, v, nu_dof, a0, dt))
-        levels.check(residual[nu_dof:] / dt, x[nu_dof:], prev[nu_dof:], a0 / dt, dt)
+                                           apply=lambda v, a0=a0, dt=dt: _apply(products, H, v, nu_dof, a0, dt),
+                                           pressure=(offset, levels.judged, pressure.points))
+        levels.check(-residual[nu_dof:] / dt, x[nu_dof:], prev[nu_dof:], (a0, a1, a2), dt)
         states.append(x)
         mech_res = residual[:nu_dof]
         flow_res = -residual[nu_dof:] / dt                                    # rate form: the inflow at fixed rows
