@@ -101,7 +101,14 @@ rule set; it terminates with the requested angle bound for reasonable input
 (right-angled geometries up to about 30°). Input segments that meet at less
 than 60° fall outside its termination argument; see
 [small input angles](#small-input-angles). A final Laplacian pass moves
-interior nodes only where no incident triangle gets worse.
+interior nodes only where no incident triangle gets worse and the mesh stays
+conforming Delaunay. The result is a conforming Delaunay triangulation, with or
+without smoothing: every interior edge's two opposite angles sum to at most 180°,
+and every boundary or region-interface edge faces an angle of at most 90°, both up
+to a relative 1e-12 of the cotangents (rounding). Box-method (finite-volume)
+schemes such as `galerkin.semiconductor` need this; a smoothing move that would
+break it is rejected, and smoothing never changes the node or triangle counts or
+the connectivity.
 
 Points are inserted in batches with a separation filter and the point set is
 re-triangulated each round, so the refinement code stays about 430 lines. A
@@ -507,6 +514,20 @@ pre-registered values, cover a 31° corner that the lattice of its treated 20°
 neighbour makes incompatible, the triangles beside a straight 14° corner, two
 wedges of very different sizes at one apex, and the error that two touching
 8-gon `Circle`s end with.
+
+The Delaunay property is checked in `tests/meshine/test_delaunay_final_mesh.py`
+with a checker of its own (`tests/meshine/delaunay_check.py`), and the package's
+test configuration applies the same check to every mesh that a `tests/meshine`
+test generates. The criteria were fixed before the change: every mesh meets the
+condition on all its triangles and on each region's own, at scales 1e-6, 1 and
+1e3; node and triangle counts, triangle order and connectivity equal those of the
+earlier smoothing; the smallest angle does not drop below the earlier one or
+`min_angle`, and the mean smallest angle stays within 1 % (measured: at most
+0.06 %); a mesh that the earlier smoothing left Delaunay is byte-identical;
+removing the new condition, or checking interior edges only, makes the check
+fail; and meshing takes at most 20 % longer. `galerkin.semiconductor` gives zero
+current at zero bias (6e-15 of the saturation current) and the resistor limit on
+meshine meshes (`tests/galerkin/test_semiconductor_meshine_mesh.py`).
 
 `examples/meshine/compare_with_gmsh.py` draws the same rib waveguide meshed here and
 by Gmsh (through the `gmshio` package) side by side. Gmsh's Frontal-Delaunay
