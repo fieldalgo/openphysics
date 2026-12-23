@@ -403,6 +403,9 @@ _BUILTIN_MANIFEST = {
     # 2D phase change: the temperature and liquid fraction histories at the nodes
     "thermal_phase_change2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                "ports": [*_THERMAL_PORTS, _out("liquid_fraction", "liquid_fraction", "1", "node")]},
+    # 2D conduction and radiation in a medium: the temperature at the nodes
+    "participating_radiation2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                                  "ports": [*_THERMAL_PORTS]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration
