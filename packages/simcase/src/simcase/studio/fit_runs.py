@@ -620,6 +620,16 @@ class FitRuns:
             if run.folder is not None:                  # also one whose waiting thread had not finished
                 shutil.rmtree(run.folder, ignore_errors=True)
 
+    def running(self) -> dict:
+        """The running fit, for a page that was reloaded during it: ``{run, status, runs, document, spec, csv_text}``,
+        or ``{"run": None}``."""
+        with self.lock:
+            run = next((r for r in self.runs.values() if r.status == "running"), None)
+            if run is None:
+                return {"run": None}
+            return {"run": run.id, "status": run.status, "runs": run.runs, "document": run.doc, "spec": run.spec,
+                    "csv_text": run.csv_text}
+
     def get(self, run_id) -> Run:
         with self.lock:
             run = self.runs.get(run_id)
@@ -716,6 +726,11 @@ async def fit_run(request: Request):
                             headers=NO_STORE)
     except Refused as exc:
         return _refusal(exc)
+
+
+@router.get("/api/fit/running")
+def fit_running():
+    return exact_json(runs.running())
 
 
 @router.get("/api/fit/runs/{run_id}")

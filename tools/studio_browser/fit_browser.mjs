@@ -14,6 +14,8 @@
 //  G12a the residuals drawn equal data − model of the record's rows, sign included.
 //  G6   in Korean, the status in Hangul; the fit's message verbatim (English), labelled.
 //  G10  toggling the band and switching a parameter's unit redraw within 100 ms (median of 20, 1440 × 900).
+//  1g   a reload during a fit picks it up; a fit of another document is not added to the open one; Cancel before
+//       the run id arrives cancels; a refusal is cleared by a fit that finishes (amendment 1g, 5-7).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -135,6 +137,80 @@ async function cancelCheck(page) {
   check('G9: the next fit starts and finishes', next.fit.status === 'converged', {status: next.fit.status});
 }
 
+async function openFine(page, title = 'slab-fine') {
+  await page.evaluate(async t => {
+    const x = window.fitPage.state.examples.find(e => e.id === 'slab'), doc = JSON.parse(JSON.stringify(x.document));
+    doc.mesh.element_size = '0.1 mm';
+    await window.fitPage.open(doc, {title: t, spec: x.spec, csvText: x.csv});
+  }, title);
+  await waitReady(page);
+}
+const runsAtLeast = (page, n) => page.waitForFunction(k => {
+  const m = /(\d+) run/.exec(document.getElementById('status').textContent); return m && Number(m[1]) >= k; }, n, {timeout: 60000});
+
+// amendment 1g, 5: a reload during a fit picks the running fit up and shows its record when it ends
+async function reloadCheck(browser) {
+  const {page} = await openPage(browser, {width: 1440, height: 900});
+  await openFine(page);
+  await page.click('#run');
+  await runsAtLeast(page, 2);
+  await page.reload();
+  await page.waitForSelector('body[data-fit-ready="true"]');
+  let picked = false, records = 0;
+  try {
+    await page.waitForFunction(() => window.fitPage.state.records.length > 0 && !window.fitPage.state.running, null, {timeout: 180000});
+    picked = true; records = await page.evaluate(() => window.fitPage.state.records.length);
+  } catch { picked = false; }
+  check('1g-5: a reload during a fit picks the run up and shows its record', picked && records === 1, {picked, records});
+  await page.close();
+}
+
+// amendment 1g, 6: a fit finished after another document was opened is not added to that document's runs
+async function otherDocumentCheck(browser) {
+  const {page} = await openPage(browser, {width: 1440, height: 900});
+  await openFine(page);
+  await page.click('#run');
+  await runsAtLeast(page, 1);
+  await page.selectOption('#example', 'bar');
+  await page.waitForFunction(() => !window.fitPage.state.running, null, {timeout: 180000});
+  const records = await page.evaluate(() => window.fitPage.state.records.length);
+  check('1g-6: a fit of another document is not added to the open one', records === 0, {records});
+  await page.close();
+}
+
+// amendment 1g, 7: Cancel before the run id arrives cancels; a refusal is cleared by a fit that finishes
+async function earlyCancelAndRefusalCheck(browser) {
+  const {page} = await openPage(browser, {width: 1440, height: 900});
+  await openFine(page);
+  await page.evaluate(() => { document.getElementById('run').click(); document.getElementById('cancel').click(); });
+  let cancelled = false;
+  try {
+    await page.waitForFunction(() => /cancelled/.test(document.getElementById('status').textContent), null, {timeout: 15000});
+    cancelled = true;
+  } catch { cancelled = false; }
+  await page.waitForFunction(() => !window.fitPage.state.running, null, {timeout: 180000});
+  check('1g-7: Cancel at once after Run ends cancelled', cancelled, {cancelled,
+    status: await page.evaluate(() => document.getElementById('status').textContent)});
+  // a busy server refuses a second fit (429); after it, a fit that finishes clears that refusal
+  await page.selectOption('#example', 'slab');
+  await waitReady(page);
+  const runId = await page.evaluate(async () => {
+    const s = window.fitPage.state, x = s.examples.find(e => e.id === 'bar');
+    const body = {doc: x.document, spec: x.spec, csv: btoa(x.csv)};
+    const reply = await fetch('/api/fit/run', {method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    return (await reply.json()).run;
+  });
+  await page.click('#run');
+  await page.waitForFunction(() => !document.getElementById('refusal').hidden, null, {timeout: 15000});
+  await page.waitForFunction(async id => (await (await fetch(`/api/fit/runs/${id}`)).json()).status !== 'running', runId,
+    {timeout: 120000, polling: 200});
+  await runFit(page);
+  const stale = await page.evaluate(() => !document.getElementById('refusal').hidden);
+  check('1g-7: a refusal is cleared by a fit that finishes', !stale, {stale});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   const wide = await slabChecks(browser, {width: 1440, height: 900}, '1440');
@@ -146,6 +222,9 @@ try {
   const {page} = await openPage(browser, {width: 1440, height: 900});
   await cancelCheck(page);
   await page.close();
+  await reloadCheck(browser);
+  await otherDocumentCheck(browser);
+  await earlyCancelAndRefusalCheck(browser);
 } catch (e) {
   check('the browser run completed', false, {error: String(e && e.stack || e)});
 } finally {
