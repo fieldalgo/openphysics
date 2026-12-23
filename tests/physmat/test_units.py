@@ -1547,6 +1547,7 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "control_displacement": L_MENU, "damage": ("1",), "interface_separation": L_MENU,
                   "interface_traction": _COHESIVE_PA, "load_point_displacement": L_MENU,
                   "delaminated_length": L_MENU, "process_zone_length": L_MENU,
+                  "delaminated_area": ("m^2",), "process_zone_area": ("m^2",),
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
                   "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
 
@@ -2180,7 +2181,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    assert len(units._ENTRIES) == 605 and len(names) == 791
+    # galerkin.cohesive_zone3d adds delaminated_area and process_zone_area (results): 605 and 791 until then.
+    assert units.quantity("delaminated_area").places == ("result",)
+    assert len(units._ENTRIES) == 607 and len(names) == 793
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
