@@ -192,7 +192,8 @@ Z11은 메시 한 층의 옴 값입니다: 길이당 식 Z'(ohm/m)에 층 높이
 
 **μr ≠ 1인 움직이는 도체는 좁은 범위에서만 검증했습니다**: μr 50까지, 도는 구, 동심 구 자속 벽 안. 거기서 손실과
 동위상 모멘트는 2.1 % 안으로 맞고, 동위상의 0.3–1.3 %인 직교 모멘트는 μr = 10에서 차수 기준을, μr = 50에서 값과 차수
-기준을 넘습니다. TEAM 문제 9b는 재구성하지 못했습니다(아래 참고).
+기준을 넘습니다. TEAM 문제 9b는 재구성하지 못했습니다(아래 참고). 문서로는 [3D 정상 상태 움직이는 도체
+(`em.moving_conductor3d`)](../simcase/em_moving_conductor3d.md).
 
 `motion=[Translation(regions, velocity)]` 또는 `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
 (`galerkin._eddy3d_motion`)는 전도 영역을 메시 속에서 움직입니다. 원천(코일, 벽 장)은 멈춰 있고 도체가 움직이며, 고정된
