@@ -738,6 +738,7 @@
   "tests/simcase/test_open_boundary_pml_independence.py": 15.1,
   "tests/simcase/test_open_boundary_slab.py": 0.0,
   "tests/simcase/test_optimize.py": 38.4,
+  "tests/simcase/test_periodic_cells.py": 29.0,
   "tests/simcase/test_pml_additional_searches.py": 59.0,
   "tests/simcase/test_pml_gain_bound.py": 20.7,
   "tests/simcase/test_slots.py": 1.1,
