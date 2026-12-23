@@ -120,5 +120,5 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
   simple support, which does not depend on the tangent.
 - Static, linear, isotropic, one layer: no laminates (ABD), thermal loads, membrane
   action, elastic foundations, edge moments or line loads, curved
-  elements or plate–solid coupling. No buckling.
-  [Natural frequencies](plate_shell_modes.md) use the same element.
+  elements or plate–solid coupling. [Natural frequencies](plate_shell_modes.md) and
+  [linear buckling](plate_shell_buckling.md) use the same element.
