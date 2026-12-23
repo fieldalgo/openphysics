@@ -243,7 +243,7 @@ quarters with (cells in the plane, cells per layer); the warped value is the wor
 | Case (length over thickness) | Mesh | Registered | Regular | Warped |
 |---|---|---|---|---|
 | 5, 8 nodes | (16, 4) | 5e-3 | 1.7e-3 | 2.7e-3 |
-| 20, 8 nodes | (16, 4) | 5e-3 | 1.2e-3 | 7.6e-2 (**registered, not met**) |
+| 20, 8 nodes | (16, 4) | 5e-3 | 1.2e-3 | 7.91e-2 (**registered, not met**) |
 | 5, 27 nodes | (4, 2) | 1e-4 | 1.5e-5 | 8.4e-5 |
 | 20, 27 nodes | (8, 2) | 5e-4 | 7.1e-5 | 2.1e-4 |
 
@@ -315,10 +315,15 @@ time. This is a record, not an acceptance criterion.
 - 8-node elastic cells are far too stiff in bending when tapered (above), whatever the warning's limit lets pass.
 - **Warped 8-node cells give a false thermal stress.** In a free body under a linear temperature, which has none, cells whose nodes
   were moved by 20 % of the spacing had 0.05 to 0.07 E α ΔT at points inside them at a Poisson ratio of 0.3, and means of up to
-  0.02. Close to 0.5 the values inside grow with the bulk modulus (5 E α ΔT at 0.499) and the means stay at 0.04, then 0.14
+  0.030. Close to 0.5 the values inside grow with the bulk modulus (5 E α ΔT at 0.499) and the means stay at 0.04, then up to 0.18
   at 0.4999. 27-node cells are exact there: use them on warped meshes.
-- 8-node frequencies of flat warped cells are too high: 7.6 % for a plate 20 times as long as thick with 16 × 16 × 8 cells on a
+- 8-node frequencies of flat warped cells are too high: 7.9 % for a plate 20 times as long as thick with 16 × 16 × 8 cells on a
   quarter, against 0.02 % for 27-node cells with the same unknowns.
+- **Frequencies of very slender or thin bodies are refused**, however well they are supported: "structural eigenpair residual
+  exceeds 1e-6". Bars 100 times as long as thick were solved and bars of 200 refused; plates of 100 were solved and plates of 300
+  refused. The residual is measured against forces that are much smaller than the stiffness there, so rounding alone fails it.
+  Ten-node tetrahedra (`solve_prestressed_modes_3d`) are refused at the same sizes. Use [frames of beams](frame3d.md) or
+  [shells](shell.md) there.
 - 27-node cells lose accuracy on stronger tapers too: with the sides leaning 63° over the thickness of the same
   cantilever, the deflection is 92 % of Timoshenko's.
 - Curved boundaries are approximated by straight-sided cells for both orders.

@@ -283,7 +283,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     residual = np.linalg.norm(elastic - inertial, axis=0) / (
         np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+        raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
     omega = np.sqrt(eigenvalues)
     natural = omega / (2 * np.pi)
     outside = (natural < spectrum.frequency[0]) | (natural > spectrum.frequency[-1])
