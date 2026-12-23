@@ -2212,8 +2212,8 @@ pub fn build(
         // face 15243: a sphere whose own pole is a vertex of the face, one kernel point 0.16 mm outside
         // the face across an edge, its triangle folded): moved onto its nearest neighbour in that face
         // that is on the face, the triangles it leaves without area dropped. Only corners of triangles
-        // that turn against the surface's normal are asked, so a face without such a triangle is seeded
-        // as before.
+        // that turn against the surface's normal or touch an edge are asked, each once; a face whose
+        // corners all lie on it is seeded as before.
         let stray: HashMap<u32, u32> = {
             let on_line: std::collections::HashSet<u32> = s.lines.iter().flatten().copied().collect();
             // analytic surfaces only: a free-form face's projection reads the cut bodies, which are not
@@ -2222,18 +2222,26 @@ pub fn build(
                 pieces.get(f).map(|&p| &s.pieces[p]).filter(|p| p.kept && p.lattice.is_none() && matches!(p.surf, Some(sf) if !matches!(sf, Surf::Other { .. })))
             };
             let mut off: std::collections::HashSet<u32> = std::collections::HashSet::new();
+            let mut asked: std::collections::HashSet<u32> = std::collections::HashSet::new();
             for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
                 let f = f as usize;
                 let Some(piece) = curved(f) else { continue };
-                let [pa, pb, pc] = t.map(|k| mesh.positions[k as usize]);
-                let Some((_, normal)) = piece.surf.and_then(|sf| sf.project(&s.cuts, (pa + pb + pc) / 3.)) else { continue };
-                if dot(cross(pb - pa, pc - pa), normal * piece.sense) > 0. {
-                    continue;
+                let edge = t.map(|k| s.pool.find(mesh.positions[k as usize]).is_some_and(|v| on_line.contains(&v)));
+                // A triangle beside an edge is asked too, folded or not: the sides along the edge are split when
+                // the edge is sampled, and a corner off the face across that edge then folds the triangles made
+                // from it (NIST CTC-04 face 14302, a concave sphere corner, its seed 0.164 mm across an edge).
+                if !edge.iter().any(|&e| e) {
+                    let [pa, pb, pc] = t.map(|k| mesh.positions[k as usize]);
+                    let Some((_, normal)) = piece.surf.and_then(|sf| sf.project(&s.cuts, (pa + pb + pc) / 3.)) else { continue };
+                    if dot(cross(pb - pa, pc - pa), normal * piece.sense) > 0. {
+                        continue;
+                    }
                 }
-                for &k in t {
-                    let q = mesh.positions[k as usize];
-                    let edge = s.pool.find(q).is_some_and(|v| on_line.contains(&v));
-                    if !edge && !matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                for (&k, &on_edge) in t.iter().zip(&edge) {
+                    if on_edge || !asked.insert(k) {
+                        continue;
+                    }
+                    if !matches!(cut.face_normal_at(f, mesh.positions[k as usize]), Ok(Some(_))) {
                         off.insert(k);
                     }
                 }
