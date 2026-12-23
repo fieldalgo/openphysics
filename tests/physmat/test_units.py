@@ -979,7 +979,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # start): 137 and 24 until then.
     # W-STEP-HALVES-DISAGREE of the same documents (the first step against two half steps): 138 and 61 warnings until
     # then.
-    # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 129 and 53
+    # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 145 and 65
     # until then.
     # W-PERFORATED-PLATE-RANGE and W-PERFORATED-PLATE-LEVEL of perforated plates in acoustic documents: 148 and 68 until then.
     # W-POROUS-FRAME of the same documents: 150 and 70 until then.
@@ -2612,13 +2612,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # rounding_floor_excess (a result place): 762 and 1017 until then.
     assert units.quantity("rounding_floor_excess").places == ("result",)
     # galerkin.porous_acoustics adds six material parameters and two results, simcase its
-    # documents' sound_absorption_coefficient (a result) and the material and result places of porosity: 771 and 1026 until then.
+    # documents' sound_absorption_coefficient (a result) and the material and result places of porosity: 763 and 1018 until then.
     for name in POROUS_MENUS:                            # a result place too: a 3D summary echoes the materials
         assert units.quantity(name).places == ("material", "api", "result"), name
     assert units.quantity("porosity").places == ("material", "document", "api", "result")
     for name in POROUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    # galerkin.perforated_plates adds six parameters and interior impedances three results: 781 and 1036 until then.
+    # galerkin.perforated_plates adds six parameters and interior impedances three results: 772 and 1027 until then.
     # simcase's perforated_plates adds the spacing of the holes and two velocities, and takes the plate's own
     # parameters in documents, whose summary echoes them: 781 and 1036 until then.
     for name in PLATE_HOLE_MENUS:
@@ -2626,7 +2626,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
             name, ("document", "api", "result")), name
     for name in (*PLATE_HOLE_OUTPUT_ONLY, *MOVING_FRAME_OUTPUT_ONLY):
         assert units.quantity(name).places == ("result",), name
-    # the moving frame of a porous absorber adds three results, the mass per area of a sheet and its own Young's modulus: 788 and 1043 until then.
+    # the moving frame of a porous absorber adds three results, the mass per area of a sheet and its own Young's modulus: 784 and 1039 until then.
     assert units.quantity("surface_mass_density").places == ("document", "api", "result")
     assert units.quantity("frame_youngs_modulus").places == ("material", "api", "result")
     # one-third octave bands add the number of frequencies in each: 789 and 1044 until then.
