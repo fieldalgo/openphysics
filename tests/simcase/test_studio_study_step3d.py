@@ -119,7 +119,7 @@ def test_the_step_is_called_after_what_the_document_gives(shown):
     """Its study times, its rotation speeds, its frequencies or the number of modes to find; steady without any of them."""
     for kind in shown["kinds"]:
         doc = shown["sent"][kind]
-        want = ("Time dependent" if "time" in doc.get("study", {}) else "Rotation speeds" if "angular_velocity" in entry(doc) else
+        want = ("Output times" if kind == "mechanics.explicit_dynamics3d" else "Time dependent" if "time" in doc.get("study", {}) else "Rotation speeds" if "angular_velocity" in entry(doc) else
                 "Frequency" if "frequency" in entry(doc) else "Natural frequencies" if "mode_count" in entry(doc) else "Steady")
         said = shown["documents"][kind]
         assert said["study"] == f"Study 1 · {want}", kind
@@ -150,7 +150,7 @@ def test_what_the_reader_needs_and_the_document_lacks_is_said(shown):
             line = said["ko"].split("\n", 1)[1]
             for m in said["missing"]:
                 line = line.replace(m["materials"] or "\0", "")
-            if re.search(r"[A-Za-z]{4,}", line):
+            if re.search(r"[A-Za-z]{4,}", line.replace("flow 블록", "")):          # a key of the document
                 english.append((name, line))
         if kind not in HEAT and "fixed temperature" in said["en"].lower():
             heat.append((name, said["en"]))

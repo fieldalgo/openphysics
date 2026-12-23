@@ -832,9 +832,9 @@ export function waveRows(doc,check=null){
  }else if(isFlowKind(e.type)){
   const velocities=Object.entries(e.prescribed_velocity||{});
   row('wave',kindName(e.type),2,velocities.length?W.other_faces_stress_free:W.no_velocity,!velocities.length);
-  velocities.forEach(([b,v],k)=>row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · (${v.join(', ')})${k===0&&velocities.length>1?` · ${W.first_holds}`:''}`));
-  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
-  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  velocities.forEach(([b,v],k)=>row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · (${componentsOf(v).join(', ')})${k===0&&velocities.length>1?` · ${W.first_holds}`:''}`));
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${componentsOf(v).join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${componentsOf(e.body_force_density).join(', ')})`);
   row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} η ${doc.materials?.[n]?.dynamic_viscosity??'—'}${e.type===NAVIER_STOKES3D?`, ρ ${doc.materials?.[n]?.mass_density??'—'}`:''}`).join(' · '));
  }else if(e.type===TOPOLOGY){
   const supports=Object.keys(e.supports||{}),loads=Object.keys(e.traction||{}).length+(e.body_force_density?1:0);
@@ -850,8 +850,8 @@ export function waveRows(doc,check=null){
   const f=isObject(e.flow)?e.flow:{},inlets=Object.keys(f.prescribed_velocity||{}),fixed=Object.keys(e.prescribed_temperature||{});
   const model=/(^|\.)stokes(2d|3d)?$/.test(f.model??'')?W.stokes:W.navier_stokes;
   row('wave',W.conjugate,2,inlets.length?`${model} · ${W.other_faces_insulated}`:W.no_inlet,!inlets.length);
-  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.conjugate_velocity,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
-  for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
+  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.conjugate_velocity,3,`${b} · ${typeof v==='string'?v:`(${componentsOf(v).join(', ')})`}`);
+  for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${typeof v==='string'?v:`(${componentsOf(v).join(', ')})`}`);
   for(const key of ['prescribed_temperature','inward_heat_flux'])
    for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
   for(const [b,v] of Object.entries(e.convection||{}))row(`wave:bc:convection:${b}`,W.convection,3,`${b} · ${v.heat_transfer_coefficient}, ${v.ambient_temperature}`);

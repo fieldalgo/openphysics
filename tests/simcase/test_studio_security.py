@@ -462,6 +462,7 @@ UNCAPPED_POST_ROUTES = frozenset({
     "/api/model3d/cad/step-export", "/api/model3d/cad/step-list",
     "/api/joule/run", "/api/joule/validate", "/api/thermal/run", "/api/thermal/transient/run",
     "/api/thermal/transient/validate", "/api/thermal/validate",
+    "/api/model3d/material/files",            # a results folder: its own cap (material_api.FILES_BYTES)
 })
 
 
