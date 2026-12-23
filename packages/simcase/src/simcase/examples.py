@@ -396,3 +396,6 @@ EXAMPLES.update(mhd_magnet_exit3d=MHD_MAGNET_EXIT3D, mhd_magnet_entry3d=MHD_MAGN
 from .elastohydrodynamic_contact_examples import EHL_BALL_ON_RACE, EHL_ROLLER_ON_FLAT, EHL_SLIDING_ROLLERS
 EXAMPLES.update(ehl_ball_on_race=EHL_BALL_ON_RACE, ehl_roller_on_flat=EHL_ROLLER_ON_FLAT,
                 ehl_sliding_rollers=EHL_SLIDING_ROLLERS)
+from .mechanics_cohesive3d_examples import COHESIVE3D_DOUBLE_CANTILEVER_BEAM, COHESIVE3D_END_LOADED_SPLIT
+EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_BEAM,
+                cohesive3d_end_loaded_split=COHESIVE3D_END_LOADED_SPLIT)

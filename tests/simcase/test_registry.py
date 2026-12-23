@@ -82,6 +82,7 @@ BUILTIN = {
     "thermal.state_space3d": {"thermal.state_space3d"},
     "mechanics.state_space3d": {"mechanics.state_space3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
+    "cohesive3d": {"mechanics.cohesive3d"},
     "crack3d": {"mechanics.crack3d"},
     "em.modes2d": {"em.modes2d"},
     "elastohydrodynamic_contact": {"mechanics.elastohydrodynamic_contact"},
@@ -209,6 +210,7 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "elastohydrodynamic_contact": "{stage} is an EM 2D stage; use run(document) for mechanics.elastohydrodynamic_contact",
+        "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -222,7 +224,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
         "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d",
-        "em.eddy_current2d", "em.induction_heating_axisymmetric", "crack3d", "richards2d",
+        "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d", "crack3d", "richards2d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
@@ -324,7 +326,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 110 until mechanics.cyclic_elasticity3d
     # 114 until mechanics.phase_field_fracture3d
     # modes and buckling types, 94 until mechanics.crack3d
-    assert len(listed) == 116
+    # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
+    assert len(listed) == 117
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
