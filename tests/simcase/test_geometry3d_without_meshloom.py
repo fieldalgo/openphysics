@@ -213,6 +213,8 @@ NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mecha
 def _renamed(value, names):
     if isinstance(value, dict):
         return {names.get(k, k): _renamed(v, names) for k, v in value.items()}
+    if isinstance(value, str):   # a side named as a value, such as a contact's boundary
+        return names.get(value, value)
     return [_renamed(v, names) for v in value] if isinstance(value, list) else value
 
 
@@ -230,7 +232,9 @@ def _plain_boxes():
         layers = comps[0]["features"][0]["layers"]
         if len(layers) == 1 and layers[0]["thickness"] == comps[0]["domain"]["zmax"] - comps[0]["domain"]["zmin"]:
             comps[0].update(background={"material": layers[0]["material"]}, features=[])
-            d["physics"] = _renamed(d["physics"], {v: k for k, v in SIDES.items()})
+            # the one region is then the background: a condition keyed by the layer's region follows it
+            names = {v: k for k, v in SIDES.items()} | {layers[0].get("name", layers[0]["material"]): "background"}
+            d["physics"] = _renamed(d["physics"], names)
             found.setdefault(next(iter(d["physics"].values()))["type"], d)
     return found
 
@@ -250,7 +254,8 @@ def test_a_document_changed_as_the_hint_says_is_accepted(no_meshloom, type_):
     text = warning.message
     written = json.loads("{" + text[text.index('"background"'):text.index(". Its sides")] + "}")
     next(iter(d["geometry"]["components"].values())).update(written)
-    d["physics"] = _renamed(d["physics"], SIDES)
+    layer = written["features"][0]["layers"][0]   # the box's region is then named by the layer's material
+    d["physics"] = _renamed(d["physics"], SIDES | {"background": layer["material"]})
     assert mesher_missing(Document.from_dict(d)) == []
 
 
