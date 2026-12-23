@@ -39,7 +39,8 @@ result.radiated_power[0], result.input_power[0]             # W
   then radiates (one-way coupling). That is a good approximation for heavy solids in air and a poor one in water.
 - **Result.** Displacement, wet pressure, one `AcousticExterior3DResult` per frequency, and the powers: fed by the loads,
   lost to the solid's damping, and given to the fluid (negative where an incident wave drives the solid).
-- **Diagnostics.** `power_balance` compares the three powers. `dissipation_correction` is the share of the fluid's force
+- **Diagnostics.** `power_balance` compares the three powers. With `fluid_loading=False` it is not near zero, because the solid
+  does not feel the power it radiates. `dissipation_correction` is the share of the fluid's force
   that the step below changed; it is a discretization error and falls as the surface is refined.
 - **Memory.** The estimate of the fluid's dense matrices, about 48 bytes per pair of wet nodes, is compared with
   `memory_limit` (default 4 GiB) before they are allocated. The solid's sparse factor is **not** in it, and for P2 solids
@@ -82,8 +83,9 @@ those of the last halving. "Finest" is 1,442 wet nodes.
 | the same at ka = 2 | same | **not met**: 7.1e-2 and 7.2e-2, orders 2.96, 2.97. A resonance of degree 3 lies at ka = 1.906 with damping 0.022: see [limitations](#limitations) |
 | P1 steel shell in water, plane wave, ka = 1 | order ≥ 1.7 | pressure 7.1e-4, order 1.99; displacement 4.0e-3, 1.76 |
 | the same at ka = 2 and 3 | recorded only | pressure 1.2e-2 and 1.1e-1; displacement 7.1e-2 and 1.8e-1 |
-| fed less dissipated power equals the radiated one | ≤ 1e-8 of their sum | in water at most 1.3e-9. **Not met** for the free steel shell in air at ka ≤ 0.36 (6 of 61 frequencies, at most 4.0e-6), nor without damping in a fluid of 1e-9 kg/m³ (0.33): see [limitations](#limitations) |
+| fed less dissipated power equals the radiated one | ≤ 1e-8 of their sum | in water at most 1.3e-9. **Not met** for the free steel shell in air at ka ≤ 0.43 (6 of 61 frequencies, at most 4.0e-6), nor without damping in a fluid of 1e-9 kg/m³ (0.33): see [limitations](#limitations) |
 | GMRES, steel shell in water and in air, 61 frequencies, ka = 0.1 to 4 | ≤ 200 iterations, recomputed residual ≤ 1e-9 | at most 16; 2.2e-13 |
+| P2 steel shell in water, plane wave, at an inner resonance of its surface, ka = 3.1778 (162 nodes): the uncoupled boundary equation against the solver | at least 5 times the error, or the case does not decide; solver ≤ 1.1 times the mean error at 0.97 and 1.03 times the frequency | **not decidable**: 3.3 times; 0.94. The mesh error of the shell hides the difference between the equations. On a solid steel sphere, chosen after this result: 6.3 times; 1.00 |
 | undamped shell, E = 1e8 Pa, 21 frequencies about its resonance of degree 2: fed power | positive | positive at all; the plain coupling is negative at all |
 | polymer shell in water, resonance of degree 2, 642 nodes, against the exact complex pole | ka ≤ 1.5e-2, damping ≤ 10 %, order ≥ 1.7 | 5.6e-3, order 2.09; 1.4 %, order 2.36 |
 | at a resonance the solid has in a vacuum: error over the mean of those at 0.97 and 1.03 times the frequency | ≤ 1.1 | pressure 0.88, displacement 0.94 |
