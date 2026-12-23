@@ -163,15 +163,14 @@ def _rows(kind, extra, refused_extra):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
-           obj("supports", required=True),
-           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
+           *m3.held_component_slots(p),
            q("mode_count", "mode_count", ("BC",), required=True),
            q("excitation_direction", "excitation_direction", ("SL",), required=True),
            {"pattern": f"{p}.accept", "kind": "accept"}]
     out += extra(p, q, obj, refused)
     base = f"{kind} shakes the supports; it takes no load on the body"
     shared = {key: base for key in ("traction", "gauge_pressure", "body_force_density", "force",
-                                    "gravitational_acceleration", "prescribed_displacement")}
+                                    "gravitational_acceleration")}
     shared["plane"] = f"{kind} solves the 3d body; plane is a 2D key"
     shared["element_order"] = f"{kind} solves on four-node (P1) tetrahedra only"
     out += [refused(key, message) for key, message in {**shared, **refused_extra}.items()]
@@ -308,11 +307,7 @@ def _validate_common(doc, kind):
     plan = t3._plan(doc)
     comp = doc.component
     m3.check_materials(doc, plan, MATERIAL_KEYS, kind)
-    if not p.get("supports"):
-        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
-                "E-KEY-MISSING")
-    for boundary in p["supports"]:
-        m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    held = m3.check_supports(plan, comp, p, path, kind, components=kind != PRESTRESSED)
     count = p["mode_count"]
     if not 1 <= count <= m3.MAXIMUM_MODES:
         _refuse(f"{path}.mode_count: give 1 to {m3.MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
@@ -321,7 +316,7 @@ def _validate_common(doc, kind):
         direction = m3._vector3(p["excitation_direction"], where, "excitation_direction")
         if not math.hypot(*direction) > 0:
             _refuse(f"{where}: the direction is zero; give a vector such as [0, 0, 1]", where, "E-DOMAIN")
-        m3.support_notes(doc, plan, comp, list(p["supports"]), path)
+        m3.support_notes(doc, plan, comp, held, path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study.type: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
@@ -494,7 +489,7 @@ def _prepared(doc, mesh, route, built):
     nodes, tets = int(mesh.num_nodes), int(mesh.num_tets)
     # response spectrum: modal displacement, reaction and stress; random vibration: shapes and stress
     _check_modal_size(doc, mesh, 6 * nodes + 9 * tets if _type(doc) == SPECTRUM else 3 * nodes + 9 * tets)
-    fixed, supports, axes = m3.support_inputs(doc, mesh, built)
+    fixed, supports, axes = m3.displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
     m3._check_mode_count(doc, mesh, fixed)
     return fixed, supports, axes
@@ -804,7 +799,7 @@ class _ModalResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
-                  "supports": dict(p["supports"]), "mode_count": int(p["mode_count"])}
+                  **m3.supports_echo(p), "mode_count": int(p["mode_count"])}
         if kind == PRESTRESSED:
             return result, p
         result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
@@ -986,7 +981,7 @@ def _summary_head(doc, kind, what):
             f"  physics {name}: {what} of a supported 3d component, from its lowest {p['mode_count']} mode(s)",
             f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
             f"{_authored(doc, 'mesh.element_size')}",
-            f"  supports {dict(p['supports'])}, moving together along {[float(v) for v in p['excitation_direction']]}; "
+            f"  {m3.supports_words(p)}, moving together along {[float(v) for v in p['excitation_direction']]}; "
             "other exterior faces free"], p
 
 
