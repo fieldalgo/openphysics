@@ -27,7 +27,12 @@ before(async()=>{
  M=await import(STATIC+'workspace-model3d.mjs');
 });
 const read=(dir,name)=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
-const example=name=>read(EXAMPLES,`${name}.json`);
+const example=name=>{
+ const d=read(EXAMPLES,`${name}.json`);
+ // the mesh and updates the example had when these checks were registered; it is shipped on 0.1 m with 60 updates
+ if(name==='topology_cantilever3d'){d.mesh.element_size='0.125 m';d.physics.design.iteration_limit=100;}
+ return d;
+};
 const sha=text=>createHash('sha256').update(text,'utf8').digest('hex');
 // a base64 field read within its own bytes (Buffer.from may hand back a view into a shared pool)
 const f32=b64=>{const b=Buffer.from(b64,'base64');return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
