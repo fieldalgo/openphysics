@@ -3509,7 +3509,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0", "max_exclusive": "2"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Largest omega_c dt of the contact penalty springs in an explicit time integration: a cap on the step beside the stability bound.", "ko": "양해법 시간 적분에서 접촉 벌칙 스프링의 omega_c dt 최댓값: 안정 한계 곁의 간격 상한."}
   },
   "contact_step_product": {
