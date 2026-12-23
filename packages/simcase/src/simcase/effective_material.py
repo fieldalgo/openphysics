@@ -52,6 +52,7 @@ TENSOR_BYTES = 4096
 #: the shapes of the arrays read, and the one header numpy writes for a float64 array, without its shape
 _SHAPES = {"elasticity_tensor": (6, 6), "thermal_conductivity": (3, 3), "linear_expansion_coefficient": (6,)}
 _HEADER = re.compile(rb"\{'descr': '([<>]f8)', 'fortran_order': (False|True), 'shape': \(([0-9, ]+)\), \} *\n")
+_NO_SUMMARY = "{where}: no readable summary.json; give the results folder of a 3D homogenization document"
 #: what a cut, empty or foreign fields.npz raises
 _UNREADABLE = (OSError, ValueError, KeyError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error)
 
@@ -285,26 +286,35 @@ def _small_array(archive, key):
     return values.reshape(shape, order="F" if header[2] == b"True" else "C").astype(float)
 
 
-def _folder(path):
-    """``(kind, tensor, summary, {thermal key: array or None})`` of a saved results folder."""
-    folder = Path(path)
+def _saved(summary, fields, where):
+    """``(kind, tensor, summary, {thermal key: array or None})`` of the bytes of a ``summary.json`` and an open or named
+    ``fields.npz``; a refusal starts with ``where``."""
     try:
-        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+        summary = json.loads(summary.decode("utf-8"))
         json.dumps(summary, ensure_ascii=False).encode()        # half a surrogate pair cannot be shown or saved
-    except (OSError, ValueError, RecursionError) as exc:
-        raise HomogenizedMaterialError(f"{folder}: no readable summary.json; give the results folder of a 3D "
-                                       "homogenization document" + _library_note(str(path))) from exc
-    kind = _kind(summary.get("physics_type") if isinstance(summary, dict) else None, folder)
+    except (ValueError, RecursionError) as exc:
+        raise HomogenizedMaterialError(_NO_SUMMARY.format(where=where)) from exc
+    kind = _kind(summary.get("physics_type") if isinstance(summary, dict) else None, where)
     try:
-        with zipfile.ZipFile(folder / "fields.npz") as archive:
+        with zipfile.ZipFile(fields) as archive:
             tensor = _small_array(archive, _tensor_key(kind))
             thermal = {key: _small_array(archive, key) for key in THERMAL_KEYS}
         if tensor is None:
             raise ValueError("no such array")
     except _UNREADABLE as exc:
-        raise HomogenizedMaterialError(f"{folder}: no {_tensor_key(kind)} in fields.npz (run the document with "
+        raise HomogenizedMaterialError(f"{where}: no {_tensor_key(kind)} in fields.npz (run the document with "
                                        "results.save_fields true)") from exc
     return kind, tensor, summary, thermal
+
+
+def _folder(path):
+    """``_saved`` of a saved results folder."""
+    folder = Path(path)
+    try:
+        summary = (folder / "summary.json").read_bytes()
+    except OSError as exc:
+        raise HomogenizedMaterialError(_NO_SUMMARY.format(where=folder) + _library_note(str(path))) from exc
+    return _saved(summary, folder / "fields.npz", folder)
 
 
 def _kind(kind, where):
@@ -324,13 +334,21 @@ def homogenized_material(result) -> HomogenizedMaterial:
     stiffness result shears by more than it, and for other results.
     """
     if isinstance(result, (str, Path)):
-        kind, tensor, summary, thermal = _folder(result)
-        where = str(result)
-    else:
-        kind = _kind(getattr(result, "kind", type(result).__name__), "the result")
-        tensor, summary, where = result.tensor, result.summary(), "the result"
-        thermal = {key: getattr(getattr(result, part, None), key, None)
-                   for key, part in zip(THERMAL_KEYS, ("expansion", "conductivity"))}
+        return _material(*_folder(result), str(result))
+    kind = _kind(getattr(result, "kind", type(result).__name__), "the result")
+    tensor, summary, where = result.tensor, result.summary(), "the result"
+    thermal = {key: getattr(getattr(result, part, None), key, None)
+               for key, part in zip(THERMAL_KEYS, ("expansion", "conductivity"))}
+    return _material(kind, tensor, summary, thermal, where)
+
+
+def material_of_files(summary, fields, where="the result") -> HomogenizedMaterial:
+    """``homogenized_material`` of a results folder's two files: the bytes of ``summary.json`` and an open
+    ``fields.npz``. Refusals start with ``where`` in place of the folder."""
+    return _material(*_saved(summary, fields, where), where)
+
+
+def _material(kind, tensor, summary, thermal, where) -> HomogenizedMaterial:
     tensor = _checked(kind, tensor, summary, where)
     try:
         name, cell = summary["name"], " x ".join(f"{float(v):.6g}" for v in summary["cell_size"]["values"])
