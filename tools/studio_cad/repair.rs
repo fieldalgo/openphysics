@@ -540,6 +540,18 @@ mod tests {
         assert!(!excuse_holds(Some(&[]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
     }
 
+    #[test]
+    fn a_handed_over_body_is_not_excused() {
+        // handed over for one of the four tolerance tests (v16 section 4.4): the imported body fails it itself
+        let (e, v) = square(0.2, 0.2, 0.2);
+        for test in [5, 6, 59, 82] {
+            assert!(!excuse_holds(Some(TOL), Some(&[Some(test)]), &e, &v, FLOORS, &[(0, 0.05)]));
+        }
+        // handed over for its gap tests alone (SmBrep #0 to #3, no tolerance test: `None` here) and repaired by
+        // moving vertices and growing tolerances, nothing sewn (NIST FTC-11 e2: 11 vertices moved, 8 grown, sewn 0)
+        assert!(!excuse_holds(Some(TOL), Some(&[None, None, None, None]), &e, &v, FLOORS, &[]));
+    }
+
     /// A cylinder of radius 5 and height 10 as an import handed it over (section 4.4), with the import's own
     /// `invalid` params kept, and a repair of it at `gap_mm`.
     fn repair_handed_over(gap_mm: f64) -> Result<(), crate::Error> {
