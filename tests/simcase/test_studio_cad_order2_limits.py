@@ -8,6 +8,7 @@ kinds, slopes and refusals are those of version 12.
 import copy
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -249,3 +250,40 @@ def test_a_stiff_plate_in_soft_air_is_factored_where_its_iteration_is_not_accept
     s = reply["record"]["values"]["structure"]
     assert np.abs(s["force_balance_n"]).max() <= 1e-9 * s["thermal_force_n"]
     assert abs(s["stress_work_j"] - s["load_work_j"]) <= 1e-9 * max(abs(s["load_work_j"]), s["thermal_work_j"])
+
+
+@pytest.fixture
+def broken_pyamg(tmp_path, monkeypatch):
+    """A ``pyamg`` that Python finds but that fails to import, as a PyAMG built for another NumPy does."""
+    package = tmp_path / "pyamg"
+    package.mkdir()
+    (package / "__init__.py").write_text('raise ImportError("numpy.core.multiarray failed to import\\nmore")\n')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for name in [m for m in sys.modules if m == "pyamg" or m.startswith("pyamg.")]:
+        monkeypatch.delitem(sys.modules, name)
+
+
+def test_a_pyamg_that_does_not_load_is_reported_and_the_iteration_takes_the_diagonal(broken_pyamg, monkeypatch):
+    import simcase
+    from simcase.studio import cad_structure_p2
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    status = simcase.amg_status()
+    assert status == dict(available=False, installed=True,
+                          reason="ImportError: numpy.core.multiarray failed to import")
+    assert simcase.amg_available() is False and cad_structure_p2.preconditioner() == "diagonal"
+    exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration was not accepted (its cap, "
+                     "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
+    refused = cad_structure_p2.unsolved_refusal(exc, 263_016)
+    assert refused["params"]["preconditioner"] == "diagonal"
+    assert ("PyAMG is installed on the server but could not be loaded "
+            "(ImportError: numpy.core.multiarray failed to import)") in refused["refused"]
+    assert "installing PyAMG" not in refused["refused"]
+
+
+def test_without_pyamg_the_status_says_not_installed(monkeypatch):
+    import importlib.util
+    import simcase
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "pyamg" else real(name, *a))
+    assert simcase.amg_status() == dict(available=False, installed=False, reason=None)
+    assert simcase.amg_available() is False

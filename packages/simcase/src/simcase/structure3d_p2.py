@@ -16,10 +16,28 @@ def quadratic_mesh3d(mesh):
     return QuadraticMesh3D.from_mesh(mesh)
 
 
-def amg_available():
-    """Whether PyAMG is installed (``galerkin[amg]``), so that an iteration may be preconditioned with AMG."""
+def amg_status():
+    """``{"available", "installed", "reason"}``: whether PyAMG (``galerkin[amg]``) can precondition an iteration.
+    ``installed`` is whether Python finds the package; ``available`` also needs it to import and to offer the solver
+    galerkin builds (``smoothed_aggregation_solver``). A package that is installed but does not load (a broken
+    install, a NumPy it was not built for) gives ``reason``, the error's type and first line, so the iteration falls
+    back to the diagonal instead of ending the process."""
     import importlib.util
-    return importlib.util.find_spec("pyamg") is not None
+    if importlib.util.find_spec("pyamg") is None:
+        return dict(available=False, installed=False, reason=None)
+    try:
+        import pyamg
+        pyamg.smoothed_aggregation_solver
+    except Exception as exc:              # anything the import raises: ImportError, AttributeError, a NumPy ABI error
+        first = (str(exc).strip().splitlines() or [""])[0][:160]
+        return dict(available=False, installed=True, reason=f"{type(exc).__name__}: {first}" if first
+                    else type(exc).__name__)
+    return dict(available=True, installed=True, reason=None)
+
+
+def amg_available():
+    """Whether PyAMG is installed and loads (``amg_status``), so that an iteration may be preconditioned with AMG."""
+    return amg_status()["available"]
 
 
 def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displacement, youngs_modulus, poisson_ratio,
