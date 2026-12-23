@@ -139,7 +139,7 @@ test('K2 (R2): values outside the form are refused in named words before the doc
 
 test('K5: version 2 digests; a Studio before this change refuses each new session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL|CELL_STIFFNESS|CELL_CONDUCTIVITY)_KIND,/.test(l)&&!/^ \/\/ (W1: a driven run|M2: |R12: |C1: |3D flow: |X1: |moving conductors: )/.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT)_KIND,/.test(l)&&!/^ \/\/ (W1: a driven run|M2: |R12: |C1: |3D flow: |X1: |moving conductors: |thermoelectric: )/.test(l)).join('\n')
   .replace(/(\{kind:CONTACT_KIND,record:FRICTION_RECORD,.*\}),(   \/\/ F1)$/m,'$1]);$2')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
