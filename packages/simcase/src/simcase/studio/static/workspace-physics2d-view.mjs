@@ -18,12 +18,14 @@ import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
+import {SPECIES_ADAPTER} from './workspace-physics2d-species.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
 registerAdapter(POROUS_ADAPTER);
 registerAdapter(SEMICONDUCTOR_ADAPTER);
+registerAdapter(SPECIES_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
