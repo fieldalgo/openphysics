@@ -5,6 +5,9 @@
 A mesh could list a name twice, and the functions below then gave the material, the current or the magnet to the first part only. Mesh now
 refuses that; the layered generators make layers of one name one region. Every function is checked on such a mesh with a number that counts
 all parts."""
+import copy
+import pickle
+
 import numpy as np
 import pytest
 
@@ -34,6 +37,27 @@ def test_mesh_refuses_a_repeated_name():
     assert base.region_names == ["p", "q", "r"]
     base.region_names = None
     assert base.region_names is None
+
+
+def test_a_pickled_or_copied_mesh():
+    """A mesh pickled before the check holds region_names as a plain attribute: it reads, and a repeated name in it is refused then."""
+    mesh = strips("a", "b", "c")
+    for again in (copy.copy(mesh), copy.deepcopy(mesh), pickle.loads(pickle.dumps(mesh))):
+        assert again.region_names == ["a", "b", "c"]
+        np.testing.assert_array_equal(again.regions, mesh.regions)
+    assert mesh.__getstate__()["region_names"] == ["a", "b", "c"]                                          # the layout of an old pickle
+    old = Mesh.__new__(Mesh)
+    with pytest.raises(ValueError, match="'a' more than once"):
+        old.__setstate__({**vars(mesh), "region_names": ["a", "b", "a"]})
+
+
+def test_a_change_in_place_is_not_seen():
+    """Known limit: the list is the caller's to change, and only building or assigning checks it."""
+    mesh = strips("a", "b", "c")
+    mesh.region_names[2] = "a"
+    assert mesh.region_names == ["a", "b", "a"]
+    with pytest.raises(ValueError, match="more than once"):
+        mesh.region_names = mesh.region_names
 
 
 @pytest.mark.parametrize("make", [
