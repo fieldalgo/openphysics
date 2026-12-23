@@ -259,6 +259,6 @@ def symmetric_factor(matrix, points, groups=None):
     except RuntimeError:
         lu = None
     if lu is not None and _pivots_accepted(matrix, lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
-lu.refined = None if groups is None else matrix
+        lu.refined = None if groups is None else matrix
         return lu
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
