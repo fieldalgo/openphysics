@@ -673,8 +673,8 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
-- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh); Verdict: **registered, not met**
-  - **Cause:** not documented
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh; 2.4 % with `arc_step` 0.004); Verdict: **registered, not met**
+  - **Cause:** "This is also the larger part of the 4.9 % of G1."
   - **Next action:** not documented
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "change of the limit when the elements are halved"
 - **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: H2, their limit on the coarse mesh against that with the elements halved; Registered: at most 5 % higher; Measured: at most 2.7 %, but 5.2 % for a plate between two thin beams (5.0 % in the 3D engine too); Verdict: **registered, not met**
@@ -685,6 +685,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "alone, with more air on one side, it leans from the start"
   - **Next action:** not documented
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "two plates over one ground against the weaker one alone"
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: J2, no warning on the engine's earlier models, with the first bound, 0.9; Registered: none; Measured: one, an uneven layer (0.70 to 0.81); Verdict: **registered, not met**
+  - **Cause:** "one, an uneven layer (0.70 to 0.81)"
+  - **Next action:** "with the bound 0.5, chosen after that result"
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "no warning on the engine's earlier models, with the first bound, 0.9"
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."

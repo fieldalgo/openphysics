@@ -372,7 +372,7 @@ def gap_layers(cells, start, ground, n) -> int:
 # ----------------------------------------------------------------------------- solving
 
 def run(doc, verbose=True):
-    from galerkin.electrostatic_actuation import (ActuationConvergenceError, electrostatic_actuation_path_2d,
+    from galerkin.electrostatic_actuation import (ActuationConvergenceError, UnjudgedMotionWarning, electrostatic_actuation_path_2d,
                                                   solve_electrostatic_actuation_2d)
     doc.validate()
     _name, p, path = common.entry(doc)
@@ -381,7 +381,8 @@ def run(doc, verbose=True):
     start = time.perf_counter()
     try:
         with warnings.catch_warnings():
-            # the early loss of stability is reported by this kind's own diagnostic
+            # the early loss of stability and a motion that is not judged are reported by this kind's own diagnostics
+            warnings.simplefilter("ignore", UnjudgedMotionWarning)
             warnings.filterwarnings("ignore", message="the solid loses its stability", category=RuntimeWarning)
             stopped = None
             try:
@@ -538,6 +539,14 @@ class ElectrostaticActuation2DRunResult:
             rows.append({"volts": v, "status": "stable", "index": i, "sensitivity": sensitivity})
         return rows
 
+    @property
+    def unjudged_volts(self):
+        """The voltage from which a motion that the mesh resolves too poorly to judge has lost its stiffness (V), or None."""
+        seen = [r.unjudged_motion_electric_potential for r in (self.curve, self.states) if r is not None]
+        seen = [v for v in seen if v is not None]
+        on_mesh = self.curve.mesh_stability_limit_electric_potential
+        return None if not seen else min(seen + ([] if on_mesh is None else [on_mesh]))
+
     def frequency_row(self, row) -> tuple:
         """(status, row of ``modes`` or None) of one of ``voltage_rows``."""
         if row["index"] is None:
@@ -561,6 +570,11 @@ class ElectrostaticActuation2DRunResult:
                            f"the solid loses its stability at {limit:.6g} V{where}: another mode, such as a tilt or surface ripples, "
                            "gives way before pull-in; the voltage maximum is not a safe limit"
                            + (f"; {note}" if note else "")))
+        if self.unjudged_volts is not None:
+            add(Diagnostic("W-ACTUATION-UNJUDGED-MOTION", path,
+                           f"from {self.unjudged_volts:.6g} V on a motion has lost its stiffness that this mesh resolves too poorly to judge: it may "
+                           "be a tilt of the solid. States above that voltage are called stable and the limit may be too high, on the unsafe "
+                           "side; refine the mesh, first where elements beside the solid are long"))
         if self.soft_with_corners:
             add(Diagnostic("W-ACTUATION-CORNERS", path,
                            f"the surface has corners and the solid is soft (electric pressure over Young's modulus "
@@ -716,6 +730,7 @@ class ElectrostaticActuation2DRunResult:
         out["ripples_note"] = (NO_RIPPLES_NOTE if c.surface_edges_near_corners == c.surface_edge_count else RIPPLES_NOTE).format(
             edges=c.surface_edges_near_corners, all=c.surface_edge_count)
         out["symmetry_note"] = c.symmetry_note
+        out["unjudged_motion_electric_potential"] = vo(self.unjudged_volts, "electric_potential")
         out["gap_element_layers"] = self.gap_element_layers
         out["solid_element_layers"] = self.solid_element_layers
         out["surface_element_edge_over_gap"] = self.surface_edge_over_gap

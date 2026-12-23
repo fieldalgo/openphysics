@@ -8,6 +8,7 @@ export const KOREAN=Object.freeze({
  "W-ACTUATION-EARLY-INSTABILITY":"구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님.",
  "W-ACTUATION-MESH-MODES":"구동되는 고체의 어떤 전압에서 고유진동수가 메시의 요소 하나 크기의 운동임.",
  "W-ACTUATION-NEAR-LIMIT":"요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨.",
+ "W-ACTUATION-UNJUDGED-MOTION":"구동되는 고체를 안정하다고 했으나, 메시가 너무 거칠어 판정하지 못한 운동이 이미 강성을 잃음. 한계가 실제보다 높을 수 있음.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-BACKFLOW-TEMPERATURE":"지정 온도가 없는 경계로 유체가 들어옴.",
  "W-BENDING-BUCKLING":"하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음.",
