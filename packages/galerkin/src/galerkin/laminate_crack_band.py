@@ -101,8 +101,9 @@ class CrackBandFailure(ResultSurface):
     than 1e-6, so it was dropped), "step_limit" or "no_failure" (no further damage at any load factor); ``end_reason``
     says so in words, with the numbers. Every step given has passed the balance. ``lowered_facets`` counts the
     facets whose strength was lowered because they are too large (``oversized_facets="lower_strength"``), and
-    ``size_ratio`` (plies, 5) is the largest facet's extent across a crack over 2 E G / X^2 with the strengths given,
-    for fibre tension and compression, matrix tension and compression, and shear; above 1 a facet is too large."""
+    ``size_ratio`` (plies, 5) is the largest facet's extent across a crack over the allowed one (2 E G / X^2, or less
+    with "maximum_stress") with the strengths given, for fibre tension and compression, matrix tension and compression,
+    and shear; above 1 a facet is too large."""
     UNITS = MappingProxyType({"load_factor": "1", "load_carried": "1", "maximum_displacement": "m",
                               "external_work": "J", "strain_energy": "J", "dissipated_energy": "J",
                               "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1", "size_ratio": "1",
@@ -279,12 +280,29 @@ def _band_lengths(shell, theta):
     return out
 
 
-def _sized(strength, energy, plies, length, oversized_facets):
+def _joint_extent(stored, energy):
+    """Largest extent (..., 5) of a triangle whose transverse and shear stress reach their strengths together, from the
+    energy density ``stored`` (..., 5) of each mode at its strength.
+
+    With "maximum_stress" the two energies add, and the crack may only cost their mix. Between this state and one
+    stress alone the limit is never below the smaller of the two ends, so the ends cover every state."""
+    out = np.full(np.broadcast_shapes(stored.shape, energy.shape), np.inf)
+    for side in (2, 3):
+        both = stored[..., side] + stored[..., 4]
+        out[..., side] = (energy[..., side] * stored[..., side] + energy[..., 4] * stored[..., 4]) / both ** 2
+    out[..., 4] = np.minimum(out[..., 2], out[..., 3])
+    return out
+
+
+def _sized(strength, energy, plies, length, oversized_facets, criterion):
     """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, and the
     largest extent over the allowed one (plies, 5)."""
     modulus = np.stack([plies.e1, plies.e1, plies.e2, plies.e2, plies.g12], axis=1)
     band = length[..., [0, 0, 1, 1, 1]]
     allowed = 2.0 * modulus * energy / strength ** 2
+    single = allowed
+    if criterion == "maximum_stress":
+        allowed = np.minimum(allowed, _joint_extent(strength ** 2 / (2.0 * modulus), energy))
     over = band > allowed * (1.0 + 1e-12)
     if not over.any():
         return np.broadcast_to(strength, band.shape).copy(), 0, (band / allowed).max(axis=0)
@@ -292,13 +310,19 @@ def _sized(strength, energy, plies, length, oversized_facets):
     count = int(over.any(axis=(1, 2)).sum())
     text = (f"{count} of {len(band)} triangles are too large to soften: their stored energy at failure exceeds the "
             f"fracture energy. The worst is triangle {t}, ply {i}, {MODES[j]}: its extent across the crack is "
-            f"{band[t, i, j]:.3g} m, and 2 E G / X^2 allows {allowed[i, j]:.3g} m")
+            f"{band[t, i, j]:.3g} m, and "
+            + ("2 E G / X^2" if allowed[i, j] == single[i, j] else "that stress together with "
+               + ("the transverse stress" if j == 4 else "the shear stress")) + f" allows {allowed[i, j]:.3g} m")
     if oversized_facets == "refuse":
         raise ValueError(text + '. Refine the mesh where damage is expected, or accept lower strengths elsewhere with '
                          'oversized_facets="lower_strength"')
     warnings.warn(text + ". Their strengths were lowered to fit, so damage may start too early there", UserWarning,
                   stacklevel=3)
-    return np.where(over, np.sqrt(2.0 * modulus * energy / band), strength), count, (band / allowed).max(axis=0)
+    lowered = np.where(band > single * (1.0 + 1e-12), np.sqrt(2.0 * modulus * energy / band), strength)
+    if criterion == "maximum_stress":                                 # the stored energy goes with the strength squared
+        excess = np.maximum(band / _joint_extent(lowered ** 2 / (2.0 * modulus), energy), 1.0)
+        lowered = lowered / np.sqrt(excess)
+    return lowered, count, (band / allowed).max(axis=0)
 
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
@@ -314,10 +338,12 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     "maximum_stress". ``tooth_count`` >= 2: more teeth follow linear softening more closely and cost more solves;
     check that the result does not change with it.
 
-    A triangle must be smaller across a crack than 2 E G / X^2, or it is refused; ``oversized_facets=
+    A triangle must be smaller across a crack than 2 E G / X^2, or it is refused; with "maximum_stress" it must also
+    be small enough for a transverse and a shear stress that reach their strengths together. ``oversized_facets=
     "lower_strength"`` lowers its strength instead, with a warning. The path ends when the load carried has stayed
-    below ``end_load_ratio`` of its maximum for 10 ``tooth_count`` steps. ``load_factor_window`` w lets all plies within a fraction w above the step's
-    load factor lose a tooth together.
+    below ``end_load_ratio`` of its maximum for 10 ``tooth_count`` steps. ``load_factor_window`` w lets all plies within
+    a fraction w above the step's load factor lose a tooth together; where the stress is nearly uniform many rows of
+    triangles then break at once and dissipate more than one crack.
 
     Cracks run along or across the fibres of each ply, the plies of a triangle crack independently, and a crack that
     closes again stays soft. Delamination and large displacements are left out."""
@@ -346,7 +372,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     energy = np.array([[getattr(g, f.name) for f in fields(g)] for g in energies], dtype=float)
     length = _band_lengths(shell, plies.theta)
     strength, lowered, size = _sized(np.array([[getattr(k, name) for name in _STRENGTHS] for k in strengths],
-                                              dtype=float), energy, plies, length, oversized_facets)
+                                              dtype=float), energy, plies, length, oversized_facets, criterion)
     count = (len(length), len(layers), 2)                             # the last axis: fibre, matrix
     tooth, last = np.zeros(count, dtype=int), np.ones(count)
     relative, stiffness = np.ones(count), np.ones(count)
