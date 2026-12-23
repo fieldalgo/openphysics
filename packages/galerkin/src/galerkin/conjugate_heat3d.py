@@ -30,7 +30,7 @@ from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
 from .core.checks import finite_scalar, readonly_copy
-from .mesh3d import OUTWARD_FACES, Mesh3D
+from .mesh3d import OUTWARD_FACES, Mesh3D, face_owners
 from .navier_stokes3d import NavierStokes3DResult
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 from .stokes3d import Stokes3DResult
@@ -114,7 +114,7 @@ def region_submesh_3d(mesh, kept_regions, interface_tag="interface"):
     Nodes are renumbered in their original order. Every ``mesh.tagged_faces`` tag keeps the faces still on the
     exterior of the sub-mesh; the faces on its exterior that are interior to ``mesh`` are tagged
     ``interface_tag`` (outward from the sub-mesh). Node sets ``boundary`` follow the face tags. The regions keep
-    their names; a tag left with no face is dropped.
+    their names; a tag left with no face is dropped. ``interior_faces`` keep the faces with a kept region on both sides.
     """
     if not isinstance(mesh, Mesh3D):
         raise ValueError("mesh must be a galerkin.Mesh3D")
@@ -146,11 +146,17 @@ def region_submesh_3d(mesh, kept_regions, interface_tag="interface"):
     interface = faces[sub_exterior & ~parent_exterior]
     if len(interface):
         tagged[interface_tag] = renumber[interface]
+    interior = {}
+    for tag, inner in mesh.interior_faces.items():
+        kept = inner[face_owners(tets, mesh.num_nodes, inner)[1] == 2]
+        if len(kept):
+            interior[tag] = renumber[kept]
     region_ids = sorted(set(mesh.regions[chosen].tolist()))
     index = {old: new for new, old in enumerate(region_ids)}
     regions = np.array([index[r] for r in mesh.regions[chosen].tolist()], dtype=int)
     return Mesh3D(mesh.nodes[used].copy(), renumber[tets], regions=regions,
-                  region_names=[mesh.region_names[r] for r in region_ids], tagged_faces=tagged)
+                  region_names=[mesh.region_names[r] for r in region_ids], tagged_faces=tagged,
+                  interior_faces=interior)
 
 
 # -- inputs ----------------------------------------------------------------------------------
