@@ -549,8 +549,24 @@ def _contacts(doc, g: Grid, regions, insulators):
                         f"{g.node_at(i, j)}; two contacts need a grid node between them",
                         f"{path}.contacts.{cname}.boundary", "E-CONTACT-SPAN")
             nodes[n] = cname
+    _corner_joints(g, insulator_codes, path)
     _floating_parts(g, insulator_codes, out, path)
     return out
+
+
+def _corner_joints(g: Grid, insulator_codes, path):
+    """Refuse semiconductor cells that meet at a grid node only by their corners (the two diagonal cells
+    semiconductor, the other two insulator): the mesh would join them through that one node."""
+    semi = ~np.isin(g.cells, sorted(insulator_codes))
+    a, b, c, d = semi[:-1, :-1], semi[:-1, 1:], semi[1:, :-1], semi[1:, 1:]      # around each interior node
+    bad = np.argwhere((a & d & ~b & ~c) | (b & c & ~a & ~d))
+    if len(bad):
+        j, i = (int(v) + 1 for v in bad[0])
+        cells = g.cells[j - 1:j + 1, i - 1:i + 1]
+        names = sorted({g.names[int(k)] for k in cells.ravel() if int(k) not in insulator_codes})
+        _refuse(f"{path}: semiconductor region(s) {names} meet only at a corner, at {g.node_at(i, j)}; the mesh would "
+                "conduct through that one node. Join them across an edge (a neck) or separate them (a gap)",
+                path, "E-CONTACT-MATERIAL")
 
 
 def _floating_parts(g: Grid, insulator_codes, contacts, path):

@@ -658,3 +658,34 @@ def test_the_flat_band_is_at_the_midgap_work_function_plus_the_bulk_potential(bo
     far = psi[np.isclose(nodes[:, 0], 1.01e-6, rtol=0, atol=1e-15)].mean()
     assert abs(surface - far) <= 1e-6, (body, surface - far)
     assert abs(far - psi_bulk) <= 1e-6
+
+
+# ----------------------------------------------------------------------------- semiconductor meeting at a corner
+
+def quarters(oxide_quarters):
+    """0.1 x 0.1 um of n silicon with oxide rects in the given quarters ("tl", "br"), ohmic contacts on the lower
+    half of the left side and the upper half of the right side."""
+    boxes = {"tl": (0.0, 0.05), "br": (0.05, 0.0), "tr": (0.05, 0.05)}
+    features = [{"name": f"oxide_{q}", "type": "rect", "x": boxes[q][0], "y": boxes[q][1], "w": 0.05, "h": 0.05,
+                 "material": "sio2"} for q in oxide_quarters]
+    features += [{"name": "left_seg", "type": "segment", "points": [[0, 0], [0, 0.05]]},
+                 {"name": "right_seg", "type": "segment", "points": [[0.1, 0.05], [0.1, 0.1]]}]
+    physics = {"recombination": [], "insulator_regions": [f"oxide_{q}" for q in oxide_quarters],
+               "doping": {"background": doping(1e22, 0)},
+               "contacts": {"a": {"type": "ohmic", "boundary": "left_pad", "voltage": "0.1 V"},
+                            "b": {"type": "ohmic", "boundary": "right_pad", "voltage": "0 V"}}}
+    return document({"xmin": 0, "xmax": 0.1, "ymin": 0, "ymax": 0.1}, features,
+                    {"si": material(), "sio2": {"relative_permittivity": 3.9}}, physics, "0.01 um", unit="um",
+                    tags=[{"tag": "left_pad", "select": {"boundary": {"feature": "left_seg"}}},
+                          {"tag": "right_pad", "select": {"boundary": {"feature": "right_seg"}}}])
+
+
+def test_semiconductor_cells_that_meet_only_at_a_corner_are_refused(solves):
+    code, path, message = refused(quarters(["tl", "br"]), solves)
+    assert (code, path) == ("E-CONTACT-MATERIAL", "physics.dev")
+    assert "meet only at a corner" in message and "(0.05, 0.05)" in message.replace(" um", ""), message
+
+
+def test_an_l_shaped_body_joined_across_edges_still_runs():
+    result = run(Document.from_dict(quarters(["tl"])), verbose=False)
+    assert abs(result.sweep.results[0].inward_current_per_depth["left_pad"]) > 0
