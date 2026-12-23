@@ -13,6 +13,11 @@ the steady and transient 3D solves `galerkin.thermal3d.solve_steady_heat_3d` and
 ## API and units
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.thermal import solve_steady_heat
+
+mesh = rectangle_mesh(0.1, 0.02, 20, 4)
+left_nodes = mesh.boundary["left"].tolist()
 result = solve_steady_heat(
     mesh, thermal_conductivity=2.0, prescribed_temperature={i: 600.0 for i in left_nodes},
     convection={"right": (10.0, 290.0)},

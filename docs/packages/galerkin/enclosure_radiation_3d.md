@@ -13,14 +13,25 @@ enclosures)](enclosure_radiation.md), and [surface radiation to the surroundings
 ## API and units
 
 ```python
+import numpy as np
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.thermal3d import enclosure_view_factors_3d, solve_steady_heat_3d
+
+plate = box_mesh(0.1, 0.1, 0.01, 4, 4, 1)                  # two parallel plates 0.1 m apart, metres
+shift = plate.num_nodes
+mesh = Mesh3D(np.vstack([plate.nodes, plate.nodes + [0.0, 0.0, 0.11]]), np.vstack([plate.tets, plate.tets + shift]),
+              tagged_faces={"lower_top": plate.tagged_faces["z1"], "upper_bottom": plate.tagged_faces["z0"] + shift})
+fixed = {**{int(n): 800.0 for n in plate.boundary["z0"]},
+         **{int(n) + shift: 320.0 for n in plate.boundary["z1"]}}
+
 result = solve_steady_heat_3d(
     mesh, thermal_conductivity=3.0, prescribed_temperature=fixed,
-    enclosure_radiation={"inner_out": (0.7, 320.0), "outer_in": (0.45, 320.0)},  # (emissivity, ambient K)
+    enclosure_radiation={"lower_top": (0.7, 320.0), "upper_bottom": (0.45, 320.0)},  # (emissivity, ambient K)
 )
 result.outward_enclosure_radiative_heat_rate   # W per node, positive leaves the body
 result.newton_residuals                        # Newton convergence record
 
-factors = enclosure_view_factors_3d(mesh, boundary_tags=["inner_out", "outer_in"])
+factors = enclosure_view_factors_3d(mesh, boundary_tags=["lower_top", "upper_bottom"])
 factors.view_factor        # (F, F): row i = fraction of the radiation leaving face i that reaches face j first
 factors.area               # (F,) face areas in m^2
 factors.faces, factors.surfaces   # outward-wound node triples and the tag of each face

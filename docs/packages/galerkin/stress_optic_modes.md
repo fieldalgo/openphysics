@@ -15,7 +15,19 @@ SciPy 1.18.1 (2026-12-16).
 ## API
 
 ```python
+import numpy as np
+from galerkin import disk_mesh
 from galerkin.stress_optic import photoelastic_permittivity, solve_stress_optic_modes
+from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
+
+mesh = disk_mesh([4.1e-6, 16.4e-6], [4, 8], 16, region_names=("core", "cladding"))   # a fibre, metres
+eps = np.where(mesh.regions == 0, 1.4492**2, 1.444**2)
+cooled = freeze_temperature(mesh, temperature=np.full(mesh.num_nodes, 300.0))      # from 1300 K, free of stress
+right, up, left = mesh.boundary["outer"][[0, 4, 8]]
+result = solve_thermoelasticity(
+    mesh, cooled, stress_free_temperature=1300.0,
+    linear_expansion_coefficient={"core": 1.0e-6, "cladding": 0.55e-6}, youngs_modulus=72e9, poisson_ratio=0.17,
+    plane="strain", prescribed_displacement={(int(right), 1): 0.0, (int(left), 1): 0.0, (int(up), 0): 0.0})
 
 modes = solve_stress_optic_modes(
     mesh, relative_permittivity=eps, strain=result.elastic_strain,
