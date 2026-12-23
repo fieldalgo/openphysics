@@ -453,6 +453,11 @@ class Cohesive2DRunResult:
         nodes, edges = np.asarray(self.mesh.nodes), np.asarray(self.interface.lower_edges)
         return np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
 
+    @property
+    def delaminated_length_increase(self) -> float:
+        """m: the fully damaged interface length at the last step beyond the initial cracks."""
+        return float(self.solution.delaminated_length[-1] - self._edge_lengths()[self.initial_damage == 1].sum())
+
     def arrays(self) -> dict:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
@@ -472,7 +477,7 @@ class Cohesive2DRunResult:
                f"{float(self._edge_lengths()[self.initial_damage == 1].sum()):.9g} m",
                f"{len(s.force_per_depth)} step(s); largest force {s.force_per_depth[k]:.9g} N/m at control "
                f"displacement {s.control_displacement[k]:.6g} m; delaminated length "
-               f"{s.delaminated_length[-1]:.6g} m at the end"]
+               f"{s.delaminated_length[-1]:.6g} m at the end, {self.delaminated_length_increase:.6g} m more than drawn"]
         balance = self.relative_energy_imbalance
         worst = int(np.argmax(np.abs(balance)))
         out.append(f"energy balance: {100 * balance[-1]:.3g} % of the external work left at the end, at most "
@@ -532,6 +537,7 @@ class Cohesive2DRunResult:
                     "process_zone_length", "dissipated_energy_per_depth", "external_work_per_depth",
                     "strain_energy_per_depth"):
             out[key] = ta(arrays[key], key)
+        out["delaminated_length_increase"] = vo(self.delaminated_length_increase, "length")
         out["relative_energy_imbalance"] = [float(v) for v in self.relative_energy_imbalance]
         out["warnings"] = list(self.warnings)
         for key in _INTEGER:
