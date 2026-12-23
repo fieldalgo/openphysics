@@ -1,0 +1,51 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.buoyant_flow: the fixes from the independent review of 2026-12-23 (one section per item), each with
+the case that showed the defect."""
+import numpy as np
+import pytest
+
+import buoyant_flow_cases as cases
+from galerkin.buoyant_flow import solve_buoyant_flow
+from galerkin.mesh import Mesh, rectangle_mesh
+
+
+def _channel(n=16):
+    m = rectangle_mesh(2, 1, n, n // 2)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), ["fluid"])
+    return cases.split_fluid_corners(mesh, [0])
+
+
+COMMON = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=0.1, volumetric_expansion_coefficient=1e-3,
+              thermal_conductivity=1.0, volumetric_heat_capacity=1.0, reference_temperature=0.0,
+              gravitational_acceleration=(0.0, -1000.0), prescribed_temperature={"left": 1.0, "right": 0.0})
+
+
+def _parabola(scale):
+    return lambda x, y: np.stack([scale * 4 * y * (1 - y), 0 * y], axis=-1)
+
+
+# ---------------------------------------------------------------------------------- 1. net flux, enclosed part
+
+def test_1_a_net_flux_through_a_fully_prescribed_boundary_is_refused():
+    # the review's case: 4y(1-y) in, half of it out; it converged before, to a wrong flow (max |u| 4.27)
+    with pytest.raises(ValueError, match=r"must carry zero net flux \(it carries -3\.333e-01 m\^2/s"):
+        solve_buoyant_flow(_channel(), prescribed_velocity={"top": (0.0, 0.0), "bottom": (0.0, 0.0),
+                                                            "left": _parabola(1.0), "right": _parabola(0.5)}, **COMMON)
+
+
+def test_1_a_balanced_through_flow_still_solves():
+    result = solve_buoyant_flow(_channel(), prescribed_velocity={"top": (0.0, 0.0), "bottom": (0.0, 0.0),
+                                                                 "left": _parabola(1.0), "right": _parabola(1.0)},
+                                **COMMON)
+    assert result.continuation[-1][3] and result.fluid_parts[0]["enclosed"]
+
+
+def test_1_the_check_is_per_fluid_part_and_names_the_part():
+    mesh = cases.glazing_mesh()
+    data = cases.glazing_data(1e4)
+    # gap 2's top pushes fluid in (zero at its corners), and gap 2 has no way out
+    inside = lambda x: (x > cases.PANE_RIGHT + 1e-9) & (x < cases.GLAZING_WIDTH - 1e-9)      # noqa: E731
+    data["prescribed_velocity"]["top_open"] = lambda x, y: np.stack([0 * x, -0.01 * inside(x)], axis=-1)
+    with pytest.raises(ValueError, match=r"fluid part with regions 'gap2' it must carry zero net flux"):
+        solve_buoyant_flow(mesh, **data)
