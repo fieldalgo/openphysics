@@ -1070,6 +1070,7 @@ def solver_arguments(doc, meshed):
     smat = meshed.region_materials[meshed.solid_regions[0]]
     names = {tag: b for b, tag in meshed.tag_of.items()}
     velocity, taken = corner_rule(QuadraticMesh3D(meshed.fluid), fluid_values(doc, meshed), names, _path)
+    velocity = dict(sorted(velocity.items()))      # by tag: the order of the names in the document changes no number
     traction = {meshed.tag_of[b]: tuple(float(c) for c in v) for b, v in (p.get("traction") or {}).items()}
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),
