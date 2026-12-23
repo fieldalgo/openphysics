@@ -9,7 +9,8 @@ speed (the Campbell diagram), which way each mode whirls, whether it is stable, 
 stress of the centrifugal force, spin softening and the Coriolis force into account.
 [`galerkin.rotating_modes3d`](../galerkin/rotating_modes3d.md) holds the method and its limits. Geometry, mesh routes,
 boundary names, supports and mechanical loads are those of
-[`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md). Studio does not open this type.
+[`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md). [Studio](studio_3d.md#spinning-components)
+opens, edits and runs this type.
 
 The example [`rotating_overhung_rotor.json`](../../../examples/simcase/rotating_overhung_rotor.json) is a
 10 × 10 × 100 mm steel shaft held at one end, which spins about its own axis:
@@ -187,8 +188,9 @@ without meshing; the memory is the peak of the whole process.
 
 Each further speed is one more solve and needs no more memory. On the two larger meshes the critical speeds and the shapes
 together took about as long as two further speeds. The size bound at `element_order: 2` is 25,333 nodes, and the largest case here is just below it. These
-bodies are slender: a compact one with as many nodes is expected to need more time and memory, and was not measured.
-Neither was the bound of `element_order: 1`, 33,333 nodes.
+bodies are slender. **A compact body needs far more for the same number of nodes**: a 20 mm cube held on one face, at one
+speed with its mode shapes, took 16 s and 0.85 GB with 3,179 nodes, and 184 s and 4.5 GB with 9,265 nodes. A compact body
+near the size bound was not measured, nor was the bound of `element_order: 1`, 33,333 nodes.
 
 ## Validation
 
@@ -241,4 +243,4 @@ test file fail.
 - With `"large"`, a critical speed is only seen as a frequency that falls to zero between two listed speeds.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`. The matrices are assembled again for
   the critical speeds and for the shapes.
-- Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
+- Constant isotropic materials, bonded at every interface. Studio has a smaller limit of its own. Verified on Linux.
