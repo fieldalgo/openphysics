@@ -171,6 +171,9 @@ export function checkRecord(r,what='The record'){
   if(!Array.isArray(r.isolines))fail(`${what}'s isolines are a list.`);
   for(const s of r.isolines){const f=isObject(s)?r.fields.find(x=>x.name===s.field):null;
    if(!f||f.where==='triangles'||!Number.isFinite(s.value)||typeof s.title!=='string'||!s.title)fail(`${what}'s isolines each name a field with a value at every node, a value (a number) and a title.`);}}
+ for(const h of Array.isArray(r.history)?r.history:r.history?[r.history]:[])
+  if(h?.x?.at!==undefined&&!(Array.isArray(h.x.at)&&h.x.at.length===instantsOf(r)&&h.x.at.every(Number.isFinite)))
+   fail(`${what}'s history ${JSON.stringify(h.title??'')} marks ${Array.isArray(h.x.at)?h.x.at.length:'no'} instants, not ${instantsOf(r)}.`);
  // S18: a spectrum history gives one value or null per frequency in each series
  if(r.history?.form==='spectrum'){const h=r.history,n=Array.isArray(h.x?.values)?h.x.values.length:-1;
   if(n<1||!h.x.values.every(v=>Number.isFinite(v)&&v>0)||!Array.isArray(h.series)||!h.series.every(s=>typeof s.name==='string'&&Array.isArray(s.values)&&s.values.length===n&&s.values.every(v=>v===null||Number.isFinite(v))))
@@ -715,7 +718,8 @@ export function historyOf(record){
  if(Array.isArray(h))return h.length?historyOf({history:h[0]}):null;   // S20: a list of histories, the first (historiesOf: all)
  if(h.form==='iv')return ivOf(h);
  if(h.form==='spectrum')return spectrumOf(h);
- if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
+ if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',
+  x:{unit:h.x.unit,...(typeof h.x.title==='string'?{title:h.x.title}:{}),...(Array.isArray(h.x.at)?{at:h.x.at}:{})},
   series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
  return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
 }
@@ -728,6 +732,12 @@ export function spectrumOf(h){
   series:h.series.map(s=>({name:s.name,unit:s.unit??'',points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
 }
 
+/** Where a history marks the shown instant k: its own x of each kept instant (`x.at`: a load–displacement curve's
+ * displacement at each kept step) when it gives one, else the instant's place on the record's axis; null for none. */
+export function historyMarkAt(h,record,k){
+ if(Array.isArray(h?.x?.at))return Number.isInteger(k)&&Number.isFinite(h.x.at[k])?h.x.at[k]:null;
+ return axisAt(record,k)?.value??null;
+}
 /** Every history of the record (S20): a record's `history` is one history, or a list of them (series against time,
  * each with its own title and unit, drawn one under the other); [] when there is none. */
 export function historiesOf(record){
