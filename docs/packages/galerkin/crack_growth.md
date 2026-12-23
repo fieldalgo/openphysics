@@ -34,9 +34,13 @@ A K table entered in MPa·m^(1/2) would stay below the threshold and end as `"ar
 
 - The largest ΔK and `threshold_stress_intensity_range`, or the largest K and `fracture_toughness`, differ by more than a factor of 1000.
 - The largest ΔK is below 1/1000 of `reference_stress_intensity_range`. The other side is not judged, because ΔK_ref = 1 is right for a C published for Pa·m^(1/2).
-- One cycle grows the crack by less than 1e-16 of its length at every table length, or by more than its length at the first one.
+- One cycle grows the crack by less than 1e-16 of its length at every table length, or by more than a tenth of its length at any table length where it has not broken yet. The warning then asks for the units of `crack_length` and `reference_growth_rate` too.
 
 K here is the table times the load, so a table per 1 Pa with `load_factor` in Pa is judged correctly. The bounds were chosen for plausibility and are not from a publication. **No warning does not prove that the units are right**: a factor of 1000 or less is not noticed, and neither is a slip common to all the values, which leaves the result right as long as v fits. A real load that is a thousand times too small to grow the crack also warns.
+
+**Lengths or `reference_growth_rate` in mm are hardly ever noticed, and make the life 1000 times wrong**: 1000 times too long with `crack_length` in mm, 1000 times too short with the rate in mm per cycle. Check these two yourself.
+
+To go without a threshold or a toughness, leave the argument out. A very small threshold or a very large toughness in its place gives the warning.
 
 ## Cycles
 
@@ -78,17 +82,19 @@ Between table lengths log K is linear in log a, so the passes are a closed form 
 - **Table refinement** of a smooth K(a): observed order at least 1.8.
 - **From solved K values.** A circular crack at four radii in one body, solved at h = 0.1 with P2 tetrahedra, m = 3: life within 1.9 % of the closed form (registered 6.1 %, three times the 2 % allowed for K).
 - The three ways the growth ends, and the refusals.
-- **The unit warning**, registered on 2026-12-23 before it was written. In 20,000 random right inputs it never came (K range 0.5 to 100 MPa·m^(1/2), m 2 to 4, lengths from 1e-5 m, ΔK_ref 1 Pa·m^(1/2), 1 MPa·m^(1/2) or the toughness). With one value in another unit it came in:
+- **The unit warning**, registered on 2026-12-23 before it was written. In 20,000 random right inputs it came twice, where one cycle grows the crack by 10 and 11 % of its length (registered: never; K range 0.5 to 100 MPa·m^(1/2), m 2 to 4, lengths from 1e-5 m, ΔK_ref 1 Pa·m^(1/2), 1 MPa·m^(1/2) or the toughness). With one value in another unit it came in:
 
 | Slip | Warned | Registered |
 |---|---|---|
 | K table in MPa·m^(1/2), with a threshold, a toughness or ΔK_ref = 1e6 | 100 % | 100 % |
 | threshold or toughness in MPa·m^(1/2) | 100 % | 100 % |
-| ΔK_ref = 1 in place of 1e6 | **67.1 %** | 99 % |
+| ΔK_ref = 1 in place of 1e6 | **77.0 %** | 99 % |
 | K table in ksi·in^(1/2), with the same constants as in the first row | 100 % | none |
 | K table in N/mm^(3/2), likewise | 98.6 % | none |
 
-Registered, not met: ΔK_ref = 1 in place of 1e6. In the cases without a warning the crack never starts, so ΔK_ref is not used and the answer is right. Counting only cracks that grow, which was decided after the result, it came in all 6741.
+Registered, not met: ΔK_ref = 1 in place of 1e6, and no warning in right inputs. In this sample the cracks without a warning never start, so ΔK_ref is not used and the answer is right. Counting only cracks that grow, which was decided after the result, it came in all 6741.
+
+**That does not hold everywhere.** An independent review found long cracks at a low K, outside this sample, where ΔK_ref = 1 gave 1.46 passes in place of 5.0e12 without a warning. The bound on the growth of one cycle was then lowered from the whole length at the first table length to a tenth at any. In 40,000 wider inputs (ΔK from 0.1 MPa·m^(1/2), lengths from 1e-5 to 10 m) ΔK_ref = 1 still gives a wrong life without a warning in 53, the shortest 11 passes in place of 1.3e13. Lengths in mm are noticed in 6 % of them, and a rate in mm per cycle in 3 %. In 1 % of the right ones the warning comes too.
 
 Each of these faults, put in on purpose, fails a test: the amplitude used for the range, a negative K_min kept, and half cycles counted as full.
 
