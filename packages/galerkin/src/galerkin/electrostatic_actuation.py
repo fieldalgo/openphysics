@@ -91,7 +91,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     ground; stable (S,) bool: whether no resolved motion and no short wave has lost its stiffness at a fixed voltage (false
     also at the pull-in and stability-limit states and where V falls along the curve); resolved_unstable_modes (S,) int:
     the number of negative eigenvalues of the solid's tangent stiffness, with the field and the gap condensed, over the
-    surface motions with wavelengths of at least twice longest_surface_element_edge; short_wave_stiffness (S,): the
+    surface motions with wavelengths of at least twice the longest edge of the elements there; short_wave_stiffness (S,): the
     smallest stiffness of a surface wave much shorter than the solid and the gap, over its wavenumber and Young's
     modulus, from the local strain and field at the surface (infinite when no point is far enough from a corner);
     unstable_modes (S,) int and stiffness_eigenvalue (S,): the number of negative eigenvalues, and the smallest one of the
@@ -104,7 +104,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     limit over all motions of the mesh, or None; its distance from the stability limit is an error of the mesh, which
     refining need not reduce; surface_edges_near_corners: of the surface_edge_count edges of the surface, those within two edges of a corner of more than 30
     degrees, where short waves are not judged (the field or the stress is singular there); longest_surface_element_edge (m):
-    of the elements with a corner on the surface, on both of its sides."""
+    of the elements at the surface, on both of its sides, and their neighbours."""
     mesh: Mesh
     edges: np.ndarray
     electric_potential: np.ndarray
@@ -343,10 +343,10 @@ class _Model:
     def _set_surface(self, edges):
         edges = np.column_stack([edges, [self.space.edge_dof[tuple(e)] for e in edges.tolist()]])
         moving = self.free[self.surface_free]
-        longest = max(_waves.longest_edge(self.points, edges[:, :2], block.cells) for block in (self.solid, self.field))
+        size = _waves.local_size(self.points, edges, self.solid.cells, self.field.cells)
         self.resolved = _waves.resolved_motions(self.points, edges, self.surface,
-                                                np.stack([moving // self.n, moving % self.n], axis=1), longest)
-        self.surface_element_size = longest*self.L
+                                                np.stack([moving // self.n, moving % self.n], axis=1), size)
+        self.surface_element_size = float(size.max())*self.L
         self.surface_points = _waves.SurfacePoints(self.points, edges, self.solid.cells, self.field.cells)
 
     def _hold_solid(self, prescribed, free, solid):

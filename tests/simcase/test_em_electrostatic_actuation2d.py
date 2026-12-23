@@ -243,6 +243,7 @@ def check_block(r):
     assert [row["status"] for row in s["voltages"]] == ["stable", "no_stable_equilibrium"]
     edges, near = s["stability"]["surface_edge_count"], s["stability"]["surface_edges_near_corners"]
     assert 0 < near < edges and f"{near} of {edges} surface edges" in s["stability"]["ripples_note"]
+    assert "by an unknown amount; halve the element size" in s["stability"]["mesh_note"]
     return s["stability"]["usable_limit"]["electric_potential"]["value"]
 
 
@@ -264,6 +265,7 @@ def test_corners_of_a_stiff_solid_do_not_warn_and_without_judged_edges_the_note_
     stiff.doc = Document.from_dict(block_document(5))
     stiff.doc.validate()
     stiff.flag()
+    assert "corner" not in (stiff.mesh_note() or "")
     assert any(d.code == "W-ACTUATION-ABOVE-LIMIT" for d in stiff.doc.diagnostics)
     assert not any(d.code == "W-ACTUATION-CORNERS" for d in stiff.doc.diagnostics)
     whole = dataclasses.replace(r.curve, surface_edges_near_corners=r.curve.surface_edge_count)
