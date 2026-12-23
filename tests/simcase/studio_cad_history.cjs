@@ -75,7 +75,7 @@ test('a new edit after Undo discards the Redo branch; an equal document records 
 });
 
 test('Undo and Redo keep a version 4 document byte for byte, next_id and key order included',()=>{
- // a version 4 shaped document (the schema itself is track A's): the history must not touch its text
+ // a version 4 shaped document (the schema itself is the reader's): the history must not touch its text
  const v4={format:'openphysics-cad',version:4,name:'Plate',unit:'mm',next_id:3,workplanes:[],
   commands:D.rectangleDocument().commands.map((c,i)=>i?{...c,depth:0.1+0.2}:c),
   conditions:[{id:'bc1',kind:'fixed_temperature',kelvin:300,faces:['body1/extrude1/sketch1/start'],unresolved:[]},

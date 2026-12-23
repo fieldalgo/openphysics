@@ -4,7 +4,7 @@
 // to 7, 9 and 11) in Studio: the reader's answers for the shared cases of cad_v16_features.json (the worker
 // gives the same, tests/simcase/test_studio_cad_v16_features.py), the writers' key order, the dependents,
 // deletion and moving of the four commands and the bodies they name, the unit change of a margin, and the
-// words of the new faces. The worker refuses the features at replay until tracks B and F land.
+// words of the new faces. The worker refuses the features at replay until the worker side lands.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';

@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! The `repair` feature (CAD document version 16 section 5.1; owner: track F): free edges sewn within
+//! The `repair` feature (CAD document version 16 section 5.1): free edges sewn within
 //! `gap_mm`, short edges and slivers healed at the body's tolerance scale, and loops of free edges
 //! patched on request, on one body in place.
 //!

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Session version 3 (cad_document_v7.md section 3): a CAD session holds each STEP file text once, in
 // "texts" keyed by SHA-256, with the document and each run holding their file entries without text.
-// The round trip through a version 7 document needs track A's version 7 reader; until it lands these
+// The round trip through a version 7 document needs Studio's version 7 reader; until it lands these
 // tests cover the parts and every refusal that comes before the document is read.
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';

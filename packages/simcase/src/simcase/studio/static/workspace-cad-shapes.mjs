@@ -146,8 +146,8 @@ export function previewFaces(doc,reply,feature){
 }
 
 /**
- * Mount the editor of new shells, patterns and drafts in `host` (cad_document_v8.md section 10, track
- * D). state keeps the kind and the fields across renders. options: word, ops (track A's feature
+ * Mount the editor of new shells, patterns and drafts in `host` (cad_document_v8.md section 10).
+ * State keeps the kind and the fields across renders. options: word, ops (the feature
  * operations; null: read-only), selection ({face, faces} of the face list and the view), label(op)
  * (the history label), preview(candidate, label) (shows the candidate's replay, recording nothing),
  * apply(candidate, label) (records it), say({en, ko}) (the note).
