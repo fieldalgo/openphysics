@@ -37,7 +37,12 @@ fixed: after two passes the measure stops decreasing and stays at rounding level
 on the meshes seen), above the load's own measure on some meshes; the floor sits above that but below
 any residual that has not been projected at all. The load itself is not projected. Because A is fixed only
 up to the kernel, a correction is accepted on B:
-max over tetrahedra |curl e| <= ACCEPT_B * max |B|.
+max over tetrahedra |curl e| <= acceptance(nu) * max |B|.
+
+Residual of the corrections: b - C^T (nu V (C x)), from the flux density C x of each tetrahedron, not b - K x. The
+assembled K carries the rounding of the largest reluctivity in every entry, which the smallest one does not bound: with
+it the corrections stop at about eps times the ratio of the permeabilities (2.5e-12 of B at a ratio of 1e4, 4e-11 at
+1e5) and the iteration was never accepted from about 1e4. From the element fields they stop about a hundred times lower.
 
 Projected iteration (registered fix R3/P1, chosen on selection meshes before the judged runs): on a
 system without flux walls the recursively updated residual drifts into the kernel by rounding
@@ -58,8 +63,15 @@ from . import _spd_solve
 from ._spd_solve import CG_RTOL, CORRECTION_ROUNDS, iteration_cap  # noqa: F401  (iteration_cap patched in tests)
 
 ACCEPT_B = 1e-12
+ACCEPT_B_LARGEST = 1e-10                # registered before the judged runs, with the rule of ``acceptance``
 PROJECTION_PASSES = 3
 PROJECTION_FLOOR = 64 * 2.0 ** -52     # rounding floor of the residual projection's acceptance target
+
+
+def acceptance(reluctivity) -> float:
+    """The largest relative correction of B that is accepted: ACCEPT_B, or the rounding eps max(nu) / min(nu) where that
+    is larger, never above ACCEPT_B_LARGEST."""
+    return min(max(ACCEPT_B, 2.0 ** -52 * float(reluctivity.max() / reluctivity.min())), ACCEPT_B_LARGEST)
 
 
 def kernel_measure(G, v) -> float:
@@ -192,18 +204,19 @@ def projected_pcg(A, b, maxiter, apply, project, counts, x0=None, floor=0.0):
     return x, False, maxiter
 
 
-def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
+def solve(K, rhs, free, curl_of, *, Pi, counts, incidence, residual_of, accept):
     """The accepted free-edge solutions (n_free, k) of K_f x = rhs, or None; ``counts`` receives
-    unknowns, cap, iterations (summed), corrections, last_correction (on B), levels.
+    unknowns, cap, iterations (summed), corrections, last_correction (on B), acceptance, levels.
 
     K: the free block K_f (CSR); rhs: (n_free, k); curl_of(x) -> (T, 3) the B of a free-edge vector
     (walls zero); Pi: nodal interpolation restricted to the free edges; incidence: the gauge's kernel
-    basis G (free edges x vertices) for the projection of the correction residuals (amendment A1).
+    basis G (free edges x vertices) for the projection of the correction residuals (amendment A1); residual_of(x, k):
+    the residual of column k from the element fields; accept: the largest accepted correction (``acceptance``).
     """
     n = K.shape[0]
     cap = iteration_cap(n)
-    counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None, levels=None,
-                  laplacian_iterations=0, projection_passes=0)
+    counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None, acceptance=accept,
+                  levels=None, laplacian_iterations=0, projection_passes=0)
     diagonal = K.diagonal()
     if not (_spd_solve.enterable(diagonal) and np.all(np.isfinite(K.data)) and np.all(np.isfinite(rhs))):
         return None
@@ -227,7 +240,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
             return None
         accepted = False
         for _ in range(CORRECTION_ROUNDS):
-            residual = b - A @ x
+            residual = np.ldexp(residual_of(np.ldexp(x, load_exponent - matrix_exponent), k), -load_exponent)
             if not np.all(np.isfinite(residual)):
                 return None
             for _pass in range(PROJECTION_PASSES):
@@ -251,7 +264,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
             if not (np.isfinite(Bx) and Bx > 0.0 and np.isfinite(Be)):
                 return None
             counts["last_correction"] = float(Be / Bx)
-            if counts["last_correction"] <= ACCEPT_B:
+            if counts["last_correction"] <= accept:
                 accepted = True
                 break
         if not accepted:
