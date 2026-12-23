@@ -160,10 +160,13 @@ test('a Library re-render keeps a project name being typed, with its focus and s
  const doc=focused=>({getElementById:id=>id==='project-name-input'?input:null,activeElement:focused?input:null});
  assert.deepEqual(A.projectNameDraft(doc(true)),{value:'both-models',focused:true,start:3,end:11});
  assert.equal(A.projectNameDraft(doc(false)).focused,false);
- // the stored name in the field, or no field: nothing to keep
+ // the field in use with the stored name still in it: its focus and selection, not a value
+ const kept={value:'Heater study',dataset:{kept:'Heater study'},selectionStart:0,selectionEnd:12};
+ assert.deepEqual(A.projectNameDraft({getElementById:()=>kept,activeElement:kept}),{value:null,focused:true,start:0,end:12});
+ // the stored name in a field not in use, or no field: nothing to keep
  assert.equal(A.projectNameDraft({getElementById:()=>({value:'Heater study',dataset:{kept:'Heater study'}})}),null);
  assert.equal(A.projectNameDraft({getElementById:()=>null}),null);
  const src=read('workspace-applications.mjs');
  assert.ok(src.includes("const draft=projectNameDraft(host.ownerDocument);host.replaceChildren();"));
- assert.ok(src.includes("input.dataset.kept=project.name||'';input.value=draft?draft.value:project.name||'';"));
+ assert.ok(src.includes("input.dataset.kept=project.name||'';input.value=draft?.value??(project.name||'');"));
 });
