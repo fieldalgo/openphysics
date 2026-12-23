@@ -94,6 +94,7 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 `1e6`에서 유전율이 큰 층이 어느 도체에 닿아도, 두 차수 모두, 평면과 축대칭에서 정확한 값과 `1e-10` 안에서
 맞습니다. 확장 정밀도 참값과의 오차는 비 `1e8`까지 `2e-12`보다 작습니다. 비 `1e10`에서 `1e12`까지는 받아들인 답이
 최대 `1e-10` 틀렸고, `1e12`에서는 문제 165개 중 23개를 여전히 거절했습니다. `open_boundary`의 경계 항은 상수에서 0이 되지 않으므로 여전히 곱으로 구합니다.
+`element_order=2`에서는 축에 나란하지 않고 요소 길이의 약 1e-8배보다 얇은 틈의 전하가 1.2e-9까지 틀립니다.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")`는 도체
 `{name: node ids}`의 사전 순서대로, 필수이며 비어 있지 않은 `ground`에 대한
