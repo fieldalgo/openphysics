@@ -686,6 +686,28 @@ pub struct Imported {
     pub repaired: Value,
 }
 
+/// What this request has made of each text, by the text's SHA-256: made once, however many commands import
+/// from the text. Kept until the request ends.
+pub struct PerText<T>(std::sync::Mutex<Vec<(String, std::sync::Arc<T>)>>);
+
+impl<T> PerText<T> {
+    pub const fn new() -> Self {
+        PerText(std::sync::Mutex::new(Vec::new()))
+    }
+
+    /// What was made of `text` before, else what `make` gives, kept unless it fails.
+    pub fn get<E>(&self, text: &str, make: impl FnOnce(&str) -> Result<T, E>) -> Result<std::sync::Arc<T>, E> {
+        let sha = sha256_hex(text.as_bytes());
+        let mut all = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, made)) = all.iter().find(|(s, _)| *s == sha) {
+            return Ok(made.clone());
+        }
+        let made = std::sync::Arc::new(make(text)?);
+        all.push((sha, made.clone()));
+        Ok(made)
+    }
+}
+
 /// The items whose length unit cannot be read, of each text this request imported from, by the text's
 /// SHA-256 (`unit_unreadable`).
 static UNREADABLE: std::sync::Mutex<Vec<(String, HashMap<u64, String>)>> = std::sync::Mutex::new(Vec::new());
@@ -1168,6 +1190,19 @@ mod tests {
             }
             assert_eq!(super::unit_unreadable(text, &sha, u64::MAX), None);
             assert_eq!(super::UNREADABLE.lock().unwrap().iter().filter(|(s, _)| *s == sha).count(), 1);
+        }
+    }
+
+    #[test]
+    fn what_is_made_of_a_text_is_made_once_and_a_failure_is_not_kept() {
+        static MADE: super::PerText<usize> = super::PerText::new();
+        let count = std::cell::Cell::new(0);
+        let length = |t: &str| {
+            count.set(count.get() + 1);
+            if t.is_empty() { Err(()) } else { Ok(t.len()) }
+        };
+        for (text, made, calls) in [("one", Ok(3), 1), ("one", Ok(3), 1), ("", Err(()), 2), ("", Err(()), 3), ("three", Ok(5), 4), ("one", Ok(3), 4)] {
+            assert_eq!((MADE.get(text, length).map(|n| *n), count.get()), (made, calls));
         }
     }
 
