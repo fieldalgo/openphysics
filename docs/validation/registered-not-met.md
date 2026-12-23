@@ -2091,6 +2091,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
+### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_connections3d.md#validation)): - **Registered, not met.** With the shank glued to the bottom of a hole 5/16 in deep in the iron, at 6, 4 and 3 mm: the adjustment is 23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46 and 49 % softer than the nearer published value (limit 25 %).
+  - **Cause:** "The glued end pulls on a disc of the shank's size; the cone formula has the load enter over 1.5 bolt diameters."
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "With the shank glued to the bottom of a hole 5/16 in deep in the iron"
+
 ### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %

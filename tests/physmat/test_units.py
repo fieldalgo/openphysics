@@ -942,10 +942,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 102 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 104 until then.
-    assert len(codes) == 105
+    # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 105 until then.
+    assert len(codes) == 108
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 47
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -2231,7 +2232,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.frame3d adds 18 entries (section dimensions, torsion_constant, line_force_density, section forces,
     # nodal moments and the mode outputs; FRAME_MENUS, FRAME_OUTPUT_ONLY) and an api place for moment: 522 and 691
     # until then.
-    assert units.quantity("moment").places == ("api", "result")
+    # The connections of simcase's 3D solids give moment, axial_force, adjustment, mass and rotational_inertia a place in
+    # documents.
+    for name in ("moment", "axial_force", "adjustment", "mass"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
+    assert units.quantity("rotational_inertia").places == ("document", "api")
     # galerkin.non_newtonian adds shear_rate (api, result; reference_ role), equivalent_stress (output), the
     # viscosity-law parameters zero_shear_viscosity, infinite_shear_viscosity, plastic_viscosity, flow_behavior_index,
     # transition_exponent, rate_exponent, time_constant, regularization_time and activation_temperature (material,
@@ -2369,7 +2374,6 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
     # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
     # galerkin.structural_connections3d adds the six bases of CONNECTION_MENUS: 658 and 910 until then.
-    assert units.quantity("axial_force").places == units.quantity("adjustment").places == ("api", "result")
     # simcase's mechanics.cohesive3d documents add the front's five names: 660 and 912 until then.
     assert units.quantity("strip_count").places == ("document",)
     for name in ("delaminated_length_increase", "delaminated_area_increase", "front_spread", "strip_edges"):
