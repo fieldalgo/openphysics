@@ -2349,7 +2349,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
   - **Next action:** not documented
   - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
-  - **Next action:** "Next action: a new engine registration that keeps the clipped Newton step and adds only a condition on the residual's sum, or stops on the step's heat balance"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)

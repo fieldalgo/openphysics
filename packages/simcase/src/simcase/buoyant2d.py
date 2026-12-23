@@ -32,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import conjugate_heat2d as conjugate
+from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
@@ -43,14 +43,14 @@ from .schema import Document
 TYPE = "thermal.buoyant2d"
 RESULT_FORMAT = "thermal.buoyant2d-result-v1"
 FIELD_LAYOUT = "buoyant2d-p2-temperature-taylor-hood-flow-v1"
-INTERFACE = conjugate.INTERFACE
+INTERFACE = heat2d.INTERFACE
 #: the fluid's expansion coefficient, the material key and the engine keyword
 BETA_KEY = "isobaric_expansion_coefficient"
-HEAT_KEYS = conjugate.HEAT_KEYS
+HEAT_KEYS = heat2d.HEAT_KEYS
 FLOW_KEYS = frozenset({"prescribed_velocity", "traction", "body_force_density"})
 #: the engine's defaults (galerkin.buoyant_flow)
 LOAD_STEPS, ITERATIONS = 8, 30
-ENERGY_BALANCE_LIMIT = conjugate.ENERGY_BALANCE_LIMIT
+ENERGY_BALANCE_LIMIT = heat2d.ENERGY_BALANCE_LIMIT
 #: a constant library value taken at a temperature further than this from T_ref is noted (I-LIBRARY-TEMPERATURE)
 LIBRARY_TEMPERATURE_NOTE = 1.0
 #: fluid properties a document may give as a physmat temperature table, evaluated at T_ref
@@ -186,7 +186,7 @@ def material_values(doc, materials_used, fluids, t_ref):
 # ----------------------------------------------------------------------------- validation
 
 def fluid_materials(doc) -> set:
-    return conjugate.fluid_materials(doc)
+    return heat2d.fluid_materials(doc)
 
 
 def _ideal_gas_hint(t_ref):
@@ -238,7 +238,7 @@ def validate(doc) -> None:
                           f"{_ideal_gas_hint(t_ref)}", f"materials.{m}.{BETA_KEY}", "E-CONTRACT")
     for m in used:
         if m not in fluids:
-            conjugate._constant(doc, m, "thermal_conductivity", TYPE)
+            heat2d._constant(doc, m, "thermal_conductivity", TYPE)
     material_values(doc, used, set(fluids), t_ref)            # refuses a table outside its range
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
@@ -270,7 +270,7 @@ def validate(doc) -> None:
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, boundary_names(h))
     default_boundaries_03(doc, name, p, sides)
-    conjugate._refuse_inlet_without_temperature(p, path)
+    heat2d._refuse_inlet_without_temperature(p, path)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
     if doc.si["results"].get("plots"):
@@ -318,7 +318,7 @@ def prepare(doc, meshed=None) -> Prepared:
             if tag not in region_mesh.boundary_edges:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: no exterior mesh edge lies on {tag!r}", at, "E-SELECTION-UNKNOWN")
-    mesh, split = conjugate.split_fluid_corners(region_mesh, fluid_regions, list(flow["prescribed_velocity"]))
+    mesh, split = heat2d.split_fluid_corners(region_mesh, fluid_regions, list(flow["prescribed_velocity"]))
     fluid_mesh = region_submesh(mesh, fluid_regions, INTERFACE)
     for key in flow2d.BOUNDARY_KEYS:
         for tag in flow.get(key) or {}:
@@ -466,7 +466,7 @@ def warning_code(text):
 
 
 @dataclass
-class BuoyantRunResult(conjugate.ConjugateRunResult):
+class BuoyantRunResult(heat2d.ConjugateRunResult):
     """A thermal.buoyant2d result in SI, per metre of depth: ``engine`` is galerkin's BuoyantFlowResult, ``heat`` its
     ConjugateHeatResult and ``flow`` its flow fields on the fluid sub-mesh."""
     engine: object = None
