@@ -716,7 +716,7 @@ const rangeOf=(entry,value,size)=>exactly(entry,['value','unit'])&&entry.unit===
  * thermal terms for thermo_structural), and for a structural study the stress work is twice the strain
  * energy.
  */
-function structureValues(v,d,bodies,thermo,strains=false){
+function structureValues(v,d,bodies,thermo,strains=false,nodal=false){
  const supports=d.conditions.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
  const loads=d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
  const keys=['reactions_n','loads_n','force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
@@ -739,12 +739,15 @@ function structureValues(v,d,bodies,thermo,strains=false){
   return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
- const bodyKeys=['volume_mm3','max_displacement_mm','max_von_mises_pa','min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
+ // version 16 section 17.5: on curved edges, each body's largest von Mises read at the nodes and where, after the mean's
+ const bodyKeys=['volume_mm3','max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
+  'min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
  if(!exactly(v.bodies,bodies)||!bodies.every(b=>{
   const x=v.bodies[b];
   return exactly(x,bodyKeys)&&positive(x.volume_mm3)&&finite(x.max_displacement_mm)&&x.max_displacement_mm>=0
    &&finite(x.max_von_mises_pa)&&x.max_von_mises_pa>=0&&finite(x.min_principal_pa)&&finite(x.max_principal_pa)
-   &&x.min_principal_pa<=x.max_principal_pa&&(thermo||(finite(x.strain_energy_j)&&x.strain_energy_j>=0));}))return false;
+   &&x.min_principal_pa<=x.max_principal_pa&&(thermo||(finite(x.strain_energy_j)&&x.strain_energy_j>=0))
+   &&(!nodal||(finite(x.max_von_mises_nodal_pa)&&x.max_von_mises_nodal_pa>=0&&triple(x.max_von_mises_nodal_at_mm)));}))return false;
  const lw=v.load_work_j,sw=v.stress_work_j;
  if(!finite(lw)||!finite(sw))return false;
  const workScale=Math.max(Math.abs(lw),Math.abs(sw),thermo?v.thermal_work_j:0);
@@ -777,6 +780,21 @@ function memoryStop(x){
  return exactly(x,['limit_mb','peak_mb','mechanism'])&&finite(x.limit_mb)&&x.limit_mb>0
   &&(x.peak_mb===null||(finite(x.peak_mb)&&x.peak_mb>=0))&&MEMORY_STOP_MECHANISMS.includes(x.mechanism);
 }
+/** Version 16 section 17.4: the record's `mesh.moved` {rings (0 to 3), vertices, edge_nodes, least_jacobian (above 0)}. */
+function isMoved(x){
+ return exactly(x,['rings','vertices','edge_nodes','least_jacobian'])&&Number.isSafeInteger(x.rings)&&x.rings>=0&&x.rings<=3
+  &&Number.isSafeInteger(x.vertices)&&x.vertices>=0&&Number.isSafeInteger(x.edge_nodes)&&x.edge_nodes>=0&&finite(x.least_jacobian)&&x.least_jacobian>0;
+}
+export const STRAIGHT_REASONS=Object.freeze(['fold','no_point','eased','rim']);
+/** Version 16 section 17.3: `mesh.straight_faces`, the faces with an edge whose middle node is not at its exact point,
+ * [{face (the PLC tag), kept ("straight" | "partly"), reason, triangles}], in tag order, no face twice; "rim" and
+ * "eased" only with "partly". Empty when every middle node is at its exact point. */
+export function isStraightFaces(x){
+ if(!Array.isArray(x))return false;
+ if(!x.every(e=>exactly(e,['face','kept','reason','triangles'])&&typeof e.face==='string'&&e.face.length>0&&['straight','partly'].includes(e.kept)
+  &&STRAIGHT_REASONS.includes(e.reason)&&!((e.reason==='rim'||e.reason==='eased')&&e.kept!=='partly')&&Number.isSafeInteger(e.triangles)&&e.triangles>0))return false;
+ return new Set(x.map(e=>e.face)).size===x.length;
+}
 function solverPath(x){
  if(x===null)return true;
  const stop=isObject(x)&&Object.hasOwn(x,'memory_stop');
@@ -797,6 +815,9 @@ export function isCadStructuralRecord(r){
  // version 16 section 15.5: a study at element_order 2 adds `solver` after `mesh`, the mesh's order and edge
  // nodes, and the field's `quadratic_edges`; an order 1 record is unchanged to the bit
  const order2=study.element_order===2;
+ // version 16 section 17: a study at 2 with "element_shape": "curved" puts its edge nodes on the round faces; its record
+ // adds the mesh's `moved` and `straight_faces` and the field's `edge_nodes_m`
+ const curved=order2&&study.element_shape==='curved';
  if(!exactly(r,[...TOP_STUDY,...(order2?['solver']:[]),...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
     ||typeof r.run!=='string'||!r.run)return false;
  if(order2&&!solverPath(r.solver))return false;
@@ -830,6 +851,7 @@ export function isCadStructuralRecord(r){
  if(order2?m.element_order!==2||!Number.isSafeInteger(m.quadratic_nodes)||m.quadratic_nodes<0
     :Object.hasOwn(m,'element_order')||Object.hasOwn(m,'quadratic_nodes'))return false;
  const edges=order2?m.quadratic_nodes:0;
+ if(curved?!isMoved(m.moved)||!isStraightFaces(m.straight_faces):Object.hasOwn(m,'moved')||Object.hasOwn(m,'straight_faces'))return false;
  // a run on several meshes (version 15 section 10): its parts, the structure its own, and the fields that move
  const parts=[...(joule?['electric']:[]),...(thermal?['heat']:[]),'structure'];
  const meshes=recordMeshes(r,parts,'structure',[...(thermal?[['heat','structure']]:[]),...(thermoelastic?[['structure','heat']]:[]),
@@ -849,7 +871,7 @@ export function isCadStructuralRecord(r){
   if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
    [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
- if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null,v3))return false;
+ if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  // a split surface is a surface's: a record without its maps is analysis_adapter 2
  if(split&&(r.maps!=='kept'||bodies.length<2))return false;
@@ -862,7 +884,7 @@ export function isCadStructuralRecord(r){
  // with several meshes the own field is version 14's, plus a heat source the own mesh receives
  const takes=meshes?received(meshes,meshes.own).filter(k=>k!=='temperature_k'):[];
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...takes];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
@@ -870,6 +892,8 @@ export function isCadStructuralRecord(r){
  for(const k of takes)if(bytesOf(f[k])!==tets*8)return false;
  // edge node N + k sits between the two vertices of row k (galerkin's QuadraticMesh3D order)
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
+ // section 17.4: the middle node of every edge, in the order of quadratic_edges
+ if(curved&&(bytesOf(f.edge_nodes_m)!==edges*24||!unpack(f.edge_nodes_m,'f8').every(Number.isFinite)))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
  const heatSaved=time?savedSteps(time.steps,time.save_every??1):null;
