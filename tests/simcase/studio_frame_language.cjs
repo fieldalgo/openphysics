@@ -60,3 +60,22 @@ test('one page at a time: a model opened from a file closes the frames page too'
  assert.match(app,/onOpen:\(\)=>\{onlyPage\(multiView\);/);
  assert.equal(app.split('onlyPage(null);').length,3);                        // the workspace's file and the project
 });
+
+test('removing a member takes its member loads with it, says so, and leaves its nodes, supports and nodal loads',()=>{
+ const doc={physics:{f:{type:'mechanics.frame3d',held:{A:['clamped']},nodal_loads:[{node:'C',force:['1 N','0 N','0 N']}],
+  member_loads:[{member:'ab',line_force_density:['0 N/m','0 N/m','1 N/m']},{member:'bc',temperature_change:'1 K'},{member:'bc',distance:'1 m'}]}},
+  geometry:{frame:{nodes:{A:[0,0,0],B:[1,0,0],C:[2,0,0]},sections:{},members:{ab:{start:'A',end:'B'},bc:{start:'B',end:'C'}}}}},before=JSON.stringify(doc);
+ assert.deepEqual(F.memberRemoval(doc,'bc'),{loads:2,loose:['C']});assert.deepEqual(F.memberRemoval(doc,'ab'),{loads:1,loose:['A']});
+ const one=F.edit(doc,{op:'remove_member',name:'bc'});assert.equal(JSON.stringify(doc),before);
+ assert.deepEqual(one.physics.f,{...doc.physics.f,member_loads:[doc.physics.f.member_loads[0]]});
+ assert.deepEqual(one.geometry.frame,{...doc.geometry.frame,members:{ab:doc.geometry.frame.members.ab}});
+ const none=F.edit(one,{op:'remove_member',name:'ab'});assert.ok(!('member_loads' in none.physics.f));assert.deepEqual(none.physics.f.held,doc.physics.f.held);
+ assert.throws(()=>F.memberRemoval(doc,'x'),/There is no member named x\./);assert.throws(()=>F.edit(doc,{op:'remove_member',name:'x'}),/There is no member named x\./);
+});
+
+test('Undo and Redo of the workspace act on the open frame',()=>{
+ const app=text('workspace-app.mjs');
+ for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>{if(frameView.active())frameView.${way}();`),way);
+ assert.match(app,/const canUndo=frameView\.active\(\)\?frameView\.canUndo\(\)/);
+ assert.match(app,/function trackEdit\(group=null\)\{if\([^)]*\)[^{]*frameView\.active\(\)\)return;/);
+});
