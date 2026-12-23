@@ -74,6 +74,7 @@
   "tests/simcase/test_studio_cad_order2.py",
   "tests/simcase/test_studio_cad_order2_limits.py",
   "tests/simcase/test_studio_cad_parametric_heat.py",
+  "tests/simcase/test_studio_cad_plane_band.py",
   "tests/simcase/test_studio_cad_plane_grading.py",
   "tests/simcase/test_studio_cad_record_matrix.py",
   "tests/simcase/test_studio_cad_reuse.py",
