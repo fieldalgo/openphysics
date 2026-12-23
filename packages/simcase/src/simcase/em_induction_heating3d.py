@@ -32,6 +32,7 @@ from . import thermal3d as t3, thermal3d_natural
 from .coils3d import (COIL_KEYS, COIL_LEAK, COIL_TYPES, check_coil, coil_current_densities, coil_slots,  # noqa: F401
                       count, winding_field)
 from .diagnostics import DocumentError
+from .em_harmonic import COUPLING
 from .registry import PhysicsKind, register
 
 TYPE = "em.induction_heating3d"
@@ -337,7 +338,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     printed = [doc.summary(),
                f"induced_power {solved.induced_power:.12g} W; " + ", ".join(
                    f"{r} {v:.6g} W" for r, v in solved.region_power.items() if v),
-               f"temperature: {temperature.min():.6g} K to {temperature.max():.6g} K"]
+               f"temperature: {temperature.min():.6g} K to {temperature.max():.6g} K (constant properties, nothing melts)"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -468,7 +469,7 @@ class InductionHeating3DRunResult:
                               for i, r in enumerate(self.mesh.region_names)},
                   "materials": results_common.material_summary(materials),
                   "reaction_sign": t3.REACTION_SIGN,
-                  "phase_convention": PHASE,
+                  "phase_convention": PHASE, "coupling": COUPLING,
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "edges": int(self.eddy_current.space.num_edges),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
