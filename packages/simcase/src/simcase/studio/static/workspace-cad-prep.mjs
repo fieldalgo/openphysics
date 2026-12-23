@@ -9,7 +9,7 @@
 // A feature's own reply is on its body's entry (contract version 16 sections 5.1, 5.2 and 6.2): `bodies[i].repairs`
 // [{id, nothing, method, repaired}], `bodies[i].defeatures` [{id, groups}], and each body's number of voids
 // `bodies[i].voids`.
-import {cadText} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 
 /** Studio's proposal of the defeature sizes from the mesh size h: 0.05 h each (section 5.2, the server's measure). */
@@ -174,6 +174,81 @@ export function repairReport(feature){
  return out.length?out:[{en:'The repair ran; the worker reported no change.',ko:'수리를 했습니다. 작업기는 바뀐 것을 알리지 않았습니다.'}];
 }
 
+/**
+ * A body's survey (version 16 section 5.2, "The sizes a body has"): the replay reply's `defeature_survey`, read
+ * strictly. {body, complete, groups [{group, kind, size_mm, faces}], kinds {kind: {count, smallest_mm, largest_mm}}},
+ * or null when the reply holds none or a malformed one.
+ */
+export function readSurvey(reply){
+ const s=reply?.defeature_survey;
+ if(!s||typeof s!=='object'||typeof s.body!=='string'||typeof s.complete!=='boolean'||!Array.isArray(s.groups)||!s.kinds||typeof s.kinds!=='object')return null;
+ const groups=s.groups.filter(g=>g&&GROUP_KINDS[g.kind]&&Number.isInteger(g.group)&&Number.isFinite(g.size_mm)&&Array.isArray(g.faces));
+ if(groups.length!==s.groups.length)return null;
+ const kinds={};
+ for(const [k,v] of Object.entries(s.kinds)){
+  if(!GROUP_KINDS[k]||!Number.isInteger(v?.count)||!Number.isFinite(v.smallest_mm)||!Number.isFinite(v.largest_mm))return null;
+  kinds[k]={count:v.count,smallest_mm:v.smallest_mm,largest_mm:v.largest_mm};
+ }
+ return {body:s.body,complete:s.complete,groups:groups.map(g=>({group:g.group,kind:g.kind,size_mm:g.size_mm,faces:[...g.faces]})),kinds};
+}
+
+const SURVEY_SIZE={hole:'holes_mm',fillet:'fillets_mm',chamfer:'chamfers_mm'};
+const SIZE_MARK={hole:['⌀ ','⌀ '],fillet:['R ','R '],chamfer:['','']};
+/** The size field of the defeature form a survey group's kind is compared with. */
+export const surveySizeKey=kind=>SURVEY_SIZE[kind]??null;
+
+/** What a survey found, one line {en, ko}: each kind with its count and the range of its sizes; a body with
+ * nothing found says so. */
+export function surveySummary(survey){
+ const kinds=['hole','fillet','chamfer'].filter(k=>survey.kinds[k]);
+ if(!kinds.length)return {en:`No hole, fillet or chamfer was found on ${survey.body}: there is nothing to remove.`,
+  ko:`${survey.body}에서 구멍, 필렛, 모따기를 찾지 못했습니다. 지울 것이 없습니다.`};
+ const range=k=>{const v=survey.kinds[k],[a,b]=[fmt(v.smallest_mm),fmt(v.largest_mm)];return a===b?`${a} mm`:`${a}–${b} mm`;};
+ const en=kinds.map(k=>{const n=survey.kinds[k].count;return `${n} ${n===1?GROUP_KINDS[k][0]:k==='chamfer'?'chamfers':GROUP_KINDS[k][0]+'s'} ${SIZE_MARK[k][0]}${range(k)}${k==='chamfer'?' wide':''}`;});
+ const ko=kinds.map(k=>`${GROUP_KINDS[k][1]} ${survey.kinds[k].count}개 ${SIZE_MARK[k][1]}${range(k)}${k==='chamfer'?' 너비':''}`);
+ return {en:`${survey.body}: ${en.join(' · ')}.`,ko:`${survey.body}: ${ko.join(' · ')}.`};
+}
+
+/**
+ * The survey's groups against the form's sizes: each row of groupRows with `removed` (its size is at most the
+ * size given for its kind, and the user did not keep it) and `kept` (every face reference of the group is in
+ * `keep`). A kind whose size is empty removes nothing.
+ */
+export function surveyRows(survey,sizes,keep=[]){
+ const kept=new Set(keep);
+ return groupRows({groups:survey.groups}).map(r=>{
+  const limit=sizes?.[SURVEY_SIZE[r.kind]],refs=r.faces.filter(f=>typeof f==='string'&&!f.startsWith('?'));
+  const isKept=refs.length>0&&refs.every(f=>kept.has(f));
+  return {...r,kept:isKept,removed:positive(limit)&&r.size_mm<=limit&&!isKept};
+ });
+}
+
+/** The display faces (indices of the model reply's display faces) of the rows to remove, for the view to light. */
+export function surveyFaces(display,rows){
+ const at=new Map();
+ (display?.faces??[]).forEach((f,i)=>{for(const n of f?.names??[])if(!at.has(n))at.set(n,i);});
+ return [...new Set(rows.filter(r=>r.removed).flatMap(r=>r.faces.map(f=>at.get(f)).filter(i=>i!==undefined)))];
+}
+
+/** The keep list after keeping a survey group or letting it go: the group's face references in or out. */
+export function surveyKeep(keep,row,kept){
+ const out=new Set(keep??[]),refs=row.faces.filter(f=>typeof f==='string'&&!f.startsWith('?'));
+ for(const f of refs)kept?out.add(f):out.delete(f);
+ return [...out];
+}
+
+/** A survey the server or worker refused, in words {en, ko}, or null for a refusal the general words cover. */
+export function surveyRefusal(r,doc){
+ if(doc?.kind==='assembly')
+  return {en:'Removing small features, and finding the holes, fillets and chamfers a body has, work on a part model\'s body, not in an assembly: open the part as its own model, clean it up there, and place that part in the assembly.',
+   ko:'작은 형상 지우기와 바디의 구멍, 필렛, 모따기 찾기는 조립체가 아니라 부품 모델의 바디에서 합니다. 부품을 따로 모델로 열어 그곳에서 정리한 뒤, 그 부품을 조립체에 놓으세요.'};
+ if(r?.code==='CAD_ID_UNKNOWN'&&r.path==='/defeature_survey')
+  return {en:`The model makes no body ${r.params?.body??''} at this point of its history.`,ko:`모델 이력의 이 지점에는 바디 ${r.params?.body??''}가 없습니다.`};
+ if(r?.code==='CAD_DEFEATURE'&&r.params?.reason==='kernel')
+  return {en:`The CAD kernel cannot read this body's faces for the search: ${r.params?.message??''}`.trim(),ko:`CAD 커널이 찾기를 위해 이 바디의 면을 읽지 못합니다: ${r.params?.message??''}`.trim()};
+ return null;
+}
+
 const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
 
 /**
@@ -181,7 +256,7 @@ const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(co
  * (mm), for the proposed defeature sizes; preview(candidate, label): replays the candidate and shows the preview
  * bar, the only way to add the feature (Apply there). estimate: an open solid's repairable_at_mm, proposed as the gap.
  */
-export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=()=>null,estimate=null,reply=null}){
+export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=()=>null,estimate=null,reply=null,survey=null,mark=null}){
  state.kind??='defeature';state.fields??={};
  const F=state.fields,bodies=[...new Set((doc.commands??[]).filter(c=>typeof c.body==='string').map(c=>c.body))];
  const select=(id,options,value,aria)=>{const s=el('select',{id,'aria-label':aria});for(const [v,t] of options)s.add(new Option(t,v));if(options.some(([v])=>v===value))s.value=value;return s;};
@@ -206,6 +281,68 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  const defeature=el('div',{dataset:{kind:'defeature'}},labelled(word('Largest hole diameter (mm)','가장 큰 구멍 지름 (mm)'),holes),' ',
   labelled(word('Largest fillet radius (mm)','가장 큰 필렛 반지름 (mm)'),fillets),' ',labelled(word('Largest chamfer width (mm)','가장 큰 모따기 너비 (mm)'),chamfers),
   el('p',{className:'cad-shape-hint',id:'cad-defeature-hint'},hint));
+ // version 16 section 5.2 ("The sizes a body has"): the body's holes, fillets and chamfers, found by a replay that
+ // removes nothing; the groups the sizes above would remove are ticked off in the list and lit in the view, and each
+ // can be kept. The survey is of the document as it stands (a new defeature goes at its end), so it is dropped when
+ // the model or the body changes.
+ const surveyKey=()=>JSON.stringify([F.body,doc.commands]);
+ if(state.survey&&state.survey.key!==surveyKey())state.survey=null;
+ const surveyBox=el('div',{id:'cad-defeature-survey'});
+ const surveyButton=el('button',{type:'button',id:'cad-defeature-find'},word('Find holes, fillets and chamfers','구멍, 필렛, 모따기 찾기'));
+ // the view's marked faces belong to the face list too: the survey lights its groups and clears only its own light
+ const lit=faces=>{if(faces.length){mark?.(faces);state.surveyLit=true;}else if(state.surveyLit){mark?.([]);state.surveyLit=false;}};
+ // the list is drawn into a new box and swapped in only when it reads differently: a size field left by a click on Keep
+ // fires its change first, and a list drawn again under the pointer would lose that click
+ const showSurvey=()=>{
+  const out=el('div'),faces=drawSurvey(out);
+  // what the list says (each node's own text, data and state); not its markup, which the page's styling adds to, nor
+  // the text of a line the Korean page has put in Korean (its data-cad-ko says it)
+  const own=x=>x.dataset.cadKo!==undefined?'':[...x.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent).join('');
+  const said=n=>JSON.stringify([...n.querySelectorAll('*')].map(x=>[x.tagName,x.id,{...x.dataset},x.disabled??null,x.checked??null,own(x)]));
+  if(said(out)!==said(surveyBox))surveyBox.replaceChildren(...out.childNodes);
+  lit(faces);
+ };
+ const drawSurvey=surveyBox=>{
+  const st=state.survey;
+  if(state.kind!=='defeature'){return [];}
+  if(doc.kind==='assembly'){const p=el('p',{className:'cad-shape-hint',id:'cad-defeature-survey-note'});cadText(p,surveyRefusal(null,doc));surveyBox.append(p);surveyButton.disabled=true;return [];}
+  surveyButton.disabled=!survey||!F.body||st?.pending===true;
+  if(!st){return [];}
+  if(st.pending){surveyBox.append(el('p',{role:'status',id:'cad-defeature-survey-note'},word(`Looking for holes, fillets and chamfers on ${st.body}…`,`${st.body}에서 구멍, 필렛, 모따기를 찾는 중…`)));return [];}
+  if(st.refusal){const p=el('p',{role:'status',id:'cad-defeature-survey-note',className:'cad-refusal'});cadText(p,st.refusal);surveyBox.append(p);return [];}
+  const found=st.result,summary=el('p',{id:'cad-defeature-survey-summary'});cadText(summary,surveySummary(found));surveyBox.append(summary);
+  // section 5.2: a search stopped at a budget lists only what it found so far and is not kept
+  if(!found.complete)surveyBox.append(el('p',{className:'muted',id:'cad-defeature-survey-partial'},word('The search stopped at its time limit: the groups below are only those found so far, and this answer is not kept.',
+   '검색이 시간 한도에서 멈췄습니다. 아래 묶음은 그때까지 찾은 것뿐이며, 이 답은 보관하지 않습니다.')));
+  if(!found.groups.length){return [];}
+  const rows=surveyRows(found,{holes_mm:F.holes_mm,fillets_mm:F.fillets_mm,chamfers_mm:F.chamfers_mm},F.keep??[]);
+  const removed=rows.filter(r=>r.removed).length;
+  surveyBox.append(el('p',{id:'cad-defeature-survey-count'},word(`At these sizes ${removed} of ${rows.length} group${rows.length===1?'':'s'} would be removed (lit in the view). The preview shows what the removal does.`,
+   `이 크기로는 묶음 ${rows.length}개 중 ${removed}개를 지웁니다(보기에서 강조). 지운 결과는 미리보기가 보여 줍니다.`)));
+  const list=el('ul',{id:'cad-defeature-survey-groups','aria-label':word('Holes, fillets and chamfers found','찾은 구멍, 필렛, 모따기')});
+  for(const r of rows){
+   const keep=el('input',{type:'checkbox',checked:r.kept,disabled:!r.keepable||!ops});keep.dataset.group=String(r.group);
+   keep.onchange=()=>{F.keep=surveyKeep(F.keep,r,keep.checked);showSurvey();};
+   list.append(el('li',{dataset:{group:String(r.group),kind:r.kind,removed:String(r.removed),kept:String(r.kept)}},
+    el('label',{},keep,' ',word('Keep','남기기')),' ',word(r.words.en,r.words.ko),' · ',
+    r.removed?el('strong',{},word('removed','지움')):el('span',{className:'muted'},r.kept?word('kept','남김'):word('stays (larger than the size)','남음(크기보다 큼)')),
+    ...(r.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference to keep it by)','(남길 면 참조가 없음)'))])));
+  }
+  surveyBox.append(list);
+  return surveyFaces(reply?.display,rows);
+ };
+ surveyButton.onclick=async()=>{
+  read();const body=F.body,key=surveyKey();
+  state.survey={key,body,pending:true};showSurvey();
+  let answer;
+  try{answer=await survey(doc,body);}catch(e){answer={ok:false,code:e.code,path:e.path,params:e.params,refused:e.message};}
+  if(state.survey?.key!==key)return;      // the model or the body changed while it ran
+  const found=answer?.ok===false?null:readSurvey(answer);
+  state.survey=found?{key,body,result:found}:{key,body,refusal:surveyRefusal(answer,doc)??cadRefusal({code:answer?.code,params:answer?.params,path:answer?.path},doc)
+   ??{en:answer?.refused??'The survey failed.',ko:answer?.refused??'찾기가 실패했습니다.'}};
+  showSurvey();
+ };
+ defeature.append(el('p',{},surveyButton),surveyBox);
  // repair: the gap proposed from the listing's estimate when there is one
  if(F.gap_mm===undefined&&positive(estimate)&&estimate<=REPAIR_GAP_LIMIT_MM)F.gap_mm=Number(estimate.toPrecision(3));
  const gap=number('cad-repair-gap',F.gap_mm,word('Sewing gap (mm)','꿰매기 틈 (mm)'));
@@ -266,9 +403,12 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
   sideRow.hidden=!(s==='box'&&mode.value==='axes');one.closest('label').hidden=s==='box'&&mode.value==='axes';cylRow.hidden=s!=='cylinder';
   for(const c of picks)c.disabled=all.checked;
  };
- const changed=()=>{read();sync();note.textContent='';note.removeAttribute('data-cad-ko');};
+ const changed=()=>{const was=F.body;read();if(F.body!==was)F.keep=[];sync();note.textContent='';note.removeAttribute('data-cad-ko');
+  if(state.survey&&state.survey.key!==surveyKey())state.survey=null;showSurvey();};
  const inputs=[kind,body,holes,fillets,chamfers,gap,patch,shortEdge,sliver,shape,all,...picks,one,mode,...sides,radial,axialLow,axialHigh,axis,subtract,from,voidN];
  for(const i of inputs)i.addEventListener('change',changed);
+ // the groups a size removes follow the size as it is typed
+ for(const i of [holes,fillets,chamfers])i.addEventListener('input',()=>{read();showSurvey();});
  const build=()=>{
   read();
   const k=state.kind;
@@ -287,7 +427,7 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  };
  box.append(el('p',{},labelled(word('Feature','형상'),kind)),bodyRow,defeature,repair,enclosure,cavity,
   el('p',{},go),el('p',{className:'cad-shape-hint'},word('The feature is added only from its preview, with Apply.','형상은 미리보기에서 적용을 눌러야만 더해집니다.')),note);
- sync();
+ sync();showSurvey();
  if(!ops)for(const c of box.querySelectorAll('button,input,select'))c.disabled=true;
  host.append(box);
  // stage 8 (the structural walk): a mesh size set later changes the proposed sizes (until the user gives one) and
