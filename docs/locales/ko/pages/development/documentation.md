@@ -29,7 +29,7 @@
 
 5. `docs/packages/galerkin/` 문서의 첫 파이썬 코드는 적힌 그대로 실행되게 합니다. 쓰는 것을 모두 import하고 메시도 스스로 만듭니다.
    `tests/galerkin/test_first_examples.py`와 `test_first_examples_f_to_z.py`가 모든 문서에서 실행하고 한글 문서의 코드와 비교합니다. 5초 이상 걸리는 코드는
-   시험의 목록에 올리며, `OPENPHYSICS_ALL_EXAMPLES=1`이면 그것도 실행합니다.
+   시험의 목록에 올리며, `OPENPHYSICS_ALL_EXAMPLES=1`이면 그것도 실행합니다. 그중 둘은 이 설정 없이도 main에서 실행되고 PR에서는 빠집니다.
 
 기존 패키지 경로는 인용과 연결을 위해 유지합니다. 별도 원문 이동이 필요하면 모든 상대 링크,
 이미지, manifest와 코드 참조를 함께 갱신하세요. 공개 문서는 저장소에 포함된 자료 또는
