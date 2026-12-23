@@ -275,7 +275,7 @@ export function somethingMoves(e){
 
 // ---- the tree -----------------------------------------------------------------------------------
 
-const vec=v=>Array.isArray(v)?`(${v.join(', ')})`:isObject(v)&&Array.isArray(v.value)?`(${v.value.join(', ')}) × ${driveText(v.factor)}`:String(v);
+const vec=v=>Array.isArray(v)||isObject(v)&&Array.isArray(v.values)?`(${componentsOf(v).join(', ')})`:isObject(v)&&Array.isArray(v.value)?`(${v.value.join(', ')}) × ${driveText(v.factor)}`:String(v);
 /** The tree rows (in place of Heat transfer's); run: the kept run's record (its warnings mark the rows). */
 export function explicitRows(doc,check=null,run=null){
  const e=explicitOf(doc);if(!e)return [];

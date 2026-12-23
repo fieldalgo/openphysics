@@ -843,7 +843,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     supportForm(['fixed'])+tractionForm()+
     ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
    else if(isFlowKind(t))body=flowType()+velocityForm()+tractionForm('z1','0 Pa, 0 Pa, 0 Pa')+   // 3D flow
-    heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '));
+    heatField('wbf','body',`${VW.body_force} (x, y, z)`,componentsOf(e.body_force_density).join(', '));
    else if(t===PRESSURE)body=freq()+narrowForm()+condForm([['outward_normal_velocity',`${VW.normal_velocity} (m/s, mm/s)`],['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (Pa)`],['specific_acoustic_impedance',`${VW.impedance} (Pa s/m)`]]);
    else body=heatField('wmc','count',`${VW.mode_count} (1 to 100)`,String(e.mode_count??''))+condForm([['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (0 Pa)`]]);
    return `<h3>${esc(waveKindName(t))}</h3><p class="muted">${esc(WAVE_WHAT[t])}${isComplexKind(t)?` ${esc(VW.convention)}`:''}</p>`+refusedLine+body+
@@ -900,7 +900,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(m&&e.traction?.[m[1]])return `<h3>${esc(VW.traction)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wtr',m[1],`${VW.traction} (x, y, z)`,componentsOf(e.traction[m[1]]).join(', '))+
    `<div class="m3-actions"><button type="button" data-m3-wave-untraction="${esc(m[1])}">Delete</button></div>`;
   m=/^wave:velocity:(.+)$/.exec(selection);   // 3D flow
-  if(m&&e.prescribed_velocity?.[m[1]])return `<h3>${esc(VW.prescribed_velocity)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wvel',m[1],`${VW.prescribed_velocity} (x, y, z)`,e.prescribed_velocity[m[1]].join(', '))+
+  if(m&&e.prescribed_velocity?.[m[1]])return `<h3>${esc(VW.prescribed_velocity)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wvel',m[1],`${VW.prescribed_velocity} (x, y, z)`,componentsOf(e.prescribed_velocity[m[1]]).join(', '))+
    `<div class="m3-actions"><button type="button" data-m3-wave-unvelocity="${esc(m[1])}">Delete</button></div>`;
   m=/^wave:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined)return `<h3>${esc(VW.support)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wsup',m[1],`${VW.support} (fixed or roller)`,e.supports[m[1]])+

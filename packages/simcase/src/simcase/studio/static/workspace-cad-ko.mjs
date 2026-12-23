@@ -84,7 +84,7 @@ const labels = new Map(Object.entries({
   'not set: Add a fixed temperature': '미설정: 고정 온도를 추가하세요', 'Thermal conductivity': '열전도율', 'from Materials': '재료에서 가져옴',
   'Fixed temperature': '고정 온도', 'Heat source': '열원', 'Heat source density': '열원 밀도',
   Insulated: '단열', 'every other outer face': '나머지 모든 외부 면', 'Mesh 1': '메시 1',
-  'Study 1 · Rotation speeds': '해석 1 · 회전수', 'Study 1 · Natural frequencies': '해석 1 · 고유진동수', 'Study 1 · Frequency': '해석 1 · 주파수', 'Study 1 · Steady': '해석 1 · 정상 상태', 'Study 1 · Time dependent': '해석 1 · 시간 의존',
+  'Study 1 · Output times': '해석 1 · 출력 시각', 'Study 1 · Rotation speeds': '해석 1 · 회전수', 'Study 1 · Natural frequencies': '해석 1 · 고유진동수', 'Study 1 · Frequency': '해석 1 · 주파수', 'Study 1 · Steady': '해석 1 · 정상 상태', 'Study 1 · Time dependent': '해석 1 · 시간 의존',
   'no run yet': '아직 실행 기록 없음', '3D steady heat (experimental)': '3D 정상 상태 열전도 (실험 기능)',
   Settings: '설정', 'Selected object': '선택한 항목', 'Selected object settings': '선택한 항목 설정',
   Box: '직육면체', Layers: '적층', Extrude: '돌출', Cylinder: '원기둥', Sphere: '구',
