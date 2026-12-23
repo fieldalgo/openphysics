@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import numpy as np
 
+import simcase
+
 #: the peak memory of a solve that Studio starts, bytes
 MAXIMUM_MEMORY = 4e9
 #: the longest solve that Studio starts, seconds, of a kind that estimates its time
@@ -48,8 +50,7 @@ def profile_rows(tets, num_nodes: int) -> np.ndarray:
 def rows_of(mesh, element_order: int = 1) -> np.ndarray:
     """``profile_rows`` of the mesh that a solve at ``element_order`` uses."""
     if element_order == 2:
-        from galerkin import QuadraticMesh3D
-        mesh = QuadraticMesh3D(mesh)
+        mesh = simcase.quadratic_mesh3d(mesh)
     return profile_rows(mesh.tets, len(np.asarray(mesh.nodes)))
 
 
