@@ -1056,3 +1056,38 @@ def test_kelvin_i_the_floor_never_ends_a_falling_step():
     error = float(np.max(np.abs(loud.velocity[-1] - quiet.velocity[-1])) / np.max(np.abs(quiet.velocity[-1])))
     print(f"Kelvin (i): 1e-6 K at 300 K, Ra 1e5: velocity off by {error:.1e}; solves {list(loud.newton_solves)}")
     assert error <= 1e-6 and np.all(loud.stopped_at_rounding) and not np.any(quiet.stopped_at_rounding)
+
+
+def _falling_at_the_last_solve(level, difference=2e-7):
+    """Ra 1e5 without SUPG, ``difference`` K across a 6 x 6 air square at ``level`` K from its mean, 2 steps of 10 s:
+    the first step needs 12 or 13 solves."""
+    nu, alpha = AIR["dynamic_viscosity"] / AIR["mass_density"], AIR["thermal_conductivity"] / AIR[
+        "volumetric_heat_capacity"]
+    g = 1e5 * nu * alpha / (AIR["isobaric_expansion_coefficient"] * difference * AIR_SIDE ** 3)
+    return _air(2, 10.0, n=6, stabilization="none", initial_temperature=level + difference / 2,
+                reference_temperature=level, gravitational_acceleration=(0.0, -g),
+                prescribed_temperature={"left": level + difference, "right": level})
+
+
+def test_kelvin_j_the_floor_does_not_end_a_step_falling_at_its_last_solve(monkeypatch):
+    # 2e-7 K at 300 K: at the 10th solve of step 1 the floored norm was at 1e-10 while the own-scale residual still
+    # fell (1e-2, 2e-3, 4e-5), and "no solve left" made it a rounding stop: u 2.6e-4 off the 0 K run (given the solves
+    # it needs), without a warning. Past NEWTON_STEPS a step falling clearly with the floored norm at the tolerance
+    # gets up to ROUNDING_EXTRA_STEPS more: 12 solves, 1.2e-7 off, below eps T0 / dT = 3.3e-7 (the bound; post hoc)
+    loud = _falling_at_the_last_solve(300.0)
+    monkeypatch.setattr(tbf, "NEWTON_STEPS", 60)
+    quiet = _falling_at_the_last_solve(0.0)
+    error = float(np.max(np.abs(loud.velocity[1] - quiet.velocity[1])) / np.max(np.abs(quiet.velocity[1])))
+    print(f"Kelvin (j): 2e-7 K at 300 K: step 1 off by {error:.1e}; solves {list(loud.newton_solves)}, at 0 K "
+          f"{list(quiet.newton_solves)}")
+    assert error <= np.finfo(float).eps * 300.0 / 2e-7
+    assert loud.newton_solves[0] > 10 and loud.stopped_at_rounding[0]
+
+
+def test_kelvin_j_a_step_still_falling_after_the_extra_solves_is_refused(monkeypatch):
+    # the same with one extra solve: at the 11th the own-scale residual still falls, so it is not a rounding stop;
+    # the step is refused as unconverged, as at 0 K, and the error says why
+    monkeypatch.setattr(tbf, "ROUNDING_EXTRA_STEPS", 1)
+    with pytest.raises(TransientBuoyantFlowConvergenceError, match="still falling") as caught:
+        _falling_at_the_last_solve(300.0)
+    assert caught.value.time_index == 1 and len(caught.value.history) == tbf.NEWTON_STEPS + 2
