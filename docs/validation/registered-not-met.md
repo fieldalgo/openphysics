@@ -2149,7 +2149,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
 
-- **Item** ([Validation](../packages/simcase/mechanics_phase_field_fracture3d.md#validation)): S6; Check: the cost estimate against the measured time per staggered iteration; Criterion: within a factor 3; Measured: the example (12,288 tetrahedra, volumetric–deviatoric) 1.9 to 2.1 times the estimate; the S4 slab (16,178, `"none"`) 1.7 to 2.6 times: met. The small meshes the other tests solve: 3,072 tetrahedra 3.3 to 4.9 times, 768 tetrahedra 7 to 13 times, the 192-tetrahedron bar 35 times: **registered, not met** for these. Not a test case: the example with the spectral split, 9.2 times
+- **Item** ([Validation](../packages/simcase/mechanics_phase_field_fracture3d.md#validation)): S6; Check: the cost estimate against the measured time per staggered iteration; Criterion: within a factor 3; Measured: the example (12,288 tetrahedra, volumetric–deviatoric) 1.9 to 2.2 times the estimate; the S4 slab (16,178, `"none"`) 1.7 to 2.6 times: met. The small meshes the other tests solve: 3,072 tetrahedra 4.8 times in one step (2.8 over 12 steps), 768 tetrahedra 5.6 to 7.9 times, the 192-tetrahedron bar 25 times: **registered, not met** for these. Not a test case: the example with the spectral split, 8.3 times
   - **Cause:** "on a few thousand tetrahedra the time per iteration is set by the per-iteration work outside the linear solve, which the table does not measure, so the estimate there is too small"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of a 3D component (`mechanics.phase_field_fracture3d`): not established: "within a factor 3"
