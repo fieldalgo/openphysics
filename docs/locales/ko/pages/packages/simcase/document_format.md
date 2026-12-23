@@ -256,7 +256,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-SOLVE` | 수렴하지 않은 `thermal.phase_change3d` 걸음. `study.time`에서, 시간 인덱스, 시각, 엔진의 이유를 밝힘. 부분 결과 없음([3D 상변화](thermal_phase_change3d.md#문서)) |
 | `I-SELECTION-EMPTY` | `"optional": true`인 선택이나 경계 태그, 또는 그 안의 `any` 구성원이 아무것도 고르지 못함. 그 경로에서 하나씩 알림([빈 결과](geometry_document.md)) |
 | `W-TOP-IS-A-SIDE` | 판 층의 `layers` 피처 하나로 된 3D 구성 요소에서 윗면과 아랫면은 `z1`과 `z0`인데 물리가 옆면 `top`이나 `bottom`을 쓰고, `z0`이나 `z1`이 어디에도 없거나, 지지가 아닌 한 키가 두 옆면 중 하나만 `z0`, `z1` 없이 씀. 그 키의 경로에서 알리고 구성 요소의 `accept`로 인정함. `bottom`에만 지지를 주고 하중은 `z1`에 준 문서는 알리지 못함([메시 경로](thermal_steady3d.md#메시-경로)) |
-| `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
+| `I-LAYER-CLIPPED` | `layers` 피처 하나로 된 3D 구성 요소에서 `domain`이 층 하나를 다 담지 못함: 층 안이나 그 아래에서 끝나거나, 층 안이나 그 위에서 시작함. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
 | `I-ACCEPT-UNUSED` | `accept`가 가리키는 경고가 인정되지 않고 남음. 그 경고를 인정하는 자리가 아닌 곳에 적혀 있기 때문: 형상에 적은 `W-PIECE-DROPPED`(메시가 내므로 물리 항목에 적음), 물리 항목에 적은 `W-MAGNITUDE`(값 옆에 적음). 메시지가 적을 자리를 알려 줍니다. 나지 않은 경고의 `accept`와, 다른 값의 경고만 남아 있을 때 값 옆에 적은 `accept`는 알리지 않습니다 |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
