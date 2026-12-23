@@ -55,7 +55,7 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
 - 2가 아닌 요소 차수: 같은 차수 P1–P1은 이산 inf-sup 조건을 깹니다.
 - 네 꼭짓점이 모두 완전 고정 속도인 사면체(국소 inf-sup 상실). box 메시는 벽 모서리를 따라 이런 사면체를 가지므로
   나눠야 합니다(검증 참고).
-- 전 경계 지정에서 순유량이 0이 아닌 경우
+- 전 경계 지정에서 순유량이 0이 아닌 경우([무엇을 0으로 보는가](stokes.md#입력))
 - 직접 풀이에서 미지수 300,000개 초과, `"minres"`에서 250,000개 초과, `"minres-amg"`에서 1,071,949개 초과
 - 5,000회 뒤에도 진짜 잔차가 `10 relative_tolerance`보다 큰 MINRES, (0, 1) 밖의 `relative_tolerance`
 - 연결되지 않은 메시, 외부가 아니거나 빈 태그, 모든 성분이 `None`인 태그

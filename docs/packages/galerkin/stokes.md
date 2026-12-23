@@ -33,6 +33,21 @@ When the velocity is prescribed on the whole boundary, the pressure is fixed by 
 (`int p = 0`, one Lagrange multiplier) and the prescribed velocity must carry zero net flux.
 Otherwise any natural boundary fixes the pressure.
 
+**What counts as zero.** A net flux `F` is refused when it is larger than both of these:
+
+- `1e-12 int |u . n|` (`1e-10` in 3D);
+- `4 eps R`, the flux that rounded coordinates alone can make: `eps = 2.2e-16`, and `R` is the root of the sum of squares over
+  the boundary edges of (largest speed) x (largest distance from the origin), times `2 pi r` in the axisymmetric form and
+  times the longest edge of the face in 3D.
+
+The second bound is for walls that slide along themselves. There `int |u . n|` is itself rounding, so the first bound alone would refuse
+the lid of a turned cavity. On 3,024 such cases `F` was at most 0.55 `eps R`, and it falls as the mesh gets finer.
+A small inlet beside a sliding wall is still refused: at 1e-9 of the wall's speed for a mesh near the origin.
+
+Two consequences. Move a mesh that lies far from the origin: 1e6 lengths away, an inlet at 1e-9 of the wall's speed passes as rounding.
+And coordinates that are off by more than rounding, such as a mesh file written with 15 digits or fewer, can still make a sliding
+wall fail the check (a turned square did at 15, 14 and 12 digits). Write 17 digits, or put the nodes back on the line or plane.
+
 ## Results
 
 `StokesResult` (frozen; `.units` maps each quantity field to its unit):
