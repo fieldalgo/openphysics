@@ -270,6 +270,14 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
   shapes*) 다른 영역 종류와 같고, 경고 진단은 없습니다.
 - Studio 화면, 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
 
+## 메시를 한 번 만들고 그 위에서 풀기(Python)
+
+`thermal.phase_change2d`에서 `simcase.phase_change2d_mesh(doc)`는 `run`이 푸는 메시(영역 재료가 `None`인 직사각형 격자,
+또는 영역 메시)와 영역 재료를 `(mesh, {region: material})`로 돌려주고, `simcase.solve_phase_change2d(doc, meshed)`는 그 위에서
+풉니다. galerkin의 시간 단계, 결과까지이며 배열은 `run`과 비트 단위로 같습니다
+(`tests/simcase/test_phase_change2d_exports.py`). 요약은 벽시계 시간만 다르고, 진단은 `W-PHASE-STEP`과 영역 메셔의 진단까지
+`run`과 같습니다. `run`이 메시를 만든 뒤 거부하는 벽은 풀기에서도 똑같이 거부하고, 다른 종류는 그 type에서 거부합니다.
+
 ## 한계
 
 - 직사각형 형식은 직사각형 하나에 재료 하나를 받습니다. 재료가 여럿이면 [영역 형식](#재료-영역)을 씁니다.

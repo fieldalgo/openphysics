@@ -372,17 +372,51 @@ def solver_inputs(doc, mesh) -> dict:
     return kw
 
 
+def phase_change2d_mesh(doc):
+    """``(mesh, {region: material} or None)`` of a ``thermal.phase_change2d`` document: the mesh ``run`` solves on
+    (the rectangle grid, with no region materials, or the region mesh and its region materials); the mesher's
+    diagnostics of a region document go on ``doc``, as ``run``'s go on the document it is given."""
+    from .phase_change2d_regions import build_mesh as build_region_mesh, is_region_form
+    doc = _document_of(doc, "phase_change2d_mesh")
+    if is_region_form(doc.data):
+        mesh, region_materials, _h = build_region_mesh(doc)
+        return mesh, region_materials
+    return build_mesh(doc), None
+
+
+def solve_phase_change2d(doc, meshed, verbose=False):
+    """Solve a ``thermal.phase_change2d`` document on ``meshed`` = ``phase_change2d_mesh(doc)``: galerkin's time
+    steps and the result, as ``run`` does on the same mesh (equal arrays, and the same diagnostics)."""
+    return _run(_document_of(doc, "solve_phase_change2d"), verbose, meshed)
+
+
+def _document_of(doc, what):
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    _name, p, path = _entry(doc)
+    if p.get("type") != PHYSICS:
+        _refuse(f"{path}.type: {what} takes {PHYSICS}, not {p.get('type')}", f"{path}.type")
+    return doc
+
+
 def run_phase_change(doc, verbose=True):
+    return _run(doc, verbose, None)
+
+
+def _run(doc, verbose, meshed):
+    """``run``, on ``meshed`` (``phase_change2d_mesh(doc)``) when given: the mesh is not made again."""
     from galerkin.phase_change import PhaseChangeConvergenceError, solve_phase_change_heat
     from .phase_change2d_regions import is_region_form, run_regions
     if is_region_form(doc.data):
-        return run_regions(doc, verbose)
+        return run_regions(doc, verbose, meshed)
     doc.validate()
     given, doc = doc, doc.copy()
     doc.validate()
     name, p, path = _entry(doc)
     t0 = time.perf_counter()
-    mesh = build_mesh(doc)
+    mesh = build_mesh(doc) if meshed is None else meshed[0]
     kw = solver_inputs(doc, mesh)
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
