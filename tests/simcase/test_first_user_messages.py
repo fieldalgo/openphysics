@@ -198,6 +198,33 @@ def test_a_filter_that_reaches_no_neighbour_is_warned_about(radius, warned):
     assert ("W-FILTER-RADIUS" in "\n".join(result.log)) == warned
 
 
+@pytest.mark.parametrize("limit, tolerance, reason, warned", [
+    (3, 0.01, "iteration_limit", True), (0, 0.01, "iteration_limit", False), (300, 0.15, "converged", False)])
+def test_an_optimization_that_stops_at_its_limit_is_warned_about(limit, tolerance, reason, warned):
+    doc = copy.deepcopy(examples.EXAMPLES["topology_cantilever2d"])
+    doc["physics"]["design"].update(iteration_limit=limit, relative_tolerance=tolerance)
+    result = run(Document.from_dict(doc), verbose=False)
+    assert result.reason == reason
+    found = [d for d in result.doc.diagnostics if d.code == "W-ITERATION-LIMIT"]
+    assert [d.path for d in found] == ["physics.design.iteration_limit"] * warned
+    assert ("W-ITERATION-LIMIT" in "\n".join(result.log)) == warned
+    assert ("W-ITERATION-LIMIT" in [d["code"] for d in result.summary()["diagnostics"]]) == warned
+    if warned:
+        assert f"limit of {limit} update(s)" in found[0].message
+        assert f"by {result.relative_update[-1]:.2g}, and relative_tolerance is 0.01" in found[0].message
+
+
+@pytest.mark.parametrize("limit, warned", [(1, True), (0, False)])
+def test_a_3d_optimization_too(limit, warned):
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "topology_cantilever3d.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["physics"]["design"].update(iteration_limit=limit, filter_radius="0.5 m")
+    doc["mesh"]["element_size"] = "0.25 m"
+    result = run(Document.from_dict(doc), verbose=False)
+    assert [d.path for d in result.doc.diagnostics if d.code == "W-ITERATION-LIMIT"] \
+        == ["physics.design.iteration_limit"] * warned
+
+
 @pytest.mark.parametrize("radius, warned", [("0.05 m", True), ("0.15 m", False)])
 def test_the_3d_filter_too(radius, warned):
     path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "topology_cantilever3d.json"

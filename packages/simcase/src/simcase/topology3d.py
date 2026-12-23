@@ -242,6 +242,19 @@ def flag_filter_radius(doc, path, neighbours, least, what) -> None:
             "the design depends on the mesh; give at least two element sizes"))
 
 
+def flag_iteration_limit(doc, path, result, limit, tolerance) -> None:
+    """``W-ITERATION-LIMIT`` when the updates ended at ``limit`` instead of converging. A limit of 0 asks for the start
+    design alone and is not warned about."""
+    from physmat.units import Diagnostic
+    if result.reason == "iteration_limit" and limit > 0:
+        last = float(np.asarray(result.relative_update)[-1])
+        doc.diagnostics.append(Diagnostic(
+            "W-ITERATION-LIMIT", f"{path}.iteration_limit",
+            f"the optimization stopped at its limit of {limit} update(s) and has not converged: the last update still "
+            f"changed the design by {last:.2g}, and relative_tolerance is {tolerance:.2g}. The design and its "
+            "compliance are not those of an optimum; give a larger iteration_limit"))
+
+
 def solver_inputs(doc, mesh, built, route=None):
     """``(the mesh the load tags are on, the keyword arguments of optimize_compliance_3d)``, after the size, support
     and load checks of ``mechanics.elasticity3d``."""
@@ -331,6 +344,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"{path}: the optimization is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
     result = Topology3DRunResult(doc, mesh, opt, route, supports, {"mesh": t_mesh, "solve": time.perf_counter() - t0},
                                  built, axes)
+    flag_iteration_limit(doc, path, result, kwargs["iteration_limit"], kwargs["relative_tolerance"])
     c = np.asarray(opt.compliance)
     printed = [doc.summary(), f"{opt.iteration_count} update(s), {opt.reason}; compliance {c[0]:.12g} J at the start, "
                f"{c[-1]:.12g} J at the end; volume fraction {float(np.asarray(opt.volume_fraction)[-1]):.12g}; "
