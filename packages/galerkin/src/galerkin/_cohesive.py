@@ -1,0 +1,395 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The bilinear mixed-mode cohesive law and the load-path solver of zero-thickness interfaces, for any dimension.
+
+A separation is ``[sliding components..., opening]``: one sliding component on an interface line, two in the
+tangent plane of an interface surface. The law depends on the sliding only through its length, so it is the same
+in both and does not depend on the tangent axes. Formulas and references: docs/packages/galerkin/cohesive_zone2d.md.
+"""
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+from ._public import refuse_text
+from .core.checks import contains_live
+
+#: halvings of a load step's displacement increment before the dissipation-controlled fallback
+MAX_STEP_HALVINGS = 10
+#: Newton iterations of a load step solved with the damage held fixed (tried before the dissipation control)
+FIXED_DAMAGE_ITERATIONS = 200
+#: dissipation-controlled substeps of one load step before CohesiveConvergenceError
+MAX_ARC_LENGTH_SUBSTEPS = 2000
+#: a residual of this many rounding units of the summed force magnitudes counts as zero
+ROUNDING_UNITS = 4.0
+#: a load step that moves external work minus strain and dissipated energy by more than this fraction of the final
+#: dissipated energy gets a RuntimeWarning
+WORK_BALANCE_WARNING = 0.1
+#: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
+RELEASED_FRACTION = 0.1
+#: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
+#: (contact) traction of a damaged point is smoothed
+CONTACT_BAND = 1e-2
+
+
+class CohesiveConvergenceError(RuntimeError):
+    """Newton's method did not converge in load step ``step_index`` under displacement or dissipation control."""
+
+    def __init__(self, message, step_index):
+        super().__init__(message)
+        self.step_index = step_index
+
+
+def cohesive_scalar(name, value, module, *, positive=True, lower=None):
+    refuse_text(name, value)
+    if contains_live(value):
+        raise TypeError(f"{name}: {module} takes NumPy numbers only (JAX/PyTorch values are not supported)")
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise TypeError(f"{name}: a real number")
+    v = float(value)
+    if not np.isfinite(v) or (positive and v <= 0) or (lower is not None and v < lower):
+        raise ValueError(f"{name}: must be finite and {'> 0' if positive else f'>= {lower}'}")
+    return v
+
+
+def law_parameters(law):
+    """(K, delta_n0, delta_s0, delta_nf, delta_sf, eta) of a cohesive law record."""
+    k = law.cohesive_stiffness
+    n0, s0 = law.cohesive_normal_strength / k, law.cohesive_shear_strength / k
+    nf = 2 * law.mode_i_fracture_energy / law.cohesive_normal_strength
+    sf = 2 * law.mode_ii_fracture_energy / law.cohesive_shear_strength
+    return k, n0, s0, nf, sf, law.mixed_mode_exponent
+
+
+def closing(n, band):
+    """The C1 closing function c(n) of a damaged point's normal traction (1 - d) K n + d K c(n), its slope
+    and its potential: min(n, 0), 1 or 0 and n^2/2 + band^2/6 or 0 outside |n| < band; inside
+    -(band - n)^2/(4 band), (band - n)/(2 band) and (band - n)^3/(12 band)."""
+    inside = np.abs(n) < band
+    low = n <= -band
+    gap = band - n
+    value = np.where(low, n, np.where(inside, -gap * gap / (4 * band), 0.0))
+    slope = np.where(low, 1.0, np.where(inside, gap / (2 * band), 0.0))
+    potential = np.where(low, 0.5 * n * n + band * band / 6, np.where(inside, gap ** 3 / (12 * band), 0.0))
+    return value, slope, potential
+
+
+def secant_law(params, delta, damage):
+    """(traction, tangent) at separations (P, D) with the damage held fixed."""
+    k = params[0]
+    value, slope, _ = closing(delta[:, -1], CONTACT_BAND * params[1])
+    traction = (1 - damage)[:, None] * k * delta
+    traction[:, -1] += damage * k * value
+    size = delta.shape[1]
+    tangent = np.zeros((len(delta), size, size))
+    axes = np.arange(size)
+    tangent[:, axes, axes] = ((1 - damage) * k)[:, None]
+    tangent[:, -1, -1] += damage * k * slope
+    return traction, tangent
+
+
+def bilinear_law(params, delta, hist, surface_softens=True):
+    """(traction, damage, tangent, delta_0, delta_f) of the bilinear law at separations (P, D)."""
+    k, n0, s0, nf, sf, eta = params
+    s, n = delta[:, :-1], delta[:, -1]
+    npos = np.maximum(n, 0.0)
+    s2 = np.sum(s * s, axis=1)
+    lam2 = s2 + npos * npos
+    lam = np.sqrt(lam2)
+    safe = lam > 0
+    b = np.where(safe, s2 / np.where(safe, lam2, 1.0), 0.0)
+    be = b ** eta
+    d0 = np.sqrt(n0 * n0 + (s0 * s0 - n0 * n0) * be)
+    df = (n0 * nf + (s0 * sf - n0 * nf) * be) / d0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        trial = np.where(lam > d0, df * (lam - d0) / (np.where(safe, lam, 1.0) * (df - d0)), 0.0)
+    trial = np.clip(trial, 0.0, 1.0)
+    growing = trial > hist
+    d = np.where(growing, trial, hist)
+    traction, tangent = secant_law(params, delta, d)
+    # a point on the damage surface (trial = history, as after a converged loading step) takes the
+    # softening tangent when surface_softens (the start of a dissipation-controlled substep needs it);
+    # otherwise the secant one (the elastic predictor of a displacement-controlled step)
+    on_surface = (trial >= hist) if surface_softens else growing
+    i = np.flatnonzero(on_surface & (trial > 0.0) & (trial < 1.0) & safe)
+    if len(i):
+        li, bi, d0i, dfi, ni, si = lam[i], b[i], d0[i], df[i], npos[i], s[i]
+        dd_dlam = dfi * d0i / (li * li * (dfi - d0i))
+        dd_dd0 = dfi * (li - dfi) / (li * (dfi - d0i) ** 2)
+        dd_ddf = -d0i * (li - d0i) / (li * (dfi - d0i) ** 2)
+        bem1 = bi ** (eta - 1)
+        dd0_db = (s0 * s0 - n0 * n0) * eta * bem1 / (2 * d0i)
+        ddf_db = ((s0 * sf - n0 * nf) * eta * bem1 - dfi * dd0_db) / d0i
+        dd_db = dd_dd0 * dd0_db + dd_ddf * ddf_db
+        n_ratio, s_ratio = ni / li, si / li[:, None]             # ratios: lam^4 underflows at nanometre scales
+        grad = np.column_stack([s_ratio * (dd_dlam + dd_db * 2 * n_ratio ** 2 / li)[:, None],
+                                n_ratio * (dd_dlam - dd_db * 2 * bi / li)])
+        value = closing(n[i], CONTACT_BAND * n0)[0]
+        damaged = np.column_stack([si, n[i] - value])            # -d(traction)/dd divided by K
+        tangent[i] -= k * damaged[:, :, None] * grad[:, None, :]
+    return traction, d, tangent, d0, df
+
+
+def dissipated_density(params, d0, df, d_old, d_new):
+    """Exact integral of (K lam^2 / 2) dd from d_old to d_new on the loading branch at a fixed mixity (J/m^2)."""
+    k = params[0]
+    span = df - d0
+    return 0.5 * k * d0 * d0 * df * df / span * (1.0 / (df - d_new * span) - 1.0 / (df - d_old * span))
+
+
+def evaluate_law(law, interface_separation, damage, size):
+    """The checked public evaluation: (traction (P, size), damage (P,), tangent (P, size, size))."""
+    refuse_text("interface_separation", interface_separation)
+    refuse_text("damage", damage)
+    delta = np.asarray(interface_separation, dtype=float).reshape(-1, size)
+    hist = np.asarray(damage, dtype=float).reshape(-1)
+    if hist.shape != (len(delta),):
+        raise ValueError("damage: one value per separation")
+    if not (np.all(np.isfinite(delta)) and np.all(np.isfinite(hist))):
+        raise ValueError("interface_separation and damage must be finite")
+    if np.any((hist < 0) | (hist > 1)):
+        raise ValueError("damage: values in [0, 1]")
+    return bilinear_law(law_parameters(law), delta, hist)[:3]
+
+
+def warn_of_work_defect(steps, work, strain_energy, dissipated, stacklevel):
+    """Warn when a load step moves external work minus strain and dissipated energy by much."""
+    moved = np.abs(np.diff(np.asarray(work) - strain_energy - dissipated, prepend=0.0))
+    worst, final = int(np.argmax(moved)), dissipated[-1]
+    if moved[worst] > WORK_BALANCE_WARNING * final > 0:
+        warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) moves external work minus "
+                      f"strain and dissipated energy by {100 * moved[worst] / final:.0f} % of the dissipated energy: the "
+                      "step is too large for the work integral, or the solution left the loading path; compare the "
+                      "force and the damage with a run in smaller steps", RuntimeWarning, stacklevel=stacklevel + 1)
+
+
+class LoadPath:
+    """Equilibrium of a linear body with a cohesive interface under a controlled displacement.
+
+    stiffness (n, n): the body. jump (D P, n): separation of point p in rows D p ... D p + D - 1. weight (P,):
+    the points' integration weights. The applied force is P f with P unknown; c . u is prescribed step by step.
+    """
+
+    def __init__(self, stiffness, jump, weight, params, load, control, free, damage, *, relative_tolerance,
+                 iteration_limit, point_energy):
+        self.k, self.jump, self.weight, self.params = stiffness, jump, weight, params
+        self.f, self.c, self.free = load, control, free
+        self.rtol, self.limit = relative_tolerance, iteration_limit
+        self.size = jump.shape[0] // len(weight)
+        self.k_free, self.jump_free = stiffness[free][:, free], jump[:, free]
+        self.ff = load[free]
+        self.k_abs, self.jump_abs = abs(stiffness), abs(jump)
+        self.points = np.arange(len(weight))
+        self.d_hist = damage.copy()
+        # onset and final separations at the mixity where each point's damage last grew (nan: it never has)
+        self.surface = np.full((len(weight), 2), np.nan)
+        self.u, self.lam = np.zeros(len(load)), 0.0
+        self.work = self.dissipated = 0.0
+        self.point_energy = point_energy
+        self.state = self.interface_state(self.u, self.d_hist)
+        self.factorizations = 0
+
+    # ------------------------------------------------------------------ interface and linear algebra
+    def separation(self, u):
+        return (self.jump @ u).reshape(-1, self.size)
+
+    def interface_state(self, u, hist, surface_softens=True):
+        """(separation, traction, damage, tangent, delta_0, delta_f)"""
+        sep = self.separation(u)
+        return (sep, *bilinear_law(self.params, sep, hist, surface_softens))
+
+    def internal(self, u, traction):
+        return self.k @ u + self.jump.T @ (traction * self.weight[:, None]).ravel()
+
+    def solve(self, tangent, residual, row_u, row_lam, gap):
+        """[[K_t, -f], [row_u, row_lam]] [du, dP] = -[residual, gap] on the free unknowns, or None."""
+        n = len(self.weight)
+        blocks = sp.bsr_matrix((tangent * self.weight[:, None, None], self.points, np.arange(n + 1)),
+                               shape=(self.size * n,) * 2)
+        matrix = (self.k_free + self.jump_free.T @ (blocks @ self.jump_free)).tocsc()
+        self.factorizations += 1
+        try:
+            with np.errstate(all="ignore"):
+                lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01,
+                               options={"SymmetricMode": True})
+                y, z = lu.solve(-residual), lu.solve(self.ff)
+                dlam = -(gap + row_u @ y) / (row_u @ z + row_lam)
+                du = y + dlam * z
+        except RuntimeError:
+            return None
+        return (du, dlam) if np.all(np.isfinite(du)) and np.isfinite(dlam) else None
+
+    def balanced(self, u, fi, lam):
+        """The residual is within the tolerance, or is the rounding error of the internal forces: once an
+        interface has separated, those can be far below the terms they are the sum of."""
+        residual = np.linalg.norm(fi[self.free] - lam * self.ff)
+        scale = max(np.linalg.norm(fi[self.free]), abs(lam) * np.linalg.norm(self.ff))
+        if scale == 0.0 or residual <= self.rtol * scale:
+            return True
+        size = np.abs(u)
+        terms = self.k_abs @ size + self.jump_abs.T @ (np.repeat(self.weight, self.size) * self.params[0]
+                                                       * (self.jump_abs @ size))
+        return residual <= ROUNDING_UNITS * np.finfo(float).eps * np.linalg.norm(terms[self.free])
+
+    # ------------------------------------------------------------------ one substep
+    def newton(self, row_u, row_lam, rhs, predictor_softens):
+        """Equilibrium with row_u . u + row_lam P = rhs from the current state: (u, P, state, iterations) or None."""
+        u, lam, ru = self.u.copy(), float(self.lam), row_u[self.free]
+        for it in range(1, self.limit + 1):
+            state = self.interface_state(u, self.d_hist, predictor_softens or it > 1)
+            r = self.internal(u, state[1])[self.free] - lam * self.ff
+            step = self.solve(state[3], r, ru, row_lam, row_u @ u + row_lam * lam - rhs)
+            if step is None:
+                return None
+            u[self.free] += step[0]
+            lam += step[1]
+            state = self.interface_state(u, self.d_hist)
+            if self.balanced(u, self.internal(u, state[1]), lam):
+                return u, lam, state, it
+        return None
+
+    def newton_at_fixed_damage(self, target):
+        """Solve c . u = target with the damage held, or None when the solution would add damage.
+
+        With the damage held the potential is convex (the closing slope lies in [0, 1]), and each Newton direction
+        descends the potential less the work of the updated load P f . u. A line search on that does not cycle
+        where the plain iteration does: a step that opens faces lying inside the closing band."""
+        u, lam, hist, free = self.u.copy(), float(self.lam), self.d_hist, self.free
+        du = np.zeros(len(u))
+
+        def forces(v):
+            traction, tangent = secant_law(self.params, self.separation(v), hist)
+            return self.internal(v, traction), tangent
+
+        fi, tangent = forces(u)
+        for it in range(1, FIXED_DAMAGE_ITERATIONS + 1):
+            step = self.solve(tangent, fi[free] - lam * self.ff, self.c[free], 0.0, self.c @ u - target)
+            if step is None:
+                return None
+            du[free] = step[0]
+            lam += step[1]
+            size = 1.0
+            if it > 1:                                  # the first step meets the constraint; later ones keep it
+                def slope_at(a):                        # of the potential less the work of the new load
+                    return (forces(u + a * du)[0] - lam * self.f) @ du
+
+                start, end = (fi - lam * self.f) @ du, slope_at(1.0)
+                if abs(end) > 0.5 * abs(start):
+                    low, high = 0.0, 1.0
+                    while end < 0 and high < 64:
+                        low, high = high, 2 * high
+                        end = slope_at(high)
+                    for _ in range(40):
+                        size = 0.5 * (low + high)
+                        middle = slope_at(size)
+                        if abs(middle) <= 0.1 * abs(start):
+                            break
+                        low, high = (size, high) if middle < 0 else (low, size)
+            u += size * du
+            fi, tangent = forces(u)
+            if self.balanced(u, fi, lam):
+                state = self.interface_state(u, hist)
+                return (u, lam, state, it) if np.array_equal(state[2], hist) else None
+        return None
+
+    def released(self, state):
+        """Energy the damage growth from the current state to ``state`` dissipates, and the points that grew.
+
+        The mean of the integrals at the mixity where the damage last grew and at the end of the substep: second
+        order where the mixity changes, the end alone is first order."""
+        grew = state[2] > self.d_hist
+        end = np.column_stack([state[4][grew], state[5][grew]])
+        start = np.where(np.isnan(self.surface[grew]), end, self.surface[grew])
+        energy = float(np.sum(self.weight[grew] * 0.5 * sum(
+            dissipated_density(self.params, *mix.T, self.d_hist[grew], state[2][grew]) for mix in (start, end))))
+        return energy, grew, end
+
+    def accept(self, solved):
+        u, lam, state, _ = solved
+        energy, grew, end = self.released(state)
+        self.dissipated += energy
+        self.surface = self.surface.copy()
+        self.surface[grew] = end
+        self.work += 0.5 * (lam + self.lam) * (self.f @ u - self.f @ self.u)
+        self.u, self.lam, self.d_hist, self.state = u, lam, state[2], state
+
+    # ------------------------------------------------------------------ one load step
+    def advance(self, index, start, target):
+        """Take load step ``index`` from c . u = start to target; return (iterations, substeps, arc substeps)."""
+        iters, subs, arcs = 0, 0, 0
+        at, ds = start, target - start
+        smallest = abs(target - start) / 2 ** MAX_STEP_HALVINGS
+        while at != target:
+            trial = target if abs(ds) >= abs(target - at) else at + ds
+            solved = self.newton(self.c, 0.0, trial, False)
+            if solved is not None:
+                self.accept(solved)
+                iters, subs, at = iters + solved[3], subs + 1, trial
+                ds *= 2.0
+                continue
+            ds /= 2.0
+            if abs(ds) >= smallest:
+                continue
+            # reopening faces that lie inside the closing band: no damage grows, but plain Newton cycles
+            # in the rest of the step, or, when damage would grow there, in the largest halved part where none does
+            trial = target
+            solved = self.newton_at_fixed_damage(trial)
+            while solved is None and abs(trial - at) / 2 >= smallest:
+                trial = at + (trial - at) / 2
+                solved = self.newton_at_fixed_damage(trial)
+            if solved is not None:
+                self.accept(solved)
+                iters, subs, at, ds = iters + solved[3], subs + 1, trial, target - trial
+                continue
+            more = self._dissipation_control(index, start, target, arcs)
+            return iters + more[0], subs + more[1], more[2]
+        return iters, subs, arcs
+
+    def _dissipation_control(self, index, start, target, arcs):
+        """A snap-back of the controlled displacement itself: dissipation-based arc length until an equilibrium
+        at the target exists from the more damaged state.
+
+        The constraint (P0 f . u - P f . u0) / 2 = tau also holds near the origin, where the interface has only
+        unloaded: a substep counts only if its damage releases the energy asked for (at least a tenth, the
+        constraint being exact for secant unloading and vanishing increments). A substep that passes the target is
+        not taken either, since going back to the target from there would be an unloading of a state more damaged
+        than the path's."""
+        iters, tau = 0, 0.1 * self.point_energy
+        tau_min, tau_max = 1e-6 * self.point_energy, 10.0 * self.point_energy
+        direction = 1.0 if target >= start else -1.0
+        s_last = self.c @ self.u
+        while True:
+            if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
+                raise CohesiveConvergenceError(
+                    f"load step {index} (control_displacement {target!r} m) did not reach its control value "
+                    f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
+            solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True)
+            if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
+                    or direction * (self.c @ solved[0] - target) > 0):
+                tau /= 2.0
+                if tau < tau_min:
+                    raise CohesiveConvergenceError(
+                        f"load step {index} (control_displacement {target!r} m) did not converge under "
+                        "displacement or dissipation control", index)
+                continue
+            self.accept(solved)
+            iters, arcs = iters + solved[3], arcs + 1
+            tau = min(1.5 * tau, tau_max)
+            s_now = self.c @ self.u
+            rising = direction * (s_now - s_last) > 0
+            s_last = s_now
+            if rising:                              # not inside the snap-back: try the target itself
+                direct = self.newton(self.c, 0.0, target, False)
+                if direct is not None:
+                    self.accept(direct)
+                    return iters + direct[3], 1, arcs
+
+    def strain_energy(self):
+        """Energy of the body and of the elastic interface at the current state."""
+        sep, d, k = self.state[0], self.state[2], self.params[0]
+        potential = closing(sep[:, -1], CONTACT_BAND * self.params[1])[2]
+        surface = 0.5 * (1 - d) * k * np.sum(sep * sep, axis=1) + d * k * potential
+        return float(0.5 * self.u @ (self.k @ self.u) + np.sum(self.weight * surface))
