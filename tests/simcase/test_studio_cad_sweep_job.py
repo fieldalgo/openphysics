@@ -73,7 +73,7 @@ def finish(runs, started, timeout=600):
 def accepted_by_track_a(record):
     node = shutil.which("node")
     if node is None:
-        pytest.skip("Node is needed for track A's reader")
+        pytest.skip("Node is needed for Studio's reader")
     script = ("import(process.argv[1]).then(M=>{const r=JSON.parse(require('fs').readFileSync(0,'utf8'));"
               "process.stdout.write(String(M.isCadSweepRecord(r)))})")
     out = subprocess.run([node, "-e", script, str(STATIC / "workspace-cad-summary.mjs")], input=json.dumps(record),
