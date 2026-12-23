@@ -9,7 +9,7 @@ same mesh and solve as ``simcase.run``.
 - The vector field ``darcy_velocity``: per triangle (``p0``), as the engine gives it.
 - Per boundary name with a condition: the outward volumetric flow rate per metre of depth (the summary's).
 - The balance: the sum of the outward flow rates, less the fluid source when there is one, against the largest
-  inflow; the engine's balance residual is a value.
+  inflow (against the source when no fluid comes in through a boundary); the engine's balance residual is a value.
 - Values: the element order, the mesh, the pore pressure's range and the largest |q| (from the result's arrays), the
   fluid source rate and the balance residual (the summary's).
 - ``check_extra``: the estimated triangle count (a rectangle's 2 nx ny exactly; a region document's 4 A / h²) and
@@ -184,7 +184,8 @@ def digests(result) -> dict:
 
 def flow_balance(summary) -> dict:
     """The sum of the outward flow rates (the summary's), with the fluid source when there is one, and the largest
-    inflow."""
+    inflow. The net (the sum less the source) is measured against the largest inflow; with a source and no inflow
+    through a boundary (the fluid comes from inside), against the source (``ratio_of`` ``"source"``)."""
     rates = {t: v["value"] for t, v in summary["outward_volumetric_flow_rate_per_depth"].items()}
     total = float(sum(rates.values()))
     source = summary["fluid_source_rate_per_depth"]["value"]
@@ -194,6 +195,8 @@ def flow_balance(summary) -> dict:
            "unit": "m^2/s"}
     if source:
         out.update({"source": source, "net": net})
+        if not inflow:
+            out.update({"ratio": net / abs(source), "ratio_of": "source"})
     return out
 
 
