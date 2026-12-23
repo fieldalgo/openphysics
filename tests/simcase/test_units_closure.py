@@ -202,7 +202,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index",
-              "seepage_active"}   # flow.richards2d: true at an active seepage node
+              "seepage_active",
+              # laminate damage: step, triangle, ply and mode number of every lost tooth
+              "event_step", "event_triangle", "event_ply", "event_mode"}   # flow.richards2d: true at an active seepage node
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

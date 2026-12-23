@@ -69,6 +69,7 @@ BUILTIN = {
     "thermal.buoyant2d": {"thermal.buoyant2d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
     "em.moving_conductor3d": {"em.moving_conductor3d"},
+    "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
 }
@@ -140,6 +141,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
+        "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
         "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
@@ -164,7 +166,7 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
-        "em.moving_conductor3d", "compressible_flow2d"]
+        "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -246,7 +248,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 84 until thermal.transient_buoyant2d
     # 85 until flow.compressible2d
     # 86 until em.moving_conductor3d
-    assert len(listed) == 87
+    # 87 until mechanics.laminate_damage2d
+    assert len(listed) == 88
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
