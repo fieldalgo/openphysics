@@ -36,7 +36,7 @@ from .core import kernels as _kernels
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 
@@ -257,6 +257,7 @@ def _source(problem, value):
             unknown = [k for k in value if k not in names]
             if unknown:
                 raise ValueError(f"current_density names regions {unknown} that are not in mesh.region_names")
+            refuse_untagged(regions)
             element = np.array([_number(value.get(n, 0.0), f"current_density in region {n!r}")
                                 for n in names])[regions]
         else:

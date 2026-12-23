@@ -213,7 +213,8 @@ def test_planar_fixture_keeps_regions_and_drops_unused_nodes():
     assert mesh.regions.tolist() == [0, -1], "untagged triangle must be region -1"
     assert _edge_set(mesh.boundary_edges["wall"]) == {(0, 1)}
     assert mesh.boundary["wall"].tolist() == [0, 1]
-    assert mesh.by_region({"a": 2.0})[0] == 2.0
+    with pytest.raises(ValueError, match="1 of 2 cells belong to no region"):                    # gave it the value of the last region before
+        mesh.by_region({"a": 2.0})
 
 
 def test_planar_round_trip_keeps_regions_and_boundary_edges():

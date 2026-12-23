@@ -31,7 +31,7 @@ from . import _drift_diffusion as _dd
 from ._drift_diffusion import DriftDiffusionConvergenceError
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, refuse_live
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 
 __all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "DriftDiffusionConvergenceError",
            "solve_drift_diffusion"]
@@ -119,6 +119,7 @@ def _element_table(name, value, mesh, needed, *, positive, allow_missing=False):
                 out[mesh.regions == k] = finite_scalar(value[region], f"{name}[{region!r}]")
         missing = needed & np.isnan(out)
         if np.any(missing) and not allow_missing:
+            refuse_untagged(mesh.regions)
             names = sorted({mesh.region_names[r] for r in np.unique(mesh.regions[missing])})
             raise ValueError(f"{name}: no value for region(s) {names}")
     else:
