@@ -1094,7 +1094,7 @@ def summary_frame_large(doc) -> str:
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset(TYPES), precedence=75,
+    name=KIND_NAME, types=frozenset(TYPES), precedence=107,
     validate=validate_frame_large, run=run_frame_large, summary=summary_frame_large,
     result_types=(FrameLargeRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for the frame types",

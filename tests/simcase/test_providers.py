@@ -202,13 +202,13 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "structural_dynamics3d", "thermal.conjugate3d", "transient_flow",
                                                   "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
                                                   "species_transport2d", "phase_field_fracture2d", "thin_film2d",
-                                                  "frame_large_displacement3d",
                                                   "homogenization", "topology2d", "thermoelectric3d", "richards2d",
                                                   "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
                                                   "participating_radiation2d", "acoustics_thermoviscous2d",
                                                   "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "thermal.transient_buoyant2d",
                                                   "em.moving_conductor3d", "thermal.state_space3d",
-                                                  "mechanics.state_space3d", "laminate_damage2d", "em.modes2d", "compressible_flow2d"]
+                                                  "mechanics.state_space3d", "laminate_damage2d", "em.modes2d", "compressible_flow2d",
+                                                  "frame_large_displacement3d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)
