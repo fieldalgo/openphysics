@@ -647,6 +647,65 @@ def test_xp9_the_window_is_18_transit_times_from_the_ladder():
     assert "18 h_min / c_L" in words
 
 
+def copper_bar(physics):
+    """Amendment 2: the copper bar of driven_bar with other physics (the moving parts given another way)."""
+    tree = driven_bar("0 m/s")
+    run_ = tree["physics"]["run"]
+    run_.pop("prescribed_velocity")
+    run_.pop("supports")
+    run_.update(physics)
+    return tree
+
+
+def displacement_ramp(mm, over):
+    return {"waveform": "table", "time": {"unit": "s", "values": [0, over, 1]},
+            "values": {"unit": "mm", "values": [0, mm, mm]}}
+
+
+#: amendment 2 (the review's finding 3): the same shock given another way, each with the path it is warned at
+OTHER_ROUTES = {
+    "prescribed_displacement_slope": (
+        {"supports": {"z0": "fixed"}, "prescribed_displacement": {"z1": {"z": displacement_ramp(-1.6, 8e-6)}}},
+        "physics.run.prescribed_displacement.z1"),
+    "initial_velocity_onto_a_roller": (
+        {"supports": {"z0": "roller"}, "initial_velocity": {"copper": ["0 m/s", "0 m/s", "-200 m/s"]}},
+        "physics.run.supports.z0"),
+    "initial_velocity_against_a_held_displacement": (
+        {"prescribed_displacement": {"z0": {"z": "0 mm"}}, "initial_velocity": {"copper": ["0 m/s", "0 m/s", "-200 m/s"]}},
+        "physics.run.prescribed_displacement.z0"),
+    "traction_step": (
+        {"supports": {"z0": "fixed"}, "traction": {"z1": ["0 GPa", "0 GPa", "-4 GPa"]}},
+        "physics.run.traction.z1"),
+    "traction_factor_step": (
+        {"supports": {"z0": "fixed"},
+         "traction": {"z1": {"value": ["0 GPa", "0 GPa", "-4 GPa"],
+                             "factor": {"waveform": "table", "time": {"unit": "s", "values": [0, 1e-6, 2e-6, 1]},
+                                        "values": {"values": [0, 0, 1, 1]}}}}},
+        "physics.run.traction.z1"),
+}
+#: and the same routes below their limits: a slow displacement ramp, 0.9 v_HEL onto a roller, 0.5 GPa (sigma_HEL 0.867)
+QUIET_ROUTES = {
+    "slow_displacement_ramp": {"supports": {"z0": "fixed"},
+                               "prescribed_displacement": {"z1": {"z": displacement_ramp(-0.01, 8e-6)}}},
+    "slow_impact_onto_a_roller": {"supports": {"z0": "roller"},
+                                  "initial_velocity": {"copper": ["0 m/s", "0 m/s", "-19 m/s"]}},
+    "traction_below_the_hel": {"supports": {"z0": "fixed"}, "traction": {"z1": ["0 GPa", "0 GPa", "-0.5 GPa"]}},
+}
+
+
+@pytest.mark.parametrize("case", list(OTHER_ROUTES))
+def test_xp9_the_same_shock_given_another_way_warns(case):
+    physics, path = OTHER_ROUTES[case]
+    found, _ = shock(copper_bar(copy.deepcopy(physics)))
+    print(f"XP9 {case}: {[w for w, _m in found]}; {found[0][1][:160] if found else ''}")
+    assert [w for w, _m in found] == [path]
+
+
+@pytest.mark.parametrize("case", list(QUIET_ROUTES))
+def test_xp9_the_other_routes_below_their_limits_do_not_warn(case):
+    assert shock(copper_bar(copy.deepcopy(QUIET_ROUTES[case])))[0] == []
+
+
 def test_xp9_a_long_sine_s_start_jump_above_v_hel_warns():
     """Review follow-up: a sine with more than _SINE_EXTREMA extrema over the run is judged by its half period
     (2 x amplitude when faster than the window) and, like every drive, by its jump at time[0]. Here the half period

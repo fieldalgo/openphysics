@@ -623,14 +623,20 @@ def _drive_points(spec, t0, t1):
 
 def fastest_change(times, values, window):
     """The largest change of a piecewise linear history over a time shorter than ``window``, within one monotone run
-    of it, between its points: (change, time) or (0, None). A change that takes ``window`` or longer is a ramp."""
+    of it (flat parts do not end a run), between its points: (change, time) or (0, None). A change that takes
+    ``window`` or longer is a ramp."""
     best, at = 0.0, None
     n = len(times)
     start = 0
     while start < n - 1:
         end = start + 1
         direction = np.sign(values[end] - values[start])
-        while end + 1 < n and np.sign(values[end + 1] - values[end]) == direction != 0:
+        while end + 1 < n:
+            step = np.sign(values[end + 1] - values[end])
+            if direction == 0:
+                direction = step
+            elif step not in (0, direction):
+                break
             end += 1
         for i in range(start, end):
             for j in range(i + 1, end + 1):
@@ -646,8 +652,11 @@ def fastest_change(times, values, window):
 def plastic_shock(doc, mesh, built, law):
     """W-EXPLICIT-PLASTIC-SHOCK, before the solve: a velocity step above v_HEL (``hugoniot_limit``) of a region
     the body's J2 plasticity runs in. A step is a velocity change faster than SHOCK_TRANSIT_TIMES h_min / c_L.
-    Checked: an initial velocity's component toward a rigid contact surface of its region, and each component of a
-    prescribed velocity: its jump at time[0] from the initial velocity of the regions it touches, and its drive."""
+    Checked: an initial velocity's component toward a rigid contact surface of its region; each component of a
+    prescribed velocity (its drive), of a prescribed displacement (the slopes of its drive) and of a support (held at
+    0), with its jump at time[0] from the initial velocity of the regions it touches; and a traction's magnitude
+    (its factor) against sigma_HEL, applied at time[0] from no load. Not seen: a rigid surface that moves onto a
+    body, a body force, and the shock a contact with a moving surface drives."""
     from physmat.units import Diagnostic
     from .diagnostics import acknowledge
     name, p, path = _entry(doc)
@@ -695,37 +704,94 @@ def plastic_shock(doc, mesh, built, law):
                                 f"{SHOCK_TRANSIT_TIMES * h_min / lim['speed']:.3g} s = {SHOCK_TRANSIT_TIMES:g} h_min "
                                 "/ c_L), or read the plastic strain behind the shock as an upper bound")))
     initial = p.get("initial_velocity") or {}
-    for boundary, comps in (p.get("prescribed_velocity") or {}).items():
+    t0, t1 = times[0], times[-1]
+    axes = motion_inputs(doc, mesh, built)[3]
+
+    def touching(boundary):
+        """The regions a boundary's nodes belong to, their lowest limit and the window of the lowest c_L."""
         nodes = set(np.unique(thermal3d_natural.selection_faces(doc, mesh, built, boundary)).tolist())
         touched = [r for r in names if region_nodes[r] & nodes]
-        v_hel = min(limit[r]["velocity"] for r in touched)
         lim = min((limit[r] for r in touched), key=lambda q: q["velocity"])
-        window = SHOCK_TRANSIT_TIMES * h_min / min(limit[r]["speed"] for r in touched)
-        worst = (0.0, None, None)
-        for c, spec in comps.items():
-            k = COMPONENTS.index(c)
-            points = _drive_points(spec, times[0], times[-1])
-            if points is None:
-                # too many extrema to walk: a half period faster than the window is a step of 2 x amplitude
-                half = 0.5 / float(spec["frequency"])
-                change = 2 * abs(float(spec["amplitude"])) if half < window else 0.0
-                at = times[0]
-            else:
-                change, at = fastest_change(*points, window)
-            # the jump at time[0] from the initial velocity of the touched regions, for every drive
+        return touched, lim, SHOCK_TRANSIT_TIMES * h_min / min(limit[r]["speed"] for r in touched)
+
+    def fastest(points, sine, window, start, before):
+        """(change, time) of a history: its fastest change (``fastest_change``; a sine with too many extrema to
+        walk is a step of 2 x amplitude when its half period is under the window) and its jump at time[0] from each
+        value in ``before``."""
+        if points is None:
+            change = 2 * abs(float(sine["amplitude"])) if 0.5 / float(sine["frequency"]) < window else 0.0
+            at = t0
+        else:
+            change, at = fastest_change(*points, window)
+        for value in before:
+            if abs(start - value) > change:
+                change, at = abs(start - value), t0
+        return change, at
+
+    def velocity_history(key, spec):
+        """(points, sine spec or None, value at time[0]) of a component's velocity: a prescribed velocity's drive, or
+        the slope of a prescribed displacement's (a support holds 0)."""
+        if key == "prescribed_velocity":
             drive = waveform(spec)
-            start = drive(times[0]) if callable(drive) else float(drive)
-            for r in touched:
-                jump = abs(start - float(initial.get(r, (0.0, 0.0, 0.0))[k]))
-                if jump > change:
-                    change, at = jump, times[0]
-            if change > worst[0]:
-                worst = (change, c, at)
-        if worst[0] > SHOCK_FRACTION * v_hel:
-            found.append((f"{path}.prescribed_velocity.{boundary}",
-                          words(worst[0], lim, f"the {worst[1]} velocity of {boundary!r} changes at t = {worst[2]:.6g} s "
-                                f"within less than {window:.3g} s ({SHOCK_TRANSIT_TIMES:g} h_min / c_L, h_min "
-                                f"{h_min:.3g} m) by", f"Ramp the drive over at least {window:.3g} s")))
+            return _drive_points(spec, t0, t1), spec, drive(t0) if callable(drive) else float(drive)
+        if key == "supports" or not isinstance(spec, dict):
+            return (np.array([t0, t1]), np.zeros(2)), None, 0.0
+        if spec["waveform"] == "sine":
+            amplitude, f = float(spec["amplitude"]), float(spec["frequency"])
+            phase = float(spec.get("phase", 0.0))
+            sine = {"waveform": "sine", "amplitude": amplitude * 2 * math.pi * f, "frequency": f,
+                    "phase": phase + math.pi / 2}
+            return _drive_points(sine, t0, t1), sine, amplitude * 2 * math.pi * f * math.cos(2 * math.pi * f * t0 + phase)
+        drive = waveform(spec)
+        inner = np.asarray(spec["time"], dtype=float)
+        cuts = np.unique(np.concatenate([[t0, t1], inner[(inner > t0) & (inner < t1)]]))
+        slopes = [(drive(b) - drive(a)) / (b - a) for a, b in zip(cuts[:-1], cuts[1:])]
+        t = np.repeat(cuts, 2)[1:-1]
+        return (t, np.repeat(slopes, 2)), None, slopes[0]
+
+    motions = [("prescribed_velocity", b, c, spec) for b, comps in (p.get("prescribed_velocity") or {}).items()
+               for c, spec in comps.items()]
+    motions += [("prescribed_displacement", b, c, spec) for b, comps in (p.get("prescribed_displacement") or {}).items()
+                for c, spec in comps.items()]
+    motions += [("supports", b, COMPONENTS[k], None) for b in (p.get("supports") or {}) for k in axes.get(b, ())]
+    worst = {}
+    for key, boundary, c, spec in motions:
+        touched, lim, window = touching(boundary)
+        k = COMPONENTS.index(c)
+        points, sine, start = velocity_history(key, spec)
+        change, at = fastest(points, sine, window, start, [float(initial.get(r, (0.0, 0.0, 0.0))[k]) for r in touched])
+        if change > SHOCK_FRACTION * lim["velocity"] and change > worst.get((key, boundary), (0.0,))[0]:
+            worst[(key, boundary)] = (change, c, at, lim, window)
+    what = {"prescribed_velocity": "velocity", "prescribed_displacement": "velocity (the slope of its displacement)",
+            "supports": "held velocity, against the initial velocity of the body,"}
+    for (key, boundary), (change, c, at, lim, window) in worst.items():
+        found.append((f"{path}.{key}.{boundary}",
+                      words(change, lim, f"the {c} {what[key]} of {boundary!r} changes at t = {at:.6g} s within less "
+                            f"than {window:.3g} s ({SHOCK_TRANSIT_TIMES:g} h_min / c_L, h_min {h_min:.3g} m) by",
+                            f"Ramp the motion over at least {window:.3g} s" if key != "supports" else
+                            "Start the body at rest and bring it to its speed by a prescribed velocity ramped over at "
+                            f"least {window:.3g} s")))
+    for boundary, value in (p.get("traction") or {}).items():
+        touched, lim, window = touching(boundary)
+        load = value["value"] if _is_load(value) else value
+        magnitude = float(np.linalg.norm([float(v) for v in load]))
+        factor = value["factor"] if _is_load(value) else 1.0
+        drive = waveform(factor)
+        points = _drive_points(factor, t0, t1)
+        scaled = None if points is None else (points[0], magnitude * points[1])
+        sine = None if not isinstance(factor, dict) or factor["waveform"] != "sine" else \
+            {"amplitude": magnitude * float(factor["amplitude"]), "frequency": factor["frequency"]}
+        start = magnitude * (drive(t0) if callable(drive) else float(drive))
+        change, at = fastest(scaled, sine, window, start, [0.0])
+        if change > SHOCK_FRACTION * lim["stress"]:
+            found.append((f"{path}.traction.{boundary}",
+                          f"the traction of {boundary!r} changes at t = {at:.6g} s within less than {window:.3g} s "
+                          f"({SHOCK_TRANSIT_TIMES:g} h_min / c_L) by {change:.6g} Pa, above the Hugoniot elastic "
+                          f"limit sigma_HEL = sigma_y (1 - nu)/(1 - 2 nu) = {lim['stress']:.6g} Pa (c_L = "
+                          f"{lim['speed']:.6g} m/s): it drives a plastic shock. The explicit engine has no artificial "
+                          "viscosity: behind a plastic shock the ringing of the central difference is locked into "
+                          f"equivalent_plastic_strain, and the energy balance does not show it: {SHOCK_LADDER}. Ramp "
+                          f"the traction's factor over at least {window:.3g} s"))
     for where, message in found:
         diagnostic = Diagnostic("W-EXPLICIT-PLASTIC-SHOCK", where, message)
         reason = accepted.get("W-EXPLICIT-PLASTIC-SHOCK")
