@@ -84,7 +84,8 @@ def _ellipse_plane(room, axes, h):
     """(points (N, 2), triangles, vertices inside the crack, front vertices) around an ellipse at the origin; ``room``
     ((left, right), (below, above)) are the distances to the box's sides, 0 where the centre lies on one."""
     small = min(axes)
-    per_quarter = max(MINIMUM_PER_QUARTER, int(np.ceil(np.pi / 2 * small / (2 * h) - 1e-9)))
+    # an even count: the ray at 45 degrees ends on the edge of the box, which would be cut off without it
+    per_quarter = max(MINIMUM_PER_QUARTER, 2 * int(np.ceil(np.pi / 2 * small / (4 * h) - 1e-9)))
     # the quarters whose two sides both leave room, as one run of angles
     quarters = [k for k, (i, j) in enumerate(((1, 1), (0, 1), (0, 0), (1, 0))) if room[0][i] > 0 and room[1][j] > 0]
     whole = len(quarters) == 4
