@@ -1,0 +1,248 @@
+{
+ "description": "Order 2 structures whose AMG iteration was accepted (no factorization): peak resident memory of the solve (process peak for the calibration fixtures, the record's measured max_rss_mb for the job route). Linux, the 4-core Intel container of the calibration. Source of AMG_SLOPE_P2.",
+ "runs": [
+  {
+   "model": "bimetal h2.0 cantilever",
+   "shape": "straight",
+   "tetrahedra": 3504,
+   "unknowns": 18759,
+   "iterations": 436,
+   "peak_mb": 242.1,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "beam h2.0 cantilever",
+   "shape": "straight",
+   "tetrahedra": 8275,
+   "unknowns": 42957,
+   "iterations": 439,
+   "peak_mb": 392.9,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "stacked_bond h1.0 structural",
+   "shape": "straight",
+   "tetrahedra": 12660,
+   "unknowns": 60897,
+   "iterations": 204,
+   "peak_mb": 489.8,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "bimetal h1.0 cantilever",
+   "shape": "straight",
+   "tetrahedra": 17849,
+   "unknowns": 87138,
+   "iterations": 449,
+   "peak_mb": 680.7,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "cylinder h0.5 structural",
+   "shape": "straight",
+   "tetrahedra": 31238,
+   "unknowns": 139968,
+   "iterations": 225,
+   "peak_mb": 986.8,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "plate h0.5 structural",
+   "shape": "straight",
+   "tetrahedra": 43430,
+   "unknowns": 199869,
+   "iterations": 224,
+   "peak_mb": 1303.6,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "beam h1.0 cantilever",
+   "shape": "straight",
+   "tetrahedra": 56023,
+   "unknowns": 263016,
+   "iterations": 566,
+   "peak_mb": 1732.1,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "beam h1.0 structural",
+   "shape": "straight",
+   "tetrahedra": 56023,
+   "unknowns": 263016,
+   "iterations": 245,
+   "peak_mb": 1658.3,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "plate h0.5 cantilever",
+   "shape": "straight",
+   "tetrahedra": 7972,
+   "unknowns": 48312,
+   "iterations": 1733,
+   "peak_mb": 402.6,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "stacked_bond h0.5 structural",
+   "shape": "straight",
+   "tetrahedra": 86086,
+   "unknowns": 382101,
+   "iterations": 286,
+   "peak_mb": 2481.4,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "bimetal h0.5 cantilever",
+   "shape": "straight",
+   "tetrahedra": 112416,
+   "unknowns": 514227,
+   "iterations": 649,
+   "peak_mb": 3281.9,
+   "source": "calibration fixture, AMG only, base claude/cad8-order2-batch7"
+  },
+  {
+   "model": "stacked_bond h0.75 cantilever",
+   "shape": "straight",
+   "tetrahedra": 27569,
+   "unknowns": 126927,
+   "iterations": 273,
+   "peak_mb": 900.9,
+   "source": "calibration fixture held out, AMG only, base 188a560e84"
+  },
+  {
+   "model": "beam h1.5 structural",
+   "shape": "straight",
+   "tetrahedra": 19108,
+   "unknowns": 96084,
+   "iterations": 219,
+   "peak_mb": 689.6,
+   "source": "calibration fixture held out, AMG only, base 188a560e84"
+  },
+  {
+   "model": "plate h0.75 structural",
+   "shape": "straight",
+   "tetrahedra": 13909,
+   "unknowns": 67332,
+   "iterations": 185,
+   "peak_mb": 529.0,
+   "source": "calibration fixture held out, AMG only, base 188a560e84"
+  },
+  {
+   "model": "bimetal h1.5 structural",
+   "shape": "straight",
+   "tetrahedra": 6419,
+   "unknowns": 33993,
+   "iterations": 149,
+   "peak_mb": 312.9,
+   "source": "calibration fixture held out, AMG only, base 188a560e84"
+  },
+  {
+   "model": "plate h0.5 cantilever",
+   "shape": "straight",
+   "tetrahedra": 11988,
+   "unknowns": 65496,
+   "iterations": 591,
+   "peak_mb": 518.1,
+   "source": "calibration fixture held out, AMG only, base 188a560e84"
+  },
+  {
+   "model": "package h 2, 8 pieces",
+   "shape": "straight",
+   "tetrahedra": 6732,
+   "unknowns": 28767,
+   "iterations": 327,
+   "peak_mb": 383.0,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 2, 8 pieces",
+   "shape": "curved",
+   "tetrahedra": 6732,
+   "unknowns": 28767,
+   "iterations": 410,
+   "peak_mb": 384.2,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 0.2, 8 pieces",
+   "shape": "straight",
+   "tetrahedra": 8053,
+   "unknowns": 35592,
+   "iterations": 302,
+   "peak_mb": 428.5,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 0.2, 12 pieces",
+   "shape": "straight",
+   "tetrahedra": 5616,
+   "unknowns": 25617,
+   "iterations": 429,
+   "peak_mb": 343.5,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 0.2, 12 pieces",
+   "shape": "curved",
+   "tetrahedra": 5616,
+   "unknowns": 25617,
+   "iterations": 286,
+   "peak_mb": 346.5,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 2, 12 pieces",
+   "shape": "straight",
+   "tetrahedra": 4590,
+   "unknowns": 19959,
+   "iterations": 399,
+   "peak_mb": 303.7,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "package h 2, 12 pieces",
+   "shape": "curved",
+   "tetrahedra": 4590,
+   "unknowns": 19959,
+   "iterations": 560,
+   "peak_mb": 305.9,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb heat D/20",
+   "shape": "straight",
+   "tetrahedra": 14330,
+   "unknowns": 81567,
+   "iterations": 164,
+   "peak_mb": 603.0,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb heat D/20",
+   "shape": "curved",
+   "tetrahedra": 14330,
+   "unknowns": 81567,
+   "iterations": 164,
+   "peak_mb": 607.1,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb bending D/20",
+   "shape": "straight",
+   "tetrahedra": 14330,
+   "unknowns": 81567,
+   "iterations": 166,
+   "peak_mb": 599.0,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  },
+  {
+   "model": "nist_ftc_11_asme1_rb bending D/20",
+   "shape": "curved",
+   "tetrahedra": 14330,
+   "unknowns": 81567,
+   "iterations": 163,
+   "peak_mb": 601.7,
+   "source": "job route, a build before this file landed (6ecf42ba15)"
+  }
+ ]
+}
