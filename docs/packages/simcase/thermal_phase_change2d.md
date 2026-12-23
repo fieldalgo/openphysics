@@ -113,6 +113,8 @@ wall-heat errors fall. At early times the wall's jump at t = 0 dominates: at 400
 
 ## Validation (2026-12-22)
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 Registered before the implementation (registration and amendments 1 and 2), with amendment 3 post hoc; tests in
 `tests/simcase/test_thermal_phase_change2d.py`.
 

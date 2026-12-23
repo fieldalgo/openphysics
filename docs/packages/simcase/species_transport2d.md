@@ -168,6 +168,8 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for
 the solver). The tests are `tests/simcase/test_species_transport2d.py`. Measured on 2026-12-22:
 

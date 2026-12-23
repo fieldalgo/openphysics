@@ -128,6 +128,8 @@ Rayleigh 추정 0을 보이고, Nusselt 수는 없습니다(열이 지나지 않
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 확인은 `tests/simcase/test_buoyant_flow_documents.py`에 있으며 코드보다 먼저 등록했습니다(2026-12-23, 같은 날 보정 둘).
 Linux에서 2026-12-23에 측정했습니다.
 
