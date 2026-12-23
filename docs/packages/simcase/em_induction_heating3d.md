@@ -110,6 +110,13 @@ coil or its key), after meshing and before any solve:
   regions;
 - a winding that carries no current on the mesh.
 
+A winding the mesh does not resolve warns (`W-COIL-RESOLUTION` at the coil), after meshing: the coil's magnetic
+moment on the mesh, ½ ∫ (x − x_c) × J dV, is compared with the exact moment πN(c³ − b³)/(3(c − b)), and a ratio off 1
+by more than 2 % gives the ratio, the winding's width and the mean size of the cells that carry it. The run goes on;
+forces, fields and impedances scale with that moment. On a 5 mm mesh a 6–14 mm winding gives 0.994, a 2–3 mm one
+0.588 and a 0.5–1 mm one 3.32. Every kind that takes these coils (`em.magnetostatics3d`, `em.eddy_current3d`,
+`em.transient_eddy3d`, `em.moving_conductor3d`) checks the same way.
+
 ## Results
 
 `em.induction_heating3d-result-v1`, layout `induction3d-p1-node-tet-regions-v1`, saved as `summary.json`,
