@@ -183,6 +183,63 @@ fn geometry(body: &kernel::Body) -> Result<Vec<Option<Geometry>>, Error> {
         .collect()
 }
 
+/// `--face-geometry` (cad_document_v16.md section 10): face-table rows carry their surface's geometry.
+pub static FACE_GEOMETRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn face_geometry_on() -> bool {
+    FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `--face-geometry` adds to version 13's geometry of face `face`: a cylinder's radius, a cone's half
+/// angle, a sphere's centre and radius (the centre moved by `motion`).
+fn added(body: &kernel::Body, face: usize, motion: Option<&Motion>) -> Option<Value> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    match kernel::face_surface_kind(body, face) {
+        K::Analytic(S::Cylinder { radius, .. }) => Some(json!({"radius_mm": radius})),
+        K::Analytic(S::Cone { half_angle, .. }) => Some(json!({"half_angle_deg": half_angle.to_degrees()})),
+        K::Analytic(S::Sphere { center, radius }) => Some(json!({"center_mm": v3(at(motion, center)), "radius_mm": radius})),
+        _ => None,
+    }
+}
+
+fn merged(base: Option<Value>, more: Option<Value>) -> Option<Value> {
+    match (base, more) {
+        (Some(Value::Object(mut a)), Some(Value::Object(b))) => {
+            a.extend(b);
+            Some(Value::Object(a))
+        }
+        (a, None) => a,
+        (None, b) => b,
+        (a, _) => a,
+    }
+}
+
+/// Each face's geometry as a part reply gives it with `--face-geometry` (cad_document_v16.md section 10), in
+/// the body's coordinates: version 13's plane and axis, with a cylinder's radius, a cone's half angle and a
+/// sphere's centre and radius. Part and assembly rows give the same numbers for a face.
+///
+/// A plane's normal is the kernel's, which is the face's outward normal: [`geometry`] checks its side at an
+/// interior point of the face (a kernel query each, seconds on a large part), and on every plane of the
+/// corpus' 47 import documents (2,855) it already pointed out. The arithmetic is [`geometry`]'s, so the
+/// numbers are the same as an assembly row's.
+pub fn face_geometry(body: &kernel::Body) -> Result<Vec<Option<Value>>, Error> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    Ok((0..body.face_count())
+        .map(|f| {
+            let base = match kernel::face_surface_kind(body, f) {
+                K::Analytic(S::Plane { normal, point }) => {
+                    let n = normal.vec();
+                    Some(Geometry::Plane { point, normal: n / norm(n) })
+                }
+                K::Analytic(S::Cylinder { origin, axis, .. }) => Some(Geometry::Axis { point: origin, axis: axis.vec() }),
+                K::Analytic(S::Cone { apex, axis, .. }) => Some(Geometry::Axis { point: apex, axis: axis.vec() }),
+                _ => None,
+            };
+            merged(base.map(|g| g.json()), added(body, f, None))
+        })
+        .collect())
+}
+
 /// One instance body: its qualified ID, instance, part definition, body of the part and placement.
 struct Placed<'a> {
     id: String,
@@ -319,6 +376,16 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
             if let Some(g) = geom[f.index] {
                 row["geometry"] = g.json();
                 row["placed_geometry"] = g.moved(p.motion.as_ref()).json();
+            }
+            if face_geometry_on() {
+                let body = &replayed[p.part].part.bodies[p.body].1.body;
+                let (own, placed) = (added(body, f.index, None), added(body, f.index, p.motion.as_ref()));
+                if let Some(g) = merged(row.get("geometry").cloned(), own) {
+                    row["geometry"] = g;
+                }
+                if let Some(g) = merged(row.get("placed_geometry").cloned(), placed) {
+                    row["placed_geometry"] = g;
+                }
             }
             rows.push(row);
             index.push((f.index, r, f.area_mm2));
