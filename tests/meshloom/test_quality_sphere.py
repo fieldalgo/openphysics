@@ -19,6 +19,8 @@ here; they are listed on the meshloom page under its limits. The cases and measu
 in quality_cases.py.
 """
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 
@@ -28,6 +30,13 @@ if not meshloom.kernel_available():
 
 from quality_cases import dihedral_and_q, generate  # noqa: E402
 
+
+@lru_cache(maxsize=None)
+def sphere(h):
+    """The sphere's mesh at size h, made once: V9, V6 and V21 read the same three meshes."""
+    return generate("C1", h)
+
+
 # V9 on C1: (T window, mean q floor); min theta >= 15 and min q >= 0.30 at every size
 V9 = {0.2: ((2141, 3147), 0.8108), 0.1: ((15017, 22083), 0.8347), 0.05: ((114224, 167976), 0.8463)}
 
@@ -35,7 +44,7 @@ V9 = {0.2: ((2141, 3147), 0.8108), 0.1: ((15017, 22083), 0.8347), 0.05: ((114224
 @pytest.mark.parametrize("h", [0.2, 0.1, pytest.param(0.05, marks=pytest.mark.slow)])
 def test_v9_sphere_quality(h):
     (lo, hi), q_floor = V9[h]
-    theta, q = dihedral_and_q(generate("C1", h))
+    theta, q = dihedral_and_q(sphere(h))
     assert lo <= len(q) <= hi, (h, len(q))
     assert theta.min() >= 15.0, (h, float(theta.min()))
     assert q.min() >= 0.30, (h, float(q.min()))
@@ -46,7 +55,7 @@ def test_v9_sphere_quality(h):
 def test_v6_sphere_volume_converges():
     hs, errors = [0.2, 0.1, 0.05], []
     for h in hs:
-        m = generate("C1", h)
+        m = sphere(h)
         x = m["nodes"][m["tetrahedra"]]
         volume = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))).sum() / 6
         errors.append(abs(volume - 4 * np.pi / 3) / (4 * np.pi / 3))
@@ -73,7 +82,7 @@ def test_v21_sphere_poisson_converges():
     lam, wq = duffy_rule()
     h_eff, errors = [], []
     for h in (0.2, 0.1, 0.05):
-        mesh = from_mesher(generate("C1", h))
+        mesh = from_mesher(sphere(h))
         x = mesh.nodes
         exact = x[:, 0] ** 2 - x[:, 1] ** 2 + x[:, 2]
         bnd = mesh.boundary_nodes()

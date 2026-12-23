@@ -8,6 +8,7 @@ area (K2), the nodes on the surface (K3), validity, the quality floors and the C
 that the default output is unchanged (K6) and the refusals (K7). See
 docs/packages/meshloom/overview.md, "Curved surfaces to a chord height".
 """
+import functools
 import hashlib
 import json
 import math
@@ -72,12 +73,18 @@ def _quality(nodes, tets):
     return 3 * r_in / big_r, theta
 
 
+@functools.lru_cache(maxsize=None)
+def _built(case, delta):
+    """The builder's keywords of a case, built once per chord height; the tests only read them."""
+    return CASES[case][0](delta)
+
+
 _MESHES = {}
 
 
 def _mesh(case, delta):
     if (case, delta) not in _MESHES:
-        kw = CASES[case][0](delta)
+        kw = _built(case, delta)
         _MESHES[case, delta] = (kw, meshloom.generate3d(h=H, **kw))
     return _MESHES[case, delta]
 
@@ -160,7 +167,7 @@ def test_counts_grow_with_smaller_chord_heights_and_never_coarser_than_h():
 def test_grading_field_is_returned_only_when_the_surface_is_finer_than_h():
     assert "h_field" not in builder.sphere(0.2)
     assert "h_field" not in builder.sphere(0.2, chord_height=0.9)        # h's sampling already holds it
-    kw = builder.sphere(0.2, chord_height=1e-3)
+    kw = _built("S", 1e-3)
     f = kw["h_field"]
     near, far = f(np.array([[1.0, 0.0, 0.0]])), f(np.array([[0.0, 0.0, 0.0]]))
     assert near[0] < 0.2 and far[0] == 0.2
@@ -228,11 +235,11 @@ def test_k7_refusals(call, error, words):
 
 def test_patches_equal_the_builders_surfaces():
     s = builder.sphere_patch((0.0, 0.0, 0.0), 1.0, 0.2, chord_height=1e-3)
-    kw = builder.sphere(0.2, chord_height=1e-3)
+    kw = _built("S", 1e-3)
     assert s["frequency"] == builder.sphere_frequency(1.0, 0.2, chord_height=1e-3)
     assert np.array_equal(s["points"], kw["points"])
     t = builder.torus_patch((0.0, 0.0, 0.0), 1.0, 0.3, 0.2, chord_height=1e-3)
-    assert np.array_equal(t["points"], builder.torus(0.2, chord_height=1e-3)["points"])
+    assert np.array_equal(t["points"], _built("R", 1e-3)["points"])
 
 
 def test_circumradius_per_edge_is_the_regular_tetrahedron_ratio_in_exact_arithmetic():
@@ -249,7 +256,7 @@ def test_circumradius_per_edge_is_the_regular_tetrahedron_ratio_in_exact_arithme
 
 @pytest.mark.parametrize("delta", DELTAS)
 def test_torus_surface_triangles_are_about_equilateral(delta):
-    kw = builder.torus(H, major_radius=1.0, minor_radius=0.3, chord_height=delta)
+    kw = _built("R", delta)
     pts = np.asarray(kw["points"], dtype=float)
     tris = np.array([t for facet in kw["facets"] for t in facet])
     p = pts[tris]
