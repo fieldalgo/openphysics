@@ -150,6 +150,16 @@ def test_a_frame_run_keeps_the_warnings_of_its_document(client, case):
     assert record(client, "frame", doc)["warnings"] == [{"code": code, "path": path, "message": said.message, "acknowledged": None}]
 
 
+def cell(kind) -> dict:
+    """A periodic cell of two layers for a 3D homogenization kind."""
+    return {"openphysics": "0.3", "name": "layers", "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "um", "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 2},
+                "background": {"material": None}, "features": [{"name": "s", "type": "layers", "z0": 0, "layers": [
+                    {"name": "low", "thickness": 1, "material": "a"}, {"name": "high", "thickness": 1, "material": "b"}]}]}}},
+            "materials": {n: {"youngs_modulus": f"{e} GPa", "poisson_ratio": 0.3, "thermal_conductivity": f"{e} W/(m K)"} for n, e in (("a", 10), ("b", 70))},
+            "physics": {"p": {"type": kind, "cell": "whole"}}, "mesh": {"element_size": "1 um"}}
+
+
 def solved_in_a_child() -> dict:
     """A document per kind of the 3D page that is solved in a process of its own, with the warnings of its run."""
     from simcase.flow3d import NAVIER_STOKES, STOKES
@@ -165,7 +175,13 @@ def solved_in_a_child() -> dict:
             "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
             "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
             "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare]),
-            "em.moving_conductor3d": (heavy(example("moving_conductor3d_plate_under_coil")), [spare])}
+            "em.moving_conductor3d": (heavy(example("moving_conductor3d_plate_under_coil")), [spare]),
+            "mechanics.prestressed_modes3d": (heavy(example("prestressed_modes_tension_bar")), [spare]),
+            "mechanics.rotating_modes3d": (heavy(example("rotating_blade_oblique")), [spare]),
+            "thermoelectric.steady3d": (heavy(example("thermoelectric_generator_leg")), [spare]),
+            "thermoelectric.transient3d": (heavy(example("thermoelectric_pulse_cooling")), [spare]),
+            "mechanics.homogenization3d": (heavy(cell("mechanics.homogenization3d")), [spare]),
+            "thermal.homogenization3d": (heavy(cell("thermal.homogenization3d")), [spare])}
 
 
 def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
