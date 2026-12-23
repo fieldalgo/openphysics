@@ -4,6 +4,7 @@
 import numpy as np
 import pytest
 
+from galerkin import shell
 from galerkin.laminated_plate import OrthotropicPly
 from galerkin.mesh import parametric_shell_mesh
 from galerkin.shell import solve_laminated_shell, solve_shell
@@ -47,6 +48,17 @@ def test_supports_and_loads_balance_in_force_and_moment(name):
     missing = np.abs(r.reaction_force.sum(axis=0) + r.applied_force.sum(axis=0)).max() / largest
     print(f"{name}: the vertices alone miss {missing:.3g} of the largest force")
     assert missing > 5e-3
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_totals_do_not_depend_on_the_factorization(name, monkeypatch):
+    """Both solves pass on the forces of the midpoint ties, so the supports carry the same totals."""
+    tied = CASES[name](tube())
+    monkeypatch.setattr(shell, "_tied_solver", lambda *args: None)
+    whole = CASES[name](tube())
+    for a, b in ((tied.support_force, whole.support_force), (tied.support_moment, whole.support_moment)):
+        largest = max(np.linalg.norm(v) for v in b.values())
+        assert a.keys() == b.keys() and all(np.linalg.norm(a[k] - b[k]) <= 1e-9 * largest for k in b)
 
 
 def test_a_shared_corner_counts_once_and_a_held_vertex_has_its_own_total():
