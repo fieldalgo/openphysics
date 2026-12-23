@@ -3678,6 +3678,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The next step is that engine change in galerkin, with its criteria registered on new cases before it is judged; T3b's record above stays as it is."
   - **Impact:** Contact of 3D bodies, frictionless or with Coulomb friction (`mechanics.contact3d`): not established: "the last at most 1e-4"
 
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.00 % (output spacing 0.5 %); rebound **registered, not met** under the contact step cap: 0.98886 / 0.98934 (below); impulse **registered, not met**: −1.95 % / −1.93 % (below)
@@ -4269,3 +4276,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Links to the register of unmet and undecidable criteria; it records no outcome itself.
 
 <!-- register:end -->
+
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
+  - **Cause:** "Both errors are already near the influence of the box's finite size"
+  - **Next action:** not documented
+  - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
