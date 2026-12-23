@@ -70,4 +70,6 @@ Run `python examples/galerkin/cantilever_modes_3d.py` from a checkout with the p
 
 The finest mesh differs from beam theory by 1.94% and 0.39%. The solid includes shear deformation and rotary inertia. Coarse linear tetrahedra overestimate bending stiffness in this example. A separate two-material benchmark compares the first five frequencies and mode shapes to independent scikit-fem assembly on the same mesh, and checks mass orthogonality and the free-component residuals.
 
+**Size of the part (2026-12-23).** The same steel cantilever (1 × 0.1 × 0.13, 16 × 2 × 2 cells, ten modes) solved at 2⁻³⁰ to 2¹⁰ m must give the same $fL$ and shapes within 1e-9 (registered); they agree within 5e-12. The stiffness is divided by a power of two before the eigensolve. Without it, parts of about 1 µm and below were refused with "structural eigenpair residual exceeds 1e-6", because ARPACK's convergence test has an absolute floor that $1/\omega^2$ in s² falls below. Results at ordinary sizes are bit-identical to before.
+
 [Runnable example](../../../examples/galerkin/cantilever_modes_3d.py) · [Independent comparison](../../../tests/galerkin/test_crosscheck_skfem_structural_modes3d.py)

@@ -42,9 +42,13 @@ def solve_block(stiffness, mass, count):
         values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(),
                                       subset_by_index=(0, count - 1))
     else:
-        values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM",
+        # ARPACK's convergence test has an absolute floor, eps^(2/3), on the transformed eigenvalue 1 / omega^2: in
+        # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
+        unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
+        values, vectors = eigsh(stiffness / unit, k=count, M=mass, sigma=0.0, which="LM",
                                 v0=np.random.default_rng(0).standard_normal(size),
                                 **arpack_rng("eigsh"))
+        values = values * unit
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
     return values, vectors
