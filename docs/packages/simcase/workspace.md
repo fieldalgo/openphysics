@@ -556,7 +556,10 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   import refuses only on tolerance tests, which the listing hands over to a repair (`hand_over`), offers *Import with a
   repair that closes gaps of up to about X mm, which the kernel's check finds wider than its tolerance (…)*, naming the
   failing tests; X is the listing's `hand_over_gap_mm` rounded up, since a smaller gap leaves the import refused. Such a
-  solid cannot be ticked without the repair. A solid offered both a repair and accepting it as read (NIST FTC-11)
+  solid cannot be ticked without the repair. When every failing test is a cone-apex test (`SmSurface #5`, `SmSurfOfRevolution #10`; NIST STC-07), the offer says
+  instead that the repair sets the cones' apex rows exactly onto their apex, moving a point up to about X mm, with faces,
+  edges and tolerances kept; once imported, the repair's lines say *Cone apexes closed* with the rows set and the
+  largest move (version 16 section 5.1, method `apex`). A solid offered both a repair and accepting it as read (NIST FTC-11)
   lists the repair first, since it mends the shape; ticking one unticks the other. A surface model is
   offered no repair: its import is refused whatever follows. A sewn gap passes the kernel's check when the
   tolerance it leaves is within the bound the contract excuses (question Q14), and is refused as invalid beyond it.
