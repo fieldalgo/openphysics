@@ -2854,7 +2854,7 @@ Checks:
 Choose **Library → Particles and rays** to run a [particle or ray document](tracing3d.md)
 (`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`) and look at its paths. The page opens one of the four shipped
 examples or a document file as it is, and runs it unchanged with `simcase.run` in a child process; **Cancel** ends the
-run and keeps no result. The page edits nothing, writes no session and is not part of a project file: change the
+run and keeps no result; a run of more than 15 minutes is announced and goes on until it ends or is cancelled. The page edits nothing, writes no session and is not part of a project file: change the
 document in an editor and open it again.
 
 After a run the page shows:
@@ -2867,13 +2867,13 @@ After a run the page shows:
 - a marker at the end of each path, its shape saying how the path ended: a disc is still moving, a square stopped at a
   wall, a triangle left through a boundary, a cross ended at a limit of the trace;
 - **Colour by** how the path ended, its release or its speed (rays have no speed), and **Show arrivals at** one boundary,
-  which greys the other paths;
+  which greys the other paths and says how many of the arrivals there are drawn;
 - the release, number, end, time, speed or optical path length, and place of a path you click;
 - the arrivals per boundary (stopped, escaped, least, mean and greatest arrival time and speed, or optical path length;
   "—" where nothing arrived), how many paths ended in each way, and the [warnings of the run](#warnings-of-a-run) above the drawing.
 
 **Limits.** At most 2,000 paths and 400,000 points are drawn, fewer when the record would pass 8 MB. The paths drawn are
-then an even choice by number, the page says "2000 of 10000 paths are drawn", and the tables still count every path. The
+then one of every boundary reached, way to end and release, and the rest an even choice by number; the page says "2000 of 10000 paths are drawn", and the tables still count every path. The
 speed colours are rounded to 1/65535 of the largest speed; positions are the run's, rounded to 32-bit floats. One run at
 a time. The page draws no field and has no section view, comparison or video export.
 

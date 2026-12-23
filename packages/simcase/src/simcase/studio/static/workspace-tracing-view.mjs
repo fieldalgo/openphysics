@@ -11,11 +11,11 @@ import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {viewCamera} from '/model3d-assets/model3d-model.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import {EXAMPLES_URL,SHAPES,words,setLanguage,entryOf,kindWords,statusWords,modelOf,segments,markers,colours,colouringsOf,
- rowAt,nearest,describe,arrivalTable,statusRows,notArrivedText,drawnText,pathNote,timeText,language,firstOfReleases,quantity,
+ rowAt,nearest,describe,arrivalTable,statusRows,notArrivedText,drawnText,drawnAtText,pathNote,timeText,language,firstOfReleases,quantity,
  releaseColour,statusColour} from './workspace-tracing.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=250,DEADLINE_MS=15*60*1000,PLAY_MS=200;
+const POLL_MS=250,LONG_MS=15*60*1000,PLAY_MS=200;
 const MARKER_PX={moving:9,stopped:11,escaped:12,ended:13};
 
 /** Vertex colours are read as linear light, the page's colours are sRGB: the linear value of each byte, so that a path has
@@ -124,20 +124,22 @@ export function createTracingView(ctx){
   const mine=running={id:null,cancelled:false,started:Date.now()},asked=doc;stop();render();
   try{
    mine.id=(await ctx.request('/api/tracing/run',{doc:asked})).run;if(mine.cancelled)await cancel();
-   const url=`/api/tracing/runs/${encodeURIComponent(mine.id)}`;let status;
+   const url=`/api/tracing/runs/${encodeURIComponent(mine.id)}`;let status,long=false;
    for(;;){
     status=await ctx.get(url);if(status.status!=='running')break;
-    if(Date.now()-mine.started>DEADLINE_MS)throw new Error(words('timeout'));
+    // a long run is only announced: it goes on at the server, so the page keeps following it and offers Cancel
+    if(!long&&Date.now()-mine.started>LONG_MS){long=true;if(asked===doc)say(words('still_running',{minutes:LONG_MS/60000}));}
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
-   if(status.status==='cancelled'){if(asked===doc)say(words('cancelled'));return;}
+   if(asked!==doc)return;                              // another document is open: this run's end is not its news
+   if(status.status==='cancelled'){say(words('cancelled'));return;}
    if(status.status!=='done'){if(status.error?.path)refusal=status.error;throw new Error(status.error?.detail||'The run failed.');}
    const answer=await ctx.get(url+'/record');if(asked!==doc)return;
    model=modelOf(answer);model.first=firstOfReleases(doc);record=answer;runs++;picked=null;instant=model.times-1;highlight='';selection='run';
    if(!colouringsOf(model).includes(by))by='status';
    surface?.show(model);
    say(words('run_done',{n:runs,total:record.total,seconds:Number(status.seconds.toPrecision(3))}));
-  }catch(e){say(e.message,'error');}
+  }catch(e){if(asked===doc)say(e.message,'error');}
   finally{if(running===mine)running=null;render();}
  }
  async function openFile(file){
@@ -192,6 +194,7 @@ export function createTracingView(ctx){
    `<label>${esc(words('highlight'))} <select data-trace-highlight><option value="">${esc(words('all'))}</option>${record.boundary_names.map((n,i)=>`<option value="${i}"${String(i)===highlight?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`+
    `<button type="button" data-trace-view="iso">${esc(words('iso'))}</button><button type="button" data-trace-view="fit">${esc(words('fit'))}</button></div>`+
    (model.rays?'':`<div class="trace-time"><button type="button" data-trace-play>${esc(words(playing===null?'play':'pause'))}</button><label>${esc(words('time'))} <input type="range" min="0" max="${model.times-1}" step="1" value="${instant}" aria-valuetext="${esc(timeText(model,instant))}" data-trace-time></label> <output data-trace-time-label>${esc(timeText(model,instant))}</output></div>`)+
+   `<p class="note" data-trace-drawn-at aria-live="polite">${esc(drawnAt())}</p>`+
    `<div class="trace-stage" data-trace-stage></div>${failed?`<p role="alert">${esc(failed)}</p>`:''}<div class="trace-legend" data-trace-legend>${legend()}</div>`+
    `<p class="note trace-pick" data-trace-pick aria-live="polite"></p>`+
    `<h3>${esc(words('arrivals'))}</h3><div class="p2d-table"><table class="mag-values" data-trace-arrivals><thead><tr>${t.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.cells.map((c,j)=>j?`<td>${esc(c)}</td>`:`<th scope="row">${esc(c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+
@@ -218,7 +221,8 @@ export function createTracingView(ctx){
   host.querySelectorAll('[data-trace-view]').forEach(b=>b.onclick=()=>b.dataset.traceView==='fit'?surface?.fit():surface?.setView('iso'));
   place(host.querySelector('[data-trace-stage]'));showPick();again();
  }
- function repaint(){surface?.paint(by,highlight===''?null:Number(highlight));const l=document.querySelector('[data-trace-legend]');if(l)l.innerHTML=legend();}
+ const drawnAt=()=>highlight===''?'':drawnAtText(record,model,Number(highlight));
+ function repaint(){const at=document.querySelector('[data-trace-drawn-at]');if(at)at.textContent=drawnAt();surface?.paint(by,highlight===''?null:Number(highlight));const l=document.querySelector('[data-trace-legend]');if(l)l.innerHTML=legend();}
  /** One canvas for the page's life: it is moved into each new drawing, so the camera and the WebGL context stay. */
  function place(stage){
   try{
