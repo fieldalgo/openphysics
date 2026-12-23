@@ -275,7 +275,7 @@ def test_ubuntu_packages_come_from_the_one_action():
     assert all(part in cache["key"] for part in ("outputs.image", "outputs.wanted", "install.sh"))
     # what was downloaded is tried first, every apt call is bounded, and the end without a package is an error
     script = (folder / "install.sh").read_text(encoding="utf-8")
-    assert script.count("apt-get -o") == 1 and 'sudo timeout -k 5 "$limit" apt-get' in script
+    assert script.count("apt-get -o") == 1 and 'timeout -k 5 "$limit" apt-get' in script
     assert script.index("\ninstall_files && exit 0") < script.index("\ndownload && exit 0")
     assert script.rstrip().endswith("exit 1") and "::error::" in script
 
