@@ -57,7 +57,9 @@ LEVEL_NOTE = "|p| = 0: no level"
 NO_ABSORPTION = "not defined here (see W-ABSORPTION-PLANE-WAVE)"
 CONDITIONS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
 #: bytes of a record before base64: the mesh once (coordinates float64, triangles and edges uint32), per kept frequency
-#: three float32 fields at the P2 nodes; JSON rows per frequency and per boundary
+#: three float32 fields at the P2 nodes, and those of the last kept frequency once more (the record's top-level fields);
+#: JSON rows per frequency and per boundary. The resonator at 0.1 mm with one frequency kept measured 8.42 MB against
+#: an estimate of 8.93 MB (before counting the top-level fields again, 6.29 MB: the first estimate missed them)
 MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE = 17, 12, 8
 FIELDS, BYTES_PER_VALUE = 3, 4
 JSON_BYTES_PER_FREQUENCY, JSON_BYTES_PER_BOUNDARY = 3000, 900
@@ -117,7 +119,7 @@ def edge_count(triangles_) -> int:
 
 def record_bytes(nodes, triangles_, edges, kept, frequencies_, boundaries) -> int:
     raw = MESH_BYTES_PER_NODE * nodes + MESH_BYTES_PER_TRIANGLE * triangles_ + MESH_BYTES_PER_EDGE * edges
-    raw += FIELDS * BYTES_PER_VALUE * (nodes + edges) * kept
+    raw += FIELDS * BYTES_PER_VALUE * (nodes + edges) * (kept + 1)
     return int((raw * 4 / 3 + (JSON_BYTES_PER_FREQUENCY + JSON_BYTES_PER_BOUNDARY * boundaries) * frequencies_)
                * RECORD_MARGIN)
 
