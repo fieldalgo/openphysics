@@ -179,7 +179,24 @@ def three_contact_diode():
     return Mesh(mesh.nodes, mesh.triangles, boundary, mesh.boundary_edges), inputs
 
 
+def s3_symmetric(y, sc):
+    """Amendment 2, item 6: every pair judged against its own entry, real and imaginary parts apart, plus the two
+    entries' rounding scales (entries under their scale skipped, amendment 1 item 7)."""
+    n = y.shape[0]
+    for k in range(n):
+        for j in range(k + 1, n):
+            for part in (np.real, np.imag):
+                a, b, sa, sb = part(y[k, j]), part(y[j, k]), part(sc[k, j]), part(sc[j, k])
+                if abs(a) < sa or abs(b) < sb:
+                    continue
+                if abs(a - b) > 1e-10 * abs(a) + sa + sb:
+                    return False
+    return True
+
+
 def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
+    """G5's diode with a third ohmic contact on the left side, 0.5 to 1.0 um above the bottom (p substrate), at
+    0 V and 15 frequencies from 1e2 to 1e14 rad/s."""
     mesh, inputs = three_contact_diode()
     omegas = np.logspace(2, 14, 15)
     sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
@@ -193,8 +210,7 @@ def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
         off = ~np.eye(3, dtype=bool)
         skipped.append(int(np.sum(below)))
         assert np.sum(below & off) <= np.sum(off) / 2, "S3 not decidable at this frequency"
-        pair = ~(below | below.T)
-        assert np.all(np.abs(y - y.T)[pair] <= 1e-10 * biggest)
+        assert s3_symmetric(y, sc)
         assert np.linalg.eigvalsh((y + y.conj().T) / 2).min() >= -1e-12 * biggest - np.max(np.abs(sc))
     print("S3 entries below their rounding scale, per frequency:", skipped)
     worst = np.max(np.abs(ss.weighted_admittance_per_depth - Y)                      # S11
@@ -357,15 +373,15 @@ def test_s4c_s9a_s9b_the_gate_capacitance_derivative_and_the_high_frequency_plat
 # ---- S4a: the long diode's conductance against the derivative of its DC current ---------------------------
 
 def test_s4a_the_conductance_is_the_derivative_of_the_dc_current():
-    """G3's long diode. 0.2 and 0.3 V: central differences with dV = 1e-4 V, within 1e-5. -1 V (amendment 1, item
-    3): Richardson of dV = 1e-2 and 5e-3 V, decidable only if every DC current's rounding scale is at most
-    2e-9 |I|; it is not (3.6e-9), so -1 V is reported not decidable (the values agree to 1.2e-6)."""
+    """G3's long diode. 0.2 and 0.3 V: central differences with dV = 1e-4 V, within 1e-5. -1 V was removed by
+    amendment 2 (post hoc): the current changes by 1.3e-7 of itself over 2e-4 V, so the gate cannot be decided in
+    double precision; S4d covers reverse bias."""
     n_doping, ni, mu, tau, height = 1e23, 1e18, 0.1, 1e-6, 1e-6
     diffusion_length = np.sqrt(mu * VT * tau)
     far, middle = 21 * diffusion_length, 0.2e-6
     mesh = layered_rectangle_mesh([far, far + middle, far + 2 * middle, 2 * far + 2 * middle], height,
                                   [300, 100, 100, 300], 1, region_names=["p_far", "p_mid", "n_mid", "n_far"])
-    steps = {-1.0: (1e-2, 5e-3), 0.2: (1e-4,), 0.3: (1e-4,)}
+    steps = {0.2: (1e-4,), 0.3: (1e-4,)}
     biases = [v for volts, ds in steps.items() for d in ds for v in (volts - d, volts + d)] + list(steps)
     sweep = solve_drift_diffusion(
         mesh, relative_permittivity=11.7, temperature=T, intrinsic_carrier_concentration=ni,
@@ -382,15 +398,9 @@ def test_s4a_the_conductance_is_the_derivative_of_the_dc_current():
     for volts, ds in steps.items():
         g0 = at[round(volts, 12)].small_signal.quasi_static_conductance_per_depth[0, 0]
         slopes = [(current(volts + d) - current(volts - d)) / (2 * d) for d in ds]
-        reference = slopes[0] if len(slopes) == 1 else (4 * slopes[1] - slopes[0]) / 3
+        reference = slopes[0]
         print(f"S4a at {volts} V: {g0 / reference - 1:.3g}")
-        if volts < 0:
-            used = [volts] + [volts + d for d in ds] + [volts - d for d in ds]
-            worst = max(at[round(v, 12)].solver["current_rounding_scale_per_depth"]["left"] / abs(current(v))
-                        for v in used)
-            assert worst > 2e-9                      # not decidable by amendment 1, item 3; recorded, not asserted
-        else:
-            assert abs(g0 / reference - 1) <= 1e-5, volts
+        assert abs(g0 / reference - 1) <= 1e-5, volts
 
 
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
@@ -531,7 +541,7 @@ def test_sj5_the_ac_voltage_on_psi_only_fails_s1(monkeypatch):
     assert s1_s2_fail()
 
 
-def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1_or_s2(monkeypatch):
+def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1(monkeypatch):
     original = ss_module.Linearisation.__init__
 
     def moving_reference(self, problem, state, contacts):
@@ -544,16 +554,21 @@ def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1_or_s2(monkeypatch)
                 b[problem.N + problem.Ns + k] = 0.0
 
     monkeypatch.setattr(ss_module.Linearisation, "__init__", moving_reference)
-    assert s1_s2_fail()
+    error, _, _ = bar_admittance()
+    assert error > 1e-10                                  # amendment 2, item 8: SJ7 fails S1
 
 
-def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_wrong_or_below_rounding():
+def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_flagged_by_its_rounding_scale():
+    """Amendment 2, item 8: the gate SJ8 fails is the rounding scale. -Im Y / omega at 1e-12 rad/s equals C(0) to
+    1.5e-15, so S4b alone does not catch it (registered, not met for S4b); Im Y (about 5e-24 S/m) is far under its
+    imaginary rounding scale, which flags the value as rounding."""
     _, sweep = pn_strip(1e23, 1e16, length=4e-6, divisions=400, height=1e-8,
                         ohmic_contacts={"left": -1.0, "right": 0.0}, bias_step=0.5, frequency=[1e-12 / (2 * np.pi)])
     ss = sweep[0].small_signal
     c0 = ss.quasi_static_capacitance_per_depth[0, 0]
     y, scale = ss.admittance_per_depth[0, 0, 0], ss.admittance_rounding_scale_per_depth[0, 0, 0]
-    assert abs(-y.imag / 1e-12 - c0) > 1e-6 * c0 or abs(y.imag) < scale.imag
+    assert abs(y.imag) < scale.imag
+    assert abs(-y.imag / 1e-12 - c0) <= 1e-6 * c0          # recorded: S4b does not fail
 
 
 def test_sj6_recombination_dropped_from_the_linearisation_fails_s7(monkeypatch):
@@ -752,3 +767,216 @@ def test_s5r_the_depletion_capacitance_converges_to_the_closed_form():
     print("S5r errors per level (rows) and reverse bias (columns):", errors.tolist(), "order", order.tolist())
     assert np.all(errors[2] <= 1e-3)
     assert np.all(order >= 1.8)
+
+
+# ---- amendment 2 (post hoc, after the second review) ----------------------------------------------------
+
+def frozen_density(original):
+    """SJ9's linearisation: n^ = 0 on the inversion-layer nodes in place of their electron continuity."""
+    def init(self, problem, state, contacts):
+        original(self, problem, state, contacts)
+        n, _ = problem.densities(state)
+        s, N = problem.s, problem.N
+        layer = np.flatnonzero(n[s] >= 1e-8 * np.max(n[s]))
+        layer = layer[~np.isin(s[layer], problem.carrier_fixed)]
+        rows = N + layer
+        jac = self.jac
+        keep = ~np.isin(jac.rows, rows)
+        self.jac = CooMatrix(np.concatenate([jac.rows[keep], rows, rows]),
+                             np.concatenate([jac.cols[keep], rows, s[layer]]),
+                             np.concatenate([jac.values[keep], np.ones(len(rows)), -np.ones(len(rows))]), jac.shape)
+        keep = ~np.isin(self.M_free.rows, rows)
+        self.M_free = CooMatrix(self.M_free.rows[keep], self.M_free.cols[keep], self.M_free.values[keep],
+                                self.M_free.shape)
+    return init
+
+
+def s9d_errors(eps_oxide, phi_ms):
+    """C(1e8 rad/s) / C_HF(frozen-number reference) - 1 at gate 0 V on the three levels."""
+    _, high = frozen_number_capacitance(0.0, phi_ms, eps_oxide)
+    errors = []
+    for level in (1, 2, 4):
+        _, sweep, _ = mos_solve(level, [0.0], phi_ms, eps_oxide, frequency=[1e8 / (2 * np.pi)])
+        ss = sweep[0].small_signal
+        k = ss.contacts.index("left")
+        errors.append(ss.capacitance_per_depth[0, k, k] / 1e-8 / high - 1)
+    return errors
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("eps_oxide", [11.7, 3.9])
+def test_s9d_the_high_frequency_capacitance_against_the_frozen_number_reference(eps_oxide):
+    """Amendment 2, item 1 (post hoc): phi -0.9 V, gate 0 V, C(1e8 rad/s) within 2.5e-3 of the frozen-number
+    value on the finest level (11.7: 2.3e-3, 1.1e-3, 3.8e-4; 3.9: 3.1e-4, 8.3e-5, 2.1e-5)."""
+    errors = s9d_errors(eps_oxide, -0.9)
+    print("S9d", eps_oxide, errors)
+    assert abs(errors[-1]) <= 2.5e-3
+
+
+@pytest.mark.slow
+def test_sj9_the_local_density_frozen_fails_s9d(monkeypatch):
+    """At eps_ox 11.7 the frozen-density limit is 1.0e-2 off. (At 3.9 it is only 2.1e-4 off, inside the gate: that
+    case does not separate the limits, recorded.)"""
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", frozen_density(ss_module.Linearisation.__init__))
+    assert abs(s9d_errors(11.7, -0.9)[-1]) > 2.5e-3
+
+
+def graded_mos_solve(level, gates, phi_ms, eps_oxide, **kwargs):
+    """G10's strip with a graded 10 nm silicon layer at the interface: h = 0.08 / level nm there."""
+    mesh = layered_rectangle_mesh([10e-9, 20e-9, 210e-9, 1010e-9], 1e-8,
+                                  [10 * level, 125 * level, 95 * level, 50 * level], 1,
+                                  region_names=["oxide", "interface", "near", "far"])
+    return solve_drift_diffusion(
+        mesh, relative_permittivity={"oxide": eps_oxide, "interface": 11.7, "near": 11.7, "far": 11.7},
+        temperature=T, intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
+        acceptor_concentration=1e23, electron_lifetime=1e-7, hole_lifetime=1e-7, insulator_regions=["oxide"],
+        ohmic_contacts={"right": 0.0}, gate_contacts={"left": gates}, work_function_difference={"left": phi_ms},
+        **kwargs)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("eps_oxide, phi_ms, gates", G10_GATES)
+def test_s8g_the_mos_capacitance_on_a_mesh_that_resolves_the_surface(eps_oxide, phi_ms, gates):
+    """Amendment 2, item 2 (post hoc): S8 on a graded interface layer (h at most 0.1 of the surface Debye length),
+    the same gate: within 1e-3 on the finest level and falling. Slow (about 40 s in all)."""
+    errors = []
+    for level in (1, 2, 4):
+        sweep = graded_mos_solve(level, list(gates), phi_ms, eps_oxide, frequency=[1e8 / (2 * np.pi)])
+        row = []
+        for gate, result in zip(gates, sweep):
+            ss = result.small_signal
+            k = ss.contacts.index("left")
+            row.append(ss.quasi_static_capacitance_per_depth[k, k] / mos_capacitance(gate, phi_ms, eps_oxide) - 1)
+        errors.append(row)
+    for gate, (e1, e2, e4) in zip(gates, np.array(errors).T):
+        print(f"S8g {eps_oxide}/{phi_ms} at {gate} V: {e1:.3g}, {e2:.3g}, {e4:.3g}")
+        assert abs(e4) <= 1e-3 and abs(e4) <= abs(e1)
+
+
+def graded_three_contact_diode():
+    """The three-contact diode on a graded x spacing: 1.5 um at 0.05 um, then 2.5 um at 0.1 um."""
+    _, inputs = three_contact_diode()
+    base = layered_rectangle_mesh([1.5e-6, 4e-6], 2e-6, [30, 25], 20)
+    top, left = base.boundary["top"], base.boundary["left"]
+    x, y = base.nodes[top, 0], base.nodes[left, 1]
+    boundary = dict(base.boundary, cathode=top[(x >= 0.2e-6 - 1e-15) & (x <= 1.0e-6 + 1e-15)],
+                    side=left[(y >= 0.5e-6 - 1e-15) & (y <= 1.0e-6 + 1e-15)])
+    return Mesh(base.nodes, base.triangles, boundary, base.boundary_edges), inputs
+
+
+def s2_s3_hold_on_the_graded_diode():
+    mesh, inputs = graded_three_contact_diode()
+    sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
+                                  frequency=[1e10 / (2 * np.pi), 1e12 / (2 * np.pi)], **inputs)
+    ss = sweep[0].small_signal
+    for y, sc in zip(ss.admittance_per_depth, ss.admittance_rounding_scale_per_depth):
+        biggest = np.max(np.abs(y))
+        sums = all(rounding_ok(y[:, j].sum(), abs(sc[:, j]).sum(), 1e-12 * biggest) for j in range(3))
+        if not (sums and s3_symmetric(y, sc)):
+            return False
+    return True
+
+
+def test_s2_s3_hold_on_a_graded_mesh():
+    """Amendment 2, item 5 (post hoc)."""
+    assert s2_s3_hold_on_the_graded_diode()
+
+
+def test_sj3_barycentric_volumes_fail_s2_or_s3_on_the_graded_mesh(monkeypatch):
+    original = ss_module.storage
+
+    def barycentric(problem, state):
+        m = original(problem, state)
+        tri, nodes = problem.d.triangles, problem.d.nodes
+        p = nodes[tri]
+        a = 0.5 * np.abs((p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1])
+                         - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
+        area = np.zeros(problem.N)
+        np.add.at(area, tri.ravel(), np.repeat(a / 3, 3))
+        ratio = np.ones(m.shape[0])
+        ratio[problem.N:problem.N + problem.Ns] = area[problem.s] / problem.vol[problem.s]
+        ratio[problem.N + problem.Ns:] = area[problem.s] / problem.vol[problem.s]
+        return CooMatrix(m.rows, m.cols, m.values * ratio[m.rows], m.shape)
+
+    monkeypatch.setattr(ss_module, "storage", barycentric)
+    assert not s2_s3_hold_on_the_graded_diode()
+
+
+def test_s16_the_whole_conductance_matrix_is_the_derivative_of_the_dc_currents():
+    """Amendment 2, item 9 (post hoc): the three-contact diode at 0.3 V forward (bottom and side), every contact
+    moved by +-1e-4 V in turn: each entry of Re Y(omega -> 0) within 1e-5 of itself (measured: 2.4e-6)."""
+    mesh, inputs = three_contact_diode()
+    names, base, dv = ["bottom", "cathode", "side"], {"bottom": 0.3, "cathode": 0.0, "side": 0.3}, 1e-4
+    volts = {k: [] for k in names}
+    for j in names:
+        for sign in (1, -1):
+            for k in names:
+                volts[k].append(base[k] + (sign * dv if k == j else 0.0))
+    for k in names:
+        volts[k].append(base[k])
+    sweep = solve_drift_diffusion(mesh, ohmic_contacts=volts, frequency=[1e-3], **inputs)
+    ss = sweep[6].small_signal
+    order = [ss.contacts.index(n) for n in names]
+    g = ss.quasi_static_conductance_per_depth[np.ix_(order, order)]
+    for jj in range(3):
+        for ii, i in enumerate(names):
+            slope = (sweep[2 * jj].inward_current_per_depth[i] - sweep[2 * jj + 1].inward_current_per_depth[i]) / (2 * dv)
+            assert abs(g[ii, jj] / slope - 1) <= 1e-5, (i, names[jj])
+
+
+def test_s17_a_partial_gate_s_capacitance_row_is_the_derivative_of_its_charge():
+    """Amendment 2, item 9 (post hoc): 1 um of p silicon under a 10 nm oxide row, a gate on 0.3 to 0.7 um of the
+    top, ohmic contacts on the bottom and on the left side (0.05 to 0.15 um), gate at 0.2 V. The gate row of C(0)
+    against dQ_g/dV_j, Q_g by Gauss's law on the gate nodes, within 1e-5 of C_gg (measured: 2.3e-9)."""
+    width, silicon = 1e-6, 0.2e-6
+    base = rectangle_mesh(width, silicon + 10e-9, 50, 21)
+    regions = np.where(base.nodes[base.triangles].mean(axis=1)[:, 1] > silicon, 0, 1)
+    top, left = base.boundary["top"], base.boundary["left"]
+    x, y = base.nodes[top, 0], base.nodes[left, 1]
+    boundary = dict(base.boundary, gate=top[(x >= 0.3e-6 - 1e-15) & (x <= 0.7e-6 + 1e-15)],
+                    side=left[(y >= 0.05e-6 - 1e-15) & (y <= 0.15e-6 + 1e-15)])
+    mesh = Mesh(base.nodes, base.triangles, boundary, base.boundary_edges, regions=regions,
+                region_names=["oxide", "si"])
+    eps_r = np.where(regions == 0, 3.9, 11.7)
+    p = mesh.nodes[mesh.triangles]
+    pairs, coupling = [], []
+    for k in range(3):
+        i, j = (k + 1) % 3, (k + 2) % 3
+        u, v = p[:, i] - p[:, k], p[:, j] - p[:, k]
+        pairs.append(mesh.triangles[:, [i, j]])
+        coupling.append(eps_r * (u * v).sum(1) / (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / 2)
+    pairs, coupling = np.concatenate(pairs), np.concatenate(coupling)
+    on_gate = np.zeros(len(mesh.nodes), dtype=bool)
+    on_gate[boundary["gate"]] = True
+
+    def gate_charge(psi):
+        d = psi[pairs[:, 0]] - psi[pairs[:, 1]]
+        return epsilon_0 * (np.sum((coupling * d)[on_gate[pairs[:, 0]]]) - np.sum((coupling * d)[on_gate[pairs[:, 1]]]))
+
+    names, base_v, dv = ["gate", "bottom", "side"], {"gate": 0.2, "bottom": 0.0, "side": 0.0}, 1e-4
+    volts = {k: [] for k in names}
+    for j in names:
+        for sign in (1, -1):
+            for k in names:
+                volts[k].append(base_v[k] + (sign * dv if k == j else 0.0))
+    for k in names:
+        volts[k].append(base_v[k])
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity={"oxide": 3.9, "si": 11.7}, temperature=T, intrinsic_carrier_concentration=1e16,
+        electron_mobility=0.14, hole_mobility=0.045, acceptor_concentration=1e23, electron_lifetime=1e-7,
+        hole_lifetime=1e-7, insulator_regions=["oxide"], ohmic_contacts={"bottom": volts["bottom"], "side": volts["side"]},
+        gate_contacts={"gate": volts["gate"]}, frequency=[1e3])
+    ss = sweep[6].small_signal
+    row = ss.quasi_static_capacitance_per_depth[ss.contacts.index("gate")]
+    derivative = [(gate_charge(sweep[2 * j].electric_potential) - gate_charge(sweep[2 * j + 1].electric_potential))
+                  / (2 * dv) for j in range(3)]
+    for j, name in enumerate(names):
+        assert abs(row[ss.contacts.index(name)] - derivative[j]) <= 1e-5 * abs(derivative[0]), name
+
+
+def test_sj10_hertz_used_as_radians_per_second_fails_s1(monkeypatch):
+    """Amendment 2, item 10 (post hoc): the frequency taken as omega (not multiplied by 2 pi)."""
+    original = ss_module.Linearisation.admittance
+    monkeypatch.setattr(ss_module.Linearisation, "admittance", lambda self, f: original(self, f / (2 * np.pi)))
+    error, _, _ = bar_admittance()
+    assert error > 1e-10
