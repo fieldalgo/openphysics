@@ -49,7 +49,7 @@ export const KOREAN=Object.freeze({
  "W-JOINT-OPENS":"붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",
- "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼움. 손실 법칙은 이를 고려하지 않음.",
+ "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼워 손실 법칙이 맞지 않거나, 철심의 폭보다 두꺼움.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
  "W-LOAD-ON-SUPPORT":"지지가 잡은 성분에 하중이 있음. 그만큼은 지지로 바로 가서 아무것도 누르지 않음.",

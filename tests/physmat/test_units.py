@@ -3084,6 +3084,12 @@ def test_kilowatts_per_cubic_metre_and_watts_per_kilogram():
         err = convert("1.3 W/kg", name).error
         assert err.code == "E-UNIT-DIMENSION" and err.message.count("mass density") == 1, err.message
         assert "dimension of" not in err.message
+        for unit in ("W kg^-1", "mW/g", "kW/kg", "W/g", "W/lb"):
+            assert "mass density" in convert(f"1.3 {unit}", name).error.message, unit
+    for text, name in (("5 W/kg", "length"), ("5 kW/m^3", "length")):              # what does not help is not said
+        message = convert(text, name).error.message
+        assert "mass density" not in message and "core_loss" not in message and "hysteresis" not in message
+    assert "dimension of heat_source_density" in convert("5 kW/m^3", "thermal_conductivity").error.message
 
 
 def _render(factors: list) -> str:

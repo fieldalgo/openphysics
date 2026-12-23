@@ -152,13 +152,12 @@ def _sheets(doc, p, region_materials):
                                          * float(spec["thickness"]) ** 2)
 
 
-def _warn_thick(doc, path, region, spec, mu, limit, what, excess):
+def _warn_thick(doc, path, region, spec, mu, what, excess, fits):
     large = f"{excess:.3g} times too large" if excess >= 2 else f"{100 * (excess - 1):.3g} % too large"
     harmonic.warn(doc, "W-LAMINATION-THICK", f"{path}.{KEY}.regions.{region}.thickness", (
         f"region {region!r}: {what}. The classical part of the bertotti law assumes a sheet thinner than the skin depth; at "
         f"this relative_permeability ({mu:.6g}) it comes out {large}, and the hysteresis and excess parts "
-        f"leave out the uneven flux too. The law fits below about {limit:.4g} Hz here; for higher frequencies use "
-        "a thinner sheet, or a steinmetz law fitted at these frequencies"))
+        f"leave out the uneven flux too. {fits}. Otherwise use a thinner sheet, or a steinmetz law fitted at these frequencies"))
 
 
 def check_sheets(doc, h, p, path, frequencies):
@@ -170,8 +169,9 @@ def check_sheets(doc, h, p, path, frequencies):
         ratio = float(np.sqrt(top / limit))
         if ratio > SKIN_DEPTHS:
             d = float(spec["thickness"])
-            _warn_thick(doc, path, region, spec, mu, limit, f"its sheets are {d:.4g} m thick, {ratio:.3g} times the skin depth "
-                        f"at {top:.6g} Hz ({d / ratio:.3g} m)", 1 / float(skin_factor(ratio)))
+            _warn_thick(doc, path, region, spec, mu, f"its sheets are {d:.4g} m thick, {ratio:.3g} times the skin depth "
+                        f"at {top:.6g} Hz ({d / ratio:.3g} m)", 1 / float(skin_factor(ratio)),
+                        f"The law fits below about {limit:.4g} Hz here")
 
 
 def waveform_excess(b, period, weight, limit) -> float:
@@ -198,9 +198,9 @@ def _check_sheets_in_time(doc, p, path, mesh, window, axisymmetric):
         excess = waveform_excess(window[:, mine], period, weight[mine], limit)
         if excess > 1 / float(skin_factor(SKIN_DEPTHS)):
             d = float(spec["thickness"])
-            _warn_thick(doc, path, region, spec, mu, limit, f"its sheets are {d:.4g} m thick and the skin depth at the "
+            _warn_thick(doc, path, region, spec, mu, f"its sheets are {d:.4g} m thick and the skin depth at the "
                         f"{1 / period:.6g} Hz of the period is {d * np.sqrt(limit * period):.3g} m, less at its harmonics",
-                        excess)
+                        excess, f"The law fits a flux density whose harmonics that carry loss all lie below about {limit:.4g} Hz")
 
 
 def _handoff(doc):
@@ -208,18 +208,19 @@ def _handoff(doc):
     return handoff_03(doc)
 
 
-def refuse_thick_sheets(p, path, mesh):
-    """Refuse a sheet thicker than its meshed region is wide (the shorter side of the box around it): a thickness in the
-    wrong unit, found before the solve."""
-    for region, spec in ((p.get(KEY) or {}).get("regions") or {}).items():
+def check_width(doc, p, path, mesh):
+    """``W-LAMINATION-THICK`` for a sheet thicker than its meshed region is wide (the shorter side of the box around it):
+    usually a thickness in the wrong unit, though sheets stacked along the depth can be."""
+    for region, spec in p[KEY]["regions"].items():
         if spec["law"] != "bertotti" or region not in mesh.region_names:
             continue
         nodes = np.asarray(mesh.nodes)[np.unique(np.asarray(mesh.triangles)[_used(mesh, [region])])]
         width, d = float(np.ptp(nodes, axis=0).min()), float(spec["thickness"])
         if d > width * (1 + WHOLE):
-            at = f"{path}.{KEY}.regions.{region}.thickness"
-            common.refuse(f"{at}: one sheet is {d:.6g} m thick and region {region!r} is only {width:.6g} m wide. Give the "
-                          "thickness of one lamination, not of the stack, and check its unit", at, "E-DOMAIN")
+            harmonic.warn(doc, "W-LAMINATION-THICK", f"{path}.{KEY}.regions.{region}.thickness", (
+                f"region {region!r}: one sheet is {d:.6g} m thick and the region only {width:.6g} m wide. Give the thickness of "
+                "one lamination, not of the stack, and check its unit. Sheets stacked along the depth of a narrow region can be "
+                "this thick; the classical part then takes them as wide sheets and is too large"))
 
 
 def _drives(p):
@@ -328,6 +329,8 @@ class CoreLoss:
     depth: float | None
     #: the largest flux density in the regions with a law (T), at any instant
     peak: float
+    #: the regions with a Bertotti law whose material has a relative_permeability of 1
+    nonmagnetic: list
     window: dict | None = None
 
     @property
@@ -372,31 +375,43 @@ class CoreLoss:
                           for r, law in self.laws.items() if r in self.mesh.region_names}
         out["maximum_magnetic_flux_density"] = results_common.value_object(self.peak, "magnetic_flux_density")
         out["note"], out["material"] = NOTE, LINEAR
+        if self.nonmagnetic:
+            out["skin_depth_of_the_sheets"] = self._nonmagnetic()
         if self.window is not None:
             out["window"] = self.window
         return out
 
+    def _nonmagnetic(self) -> str:
+        return (f"{', '.join(self.nonmagnetic)}: relative_permeability is 1 (the default), so the sheets are compared with the "
+                "skin depth of a nonmagnetic metal; give the material the relative_permeability of its steel")
+
     def result_lines(self) -> list:
         unit = "W" if self.axisymmetric else "W/m"
         values = ", ".join(f"{self.total(r.core_loss_density):.8g}" for r in self.results)
-        peak = f"largest flux density in the core regions {self.peak:.4g} T; {LINEAR}"
+        more = [f"largest flux density in the core regions {self.peak:.4g} T; {LINEAR}"]
+        if self.nonmagnetic:
+            more.append(self._nonmagnetic())
         if self.window is None:
-            return [f"core loss {values} {unit} (sinusoidal, not in the Joule loss)", peak]
+            return [f"core loss {values} {unit} (sinusoidal, not in the Joule loss)", *more]
         w = self.window
         before = w["change_from_previous_period"]
         return [f"core loss {values} {unit} (not in the Joule loss), over {w['start']['value']:.8g} s to "
                 f"{w['end']['value']:.8g} s; ends of B differ by {w['largest_periodicity_gap']:.3g} of its range; " + (
-                    "settling not checked" if before is None else f"{before:.3g} from the period before"), peak]
+                    "settling not checked" if before is None else f"{before:.3g} from the period before"), *more]
 
 
-def time_harmonic(p, mesh, solved, depth) -> CoreLoss:
+def _nonmagnetic(doc, p) -> list:
+    return [region for region, _spec, mu, _limit in _sheets(doc, p, harmonic.region_materials(_handoff(doc))) if mu == 1]
+
+
+def time_harmonic(doc, p, path, mesh, solved, depth) -> CoreLoss:
     from galerkin.core_loss import sinusoidal_core_loss
     table = laws(p)
     b = np.stack([np.asarray(s.magnetic_flux_density) for s in solved])[:, _used(mesh, table)]
     # the semi-major axis of the ellipse that B traces
     peak = np.sqrt((np.sum(np.abs(b) ** 2, axis=2) + np.abs(np.sum(b ** 2, axis=2))) / 2).max(initial=0.0)
     return CoreLoss(mesh, table, [sinusoidal_core_loss(magnetic_flux_density=s.magnetic_flux_density, frequency=s.frequency,
-                                                       loss=table, mesh=mesh) for s in solved], False, depth, float(peak))
+                                                       loss=table, mesh=mesh) for s in solved], False, depth, float(peak), _nonmagnetic(doc, p))
 
 
 def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
@@ -416,7 +431,8 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
         common.refuse(f"{where}: the last {float(p[KEY]['period']):.9g} s of the run are not one period: {exc}. Run longer, "
                       "or correct the period", where)
     peak = float(np.sqrt(np.sum(b[:, used] ** 2, axis=2)).max(initial=0.0))
-    out = CoreLoss(mesh, table, [last], axisymmetric, depth, peak, {})
+    out = CoreLoss(mesh, table, [last], axisymmetric, depth, peak, _nonmagnetic(doc, p), {})
+    check_width(doc, p, path, mesh)
     _check_sheets_in_time(doc, p, path, mesh, window, axisymmetric)
     # the elements the engine judges: those whose B varies by more than NEGLIGIBLE_RANGE of the largest variation
     judged = used & (span > NEGLIGIBLE_RANGE * span[used].max(initial=0.0))
