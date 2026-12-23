@@ -18,7 +18,7 @@
 //  K2  the model tree and the view with the keyboard alone (arrows, Home/End, Enter; +/−, arrows, Enter).
 //  K3  at 1280 × 800, 1440 × 900 and 390 × 844: no horizontal scroll; the view inside the viewport.
 //  C7  the chooser at 1280 × 800 and 1440 × 900 (English and Korean): eight cards, every icon and title above the
-//      viewport's bottom, no horizontal overflow, cards at least 200 px wide, keyboard order = reading order, no
+//      title above the viewport's bottom, no horizontal overflow, cards at least 200 px wide, keyboard order = reading order, no
 //      description cut or overflowing; each card's icon its own (X12).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. P2D_ONLY=C7 or B runs that
 // part alone.
