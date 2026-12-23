@@ -67,7 +67,8 @@ def test_refusals():
     assert err.value.path == "mesh.cell_diagonals"
     examples = Path(__file__).resolve().parents[2] / "examples" / "simcase"
     for name, code in (("elastic_regions", "E-KEY-UNKNOWN"), ("thermoelastic_bar", "E-CONTRACT"),
-                       ("thermal_slab", "E-CONTRACT")):
+                       ("thermal_slab", "E-CONTRACT"), ("hadley_rib", "E-CONTRACT"), ("cavity_box", "E-CONTRACT"),
+                       ("plasticity_bar_cycle", "E-CONTRACT")):    # the last three took the key and ignored it
         d = copy.deepcopy(Document.load(str(examples / f"{name}.json")).data)
         d["mesh"]["cell_diagonals"] = "alternating"
         with pytest.raises(DocumentError, match="cell_diagonals") as err:
