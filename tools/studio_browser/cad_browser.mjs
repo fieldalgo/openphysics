@@ -3641,6 +3641,71 @@ try {
       result);
   }
 
+  // ---- CV: curved edges, the study option and a run (version 16 section 17) ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    // the element-order plate with a hole of 4 mm through it, its conditions on the plane ends as there
+    const hole = {op: 'sketch', id: 'sketch90', plane: 'XY', points: [{id: 'hc', xy: [10.01, 5]}], lines: [], arcs: [],
+      circles: [{id: 'hrim', center: 'hc', r: 1.9}], constraints: [{id: 'hcx', kind: 'coordinate', point: 'hc', axis: 'x', value: 10},
+        {id: 'hcy', kind: 'coordinate', point: 'hc', axis: 'y', value: 5}, {id: 'hd', kind: 'diameter', curve: 'hrim', value: 4}]};
+    const cut = {op: 'extrude', id: 'extrude91', sketch: 'sketch90', body: 'body3', operation: 'cut', depth: 5, flip: false};
+    const doc = {...fixture.base, next_id: 100, commands: [...fixture.base.commands, hole, cut],
+      ...(fixture.run[0].materials ? {materials: fixture.run[0].materials} : {}), studies: fixture.run[0].studies};
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      await tab.setInputFiles('#session-file', {name: 'cv.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study15"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const pick = async () => { await tab.click('#cad-study-list button[data-study="study15"]').catch(() => {}); await tab.waitForTimeout(800); };
+      const panel = () => tab.evaluate(() => { const box = document.getElementById('cad-study-shape'), label = document.getElementById('cad-study-shape-label');
+        return {order: document.getElementById('cad-study-order')?.value ?? null, shown: !!label && !label.hidden, checked: box?.checked ?? null,
+          label: label?.textContent?.trim() ?? null, notes: [...document.querySelectorAll('#cad-study-order-notes p')].map(p => ({key: p.dataset.note, text: p.textContent}))}; });
+      const apply = async () => { await tab.click('#cad-study-form button[type=submit]').catch(() => {}); await tab.waitForTimeout(2500); await pick(); };
+      await pick();
+      r.straight = await panel();
+      await tab.check('#cad-study-shape').catch(() => {}); await tab.waitForTimeout(300);
+      r.ticked = await panel();
+      await apply();
+      r.applied = await panel();
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForTimeout(500); await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
+      await pick();
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForFunction(() => document.querySelectorAll('#cad-results details[data-run]').length >= 1
+        || /CAD_|cannot|없습니다/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 240000}).catch(() => {});
+      await tab.waitForTimeout(800);
+      r.run = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details[data-run]')].at(-1);
+        if (!d) return {status: document.getElementById('cad-study-run-status')?.textContent ?? null}; d.open = true;
+        return {shape: d.querySelector('.cad-structure-shape')?.textContent ?? null, straight: d.querySelectorAll('.cad-structure-straight li').length,
+          nodal: /Largest von Mises read at the nodes|절점에서 읽은 최대 폰 미제스/.test(d.textContent)}; });
+      if (lang === 'en') await tab.screenshot({path: join(out, 'cv-curved.png')});
+      // first order clears the key: back at second order the box is not ticked
+      await pick();
+      await tab.selectOption('#cad-study-order', '1').catch(() => {}); await tab.waitForTimeout(300);
+      r.first = await panel();
+      await apply();
+      await tab.selectOption('#cad-study-order', '2').catch(() => {}); await tab.waitForTimeout(300);
+      r.again = await panel();
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const keys = p => JSON.stringify((p?.notes ?? []).map(n => n.key));
+    check('CV curved edges: the option beside second order, its note, kept by Apply, a run whose edges follow the hole with the nodal stress, cleared by first order, in English and Korean',
+      en.straight?.order === '2' && en.straight.shown && en.straight.checked === false && en.straight.label === 'Curve the edges along round faces'
+      && !keys(en.straight).includes('"shape"') && keys(en.ticked).includes('"shape"') && /cuts a circle into 12 pieces/.test(en.ticked.notes.find(n => n.key === 'shape')?.text ?? '')
+      && en.applied?.checked === true && keys(en.applied).includes('"shape"')
+      && /^Its edges follow the round faces \(curved ten-node tetrahedra\)/.test(en.run?.shape ?? '') && /The least Jacobian is [\d.]+ of the straight element's\.$/.test(en.run.shape) && en.run.nodal
+      && en.first?.shown === false && en.again?.shown === true && en.again.checked === false
+      && ko.straight?.label === '둥근 면을 따라 모서리 휘기' && /원이 12조각이 되게/.test(ko.ticked?.notes?.find(n => n.key === 'shape')?.text ?? '')
+      && /^모서리가 둥근 면을 따릅니다\(휘어진 10절점 사면체\)/.test(ko.run?.shape ?? '') && ko.run.nodal && ko.again?.checked === false,
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
