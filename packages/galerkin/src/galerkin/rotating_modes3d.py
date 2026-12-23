@@ -208,7 +208,9 @@ def _gyroscopic_modes(k, c, m, count):
     operator (u, r) -> (-K^-1 (C u + unit M r), u / unit) has the eigenvalues 1 / rate. Rates come in the
     sets +-rate and conjugates; one of each set is returned, with Re(omega) >= 0 and the growing sign.
     Along a real omega the inertia of the Hermitian matrix K - i omega C - omega^2 M changes at every real root,
-    down or up by the sign of the root's derivative; that balance finds a mode the search has missed.
+    down or up by the sign of the root's derivative. Below the first critical speed every sign is the same and the
+    balance proves that no mode is missing. Above it, two missing modes of opposite sign would cancel, and unstable
+    modes are not counted at any speed: there the balance finds most losses but is no proof.
     """
     size = k.shape[0]
     try:
