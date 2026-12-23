@@ -14,6 +14,8 @@
 - SP6: at least eight refusals in the kind's words at their paths through the check route, and a solve that does
   not converge after meshing (no record; the earlier run stays its own).
 - SP7: Cancel ends the child within 2 s and keeps no record; the next run is SP1's.
+- P7: the steady tube and three instants of the filling tube on stored meshes against their record fixtures
+  (``studio_physics2d_species_fixtures.py``): float64 within 1e-9 of scale, float32 within 1e-6, under 2 MB.
 SP3 (the species choice through the page's modules) and K (the setters) are in ``test_studio_physics2d_species_page.py``
 and ``studio_physics2d_species.cjs``.
 """
@@ -491,3 +493,25 @@ def test_sp7_cancel_ends_the_child_within_2_s_and_the_next_run_is_sp1(client):
     status, record = route(client, tube())
     assert status["status"] == "done"
     assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct("tube").arrays().items())}
+
+
+# --------------------------------------------------------------------------------------------------- P7
+
+@pytest.mark.parametrize("name", ["tube", "filling"])
+def test_p7_the_record_matches_its_fixture(name):
+    import studio_physics2d_species_fixtures as fx
+    want = json.loads(fx.record_path(name).read_text(encoding="utf-8"))
+    got, _result = fx.fresh(name)
+    problems, w64, w32 = fx.compare(got, want)
+    size = fx.record_path(name).stat().st_size + fx.mesh_path(name).stat().st_size
+    # the adaptive step counts are reported, not compared
+    print(f"P7 {name}: float64 {w64:.2e} (limit {fx.F64_TOL:g}), float32 {w32:.2e} (limit {fx.F32_TOL:g}); "
+          f"{size} bytes; steps {fx.steps_of(got)} (fixture {fx.steps_of(want)})")
+    assert problems == []
+    assert w64 <= fx.F64_TOL and w32 <= fx.F32_TOL
+
+
+def test_p7_the_fixtures_are_under_2_mb():
+    import studio_physics2d_species_fixtures as fx
+    total = sum(fx.record_path(n).stat().st_size + fx.mesh_path(n).stat().st_size for n in fx.CASES)
+    assert total <= fx.MAX_BYTES, total
