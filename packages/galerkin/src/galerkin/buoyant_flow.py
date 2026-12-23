@@ -104,8 +104,9 @@ class BuoyantFlowResult(ResultSurface):
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
     warnings: strings. dynamic_viscosity {fluid region: (min, max)} Pa s and thermal_conductivity {region: (min, max)}
     W/(m K): the properties over the quadrature points at the solution (a constant gives (value, value)); with a
-    temperature law ``heat`` holds the coupled solution's own heat rates (k at the points) and temperature_agreement is
-    0. stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
+    temperature law ``heat`` is the heat rows with k (and the SUPG strong form) frozen at the converged temperature,
+    solved once more for T, so temperature_agreement is, as with constants, the Newton tolerance's effect and not 0
+    (4.4e-15 to 1.8e-10 of the temperature range on the validation cases). stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
     residual in the rows' own scale still above the tolerance, the floored one below it, and stalled) rather than at
     the tolerance itself.
     """

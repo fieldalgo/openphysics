@@ -702,3 +702,12 @@ def test_a_stall_after_halvings_names_the_law_and_the_temperature(law_range, bou
     print(f"stalled with halvings: {text}")
     assert "the dynamic_viscosity law of fluid region 'fluid'" in text
     assert f"[{law_range[0]!r}, {law_range[1]!r}] K" in text and "trial temperature" in text
+
+
+def test_the_result_says_what_temperature_agreement_is_with_a_law():
+    # the heat result is a re-solve with k frozen: its agreement is the Newton tolerance's effect, not 0
+    _m, result, _s = vcases.cavity(8, 1e4, 0.6)
+    print(f"temperature_agreement with laws: {result.temperature_agreement:.1e}")
+    assert 0 < result.temperature_agreement <= 1e-9
+    doc = " ".join(bf.BuoyantFlowResult.__doc__.split())
+    assert "temperature_agreement is 0" not in doc and "temperature_agreement is, as with constants" in doc
