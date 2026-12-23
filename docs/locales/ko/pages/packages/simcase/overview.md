@@ -136,7 +136,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
-Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`, 열전 두 종류를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
+Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `mechanics.rotating_modes3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`, 열전 두 종류를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
 
 ## 문서
 

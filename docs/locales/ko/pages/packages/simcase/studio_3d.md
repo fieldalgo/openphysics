@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -1006,6 +1006,39 @@ HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에
 비교, 접촉의 양쪽, 취소하면 2 s 안에 자식이 끝남, 거부, 경고, 기록), `studio_model3d_thermoelectric.cjs`(페이지, 두 언어, 수정, 세션),
 그리고 손으로 돌리는 `tools/studio_browser/model3d_thermoelectric_browser.mjs`(페이지의 숫자와 명령줄의 비교, 취소, 거부, 경고, 수정,
 한국어 페이지). 이들은 화면까지의 전달을 확인하며, 물리는 [따로 확인합니다](thermoelectric3d.md#검증).
+
+### 도는 구성 요소
+
+3D 실행은 `mechanics.rotating_modes3d`([도는 구성 요소의 진동](mechanics_rotating_modes3d.md))도 받습니다. **File › Open**으로
+문서를 엽니다. 화면에서 회전수, 회전축과 축 위의 한 점, 모드와 임계 회전수의 개수, 모드 모양을 볼 회전수, 정적 변형의 방식,
+`axisymmetric_rotor`, 지지, 재료를 고칩니다. 정적 하중과 `prestress_supports`는 파일에 적힌 대로 보이며 파일에서 고칩니다.
+
+- **두 좌표계.** 진동수는 먼저 물체와 함께 도는 좌표계의 값으로 보입니다. **정지 좌표계**는 문서가 `axisymmetric_rotor`를
+  밝힌 때만 고를 수 있습니다. 거기서 값이 하나로 정해지는 모드만 보이고, 그리지 않은 점의 개수를 적습니다.
+- **선도.** 회전수마다 모드를 표식으로 그립니다. 위쪽 삼각형은 회전과 같은 방향의 선회, 아래쪽 삼각형은 반대 방향, 동그라미는
+  원 선회가 아닌 모드, 가위표는 불안정한 모드입니다. 정적 변형 방식의 범위를 벗어난 회전수는 바탕을 칠합니다. 점은 잇지 않으며,
+  그 까닭을 선도 옆에 적습니다. 회전수마다 따로 정렬하므로 번호가 같아도 같은 모드가 아닐 수 있습니다.
+- **모드 모양.** `mode_shape_speed`에서만 저장됩니다. 다른 회전수에서는 그렇다고 알리고 모양을 그리지 않습니다. 모드와
+  위상(0°–345°, 15° 간격)을 고르며, 위상을 늘리면 모드의 선회 방향으로 돕니다. 모양은 길이가 아닌 상대값이고, 그린 배율을
+  적습니다. 정적 변위는 실제 크기로 그립니다. 모양이 없는 실행은 쉬고 있는 물체를 그립니다.
+- **확인할 것.** 불안정한 회전수가 있거나 정적 상태가 범위를 벗어났거나 좌굴한 실행은 «완료»가 아니라 «해석 1 끝남 — 확인할
+  것 1개»로 끝나고, 문서가 받아들인 경고까지 하나씩 적습니다. 안정한지는 준 회전수에서만 압니다.
+- **풀이.** `thermal.steady3d`처럼 메시를 만들고, 따로 띄운 프로세스에서 `simcase.solve_rotating_modes3d`로 풉니다.
+  **Cancel**이 그 프로세스를 끝냅니다. 값은 `simcase run`과 비트까지 같습니다.
+- **Studio의 한도.** 메시를 만든 뒤, 5분이나 4 GB를 넘을 것으로 추정한 실행은 풀기 전에 거부합니다. 거부 문장은 추정값을
+  적고, 엔진의 더 큰 한도만 있는 명령줄을 안내합니다. 절점 수가 같아도 뭉툭한 물체가 가는 물체보다 훨씬 많이 들므로 메시에서
+  추정합니다. 추정은 넉넉합니다. 78–311초로 추정한 실행이 45–127초, 1.4–2.2 GB가 0.9–1.6 GB였습니다(Linux, BLAS 스레드
+  하나). 느린 컴퓨터에서는 추정보다 오래 걸립니다.
+- **기록과 파일.** `mechanics-rotating-modes3d-run-v1`은 모든 회전수의 값과 표면의 모든 모드의 복소 모양을 담으므로, 연
+  세션은 다시 풀지 않고 모두 보입니다. 이전 Studio는 이런 세션을 거부합니다. 내보내기는 `campbell.csv`,
+  `critical_speeds.csv`, 표면의 모드 모양 CSV입니다.
+
+없는 것: 움직이는 그림, 회전수 사이에서 모드 잇기, 여러 회전수의 모양, 멈춰 있는 베어링, 불평형 응답.
+
+검사: `tests/simcase/test_studio_rotating_modes3d.py`(두 예제와 `simcase.run`의 비교, 거부, 경고, 취소, 한도),
+`studio_model3d_rotating.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_rotating_browser.mjs`는 Chromium의 세 창
+크기에서 문서를 열고, 고치고, 풀고, 키보드로 읽고, 저장하고 다시 엽니다. 보이는 값을 `simcase run`과 비교하고, 거부된
+실행·취소한 실행·불안정한 실행과 한국어 화면도 봅니다(검사 11개, 약 90초).
 
 ## 원통과 구
 

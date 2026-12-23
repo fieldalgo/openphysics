@@ -104,6 +104,9 @@ export const THERMO_STEADY_RECORD='thermoelectric-steady3d-run-v1';
 export const THERMO_STEADY_KIND='thermoelectric.steady3d';
 export const THERMO_TRANSIENT_RECORD='thermoelectric-transient3d-run-v1';
 export const THERMO_TRANSIENT_KIND='thermoelectric.transient3d';
+// a spinning component
+export const ROTATING_RECORD='mechanics-rotating-modes3d-run-v1';
+export const ROTATING_KIND='mechanics.rotating_modes3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -153,7 +156,9 @@ const KIND_TABLE=Object.freeze([
  {kind:CELL_CONDUCTIVITY_KIND,record:CELL_CONDUCTIVITY_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
  // thermoelectric: V per surface node, |J| and |q| per surface triangle; a transient record keeps T at its frames
  {kind:THERMO_STEADY_KIND,record:THERMO_STEADY_RECORD,version:2,fields:['electric_potential','current_density_magnitude','heat_flux_magnitude']},
- {kind:THERMO_TRANSIENT_KIND,record:THERMO_TRANSIENT_RECORD,version:2,fields:[],timed:true}]);
+ {kind:THERMO_TRANSIENT_KIND,record:THERMO_TRANSIENT_RECORD,version:2,fields:[],timed:true},
+ // a run without mode_shape_speed keeps its surface without shapes, so the row names none
+ {kind:ROTATING_KIND,record:ROTATING_RECORD,version:2,fields:[],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

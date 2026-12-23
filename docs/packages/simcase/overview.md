@@ -170,7 +170,7 @@ material regions on its Joule routes ([Studio](electric_joule.md#studio-region-d
 [Joule heating application](workspace.md#joule-heating-on-named-regions)); its 2D routes reject cavity and mechanics documents and have no geometry, mesh or
 material sweeps. The workspace's multiphysics models couple steady heat to optical modes.
 Its 3D view runs `thermal.steady3d`, `thermal.transient3d`, `moisture.transient3d`, `mechanics.hygrothermal3d`,
-`joule.steady3d` and
+`mechanics.rotating_modes3d`, `joule.steady3d` and
 `mechanics.thermoelastic3d` documents and, among others, `mechanics.topology3d`, `acoustics.pressure3d` with narrow ducts and both thermoelectric kinds ([Studio 3D](studio_3d.md)), and the workspace's CAD
 documents carry their own heat, electric, Joule and structural studies and parameter sweeps
 ([Studio CAD](cad_support.md)). `em.cavity3d` accepts lossy box materials.

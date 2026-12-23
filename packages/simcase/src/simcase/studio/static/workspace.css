@@ -643,6 +643,23 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .m3-graph-line{stroke-width:1.5}
 .m3-graph-line-0{stroke:#b4041f}.m3-graph-line-1{stroke:#1a5fb4}.m3-graph-line-2{stroke:#26a269}
 .m3-graph-line-3{stroke:#c64600}.m3-graph-line-4{stroke:#613583}.m3-graph-line-5{stroke:#865e3c}
+/* how a run ended (workspace-run-state.mjs): green is for a complete run with nothing to check */
+.run-state{font-weight:600;margin:6px 0;padding:4px 8px;border-left:3px solid #8995a3;background:#f3f5f8;color:#3b4450}
+.run-state.complete{color:#2f7a3d;border-color:#2f7a3d;background:#eef7f0}
+.run-state.attention{color:#8a5a00;border-color:#b7791f;background:#fdf6e7}
+.run-state.refused,.run-state.lost{color:#a33a2c;border-color:#a33a2c;background:#fcefed}
+.run-attention{margin:6px 0;font-size:13px}.run-attention h4{margin:0 0 2px}.run-attention ul{margin:0;padding-left:18px}.run-attention p{margin:0}
+.m3-mesh-job.attention li.done{color:#5b6573}
+/* a spinning component's run (workspace-model3d-rotating.mjs) */
+.rk h4{margin:12px 0 4px}.rk-frame{border:1px solid #d4d9e1;border-radius:4px;font-size:13px}.rk-frame p{margin:4px 0 0}.rk-frame label{margin-right:12px}
+.rk-scroll{overflow-x:auto;max-width:100%}.rk-scroll .m3-values{width:100%;font-size:11px}.rk-scroll .m3-values th,.rk-scroll .m3-values td{padding:3px 3px 3px 0}.rk-figure{margin:0}.rk-figure figcaption{font-size:12px}.rk-figure figcaption p{margin:2px 0}
+.rk-diagram{width:100%;max-width:560px;height:auto;font-size:11px;background:#fff}.rk-diagram text{fill:#3b4450}
+.rk-axis{stroke:#888;stroke-width:1}.rk-critical{stroke:#5b6573;stroke-width:1.2;stroke-dasharray:4 3}.rk-turn{stroke:#8995a3;stroke-width:1}
+.rk-range{fill:#f3ddae;fill-opacity:.55}
+.rk-point{stroke-width:1.4;cursor:pointer}.rk-point{fill:transparent}.rk-point.forward{stroke:#1a5fb4}.rk-point.backward{stroke:#c64600}   /* not filled: two marks at one place stay both visible */
+.rk-point.plain{stroke:#5b6573}.rk-point.unstable{stroke:#b4041f;stroke-width:2}.rk-point.chosen{stroke:#111;stroke-width:2}
+.rk-legend{list-style:none;margin:4px 0;padding:0;display:flex;flex-wrap:wrap;gap:2px 12px}.rk-legend svg{vertical-align:-2px}
+.rk-warn{color:#8a5a00}.rk-supports{list-style:none;margin:6px 0;padding:0;font-size:13px}
 
 .sketch-tools,.sketch-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
 .sketch-tools a{color:#175e91;margin-right:.35rem}

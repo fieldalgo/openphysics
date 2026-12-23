@@ -139,13 +139,14 @@ the server.
   `joule.steady3d` and `mechanics.thermoelastic3d`, then `mechanics.elasticity3d`, `mechanics.modes3d`
   the [nonlinear solid kinds](#contact-plasticity-and-large-deformation), the
   [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds),
-  [conjugate heat](#conjugate-heat) and the
-  [moisture kinds](#moisture-swelling-and-orthotropic-materials).
+  [conjugate heat](#conjugate-heat), the
+  [moisture kinds](#moisture-swelling-and-orthotropic-materials) and
+  [spinning components](#spinning-components).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -1209,6 +1210,46 @@ for bit; the surface, cut and probe against the solved arrays; both sides of a c
 by hand, `tools/studio_browser/model3d_thermoelectric_browser.mjs` (the numbers on the page against the command line's,
 Cancel, refusals, warnings, editing, the Korean page). They check what reaches the screen; the physics is checked
 [elsewhere](thermoelectric3d.md#validation).
+
+### Spinning components
+
+The 3D run also takes `mechanics.rotating_modes3d` ([vibration of a spinning component](mechanics_rotating_modes3d.md)).
+Open a document with **File › Open**. The page then edits the speeds, the axis and a point on it, the counts, the speed of the
+mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads and
+`prestress_supports` are shown as the file has them and edited there.
+
+- **Two frames.** Every frequency is first shown in the frame that turns with the body. The **Stationary frame** is offered
+  only when the document declares `axisymmetric_rotor`. It shows a value only for the modes that have one there, and says
+  how many points it leaves out.
+- **Diagram.** Each speed's modes are marks: a triangle up whirls with the spin, a triangle down against it, a circle has no
+  circular whirl, and a cross is unstable. Speeds beyond the range of the static form are shaded. The
+  points are not joined, and a line beside the diagram says why: each speed is sorted on its own, so the same number at two
+  speeds need not be the same mode.
+- **Mode shapes.** They are saved at `mode_shape_speed` only. At another speed the page says so and draws no shape. Choose the
+  mode and the phase, 0° to 345° in steps of 15°; the shape turns as the mode whirls. It is relative, not a length, and the
+  page gives the factor it is drawn with. The static displacement is drawn to scale. A run without shapes draws the body
+  at rest.
+- **Things to check.** A run with an unstable speed, or with a static state that is out of range or has buckled, ends as
+  *Run 1 finished — 1 thing to check*, not as *complete*, and lists each one, also a warning that the document accepts. Stability is known at the listed speeds only.
+- **Solving.** The run meshes as `thermal.steady3d` does and solves with `simcase.solve_rotating_modes3d` in a process of its
+  own, which **Cancel** ends. The numbers equal those of `simcase run` bit for bit.
+- **Studio's own limit.** Once the mesh is made, a run estimated above 5 minutes or 4 GB is refused before the solve. The
+  refusal gives the estimate and names the command line, which has the larger limit of the engine alone. The estimate comes
+  from the mesh, because a compact body costs far more than a slender one with as many nodes. It errs on the high side: runs
+  estimated at 78 to 311 s took 45 to 127 s, and 1.4 to 2.2 GB were 0.9 to 1.6 GB (Linux, one BLAS thread). A slower
+  computer needs longer than the estimate.
+- **Records and files.** `mechanics-rotating-modes3d-run-v1` keeps the values of every speed and the complex shape of every
+  mode on the surface, so an opened session shows them all without a new run. An earlier Studio refuses such a session.
+  Exports: `campbell.csv`, `critical_speeds.csv`, and the mode shape on the surface as CSV.
+
+Not here: a moving picture, modes followed from speed to speed, shapes at several speeds, bearings that stand still, and an
+unbalance response.
+
+Checks: `tests/simcase/test_studio_rotating_modes3d.py` (both examples against `simcase.run`, refusals, warnings, Cancel, the
+limit), `studio_model3d_rotating.cjs` (the page's functions) and, by hand,
+`tools/studio_browser/model3d_rotating_browser.mjs`: a document opened, edited, run, read by keyboard, saved and opened
+again in Chromium at three window sizes, the shown numbers against `simcase run`, a refused, a cancelled and an unstable
+run, and the Korean page (11 checks, about 90 s).
 
 ## Cylinders and spheres
 
