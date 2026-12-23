@@ -250,6 +250,28 @@ def test_layer_condition_warns_outside_its_range():
         Duct("slit", 4 * AIR.delta_v, AIR, layer=True).solve()
 
 
+@pytest.mark.parametrize("shape,elements,warns", [("slit", 5, True), ("slit", 60, True), ("slit", 64, False),
+                                                  ("circle", 5, True)])
+def test_a_narrow_channel_needs_elements_shorter_than_its_own_wavelength(shape, elements, warns):
+    """A closed channel 4 um wide and 20 mm long at 1 kHz: |K| = 918 1/m in the slit, against k = 18. Five elements,
+    85 to a free wavelength, gave a wrong end pressure without a warning."""
+    mesh = grid_mesh(np.linspace(0, 2e-6, 5), np.linspace(0, 20e-3, elements + 1))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = tv.solve_thermoviscous_acoustics(
+            mesh, **AIR.arguments(), prescribed_acoustic_pressure={"bottom": 1.0},
+            slip_walls=("left",) if shape == "slit" else (),
+            coordinate_system="cartesian" if shape == "slit" else "axisymmetric")
+    found = [str(w.message) for w in caught if "1/|K|" in str(w.message)]
+    k = low_reduced_frequency(shape, 2e-6, AIR)[0]
+    assert bool(found) == warns == (abs(k) * 20e-3 / elements > 0.3)
+    off = abs(result.acoustic_pressure[np.argmax(mesh.nodes[:, 1])] * np.cos(k * 20e-3) - 1)
+    print(shape, elements, off)
+    assert off <= 1e-2 if not warns else off > (1.0 if elements == 5 else 0.0)
+    if warns:
+        assert f"{1 / abs(k):.3g} m" in found[0]
+
+
 def test_both_models_warn_when_the_wavelength_is_not_resolved():
     mesh = grid_mesh(np.linspace(0, 1, 5), np.linspace(0, 1, 5))
     for solve, layer in ((tv.solve_thermoviscous_acoustics, False), (tv.solve_boundary_layer_acoustics, True)):
