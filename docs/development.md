@@ -484,7 +484,8 @@ runners the installed parts leave free, and with `--fast`, which leaves out the 
 runs was 30 seconds or longer (293 of about 30,000 tests, about 70% of the suite's time). Nothing is
 skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
-test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone
+test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone,
+or to a file several tests share (`*_cases.py`, `conftest.py`, stored reference values),
 does not bring its slow tests back, so run those that cover it locally and name them in the pull
 request. A failure that only a slow test or an installed package shows appears on `main`: fix or revert
 it before releasing that state. The `Release` workflow uploads only a commit on which a full run (main
