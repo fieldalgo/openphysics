@@ -168,6 +168,9 @@ def test_r_a_minres_that_does_not_converge_is_e_domain(monkeypatch):
     monkeypatch.setattr(iterative, "solve", unconverged)
     data = stokes(solver="minres-amg")
     assert ("E-DOMAIN", path_of(data, "solver")) in refusal(data)
+    with pytest.raises(DocumentError) as info:                    # R7 10.3: the refusal names the next step
+        run(Document.from_dict(data), verbose=False)
+    assert '"direct"' in str(info.value)
 
 
 def test_r_a_stalled_gmres_is_e_domain(monkeypatch):
@@ -218,3 +221,24 @@ def test_w_direct_never_warns_on_stretched_cells():
     data = stretched(stokes, 0.025, 0.25)
     data["physics"]["flow"].pop("solver")
     assert stretch_diagnostics(data) == []
+
+
+def cost_warnings(data, monkeypatch):
+    from simcase import thermal3d
+    monkeypatch.setattr(flow3d, "DIRECT_COST_UNKNOWNS", 1)
+    doc = Document.from_dict(data)
+    doc.validate()
+    mesh, route, built = thermal3d.build(doc)
+    flow3d.prepare(doc, mesh, route, built)
+    return [d.message for d in doc.diagnostics if d.code == "W-DIRECT-SOLVE-COST"]
+
+
+def test_c_the_cost_warning_gives_no_iterative_advice_on_stretched_cells(monkeypatch):
+    """R7 10.2: on a thin layer (cells stretched beyond 4:1) the direct cost warning does not recommend the iterative
+    solver; it always says its estimate is for a compact body."""
+    data = stretched(stokes, 0.025, 0.25)
+    data["physics"]["flow"].pop("solver")
+    (thin,) = cost_warnings(data, monkeypatch)
+    assert '"solver": "minres-amg"' not in thin and "not validated" in thin and "compact body" in thin
+    (plain,) = cost_warnings(stokes(), monkeypatch)
+    assert '"solver": "minres-amg"' in plain and "compact body" in plain
