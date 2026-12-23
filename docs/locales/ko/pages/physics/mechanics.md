@@ -25,6 +25,8 @@
 - [전류가 흐르는 도체의 3D 열응력 계산](../packages/galerkin/electrothermomechanical_3d.md)
 - [3D 히터를 켜고 끌 때의 열응력 추적](../packages/galerkin/transient_heater_3d.md)
 - [응력 이력의 피로 수명: rainflow 세기와 Miner 손상](../packages/galerkin/fatigue.md)
+- [3D 균열 앞면을 따른 응력 확대 계수](../packages/galerkin/fracture3d.md)
+- [Paris 법칙으로 구하는 피로 균열 진전 수명](../packages/galerkin/crack_growth.md)
 
 - [첫 열탄성 해석: 열전도에서 역학으로](../packages/galerkin/thermoelastic_tutorial.md)
 - [첫 배치 최적화: 단단한 외팔보](../packages/galerkin/topology_optimization_tutorial.md)
