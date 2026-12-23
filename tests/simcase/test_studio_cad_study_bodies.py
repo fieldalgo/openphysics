@@ -328,8 +328,8 @@ def test_sb6_two_studies_each_list_their_part_and_share_the_mesh_and_the_heat(na
         full = _rec(_two_parts(1, ["body7"]), reuse=False)
     finally:
         cad_reuse.STORE.clear()
-    assert first["values"]["unused_conditions"] == ["bc5", "bc6", "bc7", "bc8"]
-    assert second["values"]["unused_conditions"] == ["bc1", "bc2", "bc3", "bc4"]
+    assert first["values"]["structure"]["unused_conditions"] == ["bc5", "bc6", "bc7", "bc8"]
+    assert second["values"]["structure"]["unused_conditions"] == ["bc1", "bc2", "bc3", "bc4"]
     r = second["measured"]["reuse"]
     assert [e["stage"] for e in r["reused"]].count("mesh") == 1 and ("solve", "heat") in {(e["stage"], e["of"]) for e in r["reused"]}, r
     assert [(e["stage"], e["of"]) for e in r["recomputed"]] == [("solve", "structure")], r
@@ -584,8 +584,11 @@ def test_a_heat_structure_study_holds_a_face_a_left_out_body_covers_in_part(nati
     assert np.abs(np.diag(coef[:3]) - expected).max() <= 1e-9 * np.abs(expected).max()
 
 
-# Two stacked 20 x 10 x 5 mm steel blocks of the same footprint, bonded: body3 below, body6 on top; 350 K on body6's
-# top face, every other face insulated, and 10 MPa on body6's top.
+# Two stacked 20 x 10 x 5 mm steel blocks of the same footprint, bonded: body3 below on rollers, body6 on top with
+# 350 K on its top face and every other face insulated, so the heat of the whole model is 350 K in both. The structure
+# lists body3 only; a pressure of 10 MPa on body6's top takes no part. By hand: body3 expands freely, every strain
+# alpha (350 - 300) = 6e-4, its top rises 5 mm x 6e-4 = 3 um and nothing is stressed; the whole model's run, where
+# body6 pushes, takes p L / E = 0.25 um off that rise.
 
 def _stacked(order, bodies):
     import cad_enclosure_docs as D
@@ -634,6 +637,34 @@ def _studio_reads(record, tmp_path):
         pytest.fail("Node.js required")
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_heated_block_under_a_left_out_block_expands_freely_and_studio_reads_the_record(native, order, tmp_path):
+    record = cad_study.run(_stacked(order, ["body3"]), "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    values = record["values"]
+    assert list(values) == ["heat", "structure"]
+    assert list(values["structure"])[-1] == "unused_conditions" and values["structure"]["unused_conditions"] == ["bc4"]
+    assert {b: (h["minimum_k"], h["maximum_k"]) for b, h in values["heat"]["bodies"].items()} == {
+        "body3": (350.0, 350.0), "body6": (350.0, 350.0)}
+    field = record["field"]
+    u = _unpack(field["displacement_m"], "<f8").reshape(-1, 3)
+    coef, misfit = _affine(_points(field), u)
+    assert misfit <= 1e-12
+    assert np.abs(coef[:3] - ALPHA * 50.0 * np.eye(3)).max() <= 1e-9 * ALPHA * 50.0
+    assert u[:, 2].max() == pytest.approx(5e-3 * ALPHA * 50.0, rel=1e-9)
+    assert values["structure"]["bodies"]["body3"]["max_von_mises_pa"] <= 1e-9 * E * ALPHA * 50.0
+    assert [r["name"] for r in record["surface"]["regions"]] == ["body3"]
+    studio = _studio_reads(record, tmp_path)
+    assert studio["read"] is True
+    assert studio["text"]["en"].endswith("Structural conditions on bodies it leaves out took no part: bc4.")
+    if order == 1:
+        whole = cad_study.run(_stacked(1, None), "study99", 2.0, jobs=O.Jobs())["record"]
+        nodes = _unpack(whole["field"]["nodes_m"], "<f8").reshape(-1, 3)
+        rise = _unpack(whole["field"]["displacement_m"], "<f8").reshape(-1, 3)[np.isclose(nodes[:, 2], 5e-3), 2]
+        assert rise == pytest.approx(5e-3 * (ALPHA * 50.0 - 1e7 / E), rel=1e-9)
 
 
 @pytest.mark.parametrize("order", [1, 2])
