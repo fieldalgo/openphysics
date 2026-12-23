@@ -132,8 +132,9 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 풀이의 거부:
 - 엔진의 거친 메시 거부(가장 긴 변이 l/2 이하인 삼각형 없음) → `physics.<name>.length_scale`에서 `E-DOMAIN`;
 - 수렴하지 않는 하중 단계(엇갈림 반복 한도, 활성 집합 순환, KKT 잔차; galerkin의 `PhaseFieldConvergenceError`) →
-  `physics.<name>.load_factors`에서 **`E-PATH-STOPPED`**. 메시지는 단계, 엔진의 이유, 조언 "raise staggered_iteration_limit
-  or lower the load step"을 밝힙니다. 수렴한 단계는 오류의 `partial` 결과로 남습니다. 실행기가 그 단계를 다시 풀고(같은
+  `physics.<name>.load_factors`에서 **`E-PATH-STOPPED`**. 메시지는 단계, 엔진의 이유, 조언을 밝힙니다. 엇갈림 반복
+  한도에서는 "raise staggered_iteration_limit or lower the load step"이고, 하위 문제 안의 실패(활성 집합 순환, KKT 잔차,
+  변위 Newton 한도)에서는 한도를 올려도 도움이 되지 않는다고 말하고 문서를 보내 달라고 합니다. 수렴한 단계는 오류의 `partial` 결과로 남습니다. 실행기가 그 단계를 다시 풀고(같은
   산술이라 같은 배열), `simcase run`은 `summary.json`의 `complete: false`, `stopped: {at_load_factor, target, reason}`과 함께
   저장합니다. [대변형 소성](mechanics_finite_plasticity3d.md)과 같습니다. 첫 계수에서 멈춘 경로는 아무것도 남기지 않습니다;
 - 유한하지 않은 결과 → `E-DOMAIN`; 엔진의 다른 `ValueError` → `physics.<name>`에서 `E-CONTRACT`.

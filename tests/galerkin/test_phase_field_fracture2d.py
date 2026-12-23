@@ -297,3 +297,26 @@ def test_the_result_units():
                load_factors=[1.0])
     assert r.units["fracture_energy_per_depth"] == "J/m" and r.units["damage"] == "1"
     assert r.stress.shape == (len(mesh.triangles), 2, 2) and r.model == "AT2" and r.split == "none"
+
+
+# ------------------------------------------------------------------ held, reloaded and reversed loads
+@pytest.mark.parametrize("model", ["AT1", "AT2"])
+@pytest.mark.parametrize("path", [[1, 1], [1, 0.5, 1], [1, 0, 1], [1, -1]])
+def test_a_held_reloaded_or_reversed_uniform_bar_keeps_its_damage(model, path):
+    """A uniform bar loaded to e = sqrt(Gc / (E l)) (plane strain, rollers) and then held, reloaded exactly or
+    reversed: psi+ returns to its earlier maximum, so d stays on its lower bound with a gradient at rounding
+    level. The damage is the closed form of the first step at every step (AT2: 1 / (2 - nu^2), AT1:
+    1 - 3 (1 - nu^2) / 8), and no step raises."""
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 2 * ell, 20, 10)
+    corner = int(np.argmin(np.hypot(*mesh.nodes.T)))
+    u = 4 * ell * np.sqrt(GC / (E * ell))
+    r = solve_phase_field_fracture_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                                      critical_energy_release_rate=GC, length_scale=ell, model=model,
+                                      prescribed_displacement={("left", 0): 0.0, (corner, 1): 0.0, ("right", 0): u},
+                                      load_factors=path)
+    expected = 1 / (2 - NU ** 2) if model == "AT2" else 1 - 3 * (1 - NU ** 2) / 8
+    assert expected == pytest.approx({"AT2": 0.52356, "AT1": 0.65875}[model], abs=5e-6)
+    for d in r.damage_history:
+        assert np.abs(d - expected).max() <= 1e-9
+    assert np.all(np.diff(r.damage_history, axis=0) >= 0)

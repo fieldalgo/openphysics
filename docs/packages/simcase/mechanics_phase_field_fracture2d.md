@@ -143,7 +143,9 @@ Refusals of the solve:
   `physics.<name>.length_scale`;
 - a load step that does not converge (the staggered iteration limit, an active-set cycle or a KKT residual,
   galerkin's `PhaseFieldConvergenceError`) → **`E-PATH-STOPPED`** at `physics.<name>.load_factors`. The message names
-  the step, the engine's reason and the advice "raise staggered_iteration_limit or lower the load step". The
+  the step, the engine's reason and the advice: "raise staggered_iteration_limit or lower the load step" at the
+  staggered iteration limit; for a failure inside a subproblem (an active-set cycle, a KKT residual, the
+  displacement Newton limit) it says that raising the limit does not help and asks for the document. The
   converged steps are kept as the error's `partial` result: the runner solves them again (the same arithmetic,
   so the same arrays), and `simcase run` saves them with `summary.json` `complete: false` and
   `stopped: {at_load_factor, target, reason}`, as [finite-strain plasticity](mechanics_finite_plasticity3d.md)
