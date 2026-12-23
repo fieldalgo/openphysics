@@ -347,9 +347,9 @@ def _rate_constant(constant, temperature):
 def _power(c, a):
     """``c^a`` and its derivative, continued oddly below zero: ``c |c|^(a-1)`` (odd integer orders give ``c^a``).
 
-    The sign is kept, so a negative concentration is not consumed further: with ``c^2``, 2A -> 0 drove an undershoot
-    of the 8-cell bar (D = 1e-3, k = 1, inlet c = 1) to -0.19 at t = 1 and the amount to 0.050 mol/m^2 instead of
-    0.028 (independent review, 2026-12-23)."""
+    The sign is kept, so a negative concentration is not consumed further: with ``c^2``, 2A -> 0 from c = -0.1 in a
+    closed box fell to -0.125 at t = 1 instead of -0.0833 (independent review, 2026-12-23). The 8-cell bar's excess
+    amount (0.050 against 0.028 converged) is the mesh's, not the continuation's: it is 0.0511 with it."""
     if a == 0:
         return np.ones_like(c), np.zeros_like(c)
     if a == int(a) and int(a) % 2 == 1:
