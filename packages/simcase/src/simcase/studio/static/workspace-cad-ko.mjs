@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Presentation strings for the model library and the 3D CAD workspace.
 import {koreanLabel} from './workspace-cad-history.mjs';
+import {workerWhere} from './workspace-cad-worker-info.mjs';
 import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
@@ -1058,6 +1059,8 @@ const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel 
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
+  // a worker refusal: where Studio found the worker, or looked (params.worker, from GET /api/model3d/cad/worker)
+  const found = p.worker ? (w => [` ${w.en}`, ` ${w.ko}`])(workerWhere(p.worker)) : ['', ''];
   const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
   const pair = (en, ko, kept = true) => (kept && keptModel ? {en: `${en} ${KEPT[0]}`, ko: `${ko} ${KEPT[1]}`} : {en, ko});
   switch (code) {
@@ -1394,8 +1397,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
       // no worker on the server (cad_replay.worker_missing): what to install, in worker_path()'s order
-      if (p.reason === 'missing') return pair(`The CAD worker is not installed on this Studio server. ${WORKER_INSTALL[0]}`,
-        `이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. ${WORKER_INSTALL[1]}`, false);
+      if (p.reason === 'missing') return pair(`The CAD worker is not installed on this Studio server.${found[0]} ${WORKER_INSTALL[0]}`,
+        `이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다.${found[1]} ${WORKER_INSTALL[1]}`, false);
       // version 16 sections 5 and 6: a feature the worker reads and does not build yet
       if (p.reason === 'not_implemented')
         return pair(`This CAD worker does not build ${p.op} features yet${where[0]}. Delete the ${p.op} feature to replay the rest of the model; the document keeps it otherwise.`,
@@ -1919,12 +1922,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // the server's worker, not the document (cad_replay.worker_mismatch and worker_lacks): both sides, and what to do
       const short = k => String(k ?? '?').slice(0, 12);
       if (p.reason === 'worker')
-        return pair(`The installed CAD worker does not match this Studio server: it answers protocol ${p.protocol} and kernel ${short(p.kernel)}, and this server needs protocol ${p.expected_protocol} and kernel ${short(p.expected_kernel)}. ${WORKER_INSTALL[0]}`,
-          `설치된 CAD 작업기가 이 Studio 서버와 맞지 않습니다: 작업기는 프로토콜 ${p.protocol}, 커널 ${short(p.kernel)}로 답하고, 이 서버에는 프로토콜 ${p.expected_protocol}, 커널 ${short(p.expected_kernel)}이(가) 필요합니다. ${WORKER_INSTALL[1]}`, false);
+        return pair(`The installed CAD worker does not match this Studio server: it answers protocol ${p.protocol} and kernel ${short(p.kernel)}, and this server needs protocol ${p.expected_protocol} and kernel ${short(p.expected_kernel)}.${found[0]} ${WORKER_INSTALL[0]}`,
+          `설치된 CAD 작업기가 이 Studio 서버와 맞지 않습니다: 작업기는 프로토콜 ${p.protocol}, 커널 ${short(p.kernel)}로 답하고, 이 서버에는 프로토콜 ${p.expected_protocol}, 커널 ${short(p.expected_kernel)}이(가) 필요합니다.${found[1]} ${WORKER_INSTALL[1]}`, false);
       if (p.reason === 'worker_feature') {
         const [en, ko] = p.feature === 'edge_points' ? ['gives no points for curved edges', '휘어진 모서리의 점을 주지 않습니다']
           : ['lacks the planar boundary adapter', '평면 경계 변환기가 없습니다'];
-        return pair(`The installed CAD worker ${en}. ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}. ${WORKER_INSTALL[1]}`, false);
+        return pair(`The installed CAD worker ${en}.${found[0]} ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}.${found[1]} ${WORKER_INSTALL[1]}`, false);
       }
       return pair('This CAD document version is not supported.', '지원하지 않는 CAD 문서 버전입니다.', false);
     }

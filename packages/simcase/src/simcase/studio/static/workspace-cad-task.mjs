@@ -8,6 +8,8 @@
 // X-CAD-Task header; Stop asks the server to end that request's worker (POST /api/model3d/cad/tasks/{id}/cancel),
 // then ends the wait: the caller gets a CAD_CANCELLED error and, as for any refused request, changes nothing.
 
+import {withWorkerInfo} from './workspace-cad-worker-info.mjs';
+
 export const SHOW_AFTER_MS=800;
 const MIB=1024*1024;
 /** The server's limits (cad_replay.py and cad_mesh.py): the worker 60 s plus 3 s per MiB of file text; its
@@ -61,7 +63,8 @@ const newId=()=>globalThis.crypto?.randomUUID?.()??Array.from({length:4},()=>Mat
  * The running CAD requests of a page and their status bar. send(method, url, body, {signal}) makes the request;
  * word(en, ko) picks the language; host is the element the bar goes in (document.body by default). Returns
  * {request(url, body), running(), stop()}: request is send's POST, shown and stoppable when it is a CAD request
- * that waits on the worker (send(method, url, body, {signal, headers})); stop() asks the server to end every one
+ * that waits on the worker (send(method, url, body, {signal, headers})); a missing or mismatched worker's refusal
+ * gets params.worker from GET /api/model3d/cad/worker (send('GET', url)); stop() asks the server to end every one
  * shown, then ends their waits.
  */
 export function createCadTasks({send,word,host=null,now=()=>performance.now(),every=(f,ms)=>setInterval(f,ms),clear=id=>clearInterval(id),later=(f,ms)=>setTimeout(f,ms),cancelLater=id=>clearTimeout(id)}){
@@ -86,8 +89,9 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
  };
  const api={
   async request(url,body){
-   const kind=cadTaskKind(url);
-   if(!kind)return send('POST',url,body);
+   const kind=cadTaskKind(url),get=u=>send('GET',u);
+   // a missing or mismatched worker's refusal gets where Studio found the worker, or looked (params.worker)
+   if(!kind)return withWorkerInfo(await send('POST',url,body),get);
    const controller=new AbortController(),t={id:newId(),kind,body,limit:cadTaskLimit(kind,cadTaskBytes(body)),started:now(),shown:false,controller,stopped:false,ended:false};
    tasks.add(t);
    const timer=later(()=>{t.shown=true;draw();},SHOW_AFTER_MS);
@@ -98,7 +102,7 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
     // a worker timeout: the limit it reached, so that the refusal can say it (the server gives only the reason)
     if(reply&&reply.ok===false&&reply.code==='CAD_WORKER'&&reply.params?.reason==='timeout')
      return {...reply,params:{...reply.params,limit_s:t.limit,kind}};
-    return reply;
+    return withWorkerInfo(reply,get);
    }catch(e){
     if(t.stopped||e?.name==='AbortError'){await t.stopping;throw cancelledError(kind,t.limit,(now()-t.started)/1000,t.ended);}
     throw e;
