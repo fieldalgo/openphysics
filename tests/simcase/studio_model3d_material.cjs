@@ -28,7 +28,7 @@ test('kept materials: the newest eight, each with its name; a refusal keeps noth
  const sent=[],kept=K.createKeptMaterials({upload:async url=>{if(sent.length)throw new Error('the result: no');sent.push(url);return answer(0);},request:async(url,body)=>({doc:{...body.doc,materials:{[body.name]:body.material}}})});
  const two=[file('summary.json','{}'),file('fields.npz','')];
  await kept.fromFiles(two);await assert.rejects(kept.fromFiles(two),/the result: no/);assert.equal(kept.list().length,1);
- assert.deepEqual(await kept.added({a:1},0,'board'),{a:1,materials:{board:answer(0).material}});assert.equal(kept.list()[0].name,'board');
+ assert.deepEqual(await kept.added({a:1},0,'board'),{doc:{a:1,materials:{board:answer(0).material}}});assert.equal(kept.list()[0].name,'board');
  for(let i=1;i<=8;i++)kept.keep(answer(i));
  assert.deepEqual(kept.list().map(k=>k.text),[1,2,3,4,5,6,7,8].map(n=>`{"n": ${n}}`));
  kept.forget(0);assert.equal(kept.list()[0].text,'{"n": 2}');
@@ -42,13 +42,13 @@ test('the section escapes what it shows and says what was left out',()=>{
 });
 
 test('a material is added as one edit, and not to a document that changed or was replaced meanwhile',async()=>{
- for(const change of [false,true]){
+ for(const [change,omitted] of [[false,null],[true,null],[false,'thermal_conductivity is left out: why']]){
   let doc={v:1},submit;const log=[];
-  const kept=K.createKeptMaterials({upload:async()=>answer(1),request:async(url,body)=>{if(change)doc={v:2};return {doc:{...body.doc,added:body.name}};}});kept.keep(answer(1));
+  const kept=K.createKeptMaterials({upload:async()=>answer(1),request:async(url,body)=>{if(change)doc={v:2};return {doc:{...body.doc,added:body.name},omitted};}});kept.keep(answer(1));
   const form={dataset:{m3Kept:'0'},elements:{name:{value:' board '}},addEventListener:(_,f)=>{submit=f;}};
   const host={querySelector:()=>({addEventListener(){}}),querySelectorAll:s=>s==='[data-m3-kept]'?[form]:[]};
   K.bindKept(host,kept,{doc:()=>doc,commit:n=>log.push(['commit',n]),notice:t=>log.push(['notice',t]),render(){},problem:t=>{if(t)log.push(['problem',t]);},save(){}});
   await submit({preventDefault(){}});
-  assert.deepEqual(log,change?[['problem',K.STRINGS.en.changed]]:[['commit',{v:1,added:'board'}],['notice','Material board added. Undo takes it out.']]);
+  assert.deepEqual(log,change?[['problem',K.STRINGS.en.changed]]:[['commit',{v:1,added:'board'}],['notice','Material board added. Undo takes it out.'+(omitted?' Left out: '+omitted:'')]]);
  }
 });
