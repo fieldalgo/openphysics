@@ -19,6 +19,10 @@ evaluated at the current iterate and not differentiated: with ``stabilization="n
 When Newton does not reach the tolerance, gravity is ramped (continuation): g/2^k, ..., g, each step started
 from the last. The result keeps the path.
 
+The fluid may fall into parts that share no edge (two air gaps with a pane between them): each part gets its own
+Navier–Stokes block in the one Newton system, with its own pressure gauge and its own residual scale; parts that
+share only a vertex are refused.
+
 The returned temperature and heat rates are those of ``galerkin.conjugate_heat.solve_conjugate_heat`` called
 with the converged velocity (so its heat-rate identities hold as documented there); they agree with the coupled
 solution's temperature to the Newton tolerance (``temperature_agreement``). NumPy and SciPy only. See
@@ -75,8 +79,10 @@ class BuoyantFlowResult(ResultSurface):
     fluid_mesh: the fluid regions' sub-mesh (``region_submesh``; its interface tag is ``"interface"``);
     fluid_nodes (n_f,) the index in ``mesh`` of each fluid_mesh node. velocity (n_f + e_f, 2) m/s at the
     fluid_mesh's P2 dofs (its nodes, then the midpoints of ``velocity_edges``); pressure (n_f,) Pa at its nodes
-    (the dynamic pressure: the hydrostatic rho g . x at T_ref is not included; mean zero when the velocity is
-    prescribed on the whole fluid boundary). temperature (N + E,) K at the P2 dofs of ``mesh`` (nodes, then
+    (the dynamic pressure: the hydrostatic rho g . x at T_ref is not included). fluid_parts: one entry per
+    edge-connected part of the fluid, in the order of its first fluid triangle, each a mapping with ``regions`` (its
+    fluid region names), ``nodes`` (its fluid_mesh node indices) and ``enclosed`` (the velocity is prescribed on its
+    whole boundary: its pressure then has zero mean over the part, a zero of its own). temperature (N + E,) K at the P2 dofs of ``mesh`` (nodes, then
     the midpoints of ``edges``) and ``heat``, the galerkin.conjugate_heat result for the converged velocity, with
     its heat rates per dof and per tag. relative_energy_balance: |heat in - enthalpy out| over the largest term
     (heat in = generated + prescribed-temperature reactions - outward flux - outward convection; Taylor–Hood's
@@ -91,6 +97,7 @@ class BuoyantFlowResult(ResultSurface):
     fluid_nodes: np.ndarray
     velocity: np.ndarray
     velocity_edges: np.ndarray
+    fluid_parts: tuple
     pressure: np.ndarray
     temperature: np.ndarray
     edges: np.ndarray
@@ -131,6 +138,110 @@ def _fluid_property(fluid_mesh, value, name, positive):
     return out
 
 
+# -- fluid parts ------------------------------------------------------------------------------
+
+class _Part:
+    """One edge-connected part of the fluid: its triangles and nodes in the fluid sub-mesh, its flow system."""
+
+    def __init__(self, triangles, nodes, flow):
+        self.triangles, self.nodes, self.flow = triangles, nodes, flow
+
+    @property
+    def region_names(self):
+        fluid_regions = self.flow.mesh.region_names
+        return tuple(fluid_regions[r] for r in sorted(set(self.flow.mesh.regions.tolist())))
+
+    def label(self, index):
+        return f"fluid part {index} (regions {', '.join(repr(n) for n in self.region_names)})"
+
+
+def _components(triangles):
+    """The edge-connected components of a triangle list: a component id per triangle, numbered by first triangle."""
+    n = len(triangles)
+    parent = np.arange(n)
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    local = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+    owner = np.tile(np.arange(n), 3)
+    _keys, inverse = np.unique(local, axis=0, return_inverse=True)
+    first = {}
+    for edge, tri in zip(inverse.ravel().tolist(), owner.tolist()):
+        if edge in first:
+            a, b = root(first[edge]), root(tri)
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+        else:
+            first[edge] = tri
+    roots = np.array([root(i) for i in range(n)])
+    _u, ids = np.unique(roots, return_inverse=True)       # roots are the smallest triangle of each component
+    return ids.ravel()
+
+
+def _part_mesh(fluid, triangles):
+    """The sub-mesh of the fluid triangles ``triangles`` (one part): nodes in their fluid order, every tag's edges
+    that lie in the part, the fluid's region names (a part may hold only some of them)."""
+    tri = fluid.triangles[triangles]
+    used = np.unique(tri)
+    renumber = np.full(len(fluid.nodes), -1)
+    renumber[used] = np.arange(len(used))
+    boundary_edges = {}
+    for tag, edges in fluid.boundary_edges.items():
+        edges = np.asarray(edges, dtype=int).reshape(-1, 2)
+        inside = np.all(renumber[edges] >= 0, axis=1)
+        if inside.any():
+            boundary_edges[tag] = renumber[edges[inside]]
+    boundary = {tag: np.unique(edges) for tag, edges in boundary_edges.items()}
+    return Mesh(fluid.nodes[used].copy(), renumber[tri], boundary, boundary_edges, fluid.regions[triangles],
+                fluid.region_names), used
+
+
+def _fluid_parts(fluid, rho, mu, prescribed, traction, force):
+    """The fluid's edge-connected parts, each with its own Navier–Stokes system (one connected fluid: one part,
+    on the fluid sub-mesh itself). Parts that share only a vertex are refused."""
+    ids = _components(fluid.triangles)
+    count = int(ids.max()) + 1
+    if count == 1:
+        return [_Part(np.arange(len(fluid.triangles)), np.arange(len(fluid.nodes)),
+                      NavierStokes(fluid, rho, mu, prescribed, traction, force))]
+    owners = np.full(len(fluid.nodes), -1)
+    for k in range(count):
+        nodes = np.unique(fluid.triangles[ids == k])
+        shared = nodes[owners[nodes] >= 0]
+        if len(shared):
+            point = fluid.nodes[shared[0]]
+            raise ValueError(f"fluid parts touch at the single point ({point[0]:.6g}, {point[1]:.6g}): two fluid "
+                             "parts that share a vertex but no edge are not supported (join them by an edge or "
+                             "separate them by a solid layer)")
+        owners[nodes] = k
+    for name, tags in (("prescribed_velocity", prescribed), ("traction", traction or {})):
+        for tag in tags:
+            if tag not in fluid.boundary_edges and tag not in fluid.boundary:
+                raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges or mesh.boundary")
+    parts = []
+    for k in range(count):
+        triangles = np.flatnonzero(ids == k)
+        mesh, nodes = _part_mesh(fluid, triangles)
+        own = set(mesh.boundary_edges)
+        parts.append(_Part(triangles, nodes, NavierStokes(
+            mesh, rho, mu, {tag: v for tag, v in prescribed.items() if tag in own},
+            None if traction is None else {tag: v for tag, v in traction.items() if tag in own}, force)))
+    return parts
+
+
+def _stacked(blocks, horizontal=False):
+    if len(blocks) == 1:
+        return blocks[0]
+    return (sp.hstack if horizontal else sp.vstack)(blocks, format="csr")
+
+
+def _diagonal(blocks):
+    return blocks[0] if len(blocks) == 1 else sp.block_diag(blocks, format="csr")
+
+
 # -- the coupled system ----------------------------------------------------------------------
 
 class _Coupled:
@@ -152,11 +263,16 @@ class _Coupled:
                              "velocity by this solver")
         if INTERFACE in self.fluid.boundary_edges:
             prescribed[INTERFACE] = (0.0, 0.0)
-        self.flow = NavierStokes(self.fluid, rho, mu, prescribed, traction, body_force_density)
+        self.parts = _fluid_parts(self.fluid, rho, mu, prescribed, traction, body_force_density)
+        self.flow = self.parts[0].flow                    # the first (with one connected fluid, the only) part
+        if len(self.parts) == 1:
+            self.rho_f, self.mu_f = self.flow.rho, self.flow.mu
+        else:
+            self.rho_f, self.mu_f = np.empty(len(self.fluid.triangles)), np.empty(len(self.fluid.triangles))
+            for part in self.parts:
+                self.rho_f[part.triangles], self.mu_f[part.triangles] = part.flow.rho, part.flow.mu
         self.k_input, self.rho_c_input, self.temperature_input = k, rho_c, prescribed_temperature
         self.source_input, self.flux_input, self.convection_input = heat_source_density, inward_heat_flux, convection
-        fl = self.flow
-        self.rho_f = fl.rho
         self.beta = _fluid_property(self.fluid, beta, "volumetric_expansion_coefficient", positive=False)
         self.t_ref = t_ref
         self.g = g
@@ -238,29 +354,101 @@ class _Coupled:
         if not supported.all():
             raise ValueError("each connected component requires prescribed_temperature or a positive convection "
                              "heat_transfer_coefficient")
-        # the fluid's P2 dofs in the whole mesh's P2 numbering (the sub-mesh keeps every triangle's vertex order)
-        n_f = len(self.fluid.nodes)
-        self.dof_map = np.concatenate([self.fluid_nodes,
-                                       np.array([space.edge_dof[tuple(sorted((int(self.fluid_nodes[a]),
-                                                                              int(self.fluid_nodes[b]))))]
-                                                 for a, b in fl.space.edges.tolist()], dtype=int)])
-        assert len(self.dof_map) == fl.n2 and n_f == fl.n1
-        n2 = fl.n2
-        self.P = sp.csr_matrix((np.ones(2 * n2), (np.concatenate([self.dof_map, self.dof_map + self.n_t]),
-                                                  np.arange(2 * n2))), (2 * self.n_t, 2 * n2))
-        # the fluid triangles' P2 dofs in the whole mesh (aligned with fl.space.cells)
-        self.fluid_cells_t = cells[self.chosen]
-        # unknowns: velocity, pressure, [multiplier], temperature
-        self.fixed_u = np.concatenate([fl.fixed, fl.fixed + n2])
-        self.free_u = np.setdiff1d(np.arange(2 * n2), self.fixed_u)
-        self.gauge = fl.enclosed()
-        # enclosed: the pressure is fixed up to a constant; one pressure node is held at 0 during the solve (its
-        # continuity row, implied by the others, is dropped) and the result is shifted to zero mean. A mean-value
-        # multiplier gives the same solution but a dense row that multiplies the LU fill.
-        self.free_p = np.arange(1, fl.n1) if self.gauge else np.arange(fl.n1)
+        # each part's P2 dofs in the whole mesh's P2 numbering (the sub-meshes keep every triangle's vertex order)
+        u_offset = p_offset = 0
+        for part in self.parts:
+            fl = part.flow
+            nodes = self.fluid_nodes[part.nodes]
+            part.dof_map = np.concatenate([nodes, np.array([space.edge_dof[tuple(sorted((int(nodes[a]), int(nodes[b]))))]
+                                                            for a, b in fl.space.edges.tolist()], dtype=int)])
+            assert len(part.dof_map) == fl.n2 and len(part.nodes) == fl.n1
+            # the part's triangles' P2 dofs in the whole mesh (aligned with fl.space.cells)
+            part.cells_t = cells[self.chosen[part.triangles]]
+            part.u_offset, part.p_offset = u_offset, p_offset
+            u_offset, p_offset = u_offset + 2 * fl.n2, p_offset + fl.n1
+            part.fixed_u = np.concatenate([fl.fixed, fl.fixed + fl.n2])
+            part.free_u = np.setdiff1d(np.arange(2 * fl.n2), part.fixed_u)
+            # enclosed: the part's pressure is fixed up to a constant; one of its pressure nodes is held at 0 during
+            # the solve (its continuity row, implied by the others, is dropped) and the result is shifted to zero
+            # mean over the part. A mean-value multiplier gives the same solution but a dense row that multiplies
+            # the LU fill.
+            part.gauge = fl.enclosed()
+            part.free_p = self._free_pressure(part)
+        self.n_u, self.n_p = u_offset, p_offset
+        self.P = _stacked([sp.csr_matrix((np.ones(2 * part.flow.n2),
+                                          (np.concatenate([part.dof_map, part.dof_map + self.n_t]),
+                                           np.arange(2 * part.flow.n2))), (2 * self.n_t, 2 * part.flow.n2))
+                           for part in self.parts], horizontal=True)
+        # unknowns: velocity (every part's x then y components, part after part), pressure (part after part),
+        # temperature
+        self.fixed_u = np.concatenate([part.fixed_u + part.u_offset for part in self.parts])
+        self.free_u = np.concatenate([part.free_u + part.u_offset for part in self.parts])
+        self.free_p = np.concatenate([part.free_p + part.p_offset for part in self.parts])
+        self.gauge = any(part.gauge for part in self.parts)
         self.fixed_tt = np.array(sorted(self.fixed_t), dtype=int)
         self.free_t = np.setdiff1d(np.arange(self.n_t), self.fixed_tt)
-        self.n_u, self.n_p = 2 * n2, fl.n1
+
+    @staticmethod
+    def _free_pressure(part):
+        """The part's pressure unknowns: all its nodes, or all but the first when the part is enclosed."""
+        return np.arange(1, part.flow.n1) if part.gauge else np.arange(part.flow.n1)
+
+    def zero_mean(self, pressure):
+        """The pressure with its mean over each enclosed part removed, as galerkin.navier_stokes."""
+        pressure = pressure.copy()
+        for part in self.parts:
+            if part.gauge:
+                fl, sl = part.flow, slice(part.p_offset, part.p_offset + part.flow.n1)
+                pressure[sl] = pressure[sl] - (fl.mean @ pressure[sl]) / fl.mean.sum()
+        return pressure
+
+    @property
+    def n_fluid_dofs(self):
+        return len(self.fluid.nodes) + len(self.fluid_space.edges)
+
+    @property
+    def fluid_space(self):
+        if not hasattr(self, "_fluid_space"):
+            self._fluid_space = self.flow.space if len(self.parts) == 1 else _p2.space(self.fluid)
+        return self._fluid_space
+
+    def fluid_dofs(self, part):
+        """The part's P2 dofs in the fluid sub-mesh's P2 numbering (its nodes, then its edges' midpoints)."""
+        if len(self.parts) == 1:
+            return np.arange(part.flow.n2)
+        space = self.fluid_space
+        return np.concatenate([part.nodes, np.array([space.edge_dof[tuple(sorted((int(part.nodes[a]),
+                                                                                  int(part.nodes[b]))))]
+                                                     for a, b in part.flow.space.edges.tolist()], dtype=int)])
+
+    def to_fluid(self, u, pressure):
+        """(velocity (n_f + e_f, 2), pressure (n_f,), edges) on the fluid sub-mesh from the unknowns."""
+        if len(self.parts) == 1:
+            n2 = self.flow.n2
+            return np.stack([u[:n2], u[n2:]], axis=1), pressure, self.flow.space.edges
+        velocity, out = np.zeros((self.n_fluid_dofs, 2)), np.zeros(len(self.fluid.nodes))
+        for part in self.parts:
+            u_k, n2 = u[self.velocity_slice(part)], part.flow.n2
+            velocity[self.fluid_dofs(part)] = np.stack([u_k[:n2], u_k[n2:]], axis=1)
+            out[part.nodes] = pressure[self.pressure_slice(part)]
+        return velocity, out, self.fluid_space.edges
+
+    def from_fluid(self, velocity, pressure):
+        """The unknowns (u, pressure) from a velocity and pressure on the fluid sub-mesh."""
+        if len(self.parts) == 1:
+            return np.concatenate([velocity[:, 0], velocity[:, 1]]), pressure.copy()
+        u, p = np.zeros(self.n_u), np.zeros(self.n_p)
+        for part in self.parts:
+            dofs = self.fluid_dofs(part)
+            u[self.velocity_slice(part)] = np.concatenate([velocity[dofs, 0], velocity[dofs, 1]])
+            p[self.pressure_slice(part)] = pressure[part.nodes]
+        return u, p
+
+    def velocity_slice(self, part):
+        return slice(part.u_offset, part.u_offset + 2 * part.flow.n2)
+
+    def pressure_slice(self, part):
+        return slice(part.p_offset, part.p_offset + part.flow.n1)
 
     def _matrix(self, local, cols=None):
         cells = self.cells
@@ -270,11 +458,12 @@ class _Coupled:
 
     def held_state(self):
         """u with its prescribed values, zero pressure and T with its prescribed values."""
-        fl = self.flow
         u = np.zeros(self.n_u)
-        if len(fl.fixed):
-            values = np.array([fl.held[d] for d in fl.fixed.tolist()])
-            u[fl.fixed], u[fl.fixed + fl.n2] = values[:, 0], values[:, 1]
+        for part in self.parts:
+            fl, o = part.flow, part.u_offset
+            if len(fl.fixed):
+                values = np.array([fl.held[d] for d in fl.fixed.tolist()])
+                u[o + fl.fixed], u[o + fl.fixed + fl.n2] = values[:, 0], values[:, 1]
         temperature = np.zeros(self.n_t)
         for dof, value in self.fixed_t.items():
             temperature[dof] = value
@@ -325,52 +514,77 @@ class _Coupled:
     # buoyancy -------------------------------------------------------------------------------
     def buoyancy(self, temperature, s):
         """The buoyancy load on the velocity rows and its derivative in T (columns in the whole T numbering)."""
-        fl = self.flow
+        loads, dloads = [], []
         g = s * self.g
-        T_q = np.einsum("qi,ti->tq", fl.p2_values, temperature[self.fluid_cells_t])          # (Tf, Q)
-        coeff = -self.rho_f * self.beta                                                       # (Tf,)
-        load = np.zeros(self.n_u)
-        rows, cols, vals = [], [], []
-        mass = np.einsum("tq,qi,qj->tij", fl.weights, fl.p2_values, fl.p2_values)
-        for c in range(2):
-            local = np.einsum("t,tq,qi,tq->ti", coeff * g[c], fl.weights, fl.p2_values, T_q - self.t_ref)
-            load += np.bincount((fl.space.cells + c * fl.n2).ravel(), weights=local.ravel(), minlength=self.n_u)
-            rows.append(np.repeat(fl.space.cells + c * fl.n2, 6, axis=1).ravel())
-            cols.append(np.tile(self.fluid_cells_t, (1, 6)).ravel())
-            vals.append(((coeff * g[c])[:, None, None] * mass).ravel())
-        dload = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
-                              (self.n_u, self.n_t))
-        return load, dload
+        for part in self.parts:
+            fl = part.flow
+            n_u = 2 * fl.n2
+            T_q = np.einsum("qi,ti->tq", fl.p2_values, temperature[part.cells_t])                 # (Tf, Q)
+            coeff = -fl.rho * self.beta[part.triangles]                                           # (Tf,)
+            load = np.zeros(n_u)
+            rows, cols, vals = [], [], []
+            mass = np.einsum("tq,qi,qj->tij", fl.weights, fl.p2_values, fl.p2_values)
+            for c in range(2):
+                local = np.einsum("t,tq,qi,tq->ti", coeff * g[c], fl.weights, fl.p2_values, T_q - self.t_ref)
+                load += np.bincount((fl.space.cells + c * fl.n2).ravel(), weights=local.ravel(), minlength=n_u)
+                rows.append(np.repeat(fl.space.cells + c * fl.n2, 6, axis=1).ravel())
+                cols.append(np.tile(part.cells_t, (1, 6)).ravel())
+                vals.append(((coeff * g[c])[:, None, None] * mass).ravel())
+            loads.append(load)
+            dloads.append(sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                                        (n_u, self.n_t)))
+        if len(self.parts) == 1:
+            return loads[0], dloads[0]
+        return np.concatenate(loads), sp.vstack(dloads, format="csr")
 
     # residual and Jacobian ------------------------------------------------------------------
+    def flow_residuals(self, u, pressure, f_b):
+        """Per part: (momentum rows at its free velocity dofs, their scale, continuity rows, their scale)."""
+        out = []
+        for part in self.parts:
+            fl = part.flow
+            u_k, p_k, f_k = u[self.velocity_slice(part)], pressure[self.pressure_slice(part)], f_b[self.velocity_slice(part)]
+            Cu = fl.oseen(u_k)
+            r_u = fl.A @ u_k + Cu @ u_k + fl.B.T @ p_k - fl.load - f_k
+            s_u = abs(fl.A) @ np.abs(u_k) + abs(Cu) @ np.abs(u_k) + abs(fl.B.T) @ np.abs(p_k) + np.abs(fl.load) \
+                + np.abs(f_k)
+            r_p = (fl.B @ u_k)[part.free_p]
+            s_p = (abs(fl.B) @ np.abs(u_k))[part.free_p]
+            out.append((r_u[part.free_u], s_u[part.free_u], r_p, s_p, Cu))
+        return out
+
     def residual(self, u, pressure, multiplier, temperature, s, jacobian=False):
-        """(normalized residual, residual vector on the unknowns[, Jacobian]) at fraction s of gravity."""
-        fl = self.flow
-        Cu = fl.oseen(u)
+        """(normalized residual, residual vector on the unknowns[, Jacobian]) at fraction s of gravity.
+
+        Every part's momentum and continuity rows are normalized by their own scale (a slow part is not measured
+        against a fast one); the normalized residual is the largest of them and the heat rows'."""
         f_b, df_b = self.buoyancy(temperature, s)
-        r_u = fl.A @ u + Cu @ u + fl.B.T @ pressure - fl.load - f_b
-        s_u = abs(fl.A) @ np.abs(u) + abs(Cu) @ np.abs(u) + abs(fl.B.T) @ np.abs(pressure) + np.abs(fl.load) \
-            + np.abs(f_b)
-        r_p = (fl.B @ u)[self.free_p]
-        s_p = (abs(fl.B) @ np.abs(u))[self.free_p]
+        flows = self.flow_residuals(u, pressure, f_b)
         A_T, rhs, dT_du = self.heat_parts(u, temperature)
         anchor = (float(np.mean(list(self.fixed_t.values()))) if self.fixed_t else 0.0)
         increment = temperature - anchor
         held = self.H @ np.full(self.n_t, anchor)
         r_t = A_T @ increment - (rhs - held)
         s_t = abs(A_T) @ np.abs(increment) + np.abs(rhs - held)
-        parts = [r_u[self.free_u], r_p, r_t[self.free_t]]
-        scales = [s_u[self.free_u], s_p, s_t[self.free_t]]
+        parts = [r for f in flows for r in (f[0], f[2])] + [r_t[self.free_t]]
+        scales = [sc for f in flows for sc in (f[1], f[3])] + [s_t[self.free_t]]
         norm = max((float(np.max(np.abs(r))) / max(float(np.max(sc)), np.finfo(float).tiny))
                    if len(r) else 0.0 for r, sc in zip(parts, scales))
-        vector = np.concatenate(parts)
+        self.part_norms = [max((float(np.max(np.abs(r))) / max(float(np.max(sc)), np.finfo(float).tiny))
+                               if len(r) else 0.0 for r, sc in ((f[0], f[1]), (f[2], f[3]))) for f in flows]
+        vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
         if not jacobian:
             return norm, vector
-        J_uu = (fl.A + Cu + fl.newton_part(u)).tocsr()
-        fu, fp, ft = self.free_u, self.free_p, self.free_t
-        B = fl.B.tocsr()[fp]
-        blocks = [[J_uu[fu][:, fu], B[:, fu].T, -df_b[fu][:, ft]],
-                  [B[:, fu], None, None],
+        J_uu, B = [], []
+        for part, f in zip(self.parts, flows):
+            fl, u_k = part.flow, u[self.velocity_slice(part)]
+            J = (fl.A + f[4] + fl.newton_part(u_k)).tocsr()
+            J_uu.append(J[part.free_u][:, part.free_u])
+            B.append(fl.B.tocsr()[part.free_p][:, part.free_u])
+        J_uu, B = _diagonal(J_uu), _diagonal(B)
+        fu, ft = self.free_u, self.free_t
+        blocks = [[J_uu, B.T, -df_b[fu][:, ft]],
+                  [B, None, None],
                   [dT_du[ft][:, fu], None, A_T[ft][:, ft]]]
         return norm, vector, sp.bmat(blocks, format="csc")
 
@@ -475,16 +689,18 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     start = system.held_state()
     if initial is not None:
         if not isinstance(initial, BuoyantFlowResult) or initial.temperature.shape != (system.n_t,) \
-                or initial.velocity.shape != (system.flow.n2, 2):
+                or initial.velocity.shape != (system.n_fluid_dofs, 2):
             raise ValueError("initial must be a BuoyantFlowResult of the same mesh and fluid regions")
         u0, _p0, _m0, t0 = start
-        u = np.concatenate([initial.velocity[:, 0], initial.velocity[:, 1]])
+        u, pressure = system.from_fluid(np.asarray(initial.velocity, dtype=float),
+                                        np.asarray(initial.pressure, dtype=float))
         u[system.fixed_u] = u0[system.fixed_u]
         temperature = np.asarray(initial.temperature, dtype=float).copy()
         temperature[system.fixed_tt] = t0[system.fixed_tt]
-        start = (u, np.asarray(initial.pressure, dtype=float).copy(), 0.0, temperature)
-    path = []
+        start = (u, pressure, 0.0, temperature)
+    path, part_norms = [], None
     state, history, ok = _newton(system, start, 1.0, newton_iterations)
+    part_norms = list(system.part_norms)
     path.append((1.0, len(history) - 1, history[-1], ok))
     reached = 1.0 if ok else 0.0
     if not ok and steps_limit > 1:
@@ -493,25 +709,31 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
         for fraction in fractions:
             trial, history, ok = _newton(system, state, fraction, newton_iterations)
             path.append((fraction, len(history) - 1, history[-1], ok))
+            part_norms = list(system.part_norms)
             if not ok:
                 break
             state, reached = trial, fraction
         ok = ok and reached == 1.0
     if not ok:
+        where = ""
+        if len(system.parts) > 1:
+            worst = int(np.argmax(part_norms))
+            where = (f"; of the flow rows, {system.parts[worst].label(worst)} has the largest residual "
+                     f"{part_norms[worst]:.3e}")
         raise BuoyantFlowConvergenceError(
             f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
-            f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}); raise continuation_steps or "
-            "newton_iterations, start from a solution at lower gravity (initial=...), or the flow may have no "
-            "steady solution here", reached, path[-1][2], path)
+            f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
+            "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
+            "flow may have no steady solution here", reached, path[-1][2], path)
     u, pressure, _multiplier, temperature = state
-    if system.gauge:                                               # zero mean, as galerkin.navier_stokes
-        pressure = pressure - (system.flow.mean @ pressure) / system.flow.mean.sum()
+    if system.gauge:                                     # zero mean over each enclosed part, as galerkin.navier_stokes
+        pressure = system.zero_mean(pressure)
     return _result(system, u, pressure, temperature, history, path, steps_limit)
 
 
 def _result(system, u, pressure, temperature, history, path, steps_limit):
-    fl, mesh = system.flow, system.mesh
+    mesh = system.mesh
     whole = system.P @ u
     velocity_whole = np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1)
     heat = _heat_result(system, velocity_whole)
@@ -528,10 +750,12 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature))
-    n2 = fl.n2
+    velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
+    parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
+                                    "enclosed": bool(part.gauge)}) for part in system.parts)
     return BuoyantFlowResult(
         mesh=mesh, fluid_mesh=system.fluid, fluid_nodes=readonly_copy(system.fluid_nodes),
-        velocity=readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), velocity_edges=readonly_copy(fl.space.edges),
+        velocity=readonly_copy(velocity), velocity_edges=readonly_copy(velocity_edges), fluid_parts=parts,
         pressure=readonly_copy(pressure), temperature=readonly_copy(np.asarray(heat.temperature)),
         edges=readonly_copy(system.space.edges), heat=heat, temperature_agreement=agreement,
         relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
@@ -550,7 +774,7 @@ def _heat_result(system, velocity_whole):
 
 def _warnings(system, temperature):
     out = []
-    fluid_dofs = np.unique(system.fluid_cells_t)
+    fluid_dofs = np.unique(np.concatenate([part.cells_t.ravel() for part in system.parts]))
     T_f = temperature[fluid_dofs]
     beta_max = float(system.beta.max()) if len(system.beta) else 0.0
     spread = float(np.max(np.abs(T_f - system.t_ref))) if len(T_f) else 0.0
@@ -566,13 +790,13 @@ def _warnings(system, temperature):
         tri = np.flatnonzero(fl.regions == r)
         if not len(tri):
             continue
-        dofs = np.unique(system.fluid_cells_t[tri])
+        dofs = np.unique(system.cells[system.chosen[tri]])
         dT = float(np.ptp(temperature[dofs]))
         nodes = fl.nodes[np.unique(fl.triangles[tri])]
         extent = float(np.ptp(nodes @ direction))
         parent = system.chosen[tri]
         rho = float(system.rho_f[tri].mean())
-        mu = float(system.flow.mu[tri].mean())
+        mu = float(system.mu_f[tri].mean())
         k = float(system.k[parent].mean())
         rc = float(system.rho_c[parent].mean())
         beta = float(system.beta[tri].mean())
