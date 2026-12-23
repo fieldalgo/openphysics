@@ -1,0 +1,35 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""What galerkin's contact solvers say about a contact patch, at the pair of the document that it concerns."""
+from __future__ import annotations
+
+import re
+import warnings
+
+from .diagnostics import DocumentError
+
+
+def solve_contact(solve, path, pairs):
+    """``(solve(), [(code, path, message), ...])``. pairs: the names of the contact pairs in the engine's order. A missed
+    contact is refused with ``E-DOMAIN`` at its pair; other warnings pass through."""
+    from galerkin.contact3d import CoarseContactWarning, MissedContactError, MissedContactWarning
+    codes = {MissedContactWarning: "W-CONTACT-MISSED", CoarseContactWarning: "W-CONTACT-COARSE"}
+
+    def at_pair(message):
+        found = re.match(r"contact pair (\d+)", message)
+        return f"{path}.contact.{pairs[int(found.group(1))]}", message[found.end():].lstrip(":, ")
+
+    notes = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            solved = solve()
+        except MissedContactError as exc:
+            where, text = at_pair(str(exc))
+            raise DocumentError(f"{where}: {text}", path=where, code="E-DOMAIN") from exc
+    for w in caught:
+        if w.category in codes:
+            notes.append((codes[w.category], *at_pair(str(w.message))))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return solved, notes

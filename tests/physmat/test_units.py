@@ -956,9 +956,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
     # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 129 and 53 until then.
-    assert len(codes) == 130
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 130 and 54 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 130 and 54 until then.
+    assert len(codes) == 132
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 56
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

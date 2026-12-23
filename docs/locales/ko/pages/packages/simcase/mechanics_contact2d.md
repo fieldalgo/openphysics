@@ -151,6 +151,10 @@ edge length ℓ m) at step k; small sliding pairs the surfaces once, in the refe
 \"large\"". Hertz 예제의 비는 0.088이고, 원기둥을 꺾은선 간격의 절반만큼 옆으로 옮기면 약 0.5로 경고가 없으며, 두
 간격이면 약 2로 경고가 붙습니다.
 
+**접촉 영역.** 하중이 두 면을 종속 절점 사이에서 서로 눌러 넣는데 어느 단계에서도 쌍의 접촉력이 0이면 실행을 거부합니다:
+`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치면 경고 `W-CONTACT-MISSED`를, 접촉 영역의 폭이 종속 절점 세 개보다 좁으면
+`W-CONTACT-COARSE`를 냅니다. 두 접촉 경계의 요소 크기를 함께 줄이십시오([한계](../galerkin/contact2d.md#한계)).
+
 Hertz 예제에서 대미끄러짐은 작은 미끄러짐과 변위가 4.1 × 10⁻³ 다릅니다(a/R = 0.02). 문제를 10배, 100배 줄이면
 (R → R/σ, 깊이 × σ) 차이가 4.1 × 10⁻⁴, 4.1 × 10⁻⁵로 줄고 능동 집합은 같습니다.
 
