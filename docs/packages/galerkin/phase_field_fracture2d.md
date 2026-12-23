@@ -97,11 +97,14 @@ node (h_e the longest edge).
   m; a homogeneous bar of half a length scale is a valid body.
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.
-- `PhaseFieldConvergenceError` when a converged step has separated: its largest displacement exceeds the body's
-  size (`SEPARATION_LIMIT` = 1). Under a traction past the peak stress the broken band carries the load by the
-  residual stiffness k alone (on a uniform bar 4 l × 2 l: 1.3e3 to 4.3e3 times the bar's length, against 1e-3
-  below the peak). A traction cannot follow a crack through the body; prescribe a displacement there. The
-  converged steps before it are kept in the error.
+- `PhaseFieldConvergenceError` when a converged step under a traction has separated: a loaded part of the mesh
+  reaches supports that hold its rigid motions only through broken nodes ((1 − d)² + k ≤ 100 k,
+  `SEPARATION_STIFFNESS`), or the traction acts on broken nodes, so the residual stiffness k alone carries the load.
+  Examples: a traction past the peak stress of a uniform bar (displacements of 1.3e3 to 4.3e3 times the bar), and
+  small tractions of 1e5 and 1e6 Pa on a plate with a through crack (displacements of 0.011 and 0.11 times the
+  plate). A traction cannot follow a crack through the body; prescribe a displacement there. Without a traction
+  nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
+  The converged steps before it are kept in the error.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
 
 ## Validation
