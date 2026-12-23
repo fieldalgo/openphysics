@@ -131,7 +131,8 @@ async function check(browser, v) {
   d.history = await page.$$eval('[data-p2d-history-title]', ps => ps.map(p => p.textContent));
   d.noScrollFill = await noScroll(page);
   await page.screenshot({path: join(out, `species-filling-${v.name}.png`), fullPage: true});
-  // Save and Open keep the run
+  // Save and Open keep the run and the shown instant (the second): the same document reopened shows the instant shown
+  // when saved
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-save]')]);
   const file = join(out, `session-species-${v.name}.json`);
   await download.saveAs(file);
@@ -171,7 +172,7 @@ async function check(browser, v) {
     d.first.value === '0' && /^t = 0 s \(instant 1 of 13\)$/.test(d.first.label) && d.second.value === '1' && d.second.pixels !== d.first.pixels &&
     d.series === 3 && /Amount of each species/.test(d.history[0] ?? '') &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'species2d' && /^Run 1 matches the model$/.test(d.reopened) &&
-    JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '12', '12']) &&
+    JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '12', '1']) &&
     /about 1\d\d s/.test(d.confirm ?? '') && /Not run\./.test(d.declined ?? '') && !d.declinedRunning &&
     /cancelled/i.test(d.cancelled ?? '') && /does not match the model/.test(d.afterCancel ?? '') &&
     d.noScrollTube && d.noScrollFill && d.noScroll && !seen.console.length && !seen.pageErrors.length && !csp.length;
