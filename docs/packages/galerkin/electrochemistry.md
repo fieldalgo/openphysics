@@ -208,6 +208,16 @@ the outward normals).
   times their own scale raises `ElectrochemistryConvergenceError` (`reason = "rounding"`): the potential differences
   that carry its current are below the rounding of the potentials. Asking 1e-9 A/m of each electrode at U = 3.9 V was
   accepted at zero current; it is refused now (3.2e10 steady, 1.5e10 transient).
+  - **Only where the document drives a current.** A document drives a current if it has any of these:
+    - a nonzero prescribed current density, current source, species flux or species source (by its nodal load);
+    - offsets that differ by more than 64 eps times the largest potential involved. The offsets are each collector's
+      values minus its electrode's U, each kinetic boundary electrode's V_e − U_e, and every given electrolyte
+      potential.
+
+    A cell with no drive is accepted at its zero current, with the warning. The cell at U 0.1 / 1 V with collectors 0
+    / 0.9 V has an excess of 7.4e306 at zero current. One 1e-6 V off balance is driven and not refused: its excess is
+    1.6e7, and its current equals the 1e-4 V cell's, scaled, to 1.4e-7. A current driven only by concentration
+    differences is not counted as a drive.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
 
