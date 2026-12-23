@@ -31,6 +31,7 @@ import scipy.sparse as sp
 
 from .core.checks import contains_live
 from .core.eigen import arpack_rng
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
@@ -746,9 +747,9 @@ def _factor(kff, free_index, model):
         if (np.abs(np.diag(c[0])) ** 2).min() <= _SINGULAR:
             _mechanism(ks, free_index, model)
         return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
-    lu = sp.linalg.splu(ks.tocsc())
-    d = np.abs(lu.U.diagonal())
-    if d.min() <= _SINGULAR * d.max():
+    matrix = ks.tocsc()
+    lu = sp.linalg.splu(matrix)
+    if not _pivots_accepted(matrix, lu, _SINGULAR):
         _mechanism(ks, free_index, model)
     return (lambda b: s * lu.solve(s * b)), s, ks
 
