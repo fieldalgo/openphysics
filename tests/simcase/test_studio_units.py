@@ -73,7 +73,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # periodic unit cells likewise (simcase.homogenization)
             "mechanics.homogenization2d", "mechanics.homogenization3d",
             "thermal.homogenization2d", "thermal.homogenization3d",
-            "mechanics.topology2d",
+            "mechanics.topology2d", "mechanics.cohesive2d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
             "thermoelectric.steady3d", "thermoelectric.transient3d",
             # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
