@@ -1031,7 +1031,15 @@ to the bit:
 - `solver`, after `mesh`, says what the elastic solve did: `{"preconditioner", "iterations", "factorized"}`, the
   iteration's preconditioner (`"diagonal"` or `"amg"`, `null` when nothing was iterated), its iterations over
   the solve's right-hand sides, and whether a factorization solved the system (galerkin's `solver_path` of its
-  elastic result). An order 1 record has no `solver`;
+  elastic result). It gains `memory_stop` only when the run's first solve was stopped at the memory limit and the
+  structure was solved again with factorization forbidden: `{"limit_mb", "peak_mb", "mechanism"}`, the fields of
+  the memory refusal that first attempt gave (`limit_mb` the study's memory limit, `peak_mb` the stopped solve's
+  resident peak or `null`, `mechanism` `"rss_watchdog"`, `"footprint_watchdog"`, `"working_set_watchdog"`,
+  `"rlimit_as"`, `"job_object"` or `null`); `factorized` is then `false` and `preconditioner` the second solve's.
+  The second solve reuses the import and the mesh and runs within the run's remaining time; with too little time
+  left there is none, and the first refusal is the answer, with a sentence saying why; a refusal of the second
+  solve (such as `unsolved`) is the run's answer. Without the key every record is as before. An order 1 record
+  has no `solver`;
 - `values` are defined as at order 1, over every node of the ten-node mesh:
   - `reactions_n`: per support, the reaction summed over the held components of every vertex and edge node
     of its faces, each component counting for the first support in document order that holds it, as at
