@@ -7,7 +7,8 @@ tetrahedron split in eight (``mesh3d_split``).
 The size of the finer mesh is counted, and the memory of its solve estimated, before a node of it is made: above
 ``MEMORY_LIMIT``, above ``FREE_SHARE`` of the memory the system has left, or above the kind's own bound, the check is refused.
 The second solve iterates; where the iteration is not accepted a factorisation follows only if its own estimate is within the
-same limits. The comparison and its words are ``rectangle_mesh_check``'s, with the lines of ``listed_lines`` in place of points;
+same limits. An elastic body that reaches far from its supports, which the iteration solves slowly or not at all, is factorised at
+once where that fits. The comparison and its words are ``rectangle_mesh_check``'s, with the lines of ``listed_lines`` in place of points;
 docs/packages/simcase/mesh_check.md holds the contract.
 """
 
@@ -28,6 +29,10 @@ MEMORY_LIMIT = 4096
 FREE_SHARE = 0.8
 #: up to this many free unknowns galerkin factorises (``_spd_solve.ITERATIVE_ABOVE``)
 SMALL = 10_000
+#: how far an elastic body reaches from its supports, over its thickness (galerkin's ``support_reach``): above the first the solve
+#: is factorised where that fits, as galerkin does; above the second it is not iterated at all, since the iteration reaches its cap
+#: on cantilevers of 7:1 (docs/packages/galerkin/elasticity3d.md)
+FAR, TOO_FAR = 3.5, 7.0
 #: MiB that the process reaches in the second solve, a + b n ** c, n the nodes (heat) or displacement unknowns (elasticity) of
 #: the finer mesh. Upper bounds of the 16 calibration points of studies/solid_mesh_check_memory.py (2026-12-23), a cube the
 #: costliest; ``_slenderness`` lowers a factorisation's part for plates and bars
@@ -116,21 +121,37 @@ def _nonlinear(doc) -> bool:
                 or any(is_table(m.get("thermal_conductivity")) for m in doc.si["materials"].values() if isinstance(m, dict)))
 
 
-def plan(doc, mesh) -> Plan:
-    """The ``Plan`` of the document's second solve, or its refusal at ``results.mesh_check``."""
+def _reach(own) -> float:
+    """galerkin's ``support_reach`` of an elastic result: the largest distance from a node to the nearest one held in the same
+    component, over the smallest extent of the body. The finer mesh has the same body and supports."""
+    from scipy.spatial import cKDTree
+    p, held = np.asarray(own.mesh.nodes, dtype=float), [pair for pairs in own.supports.values() for pair in pairs]
+    away = []
+    for c in range(3):
+        nodes = sorted({node for node, component in held if component == c})
+        if not nodes:
+            return float("inf")
+        away.append(float(cKDTree(p[nodes]).query(p)[0].max()))
+    return max(away) / float(np.ptp(p, axis=0).min())
+
+
+def plan(doc, mesh, reach: float = 0.0) -> Plan:
+    """The ``Plan`` of the document's second solve, or its refusal at ``results.mesh_check``. ``reach``: ``_reach``."""
     from .mesh3d_split import fine_counts
     elastic = doc.sole_physics()[1]["type"] == ELASTIC
     kind = "elasticity" if elastic else "heat"
     nodes, tets = fine_counts(mesh)
     n = 3 * nodes if elastic else nodes
     way = "factorisation" if n <= SMALL or (not elastic and _nonlinear(doc)) else "iteration"
-    slender = _slenderness(mesh)
-    need, free = megabytes(kind, way, n, slender), available_megabytes()
+    slender, free = _slenderness(mesh), available_megabytes()
     size = f"{nodes:,} nodes and {tets:,} tetrahedra"
     limits = [(MEMORY_LIMIT, f"the limit of {MEMORY_LIMIT:,} MB")]
     if free is not None:
         limits.append((FREE_SHARE * free, f"{100 * FREE_SHARE:.0f} % of the {free:,.0f} MB available here"))
     limit, words = min(limits)
+    if reach > TOO_FAR or reach > FAR and megabytes(kind, "factorisation", n, slender) <= limit:
+        way = "factorisation"
+    need = megabytes(kind, way, n, slender)
     most, why = _most(kind, way, limit, slender), None
     if elastic:
         from .mechanics3d import MAXIMUM_UNKNOWNS
@@ -139,6 +160,8 @@ def plan(doc, mesh) -> Plan:
             why = f"has {n:,} displacement unknowns ({size}), above the limit of {MAXIMUM_UNKNOWNS:,}"
     if why is None and need > limit:
         why = f"({size}) would need about {need:,.0f} MB by {way}, above {words}"
+        if reach > TOO_FAR and way == "factorisation":
+            why += f"; the iteration, which needs less, does not solve a body that reaches {reach:.0f} thicknesses from its supports"
     if why is not None:
         own = int(mesh.num_nodes * most / n)
         _refuse(f"its second mesh, every tetrahedron split in eight, {why}. A mesh of up to about {own:,} nodes can be checked "
@@ -208,8 +231,8 @@ def run(doc, own, solve, *, say) -> base.FieldCheck:
     from .listed_lines import listed_lines
     from .mesh3d_split import document_surfaces, split_built
     mesh, built = own.mesh, own.built
-    size = plan(doc, mesh)
-    elastic = size.kind == "elasticity"
+    elastic = doc.sole_physics()[1]["type"] == ELASTIC
+    size = plan(doc, mesh, _reach(own) if elastic else 0.0)
     say(log_line(size))
     name, p = doc.sole_physics()
     p = doc.si["physics"][name]
@@ -288,4 +311,4 @@ def _words(doc, mesh, size: Plan, straight) -> base.Meshes:
     return base.Meshes("mesh", f"mesh of {t:,} tetrahedra", f"{t:,}", f"{size.tetrahedra:,} tetrahedra", True, unit,
                        "mesh.element_size", head,
                        lambda seconds: {"element_size": {"value": h, "unit": "m"}, "seconds": round(seconds, 6)}, next_text, next_at,
-                       "listed_lines")
+                       "listed_lines", judged=False)

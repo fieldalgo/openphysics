@@ -114,6 +114,10 @@ _GALERKIN = re.compile(r"each connected component of the mesh needs a Dirichlet 
 Refused = mesh3d_jobs.Refused
 
 
+MESH_CHECK_REFUSED = ("results.mesh_check: Studio does not show the mesh check of a 3D document yet; run the document with simcase, "
+                      "or remove the key")
+
+
 def document_sha256(doc: dict) -> str:
     """SHA-256 of the whole document in the reuse key's canonical form (``reader.dumps``, keys sorted)."""
     text = reader.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
@@ -261,6 +265,9 @@ def read_document(doc: dict) -> None:
     enclosure = enclosure_path(doc)
     if enclosure is not None:                       # no Studio payload for radiation exchange yet
         raise Refused(400, enclosure + ENCLOSURE_REFUSED, code="E-CONTRACT", path=enclosure)
+    results = doc.get("results")
+    if isinstance(results, dict) and results.get("mesh_check") is True:     # no Studio payload, and no word about its cost
+        raise Refused(400, MESH_CHECK_REFUSED, code="E-CONTRACT", path="results.mesh_check")
     if kind == heat3d_transient.PHYSICS:
         heat3d_transient.read(doc, Refused)         # Studio's guards and words, then the engine's reader
         return

@@ -145,6 +145,8 @@ class Meshes:
     next_text: object
     next_at: object = lambda edge: None
     listed_as: str = "listed_points"
+    #: whether the changes of the fields are judged; else they are numbers only (3D, where gate G3 was not met)
+    judged: bool = True
 
     def place(self, position) -> str:
         scale = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}.get(self.unit)
@@ -180,9 +182,12 @@ class FieldCheck:
 
     @property
     def verdict(self) -> str:
-        """``speaks_for_<fields>``, ``not_shown``, ``too_coarse`` or ``rounding`` (nothing to compare)."""
+        """``speaks_for_<fields>``, ``not_shown``, ``too_coarse``, ``not_judged`` (numbers only) or ``rounding`` (nothing to
+        compare)."""
         if not self.changes:
             return "rounding"
+        if not self.meshes.judged:
+            return "not_judged"
         worst = max(self.changes.values())
         if worst <= CHANGE_LIMIT:
             return "speaks_for_" + "_and_".join(self.changes)
@@ -227,11 +232,14 @@ class FieldCheck:
         text = f"between {m.coarse} and {m.fine} " + "; ".join(parts)
         if self.verdict == "rounding":
             return text
-        if len(parts) > 1 or self.change is not None:
+        if self.meshes.judged and (len(parts) > 1 or self.change is not None):
             text += f" (the {percent(CHANGE_LIMIT)} limit is for the largest change)"
         near = [q for q in self.listed if q.strength == "strong" and q.exponent is not None and q.exponent < 0.5]
         near = "; near " + " and ".join(q.where(m.place) for q in near[:3]) + " the error can be more than twice this change" \
             if near else ""
+        if not m.judged:
+            return (f"{text}. In 3D this change is not judged: where the solution is smooth it is most of the error of the {m.own}, "
+                    f"near an edge with a small exponent it can be less than half of it{near}")
         if not self.large:
             return (f"{text}: that speaks for the {' and the '.join(found)} on the {m.own}"
                     + (", whose own error is most of this change" if m.own_is_coarse else "") + near)
@@ -277,7 +285,7 @@ class FieldCheck:
             out["displacement_change_with_rigid_motion"] = self.change.total
         elif self.change is not None:
             out["largest_displacement"] = {"value": self.change.largest, "unit": "m"}
-        out.update(change_limit=CHANGE_LIMIT, too_coarse_limit=UNSURE_LIMIT)
+        out.update({"change_limit": CHANGE_LIMIT, **({"too_coarse_limit": UNSURE_LIMIT} if self.meshes.judged else {})})
         names = {peaks.STRESS: "von_mises_stress_peak", peaks.FLUX: "heat_flux_peak"}
         for q in self.peaks:
             out[names[q.quantity]] = q.summary(self._own, CHANGE_LIMIT)
