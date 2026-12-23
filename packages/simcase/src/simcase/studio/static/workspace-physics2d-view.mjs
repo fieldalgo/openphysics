@@ -378,7 +378,8 @@ export function createPhysics2dView(ctx){
   graphics(host);
  }
  return {
-  kind:'physics2d',active:()=>visible,
+  kind:'physics2d',active:()=>visible,korean:()=>visible&&!!doc&&!!adapter().korean,
+  
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
