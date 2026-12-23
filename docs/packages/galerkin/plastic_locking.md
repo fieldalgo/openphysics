@@ -60,7 +60,8 @@ path of 6 load steps, less with more steps, and 6 to 12 % of a finite-strain one
 
 `mechanics.plasticity3d` and `mechanics.finite_strain_plasticity3d` at `element_order` 1 report `W-P1-LOCKING` at
 `physics.<name>.element_order` when `ratio` is below 0.9, or below 0.97 when a quarter or more of the volume is plastic without a
-free node. `accept` acknowledges it. The finite-strain type also keeps its rule of 10 yield strains, which warns of a uniform state too.
+free node. `accept` acknowledges it. The summary's `p1_locking` holds the figures. The finite-strain type
+has [a second rule](../simcase/mechanics_finite_plasticity3d.md#the-p1-warning) for local fields that are wrong while the force is right.
 
 ## Limits
 
@@ -69,5 +70,7 @@ free node. `accept` acknowledges it. The finite-strain type also keeps its rule 
 - **One cell between two rough platens** has no node that can move, in the averaged problem either: a strip that was 23 % off got 0.92.
   `bound_volume` tells of such cells.
 - It can be too strict on finer meshes (0.83 for 0.88).
-- Above 100,000 displacement unknowns no estimate is made (`ratio` is `None`), and documents say so.
+- Above 100,000 displacement unknowns no estimate is made (`ratio` is `None`), and documents say so, in the warning and in the summary
+  (`p1_locking`, `checked: false`).
+- It judges the force or the deflection, not the local fields: around a cavity the force was 2 % off, the largest pressure 60 %.
 - Von Mises plasticity only: not Drucker–Prager, Chaboche, creep or contact.
