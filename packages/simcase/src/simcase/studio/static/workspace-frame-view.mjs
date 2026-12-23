@@ -145,8 +145,10 @@ export function createFrameView(ctx){
   say(()=>words(loose.length?'member_removed_loose':'member_removed',{name,loads,nodes:loose.join(', ')}));
  }
  async function switchUnits(group,unit){
-  try{const f=form(),{items,request}=unitRequest(f,doc,group,unit);if(!items.length)return;
-   const answer=await ctx.request('/api/form/convert',request);change(d=>applyConverted(d,items,answer.items),()=>words('units_written',{count:items.length,unit}));}
+  try{const f=form(),sent=doc,{items,request}=unitRequest(f,sent,group,unit);if(!items.length)return;
+   const answer=await ctx.request('/api/form/convert',request);
+   if(sent!==doc)return say(()=>words('units_late',{unit}));       // the frame was edited or another opened since: the answer is not for it
+   change(d=>applyConverted(d,items,answer.items),()=>words('units_written',{count:items.length,unit}));}
   catch(e){say(e.message);render();}
  }
  async function run(){
