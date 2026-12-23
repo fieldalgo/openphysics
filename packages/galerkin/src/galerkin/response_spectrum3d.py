@@ -264,6 +264,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     accepts(mesh, "the response spectrum analysis")
     solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    _elasticity3d.refuse_free_parts(mesh, fixed)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     warn_slender_solids(mesh, prescribed_displacement)
