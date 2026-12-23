@@ -248,7 +248,7 @@ def validate(doc) -> None:
     if not coils and applied is None:
         _refuse(f"{TYPE} needs a source: give coils or applied_flux_density", f"{path}.coils", "E-KEY-MISSING")
     for coil, spec in coils:
-        check_coil(f"{path}.coils.{coil}", spec)
+        check_coil(f"{path}.coils.{coil}", spec, signed=True)
     walls = list(p.get("flux_walls") or [])
     for k, key in enumerate(walls):
         if key in walls[:k]:

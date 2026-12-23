@@ -38,7 +38,7 @@ does not.
 | Key | Meaning |
 |---|---|
 | `physics.<n>.motion` | `{name: entry}`, 1 to 8 entries. An entry is `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` or `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}` (a length; a direction, scaled to unit length; rad/s or deg/s, right-handed about the direction). Each names one conducting region, once |
-| `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A); all of them are one excitation |
+| `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A) of either sign, its sign the winding's direction (two coils of opposite current are the usual brake); zero is refused; all of them are one excitation |
 | `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls`; every other exterior face must be normal to the field (below) |
 | `physics.<n>.flux_walls` | boundary names where n × A is given (0, or the applied field's), each named once. Every other outer face is natural (n × H = 0) |
 | `physics.<n>.accept_peclet` | `false` (default) or `true`: run although an element magnetic Péclet number exceeds 1 |

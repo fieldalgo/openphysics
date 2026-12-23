@@ -36,7 +36,7 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 | 키 | 뜻 |
 |---|---|
 | `physics.<n>.motion` | `{이름: 항목}`, 1–8개. 항목은 `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` 또는 `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}`입니다(길이; 길이 1로 맞추는 방향; rad/s 또는 deg/s, 방향에 대해 오른손 방향). 각 항목은 전도 영역 하나를 한 번만 이릅니다 |
-| `physics.<n>.coils` | [`em.eddy_current3d` 코일](em_magnetic3d.md#키)의 키와 일정한 `"current"`(A)를 가진 감은 솔레노이드 `{이름: 코일}`; 모두 합쳐 여기 하나입니다 |
+| `physics.<n>.coils` | [`em.eddy_current3d` 코일](em_magnetic3d.md#키)의 키와 일정한 `"current"`(A)를 가진 감은 솔레노이드 `{이름: 코일}`. 전류는 부호가 있어 그 부호가 감은 방향입니다(반대 전류의 두 코일이 보통의 브레이크). 0은 거부합니다. 모두 합쳐 여기 하나입니다 |
 | `physics.<n>.applied_flux_density` | 자속 벽에 n × A로 거는 균일 자기장 `[Bx, By, Bz]`(T), A = ½ B × (x − c), c는 메시 경계 상자의 중심; `flux_walls`가 필요합니다. 다른 바깥 면은 모두 장에 수직이어야 합니다(아래) |
 | `physics.<n>.flux_walls` | n × A를 주는 경계 이름(0, 또는 거는 자기장의 값), 각각 한 번만. 나머지 바깥 면은 자연 조건(n × H = 0)입니다 |
 | `physics.<n>.accept_peclet` | `false`(기본) 또는 `true`: 요소 자기 Péclet 수가 1을 넘어도 풂 |

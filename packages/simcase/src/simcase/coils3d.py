@@ -54,8 +54,9 @@ def coil_slots(p: str, *, required: bool) -> list[dict]:
             q(f"{c}.current", "current", required=True)]
 
 
-def check_coil(where: str, spec: dict) -> None:
-    """Refuse a coil whose values are out of range (``E-DOMAIN`` at the key)."""
+def check_coil(where: str, spec: dict, *, signed: bool = False) -> None:
+    """Refuse a coil whose values are out of range (``E-DOMAIN`` at the key). ``signed``: a DC current of either
+    sign (its direction; not zero); otherwise a positive amplitude."""
     center = spec["center"]
     if len(center) != 2:
         _refuse("give the axis position [x, y] (two lengths)", f"{where}.center")
@@ -65,7 +66,11 @@ def check_coil(where: str, spec: dict) -> None:
         _refuse("zmax must be above zmin", f"{where}.zmax", "E-DOMAIN")
     if not int(spec["turns"]) >= 1:
         _refuse("give at least one turn", f"{where}.turns", "E-DOMAIN")
-    if not float(spec["current"]) > 0:
+    current = float(spec["current"])
+    if signed:
+        if not (math.isfinite(current) and current != 0):
+            _refuse("give a nonzero current (its sign is the winding's direction)", f"{where}.current", "E-DOMAIN")
+    elif not current > 0:
         _refuse("must be positive (the current amplitude)", f"{where}.current", "E-DOMAIN")
 
 
