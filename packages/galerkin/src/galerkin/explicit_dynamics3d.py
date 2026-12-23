@@ -715,14 +715,21 @@ class _PlasticBody(_Body):
         self.deviation, self.ep = saved[0].copy(), saved[1].copy()
         self.pending = None
 
-    def element_bounds(self, u, part=slice(None)):
-        """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
-        the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3)."""
-        h = self._gradient(u)[part]
-        mu = self.shear[part]
+    def _bound_fields(self, u):
+        """The displacement gradient, J and the volumetric (p_bar, U'' mean) of every element at u, once per
+        estimate: the nodal volume ratio couples the elements, so it is formed on the whole mesh."""
+        h = self._gradient(u)
         j = 1.0 + jacobian_excess(h)
-        _, _, p_bar, second = self._volumetric(1.0 + jacobian_excess(self._gradient(u)))
-        p_bar, second = p_bar[part], second[part]
+        _, _, p_bar, second = self._volumetric(j)
+        return h, j, p_bar, second
+
+    def element_bounds(self, u, part=slice(None), fields=None):
+        """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
+        the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3).
+        fields: _bound_fields(u), when the caller evaluates several parts at the same u."""
+        h, j, p_bar, second = self._bound_fields(u) if fields is None else fields
+        h, j, p_bar, second = h[part], j[part], p_bar[part], second[part]
+        mu = self.shear[part]
         a = _implicit_point_update(h, self.deviation[part], self.ep[part], -2.0*mu/3.0, mu, np.inf, 0.0,
                               tangent=True)[6][0]
         f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
@@ -740,11 +747,12 @@ class _PlasticBody(_Body):
         bad = np.flatnonzero(~(j > 0))
         if bad.size:
             raise _Inverted(int(bad[0]))
-        if self.nodal:
-            self._volumetric(j)
+        # the gradient and the nodal volume ratio of the whole mesh once, then the 9 x 9 bound by chunks
+        _, _, p_bar, second = self._volumetric(j)
+        fields = (h, j, p_bar, second)
         largest = 0.0
         for part in self._parts():
-            largest = max(largest, float(np.max(self.element_bounds(u, part))))
+            largest = max(largest, float(np.max(self.element_bounds(u, part, fields))))
         largest += extra
         return np.inf if not largest > 0 else 2.0/np.sqrt(largest)
 
