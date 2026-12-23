@@ -85,17 +85,19 @@ def test_zero_friction_equals_the_frictionless_solve():
     assert np.all(r0.contact[0].tangential_traction == 0)
 
 
-def sheared_block(shifts, mu=0.3):
-    """A block pressed on a rigid flat, then its top moved sideways by the given shifts (one load step each)."""
-    m = rectangle_mesh(1.0, 0.5, 12, 6)
+def sheared_block(shifts, mu=0.3, size=1.0):
+    """A block pressed on a rigid flat, then its top moved sideways by the given shifts (one load step each).
+
+    ``size`` scales every length of the problem (the shifts too), in the same material."""
+    m = rectangle_mesh(1.0 * size, 0.5 * size, 12, 6)
 
     def step(ux):
         fixed = {}
         for i in m.boundary["top"]:
-            fixed[(int(i), 0)], fixed[(int(i), 1)] = ux, -1e-4
+            fixed[(int(i), 0)], fixed[(int(i), 1)] = ux * size, -1e-4 * size
         body = ElasticBody2D(m, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=fixed)
         return ContactLoadStep2D(bodies=[body], contact_pairs=[ContactPair2D((0, "bottom"),
-                                                                             RigidSurface2D([[-1., 0.], [2., 0.]]))])
+                                                                             RigidSurface2D([[-size, 0.], [2. * size, 0.]]))])
     return solve_frictional_contact_2d([step(u) for u in shifts], plane="strain", friction_coefficient=mu)
 
 
@@ -127,6 +129,20 @@ def test_the_load_path_matters():
     q_there = there.steps[-1].contact[0].contact_force_per_depth[0]
     q_back = back.steps[-1].contact[0].contact_force_per_depth[0]
     assert abs(q_there - q_back) > 1e-3 * abs(q_there)                         # same final load, different state
+
+
+@pytest.mark.parametrize("exponent", [-30, -10, 5, 10, 13])
+def test_the_size_of_the_problem_does_not_change_the_answer(exponent):
+    """The same blocks 2^exponent times as large (1e-9 to 8192): the same bits, because the factor is a power of two.
+
+    With c = E / (shortest edge), which is not a pressure per weighted gap, the sets cycled from 32 times on."""
+    shifts, size = [0.0, 1e-5, 3e-5, 1e-4, 3e-4], 2.0**exponent
+    for path in (shifts, [0.0, 1e-4, 3e-5]):
+        for a, b in zip(sheared_block(path).steps, sheared_block(path, size=size).steps):
+            assert np.array_equal(a.displacement[0] * size, b.displacement[0])
+            assert np.array_equal(a.contact[0].contact_pressure, b.contact[0].contact_pressure)
+            assert np.array_equal(a.contact[0].tangential_traction, b.contact[0].tangential_traction)
+            assert np.array_equal(a.contact[0].state, b.contact[0].state)
 
 
 def test_per_pair_coefficients_and_refusals():
