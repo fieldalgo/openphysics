@@ -129,8 +129,8 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     thermal_conductivity: finite k > 0 in W/(m K), or {region name: k} over every
         ``mesh.region_names`` entry. k may be a symmetric positive definite (3, 3) tensor on the global axes
         (``galerkin.anisotropic_material.principal_tensor`` makes one from the material axes), in a region
-        table beside scalars. A tensor is taken with a heat source, inward_heat_flux, convection and
-        either preconditioner; every other option is refused by name.
+        table beside scalars. A tensor is taken by both element orders, with a heat source,
+        inward_heat_flux, convection and either preconditioner; every other option is refused by name.
     prescribed_temperature: {node index: temperature K}; every node must lie on the
         exterior boundary. Each component needs a fixed node or positive convection.
     heat_source_density: Q in W/m^3, {region name: Q}, or a callable taking the
@@ -215,7 +215,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
     if has_tensor(thermal_conductivity):
         refuse_with_tensor("solve_steady_heat_3d", {
-            "element_order=2": None if element_order == 1 else 2, "motion": motion,
+            "motion": motion,
             "thermal_contact_conductance": thermal_contact_conductance, "radiation": radiation,
             "natural_convection": natural_convection, "enclosure_radiation": enclosure_radiation}, thermal_conductivity)
     if element_order == 2:

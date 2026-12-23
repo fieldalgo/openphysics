@@ -68,7 +68,7 @@ from scipy.sparse.csgraph import connected_components
 from . import _spd_solve
 from ._public import refuse_text
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
-from ._tetra_materials import refuse_live_3d, region_property
+from ._tetra_materials import conduction_flux, conductivity_level, conductivity_property, refuse_live_3d
 from ._thermal3d import conductivity_regions as _conductivity_regions
 from ._thermal3d import cross_region_rates as _cross_region_rates
 from ._thermal3d import element_source, fully_prescribed_tag, natural_faces
@@ -149,6 +149,15 @@ def unit_stiffness(mesh) -> np.ndarray:
     grad, volume = tet_gradients(mesh)
     g = basis_gradients(grad, _QUAD_BARY)
     return np.einsum("t,tqid,tqjd->tij", volume / 4, g, g)
+
+
+def element_stiffness(mesh, k) -> np.ndarray:
+    """(T, 10, 10) integral of (k grad phi_i) . grad phi_j over each tetrahedron; k (T,) or (T, 3, 3)."""
+    if k.ndim == 1:
+        return k[:, None, None] * unit_stiffness(mesh)
+    grad, volume = tet_gradients(mesh)
+    g = basis_gradients(grad, _QUAD_BARY)
+    return np.einsum("t,tqid,tde,tqje->tij", volume / 4, g, k, g, optimize=True)
 
 
 def unit_load(mesh) -> np.ndarray:
@@ -390,7 +399,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     linear = space_.linear_mesh
     refuse_subnormal_volumes(linear.volumes())
     size, vertices = space_.num_nodes, linear.num_nodes
-    k = region_property(linear, thermal_conductivity, "thermal_conductivity", positive=True)
+    k = conductivity_property(linear, thermal_conductivity)
     source = element_source(linear, 0.0 if heat_source_density is None else heat_source_density)
     exterior_faces = linear.boundary_faces()
     fixed_values = prescribed_dofs(space_, exterior_faces, prescribed_temperature)
@@ -405,7 +414,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
     fixed = np.array(sorted(fixed_values), dtype=int)
-    conduction = assemble(space_, k[:, None, None] * unit_stiffness(linear))
+    conduction = assemble(space_, element_stiffness(linear, k))
     load = np.zeros(size)
     np.add.at(load, space_.tets, source[:, None] * unit_load(linear))
     # Regions of equal conductivity take their own references, as in the linear solver
@@ -413,7 +422,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     # the terms between regions enter by _cross_region_rates and convection_straddle.
     local_pairs = np.array([(a, b) for a in range(10) for b in range(a + 1, 10)])
     refined = _regional_references(
-        _conductivity_regions(size, space_.tets, space_.tets[:, local_pairs].reshape(-1, 2), k),
+        _conductivity_regions(size, space_.tets, space_.tets[:, local_pairs].reshape(-1, 2), conductivity_level(k)),
         dof_labels, offsets, fixed_values, samples)
     regional = estimated = None
     if refined is not None:
@@ -495,7 +504,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         # of the solved rise plus the reference differences inside a tetrahedron (exact, and zero inside
         # a region)
         rise = increment[space_.tets] + (dof_offsets[space_.tets] - dof_offsets[space_.tets[:, :1]])
-        flux = -k[:, None] * np.einsum("tid,ti->td", centroid, rise)
+        flux = conduction_flux(k, np.einsum("tid,ti->td", centroid, rise))
         result = Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
                            outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
                            lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed,
