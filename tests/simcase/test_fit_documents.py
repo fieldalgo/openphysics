@@ -362,3 +362,12 @@ def test_f18_a_fit_of_small_outputs_without_sigma_reaches_the_optimum():
     e = result.parameters[0]
     assert abs(e["value"] / 200 - 1) <= 0.005, e
     assert e["interval"][0] <= 200 <= e["interval"][1], e
+
+
+
+def test_exact_data_without_sigma_converge():
+    exact = temperatures(SLAB)
+    data = [{"name": f"T{i}", "result": f"derived.T[{i}]", "value": float(v), "unit": "K"} for i, v in enumerate(exact)]
+    result = fit({"parameters": [dict(K), dict(Q_FLUX)], "data": data}, model=SLAB)
+    assert result.status == "converged", result.message
+    assert abs(result.parameters[0]["value"] / 2.0 - 1) <= 1e-6, result.parameters[0]
