@@ -345,7 +345,12 @@ used in 3D, along the common edge, by [`thermal.steady3d`](thermal_steady3d.md),
 [`thermal.transient3d`](thermal_transient3d.md), [`joule.steady3d`](joule_steady3d.md),
 [`joule.transient3d`](joule_transient3d.md) and [`thermoelectric.*`](thermoelectric3d.md), and in 2D by
 [`thermal.transient2d`](thermal_transient2d.md), read at the last time, `joule.steady2d` and `joule.temperature2d`.
-Conjugate heat, buoyant flow and thermoelastic documents are not checked.
+The heat stage of the thermoelastic kinds, of `mechanics.buckling3d` and `mechanics.prestressed_modes3d` with a thermal
+prestress and of [`em.induction_heating3d`](em_induction_heating3d.md) is checked in the same way.
+
+Quadratic elements let out less: [`thermal.conjugate2d`, `thermal.conjugate3d`](conjugate_heat.md) by default,
+[`thermal.buoyant2d`](buoyant_flow.md) and `element_order` 2 of the 3D mechanics kinds use
+`0.02 Bi / (Bi^−0.87 + 0.189)` instead, fitted to the same plate with quadratic elements and no flow.
 
 The gates were registered before the code (2026-12-23). The first fit, which used the element size asked for instead of
 the length of the elements at the corner, missed the first gate; the one above was fitted again to the plate alone, and
@@ -361,6 +366,18 @@ of a mesh 32 times finer (8 times in 3D):
 In 3D, with about two elements across the depth of a bar, two gates are **registered, not met**: at Bi = 1.07 the
 estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %).
 On the finer 3D meshes the estimate is 0.82 to 1.02 times the excess.
+
+For quadratic elements the plate was the only data of the fit; the documents below were run for the first time after it
+(gates registered on 2026-12-23: a warning wherever the error is above 7 %, none below 3 %, and an estimate of 0.6 to
+1.6 times the excess where the error is above 7 %):
+
+| Case | Errors measured | Estimate over excess, error above 7 % |
+|---|---|---|
+| `thermal.conjugate2d`: a solid under a flow, a square and a slanted corner; a cooled wall beside the inlet | 0.2 to 26 % | 0.84 to 1.14: met |
+| the same with `element_order` 1 | 2.4 to 91 % | 1.04 to 1.06: met |
+| `thermal.buoyant2d` | 0.1 to 6.7 % | none above 7 %; 1.10 at 6.7 %: met |
+| `thermal.conjugate3d` | 1.7 to 18 % | 0.88 to 0.97: met |
+| `mechanics.thermoelastic3d` with `element_order` 2 | 0.3 to 54 % | 0.86 to 1.05: met |
 
 ## Named boundaries
 

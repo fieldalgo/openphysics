@@ -699,8 +699,17 @@ class ConjugateRunResult:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
+    def flag_convection_corner(self):
+        """``W-CONVECTION-CORNER`` of the heat solve."""
+        from . import convection_corner
+        T = np.asarray(self.heat.temperature, dtype=float)
+        midpoint = (convection_corner.midpoints(self.heat.edges, len(self.mesh.nodes), T)
+                    if self.heat.element_order == 2 else None)
+        convection_corner.flag(self.doc, self.mesh, self.prepared.heat_kwargs, T, midpoint=midpoint)
+
     def add_warnings(self):
         from physmat.units import Diagnostic
+        self.flag_convection_corner()
         name, p, path = common.entry(self.doc)
         h = self.heat
         pe = np.asarray(h.peclet_number)

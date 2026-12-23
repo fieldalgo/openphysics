@@ -285,8 +285,13 @@ rates; its VTU export is not supported yet: read them from fields.npz`.
 1 m당 `0.16 Bi^1.66 / (1 + 0.56 Bi^0.66) · k |T₀ − T_amb|`, `Bi = h_c e/k`, e는 요소 길이. 3D에서는 함께 갖는 모서리를 따라 같은
 식을 씁니다. 3D는 [`thermal.steady3d`](thermal_steady3d.md), [`thermal.transient3d`](thermal_transient3d.md),
 [`joule.steady3d`](joule_steady3d.md), [`joule.transient3d`](joule_transient3d.md), [`thermoelectric.*`](thermoelectric3d.md)가, 2D는
-마지막 시각을 읽는 [`thermal.transient2d`](thermal_transient2d.md)와 `joule.steady2d`, `joule.temperature2d`도 검사합니다. 복합
-열전달, 부력 유동, 열탄성 문서는 검사하지 않습니다.
+마지막 시각을 읽는 [`thermal.transient2d`](thermal_transient2d.md)와 `joule.steady2d`, `joule.temperature2d`도 검사합니다. 열탄성
+종류, 열 초기 응력이 있는 `mechanics.buckling3d`와 `mechanics.prestressed_modes3d`,
+[`em.induction_heating3d`](em_induction_heating3d.md)의 열 단계도 똑같이 검사합니다.
+
+2차 요소는 덜 내보냅니다. 기본값이 2차인 [`thermal.conjugate2d`, `thermal.conjugate3d`](conjugate_heat.md),
+[`thermal.buoyant2d`](buoyant_flow.md), 그리고 3D 역학 종류의 `element_order` 2는 같은 판을 흐름 없이 2차 요소로 풀어 맞춘
+`0.02 Bi / (Bi^−0.87 + 0.189)`를 씁니다.
 
 기준은 코드보다 먼저 등록했습니다(2026-12-23). 처음 식은 모서리의 요소 길이 대신 요청한 요소 크기로 맞춰 첫 기준을 놓쳤습니다. 위의
 식은 판의 자료만으로 다시 맞춘 것이며, 모서리 둘(60°와 110°)과 냉각되는 막대는 그때까지 보지 않고 두었습니다. 오차는 32배
@@ -300,6 +305,17 @@ rates; its VTU export is not supported yet: read them from fields.npz`.
 
 막대의 깊이 방향에 요소가 둘쯤인 3D에서는 두 기준이 **등록했으나 미충족**입니다. Bi = 1.07에서 어림이 초과열의 0.55배이고,
 `thermal.transient3d`는 오차 8.6 %(어림 4.4 %)에서 경고하지 않았습니다. 더 고운 3D 메시에서는 0.82~1.02배입니다.
+
+2차 요소의 식은 판의 자료만으로 맞췄고, 아래 문서들은 그 뒤에 처음 풀었습니다(2026-12-23에 등록한 기준: 오차가 7 %를 넘으면 모두
+경고, 3 % 아래이면 경고 없음, 7 %를 넘는 곳에서 어림이 초과열의 0.6~1.6배):
+
+| 사례 | 잰 오차 | 오차 7 % 초과에서 어림 / 초과열 |
+|---|---|---|
+| `thermal.conjugate2d`: 흐름 아래의 고체에서 직각과 비스듬한 모서리, 입구 옆의 냉각 벽 | 0.2~26 % | 0.84~1.14: 충족 |
+| 같은 문서의 `element_order` 1 | 2.4~91 % | 1.04~1.06: 충족 |
+| `thermal.buoyant2d` | 0.1~6.7 % | 7 % 초과 없음, 6.7 %에서 1.10: 충족 |
+| `thermal.conjugate3d` | 1.7~18 % | 0.88~0.97: 충족 |
+| `mechanics.thermoelastic3d`의 `element_order` 2 | 0.3~54 % | 0.86~1.05: 충족 |
 
 ## 이름 붙은 경계
 
