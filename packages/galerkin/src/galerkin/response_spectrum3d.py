@@ -22,6 +22,7 @@ from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import finite_scalar, positive_integer, real_array
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["DesignSpectrum", "ResponseSpectrum3DResult", "cqc_correlation", "combine_modal_responses",
            "solve_response_spectrum_3d"]
@@ -263,6 +264,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement)
     mass_full = _elasticity3d.mass_matrix(mesh, density).tocsr()
     stiffness_full = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
     stiffness = stiffness_full[free][:, free]

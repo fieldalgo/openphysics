@@ -22,7 +22,8 @@ import time
 
 import numpy as np
 
-from . import anisotropic3d, mechanics3d as m3, thermal3d as t3, thermal3d_natural, thermal_transient3d as tt3
+from . import (anisotropic3d, mechanics3d as m3, mesh3d_locking, thermal3d as t3, thermal3d_natural,
+               thermal_transient3d as tt3)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -107,7 +108,7 @@ def _slots():
             out.append(refused("element_order", f"{kind} solves on linear tetrahedra; element_order is not taken"))
             continue
         not_yet = f"{kind} does not take loads yet; the supports, the swelling and the temperature are its only data"
-        out += [obj("supports", required=True),
+        out += [obj("supports", required=True), {"pattern": f"{p}.accept", "kind": "accept"},
                 {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
                 q("stress_free_relative_humidity", "stress_free_relative_humidity", humidity, default=0,
                   default_reason="the dry state is free of swelling strain"),
@@ -506,6 +507,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, stress_kwargs, supports, axes, quadratic = _prepare(doc, mesh, route, built)
+    if kind == STRESS:
+        mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, stress_kwargs["prescribed_displacement"],
+                            "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     times, stored = solver_times(doc.si["study"]["time"], doc.si["study"].get("maximum_step"))
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
