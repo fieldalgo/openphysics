@@ -1241,12 +1241,16 @@ same as today. With it, the reply's `plc` (still version 2) gains one key, `edge
   a curved surface; [version 6 section 8](cad_document_v6.md)), each once, as `[a, b, point]` with `a < b` its two PLC vertex indices,
   the list sorted by `a`, then `b`. The PLC shares a vertex between the faces and bodies that touch at it, so an edge
   of a contact area, bonded or separated, has one entry, and both sides of it get the same point.
-- **Which point.** The point of the exact geometry nearest the edge's chord midpoint: on the model edge's curve
-  where both ends lie on one model edge (the kernel's curve projection), else on the surface of the facet's face (its
-  surface projection; for a contact area, the surface the two faces share). The point is in millimetres, written
-  with the full precision of `vertices_mm`, and its distance to that curve or surface is at most 1e-9 mm.
-- **No point.** `null` where the kernel gives none: its projection fails, or does not reach 1e-9 mm. The worker
-  does not fall back to the chord midpoint; what to do with such an edge is the server's (section 17.3).
+- **Which point.** The point of the exact geometry nearest the edge's chord midpoint: when the edge is a segment
+  of a model edge's samples, on that edge's curve (the kernel's curve projection); else on the surface of the face
+  the facet belongs to (its surface projection). An edge between two faces is always such a segment; a contact
+  area's facets lie on the same surface on both sides. The point is in millimetres, written with the full precision
+  of `vertices_mm`, and its distance to that curve or surface, as the kernel measures it, is at most 1e-9 times the
+  body's bounding-box diagonal.
+- **No point.** `null` where the kernel gives none: its projection fails, or does not reach that distance. This
+  happens on a face the kernel describes only by its own triangles, whose surface is reached through the kernel's
+  face query. The worker does not fall back to the chord midpoint; what to do with such an edge is the server's
+  (section 17.3).
 - **Naming the face.** A triangle names its CAD face as every facet does: `tags[i]` of [version 6 section 8](cad_document_v6.md) (the
   face's reference, `?<body>/<n>`, or a contact tag `~<a>|<b>`). Locked facets are single triangles, so a mesh
   triangle on a curved face is one locked facet, and its edges are found in `edge_points` by their vertex pair.
