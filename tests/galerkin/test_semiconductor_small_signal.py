@@ -558,17 +558,18 @@ def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1(monkeypatch):
     assert error > 1e-10                                  # amendment 2, item 8: SJ7 fails S1
 
 
-def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_flagged_by_its_rounding_scale():
-    """Amendment 2, item 8: the gate SJ8 fails is the rounding scale. -Im Y / omega at 1e-12 rad/s equals C(0) to
-    1.5e-15, so S4b alone does not catch it (registered, not met for S4b); Im Y (about 5e-24 S/m) is far under its
-    imaginary rounding scale, which flags the value as rounding."""
+def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_not_caught():
+    """Amendment 2, item 8: SJ8 must fail S4b or be flagged by its rounding scale. -Im Y / omega at 1e-12 rad/s
+    equals C(0) to 1.5e-15, so S4b does not catch it; with the adjoint rounding scale Im Y (4.8e-24 S/m) is above its
+    imaginary scale (2.7e-25), so the scale does not flag it either: registered, not met. The value is right with
+    this solver; the harmonic scale had called it rounding."""
     _, sweep = pn_strip(1e23, 1e16, length=4e-6, divisions=400, height=1e-8,
                         ohmic_contacts={"left": -1.0, "right": 0.0}, bias_step=0.5, frequency=[1e-12 / (2 * np.pi)])
     ss = sweep[0].small_signal
     c0 = ss.quasi_static_capacitance_per_depth[0, 0]
     y, scale = ss.admittance_per_depth[0, 0, 0], ss.admittance_rounding_scale_per_depth[0, 0, 0]
-    assert abs(y.imag) < scale.imag
-    assert abs(-y.imag / 1e-12 - c0) <= 1e-6 * c0          # recorded: S4b does not fail
+    assert abs(y.imag) > scale.imag
+    assert abs(-y.imag / 1e-12 - c0) <= 1e-6 * c0
 
 
 def test_sj6_recombination_dropped_from_the_linearisation_fails_s7(monkeypatch):
@@ -994,25 +995,27 @@ def wide_gap_diode(volts):
 
 
 def test_a_sign_change_under_the_rounding_scale_is_no_corner_frequency(monkeypatch):
-    """Review of 7853918c: on the wide-gap diode the search returned noise as a corner (76.4 Hz, count 3, where
-    -Im / Re jumped from -6.7e7 to +7.1e7; with SciPy's default order here 8 sign changes on the right contact).
-    Now no corner, and a RuntimeWarning for each Re Y_kk below its rounding scale. With the symmetric elimination
-    order (amendment 3) the two contacts' Re Y are equal (1.2e-21 S/m) and no sign change is left; with today's
-    order the undecided sign changes are named in a RuntimeWarning."""
-    with pytest.warns(RuntimeWarning) as caught:
+    """Review of 7853918c: on the wide-gap diode the search returned noise as a corner (76.4 Hz, count 3). With the
+    symmetric order (amendment 3) and the adjoint rounding scale, both contacts' Re Y_kk (1.2e-21 S/m) lie above
+    their scales (8.5e-23) and agree within them; nothing warns. With today's order the right contact's Re Y_kk
+    (4.4e-14, the one off) is matched by its scale (the residual carried through the adjoint is the whole value), and
+    the undecided sign changes are named and not taken as corners."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
         ss = wide_gap_diode(0.0)[0].small_signal
-    words = [str(w.message) for w in caught]
     assert ss.corner_frequency == (None, None) and ss.corner_count == (0, 0)
-    for name in ("left", "right"):
-        assert any(f"small-signal contact {name!r}: Re Y is below its rounding scale" in w for w in words)
     y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
-    assert all(abs(y[k, k].real) < scale[k, k].real for k in range(2))
+    assert all(abs(y[k, k].real) > scale[k, k].real for k in range(2))
+    assert abs(y[0, 0].real - y[1, 1].real) <= scale[0, 0].real + scale[1, 1].real
     monkeypatch.setattr(ss_module, "ORDER", "default")
     with pytest.warns(RuntimeWarning) as caught:
         ss = wide_gap_diode(0.0)[0].small_signal
+    words = [str(w.message) for w in caught]
     assert ss.corner_frequency == (None, None)
-    assert any("corner search for contact 'right'" in str(w.message) and "not taken as corner frequencies"
-               in str(w.message) for w in caught)
+    y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
+    assert scale[1, 1].real >= 0.99 * abs(y[1, 1].real)          # the right contact's Re Y is all rounding
+    assert any("corner search for contact 'right'" in w and "not taken as corner frequencies" in w for w in words)
 
 
 def test_a_decided_corner_frequency_raises_no_warning():
@@ -1080,3 +1083,86 @@ def test_sj11_todays_order_in_the_small_signal_solve_is_off_in_strong_inversion(
     default, _, _ = strong_inversion_errors(3.9, -0.9)
     print("SJ11", symmetric.tolist(), default.tolist())
     assert np.max(np.abs(default) / np.abs(symmetric)) >= 2
+
+
+
+# ---- the adjoint rounding scale (follow-up, registered in three lines) ------------------------------------------
+
+def linearisation_of(mesh, monkeypatch, **inputs):
+    captured = {}
+    original = ss_module.Linearisation.__init__
+
+    def keep(self, *args):
+        original(self, *args)
+        captured["lin"] = self
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", keep)
+    solve_drift_diffusion(mesh, frequency=[1e6], **inputs)
+    monkeypatch.undo()
+    return captured["lin"]
+
+
+def scales_old_and_new(lin, frequency):
+    """(new, old): the solve-residual part of every entry's scale, by the adjoint and by the harmonic weights."""
+    s = -2j * np.pi * frequency
+    names = list(lin.contacts)
+    X, R = lin.solve(s, np.stack([lin.boundary[n] for n in names], axis=1).astype(complex))
+    new = lin._adjoint_shares(R)
+    old = np.array([[lin._shares(R[:, j])[other] for j in range(len(names))] for other in names])
+    return new, old
+
+
+@pytest.mark.parametrize("case", ["bar", "three_contact", "mos"])
+def test_gate_2_the_adjoint_scale_against_the_harmonic_one(case, monkeypatch):
+    """Gate 2 (new scale <= old on every case): registered, not met. The adjoint bound |mu|^T |r| exceeds the
+    harmonic share where |mu| exceeds the weights, which the gate assumed never happens. Measured at 1 Hz and 1 MHz:
+    S1's bar at most 1.0005 times the old, the three-contact diode up to 1.50 times, the MOS strip 1.003 times; the
+    MOS gate row's old share was 0 (a gate has no harmonic weight, so its residual was not counted) and is now
+    7.6e-24 to 2.6e-17. Asserted as measured."""
+    if case == "bar":
+        lin = linearisation_of(rectangle_mesh(10e-6, 1e-6, 20, 4), monkeypatch, intrinsic_carrier_concentration=1e16,
+                               donor_concentration=1e22, ohmic_contacts={"left": 0.01, "right": 0.0}, **SILICON_LIKE)
+    elif case == "three_contact":
+        mesh, inputs = three_contact_diode()
+        lin = linearisation_of(mesh, monkeypatch, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
+                               **inputs)
+    else:
+        captured = {}
+        original = ss_module.Linearisation.__init__
+
+        def keep(self, *args):
+            original(self, *args)
+            captured["lin"] = self
+
+        monkeypatch.setattr(ss_module.Linearisation, "__init__", keep)
+        mos_solve(1, [0.5], 0.0, 3.9, frequency=[1e6])
+        monkeypatch.undo()
+        lin = captured["lin"]
+    for f in (1.0, 1e6):
+        new, old = scales_old_and_new(lin, f)
+        counted = old > 0
+        assert np.max(new[counted] / old[counted]) <= {"bar": 1.001, "three_contact": 1.5, "mos": 1.003}[case]
+        assert np.all(new[~counted] > 0)
+
+
+def test_an_error_of_1e_6_in_the_solution_exceeds_the_adjoint_scale(monkeypatch):
+    """Gate 3: on S1's bar a relative 1e-6 error added to the solved x moves every entry it changes by more than
+    that entry's new scale."""
+    sweep = bar_sweep = solve_drift_diffusion(rectangle_mesh(10e-6, 1e-6, 20, 4), intrinsic_carrier_concentration=1e16,
+                                              donor_concentration=1e22, ohmic_contacts={"left": 0.01, "right": 0.0},
+                                              frequency=[1e6], **SILICON_LIKE)
+    clean = sweep[0].small_signal
+    solve = ss_module.Linearisation.solve
+
+    def perturbed(self, s, rhs):
+        x, residual = solve(self, s, rhs)
+        return x * (1 + 1e-6), residual
+
+    monkeypatch.setattr(ss_module.Linearisation, "solve", perturbed)
+    moved = solve_drift_diffusion(rectangle_mesh(10e-6, 1e-6, 20, 4), intrinsic_carrier_concentration=1e16,
+                                  donor_concentration=1e22, ohmic_contacts={"left": 0.01, "right": 0.0},
+                                  frequency=[1e6], **SILICON_LIKE)[0].small_signal
+    change = np.abs(moved.admittance_per_depth - clean.admittance_per_depth)
+    scale = np.abs(clean.admittance_rounding_scale_per_depth)
+    changed = change > 0
+    assert np.any(changed) and np.all(change[changed] > scale[changed]), (change, scale)
