@@ -1,0 +1,73 @@
+{
+  "openphysics": "0.3",
+  "name": "Clamped beam over an electrode",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "switch": {
+        "dimension": "2d",
+        "length_unit": "um",
+        "depth": "20 um",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 3
+        },
+        "background": {
+          "material": "physmat:vacuum"
+        },
+        "features": [
+          {
+            "name": "beam",
+            "type": "rect",
+            "x": 0,
+            "y": 1,
+            "w": 100,
+            "h": 2,
+            "material": "silicon"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "silicon": {
+      "youngs_modulus": "169 GPa",
+      "poisson_ratio": 0.22
+    }
+  },
+  "physics": {
+    "actuator": {
+      "type": "em.electrostatic_actuation2d",
+      "solid_regions": [
+        "beam"
+      ],
+      "ground": [
+        "bottom"
+      ],
+      "prescribed_displacement": {
+        "left": {
+          "x": "0 um",
+          "y": "0 um"
+        },
+        "right": {
+          "x": "0 um",
+          "y": "0 um"
+        }
+      },
+      "prescribed_electric_potential": {
+        "unit": "V",
+        "values": [
+          50,
+          100,
+          150
+        ]
+      },
+      "maximum_travel": 0.45
+    }
+  },
+  "mesh": {
+    "element_size": "1 um"
+  }
+}
