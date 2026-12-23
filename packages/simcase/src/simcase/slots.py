@@ -218,7 +218,8 @@ MATERIAL_ARRAYS = {
 
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
-                                    "thermal.transient3d", *THERMOELECTRIC_TYPES]
+                                    "thermal.transient3d", *THERMOELECTRIC_TYPES,
+                                    "thermal.phase_change2d"]
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
     "thermal_conductivity": {
