@@ -202,12 +202,13 @@ def test_n4_refusals(case):
         assert got[0] == code
 
 
-def test_n4_specific_heat_capacity_is_read_by_the_pressure_type_only():
+def test_n4_specific_heat_capacity_is_refused_by_a_type_that_does_not_read_it():
     d = json.loads((EXAMPLE.parent / "acoustic_box_modes.json").read_text(encoding="utf-8"))
     mname = next(iter(d["materials"]))
     d["materials"][mname]["specific_heat_capacity"] = "1005 J/(kg K)"
     got = refusal(d)
-    assert got[1] == f"materials.{mname}.specific_heat_capacity" and "acoustics.pressure3d only" in got[2]
+    assert got[1] == f"materials.{mname}.specific_heat_capacity"
+    assert "is read by acoustics.pressure3d (the gas of a narrow duct), acoustics.thermoviscous2d and " in got[2]
 
 
 # ----------------------------------------------------------------------------- N5
