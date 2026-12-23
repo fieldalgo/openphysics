@@ -69,8 +69,8 @@ test('version 8 is read with checked study settings; versions 6 and 7 ignore the
 
 test('F1: a version newer than the reader reads is refused with the existing message',()=>{
  const doc=JSON.parse(fileText({modeCount:4}));
- // version 9 (the outer boundary, slice P2) is read since then: 10 and 11 are the newer ones
- for(const version of [10,11])assert.throws(()=>P.parseProject(JSON.stringify({...doc,version})),{message:'Unsupported model file format or version.'});
+ // version 9 (the outer boundary, slice P2) and version 10 (the closed window's search) are read since then: 11 and 12 are the newer ones
+ for(const version of [11,12])assert.throws(()=>P.parseProject(JSON.stringify({...doc,version})),{message:'Unsupported model file format or version.'});
 });
 
 const v8Input=()=>P.parseProject(fileText({modeCount:3,groupIndex:true}));

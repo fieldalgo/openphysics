@@ -58,12 +58,6 @@ export const HIGHEST_LABEL='Highest n_eff above 1.45';
 export const NEAREST_LABEL='Nearest to n_eff';
 export const NEAR_FIELD_LABEL='n_eff to search near';
 export const CLOSED_SEARCH_HELP='Highest n_eff above 1.45: the modes of highest n_eff. Nearest to n_eff: the modes nearest the index in the field, listed by n_eff, highest first; modes at or below 1.45 are left out. Typing an index selects Nearest to n_eff. Closed and open values differ: refine the mesh before a close comparison.';
-/** Under the help while Nearest is chosen: an inputs file has no place for the closed window's target. */
-export const SEARCH_KEPT_NOTE='A model file does not hold this choice; a run does.';
-/** What an open says of Modes to return, '' when it was and is highest n_eff: `prior` the target before the open,
- * `now` the one after it, taken from the run a session shows. */
-export const openedSearchText=(prior,now)=>now!=null?`Modes to return: nearest to n_eff ${shortTarget(now)}, as the run shown asked.`
- :prior!=null?'Modes to return is back to highest n_eff above 1.45: a model file does not hold this choice.':'';
 /** The message of the choice or the field. */
 export const closedSearchNotice=t=>t==null?'Modes to return: highest n_eff above 1.45. The next run returns the modes of highest n_eff.':`Modes to return: nearest to n_eff ${Number(t).toFixed(3)} in the closed window. The next run returns the modes nearest it.`;
 

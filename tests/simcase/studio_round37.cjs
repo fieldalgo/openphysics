@@ -74,5 +74,5 @@ test('D3: Compare puts the button beside the note; it reuses Use this run\'s inp
  for(const word of ['startRun','runStudy','submit','pressRun'])assert.ok(!body.includes(word),word);
  // Use this run's inputs and the shortcut are the existing functions
  assert.ok(app.includes("function useClosedSearch(t){if(state.openBoundary||(state.searchTarget===t&&state.modeCount===SHORTCUT_MODE_COUNT))return;shortcutModes.set(state.modeCount,SHORTCUT_MODE_COUNT,t);state.searchTarget=t;state.modeCount=SHORTCUT_MODE_COUNT;render();notice(`${closedSearchNotice(t)} Modes to find set to ${SHORTCUT_MODE_COUNT}. ${SHORTCUT_RUN_TEXT}`);offerMatchingRun();}"));
- assert.ok(app.includes(" restoreEdit(doc,null);state.searchTarget=runTarget;inputsChangedSinceResult();render();notice(text);\n return true;\n}"));
+ assert.ok(app.includes(" restoreEdit(doc,null);inputsChangedSinceResult();render();notice(text);\n return true;\n}"));
 });
