@@ -87,8 +87,10 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.explicit_dynamics3d",
             # the species kind: the 2D physics page checks it through /api/physics2d/check, outside this round trip
             "species.transport2d",
-            # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
-            "mechanics.phase_field_fracture2d", "mechanics.laminate_damage2d",
+            # the phase-field fracture kind: the 2D physics page checks it through /api/physics2d/check, outside this round trip
+            "mechanics.phase_field_fracture2d",
+            # laminate damage documents are for the command line and the API
+            "mechanics.laminate_damage2d",
             # thin film documents are for the command line and the API (simcase.thin_film2d)
             "flow.thin_film2d",
             # conduction and radiation in a medium: the command line and the API (simcase.participating_radiation2d)
