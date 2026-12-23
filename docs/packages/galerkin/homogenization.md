@@ -52,6 +52,12 @@ shifted to zero mean; the reduced system Pᵀ A P (P the tie matrix) is solved o
 for all load cases. The primal (temperature or displacement) formulation gives tensors at or
 above the exact ones on a given geometry: the energy error is positive.
 
+**Position.** The macroscopic fields are measured from the cell's lower corner, so the position of the cell does not
+enter the result. (With absolute coordinates, as before, a 10 µm cell drawn 100 mm from the origin lost digits: up to
+6.5e-4 in the conductivity.) A mesh moved exactly gives the same tensors and fields to 1e-12; far from the origin the
+coordinates themselves are rounded, which at 100 mm left up to 4e-12 in the tensors of such a cell and at 1 m up to 2.4e-11. The test of a cell with decimal
+coordinates therefore allows 1e-10, and only the exactly moved ones 1e-12.
+
 **Three dimensions.** A `Mesh3D` of P1 tetrahedra is a box cell: the faces x1, y1, z1 are tied to
 x0, y0, z0 and the edges and corners to the lower corner by composition; `mirror_octant_cell`
 reflects a mesh of the lower octant about its three upper faces. `homogenize_conductivity` then
