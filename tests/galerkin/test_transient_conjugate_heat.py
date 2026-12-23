@@ -170,6 +170,7 @@ def test_g3a_with_a_natural_outlet_is_reported(order, record_property):
     record_property("g3a_natural", {"errors": errors, "worst": worst})
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("order", [1, 2])
 def test_g3r_a_velocity_per_region(order):
     """Amendment 3, item 2 (revised): each water triangle sees the region's velocity at its six P2 points, each steel
@@ -516,7 +517,8 @@ def test_g5_space_order_at_k_1_regression(order, levels):
     assert o >= (1.85 if order == 1 else 2.8), (errors, o)
 
 
-@pytest.mark.parametrize("order, n", [pytest.param(1, 8, marks=pytest.mark.slow), (2, 4)])
+@pytest.mark.parametrize("order, n", [pytest.param(1, 8, marks=pytest.mark.slow),
+                                      pytest.param(2, 4, marks=pytest.mark.slow)])
 def test_g5_time_order_at_a_cell_peclet_number_above_5(order, n, record_property):
     """Amendment 3, item 4: k = 1e-3, fixed steps 8, 16, 32 against the same mesh's own limit at 512 steps; order of
     the max error >= 1.85 on both pairs."""
