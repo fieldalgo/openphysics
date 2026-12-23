@@ -181,8 +181,7 @@ def _channel(n):
     return mesh, gas, bc, mach * c, c
 
 
-@pytest.mark.slow
-def test_b1_uniform_channel_stays_uniform(record_property):
+def _b1_uniform_channel(record_property):
     mesh, gas, bc, u, c = _channel(400)
     result = cf.solve_compressible_flow_2d(mesh, gas=gas, initial_mass_density=1.0, initial_velocity=(u, 0.0),
                                            initial_pressure=1.0, boundary_conditions=bc,
@@ -225,6 +224,9 @@ def test_b1_reflection_coefficients(boundary, exact, record_property):
     record_property("ratio", ratio)
     record_property("exact", exact)
     assert abs(ratio - exact) <= 0.05
+    if boundary == "outlet":
+        # B1's uniform-channel clause runs here (below 30 s alone; the slow list)
+        _b1_uniform_channel(lambda key, value: record_property(f"uniform:{key}", value))
 
 
 def _small_case():
@@ -283,3 +285,17 @@ def test_s1_non_positive_state_is_refused_with_its_place(record_property):
     assert error.step >= 0 and error.stage in (1, 2, 3)
     assert error.quantity in ("density", "pressure")
     assert abs(error.centroid[0] - 0.5) < 0.2
+
+
+def test_b1_uniform_channel_short_regression(record_property):
+    # regression guard of B1's uniform-channel clause at n = 100 and 500 steps (the registered row above runs
+    # n = 400 and 2,000 steps)
+    mesh, gas, bc, u, c = _channel(100)
+    result = cf.solve_compressible_flow_2d(mesh, gas=gas, initial_mass_density=1.0, initial_velocity=(u, 0.0),
+                                           initial_pressure=1.0, boundary_conditions=bc,
+                                           end_time=_steps_time(mesh, u + c, 500))
+    deviation = max(float(np.abs(result.density[-1] - 1).max()), float(np.abs(result.pressure[-1] - 1).max()),
+                    float(np.abs(result.velocity[-1][:, 1]).max() / c))
+    record_property("deviation", deviation)
+    assert result.step_count == 500
+    assert deviation <= 1e-11
