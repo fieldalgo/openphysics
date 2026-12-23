@@ -696,6 +696,28 @@
    "places": ["api"],
    "description": {"en": "Surface tension coefficient of an interface between two fluids.", "ko": "두 유체 사이 경계면의 표면장력 계수."}
   },
+  "surface_tension_temperature_derivative": {
+   "dimension": {"M": 1, "T": -2, "Theta": -1},
+   "unit": "N/(m K)",
+   "menu": ["mN/(m K)", "N/(m K)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Rate of change of the surface tension with temperature, d sigma/dT (negative for most liquids).", "ko": "온도에 따른 표면장력의 변화율 d sigma/dT(대부분의 액체에서 음수)."}
+  },
+  "navier_slip": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["nm", "um", "mm", "m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Navier slip length of a wall: the wall shear stress is (viscosity/slip length) times the tangential slip velocity.", "ko": "벽의 Navier 미끄럼 길이: 벽 전단 응력은 (점성/미끄럼 길이) 곱하기 접선 미끄럼 속도."}
+  },
   "heat_capacity_ratio": {
    "dimension": {},
    "unit": "1",
