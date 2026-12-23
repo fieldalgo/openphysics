@@ -60,4 +60,4 @@ Eleven errors put into the code each fail a check, a series sum R − iωm among
 
 ## Limits
 
-Limp and flat: no bending stiffness or tension, so a stretched membrane has no resonance here. R is the same at every frequency and level. No thickness: a felt of some millimetres is better a [porous region](acoustics_porous_regions.md). In Studio, screens are added and edited on the 2D boundary-layer page ([workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)), not in 3D. macOS and Windows are not verified.
+Limp and flat: no bending stiffness or tension, so a stretched membrane has no resonance here. R is the same at every frequency and level. No thickness: a felt of some millimetres is better a [porous region](acoustics_porous_regions.md). `simcase.acoustic_places(document)` lists where a 2D document can hold a plate, a screen or a glued film. In Studio, screens are added and edited on the 2D boundary-layer page ([workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)), not in 3D. macOS and Windows are not verified.

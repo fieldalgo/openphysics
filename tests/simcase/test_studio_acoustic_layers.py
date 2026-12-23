@@ -127,24 +127,33 @@ def test_u1_the_record_is_the_run(name):
     assert page({"action": "check_record", "record": rec}) == {"ok": True}
 
 
-def test_u1_the_frame_has_no_displacement_in_the_gas_not_even_in_a_corner_between_two_foams():
-    """The corner of the gas between the foams has triangles whose nodes nearly all lie on the frame; the page still reads
-    no value there, and the displacement in the foam."""
-    d = DRAWN()
+def mids(mesh, edges):
+    """(T, 3): the row in ``edges`` of every side of every triangle."""
+    row = {tuple(sorted(e)): i for i, e in enumerate(np.asarray(edges).tolist())}
+    return np.array([[row[tuple(sorted(side))] for side in ((a, b), (b, c), (c, a))] for a, b, c in np.asarray(mesh.triangles).tolist()])
+
+
+def test_u1_the_frame_has_no_displacement_in_the_gas_not_even_in_a_wedge_between_two_foams():
+    """The first triangle of a narrow wedge of gas between two foams has two edges on the frame, so the frame moves at all its
+    vertices and at two of its midpoints; the page still reads no value there, and the displacement in the foam."""
+    d, tip = DRAWN(), np.array([0.07, 0.02])
     d["mesh"]["element_size"], sound(d)["frequency"] = "4 mm", "500 Hz"
+    features = next(iter(d["geometry"]["components"].values()))["features"]
+    features[-1] = {"name": "upper", "type": "polygon", "points": [[70, 20], [100, 30], [100, 40], [70, 40]], "material": "foam"}
     sound(d)["porous_regions"]["upper"]["frame"] = "moving"
     sound(d)["frame_mounting"]["top"] = "sliding"
     read = A.read(d)
     result = A.solve(read, A.mesh(read))
     rec, mesh = record(result), result.mesh
     corners = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)]
-    centres, corner = corners.mean(axis=1), np.array([0.07, 0.02])
+    centres = corners.mean(axis=1)
     foam = np.isin(np.asarray(mesh.regions), [mesh.region_names.index(n) for n in ("lower", "upper")])
-    near = (np.abs(corners - corner).max(axis=2).min(axis=1) < 1e-9) & ~foam                      # the gas triangles at the corner
-    assert near.any()
+    moves = ~np.isnan(result.arrays()["frame_displacement"][0][:, 0])
+    cells = np.concatenate([np.asarray(mesh.triangles), len(mesh.nodes) + mids(mesh, result.arrays()["edges"])], axis=1)
+    first = ~foam & (moves[cells].sum(axis=1) == 5)
+    assert first.sum() == 2 and np.abs(corners[first] - tip).max(axis=2).min(axis=1).max() < 1e-9        # the wedge's, and the square corner's beside it
     ask = lambda points: page({"action": "values", "record": rec, "field": "frame_displacement_magnitude", "points": points.tolist()})
-    inner = 0.02 * centres[near] + 0.98 * corner
-    assert ask(centres[~foam]) == ["nan"] * int((~foam).sum()) and ask(inner) == ["nan"] * len(inner)
+    assert ask(centres[~foam]) == ["nan"] * int((~foam).sum()) and ask(0.02 * centres[first] + 0.98 * tip) == ["nan"] * 2
     got = ask(centres[foam])
     assert all(isinstance(v, float) and v > 0 for v in got)
 
@@ -611,6 +620,8 @@ def test_u5_the_frame_changes_by_its_one_choice_and_leaves_nothing_behind():
     assert "bonded_sheets" not in sound(again) and sound(again)["frame_mounting"] == sound(doc)["frame_mounting"] and accepted(again) is None
     film = apply(again, "porous.lining", {"film:lining:face:background|lining": "0.5 kg/m^2"})
     same_but_names(film, doc)
+    drifts = apply(doc, "porous.lining", {"frame": "limp"})
+    assert sound(drifts)["porous_regions"]["lining"]["frame"] == "limp" and "frame_mounting" not in sound(drifts) and accepted(drifts) is None
     simple = apply(doc, "porous.lining", {"model": "delany_bazley_miki", "airflow_resistivity": "10 kPa s/m^2"})
     assert sound(simple)["porous_regions"]["lining"] == {"model": "delany_bazley_miki", "gas": "air"} and accepted(simple) is None
 
