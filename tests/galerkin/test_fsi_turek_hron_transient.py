@@ -96,7 +96,9 @@ def test_e3_small_motion_has_the_linear_frequency(bar, record_property):
 CSM3_B2 = {"uy_mean": -0.06455824530412252, "uy_amplitude": 0.06493626944307321,
            "ux_mean": -0.014594847679409224, "ux_amplitude": 0.014594518739577799,
            "frequency": 1.0930021426366563}       # the 4 s run
-CFD3_B1_T15 = {"drag": 365.6890360895926, "lift": 35.787694012707284}
+# The CFD3 pair is the one on meshine's conforming Delaunay meshes; before that change of the mesh smoothing, which
+# moves nodes only, it was 365.6890360895926 and 35.787694012707284.
+CFD3_B1_T15 = {"drag": 365.6906972964922, "lift": 35.763562940005315}
 
 
 def test_csm3_regression_values(bar, record_property):
