@@ -2410,7 +2410,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words.
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
-  estimate; nothing is refused for them. The run meshes and solves in a child process: **Cancel** ends it, and no
+  estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
+  opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
+  document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way. The
+  run meshes and solves in a child process: **Cancel** ends it, and no
   result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
   no field is drawn for it.

@@ -21,7 +21,10 @@
 //  B9  the pn diode with a sweep of 200 points set through the anode's row: Run is refused before any solve with
 //      the node-step words, what to change and that the document runs in full from Python and the command line; no
 //      run is kept and Run is available again.
-// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=7,8,9 runs a subset.
+//  B13 a late answer (S0): the MOS capacitor run, the pn diode opened before it ends; after the run's end the pn
+//      diode shows no run, its tree and settings are its own, and the status line says the earlier run's result was
+//      not kept.
+// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=7,8,9,13 runs a subset.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -30,7 +33,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-semiconductor-browser';
-const only = (process.env.B || '7,8,9').split(',');
+const only = (process.env.B || '7,8,9,13').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -208,12 +211,36 @@ async function b9(browser, v) {
   await page.close();
 }
 
+async function b13(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await openExample(page, 'MOS capacitor');
+  await page.click('[data-p2d-run]');
+  await page.waitForSelector('[data-p2d-running]', {timeout: 10000});
+  await openType(page, 'semiconductor.steady2d', 'Semiconductor (drift–diffusion)');      // the pn diode, while the MOS runs
+  const d = {opened: await page.textContent('#view-detail')};
+  await page.waitForFunction(() => !document.querySelector('[data-p2d-running]'), null, {timeout: 300000});
+  await settle(page, 800);
+  d.status = await page.textContent('[data-p2d-status]').catch(() => null);
+  d.label = await page.textContent('[data-p2d-stale]').catch(() => null);
+  d.noRun = await page.$('[data-p2d-canvas]') === null;
+  d.refused = await page.$('[data-p2d-refused]') !== null;
+  d.detail = await page.textContent('#view-detail');
+  d.records = seen.records.length;
+  await page.screenshot({path: join(out, `b13-${v.name}.png`), fullPage: true});
+  const ok = /Abrupt silicon pn diode/.test(d.opened) && /Abrupt silicon pn diode/.test(d.detail) &&
+    d.status === 'A run of an earlier document finished; its result was not kept.' && d.label === null && d.noRun && !d.refused &&
+    !seen.pageErrors.length;
+  record(`B13 late answer ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
     if (only.includes('7')) await b7(browser, v);
     if (only.includes('8')) await b8(browser, v);
     if (only.includes('9')) await b9(browser, v);
+    if (only.includes('13')) await b13(browser, v);
   }
 } finally {
   await browser.close();
