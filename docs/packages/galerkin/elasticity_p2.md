@@ -43,8 +43,9 @@ result = solve_elasticity(
 - **Prescribed displacements.** A `(node, component)` key holds that node; an edge whose two endpoints
   hold the same component and that no tag lists is held at their mean. A `(tag, component)` key with a
   scalar or a callback `(points) -> (Q,)` holds every node and edge unknown of the tag's edges at the
-  value at its point. Two different values for one unknown are refused, and every connected component
-  must be held against its three planar rigid motions, as in P1. Tag keys also work with
+  value at its point. Two different values for one unknown are refused (equal means within `1e-12` of the
+  larger one, or, near 0, of the largest given displacement, or of 1 m when that value exceeds 1 m),
+  and every connected component must be held against its three planar rigid motions, as in P1. Tag keys also work with
   `element_order=1` (expanded to node keys) and are refused with `motion`.
 
 ## Results
