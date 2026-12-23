@@ -575,3 +575,12 @@ def test_g17_a_parameter_at_its_bound_is_named_beside_the_other_intervals(client
     assert rows["q"]["boundNotes"] == []
     plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
     assert all(r["boundNotes"] == [] for r in plain["rows"])
+
+
+
+def test_the_page_docs_state_the_fits_at_bound_rule():
+    root = Path(__file__).resolve().parents[2] / "docs"
+    english = (root / "packages" / "simcase" / "studio_fit.md").read_text(encoding="utf-8")
+    korean = (root / "locales" / "ko" / "pages" / "packages" / "simcase" / "studio_fit.md").read_text(encoding="utf-8")
+    assert "within one standard error" not in english and "표준오차 하나 이내" not in korean
+    assert "fit.md#the-uncertainty-at-the-optimum" in english and "fit.md#최적점의-불확도" in korean
