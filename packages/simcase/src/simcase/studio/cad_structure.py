@@ -211,6 +211,47 @@ def listed_solid(solid, bodies):
                 contacts=[c for c in solid.get("contacts", []) if all(b in keep for b in c["bodies"])])
 
 
+def _left_out(face, keep):
+    return cad_mesh.tag_bodies(face)[0] not in keep
+
+
+def spanning_refusal(doc, study):
+    """CAD_STUDY_BODIES ``condition`` (cad_document_v16.md section 18.4): the first structural condition, in the
+    document's order, with faces on listed and on left-out bodies; its first face on a left-out body and that body."""
+    keep = set(study["bodies"])
+    for c in _structural(doc):
+        faces = c.get("faces", [])
+        out = [f for f in faces if _left_out(f, keep)]
+        if out and len(out) < len(faces):
+            body = cad_mesh.tag_bodies(out[0])[0]
+            return _refused("CAD_STUDY_BODIES", f"Condition {c['id']} has faces on bodies study {study['id']} lists and "
+                            f"on body {body}, which it leaves out; a total force would be shared over fewer faces "
+                            "than chosen. Split the condition, or list the body.", reason="condition",
+                            condition=c["id"], face=out[0], body=body)
+    return None
+
+
+def coupled_refusal(doc, study, heat):
+    """CAD_STUDY_BODIES ``coupled`` before meshing (section 18.4): coupled thermo-elasticity, or a structure inside
+    a coupled Joule loop (a Joule heat study with an electrical conductivity given as a table)."""
+    loop = heat is not None and heat.get("kind") == "joule" and any(
+        study_runs.is_table(m.get("electrical_conductivity")) for m in doc.get("materials", []))
+    if thermoelastic(study, heat) or (study["kind"] == "thermo_structural" and loop):
+        return bodies_coupled(study)
+    return None
+
+
+def used_conditions(doc, study):
+    """``(doc, unused)``: the document without the structural conditions whose faces all lie on left-out bodies
+    (section 18.4: they take no part in the study and are not refused), and their ids in the document's order."""
+    keep = set(study["bodies"])
+    unused = [c["id"] for c in _structural(doc) if c.get("faces") and all(_left_out(f, keep) for f in c["faces"])]
+    if not unused:
+        return doc, []
+    gone = set(unused)
+    return dict(doc, conditions=[c for c in doc.get("conditions", []) if c.get("id") not in gone]), unused
+
+
 def uncounted_refusal(doc, solid, study):
     """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18.2): a structural condition on a face of a listed
     body that lies in a contact with an unlisted body. That part of the face counts as exposed for the study, but
@@ -319,6 +360,15 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     if refusal:
         return dict(refusal=refusal)
     model = study_runs.model_for(doc, study, reads(study, heat))
+    unused = []
+    if study.get("bodies") is not None:
+        # cad_document_v16.md section 18.4, before meshing: a structural condition across listed and left-out
+        # bodies, then a heat coupled back to the structure; a structural condition wholly on left-out bodies
+        # takes no part in the study
+        refusal = spanning_refusal(model, study) or coupled_refusal(model, study, heat)
+        if refusal:
+            return dict(refusal=refusal)
+        model, unused = used_conditions(model, study)
     if thermal:
         # step 1: the heat solve's own checks (version 10 section 9, steps 1 to 6)
         checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm,
@@ -357,7 +407,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
         if refusal:
             return dict(refusal=refusal)
     return dict(prepared=prepared, model=model, study=study, bonded=bonded, heat=heat,
-                axes={f: a[0] for f, a in axes.items()})
+                axes={f: a[0] for f, a in axes.items()}, **(dict(unused_conditions=unused) if unused else {}))
 
 
 def solver_inputs(model, study, solid, bonded, heat, axes):
