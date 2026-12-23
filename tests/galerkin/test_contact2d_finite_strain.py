@@ -391,10 +391,11 @@ def _lame(e, nu):
     return e * nu / ((1 + nu) * (1 - 2 * nu)), e / (2 * (1 + nu))
 
 
-def _bisect(fun, a, b):
-    """A root of the increasing or decreasing fun on [a, b], bisected until the bracket is below 1e-14 relative."""
+def _bisect(fun, a, b, rtol=1e-14):
+    """A root of the increasing or decreasing fun on [a, b], bisected until the bracket is below rtol relative (or
+    the floats run out)."""
     fa = fun(a)
-    while b - a > 1e-14 * max(abs(a), abs(b)):
+    while b - a > rtol * max(abs(a), abs(b)):
         c = 0.5 * (a + b)
         if c in (a, b):
             break
@@ -912,8 +913,15 @@ def test_refusals():
         solve_finite_strain_contact_2d([ContactLoadStep2D(step.bodies, [ContactPair2D((1, "bottom"), (1, "top"))])])
     # a doubled master: two rigid segments over each other
     doubled = RigidSurface2D([[-1.0, 0.5], [2.0, 0.5], [-1.0, 0.5 + 1e-3]])
-    with pytest.raises(ValueError, match="overlap in projection"):
+    with pytest.raises(ValueError, match=r"contact pair 0: rigid segment 0 \(polyline nodes 0 and 1\) and rigid "
+                                         r"segment 1 \(polyline nodes 1 and 2\) overlap in projection on the slave "
+                                         r"edge of nodes \d+ and \d+") as info:
         solve_finite_strain_contact_2d([ContactLoadStep2D([step.bodies[0]], [ContactPair2D((0, "top"), doubled)])])
+    assert "smaller gap" in str(info.value)
+    # an elastic master's segments are named by their nodes (the same message path)
+    edges = np.asarray(rectangle_mesh(1.0, 0.2, 2, 1).boundary_edges["bottom"])
+    seg = C._NamedSegments("master edge of nodes {0} and {1}", edges)
+    assert [seg[k] for k in range(len(edges))] == [f"master edge of nodes {a} and {b}" for a, b in edges]
 
 
 def test_an_inverting_step_is_halved_then_refused():
@@ -930,3 +938,57 @@ def test_an_inverting_step_is_halved_then_refused():
     with pytest.raises(ContactConvergenceError, match="after 4 halvings") as info:
         solve_finite_strain_contact_2d([ContactLoadStep2D([body], [ContactPair2D((0, "top"), far)])])
     assert "non-positive J" in str(info.value)
+
+
+def _small_contact_force_step(ratio, a=1.3):
+    """P_f's pair stretched laterally by a (sides prescribed) and pressed so that the contact pressure is ratio
+    times the lateral Cauchy stress; the exact state (bisection to the last float) and the step."""
+    (e1, n1), (e2, n2) = PF_MATERIALS
+    h1 = PF_H[0]
+    syy = lambda b, e, nu: _cauchy(np.diag([a, b]), e, nu)[1, 1]          # noqa: E731
+    sxx = _cauchy(np.diag([a, _bisect(lambda b: syy(b, e1, n1), 0.2, 2.0, 0.0)]), e1, n1)[0, 0]
+    p = ratio * abs(sxx)
+    b1 = _bisect(lambda b: syy(b, e1, n1) + p, 0.2, 2.0, 0.0)
+    b2 = _bisect(lambda b: syy(b, e2, n2) + p, 0.2, 2.0, 0.0)
+    lower, upper = pf_meshes()
+    exact = [np.column_stack([(a - 1) * lower.nodes[:, 0], (b1 - 1) * lower.nodes[:, 1]]),
+             np.column_stack([(a - 1) * upper.nodes[:, 0], (b1 - 1) * h1 + (b2 - 1) * (upper.nodes[:, 1] - h1)])]
+    bodies = []
+    for mesh, u, held, (e, nu) in ((lower, exact[0], "bottom", PF_MATERIALS[0]),
+                                   (upper, exact[1], "top", PF_MATERIALS[1])):
+        fixed = {}
+        for tag in ("left", "right"):
+            for i in mesh.boundary[tag]:
+                fixed[(int(i), 0)] = float(u[i, 0])
+        for i in mesh.boundary[held]:
+            fixed[(int(i), 1)] = float(u[i, 1])
+        bodies.append(ElasticBody2D(mesh, youngs_modulus=e, poisson_ratio=nu, prescribed_displacement=fixed))
+    stresses = (_cauchy(np.diag([a, b1]), e1, n1), _cauchy(np.diag([a, b2]), e2, n2))
+    return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))]), p, stresses
+
+
+def test_a_small_contact_force_under_a_large_bulk_stress_is_exact():
+    """The stop rule's force scale includes sum_e A |P| |grad N| (stage-1 decision; this check is post hoc): it must
+    not mask a small contact force. The contact pressure is 1e-5 of the lateral Cauchy stress (lateral stretch 1.3):
+    multipliers, contact force and sigma_yy exact to 1e-9 relative to the contact pressure (P_f's threshold;
+    measured 4.7e-11 for the multipliers). At 3e-6 the multipliers are still within (3.3e-10), but the element
+    sigma_yy, formed from F with |u| ~ 0.15 m, carries 1.4e-9 of round-off relative to the pressure."""
+    ratio = 1e-5
+    step, p, stresses = _small_contact_force_step(ratio)
+    st = solve_finite_strain_contact_2d([step]).steps[0]
+    check_step(st)
+    c = st.contact[0]
+    assert np.abs(stresses[0][0, 0]) >= 0.9 / ratio * p                # the bulk stress is 1 / ratio times p
+    assert np.abs(c.contact_pressure - p).max() <= 1e-9 * p
+    assert np.abs(c.contact_force_per_depth - [0.0, p * 1.3]).max() <= 1e-9 * p * 1.3
+    for sig, s in zip(st.cauchy_stress, stresses):
+        assert np.abs(sig[:, 1, 1] - s[1, 1]).max() <= 1e-9 * p
+
+
+def test_a_contact_force_below_the_round_off_floor_is_refused():
+    """Post hoc: at a contact pressure 1e-6 of the bulk stress the multipliers' round-off floor (eps c max|x| max w
+    over the multiplier scale, 1.9e-9) exceeds FLOOR_LIMIT (1e-9): the solve raises ContactConvergenceError after
+    its halvings instead of returning a force it cannot resolve."""
+    step, _, _ = _small_contact_force_step(1e-6)
+    with pytest.raises(ContactConvergenceError, match="did not settle"):
+        solve_finite_strain_contact_2d([step])
