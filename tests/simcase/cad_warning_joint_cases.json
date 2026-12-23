@@ -49,7 +49,7 @@
   {
    "id": "WR4",
    "title": "A closed solid whose kernel volume disagrees with an independent volume stays refused",
-   "fixture": "to be made once the contract names the independent volume and its tolerance. Probed on 2026-12-23: a top plane 0.5 mm above its edges is refused CAD_IMPORT open by the product's own check before any kernel test; with a declared accuracy of 0.005 mm, planes 0.001 to 0.004 mm off pass every kernel test (kernel volume 1000.1 to 1000.4 mm3) and so do not reach the warned path",
+   "fixture": "s8_box_face_off.step: a 10 mm cube declaring a distance accuracy of 0.005 mm, its vertex at (10, 10, 0) 0.0025 mm off the ends of its edges and its top plane 0.15 mm above its edges (z 10.15 against 10). Probed on the diagnostic worker on 2026-12-23: it fails SmBrep tests #0 to #3 only (listed), one shell, closed display mesh; kernel volume 1015.0 mm3, display volume 1000.04 mm3, display area 601.4 mm2, so |dV| / (A c) = 2.49 at c = 0.01 mm, above version 16 section 4.9's bound of 1; batch 5 refuses it CAD_IMPORT invalid",
    "expect": {"opens": false, "refusal": "CAD_IMPORT invalid", "with_acceptance_recorded": "still refused"},
    "why": "The coordinator's condition: the kernel's volume must agree with an independent one.",
    "status": "registered"
