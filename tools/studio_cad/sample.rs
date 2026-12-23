@@ -38,6 +38,8 @@ pub struct Sizing {
     pub tolerance: Option<f64>,
     /// Give each locked facet edge's point on the exact geometry (`edge_points`, section 17.2).
     pub edge_points: bool,
+    /// Give each contact facet's pair of faces (`facet_pairs`, section 18.2.1).
+    pub contact_pairs: bool,
 }
 
 impl Sizing {
@@ -251,6 +253,9 @@ struct Piece {
     tag: String,
     /// The body's position and the face of the original body it is part of (for refusals).
     face: (usize, usize),
+    /// For a kept contact piece, when the request asks for the pairs (`Sizing::contact_pairs`): the place
+    /// in the contact's `faces` of the pair of faces it lies on.
+    pair: Option<usize>,
     /// Its surface when it is not planar.
     surf: Option<Surf>,
     /// +1 when the surface's own normal points out of the body, -1 when the reverse.
@@ -1495,6 +1500,33 @@ fn misnamed(faces: &[usize], shared: &std::collections::BTreeSet<(usize, usize, 
     touching.symmetric_difference(shared).next().map(|&(i, f, _)| (i, f, Some(UNSHARED)))
 }
 
+/// The place in its contact's `faces` (`pairs`, by the two bodies) of the pair that a piece of face `own` (body, face) lies
+/// on with body `j`, the piece's point being `p`: the only pair that has the face, else that of the other body's face at
+/// the point ([`faces_at`], as the contact's own pieces were named), or the only one of the pairs' faces the point lies
+/// on. `None` where that leaves no pair, or more than one: the caller refuses the face.
+fn pair_at(
+    pairs: &std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
+    bodies: &[&kernel::Body],
+    (i, face): (usize, usize),
+    j: usize,
+    p: Vec3,
+    tol: f64,
+) -> Option<usize> {
+    let of: Vec<(usize, usize)> = pairs.get(&(i, j))?.iter().enumerate().filter(|(_, pair)| pair.0 == face).map(|(at, pair)| (at, pair.1)).collect();
+    if let [(at, _)] = of[..] {
+        return Some(at);
+    }
+    let nearest = faces_at(bodies[j], &[Some(p)], tol)[0];
+    if let Some(&(at, _)) = of.iter().find(|(_, g)| Some(*g) == nearest) {
+        return Some(at);
+    }
+    let mut on = of.iter().filter(|(_, g)| matches!(bodies[j].face_normal_at(*g, p), Ok(Some(_))));
+    match (on.next(), on.next()) {
+        (Some(&(at, _)), None) => Some(at),
+        _ => None,
+    }
+}
+
 /// The cause of an [`Unsampled`] face whose contact the sampling and the replay's contacts do not agree on: refused as
 /// a contact that cannot be computed (contract version 6 section 8, `contact`), with the face.
 pub const UNSHARED: &str = "unshared";
@@ -1947,6 +1979,8 @@ struct Prepared {
     against: Vec<Vec<Vec<Option<Vec3>>>>,
     /// Each face in a contact, with the other body: what the replay's contacts say ([`misnamed`]).
     shared: std::collections::BTreeSet<(usize, usize, usize)>,
+    /// Each contact's pairs of faces ([`super::Contact::pairs`]), by its two bodies.
+    pairs: std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
 }
 
 impl Prepared {
@@ -1962,7 +1996,8 @@ impl Prepared {
             .iter()
             .flat_map(|c| c.pieces_a.iter().map(|p| (c.a, p.face, c.b)).chain(c.pieces_b.iter().map(|p| (c.b, p.face, c.a))))
             .collect();
-        Prepared { cuts, against, shared }
+        let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
+        Prepared { cuts, against, shared, pairs }
     }
 }
 
@@ -2172,7 +2207,14 @@ fn build_with(
             }
             pieces.push(s.pieces.len());
             let level = if surf.is_none() { level(&cut, f) } else { None };
-            s.pieces.push(Piece { tag, face: (i, original), surf, sense, kept, level, lattice: None });
+            let pair = match contact.filter(|_| kept && sizing.contact_pairs) {
+                Some(j) => match pair_at(&pre.pairs, bodies, (i, original), j, p, (size * 1e-6).max(1e-6)) {
+                    Some(at) => Some(at),
+                    None => return Ok(Err(Unsampled(i, original, Some(UNSHARED), None))),
+                },
+                None => None,
+            };
+            s.pieces.push(Piece { tag, face: (i, original), pair, surf, sense, kept, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -3219,6 +3261,9 @@ fn build_with(
         })
         .collect();
     let mut plc = json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved});
+    if s.sizing.contact_pairs {
+        plc["facet_pairs"] = json!(facet_piece.iter().map(|&piece| s.pieces[piece].pair).collect::<Vec<_>>());
+    }
     if let Some(points) = edge_points {
         let mut rows: Vec<(u32, u32, Option<[f64; 3]>)> = points
             .into_iter()

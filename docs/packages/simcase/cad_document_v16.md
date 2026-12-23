@@ -990,7 +990,7 @@ same request asked again with time to spare meshes as any other. A worker of ano
 `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
 commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
 planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
-`{"reason": "worker_feature", "feature"}`, `feature` `"plc"` or `"edge_points"`. Each message names what to install.
+`{"reason": "worker_feature", "feature"}`, `feature` `"plc"`, `"edge_points"` or `"contact_pairs"`. Each message names what to install.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
