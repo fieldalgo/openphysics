@@ -1,0 +1,236 @@
+[
+ {
+  "name": "contact_cylinder_on_block",
+  "title": "Rigid cylinder pressed on an elastic block (frictionless)",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Rigid cylinder pressed on an elastic block (Hertz line contact)",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "block": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": null,
+      "domain": {
+       "xmin": -8.0,
+       "xmax": 8.0,
+       "ymin": -4.0,
+       "ymax": 0.0
+      },
+      "background": {
+       "material": "block"
+      },
+      "features": [],
+      "finalize": "later_wins",
+      "boundary_tags": []
+     }
+    }
+   },
+   "materials": {
+    "block": {
+     "youngs_modulus": "1 GPa",
+     "poisson_ratio": 0.3,
+     "source": "document value"
+    }
+   },
+   "mesh": {
+    "element_size": "0.125 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   },
+   "physics": {
+    "indent": {
+     "type": "mechanics.contact2d",
+     "plane": "strain",
+     "prescribed_displacement": {
+      "bottom": {
+       "x": "0 mm",
+       "y": "0 mm"
+      }
+     },
+     "contact": {
+      "top": {
+       "slave": "top",
+       "rigid_cylinder": {
+        "center": [
+         "0 mm",
+         "50 mm"
+        ],
+        "radius": "50 mm",
+        "displacement": [
+         "0 mm",
+         "-0.02 mm"
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "sliding_cylinder_on_block",
+  "title": "Rigid cylinder pressed and slid with Coulomb friction",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Rigid cylinder pressed and slid on an elastic block with Coulomb friction",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "block": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": null,
+      "domain": {
+       "xmin": -8.0,
+       "xmax": 8.0,
+       "ymin": -4.0,
+       "ymax": 0.0
+      },
+      "background": {
+       "material": "block"
+      },
+      "features": [],
+      "finalize": "later_wins",
+      "boundary_tags": []
+     }
+    }
+   },
+   "materials": {
+    "block": {
+     "youngs_modulus": "1 GPa",
+     "poisson_ratio": 0.3,
+     "source": "document value"
+    }
+   },
+   "mesh": {
+    "element_size": "0.125 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   },
+   "physics": {
+    "slide": {
+     "type": "mechanics.contact2d",
+     "plane": "strain",
+     "sliding": "large",
+     "friction_coefficient": 0.3,
+     "prescribed_displacement": {
+      "bottom": {
+       "x": "0 mm",
+       "y": "0 mm"
+      }
+     },
+     "load_path": {
+      "translation": {
+       "top": [
+        [
+         "0 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.10526315789473684 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.21052631578947367 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.3157894736842105 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.42105263157894735 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.5263157894736842 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.631578947368421 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.7368421052631579 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.8421052631578947 mm",
+         "-0.01 mm"
+        ],
+        [
+         "0.9473684210526315 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.0526315789473684 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.1578947368421053 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.263157894736842 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.368421052631579 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.4736842105263157 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.5789473684210527 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.6842105263157894 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.7894736842105263 mm",
+         "-0.01 mm"
+        ],
+        [
+         "1.894736842105263 mm",
+         "-0.01 mm"
+        ],
+        [
+         "2.0 mm",
+         "-0.01 mm"
+        ]
+       ]
+      }
+     },
+     "contact": {
+      "top": {
+       "slave": "top",
+       "rigid_cylinder": {
+        "center": [
+         "0 mm",
+         "100 mm"
+        ],
+        "radius": "100 mm"
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+]

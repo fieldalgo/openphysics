@@ -63,7 +63,8 @@ RECORD = "studio-physics2d-run-v1"
 ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
            "porous2d": "simcase.studio.physics2d_porous",
            "semiconductor2d": "simcase.studio.physics2d_semiconductor",
-           "electrochem2d": "simcase.studio.physics2d_electrochem"}
+           "electrochem2d": "simcase.studio.physics2d_electrochem",
+           "contact2d": "simcase.studio.physics2d_contact"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000

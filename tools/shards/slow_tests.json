@@ -479,6 +479,7 @@
   "tests/simcase/test_studio_mode_channel_mesh.py::test_g7_t16_is_leaky_into_the_substrate_at_1400_and_1700_nm[1700]": 49.0,
   "tests/simcase/test_studio_null_prototype.py::test_no_file_sets_a_prototype_and_every_file_round_trips": 38.4,
   "tests/simcase/test_studio_physics2d.py::test_f6_a_navier_stokes_run_that_does_not_converge_keeps_no_record": 50.7,
+  "tests/simcase/test_studio_physics2d_contact.py::test_n1_n2_the_shipped_sliding_example": 84.2,
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_n1_n2_the_shipped_mos_capacitor": 84.4,
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points": 71.8,
   "tests/simcase/test_studio_round12_engines.py::test_n1_t1_s2_p_the_route_is_simcase_and_its_record_the_direct_one[topology]": 48.0,
@@ -618,6 +619,7 @@
   "tests/simcase/test_studio_cad_order2_limits.py::test_a_stiff_plate_in_soft_air_is_factored_where_its_iteration_is_not_accepted",
   "tests/simcase/test_studio_closed_target.py::test_k4_k5_the_film_converges_to_its_1d_reference",
   "tests/simcase/test_studio_physics2d.py::test_f6_a_navier_stokes_run_that_does_not_converge_keeps_no_record",
+  "tests/simcase/test_studio_physics2d_contact.py::test_n1_n2_the_shipped_sliding_example",
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_n1_n2_the_shipped_mos_capacitor",
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points",
   "tests/simcase/test_studio_shell.py::test_p4_unit_switching_keeps_the_solved_case[p2]",
@@ -858,6 +860,7 @@
   "tests/simcase/test_studio_mode_channel_mesh.py": 14.2,
   "tests/simcase/test_studio_null_prototype.py": 6.1,
   "tests/simcase/test_studio_physics2d.py": 52.5,
+  "tests/simcase/test_studio_physics2d_contact.py": 14.6,
   "tests/simcase/test_studio_physics2d_semiconductor.py": 33.1,
   "tests/simcase/test_studio_round12_engines.py": 22.7,
   "tests/simcase/test_studio_shell.py": 97.4,
@@ -1037,6 +1040,16 @@
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_w_the_mos_body_contact_under_its_rounding_bound_is_marked": 0.1,
   "tests/simcase/test_topology3d.py::test_t2_the_bar_s_closed_form_optimum": 11.4,
   "tests/simcase/test_topology3d.py::test_t3_the_cantilever_keeps_its_volume_and_never_stiffens_back": 10.2,
-  "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example": 195.2
+  "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example": 195.2,
+  "tests/simcase/test_studio_physics2d_contact.py::test_w_the_large_sliding_warning_marks_its_pair_row": 1.2,
+  "tests/simcase/test_studio_physics2d_contact.py::test_r_the_kinds_refusals_at_the_check_route_and_their_rows": 0.9,
+  "tests/simcase/test_studio_physics2d_contact.py::test_the_profile_runs_along_the_surface_not_by_node_id": 0.0,
+  "tests/simcase/test_studio_physics2d_contact.py::test_r_the_node_step_bound_refuses_after_meshing_and_before_solving": 1.1,
+  "tests/simcase/test_studio_physics2d_contact.py::test_the_types_route_names_the_contact_adapter": 0.0,
+  "tests/simcase/test_studio_physics2d_contact.py::test_the_check_route_reads_a_contact_document": 0.1,
+  "tests/simcase/test_studio_physics2d_contact.py::test_n1_the_route_solves_what_simcase_run_solves": 3.2,
+  "tests/simcase/test_studio_physics2d_contact.py::test_s13_s14_the_slider_and_the_last_step_only_fields": 0.1,
+  "tests/simcase/test_studio_physics2d_contact.py::test_n2_every_row_value_balance_and_profile_is_the_kinds_own_at_every_step": 0.0,
+  "tests/simcase/test_studio_physics2d_contact.py::test_n3_the_page_shows_the_records_numbers_to_six_digits": 0.1
  }
 }

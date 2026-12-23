@@ -67,6 +67,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
     ("simcase.studio.physics2d_semiconductor", "TYPES", "items"),
     ("simcase.studio.physics2d_electrochem", "TYPES", "items"),
+    ("simcase.studio.physics2d_contact", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"

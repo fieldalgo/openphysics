@@ -1973,11 +1973,11 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
 어댑터가 값, 장, 경계 행을 주고, 화면은 그것을 같은 방식으로 그립니다. 이번 릴리스의 어댑터는 `/api/physics2d/run`으로
-실행하는 넷입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
+실행하는 여섯입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
 축대칭); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
 `flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)); 반도체
 `semiconductor.steady2d`([아래](#2d-화면의-반도체)); 전기화학 `electrochemistry.secondary2d`, `electrochemistry.tertiary2d`
-([아래](#2d-화면의-전기화학)). 처음에는 기둥이 있는 채널 예제가 열립니다.
+([아래](#2d-화면의-전기화학)); 2D 접촉 `mechanics.contact2d`([아래](#2d-화면의-접촉)). 처음에는 기둥이 있는 채널 예제가 열립니다.
 
 - **열기.** **Open example**에는 배포 유동 문서 셋(기둥이 있는 채널, 축대칭 관 입구, Re 100의 덮개 구동 공동)과 끝
   견인력 ±μU/H를 준 평면 쿠에트 유동이 있습니다. **Open document**는 문서 파일을, **Open session**은 이 화면의 세션
@@ -2155,6 +2155,46 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 검사: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py`,
 `tools/studio_browser/physics2d_electrochem_browser.mjs`(2차 전지, 다공 전극 시간 실행, 확인, 늦은 답을 너비 1440과 390
 픽셀에서).
+
+### 2D 화면의 접촉
+
+**Problem types → Contact (2D)**(접촉(2D))는 [2D 접촉 종류](mechanics_contact2d.md)를 그 종류의 메시와 풀이
+(`simcase.contact2d_mesh`, `simcase.solve_contact2d_meshed`)로 네 경로 모두에서 풉니다: 마찰 없음 또는 쿨롱 마찰, 작은
+또는 큰 미끄러짐. **Open example**(예제 열기)에 블록을 누르는 원기둥과, 마찰과 함께 누르며 미끄러뜨리는 원기둥이 더해집니다.
+
+- **고치기.** 트리 행마다 값을 나열합니다: 재료마다 영률과 푸아송비; 미끄러짐, 모든 짝의 마찰 계수와 승수(마찰이 있을 때);
+  짝마다 그 짝의 마찰 계수와 강체 면의 수(원기둥의 중심, 반지름, 변위, 직선의 점, 법선, 변위); 하중 경로의 하중 계수(쉼표로
+  나눈 목록)와 강체 면마다의 이동(x, y 행); 지정 변위와 견인력; 요소 크기. 값은 읽는 쪽의 단위로 쓴 그대로 들어가고, 거부는
+  이름 붙은 말로 합니다. 하중 경로의 열은 한 길이를 지킵니다. 형상, 접촉면, 강체 면의 모양은 문서에서 고칩니다.
+- **변형 모양.** 외곽선을 x + s·u에 그리고, 변형 전 외곽선은 가늘게 남깁니다. 배율 s는 실행 전체에서 가장 큰 |u|가 영역
+  크기의 5%가 되도록 시작하며, **Deformation scale**(변형 배율)로 고치고, 지도에 "deformed ×s"(변형 ×s)라고 적습니다. 탐침은
+  변형 전 위치와 그곳의 u를 읽습니다. 변위는 속도가 아니므로 화살표와 유선이 없습니다.
+- **Colour by**(색칠): 걸음마다 |u|, u_x, u_y(m); 마지막 걸음에서만 σ_vM, σxx, σyy, σxy(Pa). 다른 걸음에서는 그것들을
+  그리지 않고 "σ_vM is given at the last step only"(σ_vM는 마지막 걸음에서만 주어집니다)라고 적으며, 색 범위는 마지막 걸음의
+  것입니다.
+- **짝을 따라.** 보인 걸음에서, 종속면의 첫 절점부터 잰 호 길이에 대한 접촉 압력(마찰이 있으면 접선 견인도, 점선) 그래프와,
+  제 축의 간격. 절점은 면을 따라 놓입니다(종류는 절점 번호 순으로 줍니다). 한 줄로 이어지지 않은 면은 이어진 부분마다
+  곡선 하나이고, 틈을 건너 잇지 않습니다. 가장 큰 압력은 그 짝의 행의 값입니다. 종속 절점마다 지도와 그래프에 모양으로
+  표시합니다: 열림은 속 빈 원, 마찰 없는 접촉은 채운 원, 붙음은 채운 네모, 미끄럼은 채운 세모, 짝 없음은 가위표. 그래프 아래
+  줄이 보인 걸음에서 각각을 셉니다.
+- **경계.** 보인 걸음에서 접촉 짝마다 한 행, 실행 요약에서: 깊이당 힘(x, y; 종속 몸체가 받는 힘), 접촉 폭, 가장 큰 압력,
+  능동 절점, 마찰이 있으면 붙음·미끄럼 절점, 짝 없는 종속 절점. 지정 경계마다 한 행은 그 절점들에서 종류가 낸 절점 반력의
+  합입니다. 힘은 깊이 1 m당, N/m이며, 열 제목과 표 아래 설명에 한 번 적습니다. `W-CONTACT-LARGE-SLIDING`은 그 짝의 행을
+  표시하고 sliding: large를 쓰라고 말합니다.
+- **균형.** "applied (x, y) N/m, reaction (x, y) N/m, imbalance (x, y) N/m"(가한 힘, 반력, 불균형), 요약의 값(마지막 걸음).
+- **하중 경로를 따라.** 슬라이더는 "step k of K: load factor f; top moved (x, y) mm"(K걸음 중 k번째: 하중 계수 f; top 이동
+  (x, y) mm)라고 읽고, 행, 값, 장, 분포, 표시는 그 걸음의 것입니다. 마찰 없는 작은 미끄러짐 실행은 한 번 풀므로 슬라이더가
+  없습니다. 101걸음까지 장을 남기고, 더 긴 경로는 고르게 101걸음을 남기며 그렇다고 적습니다(종류는 200걸음까지 받습니다).
+- **자리 잡지 않는 하중 경로**는 접촉에서 `E-DOMAIN`으로 거부됩니다. 화면은 거부의 말에서 그 걸음과 마지막으로 자리 잡은
+  걸음을 가져와 적고(말이 걸음을 밝히지 않으면 그렇다고 적음), 다음 단계 하나를 줍니다: 그 걸음 앞에 하중 걸음을 더 두거나,
+  작은 미끄러짐이면 큰 미끄러짐. 부분 결과는 남기지 않습니다.
+- **한계.** 30초 넘게 걸릴 것으로 추정되는 실행(배포한 미끄럼 예제)은 먼저 묻습니다. 메시를 만든 뒤 풀기 전에 절점 × 걸음
+  200,000 초과(`physics.<n>.load_path`에서), 삼각형 50,000 초과, 8 MB를 넘는 기록을 거부하며, 거부마다 추정치, 바꿀 것, 그리고
+  Python과 명령줄에서는 문서가 끝까지 돈다는 것을 말합니다.
+
+검사: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_mechanics_contact2d_exports.py`,
+`tests/simcase/studio_physics2d_contact_late.cjs`, 틀의 `tests/simcase/studio_physics2d_path.cjs`,
+`studio_physics2d_deformation.cjs`, `studio_physics2d_contact_profile.cjs`, `studio_physics2d_last_step.cjs`.
 
 ### 2D 화면의 반도체
 

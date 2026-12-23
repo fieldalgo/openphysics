@@ -9,7 +9,7 @@
 번 함) 멀리 미끄러질 수 있고(`"large"`, 짝짓기가 현재 형상을 따름), 각각 마찰 없이 또는 Coulomb 마찰로 풉니다. 풀이는
 [`galerkin.contact2d`](../galerkin/contact2d.md)입니다: 선형 삼각형, 모르타르 선분-대-선분 결합, 능동 집합. 종류 이름은
 `mechanics_contact2d`이며, 형상, 경계 이름, 재료는 2D 영역 역학 문서([`mechanics.elasticity2d`](mechanics2d.md))와
-같습니다. Studio는 이 종류를 열지 않습니다.
+같습니다. Studio의 [2D 물리 화면](workspace.md#2d-화면의-접촉)이 네 경로 모두에서 이 종류를 풉니다.
 
 | `sliding` | 마찰 | 단계 | 풀이 함수 |
 |---|---|---|---|
