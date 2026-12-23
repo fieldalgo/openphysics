@@ -357,6 +357,20 @@ def _interior(value, gas):
     return out
 
 
+def _refuse_plates_on_absorbers(given, interfaces, triangles, porous):
+    """A PerforatedPlate holds for gas on both sides: an absorber that touches it multiplies its resistance."""
+    for tag, plate in _tag_mapping("interior_impedances", given).items():
+        if not isinstance(plate, PerforatedPlate):
+            continue
+        pairs = {frozenset(pair) for side in interfaces[tag] for pair in side.tolist()}
+        for name, (cells, _rho, _bulk) in porous.items():
+            if any(frozenset((t[i], t[i - 1])) in pairs for t in triangles[cells].tolist() for i in range(3)):
+                raise ValueError(f"interior_impedances[{tag!r}]: the plate touches the porous region {name!r}. The gas at its holes then moves "
+                                 "inside the absorber, which can multiply the plate's resistance, and PerforatedPlate does not hold that yet: "
+                                 "leave a gap of gas of at least a hole diameter, or give the impedance of the plate on that absorber "
+                                 "as a number")
+
+
 def _check_pore_gas(porous_regions, gas):
     """Warn where a material was made with another gas than the solver's, which fills the pores too."""
     for name, material in porous_regions.items():
@@ -385,7 +399,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     adiabatic_walls keep the viscous part of the condition only. porous_regions {region name: material of
     galerkin.porous_acoustics} fills mesh regions with sound absorbers; a wall beside one is plain rigid. interior_impedances
     {tag of edges inside the mesh: a PerforatedPlate, or a complex Z = (p1 - p2) / v_n, v_n from side 1 to side 2} puts a
-    thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. The losses at
+    thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. A PerforatedPlate that touches one of
+    ``porous_regions`` is refused. The losses at
     corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of curvature of
     one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
     AxisymmetricBoundaryLayerAcousticResult.
@@ -408,6 +423,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
         refuse_tagged_text("porous_regions", porous_regions)
         porous = _region_fluids(porous_regions, mesh.regions, mesh.region_names, boundary.longest_edge_of,
                                 gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2, 3)
+        if interior:
+            _refuse_plates_on_absorbers(interior_impedances, interfaces, np.asarray(mesh.triangles), porous)
         _check_pore_gas(porous_regions, gas)
         for cells, _rho, _bulk in porous.values():
             boundary.back_with(cells)
