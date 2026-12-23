@@ -2731,6 +2731,112 @@
    }
   },
   {
+   "id": "IA21",
+   "title": "The document unit changed after the import, then the file replaced",
+   "contract": "section 4.2.2's unit rule (A, claude/cad10-unit-rule d833613c3c) and section 4.3 (QA1), section 12 IA21",
+   "fixture": "IA1's file, replaced by ia1_replaced() as in IA18-IA20 (generated at test time, SHA-256 in cad_assembly_step_expected.json)",
+   "replaces": "stage10/ia1_two_levels.step",
+   "replacing_sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
+   "steps": "build IA1's assembly document (unit mm); change the document's unit to in (Studio's unit change converts every placement by one division by 25.4); move block_1 to (0, 0, 2) in; replace the file",
+   "expect": {
+    "pin_a": {
+     "translation_in": [
+      2.5590551181102366,
+      0.0,
+      0.0
+     ],
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "why": "not moved: its placement in inches equals the old file's (section 4.2.1's rule) converted by one division, within section 4.3's tolerances, so it takes the new file's"
+    },
+    "pin_b": {
+     "translation_in": [
+      2.5590551181102366,
+      0.0,
+      0.984251968503937
+     ],
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "block_1": {
+     "translation_in": [
+      0.0,
+      0.0,
+      2.0
+     ],
+     "rotation_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "why": "moved by the user: keeps its placement"
+    },
+    "notice_names": [
+     "block_1"
+    ],
+    "old_placements_in": {
+     "pin_a": [
+      2.362204724409449,
+      0.0,
+      0.0
+     ],
+     "pin_b": [
+      2.362204724409449,
+      0.0,
+      0.984251968503937
+     ],
+     "block_1": [
+      0.0,
+      0.0,
+      1.5748031496062993
+     ]
+    },
+    "tolerance": "section 4.3: each translation component within 1e-9 of the model size (the diagonal of the placed bounding box, in the document's unit), each rotation entry within 1e-12; translations compared unrounded (a converted value such as 2.9999999999999996 counts as 3)"
+   }
+  },
+  {
    "id": "PA1",
    "title": "A public assembly: NIST AM Bench build plate",
    "contract": "section 4.2 (no case in the draft)",
