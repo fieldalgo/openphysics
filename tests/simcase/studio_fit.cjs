@@ -14,7 +14,7 @@ const hangul=/[\uac00-\ud7a3]/;
 function record({status='converged',flags=[[],[]],band=true,conditional=[]}={}){
  const p=(name,v,se,f)=>({name,path:`materials.m.${name}`,unit:'W/(m K)',value:v,value_si:v,text:`${v} W/(m K)`,
   standard_error:se,standard_error_si:se,interval:se===null?null:[v-2*se,v+2*se],interval_si:se===null?null:[v-2*se,v+2*se],
-  at_bound:f.some(x=>/bound$/.test(x))?'upper':null,flags:f});
+  at_bound:f.some(x=>/^at the .* bound$/.test(x))?'upper':null,flags:f});
  return {result:M.RECORD,run:'fit-test',kind:'thermal.steady2d',document:{physics:{h:{type:'thermal.steady2d'}}},spec:{parameters:[],data:{}},
   csv_text:'name,value,unit,sigma\n',seconds:1.5,fit:{status,message:'scipy least_squares: `ftol` termination condition is satisfied.',
    parameters:[p('k',1.997436479505506,0.004163464376465737,flags[0]),p('q',19957.99840974582,52.7,flags[1])],
@@ -113,4 +113,14 @@ test('G5: a session keeps its records and refuses what is not one',()=>{
  assert.throws(()=>M.readSession({...JSON.parse(text),version:2}),/version 2/);
  assert.throws(()=>M.readSession({...JSON.parse(text),application:'physics2d'}),/not a parameter-fit session/);
  assert.throws(()=>M.writeSession({document:r.document,runs:[r,r,r,r,r]}),/at most 4/);
+});
+
+test('G16 reader: an interval that reaches a bound is shown beside the interval, verbatim, not in the flags column',()=>{
+ const r=record({flags:[[],['interval reaches the upper bound']]});
+ const row=M.parameterRows(r)[1];
+ assert.deepEqual(row.reach,[{flag:'interval reaches the upper bound',text:'interval reaches the upper bound'}]);
+ assert.deepEqual(row.flags,[]);
+ assert.ok(row.interval);
+ assert.deepEqual(M.parameterRows(record())[1].reach,[]);
+ try{M.setLanguage('ko');assert.match(M.parameterRows(r)[1].reach[0].text,hangul);}finally{M.setLanguage('en');}
 });
