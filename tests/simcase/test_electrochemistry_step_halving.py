@@ -343,3 +343,15 @@ def test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps(monkey
     assert len(result.states) == 401 and len(later) == len([k for k in result.halved_steps if k > 1])
     assert len(later) <= 10, result.halved_steps
     assert sum(later) <= 0.10 * run_time, (sum(later), run_time, result.halved_steps)
+
+
+def test_the_summary_gives_why_the_first_attempt_stopped_and_whether_the_step_was_halved():
+    """The far cell is restarted (its first attempt: an exactly singular factorisation) and halved; the shipped porous
+    transient is neither. The summary gives the engine's words and flag as they are."""
+    far = run(Document.from_dict(transient("0.1 V", "3.9 V", "0 V", "3.6 V")), verbose=False)
+    s = far.summary()
+    assert (s["first_step_restarted"], s["first_attempt"], s["first_step_halved"]) == (
+        True, far.solved.first_attempt, True)
+    assert s["first_attempt"] == "Factor is exactly singular"
+    plain = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False).summary()
+    assert (plain["first_step_restarted"], plain["first_attempt"], plain["first_step_halved"]) == (False, "", False)
