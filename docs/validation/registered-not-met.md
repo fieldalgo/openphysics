@@ -1885,15 +1885,11 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
 
-- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: S4a; Case: Long diode, `Re Y(0)` against the DC current's derivative; Gate: within 1e-5; Measured: 0.2 and 0.3 V: 2.5e-6: met. **-1 V: not decidable** (the DC currents' rounding scale is 3.6e-9 of the current, above the amendment's 2e-9); the values agree to 1.2e-6
-  - **Cause:** "the DC current's rounding scale is the limit of the decision, not the agreement"
-  - **Next action:** not documented
-  - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "Long diode, `Re Y(0)` against the DC current's derivative"
-- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: S8; Case: MOS low-frequency C–V against the first integral, three levels; Gate: within 1e-3 on the finest level, falling; Measured: met in five cases (1e-6 to 4.4e-4). **Registered, not met:** 3.9 / 0 at -1 V 1.0e-3 and 11.7 / 0 at -1 V 6.6e-3 (strong accumulation), 3.9 / -0.9 at 0 V 2.3e-3, all falling as h^2; 11.7 / -0.9 at 0 V 9.8e-3, not falling
+- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: S8; Case: MOS low-frequency C–V against the first integral, three levels; Gate: within 1e-3 on the finest level, falling; Measured: met in five cases (1e-6 to 4.4e-4). **Registered, not met:** 3.9 / 0 at -1 V 1.0e-3 and 11.7 / 0 at -1 V 6.6e-3 (strong accumulation), 3.9 / -0.9 at 0 V 2.3e-3, all falling as h^2; 11.7 / -0.9 at 0 V 9.8e-3, not falling. These cells were 0.5 nm against a surface Debye length of 0.8–2 nm
   - **Cause:** "strong accumulation and the onset of inversion need finer cells at the interface"
-  - **Next action:** "A graded interface mesh is the next step"
+  - **Next action:** "S8g shows that a graded interface mesh meets the gate in all nine cases"
   - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "within 1e-3 on the finest level, falling"
-- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: SJ1–SJ9; Case: Injections; Gate: each fails its gate; Measured: met, except that SJ1 (storage without its `psi` columns) fails S2 and S3 but **not S4c, registered, not met**: a gate's quasi-static capacitance does not involve the storage
+- **Item** ([Validation](../packages/galerkin/semiconductor_small_signal.md#validation)): Id: SJ1–SJ10; Case: Injections; Gate: each fails its gate; Measured: met, except: SJ1 (storage without its `psi` columns) fails S2 and S3 but **not S4c, registered, not met**: a gate's quasi-static capacitance does not involve the storage. SJ8 (`C` from `Im Y / omega` at 1e-12 rad/s) does not fail S4b (1.5e-15 off) and is caught only by its rounding scale, as amendment 2 allows. SJ9 (local density frozen) fails S9d at 11.7 (1.0e-2 off) but **not at 3.9 (2.1e-4 off), registered, not met**. SJ3 fails S2 or S3 on the graded diode; SJ7 and SJ10 fail S1
   - **Cause:** "a gate's quasi-static capacitance does not involve the storage"
   - **Next action:** not documented
   - **Impact:** 2D semiconductor drift–diffusion: small-signal AC analysis: not established: "each fails its gate"
