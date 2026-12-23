@@ -207,3 +207,33 @@ def test_kelvin_a_newton_stalled_at_rounding_says_rounding(monkeypatch):
     monkeypatch.setattr(floor, "FACTOR", 0.0)
     with pytest.raises(BuoyantFlowConvergenceError, match="rounding level of its terms"):
         _air_square({"left": 300.000001, "right": 300.0}, 300.0)
+
+
+def _strong_air_square(level, difference, rayleigh=1e5):
+    """The air square at ``level`` K with ``difference`` K between left and right, gravity scaled to ``rayleigh``."""
+    g = rayleigh * (1.8e-5 / 1.2) * (0.026 / 1200) / ((1 / 300) * difference * 0.02 ** 3)
+    mesh = cases.square(8, width=0.02, height=0.02)
+    return solve_buoyant_flow(mesh, fluid_regions=("fluid",), mass_density={"fluid": 1.2},
+                              dynamic_viscosity={"fluid": 1.8e-5}, isobaric_expansion_coefficient={"fluid": 1 / 300},
+                              thermal_conductivity={"fluid": 0.026}, volumetric_heat_capacity={"fluid": 1200.0},
+                              reference_temperature=level, gravitational_acceleration=(0.0, -g),
+                              prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "top", "bottom")},
+                              prescribed_temperature={"left": level + difference, "right": level})
+
+
+def test_kelvin_a_difference_below_the_rounding_of_its_level_is_warned():
+    # Ra 1e5 at 300 K: against the same case at 0 K the velocity is off by 2.2e-6 at 1e-7 K, 1.1e-3 at 1e-8 K and
+    # 5.2e-2 at 1e-9 K, which was silent. Warned once the floor exceeds 1e6 times the heat rows' own scale (from
+    # about 1e-7 K at 300 K); 1e-4 and 1e-6 K stay quiet, and so does an isothermal room
+    def codes(result):
+        return [w.split(":")[0] for w in result.warnings]
+    loud = _strong_air_square(300.0, 1e-8)
+    quiet = _strong_air_square(0.0, 1e-8)
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    print(f"Kelvin level: 1e-8 K at 300 K, Ra 1e5: velocity off by {error:.1e}; warnings {codes(loud)}")
+    assert "rounding limits the resolution" in codes(loud) and error > 1e-4
+    assert "rounding limits the resolution" not in codes(quiet)
+    for difference in (1e-4, 1e-6):
+        assert "rounding limits the resolution" not in codes(_strong_air_square(300.0, difference))
+    room = _air_square({t: 310.0 for t in ("left", "right", "top", "bottom")}, 300.0)
+    assert "rounding limits the resolution" not in codes(room)

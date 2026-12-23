@@ -39,7 +39,7 @@ from scipy.sparse.linalg import splu
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import FACTOR, at_rounding, floored_ratio
+from ._rounding_floor import FACTOR, WARN_EXCESS, at_rounding, floor_excess, floored_ratio
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import ConjugateHeatResult, region_submesh
@@ -682,6 +682,8 @@ class _Coupled:
         groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
         norm = max(floored_ratio(r, sc, a, tolerance) for r, sc, a in groups)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
+        # measured at the default tolerance whatever the run's: the resolution rounding allows does not depend on it
+        self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
         self.part_norms = [max(floored_ratio(f[0], f[1], a_u, tolerance), floored_ratio(f[2], f[3], a_p, tolerance))
                            for f, a_u, a_p in zip(flows, absolute_u, absolute_p)]
         vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
@@ -944,6 +946,19 @@ def _warnings(system, temperature, velocity=None):
         out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
                    f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
                    "then lose accuracy")
+    levels = list(system.fixed_t.values()) + [ambient for _dofs, ambient in system.ambient]
+    driven = (len(levels) > 1 and float(np.ptp(levels)) > 0) or bool(np.any(system.G)) or bool(np.any(system.F))
+    excess = float(getattr(system, "heat_floor_excess", 0.0))
+    if driven and excess > WARN_EXCESS:
+        level = float(np.max(np.abs(temperature)))
+        spread = float(np.ptp(temperature))
+        resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+        out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
+                   f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
+                   f"scale). A difference is resolved to about eps T0 / dT = {resolved:.1e} without convection and up "
+                   "to about 1000 times worse with it, so the velocity can be wrong by percent; solve with "
+                   "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with "
+                   "larger differences")
     rayleigh = {}
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
