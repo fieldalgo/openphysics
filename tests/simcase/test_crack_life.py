@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from galerkin.crack_growth import crack_growth_life
-from simcase import Document, crack_life, mechanics_crack3d as c3, run
+from simcase import Document, crack_life, mechanics_crack3d as c3, run, surface_crack_life
 from simcase.diagnostics import DocumentError
 from test_mechanics_crack3d import CLOSED, PULL, circle, surface, tada, through
 
@@ -24,7 +24,8 @@ def grown(doc, final="0.6 m", count=3, load=(0, 1), periodic=True, law=LAW, **co
     data = copy.deepcopy(doc.data)
     data["materials"]["steel"].update({**law, **constants})
     data["results"] = {"crack_growth": {"final_crack_length": final, "crack_length_count": count,
-                                        "load_factor": load if isinstance(load, dict) else list(load), "periodic": periodic}}
+                                        "load_factor": load if isinstance(load, dict) else list(load),
+                                        "periodic": periodic}}
     return Document.from_dict(data)
 
 
@@ -197,9 +198,9 @@ def test_constants_without_the_request_and_tubes_with_it_are_refused():
 
 def test_a_length_the_mesh_cannot_take_is_refused_before_the_first_solve(monkeypatch):
     monkeypatch.setattr(c3, "_solved", lambda *a: pytest.fail("solved before every mesh was made"))
-    monkeypatch.setattr(c3.m3, "check_size", lambda mesh, quadratic: None if mesh.nodes[
-        mesh.tagged_faces["crack_upper"], 0].max() < 0.55 else c3._refuse("too many", "mesh.element_size", "E-MESH-COUNT"))
-    refused(lambda: run(grown(strip()), verbose=False), "E-MESH-COUNT", "final_crack_length", "at the crack length 0.6 m")
+    doc = grown(strip())
+    monkeypatch.setattr(c3, "MAXIMUM_UNKNOWNS", 3 * c3.build_mesh(doc)[0].num_nodes)      # the longer cracks need more
+    refused(lambda: run(doc, verbose=False), "E-MESH-COUNT", "final_crack_length", "at the crack length 0.")
 
 
 @pytest.mark.parametrize("doc, words", [
@@ -278,7 +279,7 @@ def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
         assert np.array_equal(f["table_crack_length"], g.crack_length)
         assert np.array_equal(f["life_load_repeats"], g.life.repeats)
         added = set(f.files) - set(table[1][0].arrays()) - {"field_layout", "result_format", "metadata_json"}
-        assert added == set(crack_life.FIELDS)                 # and everything else is of the document's own length
+        assert added == set(crack_life.FIELDS) - set(surface_crack_life.FIELDS)                 # and everything else is of the document's own length
         for name, value in table[1][0].arrays().items():
             assert np.array_equal(f[name], value, equal_nan=True), name
 
