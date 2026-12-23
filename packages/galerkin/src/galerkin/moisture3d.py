@@ -86,9 +86,9 @@ def _concentration(elements, humidity):
 
 
 def _impermeable(mesh, regions):
-    """(T,) bool: the tetrahedra of the named regions."""
+    """The ids of the named regions."""
     if regions is None:
-        return np.zeros(mesh.num_tets, dtype=bool)
+        return []
     names = (regions,) if isinstance(regions, str) else tuple(regions)
     if mesh.regions is None or mesh.region_names is None:
         raise ValueError("impermeable_regions needs mesh.regions and mesh.region_names")
@@ -96,7 +96,7 @@ def _impermeable(mesh, regions):
     unknown = [n for n in names if n not in known]
     if unknown or len(set(names)) != len(names):
         raise ValueError(f"impermeable_regions must be distinct names of mesh.region_names; unknown {unknown}")
-    return np.isin(mesh.regions, [known.index(n) for n in names])
+    return [known.index(n) for n in names]
 
 
 class _Permeable:
@@ -107,7 +107,8 @@ class _Permeable:
             raise TypeError("moisture diffusion takes a galerkin.Mesh3D")
         mesh.check()
         self.mesh = mesh
-        self.keep = ~_impermeable(mesh, impermeable_regions)
+        sealed = _impermeable(mesh, impermeable_regions)
+        self.keep = ~np.isin(mesh.regions, sealed) if sealed else np.ones(mesh.num_tets, dtype=bool)
         if not self.keep.any():
             raise ValueError("impermeable_regions leaves no permeable tetrahedron")
         self.nodes, tets = np.unique(mesh.tets[self.keep], return_inverse=True)
@@ -115,8 +116,8 @@ class _Permeable:
         self.index[self.nodes] = np.arange(len(self.nodes))
         regions = names = None
         if mesh.regions is not None and mesh.region_names is not None:
-            used = [i for i in range(len(mesh.region_names))
-                    if not np.any(mesh.regions == i) or np.any(self.keep & (mesh.regions == i))]
+            # every other name of the mesh needs its coefficients, a region without tetrahedra too, as in the heat solves
+            used = [i for i in range(len(mesh.region_names)) if i not in sealed]
             names = [mesh.region_names[i] for i in used]
             table = np.zeros(len(mesh.region_names), dtype=int)
             table[used] = np.arange(len(used))
@@ -196,7 +197,8 @@ def solve_steady_moisture_3d(mesh, *, diffusion_coefficient, saturated_moisture_
     """Steady relative humidity on a Mesh3D in metres (linear tetrahedra).
 
     diffusion_coefficient (m^2/s) and saturated_moisture_concentration (kg/m^3, at 100 % relative humidity) are
-    positive scalars or mappings over the permeable region names. prescribed_relative_humidity maps exterior
+    positive scalars or mappings over the permeable region names (every name of the mesh that is not in
+    impermeable_regions). prescribed_relative_humidity maps exterior
     nodes to values in [0, 1]; every other boundary is sealed. Each connected permeable body needs a prescribed
     node. impermeable_regions names the regions that take up no moisture."""
     part = _Permeable(mesh, impermeable_regions, diffusion_coefficient, saturated_moisture_concentration)
