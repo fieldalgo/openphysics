@@ -40,6 +40,12 @@ P2 points. A flow result solved on a sub-mesh is matched to the mesh by node coo
 extent); its velocity is zero in the other tetrahedra, and a nonzero velocity (above `1e-12` of the largest speed)
 at a node shared with them is refused: the fluid–solid interface must be a no-slip wall.
 
+**A velocity that moves the solid.** The velocity acts wherever `rho_c > 0`. When one velocity moves every region
+with `rho_c > 0`, and there is more than one, `AdvectedRegionsWarning` (from `galerkin.conjugate_heat`) names them,
+as in 2D: a solid among them is carried with the flow. Give a flow result solved on the fluid's sub-mesh
+(`region_submesh_3d`), which is zero outside it, or a velocity that is zero in the solid. A region with `rho_c > 0`
+at rest, or a flow result on a sub-mesh, gives no warning.
+
 **`region_submesh_3d(mesh, kept_regions, interface_tag="interface")`** returns the `Mesh3D` of the named regions,
 for solving the flow on the fluid alone. Face tags keep the faces that are still exterior; the faces between the
 kept regions and the rest are tagged `interface_tag`, so the flow can take a no-slip condition there.

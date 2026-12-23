@@ -174,7 +174,7 @@ def enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local, order, ta
 
 
 def advected_regions(mesh, u_local, carries):
-    """The names of the regions where the velocity (T, 6, 2) is not zero and ``carries``
+    """The names of the regions where the velocity (T, P, dim) at the elements' P2 points is not zero and ``carries``
     (T,) is true (rho_c > 0), when that is every region with rho_c > 0: one velocity then moves the whole body, a
     solid included. Empty when some region with rho_c > 0 rests, as a flow confined to the fluid leaves the solid;
     two fluid regions beside a wall at rest are then not a solid carried with the flow (the rule stood for any two
@@ -208,10 +208,16 @@ def on_a_submesh(velocity, elements):
     return cells is not None and len(cells) < elements
 
 
-def advected_regions_message(names):
+REGION_VELOCITY_REMEDY = ("give {region name: velocity} for the fluid (the others rest), or a velocity that is zero "
+                          "in the solid")
+#: the 3D engine takes no {region: velocity}; a flow result on a sub-mesh is zero outside it
+SUBMESH_REMEDY = ("give a flow result solved on the fluid's sub-mesh (region_submesh_3d), which is zero outside it, "
+                  "or a velocity that is zero in the solid")
+
+
+def advected_regions_message(names, remedy=REGION_VELOCITY_REMEDY):
     return (f"one prescribed_velocity moves the regions {names}, every one with rho_c > 0: a solid among them is "
-            "carried with the flow; give {region name: velocity} for the fluid (the others rest), or a velocity that "
-            "is zero in the solid")
+            f"carried with the flow; {remedy}")
 
 
 # -- the velocity at the P2 points (moved unchanged from galerkin.conjugate_heat) ---------------------------------
