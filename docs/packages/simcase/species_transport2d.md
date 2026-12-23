@@ -126,6 +126,11 @@ largest cell Péclet number 17 (SUPG), C below zero at 2 nodes (minimum −9.1e-
 (0.065, 1.86) mm, beside the corner where the inlet meets the top wall. The run takes 0.9 s on one thread
 (mesh, flow and species).
 
+**A steady level that nothing fixes** is refused before meshing, at `physics.<name>.species.<species>`. The rule
+is the engine's (`undetermined_levels`): a species with no sink, or a combination that every reaction conserves and
+no boundary holds. A driven flow block or a non-zero `advection_velocity` counts as an outflow for every species.
+The engine's closure check after the solve stays as a second guard.
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block

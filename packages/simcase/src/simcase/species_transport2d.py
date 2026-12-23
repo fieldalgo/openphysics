@@ -371,6 +371,35 @@ def validate(doc) -> None:
     owner = _check_boundaries(doc, h, p, path, name, species)
     if "flow" in p:
         _check_flow(doc, h, p, path, name, species, owner)
+    if doc.si["study"].get("type") != "transient":
+        _check_steady_levels(doc, h, p, path, species, volume, surface)
+
+
+def _check_steady_levels(doc, h, p, path, species, volume, surface):
+    """A steady document whose species level nothing fixes is refused by name before meshing (the engine's
+    ``undetermined_levels``): a species with no prescribed concentration, no mass transfer with k_m > 0, no
+    outflow and no reaction that consumes it, or a combination that every reaction conserves and no boundary holds."""
+    from galerkin.species_transport import level_text, undetermined_levels
+    anchored = {nm for per in (p.get("prescribed_concentration") or {}).values() for nm in per}
+    anchored |= {nm for per in (p.get("mass_transfer") or {}).values() for nm, m in per.items()
+                 if float(m["mass_transfer_coefficient"]) > 0}
+    velocity = p.get("advection_velocity")
+    outflow = velocity is not None and any(float(v) != 0 for v in velocity)
+    flow = p.get("flow")
+    if flow is not None:
+        # a driven flow may leave the domain (the engine decides from the solved flow); a flow at rest does not
+        given = [*(flow.get("prescribed_velocity") or {}).values(), *(flow.get("traction") or {}).values(),
+                 *([flow["body_force_density"]] if flow.get("body_force_density") is not None else [])]
+        outflow = any(float(c) != 0 for v in given for c in v)
+    if outflow:
+        anchored |= set(species)
+    reactions = [(dict(r["stoichiometry"]), "reverse" in r) for r in volume + [x for v in surface.values() for x in v]]
+    found = undetermined_levels(species, reactions, anchored)
+    if found:
+        first = next(iter(found[0][1]))
+        at = f"{path}.species.{first}"
+        _refuse(f"{at}: in a steady study, {level_text(found)}; give a prescribed_concentration, a mass_transfer or an "
+                "outflow, or use a transient study", at)
 
 
 def _note(doc, code, where, message):
