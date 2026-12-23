@@ -291,6 +291,23 @@ def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
     assert np.max(np.abs(defect)) <= 5e-3 * r.dissipated_energy_per_depth[-1]   # E1
 
 
+def test_work_balance_with_only_the_upper_arm_loaded():
+    """The mode mixity of a point changes while its damage grows. External work minus strain and dissipated energy stays
+    within E1's 0.5 % and falls with the load step; the mixity at the end of each substep alone leaves 2.8 and 1.4 %."""
+    upper = {("top_end", 1): 1.0}
+    left = []
+    for count in (32, 64):                                                                      # 20 and 10 um steps
+        mesh, interface = split_mesh_at_interface(two_arms(20e-3, 4), lower_region="lower", upper_region="upper")
+        r = solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                   cohesive_law=law(), prescribed_displacement=DCB_SUPPORT, load_pattern=upper,
+                                   control_pattern=DCB_PATTERN, control_displacement=0.64e-3 * np.arange(1, count + 1)
+                                   / count, initial_damage=precrack(mesh, interface, 10e-3))
+        assert r.delaminated_length[-1] >= 12e-3                                                # the crack grew
+        defect = r.external_work_per_depth - r.strain_energy_per_depth - r.dissipated_energy_per_depth
+        left.append(np.max(np.abs(defect)) / r.dissipated_energy_per_depth[-1])
+    assert left[0] <= 5e-3 and left[1] < left[0]
+
+
 def test_convergence_error_names_the_step():
     mesh, interface = split_mesh_at_interface(two_arms(6e-3, 2), lower_region="lower", upper_region="upper")
     with pytest.raises(CohesiveConvergenceError) as info:
