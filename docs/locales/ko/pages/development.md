@@ -226,7 +226,8 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | Job | 플랫폼 | 검사 내용 |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04, job 세 개: `checks`, `distributions`, `studio` | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
-| `linux-py312-tests` | Ubuntu 24.04, job 열여덟 개, pull request에서는 서른여섯 개 | 고정 RII 데이터베이스로 소스 시험을 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
+| `linux-py312-tests` | Ubuntu 24.04, job 열여섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
+| `linux-py312-cad-tests` | Ubuntu 24.04, job 두 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
 | `installed-tests` | Ubuntu 24.04, job 열여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여덟 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
@@ -249,6 +250,16 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`, `installed-tests`, `installed-platforms`가 돌지 않으므로
 `tests`는 셋 다 건너뜀이기를 요구합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
 `tests`가 요구하는 job이 아닙니다. 결과는 pull request에 보이지만 병합을 막지 않습니다.
+
+**CAD 작업기를 기다리는 부분.** `tools/shards/cad_worker_files.json`에 적힌 시험 파일만 작업기를 돌리므로,
+`linux-py312-cad-tests`의 부분만 그 빌드를 기다립니다. 그 시험 가운데 많은 것이 작업기가 없으면 건너뛰기 때문에, 다른 부분에 작업기가
+그냥 없으면 안 됩니다. 거기서는 `--cad-worker=without`이 그 자리에 대역을 둡니다. 시험은 대역을 작업기처럼 찾고, 대역은
+불릴 때마다 기록하고 실패합니다. 호출이 하나라도 있으면 그 부분이 실패하고 시험 파일의 이름을 알려 줍니다. 또 가져오는 모듈을 거쳐
+작업기에 닿을 수 있는 시험 파일은 모두 «돌린다» 또는 «이름만 나온다»로 적혀 있어야 한다는 시험이 있습니다. 새 파일을 분류하려면:
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --cad-worker=without tests/simcase/test_new.py
+```
 
 **`main`에서 채우는 캐시.** `warm-caches.yml`은 `main` push가 CAD 작업기나 meshloom의 소스(또는 캐시 키)를 바꾸면 곧바로
 CAD 작업기, 그 SolidCraft 빌드, meshloom 커널을 빌드해 둡니다. 전체 실행의 대기열과는 따로 돕니다. pull request는 `main`이
@@ -453,7 +464,7 @@ python tools/shards/refresh_from_runs.py <run id>
 22.2분에서 20.4분으로 줄어듭니다. 준비 시간과 러너 대기 시간은 제외한 값입니다.
 
 시험 시간의 균형이 어긋나면, 한 번의 완전한 실행에서 나온 JUnit 파일(artifact
-`source-tests-<k>-of-18` 열여덟 개를 한 폴더에 푼 것)로 저장소 루트에서 표를 다시 만듭니다.
+`source-tests-*`를 모두 한 폴더에 푼 것)로 저장소 루트에서 표를 다시 만듭니다.
 
 ```bash
 python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "Validate packages run <id> (main <sha>)"
@@ -461,7 +472,7 @@ python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "V
 
 한 부분은 러너 하나에서 돌고, 한 실행의 시간은 빠른 러너와 느린 러너가 섞인 것이라서 그 시간으로
 나눈 부분이 느린 러너에서는 계획보다 훨씬 오래 걸릴 수 있습니다. `--slowest`는 대신 모든 부분
-전체를 여러 벌(각각 자기 폴더에 푼 한 실행의 `source-tests-<k>-of-18` artifact, 또는 그 실행의
+전체를 여러 벌(각각 자기 폴더에 푼 한 실행의 `source-tests-*` artifact, 또는 그 실행의
 `installed-test-results-<k>-of-18`; 2026-12-02 전에는 `-of-16`) 받아 파일마다 가장 긴 시간을 남기며, 그러면 부분들이 지금까지 본
 가장 느린 러너 기준으로 나뉩니다.
 
@@ -1226,7 +1237,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 - Linux: 부분 `checks`, `distributions`, `studio`마다 `distributions-and-test-results-<part>`. 사전 검사 묶음별 JUnit XML, 배포물 체크섬과 보고서,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
-- 소스 시험: 부분마다 `source-tests-<k>-of-18`(pull request에서는 `-of-36`). `source-tests-<k>.xml`, 교차 검사 기록,
+- 소스 시험: 부분마다 `source-tests-<k>-of-16`과 `source-tests-cad-<k>-of-2`(pull request에서는 `-of-30`과 `-of-6`). `source-tests-<k>.xml`, 교차 검사 기록,
   `numeric-runtime.json`이 든 `.validation/` 디렉터리입니다.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-18`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사

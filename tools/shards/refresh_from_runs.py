@@ -14,6 +14,7 @@ import argparse
 import collections
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,16 @@ def gh(path):
     return subprocess.run(["gh", "api", path], check=True, capture_output=True).stdout
 
 
+def complete(names):
+    """Whether the artifacts hold every part of each kind: source-tests-<k>-of-<n> and source-tests-cad-<k>-of-<n>."""
+    kinds = {}
+    for name in names:
+        kind, part, parts = re.fullmatch(r"source-tests-(cad-)?(\d+)-of-(\d+)", name).groups()
+        kinds.setdefault(kind, []).append((int(part), int(parts)))
+    return bool(kinds) and all(sorted(found) == [(k, len(found)) for k in range(1, len(found) + 1)]
+                               for found in kinds.values())
+
+
 def download(repository, run, folder):
     """Unpack the JUnit files of the run's source parts into folder; return how many parts there were."""
     parts, page = [], 1
@@ -37,8 +48,7 @@ def download(repository, run, folder):
         if len(found) < 100:
             break
         page += 1
-    expected = {int(item["name"].rsplit("-of-", 1)[1]) for item in parts}
-    if len(expected) != 1 or len(parts) != expected.pop():
+    if not complete([item["name"] for item in parts]):
         raise SystemExit(f"run {run}: {len(parts)} source parts found; wait until every part has finished")
     for item in parts:
         data = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repository}/actions/artifacts/{item['id']}/zip")))

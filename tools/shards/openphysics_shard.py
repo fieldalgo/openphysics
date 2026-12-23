@@ -26,6 +26,14 @@ runs, so a new test always does, and so does every test of a file named in ``--c
 Write ``--changed-files=PATH`` with the equals sign: pytest chooses its root folder before it loads
 this plugin, and would take a separate value for a test path. The plugin refuses that form.
 
+``--cad-worker only`` keeps the test files listed in ``cad_worker_files.json``, those with a test that runs
+the CAD worker, and needs the worker; ``--cad-worker without`` keeps the others, so they need not wait for
+its build. Many of the listed tests skip when there is no worker, so a file missing from the list must not
+pass by skipping: ``without`` puts a stand-in in the worker's place, which tests find like the worker and
+which fails and records every call, and the run fails if there was one::
+
+    PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --shard 2/4 --cad-worker=without
+
 As a script, rebuild the table from the JUnit XML of a complete run (all parts)::
 
     python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "<run>"
@@ -53,13 +61,18 @@ dotted class names.
 import argparse
 import ast
 import json
+import os
+import shutil
 import statistics
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
+CAD_FILES = Path(__file__).with_name("cad_worker_files.json")
+CAD_STAND_IN = Path(__file__).with_name("cad_worker_stand_in")
 
 
 def parse_shard(text):
@@ -94,6 +107,14 @@ def read_changed_files(path):
     return {line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()}
 
 
+def load_cad_files(path=CAD_FILES):
+    """The test files with a test that runs the CAD worker."""
+    files = json.loads(Path(path).read_text(encoding="utf-8"))["files"]
+    if files != sorted(set(files)):
+        raise ValueError(f"{path}: files must be sorted, each once")
+    return set(files)
+
+
 def weights(files, seconds):
     """Seconds per file; a file missing from the table counts as the median of those listed."""
     known = [seconds[f] for f in set(files) if f in seconds]
@@ -117,11 +138,35 @@ def pytest_addoption(parser):
     group = parser.getgroup("openphysics shard")
     group.addoption("--shard", default=None, metavar="K/N",
                     help="run only part K of N time-balanced parts of the collected test files")
+    group.addoption("--cad-worker", choices=("only", "without"), default=None,
+                    help="run only the test files that need the CAD worker, or only the others")
     group.addoption("--fast", action="store_true", default=False,
                     help="leave out the tests listed in slow_tests.json")
     group.addoption("--changed-files", default=None, metavar="PATH",
                     help="with --fast, written --changed-files=PATH: a file naming changed files, "
                          "one per line; their tests all run")
+
+
+def _configure_cad_worker(config, choice):
+    """Set up --cad-worker: the files this run leaves to the other kind of part, and the worker its tests find."""
+    import pytest
+    config._openphysics_cad = choice, load_cad_files()
+    if choice == "only":
+        worker = os.environ.get("OPENPHYSICS_CAD_WORKER")
+        if not worker or not shutil.which(worker):
+            raise pytest.UsageError("--cad-worker only needs OPENPHYSICS_CAD_WORKER to name the built CAD worker; "
+                                    "without it the tests would skip")
+        return
+    folder = Path(tempfile.mkdtemp(prefix="openphysics-no-cad-worker-"))
+    config._openphysics_cad_calls = folder / "calls.txt"
+    config.add_cleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
+    os.environ["OPENPHYSICS_CAD_WORKER"] = str(CAD_STAND_IN)
+    os.environ["OPENPHYSICS_CAD_STAND_IN_CALLS"] = str(config._openphysics_cad_calls)
+
+
+def _left_to_other_parts(config, name):
+    choice, listed = getattr(config, "_openphysics_cad", None) or (None, set())
+    return choice is not None and (name in listed) != (choice == "only")
 
 
 def pytest_configure(config):
@@ -137,12 +182,15 @@ def pytest_configure(config):
         raise pytest.UsageError(f"--fast needs the suite's configuration file; none found, root folder "
                                 f"{config.rootpath}: the names in {SLOW_TESTS.name} would match no test")
     try:
+        if config.getoption("--cad-worker") is not None:
+            _configure_cad_worker(config, config.getoption("--cad-worker"))
         if text is not None:
             config._openphysics_shard = parse_shard(text)
         if fast:
             config._openphysics_fast = load_slow_tests(), read_changed_files(changed) if changed else set()
         if text is not None and config.args_source.name == "TESTPATHS":
-            files = suite_files(Path(config.rootpath), config.getini("testpaths"))
+            files = {name for name in suite_files(Path(config.rootpath), config.getini("testpaths"))
+                     if not _left_to_other_parts(config, name)}
             config._openphysics_plan = assign(files, file_weights(config), config._openphysics_shard[1])
     except (OSError, ValueError) as error:
         raise pytest.UsageError(str(error)) from None
@@ -166,11 +214,15 @@ def file_weights(config):
 
 def pytest_ignore_collect(collection_path, config):
     plan = getattr(config, "_openphysics_plan", None)
-    if plan is None or not collection_path.is_file():
+    if not collection_path.is_file():
         return None
     try:
         name = collection_path.relative_to(config.rootpath).as_posix()
     except ValueError:
+        return None
+    if _left_to_other_parts(config, name):
+        return True
+    if plan is None:
         return None
     # A file the plan does not know is collected by every part and kept by the first one.
     return True if plan.get(name, config._openphysics_shard[0] - 1) != config._openphysics_shard[0] - 1 else None
@@ -231,7 +283,26 @@ def pytest_collection_modifyitems(session, config, items):
     config._openphysics_shard_summary = lines
 
 
+def _cad_calls(config):
+    calls = getattr(config, "_openphysics_cad_calls", None)
+    if calls is None or not calls.exists():
+        return []
+    return sorted(set(calls.read_text(encoding="utf-8").splitlines()))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if _cad_calls(session.config) and exitstatus in (0, 5):
+        session.exitstatus = 1
+
+
 def pytest_terminal_summary(terminalreporter, config):
+    called = _cad_calls(config)
+    if called:
+        terminalreporter.section("the CAD worker was called", red=True)
+        terminalreporter.write_line(f"These tests run the CAD worker, which this part does not have. Add their files "
+                                    f"to tools/shards/{CAD_FILES.name}:")
+        for test in called:
+            terminalreporter.write_line(f"  {test}")
     for line in getattr(config, "_openphysics_shard_summary", None) or []:
         terminalreporter.write_line(line)
 

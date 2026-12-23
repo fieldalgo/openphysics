@@ -33,7 +33,7 @@ jobs:
     # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,
     # test_studio_cad_mesh.py and studio_cad_document.cjs drive. It is built from the SolidCraft commit
     # pinned in tools/studio_cad/build.py, kept in the Actions cache under a key of that folder's files,
-    # and handed to the test jobs as an artifact; without it those tests skip, and the installed parts
+    # and handed to the jobs that need it as an artifact; without it those tests skip, and the installed parts
     # fail on any skip. A pull request reads the cache main wrote, so only a change under
     # tools/studio_cad/ (or an evicted entry) rebuilds it.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
@@ -259,17 +259,17 @@ jobs:
           if-no-files-found: warn
 
   linux-py312-tests:
-    # The whole source suite (python -m pytest, every test in tests/ and tools/tests/) in
-    # eighteen parts on eighteen runners at once, and on a pull request, which runs no installed parts,
-    # in thirty-six. Each part imports and runs the
+    # The source suite (python -m pytest, every test in tests/ and tools/tests/) without the test files
+    # that run the CAD worker, which linux-py312-cad-tests runs: these parts do not wait for the worker, and
+    # one whose test calls it fails (openphysics_shard.py --cad-worker without). Sixteen parts on sixteen
+    # runners at once, and on a pull request, which runs no installed parts, thirty. Each part imports and runs the
     # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
-    # times in tools/shards/durations.json; together the parts run every test
-    # exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
+    # times in tools/shards/durations.json; together the parts of the two jobs
+    # run every test exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
     # lists (30 s or longer), except those in test files the pull request changes; main pushes and
     # manual dispatch run every test.
     name: linux-py312 tests (${{ matrix.shard }}/${{ strategy.job-total }})
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    needs: cad-worker
     runs-on: ubuntu-24.04
     # About 5.5 min of tests per part by the table, the floor being its largest file
     # (tools/tests/test_examples_smoke.py, 5.7 min); the whole suite took 44-70 min in one
@@ -287,7 +287,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -297,81 +297,38 @@ jobs:
         with:
           # a pull request's merge commit and its first parent, the base, to list the changed files
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: ./.github/actions/source-tests
         with:
-          name: cad-worker
-          path: ${{ runner.temp }}/cad-worker
-      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
-      - name: Point the CAD worker tests at the worker
-        run: |
-          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+          shard: ${{ matrix.shard }}
+          parts: ${{ strategy.job-total }}
+          cad-worker: without
+
+  linux-py312-cad-tests:
+    # The test files listed in tools/shards/cad_worker_files.json: those with a test that runs the CAD worker,
+    # which these parts therefore wait for. Otherwise like linux-py312-tests.
+    name: linux-py312 CAD tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: cad-worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6]' || '[1, 2]') }}
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          python-version: "3.12.14"
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+          # a pull request's merge commit and its first parent, the base, to list the changed files
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - uses: ./.github/actions/source-tests
         with:
-          node-version: "24.19.0"
-      - name: Install Gmsh system libraries
-        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
-        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
-        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
-        timeout-minutes: 5
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
-      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
-      - name: Install the Rust toolchain
-        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install pinned validation environment
-        run: |
-          python -m pip install -r tools/requirements-py312-linux.txt
-          # Optional array libraries for galerkin[jax] and galerkin[torch]; torch is
-          # the CPU build (the PyPI Linux wheel pulls CUDA packages).
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
-          python -m pip install -r tools/requirements-py312-linux-backends.txt
-      # meshloom with its compiled kernel, from the cache when no file of the package changed
-      - uses: ./.github/actions/meshloom
-      - name: Install the other packages and check the environment
-        run: |
-          python -m pip install --no-deps --no-build-isolation \
-            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
-          python -m pip check
-          gmsh --version
-      # The backend tests skip when a library is absent; here an absent one must
-      # fail the job instead of turning those tests into silent skips.
-      - name: Verify the optional array libraries import
-        run: python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
-      - name: Record CPU model and BLAS kernel
-        run: |
-          mkdir -p .validation
-          python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
-      - name: Fetch pinned RII database
-        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.shard }} of ${{ strategy.job-total }} of the Python source suite (including RII and convergence studies)
-        env:
-          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
-          # Reference-tool comparisons must run, not skip, and keep their records.
-          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
-          OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
-          PYTHONPATH: ${{ github.workspace }}/tools/shards
-          EVENT: ${{ github.event_name }}
-        run: |
-          tier=()
-          if [ "$EVENT" = pull_request ]; then
-            git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
-            # with "=": pytest reads a separate value as a test path and moves rootdir out of the checkout
-            tier=(--fast "--changed-files=$RUNNER_TEMP/changed-files.txt")
-          fi
-          python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.shard }}/${{ strategy.job-total }} "${tier[@]}" --junitxml=.validation/source-tests-${{ matrix.shard }}.xml
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: source-tests-${{ matrix.shard }}-of-${{ strategy.job-total }}
-          path: .validation/
-          include-hidden-files: true
-          if-no-files-found: warn
+          shard: ${{ matrix.shard }}
+          parts: ${{ strategy.job-total }}
+          cad-worker: only
 
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
@@ -726,7 +683,7 @@ jobs:
 
   tests:
     name: tests
-    needs: [cad-worker, linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
+    needs: [cad-worker, linux-py312, linux-py312-tests, linux-py312-cad-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
     # The required check runs on every event, drafts included, and never concludes skipped: a
     # skipped job counts as passing for a required check. On a pull_request event whose payload is
     # a draft every other job is skipped, so this gate fails with words instead; marking the pull
@@ -745,6 +702,7 @@ jobs:
           CAD_WORKER_RESULT: ${{ needs.cad-worker.result }}
           VALIDATION_RESULT: ${{ needs.linux-py312.result }}
           SOURCE_TESTS_RESULT: ${{ needs.linux-py312-tests.result }}
+          CAD_TESTS_RESULT: ${{ needs.linux-py312-cad-tests.result }}
           INSTALLED_RESULT: ${{ needs.installed-tests.result }}
           KERNEL_RESULT: ${{ needs.blas-kernels.result }}
           PLATFORM_RESULT: ${{ needs.installed-platforms.result }}
@@ -760,6 +718,7 @@ jobs:
           test "$CAD_WORKER_RESULT" = success
           test "$VALIDATION_RESULT" = success
           test "$SOURCE_TESTS_RESULT" = success
+          test "$CAD_TESTS_RESULT" = success
           test "$INSTALLED_RESULT" = "$INSTALLED_EXPECTED"
           test "$KERNEL_RESULT" = success
           test "$PLATFORM_RESULT" = "$INSTALLED_EXPECTED"
