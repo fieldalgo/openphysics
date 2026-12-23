@@ -33,7 +33,10 @@ def build(source, output, test=False):
     sysroot = Path(subprocess.check_output(["rustc", pin, "--print", "sysroot"], cwd=source, text=True).strip())
     remap = [f"--remap-path-prefix={path}=/{name}" for path, name in (
         (cargo_home.resolve(), "cargo"), (sysroot.resolve(), "rust"), (source, "solidcraft"),
-        (target.resolve(), "target"), (Path(__file__).resolve().parent, "openphysics/tools/studio_cad"))]
+        (target.resolve(), "target"))]
+    # The worker's own folder is named on its rustc call alone: the kernel's crates see none of its files, and
+    # cargo compiles them again when their flags change, so a build from another folder would do that each time.
+    own = f"--remap-path-prefix={Path(__file__).resolve().parent}=/openphysics/tools/studio_cad"
     env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(remap)}
     log = subprocess.check_output(
         ["cargo", pin, "build", "--locked", "-p", "solidcraft-sketch", "-p", "solidcraft-kernel",
@@ -47,7 +50,7 @@ def build(source, output, test=False):
             "-L", f"dependency={libs['serde_json'].parent}"]
     for name in ("solidcraft_sketch", "solidcraft_kernel", "solidcore_step", "solidcore_ops", "serde", "serde_json", "robust", "sha2", "spade"):
         args += ["--extern", f"{name}={libs[name]}"]
-    args += remap
+    args += [*remap, own]
     output.parent.mkdir(parents=True, exist_ok=True)
     # The worker's own sources and how they are compiled, hashed: the defeature's result cache keys
     # what it keeps by this (document.rs, read_keyed), so a worker built otherwise reads none of it.
