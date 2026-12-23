@@ -50,6 +50,10 @@ py -3.12 -m venv "$HOME\op-studio"
 
 `--help`가 Studio 옵션을 보여 주면 설치가 끝난 것입니다.
 
+이 설치에는 3D 메셔 `meshloom`이 없습니다. 소스에서 빌드해야 하고 PyPI에서는 받을 수 없습니다. 아래 단계에는
+필요 없지만, 라이브러리의 3D 열 카드 두 개에는 필요하고 없으면 **Run**에서 멈춥니다:
+[meshloom이 필요한 3D 형상](../../capabilities.md#meshloom이-필요한-3d-형상).
+
 ## 3. Studio 켜고 끄기
 
 ```sh
