@@ -28,6 +28,9 @@ pub struct Request {
     /// The largest chord deviation allowed on curved faces (mm), when given; else
     /// DEFAULT_CURVE_TOLERANCE_MM (or h_mm where that is smaller).
     pub curve_tolerance_mm: Option<f64>,
+    /// `--edge-points` (cad_document_v16.md section 17.2): the PLC gives each locked facet edge's point
+    /// on the exact geometry.
+    pub edge_points: bool,
 }
 
 /// The curve tolerance a meshing request without one is sampled with (cad_document_v9.md section 7,
@@ -47,8 +50,12 @@ impl Request {
             Some("--plc") => {}
             Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
         }
-        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None };
+        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false };
         for arg in args {
+            if arg == "--edge-points" {
+                request.edge_points = true;
+                continue;
+            }
             let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
             let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
             if !(v.is_finite() && v > 0.) {
