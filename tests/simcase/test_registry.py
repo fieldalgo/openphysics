@@ -53,6 +53,7 @@ BUILTIN = {
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
+    "prestressed_harmonic3d": {"mechanics.prestressed_harmonic3d"},
     "tracing3d": {"em.charged_particles3d", "flow.particles3d", "em.rays3d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
     "species_transport2d": {"species.transport2d"},
@@ -166,6 +167,7 @@ def test_stage_refusals_keep_their_messages():
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
+        "prestressed_harmonic3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
@@ -205,7 +207,7 @@ def test_stage_refusals_keep_their_messages():
         "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d", "em.electrostatics3d",
         "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
         "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
-        "porous2d", "frame3d", "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
+        "porous2d", "frame3d", "structural_dynamics3d", "prestressed_harmonic3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
         "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d",
         "thin_film2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
         "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d", "crack3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
@@ -301,7 +303,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 102 until the four electroquasistatics types
     # modes and buckling types, 94 until mechanics.crack3d
     # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
-    assert len(listed) == 110
+    # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
+    # load
+    assert len(listed) == 111
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
