@@ -59,6 +59,7 @@ raises `TypeError`, and so do JAX or PyTorch values: this solver has no derivati
 | `transverse_shear_strain` | (T, 2) | γ = (γ_xz, γ_yz), the reduced ∇w − β |
 | `applied_force`, `reaction_force` | (N,) | vertical nodal forces, N; the reaction is nonzero only where w is held |
 | `strain_energy` | scalar | J |
+| `rounding_error_estimate` | scalar | what rounding still leaves, as a part of the deflection and rotation ([rounding](#solving-and-rounding)) |
 
 Element values are averages over the triangle; curvature and the reduced shear
 strain are linear on a triangle, so these are the centroid values.
@@ -77,24 +78,36 @@ exactly. Because the gradients of P1 functions lie in that space, the Kirchhoff
 constraint can be met exactly by the discrete fields: thin plates do not lock and no
 shear stabilization parameter is needed. The bending energy
 ½∫D[(1 − ν)κ:κ + ν(tr κ)²] and the shear energy ½∫k G t |γ_h|² are integrated exactly
-(15 unknowns per triangle). The linear system is solved by sparse LU with up to three
-steps of iterative refinement, then up to three more whose residual is accumulated in twice
-the working precision (compensated sums in float64), so that thin plates reach the accuracy
-of the assembled system on every platform and BLAS kernel. Adding these steps changed the
-results of this module, `galerkin.laminated_plate` and `galerkin.shell` by at most 2.5e-10 of
-a field (largest: the shear force of a thin square plate), because the solves became more
-accurate; fields that are zero up to rounding changed only in that rounding. A hard simple support at a node with tangent τ is
+(15 unknowns per triangle). A hard simple support at a node with tangent τ is
 imposed by rotating that node's β into (n, τ) components and holding the τ one.
 
-Since 2026-12-23 the matrix is factorized in a symmetric order after its diagonal is scaled to one; with pivoting when those
-factors cannot be trusted. The equations and the refinement are the same, and so are the answers: of 912 result fields of
-the tests' solves, of both plate modules, 825 agree bit for bit and the others to 3e-26 of their largest value. A solve that
-does not settle (span/thickness of 1e7) is refused. A clamped square plate with 20,808 triangles, one thread:
+### Solving, and rounding
 
-| | Before | Now |
+The matrix is factorized in a symmetric order after its diagonal is scaled to one, and with pivoting when those factors cannot be
+trusted. The answer is then corrected until it settles. Since 2026-12-23 each correction starts from the forces of the strains
+(displacements → curvature and shear strain → moments and shear forces → nodal forces) and not from the stored matrix. The
+curvature and shear strain of a thin plate are small differences of large deflections and rotations, and the entries of the
+matrix are rounded before those differences are formed. Correcting against the matrix therefore settled on an answer that was
+off by about 1e-16 (span/thickness)² times a factor of the mesh. Through the strains the motion that strains nothing cancels
+first, and plain double precision is enough.
+
+| Square plate | t/a | Error of the deflection before | Now |
+|---|---|---|---|
+| Clamped at one edge, 1 µm, 32 × 32 cells | 5e-7 | 13 %, no warning | 2e-12 |
+| The same, 16 × 16 cells | 3e-7 | 12 %, no warning | 3e-12 |
+| Simply supported [0/90], 1 m, 16 × 16 cells | 1e-7 | 9 %, no warning | 2e-12 |
+| Clamped at one edge, 1.7 m, 32 × 32 cells | 1e-6 | refused | 6e-12 |
+
+The error is that of rounding alone, against the same equations solved with 80-bit residuals. `rounding_error_estimate` is the
+size of the last correction relative to the deflection and rotation, about what rounding still leaves; it says nothing about
+the mesh. When the last correction is above 1e-4 the solve is refused.
+
+Time and memory of a clamped square plate with 20,808 triangles, one thread:
+
+| | Before 2026-12-23 | Now |
 |---|---|---|
-| `solve_mindlin_plate` | 14 s, 0.91 GB | 10 s, 0.97 GB |
-| `solve_laminated_plate`, [0/90] | 80 s, 3.4 GB | 19 s, 2.3 GB |
+| `solve_mindlin_plate` | 14 s, 0.91 GB | 9 s, 0.96 GB |
+| `solve_laminated_plate`, [0/90] | 80 s, 3.4 GB | 13 s, 2.3 GB |
 
 ## Validation
 
@@ -118,12 +131,11 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
 
 ## Limits
 
-- Rounding grows like (span/thickness)²: the shear strain is a near-cancellation of β
-  and ∇w. At t/a = 1e-3 the shear force carries a rounding error of about 1e-9 of the
-  moments, and the vertical reactions balance the load to about 1e-10 (1e-8 at
-  t/a = 1e-4). Deflections, rotations and moments are not affected at that level.
-- The element stiffness is rounded too. A plate clamped at one edge (32 × 32 cells) changes by up to 2e-8, 2e-6, 4e-4 and 3e-2 at
-  t/a = 1e-3, 1e-4, 1e-5 and 1e-6 when only the unit of length changes; a [0/90] laminate by two to five times as much.
+- Shear forces keep fewer digits than deflections, rotations and moments: the shear strain is a near-cancellation of β and ∇w.
+  Seen: rounding errors of 2e-8, 2e-6, 2e-4 and 2e-2 of the largest shear force at t/a = 1e-4, 1e-5, 1e-6 and 1e-7. The
+  `rounding_error_estimate` does not cover them.
+- Plates too thin for double precision are refused. Where that begins depends on the supports, the mesh and the length: every
+  case checked was solved down to t/a = 1e-6. Of plates clamped at one edge half were solved at 1e-7 and none at 1e-8.
 - The shear force converges at order 1 for t/a ≥ 1e-2 and at about 0.9 for thinner
   plates on these meshes.
 - Hard simple support on a curved edge without `boundary_curves` uses the chord
