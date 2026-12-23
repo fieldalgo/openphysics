@@ -110,7 +110,7 @@ def test_pm7_six_modes_with_every_load_against_scikit_fem(order):
     require_tool("scikit-fem")
     result = P.solved(P.two_materials(order))
     nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
-    frequency, shapes, dofs, component, mass, _static = reference(nodes, tets, order)
+    frequency, shapes, dofs, component, mass, static = reference(nodes, tets, order)
     error = np.abs(result.frequency / frequency - 1).max()
     index = numbering(result, dofs)
     ours = np.asarray(result.mass_normalized_displacement)[:, index, component]
@@ -118,3 +118,5 @@ def test_pm7_six_modes_with_every_load_against_scikit_fem(order):
     lost = max(np.abs(1 - (overlap ** 2).sum(axis=0)).max(), np.abs(1 - (overlap ** 2).sum(axis=1)).max())
     print(f"PM7 order {order}: frequencies {error:.2e}, spaces {lost:.2e}")
     assert error <= 1e-8 and lost <= 1e-8
+    moved = np.asarray(result.response.static_displacement)[index, component]            # added with the static solution
+    assert np.abs(moved - static).max() <= 1e-8 * np.abs(static).max()

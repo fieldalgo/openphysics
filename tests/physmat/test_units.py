@@ -1214,6 +1214,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
+    # W-ITERATION-LIMIT itself came to this list with the 2D physics page: 160 and 82 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
     # W-EHL-HEAT and I-EHL-HEAT-UNUSED of mechanics.elastohydrodynamic_contact: 330, 224 and 46 until then.
     # W-CONDUCTOR-LOSS-MESH of the 3D eddy-current kinds (cells that make the loss of a sheet too high): 330 and 224 until then.
