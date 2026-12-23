@@ -9,7 +9,6 @@ costs further solves only where a cheap estimate does not already rule it out.""
 from __future__ import annotations
 
 import math
-import warnings
 
 import numpy as np
 
@@ -93,9 +92,7 @@ def _estimate(model, solved, function):
 
 def _values(function, model, inputs):
     from .mechanics_frame import _engine
-    with warnings.catch_warnings():            # what the run's own solve said is in its document already
-        warnings.simplefilter("ignore", _engine("FrameMomentWarning"))
-        solved = _engine(function)(model.nodes, model.members, **inputs)
+    solved = _engine(function)(model.nodes, model.members, **inputs)
     return np.asarray(solved.frequency if function == "solve_frame_modes_3d" else solved.load_factor)
 
 

@@ -17,11 +17,9 @@ from __future__ import annotations
 import difflib
 import re
 import time
-import warnings
 
 import numpy as np
 
-from . import prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .slots import FRAME_SECTION_KEYS, FRAME_TYPES
@@ -50,8 +48,6 @@ ENTRY_KEYS = {
     STATIC: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "station_count"}),
     MODES: frozenset({"type", "accept", "held", "springs", "mode_count"}),
     BUCKLING: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
-#: the static state has moments whose geometric terms, left out of the buckling solve, could change the load factor
-BENDING_BUCKLING = "W-BENDING-BUCKLING"
 #: the keys of the three kinds of member load
 POINT_KEYS = frozenset({"member", "distance", "force", "moment", "axes"})
 SEGMENT_KEYS = frozenset({"member", "from", "to", "line_force_density", "line_force_density_end", "axes"})
@@ -832,17 +828,10 @@ def run_frame(doc, verbose=True):
     t_build = time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            solved = _engine(function)(model.nodes, model.members, **kw)
+        solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
     t_solve = time.perf_counter() - t0
-    for w in caught:
-        if w.category is _engine("FrameMomentWarning"):
-            prestress_notes.warn(doc, name, "type", BENDING_BUCKLING, str(w.message))
-        else:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     from ._frame_checks import after_solve
     t0 = time.perf_counter()
     after_solve(doc, model, solved, function, kw)

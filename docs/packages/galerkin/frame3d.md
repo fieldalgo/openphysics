@@ -47,26 +47,28 @@ r.reaction_force[0], r.reaction_moment[0]
 - **Mass.** Consistent mass of the same functions: translational ρA, rotary ρIy and ρIz, and torsional
   ρ(Iy + Iz), the polar moment of area, not J. A truss bar has linear translational mass.
 - **Buckling.**
-  - The static solve of the given loads sets each member's axial force N(x).
-  - The problem is (K + λ K_G) φ = 0, with K_G = ∫ N (v'ᵀv' + w'ᵀw') dx + ∫ N (Ip/A) θx'ᵀθx' dx. The second term
-    gives pure torsional buckling of a doubly symmetric column, P = G J A/Ip.
+  - The static solve of the given loads sets each member's section forces: N, Vy, Vz, T, My, Mz.
+  - The problem is (K + λ K_G) φ = 0. The axial force gives ∫ N (v'ᵀv' + w'ᵀw') dx + ∫ N (Ip/A) θx'ᵀθx' dx; the second
+    term is pure torsional buckling of a doubly symmetric column, P = G J A/Ip.
+  - **Lateral–torsional buckling.** The other section forces give the second-order part of their work on a geometrically
+    exact beam: −½ M·(θ × θ') + Vy (θx w' + ½ θx θy) + Vz (−θx v' + ½ θx θz), θ the rotation vector. A beam bent about its
+    strong axis, a frame loaded in its plane and a twisted shaft therefore buckle sideways, also without compression.
+    Up to version 0.0.2 these terms were left out and the load factors of such frames were too high, or no buckling was found.
+  - **Corners and moment loads.** Members that meet at a node share its rotation vector, so moments are in equilibrium at a
+    corner without a correction. A nodal `moment` is *semitangential*: its work is M·θ. A moment with a fixed axis, or one
+    that follows the section, has another critical value: a shaft on simple supports buckles at 4.911 E I/L here,
+    and at 2π E I/L under Greenhill's torque.
   - That torsional factor is **repeated**: under a uniform axial force every torsional shape of a member has the
     same λ, one per free twist unknown. On a section whose torsional load is the lower one (thin-walled open
     sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
     either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
-    - the geometric terms of bending and twisting moments, so there is no lateral–torsional buckling. **The true load
-      factor can then be much lower.** The L-shaped strip of Code_Aster's SSLL105, loaded in its plane, buckles
-      sideways at 0.680 N; this solve gives 1.648 N. Loaded the other way it buckles at 1.088 N, and this solve finds no
-      buckling. A `FrameMomentWarning` is given when the moments at the first load factor exceed 0.05 of those that
-      buckle a beam as long as the whole frame (π √(E I G J)/S with I about the other axis; 2π E I/S for twist). In 675
-      frames of seven shapes, compared with a prototype that has the terms, they changed the factor by more than 1 %
-      only above 0.058; about one frame in five below that change was warned about without need;
-    - warping stiffness, so pure torsional buckling of open sections such as I-sections is underestimated, where
-      Vlasov warping raises it;
-    - a shear-centre offset;
-    - P-Δ and large rotation, which `solve_frame_3d_nonlinear` covers (see
+    - warping stiffness: torsional and lateral–torsional buckling of open sections such as I-sections is underestimated, and so is that of a short beam whose clamp keeps the section from warping;
+    - a shear centre off the centroid, and the extra terms of sections with one axis of symmetry or none (channels, tees,
+      angles): **the true load can be lower**;
+    - the height of a load: every load acts on the member's axis. **A load on the top flange buckles the beam earlier**;
+    - the deflection before buckling, P-Δ and large rotation, which `solve_frame_3d_nonlinear` covers (see
       [Geometrically nonlinear statics](#geometrically-nonlinear-statics)).
 
 ## Cross-sections
@@ -592,10 +594,26 @@ Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
 | B2 | Engesser buckling (refsol), L/h = 5, order and Richardson between 64 and 128 elements | order 2.000; Richardson ≤ 1.0e-8 (gate 1e-5) |
 | B3 | pure torsional buckling of a thin-flanged I column, P = G J A/Ip, 4 and 32 elements; a tube whose flexural mode comes first | ≤ 1e-10; torsion_energy_fraction ≥ 0.999 and ≤ 1e-3 |
 | B3, post hoc | that I column, 16 elements: the first 15 factors are the repeated torsional one; the lowest bending load is mode 16 with the term and mode 1 with `torsional_buckling=False` | equal to 1e-10; torsion_energy_fraction ≤ 1e-3; within 1.5e-3 of Engesser (strong axis) |
+| M-L1, M-L2 | narrow beam: equal end moments on simple supports, π √(E I G J)/L; cantilever with a tip force, 4.0126 √(E I G J)/L²; 8 to 64 elements | order 1.995 to 2.003; Richardson ≤ 1.5e-7 (gate 1e-4) |
+| M-L3 | simple supports, force at mid-span on the axis, 16.94 √(E I G J)/L² | 2.3e-4, the digits of 16.94 (gate 1e-3) |
+| M-L4 | axial force and end moments together, (1 − P/Pz)(1 − P/Pt) = (M/M₀)², P/Pz = 0.3, 0.6, −0.5 | ≤ 1.7e-8 (gate 1e-3) |
+| M-L5 | right-angle frame under end moments of either sign (Argyris et al.), 622.2 N mm | 1.9e-7 (gate 5e-3); the two signs agree to 5e-11 |
+| M-L6 | L-shaped strip of Code_Aster SSLL105, published 1.088 and 0.680 N | 1.084 and 0.6787 N (gate 2 %) |
+| M-L7 | round shaft under a semitangential torque, 4.91129 E I/L from the differential equation | 3.0e-6 (gate 1e-3) |
+| M-C1 | pure compression: the new terms are not formed, so load factors keep every bit | equal |
+| M-C2 | the terms against second differences of the energy with exact rotations, 20 random elements | ≤ 1e-6 |
+| M-C3, M-C4 | the frame turned, members reversed, loads times 1e∓6; a load inside a member against one on a node | ≤ 1e-9 |
+| M-S1 | cantilever L/h = 10, h/b = 5, against [`buckling3d`](buckling3d.md) (P2, extrapolated) | 2 %: **4.0 %: registered, not met** |
+| M-S1, post hoc | the same solid, its clamped end free to warp (3 × 9 × 36 cells) | 0.26 % |
+| M-I1 | injected faults seen by M-L1, M-L2 or M-L5 at 10 times their gates | shear terms left out and rotations per member: seen; **sign of the moments: registered, not met** (these cases do not depend on it; M-L3 is off by 0.9 and M-L6 by 33 %) |
 | C1 | rectangle J against Timoshenko and Goodier's β (b/h = 1, 2, 4, 10); circle and tube | printed digits; ≤ 1e-14 |
 | X1 | slender cantilever (L/h = 20) against `galerkin.elasticity3d` P2 solids (40 × 2 × 2 and 80 × 4 × 4) | beam 0.40 % above the finer solid (gate 1 %); solid change 0.15 % |
 | T1 | the S5 frame without its truss bar and temperature, against stored PyNite 3.3.0 values (Euler–Bernoulli members; κ = 1e9 here) | displacements, rotations and member end forces ≤ 1e-8 |
 | X | three frames with point forces and moments, partial linear loads (global and local axes) and support springs, against stored PyNite 3.3.0 values (`tests/galerkin/test_crosscheck_pynite_frame3d_loads.py`) | displacements, rotations and member end forces ≤ 1e-9 |
+
+**Lateral–torsional buckling, notes on M-S1 and M-I1** (`tests/galerkin/test_frame3d_moment_buckling.py`). M-S1: the clamp of the solid keeps its end
+section from warping, which the beam leaves free. The beam's load is the lower one. There is no plan to add warping stiffness. M-I1: these
+three cases are the same for either sign of the moments, so they were the wrong ones to register; no change is planned.
 
 **Loads inside members and springs** (`tests/galerkin/test_frame3d_loads.py`), one member unless noted:
 - point forces on cantilevers and simply supported beams, at the load and along the member, against
@@ -629,7 +647,7 @@ Not covered:
 - unsymmetric and non-principal sections, and shear-centre offsets;
 - tapered or curved members, and rigid end offsets;
 - point masses and Winkler foundations; springs in skewed axes; tension-only or gap springs;
-- material nonlinearity, linear lateral–torsional buckling and transient dynamics (large displacements: see
+- material nonlinearity and transient dynamics (large displacements: see
   [Geometrically nonlinear statics](#geometrically-nonlinear-statics));
 - shear stresses;
 - Studio (the [frame documents](../simcase/frame3d.md) run without it).
