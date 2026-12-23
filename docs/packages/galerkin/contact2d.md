@@ -592,8 +592,12 @@ linearisation of the geometry.
 ### Limits of large sliding
 
 - **Small strain, no large rotations.** Linear elasticity is not invariant under
-  rotation, and galerkin has no 2D finite-strain solid. Use the function for
-  bodies that translate far but strain and rotate little.
+  rotation. Use the function for bodies that translate far but strain and rotate
+  little; for large strains and rotations see [finite strain](#finite-strain).
+- **Overlapping master pieces.** Where the projections of several master segments
+  overlap on one slave edge (a folded or doubled master), the piece with the
+  smallest gap magnitude is used. The [finite-strain solvers](#finite-strain) refuse
+  such a master instead.
 - **The bulk and the contact measure lengths differently.** The bulk is
   linearised on the reference mesh, so the exact small-strain solution transmits
   the same traction per reference length on both sides of the interface. The
@@ -940,6 +944,7 @@ st = result.steps[-1]
 st.cauchy_stress[0]          # Pa, (T, 3, 3) per element, with sigma_zz
 st.contact[0].state          # 0 open, 1 stick, 2 slip
 st.residual_history          # scaled residual at every Newton iterate
+result.halved_steps          # steps that had to be halved (see the limits)
 ```
 
 ### Method and results
@@ -947,29 +952,56 @@ st.residual_history          # scaled residual at every Newton iterate
 - **Geometry.** The mortar pairing, weighted gaps, D and M of the large-sliding
   solvers, in the current configuration. In 2D a piece is the overlap of one slave
   segment and one master segment, so their values, gradients and Hessians over the 8
-  local DOFs (4 with a rigid master) are written in closed form. A master that folds
-  in projection onto a slave edge is refused.
+  local DOFs (4 with a rigid master) are written in closed form. The derivatives are
+  those of the closed-form expressions, carried by a small value, gradient and
+  Hessian helper through the product, quotient and square-root rules; no automatic
+  differentiation package is used (this differs from the registration's wording "no
+  jets"). Segment ends are formed relative to each pair's first slave node, as a
+  reference difference plus a displacement difference, so gaps keep the precision of
+  the displacements.
+- **Overlapping master pieces are refused.** Two master segments that overlap in
+  projection on one slave edge (a folded or doubled master) raise an error that names
+  the contact pair, the slave edge by its nodes and both master segments. This differs
+  from the large-sliding solvers, which use the piece with the smallest gap.
 - **Slip and friction force.** The weighted slip increment is t_j · (Σ D_jk Δx_k −
-  Σ M_jl Δy_l) since the previous converged state. t_j is the unit tangent of the
+  Σ M_jl Δy_l) since the previous converged state, with the increments measured in
+  the frame that turns with each slave edge: Δx_k = (x_k − x_1) − R_e (x̄_k − x̄_1) and
+  Δy_l = (y_l − x_1) − R_e (ȳ_l − x̄_1), R_e the edge's rotation since then. A
+  superposed rigid motion, rotation included, therefore causes no slip, also on a
+  curved interface. On edges that do not rotate this is the registered increment; on
+  rotating edges it differs from the registration, which took the increments in the
+  fixed frame (that form is not frame indifferent on curved interfaces: a pressed
+  curved pair turned by 90° in 3, 9 and 18 steps changed its tangential traction by
+  8.4e-5, 2.5e-5 and 1.2e-5 of the peak pressure). t_j is the unit tangent of the
   length-weighted average of the current slave edge normals at the node. The friction
   force is the work of the traction on the material points, λ_T t_j · (D δx − M δy).
   The system is therefore unsymmetric.
 - **Solve.** Each load step is one semismooth Newton iteration on the displacements
   and multipliers with the full tangent: the bulk tangent minus the geometric contact
   stiffness. The sets, the complementarity functions and the tie rule are those of
-  `solve_large_sliding_frictional_contact_2d`. Each iteration is solved directly with
-  SuperLU and followed by a backtracking line search on the scaled residual. A step
+  `solve_large_sliding_frictional_contact_2d`. Each Newton system is equilibrated
+  (rows, then columns), factored once with SuperLU and refined twice with that
+  factorisation. Constraints that are combinations of the others (for example with
+  matching slave and master meshes whose end nodes are held tangentially) are left
+  out of the step. A backtracking line search on the scaled residual follows. A step
   stops when its sets repeat and the scaled residual is at 1e-12 or at its round-off
-  floor (at most 1e-9). A step that fails is halved, at most 4 times; then
-  `ContactConvergenceError` is raised. A failure is no settled sets within 50
-  iterations, a singular system, or no step that keeps J > 0 in every element.
+  floor (at most 1e-9). Each free force row is scaled by the largest of its load,
+  contact force and absolute internal force Σ_e A |P| |∇N|, at least 1e-3 of the
+  largest row scale and at least its own round-off over 1e-10; so a contact force
+  10⁻⁶ of the bulk stress elsewhere is not measured against that stress. Each step
+  starts from a contact-free predictor through the bulk tangent, each body's mean
+  prescribed increment applied as a translation. The stress P is formed from F − I
+  without cancellation, so small strains keep their precision. A step that fails is
+  halved, at most 4 times; then `ContactConvergenceError` is raised. A failure is no
+  settled sets within 50 iterations, a singular system, or no step that keeps J > 0 in
+  every element.
 - **Results.** `FiniteStrainContact2DResult` and `FiniteStrainFrictionalContact2DResult`
-  hold `FiniteStrainContactStep2DResult` steps. A step has the fields of the
-  large-sliding steps without the geometry iteration. `strain` is the Green–Lagrange
-  strain and `stress` the Cauchy stress. Also per body: `first_piola_kirchhoff_stress`,
-  `cauchy_stress` (with σ_zz), `deformation_gradient` and `jacobian`. Also per step:
-  `residual_history`, `step_lengths`, `halvings`, `residual_floor` and
-  `stopped_at_floor`.
+  hold `FiniteStrainContactStep2DResult` steps and `halved_steps`. A step has the
+  fields of the large-sliding steps without the geometry iteration. `strain` is the
+  Green–Lagrange strain and `stress` the Cauchy stress. Also per body:
+  `first_piola_kirchhoff_stress`, `cauchy_stress` (with σ_zz), `deformation_gradient`
+  and `jacobian`. Also per step: `residual_history`, `step_lengths`, `halvings`,
+  `residual_floor` and `stopped_at_floor`.
 
 ### Limits of finite strain
 
@@ -978,40 +1010,69 @@ st.residual_history          # scaled residual at every Newton iterate
 - Rigid masters only translate. Dead loads only: no follower pressure.
 - No self contact, dynamics, plasticity, P2 elements, dual multipliers, AMG or
   JAX/PyTorch values.
+- **Large steps and other equilibria.** A large step can reach another equilibrium.
+  A step that had to be halved raises `ContactStepHalvingWarning` and is listed in
+  `halved_steps`; run the path again with more steps and compare. A step need not be
+  halved to land elsewhere: two free-sided blocks (7 × 3 and 5 × 2 cells) pressed
+  frictionlessly to a stretch of 0.7 in one step converge to a tilted state 55 % from
+  the uniform one, which ten steps give.
+- **Rigid punches.** Leave the walls of a rigid punch out of its polyline: the slave
+  surface wraps the corners onto them and the solve stops with the overlap error
+  (at 14 % depth on a 20 × 10 block). Without walls, a flat punch with sharp corners
+  did not converge either, at 6 % depth (the active set flips at the node next to the
+  corner); this is open.
+- **Small contact forces** were checked down to 10⁻⁶ of the bulk stress elsewhere.
+- **Mesh distortion.** Under the 0.3 R cylinder of H1 the smallest current angle falls
+  with h (11.5° to 1.8° at k = 0 to 3), about 3.3 contact half-widths from the
+  centre, in the graded part of the mesh.
 - There is no published comparison for finite-strain sliding.
 
 ### Validation of finite strain
 
 The criteria were registered before any engine value existed, with one amendment
-before the code. They are checked in `tests/galerkin/test_contact2d_finite_strain.py`
-(26 tests, about 11 s on one thread).
+before the code. The fast checks are in `tests/galerkin/test_contact2d_finite_strain.py`
+(42 tests, about 40 s on one thread); H1 and S1 are studies (scripts and
+outputs outside the repository). "Post hoc" marks a check added after the results.
 
-- **Bulk.** A uniform stretch 1.5 × 0.8 and a simple shear γ = 1 give P exact to 1e-10.
-  P and ∂P/∂F agree with central differences at 50 seeded F with J in [0.3, 3]
-  (smallest error ≤ 1e-8 and ≤ 1e-6, slope ≥ 1.8).
-- **B2, not met by design.** The registered comparison with hyperelasticity3d on a
-  one-cell-thick Kuhn extrusion (1e-9) fails: 1.7e-2 for a clamped block sheared by its
-  top. A Kuhn split is not mirror symmetric through the thickness, so the 3D discrete
-  solution of a non-uniform state differs between the two layers. Post hoc, the exact
-  identities are checked: the lifted 3D internal force and tangent summed through the
-  thickness are the depth times the 2D ones (1e-12), and a uniform state agrees to 1e-9.
-- **Geometry (Q0).** 200 seeded segment pairs, half within 1e-6 of an end crossing:
-  smallest gradient error ≤ 6.0e-9 and Hessian error ≤ 1.1e-8, slope ≥ 1.89.
-- **Exact states.** P_f, two nonmatching blocks (E 1 and 3 MPa, ν 0.3 and 0.45) pressed
-  to an overall stretch of 0.6 in uniaxial strain: displacement, Cauchy stress and
-  multipliers to 1.8e-14 after 10 steps and 2.8e-15 in one step. P_s, a block in full
-  slip on a rigid plane at F = [[1, γ], [0, 0.8]], then translated by 3 widths:
-  multipliers, stress and slip to 6.7e-14 at every step, every node slipping.
-- **Objectivity.** R1, the pressed pair rotated by 30, 60 and 90°: stress, multipliers
-  and sets unchanged to 9.3e-14. The small-strain large-sliding solver has a multiplier
-  error of 0.83 at 10° on the same path and does not settle at 60°. R2, a common
-  translation of 100 widths: no slip (2e-33 of max|u| max w), tractions to 3.6e-13, one
-  Newton iteration.
-- **Newton matrix (Q1).** Against central differences of the frozen-set residual at
-  four states (frictionless, stuck, slipping, mixed): ≤ 3.0e-10 at the best step,
-  slope 2.0.
-- **Small-strain limit (L1).** At load scales 1, 0.1, 0.01 the difference to the
-  large-sliding solvers falls by 31× and 10× (Cattaneo–Mindlin case) and by 8.5× and
-  9.8× (Hertz), with the same sets at the three scales.
-- Not yet run: the quadratic-rate check Q2, the injected errors E, the forced OpenBLAS
-  kernels K, and the finite-indentation (H1) and sliding (S1) studies.
+| Criterion | Registered | Result |
+|---|---|---|
+| B0, existing solvers | every hashed field of the existing contact2d suites bit-identical, default, Haswell and SkylakeX kernels | met: 87 solves, 6,961 fields (6,967 under Haswell), identical under each kernel |
+| B1, uniform deformation | P exact to 1e-10 (stretch 1.5 × 0.8, simple shear γ = 1) | met: 8.4e-16 (stretch) and 4.7e-16 (shear), also through the solver |
+| B2, against hyperelasticity3d | displacements to 1e-9 on a Kuhn extrusion | **registered, not met**: 1.7e-2 for a clamped block sheared by its top; a design error of the criterion (a Kuhn split is not mirror symmetric through the thickness, so the 3D discrete solution of a non-uniform state differs between the layers). Post hoc: the lifted force and tangent summed through the thickness equal the 2D ones (1e-12); a uniform state agrees to 1e-9 |
+| Q0, segment pairs | 200 pairs, half within 1e-6 of an end crossing: gradient ≤ 1e-8, Hessian ≤ 1e-6, slope ≥ 1.8 | met: 6.0e-9 / 1.1e-8, slope ≥ 1.89; post hoc, the turning-frame slip: ≤ 1e-8, slope ≥ 1.8 |
+| Q0, bulk | P and ∂P/∂F at 50 F, J in [0.3, 3]: same | met |
+| Q1, Newton matrix | ≤ 1e-7 at the best step, slope ≥ 1.8, at P_f mid-path, R1 at 60°, sliding, a mixed state | met: 1.2e-10, 3.1e-10, 2.8e-10, 1.0e-11; slope 2.00 where measurable |
+| Q2, rate | full-step tail ≤ 6 iterations | met: at most 4 iterations |
+| Q2, rate | order ≥ 1.8 over residual triples above 1e3 × tolerance | met on P_f (smallest 2.21), Cattaneo–Mindlin (3.98) and Hertz (2.77); **registered, not met** on R1 with friction: in its rotation steps the full-step tail stalls (1.40e-4, 1.42e-4, then 1.2e-9), observed orders −979 and −30; cause not established. Post hoc: a pair without end crossings gives ≥ 1.8. Without the geometric stiffness (E1) P_f stops converging and the orders fall to 0.6–1.5 |
+| P_f, two blocks | displacement, Cauchy stress and multipliers to 1e-9 (10 steps and one step) | met: u 1.4e-16, σ 1.5e-15, λ 5.7e-16 (10 steps); 1.4e-16, 1.5e-15, 3.8e-16 (one step, not halved) |
+| P_s, full slip | multipliers, stress and slip to 1e-9 at every step | met: 9.8e-14; every node slips after pressing |
+| R1, rotation | stress invariants, multipliers and sets unchanged to 1e-9 at 30, 60, 90° | met: 1.3e-14 / 6.2e-15 / 1.1e-14 (frictionless), 3.1e-14 / 1.9e-14 / 9.8e-15 (μ 0.3) (with the turning-frame slip increment, which differs from the registration on rotating edges). The small-strain large-sliding solver has a multiplier error of 0.83 at 10° and does not settle at 60° |
+| R2, translation | no slip (1e-12 max\|u\| max w), sets unchanged, tractions to 1e-10, ≤ 2 iterations | met: 1 iteration; slip 1.3e-19 and 2.1e-18 of max\|u\| max w; tractions ≤ 2.3e-13 |
+| L1, small-strain limit | difference to the large-sliding solvers falls ≥ 5× per decade (σ = 1, 0.1, 0.01), same sets | met: Cattaneo–Mindlin 1.57e-2, 5.04e-4, 5.03e-5 (×31, ×10); Hertz 5.05e-3, 5.96e-4, 6.05e-5 (×8.5, ×9.8) |
+| H1, finite indentation | Richardson order ≥ 0.8 over k = 1..3 | met: 1.19 (frictionless), 1.03 (μ 0.3) |
+| H1 | k = 3 within 1 % of the extrapolation | met: 0.022 % and 0.022 % |
+| H1 | at 0.001 R within 1 % of plane-strain Hertz | **registered, not met** on the H1 meshes: 7.8 % at k = 3 (5 active nodes across the 0.19 mm contact). Post hoc, a fine zone only around the contact: 3.2 % (h = 31 µm), 0.58 % (h = 16 µm). The Hertz force is taken from the second moment of the contact force, P = π E* a²/(4R) with a² = 4 Σ x² f / Σ f (how a is obtained was not registered) |
+| H1 | min J and min angle at 0.3 R reported | min J 0.785 (frictionless) and 0.790 (μ 0.3) at 0.01 to 0.15 half-widths from the centre; min angle 11.5°, 6.4°, 3.4°, 1.8° at k = 0..3, at 3.2 to 3.4 half-widths |
+| S1, sliding | Coulomb law to 1e-12, slipping nodes on the bound | met: 0 (exact) |
+| S1 | traction against the relative motion within 1e-9 rad | met: no slipping node with the traction along its slip |
+| S1 | dissipation ≥ −1e-15 relative | met: no negative nodal dissipation |
+| S1 | energy balance W − ΔE = D to 1e-3 per step | **registered, not met**: 0.68 % median, 0.73 % largest after the first slide step (18.7 % there, the stick-to-slip transition), at k = 2. Cause: the step discretisation of the work and dissipation; with twice the steps (k = 0) the median halves (0.77 % to 0.35 %) |
+| S1 | steady force: max − min ≤ 1 % at k = 2 | **registered, not met**: 1.9 % (tangential), 1.4 % (normal), a monotone drift of the force towards the end of the slide (k = 0: 194.4 to 191.6 N/m); likely the front of the contact reaching the graded mesh (the fine zone ends 4 mm ahead of the final position); not established |
+| S1 | each body balances to 1e-9 | met: ≤ 5e-15 |
+| C, every step | λ_N ≥ 0 with exact zeros, Coulomb to 1e-12, gaps ≥ −1e-12 max\|u\|, complementarity, balance 1e-9, J > 0 | met in every step of the test file's runs |
+| E1–E7, injected errors | each fails ≥ 1 test of the new file | met: E1 17, E2 26, E3 11, E4 3, E5 8, E6 11, E7 33 failing tests; each fails its target (E1 Q1 and Q2, E2 Q1 and B1, E3 R1, E4 R2, E5 P_s, E6 Q0, E7 B1) |
+| K, kernels | the new tests and B0 under Haswell and SkylakeX: same verdicts; H1 at k = 0, 1 within 1e-9 and the same sets | met: the new tests pass under the default, Haswell and SkylakeX kernels; B0 identical under each; H1 at k = 0, 1 (both modes): forces within 2.5e-16 and the same sets in every step |
+| I1, ironing | — | removed by amendment 1 (no legal copy of the article) |
+
+Review checks, added after an independent review of the first stage (post hoc):
+
+- **C1, uniform states in one step.** Two free-sided plain blocks (1 × 0.7 and 1 × 0.5 m,
+  E 1 MPa, ν 0.3) pressed to a stretch of 0.999, 0.98 or 0.9 with μ 0 and 0.3 on four
+  mesh pairs: all 24 converge and are exact to 1e-12 (before the solve was refined,
+  20 failed). Stretch 0.9 with μ 0.3 is halved on the two finer pairs. With side
+  rollers instead, 23 of 24 converge; the matching pair 28 × 12 / 28 × 8 at 0.9 with
+  μ 0.3 does not.
+- **C2, a curved frictional pair turned by its held faces** by 90° in 3 steps: the
+  multipliers equal the pressed ones to 8.7e-13 of the peak pressure.
+- **A small contact force under a large bulk stress**: at a contact pressure 1e-5, 3e-6
+  and 1e-6 of the lateral stress the multipliers are exact to 3.1e-11, 8.6e-11 and 4.1e-10 (with one force scale for all rows, 3e-6 and 1e-6 came out 8.1e-7 and 2.7e-7 wrong).
