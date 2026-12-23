@@ -791,7 +791,9 @@ class _Solver:
 
         The rows of one unknown field add up to its balance over the part: diffusion and migration cancel, and what is
         left is how the balance depends on the unknowns (prescribed values, reactions, outflow, storage). If these sums are
-        linearly dependent, the Jacobian is singular whatever the state is. A derivative can vanish at one state by chance (a
+        linearly dependent, the Jacobian is singular whatever the state is. It is singular too if constants added to the
+        unknown fields of a part change no equation: that finds a species whose concentration no reaction depends on, although
+        its balance depends on the other unknowns. A derivative can vanish at one state by chance (a
         reaction order above 1 at zero concentration), so a part is refused only if a second state agrees."""
         asm, N = self.asm, self.asm.N
         x = asm.geo.nodes
@@ -810,10 +812,12 @@ class _Solver:
             more = f" (and in {len(both) - 1} more)" if len(both) > 1 else ""
             raise ValueError(f"nothing sets {' and '.join(names)} in the separate part of the electrolyte about x = {middle[0]:.6g} m, "
                              f"y = {middle[1]:.6g} m{more}: the answer there would be the start value. Prescribe it on a boundary of "
-                             "every separate part, or give the part an electrode whose reaction depends on it")
+                             "every separate part, or give the part an electrode whose reaction depends on it (a reaction so slow that "
+                             "rounding errors hide it does not count)")
 
     def _undetermined(self, u, prev, dt):
-        """{separate part: names of the unknowns in it whose balances are linearly dependent}."""
+        """{separate part: names of the unknowns in it whose balances are linearly dependent, or to which constants can be
+        added}."""
         asm, N = self.asm, self.asm.N
         tris = asm.geo.tris
         u = np.where(self.fixed, self.values, u)
@@ -846,18 +850,28 @@ class _Solver:
         balance = np.full(asm.fields * N, -1)
         for k, nodes in enumerate(balances):
             balance[nodes] = k
-        # every column lies in one separate part: one entry for each field and column, whatever the number of parts
-        count = max(sum(1 for o in owner if o == part) for part in set(owner))
-        rank = np.zeros(len(balances), dtype=int)                      # of a balance among those of its part
+        inside = np.where(self.fixed, -1, np.tile(self.part, asm.fields))
+        free = (inside[row] >= 0) & (inside[column] >= 0)
+        row, column, value_of = row[free], column[free], value_of[free]
+        # an unknown to which a constant can be added is named itself; dependent balances name all that take part
+        found = self._dependent(balance, owner, names, inside, row, column, value_of)
+        for part, lost in self._dependent(balance, owner, names, inside, column, row, value_of).items():
+            found.setdefault(part, lost)
+        return found
+
+    def _dependent(self, balance, owner, names, inside, summed, kept, value_of):
+        """{separate part: names} where the sums of the Jacobian's terms over the indices ``summed`` of each field and
+        part (``balance``) are linearly dependent."""
+        # every index lies in one separate part: one entry for each field and kept index, whatever the number of parts
+        count, n = max(sum(1 for o in owner if o == part) for part in set(owner)), len(balance)
+        rank = np.zeros(len(owner), dtype=int)                         # of a field among those of its part
         seen = {}
         for k, o in enumerate(owner):
             rank[k] = seen[o] = seen.get(o, -1) + 1
-        slot = np.where(balance >= 0, rank[balance], count)[row] * (asm.fields * N) + column
-        shape = (count + 1, asm.fields * N)
+        slot = rank[balance[summed]] * n + kept
         # the sizes of the terms before they cancel: the stored charge of an electroneutral salt does
-        sums = np.bincount(slot, value_of, shape[0] * shape[1]).reshape(shape)
-        terms = np.bincount(slot, np.abs(value_of), shape[0] * shape[1]).reshape(shape)
-        inside = np.where(self.fixed, -1, np.tile(self.part, asm.fields))
+        sums = np.bincount(slot, value_of, count * n).reshape(count, n)
+        terms = np.bincount(slot, np.abs(value_of), count * n).reshape(count, n)
         order = np.argsort(inside, kind="stable") if self.part.max() > 0 else np.concatenate(
             [np.flatnonzero(inside < 0), np.flatnonzero(inside >= 0)])
         ends = np.cumsum(np.bincount(inside + 1, minlength=self.part.max() + 2))
