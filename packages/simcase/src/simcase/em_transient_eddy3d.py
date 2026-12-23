@@ -35,7 +35,7 @@ from . import em_magnetic3d as em3
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .coils3d import MAXIMUM_PORTS, check_coil, coil_current_densities, coil_slots
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, acknowledge
 from .em_transient_eddy2d import _check_drive, _drive_slots, waveform
 from .registry import PhysicsKind, register
 
@@ -48,7 +48,7 @@ DRIVES = ("current", "voltage")
 MAXIMUM_TIMES = 20001
 #: the time series held in memory, 8 (K + 1)(3 E + 6 T) bytes, may not exceed this
 MAXIMUM_BYTES = 2 * 1024 ** 3
-ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration", "backward_euler_steps"})
+ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration", "backward_euler_steps", "accept"})
 _REFUSED = {
     "frequency": "a transient run takes the study's times; a single frequency is em.eddy_current3d",
     "bh_model": f"{TYPE} takes bh_model from materials.<m>",
@@ -94,6 +94,7 @@ def all_slots():
     c, k = f"{p}.conductors.*", f"{p}.coils.*"
     coils = [s for s in coil_slots(p, required=False) if not s["pattern"].endswith(".current")]
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.time_integration", "kind": "enum", "values": list(SCHEMES), "default": "bdf2",
             "default_reason": "second-order backward differences (one backward Euler step first)"},
            {"pattern": f"{p}.backward_euler_steps", "kind": "quantity", "quantity": "backward_euler_step_count",
@@ -291,7 +292,8 @@ def _current_steps(doc, path, p, conductors, coils, t0, start):
             found = Diagnostic("W-CURRENT-STEP", where, "; ".join(text[:2]) + (f". Also, {text[2]}"
                                                                                  if len(text) == 3 else ""))
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+                reason = (doc.data["physics"][path.split(".", 1)[1]].get("accept") or {}).get(found.code)
+                doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 
 # ----------------------------------------------------------------------------- solver inputs
