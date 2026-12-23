@@ -636,6 +636,41 @@ def test_g16_refusals(call, words):
         call()
 
 
+def two_pads(**tags):
+    """Two separate wedges; the edge tags of the second end in 2."""
+    a = grid(np.linspace(0, 1, 9), [0.0, 0.1])
+    n = a.num_nodes
+    second = {f"{tag} 2": edges + n for tag, edges in a.boundary_edges.items()}
+    return Mesh(np.vstack([a.nodes, a.nodes + (2.0, 0.0)]), np.vstack([a.triangles, a.triangles + n]), {}, {**a.boundary_edges, **second, **tags})
+
+
+@pytest.mark.parametrize("cavitation", ["none", "reynolds", "mass-conserving"])
+def test_every_separate_piece_needs_a_pressure(cavitation):
+    given = dict(gap=lambda p: 1e-3 * (2 - p[:, 0] % 2.0), dynamic_viscosity=1e-6, wall_velocity={"lower": (1.0, 0.0)}, cavitation=cavitation,
+                 cavitation_pressure=None if cavitation == "none" else 0.0)
+    with pytest.raises(ValueError, match="separate piece"):
+        tf.solve_liquid_film(two_pads(), prescribed_pressure={"left": 0.0, "right": 0.0}, **given)
+    both = tf.solve_liquid_film(two_pads(), prescribed_pressure=dict.fromkeys(("left", "right", "left 2", "right 2"), 0.0), **given)
+    assert both.force == pytest.approx(2 * slider(8, cavitation)[1].force, rel=1e-9)
+
+
+def test_a_separate_piece_of_gas():
+    gas = dict(gap=1e-3, dynamic_viscosity=1e-6, absolute_pressure=1.0)
+    with pytest.raises(ValueError, match="separate piece"):
+        tf.solve_gas_film(two_pads(), prescribed_pressure={"left": 1.0}, **gas)
+    # a sealed plate that is squeezed only compresses its gas: k = p_a A/h, no damping
+    r = tf.solve_squeeze_film(two_pads(), displacement=lambda p: 1e-6 * (p[:, 0] > 1.5), frequency=1.0, vented_tags=("left",), **gas)
+    assert r.film_stiffness == pytest.approx(0.1 / 1e-3, rel=1e-9)
+    assert abs(r.film_damping_coefficient) < 1e-9 * r.film_stiffness
+
+
+def test_a_tag_without_edges_is_refused():
+    mesh = two_pads(nothing=np.empty((0, 2), dtype=int))
+    for tags in (("nothing",), ("left", "nothing")):
+        with pytest.raises(ValueError, match="holds no edge"):
+            tf.solve_liquid_film(mesh, gap=1e-3, dynamic_viscosity=1.0, prescribed_pressure=dict.fromkeys(tags, 0.0), cavitation="none")
+
+
 def test_results_are_read_only_and_say_their_units():
     r = slider(8)[1]
     with pytest.raises(ValueError):
