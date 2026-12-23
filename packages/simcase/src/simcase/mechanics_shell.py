@@ -561,7 +561,7 @@ def run_shell(doc, verbose=True):
     from . import _small_strain
     _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)))
     if kind == PLATE:
-        thickness = p.get("thickness") or sum(layer["thickness"] for layer in p["layers"])
+        thickness = kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])
         _small_strain.note_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
