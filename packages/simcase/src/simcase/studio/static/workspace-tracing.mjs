@@ -35,7 +35,7 @@ const STRINGS=Object.freeze({
   canvas:'Paths of {total} {what} at {time}',canvas_rays:'Paths of {total} rays',particles:'particles',rays:'rays',
   help:'Arrow keys turn the view, Shift with them moves it, + and − zoom, F fits it.',
   warning:'Warning',information:'Information',legend_moving:'still moving at this time',legend_between:'faces between regions',
-  view_failed:'The 3D view could not start ({why}); the tables are unchanged.',timeout:'The run did not finish within 15 minutes.',
+  view_failed:'The 3D view could not start ({why}); the tables are unchanged.',still_running:'Still running after {minutes} minutes. Cancel ends it.',drawn_at:'{boundary}: {count} of {total} arrivals are drawn.',
   s_completed:'still inside at the last time',s_stopped:'stopped at a wall',s_escaped:'left through a boundary',
   s_reflection_limit:'ended: too many reflections in one step',s_speed_limit:'ended: a tenth of the speed of light',
   s_path_limit:'ended: longest path reached',s_interaction_limit:'ended: met 1,000 surfaces',s_lost:'lost in the mesh',
@@ -61,7 +61,7 @@ const STRINGS=Object.freeze({
   canvas:'{time}의 {what} {total}개 경로',canvas_rays:'광선 {total}개 경로',particles:'입자',rays:'광선',
   help:'화살표는 돌리기, Shift와 화살표는 옮기기, +와 −는 확대와 축소, F는 맞춤입니다.',
   warning:'경고',information:'안내',legend_moving:'이 시각에 아직 움직임',legend_between:'영역 사이의 면',
-  view_failed:'3D 보기를 시작하지 못했습니다({why}). 표는 그대로입니다.',timeout:'실행이 15분 안에 끝나지 않았습니다.',
+  view_failed:'3D 보기를 시작하지 못했습니다({why}). 표는 그대로입니다.',still_running:'{minutes}분이 지났고 아직 실행 중입니다. 취소를 누르면 끝냅니다.',drawn_at:'{boundary}: 도착 {total}개 중 {count}개를 그림.',
   s_completed:'마지막 시각에 아직 안에 있음',s_stopped:'벽에서 멈춤',s_escaped:'경계로 나감',
   s_reflection_limit:'끝남: 한 단계에 너무 많이 튐',s_speed_limit:'끝남: 빛의 속력의 10분의 1',
   s_path_limit:'끝남: 가장 긴 경로에 이름',s_interaction_limit:'끝남: 면을 1,000번 만남',s_lost:'메시에서 놓침',
@@ -220,6 +220,11 @@ export const statusRows=record=>record.statuses.map(s=>[statusWords(s),String(re
 export const notArrivedText=record=>words('not_arrived',{count:record.count_not_arrived,total:record.total});
 /** "2000 of 10000 paths are drawn; …", or that all are. */
 export const drawnText=record=>words(record.paths.count<record.total?'drawn_some':'drawn_all',{count:record.paths.count,total:record.total});
+/** Of the arrivals at one boundary (an index into boundary_names), how many are drawn. */
+export function drawnAtText(record,m,boundary){
+ const name=record.boundary_names[boundary],r=record.arrivals[name];
+ return words('drawn_at',{boundary:name,count:m.boundary.reduce((n,b)=>n+(b===boundary),0),total:r.stopped+r.escaped});
+}
 export const pathNote=record=>words(record.what==='rays'?'turns':'straight');
 
 /** The words of path i at time k: its release and number, how and where it ended, and its values. */
