@@ -124,7 +124,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - Transient Navier–Stokes flow as a document, 2D and 3D: [transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
-- [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md)
+- [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`flow.particles3d`)](../packages/simcase/tracing3d.md)
 - [Two-dimensional plane-strain piezoelectricity](../packages/galerkin/piezoelectric.md)
 - [Three-dimensional piezoelectricity](../packages/galerkin/piezoelectric3d.md)
 - [Two-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes.md)
