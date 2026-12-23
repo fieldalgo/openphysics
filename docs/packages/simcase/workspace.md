@@ -2444,6 +2444,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
 - **Over time.** A run in time draws its histories against time under the map, each with its own title and unit
   (a type may give several: flow rates, forces, a residual on a log axis), and marks the shown instant. **History**
   draws them from all instants (the default) or from the shown instant on; a new run or document returns to all.
+- **Isolines.** A type may name a field and a level (a melt front: the temperature at the melting point). The page
+  computes the line where the field equals the level from the field at the shown instant, linear on each triangle
+  (a vertex at or above the level is above it), draws it white under black over the map and names it under the map.
+  When the field is above or below the level everywhere, no line is drawn and the note says which.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
   part of a project file in this release.
