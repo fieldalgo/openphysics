@@ -73,9 +73,8 @@ def is_directional(value):
     return any(np.ndim(v) for v in (value.values() if isinstance(value, Mapping) else (value,)))
 
 
-def expansion_table(mesh, value):
-    """(T, 6) in 1/K from a scalar (isotropic), six components, a mapping of regions to one or the other, or (T, 6)."""
-    label = "linear_expansion_coefficient"
+def expansion_table(mesh, value, label="linear_expansion_coefficient"):
+    """(T, 6) from a scalar (isotropic), six components, a mapping of regions to one or the other, or (T, 6)."""
     refuse_live_3d(value, label)
     if isinstance(value, Mapping):
         names = _region_entries(mesh, value, label)
