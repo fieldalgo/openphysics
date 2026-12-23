@@ -4,6 +4,7 @@
 (docs/packages/simcase/crack_life.md, "Validation"); each test names its row and prints what it measured."""
 import copy
 import json
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -324,6 +325,27 @@ def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
         assert added == set(crack_life.FIELDS) - set(surface_crack_life.FIELDS)                 # and everything else is of the document's own length
         for name, value in table[1][0].arrays().items():
             assert np.array_equal(f[name], value, equal_nan=True), name
+
+
+def test_values_in_another_unit_are_one_diagnostic(tmp_path):
+    """The engine is called three times and would warn as often; the document has one diagnostic and its life."""
+    slip = {**LAW, "reference_stress_intensity_range": "1 N/m^(3/2)"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = run(grown(strip(), law=slip), verbose=False)
+    told = [d for d in result.doc.diagnostics if d.code == "W-CRACK-GROWTH-SCALE"]
+    assert len(told) == 1 and told[0].path == HERE and "one cycle grows the crack" in told[0].message
+    assert sum("W-CRACK-GROWTH-SCALE" in line for line in result.log) == 1 and np.isfinite(result.growth.life.repeats_to_end)
+
+
+def test_a_right_document_has_no_scale_diagnostic_and_other_warnings_pass(grew, monkeypatch):
+    assert not [d for d in grew.doc.diagnostics if d.code == "W-CRACK-GROWTH-SCALE"]
+
+    def other(*_args):
+        warnings.warn("something else", RuntimeWarning)
+    monkeypatch.setattr(crack_life, "_grow", other)
+    with pytest.warns(RuntimeWarning, match="something else"):
+        crack_life.grow(grew.doc, None, (), None)
 
 
 def test_a_warning_at_another_length_is_told(monkeypatch):
