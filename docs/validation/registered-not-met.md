@@ -1282,7 +1282,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Periodic unit cells: effective conductivity and plane stiffness: not established: "inside the Hashin–Shtrikman bounds at the fraction the mesh holds, at every level"
 - **Item** ([Thermal expansion](../packages/galerkin/homogenization.md#thermal-expansion)): E8; case: centred cube, equal μ = 1 GPa, λ = 1 and 10 GPa, α = 5 and 40 ppm/K, against Hill's bulk modulus in Levin's relation, n = 8, 16; criterion: isotropic to 1e-11; error decreasing; n = 16 within 5e-3; measured: 4.6e-14; +4.36e-2, +1.51e-2: **registered, not met** at n = 16
   - **Cause:** "The bound was taken from T4 without that factor."
-  - **Next action:** not documented
+  - **Next action:** "Next action: compare two meshes on your own cell before you use the expansion."
   - **Impact:** Periodic unit cells: effective conductivity and plane stiffness: not established: "n = 16 within 5e-3"
 
 ### [hyperelasticity3d.md](../packages/galerkin/hyperelasticity3d.md)
