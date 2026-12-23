@@ -58,6 +58,7 @@ import {CELL_STIFFNESS,CELL_CONDUCTIVITY,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY
  cellRows,markedCellRows,cellMenu,cellValues,cellValueRows,cellProbeText,cellCompareRows} from './workspace-model3d-cell.mjs';
 import {ROTATING,ROTATING_RECORD,ROTATING_QUANTITIES,isRotating,isRotatingRecord,rotatingName,rotatingRunWords,rotatingRows,markedRotatingRows,rotatingMenu,MODE_WORD,
  rotatingSurface,rotatingValueRows,rotatingProbeText,rotatingCompareRows,PACKED_ROTATING} from './workspace-model3d-rotating.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 
 export const DRIVEN='em.driven3d';
 export const INDUCTION='em.induction_heating3d';
@@ -309,30 +310,30 @@ function withEntry(doc,types,what){
 const NUMBER=String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const QNUM=new RegExp(String.raw`^\s*(${NUMBER})\s*(\S.*)?$`);
 const UNITS=Object.freeze({
- frequency:{Hz:1,kHz:1e3,MHz:1e6,GHz:1e9},
- length:{m:1,mm:1e-3,um:1e-6,'µm':1e-6,cm:1e-2,nm:1e-9},
- current:{A:1,mA:1e-3,kA:1e3},
- temperature:{K:1},
- conductivity:{'S/m':1,'MS/m':1e6},
- thermal:{'W/(m K)':1},
- flux:{'W/m^2':1,'kW/m^2':1e3},
- htc:{'W/(m^2 K)':1},
- speed:{'m/s':1},
- density:{'kg/m^3':1,'g/cm^3':1e3},
- pressure:{Pa:1,kPa:1e3,MPa:1e6},
- velocity:{'m/s':1,'mm/s':1e-3},
- impedance:{'Pa s/m':1},
- flux_density:{T:1,mT:1e-3},
- viscosity:{'Pa s':1,'mPa s':1e-3},
- flow_viscosity:{'Pa s':1},
- flow_stress:{Pa:1,kPa:1e3,MPa:1e6},
- heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
- stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
- force_density:{'N/m^3':1,'kN/m^3':1e3},
- voltage:{V:1,mV:1e-3,kV:1e3}});
+ frequency:unitsOf(['frequency'],['Hz','kHz','MHz','GHz']),
+ length:unitsOf(['length','position','filter_radius'],['m','mm','um','cm','nm']),
+ current:unitsOf(['current'],['A','mA','kA']),
+ temperature:unitsOf(['prescribed_temperature','ambient_temperature'],['K']),
+ conductivity:unitsOf(['electrical_conductivity'],['S/m','MS/m']),
+ thermal:unitsOf(['thermal_conductivity'],['W/(m K)']),
+ flux:unitsOf(['inward_heat_flux'],['W/m^2','kW/m^2']),
+ htc:unitsOf(['heat_transfer_coefficient'],['W/(m^2 K)']),
+ speed:unitsOf(['speed_of_sound'],['m/s']),
+ density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),
+ pressure:unitsOf(['prescribed_acoustic_pressure'],['Pa','kPa']),
+ velocity:unitsOf(['outward_normal_velocity'],['m/s','mm/s']),
+ impedance:unitsOf(['specific_acoustic_impedance'],['Pa s/m']),
+ flux_density:unitsOf(['saturation_flux_density','remanent_flux_density'],['T','mT']),
+ viscosity:unitsOf(['dynamic_viscosity'],['Pa s']),
+ flow_viscosity:unitsOf(['dynamic_viscosity'],['Pa s']),
+ flow_stress:unitsOf(['traction'],['Pa','kPa','MPa']),
+ heat_capacity:unitsOf(['specific_heat_capacity'],['J/(kg K)','kJ/(kg K)']),
+ stress:unitsOf(['traction'],['Pa','kPa','MPa','GPa']),
+ force_density:unitsOf(['body_force_density'],['N/m^3','kN/m^3']),
+ voltage:unitsOf(['electric_potential'],['V','mV','kV'])});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
- 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
- 'kJ/(kg·K)':'kJ/(kg K)','N/m³':'N/m^3','kN/m³':'kN/m^3'});
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
+ 'kJ/(kg·K)':'kJ/(kg K)','µm':'um','°C':'degC','N/m³':'N/m^3','kN/m³':'kN/m^3'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
 function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const m=QNUM.exec(String(raw??''));
@@ -341,9 +342,10 @@ function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const u=(m[2]===undefined?unit??Object.keys(UNITS[kind])[0]:SPELLINGS[m[2].trim()]??m[2].trim());
  if(!(u in UNITS[kind]))fail(`${u} is not a unit of ${what.toLowerCase()} (${Object.keys(UNITS[kind]).join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what} must be positive.`);
- if(sign==='nonnegative'&&v<0)fail(`${what} must not be negative.`);
- return {text:`${m[1]} ${u}`,si:v*UNITS[kind][u],value:v,unit:u};
+ const si=inSi(v,u);
+ if(sign==='positive'&&!(si>0))fail(u==='degC'?`${what} must be above absolute zero.`:`${what} must be positive.`);
+ if(sign==='nonnegative'&&si<0)fail(`${what} must not be negative.`);
+ return {text:`${m[1]} ${u}`,si,value:v,unit:u};
 }
 const NAMES=/^[A-Za-z_][A-Za-z0-9_.\-]*$/;
 /** Boundary names, comma or space separated, each once. */
@@ -390,7 +392,7 @@ export function setFrequency(doc,raw){
  const text=String(raw??'').trim(),m=new RegExp(String.raw`^((?:${NUMBER})(?:\s*,\s*(?:${NUMBER}))*)\s*([A-Za-z]+)?$`).exec(text);
  if(!m)fail('Enter the frequency as a positive number and a unit, such as 10 GHz; Acoustic pressure takes a list such as 200, 300, 343 Hz.');
  const values=m[1].split(/\s*,\s*/),unit=m[2]??'Hz';
- if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (Hz, kHz, MHz, GHz).`);
+ if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (${Object.keys(UNITS.frequency).join(', ')}).`);
  const zero=e.type===PIEZO_HARMONIC;
  for(const v of values){const x=Number(v);if(!Number.isFinite(x))fail(`${v} is not a finite number.`);
   if(zero?x<0:!(x>0))fail(zero?'A frequency must not be negative.':'A frequency must be positive.');}

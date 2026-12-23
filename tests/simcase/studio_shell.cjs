@@ -76,7 +76,7 @@ test('K1: the setters refuse values outside their form in named words before the
   [()=>M.setPlyMaterial(p2,'9x',{kind:'isotropic',youngs_modulus:'1 GPa',poisson_ratio:'0.3'}),/letters, digits and _/],
   [()=>M.setPlyMaterial(p2,'m2',{kind:'orthotropic',youngs_modulus:['1 GPa'],poisson_ratio:'0.3',shear_modulus:['1 GPa','1 GPa','1 GPa']}),/E1 and E2/],
   [()=>M.setPlyMaterial(p2,'m2',{kind:'orthotropic',youngs_modulus:['1 GPa','1 GPa'],poisson_ratio:'0.3',shear_modulus:['1 GPa','1 GPa','1 GPa'],linear_expansion_coefficient:['1e-6 1/K','']}),/both α1 and α2/],
-  [()=>M.setSectionKind(p2,'isotropic'),/isotropic first ply/],[()=>M.switchUnits(p1,'modulus','psi'),/psi is not a unit/],
+  [()=>M.setSectionKind(p2,'isotropic'),/isotropic first ply/],[()=>M.switchUnits(p1,'modulus','bar'),/bar is not a unit/],
  ];
  for(const [f,re] of cases)assert.throws(f,re);
  assert.equal(JSON.stringify([p1,p2,s1,s2]),before,'no document changed');
