@@ -596,7 +596,8 @@ def frozen_number_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=
     magnitude = np.concatenate([np.linspace(abs(u_s), 1e-2, points // 2, endpoint=False),
                                 np.geomspace(1e-2, 1e-14, points - points // 2)])
     u = np.sign(u_s) * magnitude
-    slope = np.sqrt(2 * e * g(u) / (eps * VT))
+    series = (p0 + n0) * u ** 2 / 2 + (n0 - p0) * u ** 3 / 6       # g for small |u|, free of cancellation
+    slope = np.sqrt(2 * e * np.where(np.abs(u) < 1e-4, series, g(u)) / (eps * VT))
     x = np.concatenate([[0.0], np.cumsum(np.diff(magnitude) * -0.5 * (1 / slope[1:] + 1 / slope[:-1]))])
     inside = x <= depth
     x, u = x[inside], u[inside]
