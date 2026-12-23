@@ -351,14 +351,36 @@ pub fn replay_commands(
 }
 
 fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Option<&str>) -> Result<Value, Error> {
-    replay_keyed(doc, request, export, Vec::new(), survey, None)
+    replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new())?.remove(0)
+}
+
+/// One reply per size of a `--plc` request (`--h-list`), from replies that may stand for every size at once:
+/// a refusal before the sampling, or a reply that has no sampling (an empty model, sketches only).
+fn each_size(n: usize, replies: Result<Vec<Result<Value, Error>>, Error>) -> Vec<String> {
+    let lines: Vec<String> = match replies {
+        Ok(replies) => replies.into_iter().map(|r| r.unwrap_or_else(|e| e.reply()).to_string()).collect(),
+        Err(e) => vec![e.reply().to_string()],
+    };
+    match lines.len() {
+        1 => vec![lines[0].clone(); n],
+        _ => lines,
+    }
 }
 
 /// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
 /// defeature's result cache. With `survey`, the defeature survey of that body follows the reply
 /// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without. `kept` is
-/// where a `--plc` request's reply is kept (mesh_input.rs).
-fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>, survey: Option<&str>, kept: Option<mesh_input::MeshInput>) -> Result<Value, Error> {
+/// where each of a `--plc` request's replies is kept (mesh_input.rs), in the order of its sizes. A `--plc`
+/// request gives one reply per size, except where one stands for every size ([`each_size`]).
+fn replay_keyed(
+    doc: Document,
+    requests: Option<Vec<plc::Request>>,
+    export: bool,
+    step_keys: Vec<String>,
+    survey: Option<&str>,
+    kept: Vec<Option<mesh_input::MeshInput>>,
+) -> Result<Vec<Result<Value, Error>>, Error> {
+    let request = requests.as_ref().and_then(|r| r.first().copied());
     let unknown = |body: &str| Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.").with_params(json!({"body": body}));
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
@@ -411,7 +433,7 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
     let header = json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
     let name = doc.name.clone();
     if export && doc.commands.is_empty() {
-        return step::export(&name, &[]);
+        return Ok(vec![step::export(&name, &[])]);
     }
     if doc.commands.is_empty() {
         if let Some(body) = survey {
@@ -419,11 +441,16 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
         }
         let mut reply = header;
         reply["stage"] = json!("empty");
-        return Ok(reply);
+        return Ok(vec![Ok(reply)]);
     }
-    if let Some(reply) = kept.as_ref().and_then(|k| k.take(&conditions, &others)) {
-        return Ok(reply);
+    // the sizes whose reply is kept; the replay is for the others
+    let taken: Vec<Option<Value>> = (0..requests.as_ref().map_or(1, Vec::len))
+        .map(|i| kept.get(i).and_then(Option::as_ref).and_then(|k| k.take(&conditions, &others)))
+        .collect();
+    if taken.iter().all(Option::is_some) {
+        return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
+    let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
     let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::new(&doc.commands);
     // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
@@ -431,45 +458,66 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
     model.step_keys = step_keys;
     replay_commands(doc.commands, &doc.workplanes, &doc.files, scale, &mut model, &mut sketches)?;
     if export {
-        return step::export(&name, &model.export_bodies());
+        return Ok(vec![step::export(&name, &model.export_bodies())]);
     }
     if !model.has_solid() {
         if let Some(body) = survey {
             return Err(unknown(body));
         }
-        return Ok(sketches.reply(header));
+        return Ok(vec![Ok(sketches.reply(header))]);
     }
     // the survey's body and face names, before the build takes the model (it runs after the reply)
     let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
-    let reply = model.build(&sketches, &conditions, pending, request)?;
+    let replies = model.build(&sketches, &conditions, pending, requests)?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
-    let named: HashSet<&str> = reply["bodies"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|b| b["face_table"].as_array().into_iter().flatten())
-        .filter_map(|f| f["reference"].as_str())
-        .collect();
-    require(
-        others.iter().all(|face| named.contains(face.as_str())),
-        "CAD boundary reference does not resolve to one face",
-    )
-    .map_err(|_| {
-        Error::coded(
-            "CAD_REF_UNRESOLVED",
+    let resolved = |reply: &Value| {
+        let named: HashSet<&str> = reply["bodies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|b| b["face_table"].as_array().into_iter().flatten())
+            .filter_map(|f| f["reference"].as_str())
+            .collect();
+        require(
+            others.iter().all(|face| named.contains(face.as_str())),
             "CAD boundary reference does not resolve to one face",
         )
-    })?;
-    let mut reply = reply;
-    if let (Some(body), Some(input)) = (survey, surveyed) {
-        let (solid, names) = input?;
-        reply["defeature_survey"] = defeature::survey(body, &solid.body, &|f| names[f].clone())?;
-    }
-    if let Some(kept) = &kept {
-        kept.keep(&reply, &conditions, &others);
-    }
-    Ok(reply)
+        .map_err(|_| {
+            Error::coded(
+                "CAD_REF_UNRESOLVED",
+                "CAD boundary reference does not resolve to one face",
+            )
+        })
+    };
+    // the survey once, after the sampling, for every size's reply that has come so far
+    let surveyed = match (survey, surveyed) {
+        (Some(body), Some(input)) if replies.iter().any(Result::is_ok) => Some(input.and_then(|(solid, names)| defeature::survey(body, &solid.body, &|f| names[f].clone()))),
+        _ => None,
+    };
+    let mut fresh = replies.into_iter().map(|reply| {
+        let mut reply = reply?;
+        resolved(&reply)?;
+        if let Some(survey) = &surveyed {
+            reply["defeature_survey"] = survey.clone()?;
+        }
+        Ok(reply)
+    });
+    // in the order of the sizes: a kept reply where there is one, else the replay's, kept for next time
+    Ok(taken
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| match t {
+            Some(reply) => Ok(reply),
+            None => {
+                let reply = fresh.next().expect("a reply for every size not kept");
+                if let (Ok(reply), Some(Some(kept))) = (&reply, kept.get(i)) {
+                    kept.keep(reply, &conditions, &others);
+                }
+                reply
+            }
+        })
+        .collect())
 }
 /// The largest request: a document of 131 072 bytes without its files' text, and the text of up
 /// to 10 MiB of STEP files, escaped in JSON (version 7 section 10: at most twice its bytes).
@@ -619,11 +667,17 @@ fn main() {
         }
         _ => Ok(()),
     };
-    let result = survey_form.and_then(|()| plc::Request::parse(others)).and_then(|request| {
+    let requests = survey_form.and_then(|()| plc::Request::parse(others));
+    // a `--plc` request gives one reply line per size, in the order of its sizes (`--h-list`)
+    let n = requests.as_ref().ok().and_then(Option::as_ref).map_or(1, Vec::len);
+    let result = requests.and_then(|requests| {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
-            let kept = mesh_input::MeshInput::of(geometry, request.as_ref().filter(|_| survey.is_none()));
+            let kept: Vec<Option<mesh_input::MeshInput>> = match (&requests, &survey) {
+                (Some(requests), None) => requests.iter().map(|r| mesh_input::MeshInput::of(geometry.clone(), Some(r))).collect(),
+                _ => Vec::new(),
+            };
             Ok((doc, keys, kept))
         }).and_then(|(doc, keys, kept)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
@@ -632,16 +686,15 @@ fn main() {
             document::Kind::Assembly => match survey.as_deref() {
                 Some(body) => Err(Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.")
                     .with_params(json!({"body": body}))),
-                None => placement::replay(doc, request, kept),
+                None => placement::replay(doc, requests, kept),
             },
-            document::Kind::Part => replay_keyed(doc, request, false, keys, survey.as_deref(), kept),
+            document::Kind::Part => replay_keyed(doc, requests, false, keys, survey.as_deref(), kept),
         })
     });
     step::commit_cache(started.elapsed());
-    println!(
-        "{}",
-        result.unwrap_or_else(|e| e.reply())
-    );
+    for line in each_size(n, result) {
+        println!("{line}");
+    }
 }
 
 /// The server's limit on a request that replays `doc`, started at `started` (cad_document_v7.md section 10,
