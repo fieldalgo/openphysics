@@ -50,6 +50,7 @@ Pre-registered before the code (references measured on main 13f07f4, Linux):
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import subprocess
 
@@ -85,6 +86,15 @@ def solve(d):
     d = copy.deepcopy(d)
     d["results"] = {"plots": False, **({"group_index": d["results"]["group_index"]} if "group_index" in d.get("results", {}) else {})}
     return run(Document.from_dict(d), False)
+
+
+@functools.lru_cache(maxsize=None)
+def opened_strip():
+    """The strip over a substrate in an open window, 2 modes, with its group index: K3 reads the modes, K8 both. The
+    group index leaves every other array of the run as it is without it."""
+    d = json.loads(build("strip_substrate", 2, edges=ALL))
+    d["results"]["group_index"] = {"wavelength_step": "1 nm"}
+    return solve(d)
 
 
 def confinement(result, region=0):
@@ -237,7 +247,7 @@ def test_k13_template_fourth_mode_below_the_cladding():
 def test_k3_closed_targeted_against_the_open_default(tmp_path):
     from test_open_boundary_mode_identity import bounds, studio, studio_side
     closed = solve(json.loads(targeted("strip_substrate", 1, 2.46)))
-    opened = solve(json.loads(build("strip_substrate", 2, edges=ALL)))
+    opened = opened_strip()
     m = studio({"kind": "match", "pairs": [[studio_side(closed), studio_side(opened, bounds(opened))]]}, tmp_path)[0]
     pair = [p for p in m["pairs"] if p["accepted"]]
     delta = closed.effective_index[0][0].real - opened.effective_index[0][pair[0]["b"][0]].real if pair else None
@@ -332,9 +342,7 @@ def test_k8_the_group_index_of_a_closed_targeted_run():
     d = json.loads(targeted("strip_substrate", 1, 2.46))
     d["results"]["group_index"] = {"wavelength_step": "1 nm"}
     closed = solve(d).group_index()[0][0]
-    o = json.loads(build("strip_substrate", 2, edges=ALL))
-    o["results"]["group_index"] = {"wavelength_step": "1 nm"}
-    opened = solve(o)
+    opened = opened_strip()
     core = int(np.argmax(opened.effective_index[0].real))
     print(f"\nK8 n_g closed {closed}, open {opened.group_index()[0]}")
     assert np.isfinite(closed) and abs(closed.real - opened.group_index()[0][core].real) <= 2e-3
