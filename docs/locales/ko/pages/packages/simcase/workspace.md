@@ -2222,22 +2222,54 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 
   다른 경계는 절연입니다(`I-DEFAULT-BOUNDARY`, 다른 알림·경고와 함께 나옴).
 - **수지.** "inward currents sum to S A/m; relative charge balance R"(들어오는 전류의 합과 상대 전하 수지). 상대 수지는 요약의 값입니다.
-- **시간에 따라.** 슬라이더가 실행의 상태를 넘깁니다. 상태 0은 초기 상태입니다: 그 행은 —이고, 값은 "initial state: nothing solved yet"(초기 상태: 아직 풀지 않음)입니다. 이력은 경계마다 들어오는 전류를 시간에 대해 그립니다.
-- **엔진의 보고.** 종류의 요약에 있으면, 값에 전류 행마다 반올림 바닥을 그 척도로 나눈 값("Rounding floor over scale,
-  electrolyte current rows"와 "…, solid (electrode) current rows"; 1을 넘으면 바닥이 묶음)이 더해지고, 첫 걸음이 초기
-  상태에서 멈춰 정상 시작에서 다시 풀린 시간 실행에는 "First time step"이 더해집니다. 경고 목록은 `W-ROUNDING-RESOLUTION`을
-  그 말이 가리키는 다공 전극에, `I-FIRST-STEP-RESTARTED`를 물리 항목에 둡니다. 그것이 없는 요약(앞선 엔진)은 값과 경고를
-  예전처럼 보입니다.
-- **수렴하지 않는 풀이**는 물리 항목에서 `E-SOLVE-STOPPED`로, 엔진의 말로 거부됩니다.
+- **시간에 따라.** 슬라이더가 푼 모든 시각을 넘깁니다. 상태 0은 초기 상태입니다: 그 행은 —이고, 값은 "initial state: nothing solved yet"(초기 상태: 아직 풀지 않음)입니다. 이력은 경계마다 들어오는 전류를 시간에 대해 그립니다.
+  - 행, 값, 수지는 모든 시각에 남깁니다. 장은 많아야 101개 순간, 그리고 모든 시각의 행과 함께 8 MB에 드는 만큼만
+    남깁니다(고르게, 처음과 끝을 넣어). 그보다 적으면 기록이 그 순간을 나열하고(`steps.fields_at`), 슬라이더 곁에
+    "fields kept at N of M instants; the rows and values have every instant"(장은 M개 순간 중 N개만 남김; 행과 값은 모든
+    순간)라고 씁니다.
+  - 장이 없는 시각에서 지도는 비어 있고 "the fields of this instant were not kept"(이 순간의 장은 남기지 않았습니다)라고
+    말하며, 탐침도 그렇게 읽습니다. 행, 값, 수지는 그 시각의 것입니다. 지도는 마지막으로 보인 지도의 색 범위, 확대와
+    이동, 장을 그대로 두므로, 장이 있는 시각으로 돌아가도 튀지 않습니다.
+  - 장이 모든 시각에 드는 실행에는 그런 목록이 없고, 기록은 예전과 같습니다.
+- **엔진의 보고.** 종류의 요약에 있으면:
+  - 상태마다 값에 전류 행마다, 그리고 다공 전극마다 반올림 바닥을 그 척도로 나눈 값이 더해집니다("Rounding floor over
+    scale, electrolyte current rows", "…, solid (electrode) current rows", "…, solid (electrode) current rows of
+    *전극*"; 1을 넘으면 바닥이 묶음);
+  - 처음 푼 시각(t₁)의 값에 첫 걸음의 보고가 더해집니다. 첫 걸음이 초기 상태에서 멈춰 정상 시작에서 다시 풀렸으면
+    "First time step"(첫 시간 걸음)이 나오고, 이어서 첫 시도가 멈춘 까닭이 엔진의 말로(`first_attempt`) 나옵니다.
+    "First step checked against two half steps"(첫 걸음을 반 걸음 둘과 견주었는지)는 yes나 no입니다(`first_step_halved`).
+
+  이 키가 없는 요약(앞선 엔진)은 값을 예전처럼 보입니다.
+- **경고**는 종류의 말로, 종류의 경로가 가리키는 행에 나옵니다:
+  - `I-FIRST-STEP-RESTARTED`는 물리 항목에;
+  - `W-STEP-HALVES-DISAGREE`는 그 경로가 가리키는 다공 전극에, 경계 전극이면 물리 항목에;
+  - `W-NEGATIVE-CONCENTRATION`은 종류가 주면 걸음을 줄이라는 조언과 함께 그 화학종에;
+  - `W-ROUNDING-RESOLUTION`은 그 말이 가리키는 다공 전극에(종류는 `porous_electrodes`를 가리키고, 말이 전극 하나를
+    가리킬 때 화면이 그 전극을 씁니다).
+
+  첫 걸음에 관한 둘(`I-FIRST-STEP-RESTARTED`, `W-STEP-HALVES-DISAGREE`)은 슬라이더가 t₁에 있을 때 "Warnings at this
+  instant"(이 순간의 경고) 아래에도 나옵니다. 다른 경로는 종류가 준 그대로입니다: 걸음을 줄이라는 조언은 해석 시간에
+  관한 것이지만, 그 경고는 종류가 가리키는 전극이나 화학종에 남습니다.
+- **수렴하지 않는 풀이**는 물리 항목에서 `E-SOLVE-STOPPED`로, 엔진의 말로 거부됩니다. 시간 실행의 첫 걸음도 같은 식으로,
+  엔진의 까닭과 다음 단계와 함께 거부됩니다:
+  - 다시 시작한 첫 걸음이 분명히 음인 농도에 닿았거나, 같은 구간을 반 걸음 둘로 푼 것이 그것을 재현하지 않으면: "take
+    smaller first steps: put the first study time closer to 0"(첫 걸음을 줄이라: 첫 해석 시간을 0에 가깝게);
+  - 전류를 모는 문서에서 받아들인 상태가 1e10을 넘으면: 반올림 조언(가까운 수준에서 전위를 재거나, 더 큰 전류를
+    요청);
+  - 두 시작 모두에서 멈춘 첫 걸음.
+
+  종류가 이것을 물리 항목에 주므로 그 행이 선택됩니다. 문서를 고친 뒤나 다른 문서를 연 뒤에 도착한 거부는 그 문서에
+  닿지 않습니다.
 - **한계.** 추정이 30초를 넘는 실행은 먼저 묻습니다("This run takes about N s … Run it?", **Run**과 **Not now**; Escape는 Not now). 메시를 만든 뒤, 풀기 전에 다음을 거부합니다:
   - 삼각형 100,000개 초과(삼각형 176,048개의 2차 전지가 한 스레드로 11.8초);
-  - 8 MB를 넘는 기록.
+  - 8 MB를 넘는 기록(시간 실행: 모든 시각의 행과 함께 한 순간의 장도 들지 않을 때).
 
   거부마다 추정치, 바꿀 것, 그리고 Python과 명령줄에서는 문서가 끝까지 돈다는 것을 말합니다.
 
-검사: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py`,
-`tools/studio_browser/physics2d_electrochem_browser.mjs`(2차 전지, 다공 전극 시간 실행, 확인, 늦은 답을 너비 1440과 390
-픽셀에서).
+검사: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_studio_physics2d_electrochem_transient.py`
+(시간 실행: 등록한 경우들을 푼 모든 시각에서 `simcase.run`과 견줌), `tests/simcase/test_electrochemistry2d_exports.py`,
+`tests/simcase/studio_physics2d_fields_at_view.cjs`, `tools/studio_browser/physics2d_electrochem_browser.mjs`(2차 전지,
+다공 전극 시간 실행, 확인, 늦은 답, t₁의 먼 전지, 거부된 첫 걸음을 너비 1440과 390 픽셀에서).
 
 ### 2D 화면의 접촉
 

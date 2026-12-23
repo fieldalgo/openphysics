@@ -12,8 +12,16 @@
   (positive entering the electrolyte, said in the column's title), its total over the depth when the summary gives
   it, the largest overpotential of a kinetic electrode and, tertiary, each species' inward rate per depth.
 - The balance: the summary's relative charge balance, with the sum of the rows' currents.
-- A transient run's record keeps its states on the shell's time axis (state 0 the initial state, which has no rows:
-  the summary's ``steps`` start at the first solved time); the history draws each boundary's current against time.
+- A transient run's record keeps every solved time on the shell's time axis (state 0 the initial state, which has no
+  rows: the summary's ``steps`` start at the first solved time): the rows, values and balance at every time, the fields
+  at the kept instants only. When fewer instants hold fields than the run has, ``steps.fields_at`` lists them (at most
+  ``MAX_FIELD_INSTANTS``, and as many as fit the record's size with the rows at every time; evenly spaced, the first
+  and the last included). The history draws each boundary's current against time.
+- The first solved state's values add the engine's first-step reports when the summary has them: the restart and why
+  its first attempt stopped (``first_step_restarted``, ``first_attempt``), and whether the step was checked against two
+  half steps (``first_step_halved``). Each state's values add its rounding floor rows (``rounding_floor_excess``), per
+  row and per porous electrode. A diagnostic about the first step (``I-FIRST-STEP-RESTARTED``,
+  ``W-STEP-HALVES-DISAGREE``) names that state (``instant``), so the page lists it there as well.
 
 ``bound`` refuses, after meshing and before the solve, a record that would exceed the shell's size. ``check_extra``
 estimates the triangles (4 A / h²) and the time (a fit of runs on one machine), and the page asks before a run
@@ -28,7 +36,7 @@ import numpy as np
 import simcase
 from simcase import Document
 
-from .physics2d_porous import kept_instants
+from .physics2d_porous import MAX_FIELD_INSTANTS
 from .physics2d_runs import b64
 
 ID = "electrochem2d"
@@ -51,6 +59,11 @@ START_NOTE = "at t = 0 the potential is the solver's start, not a solution"
 EXCESS_ROWS = {"electric_potential": "electrolyte current rows", "electrode_potential": "solid (electrode) current rows"}
 RESTARTED_NOTE = ("stopped from the initial state and solved from the steady start (the potentials are algebraic: the "
                   "start does not choose the answer)")
+#: the first attempt's reason, after RESTARTED_NOTE, in the engine's words
+FIRST_ATTEMPT = "; the first attempt: {words}"
+HALVED_ROW = "First step checked against two half steps"
+#: the diagnostics about the first step, which the page also lists at the first solved state
+FIRST_STEP_CODES = ("I-FIRST-STEP-RESTARTED", "W-STEP-HALVES-DISAGREE")
 INITIAL_NOTE = "initial state: nothing solved yet"
 #: the keys that name a boundary, in the order the rows read them
 CONDITIONS = ("electrodes", "prescribed_electric_potential", "inward_current_density", "prescribed_electrode_potential",
@@ -114,10 +127,38 @@ def condition_of(entry, tag) -> str:
     return ", ".join(key.replace("_", " ") for key in CONDITIONS if tag in (entry.get(key) or {}))
 
 
-def record_bytes(nodes, triangles_, fields, states, rows) -> int:
+def record_bytes(nodes, triangles_, fields, states, rows, kept=None) -> int:
+    """The estimated size of a record: the fields at ``kept`` instants (all ``states`` when not given) and once more at
+    the top level, the rows at every state."""
+    kept = states if kept is None else kept
     raw = (MESH_BYTES_PER_NODE * nodes + MESH_BYTES_PER_TRIANGLE * triangles_
-           + BYTES_PER_FIELD_NODE * fields * nodes * (states + 1))
+           + BYTES_PER_FIELD_NODE * fields * nodes * (kept + 1))
     return int((raw * 4 / 3 + (JSON_BYTES_PER_STATE + JSON_BYTES_PER_ROW * rows) * states) * RECORD_MARGIN)
+
+
+def keep_count(nodes, triangles_, fields, states, rows) -> int:
+    """How many instants' fields the record keeps: at most MAX_FIELD_INSTANTS, and as many as fit RECORD_BYTES with the
+    rows at every state (0: not even one)."""
+    from .physics2d_runs import RECORD_BYTES
+    keep = min(states, MAX_FIELD_INSTANTS)
+    while keep and record_bytes(nodes, triangles_, fields, states, rows, keep) > RECORD_BYTES:
+        keep -= 1
+    return keep
+
+
+def kept_of(count, keep) -> list:
+    """The instants whose fields the record keeps: all when ``keep`` reaches ``count``, else ``keep`` evenly spaced
+    indices, the first and the last included (the last alone when ``keep`` is 1)."""
+    if keep >= count:
+        return list(range(count))
+    if keep == 1:
+        return [count - 1]
+    return sorted({int(round(i * (count - 1) / (keep - 1))) for i in range(keep)})
+
+
+def _kept(meshed, entry, states) -> list:
+    m = meshed if not isinstance(meshed, tuple) else meshed[0]
+    return kept_of(states, keep_count(len(m.nodes), len(m.triangles), field_count(entry), states, len(tagged(entry))))
 
 
 def _ends(words) -> str:
@@ -129,13 +170,19 @@ def bound(document, meshed):
     from .physics2d_runs import RECORD_BYTES
     _name, e = _entry(document)
     times = _times(document)
-    states = len(kept_instants(len(times))) if times else 1
+    states = len(times) if times else 1
     m = meshed[0]
-    size = record_bytes(len(m.nodes), len(m.triangles), field_count(e), states, len(tagged(e)))
-    if size <= RECORD_BYTES:
-        return None
-    what = (f"the record of {states} states on this mesh ({len(m.triangles)} triangles)" if times else
-            f"the record on this mesh ({len(m.triangles)} triangles)")
+    rows = len(tagged(e))
+    if times:
+        if keep_count(len(m.nodes), len(m.triangles), field_count(e), states, rows) >= 1:
+            return None
+        size = record_bytes(len(m.nodes), len(m.triangles), field_count(e), states, rows, 1)
+    else:
+        size = record_bytes(len(m.nodes), len(m.triangles), field_count(e), states, rows)
+        if size <= RECORD_BYTES:
+            return None
+    what = (f"the record of one instant's fields and the rows of {states} states on this mesh ({len(m.triangles)} "
+            "triangles)" if times else f"the record on this mesh ({len(m.triangles)} triangles)")
     change = "fewer study times or a coarser mesh" if times else "a coarser mesh"
     return {"detail": _ends(f"{what} would hold about {size / 1e6:.3g} MB; Studio keeps at most "
                             f"{RECORD_BYTES / 1e6:.3g} MB ({change})"),
@@ -188,7 +235,7 @@ def _rows(state, entry, species, total):
     return rows
 
 
-def _values(state, s, entry, species, mesh_text):
+def _values(state, s, entry, species, mesh_text, first=False):
     rows = [["Distribution", s["distribution"], None], ["Mesh", mesh_text, None],
             ["Newton iterations", state["iteration_count"], None],
             ["Final relative residual", state["relative_residual"]["value"], None],
@@ -209,9 +256,30 @@ def _values(state, s, entry, species, mesh_text):
     # each current row over its scale (above 1 the floor binds), and a first time step solved again from the steady
     # start
     for row, v in (state.get("rounding_floor_excess") or {}).items():
-        rows.append([f"Rounding floor over scale, {EXCESS_ROWS.get(row, row.replace('_', ' '))}", v["value"], None])
+        rows.append([f"Rounding floor over scale, {excess_label(row)}", v["value"], None])
+    if first:
+        rows += first_step_rows(s)
+    return rows
+
+
+def excess_label(row) -> str:
+    """The words of a rounding_floor_excess key: a row ("electrode_potential"), or a row of one porous electrode
+    ("electrode_potential:electrode")."""
+    field, _, region = str(row).partition(":")
+    words = EXCESS_ROWS.get(field, field.replace("_", " "))
+    return f"{words} of {region}" if region else words
+
+
+def first_step_rows(s) -> list:
+    """The first step's reports, as the summary gives them (an older summary has none of these keys): the restart,
+    with the first attempt's reason in the engine's words when there is one, and whether the step was checked against
+    two half steps."""
+    rows = []
     if s.get("first_step_restarted") is True:
-        rows.append(["First time step", RESTARTED_NOTE, None])
+        words = str(s.get("first_attempt") or "")
+        rows.append(["First time step", RESTARTED_NOTE + (FIRST_ATTEMPT.format(words=words) if words else ""), None])
+    if isinstance(s.get("first_step_halved"), bool):
+        rows.append([HALVED_ROW, "yes" if s["first_step_halved"] else "no", None])
     return rows
 
 
@@ -223,7 +291,8 @@ def _balance(state):
 
 def warning_path(d, entry):
     """A diagnostic's path, as the page marks it. W-ROUNDING-RESOLUTION names porous_electrodes and, in its words, the
-    electrode ("in 'electrode'"): the path is made that electrode's, so the warning marks its row."""
+    electrode ("in 'electrode'"): the path is made that electrode's, so the warning marks its row. Every other path is
+    the kind's."""
     path = d.get("path") or None
     if d.get("code") == "W-ROUNDING-RESOLUTION" and path and path.endswith(".porous_electrodes"):
         named = [r for r in (entry.get("porous_electrodes") or {}) if f" in {r!r}" in str(d.get("message", ""))]
@@ -242,7 +311,7 @@ def record(result) -> dict:
     n = len(x)
     transient = "time" in a
     states = len(a["time"]) if transient else 1
-    kept = kept_instants(states)
+    kept = _kept(result.mesh, entry, states) if transient else [0]
 
     def per_state(key):
         v = np.asarray(a[key], dtype=np.float64)
@@ -301,7 +370,8 @@ def record(result) -> dict:
                     "coordinates": ["x", "y"], "axisymmetric": False},
            **({"masks": masks} if masks else {}),
            "fields": fields, "default_field": "electric_potential", "vector": None,
-           "warnings": [{"code": d["code"], "path": warning_path(d, entry), "message": d["message"]}
+           "warnings": [{"code": d["code"], "path": warning_path(d, entry), "message": d["message"],
+                         **({"instant": 1} if transient and d["code"] in FIRST_STEP_CODES else {})}
                         for d in s.get("diagnostics") or [] if d.get("severity") in ("warning", "info")]}
     if not transient:
         out.update({"values": _values(s, s, entry, species, mesh_text),
@@ -316,19 +386,20 @@ def record(result) -> dict:
         return None if k == 0 else solved[k - 1]
 
     blank = [{"name": tag, "condition": condition_of(entry, tag)} for tag in tagged(entry)]
-    rows = [blank if k == 0 else _rows(state_at(k), entry, species, total) for k in kept]
+    # the rows are small: rows, values and balance at every state; the fields at the kept instants only
+    every = range(states)
+    rows = [blank if k == 0 else _rows(state_at(k), entry, species, total) for k in every]
     values = [[["State", INITIAL_NOTE, None], ["Mesh", mesh_text, None]] if k == 0 else
-              _values(state_at(k), s, entry, species, mesh_text) for k in kept]
-    balances = [None if k == 0 else _balance(state_at(k)) for k in kept]
+              _values(state_at(k), s, entry, species, mesh_text, first=k == 1) for k in every]
+    balances = [None if k == 0 else _balance(state_at(k)) for k in every]
     series = [{"name": tag, "values": [(st.get("inward_current_per_depth") or {}).get(tag, {}).get("value") for st in solved]}
               for tag in tagged(entry) if any(tag in (st.get("inward_current_per_depth") or {}) for st in solved)]
     out.update({"values": values[-1],
                 "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note},
                 "balance": balances[-1],
-                "time": {"values": [times[k] for k in kept], "unit": "s", "of": states,
-                         **({"note": f"fields kept at {len(kept)} of {states} instants (evenly spaced); the history and "
-                                     "the values have every instant"} if len(kept) < states else {})},
-                "steps": {"fields": steps_fields, "boundary_rows": rows, "values": values, "balance": balances},
+                "time": {"values": times, "unit": "s", "of": states},
+                "steps": {"fields": steps_fields, "boundary_rows": rows, "values": values, "balance": balances,
+                          **({"fields_at": kept} if len(kept) < states else {})},
                 "history": {"title": "Inward current per depth of each boundary (+ into the electrolyte)", "unit": "A/m",
                             "x": {"values": times[1:], "unit": "s"}, "series": series}})
     return out

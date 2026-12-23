@@ -18,7 +18,14 @@
 //      starts it and Cancel stops it.
 //  B13 a late answer (S0): a transient of a few seconds runs, the secondary cell is opened before it ends; after its
 //      end the secondary cell shows no run and the status line says the earlier run's result was not kept.
-// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=10,11,12,13 runs a subset.
+// Registered 2026-12-23 (the run in time), at the same two sizes:
+//  B20 the far cell in time (porous electrodes at U 0.1 / 3.9 V, collectors 0 / 3.6 V, times 0, 0.25, 0.5, 0.75 s): the
+//      slider at t1 shows "First time step" and "First step checked against two half steps" among the values, and
+//      I-FIRST-STEP-RESTARTED marks the physics entry's row and is listed at that instant (not at t2).
+//  B21 the accelerating cell at U - 0.4 V with one 10 s step: refused, the physics entry's row selected, in the kind's
+//      words with "take smaller first steps"; no run is kept.
+// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=10,11,12,13,20,21 runs a
+// subset.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -27,7 +34,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-electrochem-browser';
-const only = (process.env.B || '10,11,12,13').split(',');
+const only = (process.env.B || '10,11,12,13,20,21').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -207,6 +214,79 @@ async function b13(browser, v) {
   await page.close();
 }
 
+/** The far cell in time: two porous electrodes (0.4 mm each) behind a 0.2 mm separator, U 0.1 / 3.9 V, collectors 0 /
+ * 3.6 V, σ 100 S/m (tests/simcase/test_studio_physics2d_electrochem.py, _two_electrodes). */
+async function farCell() {
+  const doc = await example('electrochemistry_porous_transient'), p = Object.values(doc.physics)[0];
+  doc.geometry.components.cell.features = [
+    {type: 'rect', name: 'left_electrode', material: 'electrolyte', x: 0, y: 0, w: 0.4, h: 0.2},
+    {type: 'rect', name: 'separator', material: 'electrolyte', x: 0.4, y: 0, w: 0.2, h: 0.2},
+    {type: 'rect', name: 'electrode', material: 'electrolyte', x: 0.6, y: 0, w: 0.4, h: 0.2}];
+  p.porous_electrodes.left_electrode = structuredClone(p.porous_electrodes.electrode);
+  p.porous_electrodes.left_electrode.reaction.equilibrium_potential = '0.1 V';
+  p.porous_electrodes.electrode.reaction.equilibrium_potential = '3.9 V';
+  for (const pe of Object.values(p.porous_electrodes)) pe.electrical_conductivity = '100 S/m';
+  p.prescribed_electrode_potential = {left: '0 V', right: '3.6 V'};
+  delete p.bulk;
+  doc.study.time.values = [0, 0.25, 0.5, 0.75];
+  return doc;
+}
+/** The accelerating cell (tests/simcase/test_electrochemistry_start_review.py, accelerating): P made by M + 2e -> P,
+ * cathodic orders M 1 and P 1, U = u, the collector at U + collector, one step to total s. */
+async function accelerating(u, collector, total) {
+  const doc = await example('electrochemistry_porous_transient'), p = Object.values(doc.physics)[0];
+  p.species = {M: p.species.M, P: {charge_number: 0, diffusion_coefficient: '1e-9 m^2/s'}, A: p.species.A};
+  const conc = {M: '100 mol/m^3', P: '1 mol/m^3', A: '200 mol/m^3'};
+  p.bulk.left.concentration = {...conc}; p.initial_concentration = {...conc};
+  Object.assign(p.porous_electrodes.electrode.reaction, {stoichiometry: {M: 1, P: -1}, cathodic_orders: {M: 1, P: 1},
+    reference_concentration: {M: '100 mol/m^3', P: '1 mol/m^3'}, equilibrium_potential: `${u} V`});
+  p.prescribed_electrode_potential = {right: `${u + collector} V`};
+  doc.study.time.values = [0, total];
+  return doc;
+}
+const valueLabels = page => page.$$eval('[data-p2d-values] tr th', rs => rs.map(r => r.textContent));
+const warnedRow = page => page.$eval('#tree [data-p2d-select="type"]', r => r.dataset.p2dWarned ?? null).catch(() => null);
+const hereCodes = page => page.$$eval('[data-p2d-instant-warnings] [data-p2d-warning]', ls => ls.map(l => l.dataset.p2dWarning));
+
+async function b20(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b20-${v.name}.json`, await farCell())); await settle(page, 1500);
+  await runAndWait(page);
+  await page.waitForSelector('[data-p2d-time]');
+  await focusSlider(page); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await settle(page, 500);
+  const d = {label: await page.textContent('[data-p2d-time-label]'), values: await valueLabels(page), warned: await warnedRow(page),
+    here: await hereCodes(page)};
+  d.firstStep = await page.$$eval('[data-p2d-values] tr', rs => rs.filter(r => /^First /.test(r.children[0].textContent)).map(r => [...r.children].map(c => c.textContent)));
+  await page.screenshot({path: join(out, `b20-${v.name}.png`), fullPage: true});
+  await focusSlider(page); await page.keyboard.press('ArrowRight'); await settle(page, 500);
+  d.later = {label: await page.textContent('[data-p2d-time-label]'), values: await valueLabels(page), here: await hereCodes(page)};
+  d.noScroll = await noScroll(page);
+  const ok = /^t = 0\.25 s \(instant 2 of 4\)$/.test(d.label) && d.values.includes('First time step') &&
+    d.values.includes('First step checked against two half steps') &&
+    d.firstStep.some(([l, t]) => l === 'First time step' && t.includes('; the first attempt: Factor is exactly singular')) &&
+    d.firstStep.some(([l, t]) => l === 'First step checked against two half steps' && t === 'yes') &&
+    (d.warned ?? '').includes('I-FIRST-STEP-RESTARTED') && d.here.join() === 'I-FIRST-STEP-RESTARTED' &&
+    /^t = 0\.5 s/.test(d.later.label) && !d.later.values.includes('First time step') && !d.later.here.length &&
+    d.noScroll && !seen.pageErrors.length && !seen.console.length;
+  record(`B20 far cell at t1 ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors});
+  await page.close();
+}
+
+async function b21(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b21-${v.name}.json`, await accelerating(0, -0.4, 10))); await settle(page, 1500);
+  await runAndWait(page);
+  const d = {refused: await page.textContent('[data-p2d-refused]').catch(() => null),
+    selected: await page.$eval('#tree [aria-selected="true"]', r => r.dataset.p2dSelect).catch(() => null),
+    noRun: await page.$('[data-p2d-canvas]') === null, records: seen.records.length, noScroll: await noScroll(page)};
+  await page.screenshot({path: join(out, `b21-${v.name}.png`), fullPage: true});
+  const ok = (d.refused ?? '').includes('two half steps does not reproduce, which is refused') &&
+    (d.refused ?? '').endsWith('Next step: take smaller first steps: put the first study time closer to 0') &&
+    d.selected === 'type' && d.noRun && d.records === 0 && d.noScroll && !seen.pageErrors.length;
+  record(`B21 accelerating cell refused ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
@@ -214,6 +294,8 @@ try {
     if (only.includes('11')) await b11(browser, v);
     if (only.includes('12')) await b12(browser, v);
     if (only.includes('13')) await b13(browser, v);
+    if (only.includes('20')) await b20(browser, v);
+    if (only.includes('21')) await b21(browser, v);
   }
 } finally {
   await browser.close();
