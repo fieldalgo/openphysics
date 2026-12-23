@@ -62,9 +62,10 @@ Refusals:
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary ([what counts as zero](stokes.md#inputs));
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
-- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms. The solve scales the
-  pressure, so this does not depend on the units or on a thin domain
-  ([Units and thin domains](stokes.md#units-and-thin-domains));
+- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms, or whose velocity is
+  uncertain by more than `1e-4` of the largest speed. The solve does not depend on the units. A thin part joined to a thick one
+  and a viscosity contrast above about `1e13` can still be refused
+  ([Units and thin domains](stokes.md#units-and-thin-domains); measured in 2D);
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;

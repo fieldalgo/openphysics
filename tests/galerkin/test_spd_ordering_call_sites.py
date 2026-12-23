@@ -14,7 +14,7 @@ options when called without options, so the spy watches ``_scipy_splu`` there.
 import numpy as np
 import pytest
 
-from galerkin import _elasticity3d, _thermal3d, stokes3d
+from galerkin import _elasticity3d, _saddle_point, _thermal3d, stokes3d
 from galerkin.core import solve as core_solve
 from galerkin.core.solve import spd_options
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -31,7 +31,7 @@ def calls(monkeypatch):
     """Keyword options of every ``splu`` call in the modules that make the factors, by module."""
     seen = {"core": [], "elastic": [], "transient": [], "stokes": []}
     for key, module, name in (("core", core_solve, "splu"), ("elastic", _elasticity3d, "_scipy_splu"),
-                              ("transient", _thermal3d, "_scipy_splu"), ("stokes", stokes3d, "splu")):
+                              ("transient", _thermal3d, "_scipy_splu"), ("stokes", _saddle_point, "splu")):
         original = getattr(module, name)
 
         def spy(A, *args, _key=key, _original=original, **kwargs):

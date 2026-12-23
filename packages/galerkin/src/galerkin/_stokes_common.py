@@ -330,7 +330,7 @@ class Stokes:
         rhs_p = -(B @ u)
         u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
                                                             rhs_u, rhs_p, self.aspect, _ORDERING,
-                                                            _REFINEMENT_STEPS)
+                                                            _REFINEMENT_STEPS, held=u)
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
 
