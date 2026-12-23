@@ -7,7 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
-import {warningsHtml} from './workspace-warnings.mjs';
+import {earlierRunHtml,warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
@@ -82,7 +82,7 @@ class SurfaceView{
 export function createShellView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null;
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,failed=false;
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
@@ -97,7 +97,7 @@ export function createShellView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;failed=false;
   field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -120,9 +120,9 @@ export function createShellView(ctx){
    if(status.status!=='done'){refusal=status.error?.path?{detail:status.error.detail,path:status.error.path,code:status.error.code}:refusal;
     if(refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
+   records.push(record);if(records.length>4)records.shift();failed=false;viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
    say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){say(e.message,'error');}
+  }catch(e){failed=true;say(e.message,'error');}
   finally{running=null;render();}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
@@ -284,6 +284,7 @@ export function createShellView(ctx){
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
+   if(failed)html+=earlierRunHtml(viewed+1);
    html+=warningsHtml(record.warnings);
    html+=`<div class="mag-menus shell-menus"><label>${esc(W.field)} <select data-shell-field>${specs.map(f=>`<option value="${f.name}"${f.name===field?' selected':''}>${esc(f.title)} (${esc(f.unit)})</option>`).join('')}</select></label>`+
     `<label>${esc(W.component)} <select data-shell-component>${comps.map(c=>`<option value="${c}"${c===component?' selected':''}>${esc(c==='magnitude'?W.magnitude:c)}</option>`).join('')}</select></label>`+
