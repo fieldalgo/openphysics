@@ -169,7 +169,7 @@ def test_f2_each_region_takes_its_own_curve():
     assert len(seen) == 2 and "upper" in seen
     by_region = result.summary()["fatigue"]["by_region"]
     assert set(by_region) == seen
-    assert by_region["upper"]["maximum_miner_sum"]["value"] == pytest.approx(want["upper"], rel=1e-9)
+    assert by_region["upper"]["maximum_miner_sum"]["value"] == pytest.approx(want["upper"], rel=1e-9, abs=0)
 
 
 @pytest.mark.parametrize("correction", ["none", "goodman", "gerber", "swt"])

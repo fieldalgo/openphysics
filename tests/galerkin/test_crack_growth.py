@@ -39,7 +39,8 @@ def test_constant_geometry_factor_is_the_closed_form(m, scale):
     assert life.status == "final_length" and life.final_crack_length == scale * a[-1]
     assert np.allclose(life.repeats, [passes(v) for v in a], rtol=1e-12, atol=0)
     middle = np.sqrt(a[1:] * a[:-1])
-    assert np.allclose(life.crack_length_after(load_repeats=[passes(v) for v in middle]), scale * middle, rtol=1e-11)
+    assert np.allclose(life.crack_length_after(load_repeats=[passes(v) for v in middle]), scale * middle,
+                       rtol=1e-11, atol=0)
     assert life.crack_length_after(load_repeats=0.0) == scale * a[0]
 
 
