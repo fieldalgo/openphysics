@@ -391,8 +391,9 @@ def test_xs4_card2_builder_route_with_an_inward_flux_against_skfem():
     _xs("thermoelastic3d-card2-builder-inward-flux", doc, _card2_classes)
 
 
-@pytest.mark.parametrize(("boxes", "modes"), [(TS.EDGE, 1), (TS.CORNER, 3)], ids=["edge", "point"])
-def test_xs5_contact_free_modes_against_skfem(boxes, modes):
+@pytest.mark.parametrize(("boxes", "modes", "motions"), [(TS.EDGE, 1, "rotation about z"),
+                                                         (TS.CORNER, 3, "rotation about x, y and z")], ids=["edge", "point"])
+def test_xs5_contact_free_modes_against_skfem(boxes, modes, motions):
     sk = _skfem()
     from skfem.models.elasticity import lame_parameters, linear_elasticity
 
@@ -403,7 +404,7 @@ def test_xs5_contact_free_modes_against_skfem(boxes, modes):
         with pytest.raises(DocumentError) as caught:
             run(Document.from_dict(data), verbose=False)
     assert (caught.value.code, caught.value.path) == ("E-CONTRACT", "physics.s.supports")
-    assert str(caught.value).endswith(TS.touch(modes))
+    assert str(caught.value).endswith(TS.touch(modes, motions))
     with clock("reference"):
         skmesh = sk.MeshTet(mesh.nodes.T.copy(), mesh.tets.T.copy(), sort_t=False)
         basis = sk.Basis(skmesh, sk.ElementVector(sk.ElementTetP1()))
