@@ -213,10 +213,11 @@ def meeting_potentials(held):
             if abs(va - vb) > 1e-12 * max(abs(va), abs(vb)) and not at_a.isdisjoint(at_b)]
 
 
-def warn_potential_jump(doc, path, pairs, volts, grows, results):
+def warn_potential_jump(doc, path, pairs, volts, grows, results,
+                        advice="use a value from a boundary away from the corner"):
     """``W-POTENTIAL-JUMP`` at ``path.<later name>`` for each pair of ``meeting_potentials``. Beside the common point
     the field is the jump over (angle x distance), so ``grows`` (the charge, the current) is logarithmic in the
-    element size: ``results`` are numbers of the mesh. Nothing is refused or changed."""
+    element size, and the field itself goes as its inverse: ``results`` are numbers of the mesh. Nothing is refused or changed."""
     from physmat.units import Diagnostic
     for a, b in pairs:
         found = Diagnostic(
@@ -224,7 +225,7 @@ def warn_potential_jump(doc, path, pairs, volts, grows, results):
             f"{a!r} ({volts[a]:.6g} V) and {b!r} ({volts[b]:.6g} V), {abs(volts[a] - volts[b]):.6g} V apart, meet with no "
             "gap between them: near the corner "
             f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
-            "the problem. Leave a gap between the two boundaries, or use a value from a boundary away from the corner")
+            f"the problem. Leave a gap between the two boundaries, or {advice}")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message
                    for d in doc.diagnostics):
             doc.diagnostics.append(found)
