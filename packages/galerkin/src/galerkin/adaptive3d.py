@@ -41,9 +41,10 @@ from scipy.special import roots_jacobi
 from . import _spd_solve
 from .adaptive import STOP_REASONS, AdaptiveIteration
 from .core.checks import positive_integer, positive_real
-from .core.materials import is_per_region, region_property
+from .core.materials import is_per_region
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_text
+from ._tetra_materials import region_property
 
 __all__ = ["AdaptiveSteadyHeat3DResult", "MeshNotKuhnError", "kuhn_mesh", "solve_steady_heat_adaptive_3d"]
 
@@ -334,8 +335,7 @@ def _gradients(nodes, tets):
 
 
 def _conductivity(mesh, value):
-    k = region_property(mesh, value, "thermal_conductivity", positive=True)
-    return np.broadcast_to(np.asarray(k, dtype=float), (len(mesh.tets),)).copy()
+    return region_property(mesh, value, "thermal_conductivity", positive=True)
 
 
 def _source(mesh, source, points, part=slice(None)):
@@ -348,8 +348,7 @@ def _source(mesh, source, points, part=slice(None)):
             raise ValueError("heat_source_density callback must return finite values of shape (Q,)")
         return values.reshape(t, q)
     if is_per_region(source):
-        values = np.broadcast_to(np.asarray(region_property(mesh, source, "heat_source_density"), dtype=float),
-                                 (len(mesh.tets),))[part]
+        values = region_property(mesh, source, "heat_source_density", positive=False)[part]
         return np.broadcast_to(values[:, None], (t, q)).copy()
     if isinstance(source, (bool, np.bool_)) or not isinstance(source, (int, float, np.integer, np.floating)) \
             or not np.isfinite(float(source)):
