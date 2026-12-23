@@ -20,6 +20,14 @@ under the motion:
 
 A moving body may not share a face with a conductor at rest or with another motion (a sliding contact).
 
+The shape check is a faceting tolerance, not a proof of symmetry: an axis offset of 0.15 of the radius or an elliptic
+cross-section of axis ratio 1.15 can pass on a coarse mesh, and then the loss is 8 to 14 % off.
+
+Registered criteria not met (docs/packages/galerkin/eddy_current_3d.md#moving-conductors): the slab at speed
+(lift/drag 17 to 61 % off; the outer walls and the mesh), lift at low speed (a second-order quantity), the strip's
+convergence orders and AC drag, the rotating sphere at a/delta = 2, TEAM problem 9b; no moving conductor with
+mu_r != 1 has been checked against an external value.
+
 The motional matrix C_ij = int sigma (v x curl W_j) . W_i dV, with v linear on each tetrahedron (exact for both
 kinds), is integrated exactly: curl W_j is constant and int lam_k W_i dV = M_ka grad lam_b - M_kb grad lam_a,
 M_kl = V (1 + delta_kl) / 20, for W_i = lam_a grad lam_b - lam_b grad lam_a. C annihilates gradients

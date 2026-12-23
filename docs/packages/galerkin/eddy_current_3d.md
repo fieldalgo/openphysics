@@ -228,6 +228,9 @@ the gates compare the iterative solve with the direct solve on the same mesh.
 
 ## Moving conductors
 
+**No moving conductor with μr ≠ 1 has been checked against an external value** (TEAM problem 9b, the one tried, was
+not reconstructed; see below).
+
 `motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
 (`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
 the conductor moves, and J = σ(E + v×B) in that fixed (Eulerian) frame. Velocity in m/s, angular velocity in rad/s
@@ -236,10 +239,16 @@ shape unchanged are taken:
 
 - **Translation**: every face between the moving body and the rest of the mesh must be parallel to the velocity
   (|v̂·n| ≤ 1e-9); faces on the domain boundary are exempt, so a plate, a bar or a tube runs through the domain
-  boundary with a constant cross-section.
+  boundary with a constant cross-section. Leave the faces where it leaves the domain **natural** (n × H = 0): a flux
+  wall there pins the tangential A where the conductor carries its field out and a thin layer forms (measured on a
+  10 mm plate at 2.5 w in a ±50 mm box: drag +98.8 % with flux walls there, +12 % with natural faces). The solve warns
+  (`MovingConductorBoundaryWarning`) and counts those faces in `motion_info["flux_wall_exits"]`.
 - **Rotation**: a body of revolution about the axis. A face is accepted while |v·n| ≤ Ω ℓ_F at its vertices (ℓ_F its
   longest side; a facet of a surface of revolution reaches ℓ_F/(2r) on a polygon prism and about ℓ_F/(√3 r) on a
-  sphere) and |v̂·n| ≤ 0.3; a cube, a square bar, a tilted or eccentric axis are refused.
+  sphere) and |v̂·n| ≤ 0.3; its faces on the domain boundary are checked too, so a body cut by the boundary (half a
+  cylinder on a symmetry plane through the axis) is refused. A cube, a square bar and a tilted axis are refused. The
+  check is a faceting tolerance, not a proof of symmetry: an axis offset of 0.15 of the radius or an elliptic section
+  of axis ratio 1.15 passed on a coarse mesh, and the loss was then 8 to 14 % off.
 - A moving body may not touch a conductor at rest or with another motion (no sliding contact).
 
 Two formulations:
@@ -247,8 +256,10 @@ Two formulations:
 - **ω > 0**: the A* system gains the motional matrix C_ij = ∫σ(v × curl W_j)·W_i dV (exact: v is linear on each
   tetrahedron), S = K + jω M_σ − C. C annihilates gradients, so the gauge is unchanged.
 - **`angular_frequency=0`** (steady motion with DC coils or a static wall field; new): A on the magnetostatic
-  tree–cotree gauge and a nodal potential φ on the conductors, J = σ(−∇φ + v×curl A), with φ = 0 on flux walls and one
-  node fixed in a conducting part that touches no wall. Without motion it gives magnetostatics with idle conductors.
+  tree–cotree gauge and a nodal potential φ on the conductors, J = σ(−∇φ + v×curl A). φ is one constant on each
+  connected flux wall, and separate walls float (they are not shorted to each other), as they do at ω > 0; one value
+  is fixed in each group of conductors and the walls they touch. Two separate walls give the steady force of the
+  ω → 0 limit. Without motion it gives magnetostatics with idle conductors.
 
 Both systems are not symmetric and are solved directly by SuperLU with the COLAMD ordering (`solver="hx-pcg"` is
 refused with motion; a voltage-driven conductor at ω = 0 is refused). A zero velocity is no motion: the bytes of the
@@ -259,7 +270,10 @@ advection can resolve. **Above Pe = 1 the solve is refused** (the error names th
 1 and the refinement along v that would bring them to 1) unless `accept_peclet=True`; then it runs, issues
 `MovingConductorPecletWarning` and records the numbers in `motion_info`. There is no stabilisation (upwinding): past
 Pe ≈ 2 the drag falls fast while lift and other quantities barely move, so a run can look converged in one quantity and
-be badly wrong in another (M8 below). For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
+be badly wrong in another (M8 below). Pe ≤ 1 does not resolve the layer across the thickness either: a 50 mm copper
+plate at 30 m/s with two layers had its lift 72 % low. `motion_info["skin_cells"]` gives the fewest cells per
+estimated skin layer (the smaller of sqrt(2/(ωμσ)) and the motional layer sqrt(2L/(μσ|v|)), L the body's extent
+along v), and fewer than two warn. For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
 **along the motion** sets it, not the layers across the thickness.
 
 Results add `motion_info` (Pe, the shape-check ratios, the formulation), `lorentz_force` and `lorentz_torque` per moving
@@ -294,10 +308,12 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 
 - **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
   lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
-  truncation and the mesh at Pe near 1 contribute. After the judged runs, the walls at 4h, 6h and 8h on one mesh at
-  1.9 w gave a drag 38, 21 and 14 % above the exact slab (lift −8.5, −6.3, −6.0 %): the walls' error falls only about
-  as their distance to the power −1.45, so near the drag maximum flux walls closer than about 20h to the loop leave
-  more than 3 % in the drag. Place the outer walls far, or check the result against a run with them farther.
+  truncation and the mesh at Pe near 1 contribute. After the judged runs (not judged): the judged runs had flux walls
+  on the faces where the plate leaves the domain. With those faces natural, the drag at 1.9 w was 5.4, 6.0 and 6.2 %
+  above the exact slab with the outer faces at 4h, 6h and 8h (with flux walls there: 38, 21 and 14 %), and on M4's mesh
+  lift/drag was −10 … −14 % instead of −17 … −61 % (drag +3.7 … +8.0 %, lift −7 %, the maximum at 2.27 w against
+  1.95 w). The exit faces were the main error and the walls' distance a small one; the rest is the mesh, which has
+  1.0–1.3 cells per skin layer there. Leave the faces where a moving body leaves the domain natural.
 - **Lift at low speed** is a second-order quantity (0.8–2.3 % of the drag): its error, 0.5–0.9 % of the drag, is what a
   relative criterion on it measures. The same holds for the strip's AC drag.
 - **TEAM 9b**: the measured voltage falls with speed where the published one rises. Run the other way (the pickup coil
@@ -355,6 +371,8 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 
 ## Limits
 
+- **No moving conductor with μr ≠ 1 has been checked against an external value**: TEAM problem 9b, the one tried,
+  was not reconstructed ([moving conductors](#moving-conductors)).
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
   R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
   R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D
