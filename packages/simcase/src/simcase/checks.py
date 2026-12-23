@@ -20,7 +20,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
   another one of the document is at least 250 K;
 - ``W-MESH-INPUT-UNUSED``: a mesh input without effect: ``mesh.grading`` in a document none of whose physics reads
-  it, and the ``element_size`` of a void feature, a void background or a segment (``unmeshed_sizes``).
+  it, and the ``element_size`` of a segment or of a void that no meshed region touches (``unmeshed_sizes``).
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -361,19 +361,36 @@ def _accepted(result, path: str, d: Diagnostic) -> Diagnostic:
     return acknowledge(d, reason) if reason is not None and d.severity != "error" else d
 
 
-def unmeshed_sizes(result) -> list[Diagnostic]:
-    """The ``element_size`` that a version 1 component gives to what is not meshed."""
+def _acts_on_an_edge(doc, comp, name) -> bool:
+    """Whether the size of the void ``name`` ("background" too) of a 2D component acts on the mesh: a void has no triangles,
+    and its size is that of its edge with a meshed region (``geometry_engine._void_edge_sizes``)."""
+    from .diagnostics import CodedError
+    from .geometry_document import GeometryError
+    from .thermal_regions import _sizes_a_mesh, handoff_03
+    if comp.dimension == "3d":
+        return False
+    try:
+        rc = handoff_03(doc).complex()
+        return _sizes_a_mesh(rc, rc.select(name)[1])
+    except (CodedError, GeometryError, ValueError):
+        return True                                                      # not known: nothing is claimed
+
+
+def unmeshed_sizes(result, doc) -> list[Diagnostic]:
+    """The ``element_size`` that a version 1 component gives to what neither is meshed nor has an edge that is."""
     model = result.geometry_model if components(result) else None
     out = []
     for name, comp in (model.components.items() if model is not None else ()):
         at = f"geometry.components.{name}"
         around = "to refine the mesh around it, give a mesh.controls entry with near, far and refinement_distance"
         for i, f in enumerate(comp.features):
-            if f.mesh_size is not None and (f.material is None or f.type == "segment"):
-                what = "a segment, which has no area to mesh" if f.type == "segment" else "void, which is not meshed"
+            if f.mesh_size is not None and (f.type == "segment" or f.material is None and not _acts_on_an_edge(doc, comp, f.name)):
+                what = "a segment, which has no area to mesh" if f.type == "segment" else (
+                    "void, which is not meshed" if comp.dimension == "3d" else "void and no meshed region touches it")
                 out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.features[{i}].element_size",
                                       f"{f.name!r} is {what}, so its element_size has no effect; remove it, or {around}"))
-        if comp.background.get("mesh_size") is not None and comp.background.get("material", "") is None:
+        if comp.background.get("mesh_size") is not None and comp.background.get("material", "") is None \
+                and not _acts_on_an_edge(doc, comp, "background"):
             out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.background.element_size",
                                   "the background is void, which is not meshed, so its element_size has no effect; remove it"))
     return out
@@ -437,7 +454,7 @@ def cross_checks(result, doc) -> None:
             "no physics of this document reads mesh.grading (em.modes2d does), so the mesh is not graded; remove it. "
             "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
     if not result.diagnostics.errors:
-        found += unmeshed_sizes(result)
+        found += unmeshed_sizes(result, doc)
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)
