@@ -47,14 +47,14 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
      velocity.
   3. The fluid's force on the interface is the discrete momentum residual at its interface P2 nodes (vertices and
      edge midpoints; consistent nodal forces).
-  4. **The transfer is T and its transpose Tᵀ.** The fluid's interface position is the linear interpolation T of the
-     solid's interface vertex values: an edge midpoint takes the mean of its two end vertices, because the fluid's
-     P2 mesh is the lift of its moved vertices. The solid's load is Tᵀ of the fluid's force: the force at an
-     interface vertex goes to that vertex, and the force at an edge midpoint goes half to each end vertex. The
-     solid's own interface edge midpoints take no fluid load. This is the energy-consistent transfer for T, not an
-     approximation of it: for every vertex field v, the work of the fluid's forces on T v equals the work of the
-     solid's loads on v, and the total force is handed over exactly. The loads enter `solve_hyperelastic_3d` as
-     `force={vertex: (f_x, f_y, f_z)}`.
+  4. **The transfer.** The fluid's interface position is the linear interpolation T of the solid's interface vertex
+     values: an edge midpoint takes the mean of its two end vertices, because the fluid's P2 mesh is the lift of its
+     moved vertices. Each fluid interface P2 force loads the solid's P2 node at the same place, vertex to vertex and
+     edge midpoint to edge midpoint, as in the 2D coupling; the total force is handed over exactly. The loads enter
+     `solve_hyperelastic_3d` as `force={node: (f_x, f_y, f_z)}`. An earlier version handed each midpoint force half
+     to each end vertex (Tᵀ). That keeps the total force, but the quadratic solid does not keep its interface
+     midpoints on the chords, so a pressure reached it as point loads at its vertices, where the consistent load of
+     a uniform pressure is zero; the solid dented and the coupling read the dents back (gates P and C below).
   5. The solid is solved in one load step to the relative residual 1e-10 (`SOLID_TOLERANCE`).
   6. IQN-ILS (interface quasi-Newton with an inverse least-squares Jacobian, QR-filtered columns; the default) or
      Aitken relaxation updates d, both starting with the relaxation 0.5. The iteration stops when the change of d
@@ -62,7 +62,10 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
      is raised with the change history and no result.
 - **Forces.** `fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity)` sums the same residual over
   the P2 nodes of face tags of a `NavierStokes3DResult` (minus the residual: the force of the fluid on the wall).
-  The residual has no body-force term.
+  The residual has no body-force or traction term; in the coupling the traction load of a traction face that meets
+  the interface is left out of the interface force.
+- **Load steps.** With `load_steps=n` the inflow and the tractions are ramped in n equal steps; each step is coupled
+  to the tolerance from the state of the step before.
 - **Outflow.** A fluid face without data is traction free in the symmetric-gradient form, (−p I + 2μ ε(u)) n = 0.
 
 ## Inputs
@@ -71,21 +74,26 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
 |---|---|
 | `mesh` | a `galerkin.Mesh3D` with exactly the regions `fluid_region` and `solid_region` (default "fluid" and "solid"), every exterior face tagged; build a slab with `meshine.extrude` and `galerkin.from_mesher` |
 | `mass_density`, `dynamic_viscosity` | the fluid's constants > 0 |
-| `prescribed_velocity` | `{tag: value}` on the fluid's exterior face tags, as in `solve_navier_stokes_3d` (a 3-vector with `None` for a free component, or a callable of the points); at least one fluid tag must be left without data |
+| `prescribed_velocity` | `{tag: value}` on the fluid's exterior face tags, as in `solve_navier_stokes_3d` (a 3-vector with `None` for a free component, or a callable of the points); at least one fluid tag must leave its normal velocity free |
+| `traction` | `{tag: value}` on fluid faces: the traction σn in Pa, as in `solve_navier_stokes_3d` |
 | `youngs_modulus`, `poisson_ratio`, `model` | the solid's material; `model=None` is `StVenantKirchhoff()` |
 | `prescribed_displacement` | `{tag: (u_x, u_y, u_z)}` in m on the solid's exterior face tags, `None` for a free component; it holds every P2 node of those faces |
 | `coupling` | "iqn-ils" (default) or "aitken" |
 | `relative_tolerance`, `iteration_limit` | the coupling's stopping rule (1e-8, 50) |
 | `mesh_stiffness` | "volume" (1/volume, the default) or "uniform" |
 | `solver`, `schur_complement` | the flow's linear solver, as in `solve_navier_stokes_3d`: "direct" (default) or "gmres" |
+| `load_steps` | the number of equal steps of the ramp of the inflow and the tractions (1) |
 
 Refused: a moved fluid mesh that inverts a tetrahedron (`FsiConvergenceError` naming it); fluid and solid regions
 that share no interface (ValueError); a third region (ValueError naming it); a tag named "interface" in the mesh or
 in `prescribed_velocity` (it is reserved for the shared faces); a fluid enclosed by prescribed velocities, every
-fluid tag holding data (ValueError); tags that are not exterior faces of the right region. A flow or solid solve
+fluid tag holding its normal velocity (ValueError; a face with no data, a traction or a free normal component, such
+as `(None, 0.0, 0.0)` on a face normal to x, keeps the fluid open); tags that are not exterior faces of the right
+region. A flow or solid solve
 that fails raises `FsiConvergenceError` with that error chained. A "direct" request above 150,000 flow unknowns
 warns (`ResourceWarning`) with its estimated memory, the measured 9.2 GiB at 115,700 unknowns scaled with the square
-of the unknowns.
+of the unknowns. "gmres" on a fluid mesh whose edge ratio exceeds 4 warns before the first solve, and a converged
+moved fluid tetrahedron below 0.3 of its reference volume warns (`UserWarning`, `SQUEEZE_WARNING`).
 
 `region_submesh_3d(mesh, region)` extracts one region with its tags and an "interface" tag (wound out of the region).
 
@@ -93,21 +101,31 @@ of the unknowns.
 
 `SteadyFsi3DResult` holds `flow` (the `NavierStokes3DResult` on the deformed fluid mesh), `solid` (the
 `NeoHookean3DResult` of `solve_hyperelastic_3d`, whatever the model) on `solid_mesh`, the reference `fluid_mesh`,
-the maps from region to mesh nodes, `interface_vertices` with their loads `interface_force` (N), the fluid's
-interface P2 nodes with their forces (`fluid_interface_nodes`, `fluid_interface_force`, N) and the
-`coupling_history`.
+the maps from region to mesh nodes, the fluid's interface P2 nodes with their forces (`fluid_interface_nodes`,
+`fluid_interface_force`, N), the solid's nodes at the same places with the loads handed to them (`interface_nodes`,
+`interface_force`, N), the `coupling_history` of the last load step, the `load_step_histories` and the
+`smallest_volume_ratio` of the moved fluid mesh.
 
 ## Validation
 
 The cases, gates and predictions were registered on 2026-12-23 before any coupled 3D run, with two amendments
-before the first run; no threshold was changed afterwards. A gate that fails is marked in bold in the verdict
-column, with its number. Unit gates of the pieces:
+before the first run; no threshold was changed afterwards. A third amendment, after an independent review, replaced
+the Tᵀ transfer by the node-to-node transfer, withdrew the gate T (the work identity of Tᵀ), added the gates P and
+C, and had every coupled gate rerun; the tables give the numbers of the rerun, with the earlier ones where they
+moved. A gate that fails is marked in bold in the verdict column, with its number. Unit gates of the pieces:
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
-| T, the transfer: random fluid interface forces F and solid vertex fields v on a small duct, and the converged S and B L1 states | Σ F·(T v) = Σ (TᵀF)·v within 1e-12 relative | ≤ 3.3e-16 | met |
+| the transfer: each fluid interface P2 node and the solid node it loads (small duct, S, B) | the same place | 0 m apart | met |
+| P, pressure on a cube: a unit P2 solid cube (2³ Kuhn cells) on rollers under a fluid box at rest whose top carries the traction (0, 0, −p), against the closed form a (λ + 2μ)(a² − 1)/2 = −p, ν 0.3 and 0.49 | every interface vertex's u_z within 1e-6 | 7.5e-12; 6.3e-11 (with Tᵀ: 1.21 and 10.9, mean u_z 1.81 and 8.69 times the exact) | met |
+| C, a compliant layer: a channel 1 × 0.1 m over a solid layer 0.1 m thick (28 × 6 cells, clamped base and ends), extruded one layer of 0.05 m, against `solve_fsi_steady_2d` on the same section | interface u_y at x = 0.5 m and largest \|u_y\| within 2 %, mean inflow pressure within 1 % | 0.05 %, 0.25 %; 0.02 % (with Tᵀ: 65 %, 66 %; 0.11 %) | met |
 | the extension of an affine motion held on the boundary, on a Kuhn grid with its interior nodes moved at random (volumes 0.26 to 1 of the largest) | reproduced within 1e-12 | uniform stiffness 3.8e-16; default 1/volume stiffness 2.5e-2 | uniform stiffness: met (3.8e-16); default 1/volume stiffness: 2.5e-2, **registered, not met** |
-| U, the St. Venant–Kirchhoff model and the vertex load | see [3D hyperelasticity](hyperelasticity3d.md#st-venantkirchhoff-model-and-vertex-loads) | | met |
+| U, the St. Venant–Kirchhoff model and the nodal load | see [3D hyperelasticity](hyperelasticity3d.md#st-venantkirchhoff-model-and-nodal-loads) | | met |
+| inputs: `(None, 0, 0)` on an outflow normal to x is open; `load_steps` 1 and 3 on P give the same state | accepted; within 1e-6 | accepted; 2.3e-16 | met |
+
+Every benchmark below bends a plate or a bar. A bending load acts through its resultant and its moment, which Tᵀ
+keeps, while a pressure that squeezes a body acts through its distribution over each face; that is why S, B and
+B-soft did not show the fault of Tᵀ, and P and C do.
 
 The 1/volume stiffness does not reproduce an affine motion on unequal element volumes, a property of the operator:
 a node's equation sums the element gradients of its hat function unweighted by volume, which do not cancel there
@@ -125,22 +143,22 @@ refinement on B2 (7468 triangles, about 140k unknowns, "gmres").
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
-| S-a, B1: u_x(A), u_y(A), drag, lift against 2D | each within 1 % | u_x +0.46 %, u_y −1.81 %, drag −0.008 %, lift −0.12 % | u_x, drag, lift met; u_y **registered, not met** (1.81 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab) |
+| S-a, B1: u_x(A), u_y(A), drag, lift against 2D | each within 1 % | u_x +0.14 %, u_y −1.84 %, drag −0.007 %, lift −0.11 % (with Tᵀ: +0.46 %, −1.81 %, −0.008 %, −0.12 %) | u_x, drag, lift met; u_y **registered, not met** (1.84 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab) |
 | S-b, the 3D–2D difference at B2 against B1, each quantity | smaller at B2 | no B2 state | **not decidable**: the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4) |
 | S-c, max \|u_z\| / max \|u\| of the fluid | ≤ 1e-2 at B1 and B2, smaller at B2 | B1 1.55e-3; no B2 state | B1 met; B2 part **not decidable**: the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4) |
-| F1, the sum of the solid's loads against the fluid's interface force | ≤ 1e-13 per component, relative to the total | 8.6e-16 | met |
-| F2, the solid's internal force on its free interface components against the applied load; the support reactions against the total load | ≤ 1e-9 of the load norm | 2.8e-13; 4.2e-14 | met |
-| F3, the flow solver's normalized residual at the coupled state | ≤ 1e-10 | 8.3e-13 | met |
-| F4, the residual forces of every prescribed row against ∫ρ(u·∇)u dx | ≤ 1e-8 of the drag | 9.1e-12 | met |
+| F1, the sum of the solid's loads against the fluid's interface force | ≤ 1e-13 per component, relative to the total | 0 (the same numbers) | met |
+| F2, the solid's internal force on its free interface components against the applied load; the support reactions against the total load | ≤ 1e-9 of the load norm | 4.8e-13; 6.0e-14 | met |
+| F3, the flow solver's normalized residual at the coupled state | ≤ 1e-10 | 8.4e-13 | met |
+| F4, the residual forces of every prescribed row against ∫ρ(u·∇)u dx | ≤ 1e-8 of the drag | 9.2e-12 | met |
 
-B1 values: u_x(A) 2.2812e-5 (2D 2.2707e-5), u_y(A) 7.9624e-4 (2D 8.1092e-4), drag 14.2811 (14.2822), lift 0.76513
+B1 values: u_x(A) 2.2739e-5 (2D 2.2707e-5), u_y(A) 7.9598e-4 (2D 8.1092e-4), drag 14.2812 (14.2822), lift 0.76522
 (0.76603) N/m, in 6 coupling iterations (the 2D Aitken coupling takes 11). The predicted u_y within 0.5 % was not
-met. Three measurements made after the run, none of them a gate, locate the difference: the slab's solid alone
-under a uniform load differs from 2D by 0.03 % in u_y(A); the Tᵀ transfer applied to the converged 2D state moves
-u_y(A) by 0.06 %; around the rigid body the slab's lift on the bar is 0.85 % below the 2D lift. The difference is
-in the flow's load on the bar on the split prisms, a discretization error. Against the published Turek–Hron values
-(u_x 2.2705e-5, u_y 8.2088e-4, drag 14.2943, lift 0.76375, reported, no gate) the B1 slab is +0.47 %, −3.0 %,
-−0.09 % and +0.18 %.
+met. The miss is not caused by the transfer: it was −1.81 % with Tᵀ and is −1.84 % with the node-to-node transfer.
+Measurements made after the run, none of them a gate, locate it: the slab's solid alone under a uniform load
+differs from 2D by 0.03 % in u_y(A); around the rigid body the slab's lift on the bar is 0.85 % below the 2D lift.
+The difference is in the flow's load on the bar on the split prisms, a discretization error. Against the published
+Turek–Hron values (u_x 2.2705e-5, u_y 8.2088e-4, drag 14.2943, lift 0.76375, reported, no gate) the B1 slab is
++0.15 %, −3.0 %, −0.09 % and +0.19 %.
 
 At B2 (140,696 flow unknowns) the registered linear solver, "gmres" (fixed in advance because "direct" took 49 min
 and 9.2 GiB at 115,700 unknowns in the 3D Navier–Stokes record), does not converge: in the first flow solve of the
@@ -169,20 +187,22 @@ centroid.
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
-| B, L2 against 5.998e-5 m and 1.3325 N | \|error\| ≤ 5 % for u_x(A) and the drag | u_x(A) 5.8763e-5 m (−2.03 %), drag 1.33565 N (+0.24 %) | met |
-| B, L1 to L2 | the absolute error falls for both | L1: u_x −3.58 %, drag +2.27 %; L2: −2.03 %, +0.24 % | met |
+| B, L2 against 5.998e-5 m and 1.3325 N | \|error\| ≤ 5 % for u_x(A) and the drag | u_x(A) 5.8788e-5 m (−1.99 %), drag 1.33564 N (+0.24 %) (with Tᵀ: −2.03 %, +0.24 %) | met |
+| B, L1 to L2 | the absolute error falls for both | L1: u_x −3.71 %, drag +2.27 %; L2: −1.99 %, +0.24 % (with Tᵀ: −3.58 %, −2.03 % for u_x) | met |
 | B-inflow, L1 | peak 0.2: drag within 10 % of 1.3325 N; peak 0.3: more than 40 % off | +2.27 %; +86.8 % | met |
-| F1, F2, F3, F4 at L1 | as for S | 2.3e-17; 2.0e-14, 3.2e-15; 3.1e-12; 2.3e-11 | met |
-| R, L1, E × 1e4 and × 1e6 | max \|d\| E agrees within 1 % | 1.2e-8 | met |
-| R, L1, E × 1e6 against `solve_navier_stokes_3d` around the undeformed plate | the interface force within 1e-5 relative | 2.1e-10 | met |
+| F1, F2, F3, F4 at L1 | as for S | 0; 3.1e-14, 3.4e-15; 3.2e-12; 2.2e-11 | met |
+| R, L1, E × 1e4 and × 1e6 | max \|d\| E agrees within 1 % | 1.3e-8 | met |
+| R, L1, E × 1e6 against `solve_navier_stokes_3d` around the undeformed plate | the interface force within 1e-5 relative | 2.0e-10 | met |
 
-L1 values: u_x(A) 5.7832e-5 m and drag 1.36275 N in 4 coupling iterations; against Richter's printed 5.92e-5 to
-5.95e-5 m and 1.327 to 1.33 N (reported, no gate) u_x is 2.3 to 2.8 % below and the drag 2.5 to 2.7 % above. At the
+L1 values: u_x(A) 5.7754e-5 m and drag 1.36275 N in 4 coupling iterations; against Richter's printed 5.92e-5 to
+5.95e-5 m and 1.327 to 1.33 N (reported, no gate) u_x is 2.4 to 2.9 % below and the drag 2.5 to 2.7 % above. At the
 printed peak 0.3 m/s the drag is 2.4897 N, 1.83 times that at 0.2 m/s; the verification study reports a factor of
-about 1.8. The claim is written as: B agrees at the corrected peak reported by the verification study.
+about 1.8. The claim is written as: B agrees at the corrected peak reported by the verification study. B hardly moves with
+the transfer (u_x by 0.1 % at L1 and 0.04 % at L2, the drag by less than 1e-5): a plate in bending is carried by the
+resultant and the moment of its load.
 At L2 both converge in 4 coupling iterations; as predicted, the drag lies above the reference and u_x below it,
 as in Richter's own Q1 sequence. Against his printed values, L2's u_x is 0.7 to 1.2 % below and its drag 0.4 to
-0.7 % above. F1 to F4 at L2 are 1.2e-15, 3.8e-14 and 1.6e-14, 9.9e-13 and 1.3e-12; T 2.4e-17.
+0.7 % above. F1 to F4 at L2 are 0, 6.8e-14 and 1.8e-14, 7.9e-13 and 3.5e-13.
 
 **B-soft, a soft plate.** B has u_x of 6e-5 m on a plate 0.1 m thick, so it is in effect one-way coupled: it does
 not test the mesh motion, large deformation or the solid's nonlinearity. B-soft is the same plate with μ_s / 100
@@ -190,43 +210,45 @@ not test the mesh motion, large deformation or the solid's nonlinearity. B-soft 
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
-| B-soft, self-convergence | \|Q(L2) − Q(L1)\| / \|Q(L2)\| ≤ 5 % for u_x(A) and the drag | u_x(A) 5.6940e-3 m (L1), 5.7750e-3 m (L2): 1.40 %; drag 1.36167 N, 1.33420 N: 2.06 % | met |
-| B-soft, the fixed point: one more fluid solve on the converged mesh and one more solid solve with its load | change of the interface displacement ≤ 10 × the coupling tolerance (1e-7) | 3.5e-10 (L1), 1.9e-10 (L2) | met |
+| B-soft, self-convergence | \|Q(L2) − Q(L1)\| / \|Q(L2)\| ≤ 5 % for u_x(A) and the drag | u_x(A) 5.6867e-3 m (L1), 5.7772e-3 m (L2): 1.57 % (1.40 % with Tᵀ); drag 1.36177 N, 1.33411 N: 2.07 % | met |
+| B-soft, the fixed point: one more fluid solve on the converged mesh and one more solid solve with its load | change of the interface displacement ≤ 10 × the coupling tolerance (1e-7) | 2.5e-10 (L1), 1.5e-10 (L2) | met |
 
 Reported: both levels converge in 6 coupling iterations (predicted fewer than 20); the plate's largest
-displacement is 9.4 % (L1) and 9.5 % (L2) of its thickness, its largest Green–Lagrange strain 2.0 % and 2.7 %; the
-predicted u_x of about 6e-3 m within 3 % between the levels holds (5.8e-3 m, 1.4 %). F1 to F4 hold at both levels
-(at L1 F4 is 3.2e-9, at L2 1.1e-12). B-soft moves the mesh by about a tenth of the plate's thickness and is solved
+displacement is 9.2 % (L1) and 9.4 % (L2) of its thickness, its largest Green–Lagrange strain 2.1 % and 2.7 %; the
+predicted u_x of about 6e-3 m within 3 % between the levels holds (5.8e-3 m, 1.6 %). F1 to F4 hold at both levels
+(at L1 F4 is 2.5e-9, at L2 2.7e-13). B-soft moves the mesh by about a tenth of the plate's thickness and is solved
 by the same coupling with no change of settings.
 
 **Fault injections**, each patched in and run once (the faults of U are listed on the
-[hyperelasticity page](hyperelasticity3d.md#st-venantkirchhoff-model-and-vertex-loads)):
+[hyperelasticity page](hyperelasticity3d.md#st-venantkirchhoff-model-and-nodal-loads)):
 
 | Fault | Run | Registered to be caught by | Outcome |
 |---|---|---|---|
-| the mesh not moved | S at B1 | S-a, lift beyond 1 % | caught: lift 44.8 % off (u_y +84 %) |
-| the force sign flipped | S at B1 | S-a, u_y of the wrong sign | caught (by a convergence failure): no coupled state; the coupling oscillates and the moved mesh inverts a tetrahedron in iteration 31 (FsiConvergenceError). The prediction, a u_y of the wrong sign, was wrong |
-| the viscous force left out of the interface force | S at B1 | S-a, drag | caught: drag 47.0 % off (and F4 3.5) |
-| the solid's sides free (plane stress) | S at B1 | S-a, u_y by about 1 − ν² | caught: u_y +4.5 % against 2D (+6.4 % against the correct slab), less than the plane-stress 19 %: the bar is 2.5 times wider than thick |
+| the mesh not moved | S at B1 | S-a, lift beyond 1 % | caught: lift 44.8 % off (u_y +84 %), as with Tᵀ |
+| the force sign flipped | S at B1 | S-a, u_y of the wrong sign | caught (by a convergence failure): no coupled state: the coupling does not converge in 50 iterations (last change 1.9e-2; FsiConvergenceError; with Tᵀ the moved mesh inverted a tetrahedron in iteration 31). The prediction, a u_y of the wrong sign, was wrong |
+| the viscous force left out of the interface force | S at B1 | S-a, drag | caught: drag 47.0 % off (and F4 3.5), as with Tᵀ |
+| the solid's sides free (plane stress) | S at B1 | S-a, u_y by about 1 − ν² | caught: u_y +4.8 % against 2D (+6.8 % against the correct slab; with Tᵀ +4.5 % and +6.4 %), less than the plane-stress 19 %: the bar is 2.5 times wider than thick |
 | the half-domain force doubled | B L1 | B, drag about 2 × | caught: 2.7255 N, +105 % |
+| the Tᵀ transfer of the earlier version (amendment 3) | P and C | P, C beyond 10 % | caught: P 1.21 (ν 0.3) and 10.9 (ν 0.49); C 65 % |
 
-Tests: `tests/galerkin/test_fsi3d.py` (T, the extension, the residual, F1 on a small duct, the refusals; 25 s),
-`tests/galerkin/test_hyperelastic_svk3d.py` (U; 1 s), and the slow `tests/galerkin/test_fsi3d_slab.py` (S-a and
-S-c at B1, F, T; 3 min) and `tests/galerkin/test_fsi3d_plate.py` (B-inflow, F and R at L1; 18 min). B at L2, B-soft
-and S at B2 are runs of the study, not tests.
+Tests: `tests/galerkin/test_fsi3d.py` (the transfer, P, C, the extension, the residual, F1 on a small duct, the
+inputs and refusals; 39 s), `tests/galerkin/test_hyperelastic_svk3d.py` (U; 2 s), and the slow
+`tests/galerkin/test_fsi3d_slab.py` (S-a and S-c at B1, F; 4 min) and `tests/galerkin/test_fsi3d_plate.py`
+(B-inflow, F and R at L1; 17 min). B at L2 and B-soft are runs of the study, not tests.
 
 ## Cost
 
-Measured on one thread (Linux, OPENBLAS/OMP_NUM_THREADS=1, four processes on four cores):
+Measured on one thread (Linux, OPENBLAS/OMP_NUM_THREADS=1, three or four processes on four cores), in the rerun of
+amendment 3:
 
 | Run | Flow unknowns, solver | Coupling iterations | Wall time | Peak memory (RSS) | Registered limit |
 |---|---|---|---|---|---|
-| S, B1 | 36,319, direct | 6 | 3.2 min | 0.62 GB | 15 min, 2 GB: met |
+| S, B1 | 36,319, direct | 6 | 3.8 min | 0.60 GB | 15 min, 2 GB: met |
 | S, B2 | 140,696, gmres | failed in iteration 0 | 21 min | 2.1 GB | 45 min, 4 GB: run did not complete |
-| B, L1 | 28,549, direct | 4 | 3.7 min | 0.73 GB | 15 min, 2 GB: met |
-| B, L2 | 200,550, gmres | 4 | 38.5 min | 3.88 GB | 3 h, 6 GB: met |
-| B-soft, L1 | 28,549, direct | 6 | 7.9 min | 0.74 GB | none registered |
-| B-soft, L2 | 200,550, gmres | 6 | 63.5 min | 3.95 GB | 3 h, 6 GB: met |
+| B, L1 | 28,549, direct | 4 | 4.5 min | 0.72 GB | 15 min, 2 GB: met |
+| B, L2 | 200,550, gmres | 4 | 48.6 min | 3.86 GB | 3 h, 6 GB: met |
+| B-soft, L1 | 28,549, direct | 6 | 5.7 min | 0.78 GB | none registered |
+| B-soft, L2 | 200,550, gmres | 6 | 76.1 min | 4.01 GB | 3 h, 6 GB: met |
 
 ## Limits
 
@@ -244,8 +266,18 @@ Measured on one thread (Linux, OPENBLAS/OMP_NUM_THREADS=1, four processes on fou
   Newton solve; see [Cost](#cost). "direct" is limited by memory: above 150,000 flow unknowns the solver warns with
   the estimate; use "gmres" there.
 - The fluid's interface edges are straight (the P2 lift of the moved vertices), while the solid's are P2: their
-  midpoints can differ by the curvature of the deformed interface over one edge. The solid's interface midpoints
-  take no fluid load (Tᵀ); the load converges with the mesh like the interpolation it is the transpose of.
+  midpoints can differ by the curvature of the deformed interface over one edge. The fluid sees only the solid's
+  interface vertices.
+- The interface force includes a share of the neighbouring walls: the residual at interface nodes that also lie on
+  an inflow, outflow or wall face holds part of that face's reaction. On C it is 1.4 % of the interface force with
+  28 cells along the channel and 0.74 % with 56; it falls with the mesh.
+- A solid that leaves the fluid's slip plane (a solid side free where the fluid has slip) is not detected; give the
+  solid the same constraint there.
+- Squeezed fluid cells are only reported: a converged moved tetrahedron below 0.3 of its reference volume warns,
+  nothing more.
+- There is no stability check of the steady state: the coupling finds a fixed point, not whether it is stable.
+- The only continuation is `load_steps` (a ramp of the inflow and the tractions); there is no path following
+  through limit points.
 - The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes (2.5e-2 on a
   perturbed grid; registered, not met, see Validation); `mesh_stiffness="uniform"` does.
 - Steady states only; no transient 3D coupling, no added-mass treatment, no body force on the fluid, one fluid and

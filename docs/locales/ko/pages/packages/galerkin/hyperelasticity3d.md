@@ -8,7 +8,7 @@
 정적 평형을 풉니다. 고무, 실리콘 포팅, 가스킷, 유연 기판이 그런 예입니다. galerkin의 첫 기하 비선형 재료입니다.
 `solve_hyperelastic_3d`는 같은 인자에 선택 인자 `model`을 더 받습니다. 압축성
 [Mooney–Rivlin이나 Ogden](#mooneyrivlin과-ogden-모델), 또는
-[St. Venant–Kirchhoff](#st-venantkirchhoff-모델과-꼭짓점-하중)를 고를 수 있고, 기본값은 이 Neo-Hookean 법칙입니다.
+[St. Venant–Kirchhoff](#st-venantkirchhoff-모델과-절점-하중)를 고를 수 있고, 기본값은 이 Neo-Hookean 법칙입니다.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -99,12 +99,12 @@ mu와 lambda는 선형 해법의 Lamé 상수이고, 모든 모델은 `F = I`에
 `A = dP/dF`를 돌려줍니다. 거부: [0, 1] 밖이거나 유한하지 않은 `c01_fraction`, 위 규칙을 벗어난 Ogden 항(ValueError);
 문자열, 위치 인자로 준 `c01_fraction`, 다른 형의 `model`(TypeError).
 
-## St. Venant–Kirchhoff 모델과 꼭짓점 하중
+## St. Venant–Kirchhoff 모델과 절점 하중
 
 ```python
 from galerkin.hyperelasticity3d import StVenantKirchhoff, solve_hyperelastic_3d
 result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescribed_displacement=clamp,
-                               model=StVenantKirchhoff(), force={tip_vertex: (0.0, -10.0, 0.0)})
+                               model=StVenantKirchhoff(), force={tip_node: (0.0, -10.0, 0.0)})
 ```
 
 - **`StVenantKirchhoff()`**: `W = lambda/2 (tr E)^2 + mu E:E`, `S = lambda tr(E) I + 2 mu E`, `P = F S`이며, 일관
@@ -114,10 +114,10 @@ result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescri
   `st_venant_kirchhoff_stress(H, mu, lambda)`이며 F가 아니라 H를 받습니다. 이 법칙은 모든 변형률에서 S와 E에 대해
   선형 재료이므로, 큰 회전과 중간 정도 변형률을 위한 것입니다. 강한 압축에서는 안정성을 잃습니다(일축 응력이 늘임비
   1/sqrt(3) 근처에서 최대가 됩니다).
-- **`force={vertex: (f_x, f_y, f_z)}`**: 격자 꼭짓점의 점하중(N)으로, 다른 하중처럼 하중 계수를 곱하는 사하중입니다.
-  `QuadraticMesh3D`의 변 중점은 거부합니다. 10절점 사면체에서 꼭짓점 힘은 모서리의 점하중이며, 견인력의 일관
-  하중(P2 면에서는 모서리 몫이 0)이 아닙니다. 3D 유체–구조 연성([정상 3D FSI](fsi3d.md))이 유체의 힘을 이 방식으로
-  고체에 넘깁니다.
+- **`force={node: (f_x, f_y, f_z)}`**: 격자의 어느 절점(꼭짓점, 그리고 `QuadraticMesh3D`의 변 중점)에나 거는 절점력(N)으로,
+  다른 하중처럼 하중 계수를 곱하는 사하중입니다. 예를 들어 다른 이산화의 일관 절점 하중을 줄 수 있습니다. 10절점
+  사면체에서 균일 견인력의 일관 하중은 모서리에서 0이고 각 변 중점에서 면적의 1/3이므로, 꼭짓점에만 준 하중은 점하중의
+  모음입니다. 3D 유체–구조 연성([정상 3D FSI](fsi3d.md))이 유체의 경계면 힘을 이 방식으로, 같은 자리의 절점에 넘깁니다.
 
 검증(모델을 쓰기 전 2026-12-23에 등록; `tests/galerkin/test_hyperelastic_svk3d.py`, 약 1 s):
 
@@ -128,6 +128,7 @@ result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescri
 | U3, 변형률 1e-6의 외팔보 `box_mesh(1, 0.5, 0.5, 4, 2, 2)`(P2)와 `solve_elasticity_3d` | 변위가 상대 1e-3 안 | 2.3e-5 | 충족 |
 | U-small, U1의 늘임을 변형률 1e-10으로 | 수렴; 반력이 선형 E ε의 1e-6 안 | 8.3e-8 | 충족 |
 | U4, 균일 견인력의 일관 하중과 같은 꼭짓점 힘(선형 사면체) | 변위가 상대 1e-12 안 | 0(같은 수) | 충족 |
+| U5, 면 중점의 절점력을 균일 견인력의 일관 하중과 같게(10절점 사면체) | 변위가 상대 1e-12 안 | 0(같은 수) | 충족 |
 
 결함 주입(각각 한 번, 패치해서 실행): Green–Lagrange 대신 선형 변형률 `(H + H^T)/2`는 U1이 잡습니다(9.1 % 차이).
 lambda와 mu를 바꾸면 U1(38 %), U3(27 %), U-small(38 %)이 잡습니다. 변형률을 `(F^T F - I)/2`로 만들면(등록된 결함은
