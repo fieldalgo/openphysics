@@ -1,0 +1,180 @@
+{
+ "openphysics": "0.3",
+ "name": "Two plates clamped by one bolt, pulled by a rope",
+ "geometry": {
+  "version": 1,
+  "components": {
+   "joint": {
+    "dimension": "3d",
+    "length_unit": "mm",
+    "domain": {
+     "xmin": -20,
+     "xmax": 25,
+     "ymin": -20,
+     "ymax": 20,
+     "zmin": -10,
+     "zmax": 35
+    },
+    "background": {
+     "material": null
+    },
+    "features": [
+     {
+      "name": "lower",
+      "type": "box",
+      "xmin": -12,
+      "xmax": 12,
+      "ymin": -12,
+      "ymax": 12,
+      "zmin": 0,
+      "zmax": 12,
+      "material": "steel"
+     },
+     {
+      "name": "upper",
+      "type": "box",
+      "xmin": -12,
+      "xmax": 12,
+      "ymin": -12,
+      "ymax": 12,
+      "zmin": 12,
+      "zmax": 24,
+      "material": "steel"
+     },
+     {
+      "name": "lug",
+      "type": "box",
+      "xmin": 12,
+      "xmax": 20,
+      "ymin": -6,
+      "ymax": 6,
+      "zmin": 16,
+      "zmax": 24,
+      "material": "steel"
+     },
+     {
+      "name": "hole",
+      "type": "cylinder",
+      "axis": "z",
+      "cx": 0,
+      "cy": 0,
+      "r": 5.5,
+      "zmin": 0,
+      "zmax": 24,
+      "material": null
+     },
+     {
+      "name": "shank_low",
+      "type": "cylinder",
+      "axis": "z",
+      "cx": 0,
+      "cy": 0,
+      "r": 5,
+      "zmin": 0,
+      "zmax": 12,
+      "material": "steel"
+     },
+     {
+      "name": "shank_high",
+      "type": "cylinder",
+      "axis": "z",
+      "cx": 0,
+      "cy": 0,
+      "r": 5,
+      "zmin": 12,
+      "zmax": 24,
+      "material": "steel"
+     },
+     {
+      "name": "nut",
+      "type": "cylinder",
+      "axis": "z",
+      "cx": 0,
+      "cy": 0,
+      "r": 9,
+      "zmin": -8,
+      "zmax": 0,
+      "material": "steel"
+     },
+     {
+      "name": "head",
+      "type": "cylinder",
+      "axis": "z",
+      "cx": 0,
+      "cy": 0,
+      "r": 9,
+      "zmin": 24,
+      "zmax": 31,
+      "material": "steel"
+     }
+    ]
+   }
+  }
+ },
+ "materials": {
+  "steel": {
+   "youngs_modulus": "210 GPa",
+   "poisson_ratio": 0.3
+  }
+ },
+ "physics": {
+  "load": {
+   "type": "mechanics.elasticity3d",
+   "supports": {
+    "nut.bottom": "fixed"
+   },
+   "bolts": {
+    "m10": {
+     "between": [
+      "shank_low",
+      "shank_high"
+     ],
+     "axial_force": "25 kN"
+    }
+   },
+   "joints": {
+    "flange": {
+     "between": [
+      "lower",
+      "upper"
+     ]
+    },
+    "head": {
+     "between": [
+      "upper",
+      "head"
+     ]
+    },
+    "nut": {
+     "between": [
+      "nut",
+      "lower"
+     ]
+    }
+   },
+   "connections": {
+    "links": {
+     "rope": {
+      "type": "distributing",
+      "boundaries": [
+       "lug.x1"
+      ],
+      "position": [
+       "30 mm",
+       "0 mm",
+       "20 mm"
+      ],
+      "force": [
+       "0 N",
+       "0 N",
+       "500 N"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "mesh": {
+  "element_size": "3 mm"
+ }
+}

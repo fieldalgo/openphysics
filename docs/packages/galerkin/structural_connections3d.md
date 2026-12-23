@@ -196,4 +196,4 @@ CalculiX's own pretension card, applied to the unsplit tetrahedral mesh, gave an
 - Links tie all three displacement components. Springs are linear and carry no preload of their own.
 - Springs and links cannot be combined with elastic interfaces, thermal strain or JAX and PyTorch values.
 - The two sides of a section need matching triangles, a plane and their own node numbers.
-- simcase documents and Studio do not use this module.
+- simcase documents use it through [`bolts` and `connections`](../simcase/mechanics_connections3d.md); Studio does not.

@@ -81,9 +81,10 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](#warning-of-too-few-elements-in-bending) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](#warning-of-too-few-elements-in-bending); `W-JOINT-OPENS` likewise |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
+| `physics.<name>.bolts`, `.joints`, `.connections` | [bolt preload, the state of a joint, links and springs](mechanics_connections3d.md) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](#hexahedra). Tetrahedra take order 1 only |
 
@@ -92,7 +93,7 @@ Every used material gives E and ν or an `orthotropic` record; a missing one is 
 material". Other material constants, such as a thermal conductivity, are ignored. Refused by
 name: E and ν on the physics entry ("… takes it from materials.<m>"); `prescribed_displacement`;
 `gravitational_acceleration` (give the weight as `body_force_density`, such as
-`["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`); `force` (no point loads); `plane`; `absolute_pressure`
+`["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`); `force` (no point loads; a [link](mechanics_connections3d.md) takes one); `plane`; `absolute_pressure`
 (`E-ABSOLUTE-AS-LOAD`); and every heat key, `stress_free_temperature`, `prescribed_temperature`,
 `inward_heat_flux`, `convection`, `heat_source_density` and `linear_expansion_coefficient` ("…
 has no heat; use mechanics.thermoelastic3d").

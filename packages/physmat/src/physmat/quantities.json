@@ -236,6 +236,9 @@
   "W-P2-THIN-PLATE": {"severity": "warning", "en": "Ten-node tetrahedra too long for a thin plate; the result can be far too stiff.", "ko": "얇은 판에 비해 10절점 사면체가 너무 김. 결과가 지나치게 뻣뻣할 수 있음."},
   "W-CELL-MEAN-STRESS": {"severity": "warning", "en": "Few hexahedra across a body that bends; the stress saved as cell means leaves out part of the bending stress.", "ko": "굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐."},
   "W-MESH-ASPECT": {"severity": "warning", "en": "A cell of a hexahedral grid is far longer than it is thick: two faces of the geometry nearly coincide.", "ko": "육면체 격자의 셀이 두께에 비해 지나치게 긺. 형상의 두 면이 거의 겹침."},
+  "W-JOINT-OPENS": {"severity": "warning", "en": "A joint between two bonded parts is in tension somewhere: real parts would separate there, and the solve has no contact.", "ko": "붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음."},
+  "W-BOLT-PUSHES": {"severity": "warning", "en": "A bolt pushes under the loads, which a real bolt cannot: it would be loose.", "ko": "하중을 받은 볼트가 밂. 실제 볼트는 밀지 못하고 헐거워짐."},
+  "I-JOINT-UNCHECKED": {"severity": "info", "en": "Bolts are given without joints: no force between the clamped parts is reported, and only faces across a bolt from its head to its nut are watched.", "ko": "볼트만 있고 joints가 없음. 조인 부품 사이의 힘을 알리지 않고, 머리에서 너트까지 볼트를 가로지르는 면만 살핌."},
   "W-MODES-INCOMPLETE": {"severity": "warning", "en": "The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band.", "ko": "모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림."},
   "W-LARGE-STATIC-DEFORMATION": {"severity": "warning", "en": "The static deformation of a spinning body is larger than the chosen form assumes.", "ko": "도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼."},
   "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number.", "ko": "피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음."},
@@ -4752,7 +4755,7 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Right-handed moment of force about the specified position.", "ko": "지정한 위치에 대한 오른손 규약의 힘 모멘트."}
   },
   "bond_force": {
@@ -7776,7 +7779,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "sign": {"axial_force": {"en": "Positive in tension.", "ko": "양수는 인장."}},
    "description": {"en": "Force carried by the cross-section of a bolt at its pretension section.", "ko": "볼트의 예하중 단면이 전달하는 힘."}
   },
@@ -7788,7 +7791,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "sign": {"adjustment": {"en": "Positive shortens the bolt.", "ko": "양수는 볼트를 짧게 함."}},
    "description": {"en": "Relative normal displacement of the two sides of a pretension section: the length a bolt is tightened by.", "ko": "예하중 단면 두 면의 법선 방향 상대 변위. 볼트를 조인 길이."}
   },
@@ -7800,7 +7803,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Mass of a rigid body carried by a reference point.", "ko": "기준점이 나르는 강체의 질량."}
   },
   "rotational_inertia": {
@@ -7811,7 +7814,7 @@
    "rank": ["tensor"],
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Inertia tensor of a rigid body about its centre of mass, at the reference point that carries it.", "ko": "강체의 질량 중심에 대한 관성 텐서. 질량 중심은 강체를 나르는 기준점에 있음."}
   },
   "cavitation_pressure": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa", "kPa", "MPa", "bar", "psi"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Pressure at which a liquid film breaks up, on the scale of the prescribed pressures.", "ko": "액체막이 끊어지는 압력. 지정 압력과 같은 기준."}},

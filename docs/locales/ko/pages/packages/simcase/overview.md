@@ -97,7 +97,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
 | 영역이 있는 `mechanics.elasticity2d` | 이름 있는 재료 영역의 정적 선형탄성(E·ν는 재료 표에서), 영역 열전도와 같은 경계 이름의 변위·직교좌표계 traction·계기압 | `elastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
 | 영역이 있는 `mechanics.thermoelastic2d` | 영역 열전도 후 같은 메시에서 재료별 E·ν·α의 열응력 | `thermoelastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
-| `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체 | — | [3D 고유진동수](mechanics_modes3d.md) |
+| `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체, [링크·스프링·점 질량](mechanics_connections3d.md) | `motor_bracket_modes` | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
 | `mechanics.topology2d` | 빈 특징을 둘 수 있는 `2d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화, 평면 응력 또는 변형률: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 성분별 지지, 견인력·체적력, 부피 분율; 깊이 1미터당, P1 | `topology_cantilever2d` | [2D 위상 최적화](mechanics_topology2d.md) |
@@ -130,7 +130,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `piezoelectric.static3d` | 지지된 `3d` 구성 요소 하나의 정적 압전: 재료별로 메시 축의 전체 `c^E`·`e`·`eps^S` 텐서, `"fixed"`·`"roller"` 지지, 전압 전극과 부유 전극, 견인력·게이지 압력·면전하·체적력; 변위·전위·응력·전기장·전기 변위·전극 전하, P1 사면체 | — | [3D 압전](piezoelectric_static3d.md) |
 | `piezoelectric.modes3d` | `3d` 압전 구성 요소 하나의 공진·반공진: 단자 전극을 단락(`f_r`)·개방(`f_a`)한 고유 진동수를 번호로 짝짓고 모양의 MAC로 확인, 짝마다 유효 결합 `k_eff`; 무손실, P1 또는 P2 사면체 | `piezo_thickness_resonator` | [압전 모드](piezoelectric_modes3d.md) |
 | `piezoelectric.harmonic3d` | `3d` 압전 구성 요소 하나의 무손실 조화 응답, 주파수 1~1000개: 복소 변위·전위·반력 진폭, 전극 전하, 구동 전극 하나의 어드미턴스·임피던스; 감쇠 없는 공진에서의 엔진 거부는 주파수에서 보고; P1 또는 P2 사면체 | `piezo_thickness_admittance` | [압전 조화 응답](piezoelectric_harmonic3d.md) |
-| `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, P1 사면체 | — | [3D 하중 응력](mechanics_elasticity3d.md) |
+| `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, [볼트·이음·링크·스프링](mechanics_connections3d.md), P1 사면체 | `bolted_plates` | [3D 하중 응력](mechanics_elasticity3d.md) |
 | `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점(`element_order: 2`) 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
 | `moisture.transient3d` | `3d` 구성 요소 하나가 흡수하는 수분(Fick 법칙): 균일한 초기 상대 습도와 바깥 면에 유지하는 습도, 불투과 재료, 저장 시각과 따로 주는 풀이 간격 `maximum_step`, P1 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
 | `mechanics.hygrothermal3d` | 같은 확산 후 저장 시각마다 팽윤 응력, 단독 또는 균일한 온도 변화와 함께: 등방·직교이방성 재료, `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |

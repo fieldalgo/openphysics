@@ -186,4 +186,4 @@ print(modes.frequency)                                                          
 - 연결은 변위 세 성분을 모두 묶습니다. 스프링은 선형이고 자체 예하중이 없습니다.
 - 탄성 접합면, 열변형률, JAX·PyTorch 값과 함께 쓸 수 없습니다.
 - 단면의 두 면은 삼각형이 서로 맞고, 평면이고, 절점 번호가 따로여야 합니다.
-- simcase 문서와 Studio는 이 모듈을 쓰지 않습니다.
+- simcase 문서는 [`bolts`와 `connections`](../simcase/mechanics_connections3d.md)로 이 모듈을 씁니다. Studio는 쓰지 않습니다.

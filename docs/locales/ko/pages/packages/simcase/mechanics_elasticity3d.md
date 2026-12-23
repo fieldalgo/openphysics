@@ -75,9 +75,10 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](#굽힘에-요소가-모자랄-때의-경고)를 인정함. `W-JOINT-OPENS`도 같음 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
+| `physics.<name>.bolts`, `.joints`, `.connections` | [볼트 예하중, 이음의 상태, 링크와 스프링](mechanics_connections3d.md) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](#육면체) 격자. 사면체는 차수 1만 |
 
@@ -85,7 +86,7 @@ result.save("out/")                                           # summary.json, fi
 mechanics.elasticity3d needs youngs_modulus for every material". 열전도율 같은 다른 재료 상수는 무시합니다.
 이름으로 거부하는 키: physics 항목의 E와 ν("… takes it from materials.<m>"), `prescribed_displacement`,
 `gravitational_acceleration`(무게는 `["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`처럼 `body_force_density`로 줍니다),
-`force`(점 하중 없음), `plane`, `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`), 그리고 모든 열 키
+`force`(점 하중 없음. [링크](mechanics_connections3d.md)에는 줄 수 있음), `plane`, `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`), 그리고 모든 열 키
 `stress_free_temperature`, `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`,
 `linear_expansion_coefficient`("… has no heat; use mechanics.thermoelastic3d").
 
