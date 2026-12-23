@@ -437,6 +437,8 @@ def _valid():
     (dict(modal_damping_ratio=None), "Rayleigh"),
     (dict(mass_proportional_damping_coefficient=1.), "not both"),
     (dict(modal_damping_ratio=0.), "positive"),
+    (dict(modal_damping_ratio=2.), "2 % as 0.02"),
+    (dict(modal_damping_ratio=[.02, 1.]), "2 % as 0.02"),
     (dict(modal_damping_ratio=[.02, .02, .02]), "one value per mode"),
     (dict(mode_count=1000), "mode_count"),
     (dict(response_nodes=[10 ** 6]), "response_nodes"),
