@@ -96,7 +96,14 @@ velocity at the corner is already the wall's: a driven lid keeps its solution bi
 The summary's `prescribed_flow` gives, for each name whose velocity has a net flow, the `requested` and the `actual` outward
 flow rate and the number of `corrected_points`. An edge is left as written (`uncorrected_points`) when it is the whole
 inlet, or when the change would exceed half the prescribed velocity. If the actual flow is then more than 1 % off, the run
-adds the warning `W-PRESCRIBED-FLOW`; use a smaller `mesh.element_size`. The [3D flow documents](flow3d.md) have the same corner
+adds the warning `W-PRESCRIBED-FLOW`; use a smaller `mesh.element_size`.
+
+`prescribed_flow` does not show a leak through a wall. With the inlet written before the walls and a velocity that is not
+parallel to them, the walls' corner points move with the inlet and fluid crosses the walls there: 1.6 % of the inlet's flow
+through each wall of a 4 mm channel at 0.8 mm for a velocity of (1, 0.5) mm/s. Compare the walls' entries of the
+summary's flow rates with zero, or write the walls first.
+
+The [3D flow documents](flow3d.md) have the same corner
 rule without this correction: they only warn.
 
 ## Input
@@ -253,7 +260,7 @@ The inlet flow correction (2026-12-23, registered before the implementation; `te
 | Check | Result |
 |---|---|
 | Q1: the solved flow rate is v A within 1e-12, pipe and channel, three element sizes, both types | met |
-| Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes | met. The first window for the channel ended 1 H from the outlet, whose stress-free end turns the flow, and gave 1.2e-4 at 1.6 mm; ending 2 H from it, with a longer channel, gives 1.5e-8 |
+| Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes | **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8 |
 | Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 % | met: 21.804, 21.329, 21.139, 21.080 Pa/m at 1, 0.5, 0.25, 0.125 mm |
 | Q4: a driven lid is bit for bit the solution of the corner rule alone, whichever name is first | met |
 | Q5: a parabola that is zero at the wall is changed by exactly zero (function `boundary_values`; a document takes constants only) | met |
