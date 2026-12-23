@@ -65,6 +65,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체 | — | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
+| `mechanics.homogenization2d` | 재료 영역의 `2d` 구성 요소로 그린 주기 단위 셀의 유효 평면 강성(3 × 3), 평면 변형률 또는 응력: 전체 셀 또는 거울 복사한 1/4 셀; P1 | `homogenization_fiber_composite` | [균질화 문서](homogenization.md) |
+| `mechanics.homogenization3d` | 주기 `3d` 셀 또는 거울 복사한 1/8 셀의 유효 강성(6 × 6); P1 사면체 | `homogenization_layer_stack` | [균질화 문서](homogenization.md) |
+| `thermal.homogenization2d` | 같은 `2d` 셀의 유효 면내 열전도도(2 × 2), 재료마다 상수 k 하나 | `homogenization_via_sheet` | [균질화 문서](homogenization.md) |
+| `thermal.homogenization3d` | 같은 `3d` 셀의 유효 열전도도(3 × 3) | — | [균질화 문서](homogenization.md) |
 | `flow.darcy2d` | 깊이 1 m당 다공성 매질의 정상 다르시 유동: 직사각형 또는 버전 1 `2d` 구성 요소(영역, 불투수 구멍, 변의 일부 태그); 영역별 등방·텐서 투수율, 중력, 지정 압력과 유입 유속; P1 또는 P2; 태그별 유량과 수지; Studio에 없음 | — | [다공성 매질](porous2d.md) |
 | `flow.darcy_transient2d` | 같은 형상에서 저류가 있는 과도 다르시 유동: 상수 또는 시간 표 경계 값, BDF2 또는 후진 Euler; 시각마다 압력과 속도, 유량과 저류 부피 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
 | `mechanics.poroelasticity2d` | 평면 변형의 준정적 Biot 압밀, 완전 결합(Taylor–Hood): 변마다 지지와 표면력, 배수면, 상수 또는 시간 표 값, 중력; 시각마다 변위·응력·간극수압, 반력·평균 변위(침하)·유출 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
