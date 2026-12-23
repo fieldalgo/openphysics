@@ -217,6 +217,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-FILTER-RADIUS` | `mechanics.topology2d`와 `mechanics.topology3d`: `filter_radius` 안에 든 다른 삼각형이 평균 3개(사면체는 1개)보다 적어, 필터가 거의 일하지 않고 설계가 메시에 따라 달라짐. 설계는 돌려줍니다. 요소 크기의 두 배 이상을 쓰세요 |
 | `W-ITERATION-LIMIT` | `mechanics.topology2d`와 `mechanics.topology3d`: 설계 변화가 `relative_tolerance` 이하로 줄기 전에 갱신이 `iteration_limit`(0보다 큼)에서 끝남. 설계는 돌려주지만 최적해가 아닙니다. 한도를 늘리세요 |
 | `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤, 두 이름이 함께 갖는 점이 먼저 적힌 이름의 속도를 가져 유량이 `prescribed_velocity`와 다름. 입구가 1 % 넘게 다르면 요소가 너무 적은 것이니 벽 근처 메시를 촘촘히 하세요. 벽으로 가장 큰 지정 유량의 1 %를 넘게 지나가면 입구를 그 벽보다 먼저 적은 것입니다. 벽을 먼저 적으세요. 입구를 먼저 적는 것은 벽이 입구의 속도와 나란하고 입구의 유량 경고가 날 때만입니다. 결과는 돌려줍니다 |
+| `W-PRESSURE-UNCERTAIN` | 2D나 3D 유동을 푼 뒤, 반올림 때문에 어느 영역의 압력이나 `reaction_force`가 그 눈금의 약 1e-4보다 크게 불확실함. 영역의 나머지보다 훨씬 얇은 채널이나 크게 다른 점도가 있을 때 생김. 문구는 크기와, 기준 높이만 불확실한지 압력 차이도 그런지 말함. 결과는 그대로 돌려줌([압력의 오차](../galerkin/stokes.md#압력의-오차)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 
