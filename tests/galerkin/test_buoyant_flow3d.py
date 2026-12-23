@@ -30,19 +30,22 @@ def inject(monkeypatch):
     return set_
 
 
+class _Honest(dict):
+    """The honest G1 solutions and errors by (layer, n), solved when first asked for."""
+
+    def __missing__(self, key):
+        self[key] = cases.manufactured(key[1], key[0])
+        return self[key]
+
+
 @pytest.fixture(scope="module")
 def g1_honest():
-    """The honest G1 errors at n = 2 and 4, fluid only and with the solid layer."""
-    out = {}
-    for layer in (None, 0.5):
-        for n in (2, 4):
-            out[layer, n] = cases.manufactured(n, layer)
-    return out
+    return _Honest()
 
 
 # ------------------------------------------------------------------------------------------------- G1
 
-@pytest.mark.parametrize("layer", [None, 0.5])
+@pytest.mark.parametrize("layer", [None, pytest.param(0.5, marks=pytest.mark.slow)])
 def test_g1_light_the_manufactured_solution_converges(g1_honest, layer, record_property):
     (r2, e2), (r4, e4) = g1_honest[layer, 2], g1_honest[layer, 4]
     orders = {k: float(np.log2(e2[k] / e4[k])) for k in e2}
@@ -404,14 +407,14 @@ def _two_gaps():
     return cases.split_fluid_corners(mesh, [0, 2])
 
 
-def _two_gap_solve(mesh):
+def _two_gap_solve(mesh, **extra):
     return solve_buoyant_flow_3d(
         mesh, fluid_regions=["gap1", "gap2"], mass_density=1.0, dynamic_viscosity=cases.PR,
         thermal_conductivity={"gap1": 1.0, "wall": 5.0, "gap2": 1.0},
         volumetric_heat_capacity={"gap1": 1.0, "wall": 0.0, "gap2": 1.0}, isobaric_expansion_coefficient=1e-3,
         reference_temperature=0.5, gravitational_acceleration=(0.0, 0.0, -3e5 * cases.PR / 1e-3),
         prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, prescribed_temperature={"x0": 1.0, "x1": 0.0},
-        stabilization="none")
+        stabilization="none", **extra)
 
 
 def _two_gap_checks(result):
@@ -464,10 +467,10 @@ def test_injection_one_gauge_for_two_parts_breaks_the_two_gap_case(inject):
 # ------------------------------------------------------------------------------------------------- injections on G1
 
 @pytest.mark.parametrize("key, value, layer, field", [
-    ("buoyancy_sign", -1.0, None, "u_l2"),
+    pytest.param("buoyancy_sign", -1.0, None, "u_l2", marks=pytest.mark.slow),
     ("drop_gravity_component", 0, None, None),
-    ("drop_gravity_component", 1, None, None),
-    ("drop_gravity_component", 2, None, None),
+    pytest.param("drop_gravity_component", 1, None, None, marks=pytest.mark.slow),
+    pytest.param("drop_gravity_component", 2, None, None, marks=pytest.mark.slow),
     ("density_for_heat_capacity", True, None, "T_l2"),
     ("reference_temperature", False, None, "p_l2"),
 ])
@@ -481,6 +484,7 @@ def test_injection_breaks_g1(g1_honest, inject, key, value, layer, field, record
     assert (ratios[field] if field else max(ratios.values())) >= 10
 
 
+@pytest.mark.slow
 def test_injection_interface_slip_breaks_g1_at_the_interface(g1_honest, inject):
     honest = g1_honest[0.5, 4][0]
 
@@ -511,7 +515,6 @@ def small():
 
 
 @pytest.mark.parametrize("changes, error, match", [
-    (dict(solver="gmres"), ValueError, r"solver='gmres' is not available yet"),
     (dict(solver="lu"), ValueError, r"solver must be 'direct' or 'gmres', not 'lu'"),
     (dict(stabilization="streamline"), ValueError, r'stabilization must be "supg" or "none"'),
     (dict(continuation_steps=0), ValueError, r"continuation_steps must be an int >= 1"),
@@ -581,3 +584,54 @@ def test_g17_no_convergence_raises_with_the_path():
     with pytest.raises(BuoyantFlow3DConvergenceError, match=r"largest fraction of g reached") as caught:
         cases.cavity(2, 1e5, continuation_steps=1, newton_iterations=1)
     assert caught.value.path and caught.value.fraction == 0.0
+
+
+# ------------------------------------------------------------------------------------------------- rounding warning
+
+ROUNDING = "rounding limits the resolution"
+
+
+def _air_cube(level, difference, rayleigh=1e4):
+    """The air cube (L = 0.02 m, n = 2) at ``level`` K with ``difference`` K from x0 to x1, gravity scaled to
+    ``rayleigh``; T_ref = level."""
+    a = AIR
+    nu, alpha = a["mu"] / a["rho"], a["k"] / (a["rho"] * a["cp"])
+    L = 0.02
+    g = rayleigh * nu * alpha / (a["beta"] * difference * L ** 3) if difference else a["g"]
+    mesh = cases.cube(2, size=(L, L, L))
+    return solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        reference_temperature=level, gravitational_acceleration=(0.0, 0.0, -g),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL},
+        prescribed_temperature={"x0": level + difference, "x1": level})
+
+
+@pytest.mark.parametrize("level, difference, warned", [(300.0, 1e-8, True), (0.0, 1e-8, False),
+                                                       (300.0, 1e-4, False), (300.0, 1e-6, False),
+                                                       (300.0, 0.0, False)])
+def test_a_difference_below_the_rounding_of_its_level_is_warned(level, difference, warned):
+    result = _air_cube(level, difference)
+    found = [w for w in result.warnings if w.startswith(ROUNDING)]
+    print(f"rounding warning at {level} K, {difference:g} K: {bool(found)}")
+    assert bool(found) is warned
+    if warned:
+        assert "eps T0 / dT" in found[0]
+
+
+def test_the_plain_energy_balance_leaves_out_the_divergence_term():
+    _mesh, result = cases.cavity(2, 1e4)
+    h = result.heat
+
+    def total(a):
+        return 0.0 if a is None else float(np.sum(a))
+    heat_in = (total(h.generated_heat_rate) + total(h.reaction_heat_rate) - total(h.outward_prescribed_heat_rate)
+               - total(h.outward_convective_heat_rate))
+    plain = abs(heat_in - h.exterior_enthalpy_outflow)
+    full = abs(heat_in - h.exterior_enthalpy_outflow - h.velocity_divergence_heat_rate)
+    # the same gross heat divides both
+    assert plain * result.relative_energy_balance == pytest.approx(full * result.plain_energy_balance, rel=1e-6,
+                                                                    abs=1e-30)
+    assert result.units["plain_energy_balance"] == "1" and result.plain_energy_balance <= 1e-8
+    print(f"balances: relative {result.relative_energy_balance:.2e}, plain {result.plain_energy_balance:.2e}, "
+          f"divergence term {h.velocity_divergence_heat_rate:.2e}")
