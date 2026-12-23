@@ -537,3 +537,47 @@ def test_review_the_same_document_runs_once_b_has_a_sink():
     result = run(Document.from_dict(data), verbose=False)
     b = result.solved.balance["B"]
     assert abs(b["closure"]) <= 1e-8 * b["production"]
+
+
+# ---- independent review, 2026-12-23: a selection on a domain side -------------------------------------------------
+
+def rim_document(flux_on_rim=False, velocity=False):
+    """A strip whose selection 'rim' is the whole exterior border (it lies on every domain side). A is consumed at
+    1e-3 1/s and fed by a diffusive flux on the left, or held at 1 mol/m^3 on the left with a slow velocity."""
+    data = base()
+    data["geometry"]["components"]["strip"]["selections"] = {
+        "rim": {"boundary": {"between": ["background", "exterior"]}}}
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-9 m^2/s"}}
+    entry.pop("prescribed_concentration")
+    entry["reactions"] = [{"stoichiometry": {"A": -1}, "forward_rate_constant": "1e-3 1/s"}]
+    entry["inward_species_flux"] = {"left": {"A": "1e-7 mol/(m^2 s)"}}
+    if flux_on_rim:
+        entry["inward_species_flux"]["rim"] = {"A": "1e-7 mol/(m^2 s)"}
+    if velocity:
+        entry.pop("inward_species_flux")
+        entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3"}}
+        entry["advection_velocity"] = ["0.001 mm/s", "0 mm/s"]
+    return data
+
+
+def test_review_a_side_and_a_selection_on_its_edges_may_not_both_carry_a_condition():
+    """Before the fix the left flux counted twice: 2e-10 from 'left' and again from 'rim' (2.4e-9 with its other
+    sides), silently."""
+    with pytest.raises(DocumentError) as error:
+        run(Document.from_dict(rim_document(flux_on_rim=True)), verbose=False)
+    assert error.value.path == "physics.s.inward_species_flux.rim.A" and "share mesh edges" in str(error.value)
+
+
+def test_review_an_unused_selection_on_the_sides_counts_no_edge_twice():
+    """Before the fix 'rim' added 2.0e-9 mol/s to the advective inflow (the left inflow again) and raised a false
+    W-INFLOW-NO-INLET at prescribed_concentration.rim."""
+    with_rim = run(Document.from_dict(rim_document(velocity=True)), verbose=False)
+    plain = rim_document(velocity=True)
+    plain["geometry"]["components"]["strip"].pop("selections")
+    without = run(Document.from_dict(plain), verbose=False)
+    a, b = with_rim.solved.balance["A"], without.solved.balance["A"]
+    assert sum(a["advective_inflow"].values()) == sum(b["advective_inflow"].values())
+    assert "rim" not in a["advective_inflow"]
+    assert not [d for d in with_rim.doc.diagnostics if d.code == "W-INFLOW-NO-INLET"]
+    assert np.array_equal(with_rim.concentration["A"], without.concentration["A"])
