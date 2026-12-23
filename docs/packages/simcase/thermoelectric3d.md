@@ -50,17 +50,21 @@ Examples (round illustrative material values, not data of a product):
 - [`thermoelectric_generator_leg.json`](../../../examples/simcase/thermoelectric_generator_leg.json): a leg between
   300 K and 200 °C feeding a 20 mΩ resistor, all three properties as tables;
 - [`thermoelectric_pulse_cooling.json`](../../../examples/simcase/thermoelectric_pulse_cooling.json): a current step
-  that cools the end of a leg below its best steady temperature for a moment.
+  that cools the end of a leg below its best steady temperature for a moment;
+- [`thermoelectric_contact_cooling.json`](../../../examples/simcase/thermoelectric_contact_cooling.json): a copper plate
+  on a leg with a [contact resistance](#contact-resistance), which raises the lowest temperature from 230 K to 260 K.
 
 ## Signs
 
-The summary carries these three sentences as `current_sign`, `outward_sign` and `power_sign`.
+The summary carries these sentences as `current_sign`, `outward_sign`, `power_sign` and, with a contact, `contact_sign`.
 
 - **Current:** `inward_current` is positive **into the model**.
 - **Heat:** `outward_heat_rate_by_boundary` and `outward_heat_rate` are positive **out of the body**. The heat a cooler
   takes from its cold side is therefore **minus** the cold boundary's value. The value at a terminal includes the Peltier
   heat of its contact with the lead, whose Seebeck coefficient is 0.
 - **Power:** `inward_electric_power` is positive into the model, so it is negative for a generator.
+- **Contact:** `contact_current` is positive from the first region of `between` to the second. `contact_heat_rate` is the
+  total heat that leaves a side into the contact; half of the contact's Joule heat is released on each side.
 
 With a positive Seebeck coefficient (p-type), the end where the current **enters** cools and the end where it leaves
 heats up; with a negative one (n-type) it is the other way round.
@@ -79,6 +83,7 @@ the heat taken from the cold side divided by `inward_electric_power`.
 | `physics.<n>.prescribed_temperature` | `{boundary name: temperature}` |
 | `physics.<n>.inward_heat_flux` | `{boundary name: W/m²}`, positive into the body; the **total** heat flux, its Peltier part included |
 | `physics.<n>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `physics.<n>.contact` | `{contact name: {"between": [region, region], "electrical_contact_conductance", "thermal_contact_conductance"}}`, [below](#contact-resistance) |
 | `physics.<n>.initial_temperature` | required: where the steady iteration starts, or the uniform start of a transient |
 | `physics.<n>.iteration` | `temperature_tolerance` (required) and `iteration_limit` (50; 1 to 1000) of the Newton iteration |
 | `materials.<m>.seebeck_coefficient` | of either sign, such as `"200 uV/K"`; a constant or a `temperature_table`. A metal contact or an insulator can take `"0 V/K"`; the key is never assumed |
@@ -89,8 +94,29 @@ the heat taken from the cold side divided by `inward_electric_power`.
 
 Faces without an electric condition are insulated, and so are faces without a heat condition; each is reported once as
 `I-DEFAULT-BOUNDARY`. Both fields use one mesh, where each face carries one name: give the terminal and the heat
-condition of a face under the same name. Regions that touch are perfectly bonded; contact resistance is not a
-document key yet (the [Python solver](../galerkin/thermoelectric3d.md#contact-resistance) has it).
+condition of a face under the same name. Regions that touch are perfectly bonded unless a contact lies between them.
+
+## Contact resistance
+
+```json
+"contact": {"solder": {"between": ["pad", "leg"],
+                       "electrical_contact_conductance": "1e8 S/m^2",
+                       "thermal_contact_conductance": "5e4 W/(m^2 K)"}}
+```
+
+A contact covers the **whole** interface of two regions with a layer of zero thickness ([the
+model](../galerkin/thermoelectric3d.md#contact-resistance)). Both conductances are required and more than zero.
+`electrical_contact_conductance` is the inverse of the specific contact resistance: 1e-6 Ω cm² is `"1e6 S/cm^2"`.
+A region's name is the one the summary lists under `regions`: a feature on the meshloom route, a **material** on the
+extrude route (layers only). There, two layers of one material are one region; give the material twice, under two names,
+to put a contact between them.
+
+The temperature and the potential jump at a contact, so the solved mesh has a node on each side of it. `fields.npz` holds
+that mesh: the interface's nodes appear twice, at the same coordinates. The rest of the mesh is unchanged.
+
+Where a third region is bonded to both sides, the edge of the contact would hold one temperature for the two sides. The
+solver does not take that, and the document is refused with the region's name; give that region a contact with one of the
+two as well.
 
 ## Temperature tables
 
@@ -141,11 +167,16 @@ per interval.
 | `terminal_electric_potential`, `inward_current` | V, A | per terminal |
 | `inward_electric_power` | W | what the terminals supply, ΣVI |
 | `resistor_power` | W | dissipated in the external resistor, when there is one |
+| `contact_joule_power` | W | Joule heat of all contacts, when there are any |
 | `outward_heat_rate_by_boundary` | W | per name with a heat condition; fixed temperatures that share an edge are split as in [`thermal.steady3d`](thermal_steady3d.md#heat-rate-per-fixed-temperature-name) |
 | `outward_heat_rate` | W | their total |
 | `heat_storage_rate` | W | transient only |
 | `heat_rate_imbalance`, `relative_conservation_residual` | W, 1 | the energy balance; a result above 1e-6 is refused |
 | `iteration_count` | 1 | Newton steps |
+
+With contacts, `contact` gives each one's inputs, `area` and `contact_current`, and for each side the lowest, highest and
+area-averaged temperature and `contact_heat_rate`. That heat is known per node, so it is left out when a node belongs to
+two contacts; `fields.npz` holds it per node.
 
 `fields.npz` holds `node_coordinates` (N, 3), `tetrahedra` (T, 4), `tetrahedron_regions` (T,), `temperature` and
 `electric_potential`, and per node in W `reaction_heat_rate`, `outward_convective_heat_rate` and
@@ -158,8 +189,9 @@ take these layouts yet.
 
 By name, with a code and a path. Before meshing: no fixed potential; a potential and a current on one face; a resistor
 that joins a face to itself, two fixed potentials or a current terminal; a steady document without a fixed temperature or
-convection; a missing property; an unknown boundary name; a step time that is no study time. On the mesh, before the
-solve: a separate body without a potential, terminals that touch, a fixed temperature outside a table, and more than
+convection; a missing property; an unknown boundary or region name; two contacts on one interface; a step time that is no study time. On the mesh, before the
+solve: a separate body without a potential, terminals that touch, a contact between regions that share
+no face, a fixed temperature outside a table, and more than
 4,000,000 interval values (intervals × nodes; six such arrays are 0.2 GB).
 
 During the solve: a temperature that leaves a table, and `E-LOOP-DIVERGED` when no state is found. Too large a current
@@ -169,17 +201,18 @@ is no solution.
 
 ## Validation
 
-`tests/simcase/test_thermoelectric3d_documents.py`. The gates were registered before the kinds were written. The engine had met
+`tests/simcase/test_thermoelectric3d_documents.py` and `tests/simcase/test_split_regions.py`. The gates were registered before the kinds were written. The engine had met
 the closed forms of K3 before, so K3 checks the document path (units, names, keys) and the error on the mesh
 generators' irregular meshes, not the physics anew. The physics is checked [with the
 engine](../galerkin/thermoelectric3d.md#validation), whose page also lists the gates it misses.
 
 | Gate | Check | Bound | Measured |
 |---|---|---|---|
-| K1 | document = a direct engine call on the same mesh: a current; a resistor with tables and two materials; a voltage with convection and heat flux; a transient with a stepped current | equal, bit for bit | equal |
-| K2 | the same five problems in SI and in mm, mA, mV, µV/K, °C, S/cm, mΩ, ms; every slot with a unit is written in two | T 1e-12, V and heat rates 1e-10, relative | met |
+| K1 | document = a direct engine call on the same mesh: a current; a resistor with tables and two materials; a voltage with convection and heat flux; a transient with a stepped current; a contact, steady and transient | equal, bit for bit | equal |
+| K2 | five problems in SI and in mm, mA, mV, µV/K, °C, S/cm, S/cm², mΩ, ms; every slot with a unit is written in two | T 1e-12, V and heat rates 1e-10, relative | met |
 | K3a | largest cooling of a leg, 229.669 K, elements 0.05 mm | cold face mean 0.05 K, largest nodal error 0.3 K | 1.1e-5 K, 0.0097 K |
 | K3b | Peltier heat of a junction, ±0.3 A, 0.05 mm | junction mean 0.05 K, nodal 0.3 K, heat rate 1e-3 | 1.4e-7 K, 0.0018 K, 4.3e-7 |
+| K3c | a contact between two materials, ±0.3 A and 0 A with 40 K across, 0.05 mm: closed form | side means 0.05 K, heat rates and voltage 1e-3 | 4.8e-9 K, 5.2e-10 (largest nodal error 0.0065 K) |
 | K3d | generator with a matched load: 0.2 A, 4 mW, efficiency 1/12 | 1e-3 | met |
 | K3e | constant Thomson coefficient, S(T) as a table every 2 K | nodal 0.3 K | 0.028 K |
 | K3f | a current pulse of 2.5 times the best steady current, lowest 214.212 K, 0.05 mm, 400 steps in the pulse | 0.5 K | 214.275 K |
@@ -188,18 +221,23 @@ engine](../galerkin/thermoelectric3d.md#validation), whose page also lists the g
 | K6 | two processor kernels of the linear algebra library (AVX-512 and AVX2) | T 1e-9 relative | 2.2e-16 |
 | K7 | two processes | the same summary | the same |
 | K8 | the 90 earlier example documents, before and after this change | the same arrays and summary, timing apart | the same |
+| K9 | splitting the nodes of a contact: volumes, areas, tags and the bonds of a third region stay | exact | met |
+| K9 | a contact of 1e12 S/m² and 1e9 W/(m² K) against the bonded solution | 1e-3 K | 7.5e-4 K |
 
 The examples are checked as well: the couple against the textbook formula of its legs (the copper left out; 0.1279 W
 against 0.129 W), the generator against a one-dimensional solution of the same equations by SciPy (current and heat
-within 1e-3), and the pulse against the closed form of its steady start.
+within 1e-3), the pulse against the closed form of its steady
+start, and the contact against three heat balances (within 0.02 K).
 
 Each of these faults, put in on purpose, makes a test fail: the current's sign, the resistor's unit, µV/K read as V/K,
-degrees Celsius read as K, the heat rate's sign, and a stepped current read one interval late.
+degrees Celsius read as K, the heat rate's sign, a stepped current read one interval
+late, and the two contact conductances swapped.
 
 ## Limitations
 
 - P1 elements only: gradients are constant in each element. Refine and compare before trusting a hot spot.
 - One resistor, one current history shape (steps), constant heat capacity, no volumetric heat source, no radiation.
+- A contact covers a whole interface, has constant conductances and no Seebeck coefficient of its own.
 - The properties are isotropic and depend on temperature only.
 - A converged state is one solution. Near the largest current a second, hotter one can exist; `initial_temperature`
   decides which is found.

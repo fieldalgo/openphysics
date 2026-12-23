@@ -17,7 +17,7 @@ result.reaction_heat_rate_on("cold")        # W drawn from the cold side
 ```
 
 A runnable case is [`thermoelectric_cooler_3d.py`](../../../examples/galerkin/thermoelectric_cooler_3d.py): one leg
-between copper plates. JSON documents of the same solve, without contact resistance: [`thermoelectric.steady3d` and
+between copper plates. JSON documents of the same solve: [`thermoelectric.steady3d` and
 `thermoelectric.transient3d`](../simcase/thermoelectric3d.md).
 
 ## Equations
