@@ -61,7 +61,8 @@ ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.s
            "porous2d": "simcase.studio.physics2d_porous",
            "semiconductor2d": "simcase.studio.physics2d_semiconductor",
            "electrochem2d": "simcase.studio.physics2d_electrochem",
-           "contact2d": "simcase.studio.physics2d_contact"}
+           "contact2d": "simcase.studio.physics2d_contact",
+           "acoustics2d": "simcase.studio.physics2d_acoustics"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 BUSY = "A 2D physics run is running; wait for it to finish or cancel it."

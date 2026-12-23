@@ -194,4 +194,4 @@ In 3D, 50 mm of the stiff foam at 367 Hz on 5 mm elements: the document against 
 
 ## Limits
 
-A perforated facing is a [plate](acoustics_perforated_plates.md). No Studio screen or export to other formats. macOS and Windows are not verified.
+A perforated facing is a [plate](acoustics_perforated_plates.md). No Studio screen in 3D (the 2D boundary-layer page shows porous regions, [workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)) or export to other formats. macOS and Windows are not verified.
