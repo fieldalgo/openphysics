@@ -1709,6 +1709,14 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
                      "coupling_stiffness": "N", "bending_stiffness": "N m", "transverse_shear_stiffness": "N/m"}
 
 
+
+# The registry addition of the 2D semiconductor small-signal AC analysis (all outputs).
+SMALL_SIGNAL_MENUS = {"corner_frequency": ("Hz", "kHz", "MHz", "GHz", "THz")}
+SMALL_SIGNAL_OUTPUT_ONLY = {"admittance_per_depth": "S/m", "small_signal_conductance_per_depth": "S/m",
+                            "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+                            "weighted_admittance_rounding_scale_per_depth": "S/m",
+                            "quasi_static_conductance_per_depth": "S/m", "quasi_static_capacitance_per_depth": "F/m"}
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1743,7 +1751,8 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY,
+              SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1768,7 +1777,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **SMALL_SIGNAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1788,7 +1797,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **SMALL_SIGNAL_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2446,7 +2455,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
-    assert len(units._ENTRIES) == 721 and len(names) == 916
+    # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 721 and 916 until then.
+    assert units.quantity("corner_frequency").places == ("result",)
+    assert len(units._ENTRIES) == 729 and len(names) == 924
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
