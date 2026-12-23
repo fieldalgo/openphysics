@@ -90,6 +90,11 @@ CONVERGED_STEP = 0.1
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
 MISFIT_PROBABILITY = 0.01
 MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
+#: the fewest rows a curve needs for the runs test on its residual signs, and for the explained fraction
+RUNS_ROWS = 10
+EXPLAINED_ROWS = 3
+#: the words after a misfit flag of the residuals' order or size (with sigma or without)
+MISFIT_TAIL = "a local minimum or a wrong model; try other starts"
 #: the float64 machine epsilon: a callable's output noise, and the floor of every noise level
 EPS = 2.220446049250313e-16
 #: the largest step, in the scaled coordinates
@@ -403,6 +408,7 @@ class _Row:
     index: int = 0                       # its place among the rows given (left-out rows included)
     prefix: str = ""                     # its curve's path in the spec ("curves[c]." or "")
     sigma_unit: str | None = None        # the unit of a curve's sigma, when it differs from the row's unit
+    listed: str | None = None            # the summary list (data.result) this CSV row is an entry of, by its place
 
     @property
     def where(self) -> str:
@@ -469,8 +475,9 @@ def _csv_rows(entry: dict, base) -> list[dict]:
 
 def _rows(spec: dict, callable_model: bool, base) -> list[_Row]:
     data = spec.get("data")
-    lines = None
+    lines, listed = None, None
     if isinstance(data, dict):
+        listed = data.get("result") if isinstance(data.get("result"), str) else None
         data, lines = _csv_rows(data, base)
     entries = _require(data, list, "data", "a non-empty list of rows, or {\"csv\": path}")
     if not entries:
@@ -483,6 +490,8 @@ def _rows(spec: dict, callable_model: bool, base) -> list[_Row]:
             raise _at_line(exc, None if lines is None else lines[i]) from None
         out[-1].line = None if lines is None else lines[i]
         out[-1].index = i
+        if listed is not None and out[-1].result == f"{listed}[{i}]":
+            out[-1].listed = listed
     given = [r.sigma is not None for r in out]
     if any(given) and not all(given):
         missing = given.index(False)
@@ -1025,6 +1034,30 @@ def _read(summary: dict, path: str, where: str) -> tuple[float, str]:
     return float(node), unit
 
 
+def _list_length(summary: dict, path: str) -> int | None:
+    node: Any = summary
+    for key in path.split("."):
+        node = node.get(key) if isinstance(node, dict) else None
+    if isinstance(node, dict) and "value" in node:
+        node = node["value"]
+    return len(node) if isinstance(node, list) else None
+
+
+def _listed_counts(rows: list[_Row], summary: dict) -> None:
+    """The CSV rows that are the entries of a summary list by their place: as many as the list has (at the first
+    run), so a row lost or added does not shift every row after it."""
+    listed = {}
+    for row in rows:
+        if row.listed is not None:
+            listed.setdefault((row.prefix, row.listed), []).append(row)
+    for (prefix, path), found in listed.items():
+        length = _list_length(summary, path)
+        if length is not None and length != len(found):
+            raise FitError(f"{prefix}data.csv", f"has {len(found)} rows for the {length} values of {path!r}; a row "
+                                                 "lost or added shifts every row after it; give one row per value, in "
+                                                 "order", code="E-CONTRACT")
+
+
 def _bind(rows: list[_Row], summary: dict, document: bool) -> None:
     """Each row's value and sigma in the SI unit its result is recorded in (at the first run)."""
     for row in rows:
@@ -1248,6 +1281,7 @@ class _Model:
     def residual(self, curve, results: dict, document: bool):
         import numpy as np
         if not curve.bound:
+            _listed_counts(curve.rows + curve.left, results)
             _bind(curve.rows, results, document)
             _bind(curve.left, results, document)
             curve.bound = True
@@ -2256,6 +2290,8 @@ class FitResult:
         elif gof is not None and gof["residual_standard_deviation"] is not None:
             lines.append(f"  goodness of fit: residual standard deviation s = {gof['residual_standard_deviation']:.6g} "
                          f"with {gof['dof']} degrees of freedom")
+        for words in (gof or {}).get("misfit") or []:
+            lines.append(f"  {words}")
         if self.format == FORMAT_V2:
             lines.append(f"  {left_out_line(self.left_out, len(self.residuals), len(self.curves) > 1)}")
         idf = self.identifiability
@@ -2302,6 +2338,8 @@ class FitResult:
             lines.append(line)
             if cv.get("noise_scale") == "pooled":
                 lines.append(f"  {pooled_words(cv['name'], gof['dof'])}")
+            for words in gof.get("misfit") or []:
+                lines.append(f"    curve {cv['name']}: {words}")
             for d in cv.get("not_determined") or []:
                 combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
                 lines.append(f"    curve {cv['name']} alone does not determine {combo}")
@@ -2451,6 +2489,39 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
 
 
+def _misfit(data, sigma, model) -> dict:
+    """The runs test on the residual signs (two-sided, normal approximation; rows in their order) and the explained
+    fraction R² = 1 - sum w r^2 / sum w (y - ybar_w)^2 (w = 1/sigma^2, or 1) of one curve, and their words."""
+    import numpy as np
+    from scipy import stats
+    data, model = np.asarray(data, dtype=float), np.asarray(model, dtype=float)
+    w = np.ones(data.size) if sigma is None else 1.0 / np.asarray(sigma, dtype=float) ** 2
+    r = model - data
+    out = {"runs": None, "explained": None, "words": []}
+    signs = np.sign(r)
+    signs = signs[signs != 0]
+    n1, n2 = int(np.sum(signs > 0)), int(np.sum(signs < 0))
+    if r.size >= RUNS_ROWS and n1 and n2:
+        n = n1 + n2
+        count = 1 + int(np.sum(signs[1:] != signs[:-1]))
+        expected = 2 * n1 * n2 / n + 1
+        variance = 2 * n1 * n2 * (2 * n1 * n2 - n) / (n * n * (n - 1))
+        p = float(2 * stats.norm.sf(abs(count - expected) / math.sqrt(variance))) if variance > 0 else 1.0
+        out["runs"] = {"runs": count, "expected": expected, "probability": p}
+        if p < MISFIT_PROBABILITY:
+            out["words"].append(f"the residuals' signs are not in random order (runs test: {count} runs, "
+                                f"{expected:.3g} expected, p = {p:.3g}): {MISFIT_TAIL}")
+    mean = float(np.sum(w * data) / np.sum(w))
+    total = float(np.sum(w * (data - mean) ** 2))
+    if r.size >= EXPLAINED_ROWS and total > 0:
+        explained = 1.0 - float(np.sum(w * r ** 2)) / total
+        out["explained"] = explained
+        if explained <= 0:
+            out["words"].append(f"the model at the fitted values is no closer to the data than their mean (explained "
+                                f"fraction R² = {explained:.3g}): {MISFIT_TAIL}")
+    return out
+
+
 def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, began) -> FitResult:
     import numpy as np
     failed = next((s for s in searches if s["status"] == "run_failed"), None)
@@ -2571,6 +2642,18 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                 if len(d["parameters"]) == 1 and len(d.get("scaled", {})) == 1:
                     name = d["parameters"][0]
                     d["seen_by"] = [b["name"] for b in blocks if name in b.get("visible", [])]
+    if unc is not None and unc.get("goodness_of_fit") is not None and residuals:
+        place = 0
+        for c, cv in enumerate(m.curves):
+            part = residuals[place:place + len(cv.rows)]
+            place += len(cv.rows)
+            found = _misfit([e["data"] for e in part], None if part[0]["sigma"] is None else
+                            [e["sigma"] for e in part], [e["model"] for e in part])
+            if len(m.curves) == 1:
+                unc["goodness_of_fit"].update(runs=found["runs"], explained=found["explained"], misfit=found["words"])
+            elif c < len(blocks) and blocks[c].get("goodness_of_fit") is not None:
+                blocks[c]["goodness_of_fit"].update(runs=found["runs"], explained=found["explained"],
+                                                    misfit=found["words"])
     starts = [{"start": s["start"], "point": s["point"], "status": s["status"], "message": s["message"],
                "cost": s["cost"], "runs": s["runs"], "scipy": s["scipy"]} for s in searches]
     total = time.perf_counter() - began

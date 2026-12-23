@@ -237,3 +237,19 @@ def test_f23_a_warning_only_some_runs_give_is_not_marked_as_the_last_runs():
     (w,) = [w for w in result.run_warnings if w["code"] == "W-MAGNITUDE"]
     assert w["last_run"] is False and 0 < w["runs"] < result.evaluations
     assert "unacknowledged in the last run" not in result.report()
+
+
+# -- F32: a CSV with fewer rows than its summary list (point 4) -----------------------------------------------------
+
+def test_f32_a_csv_whose_row_count_is_not_the_lists_length_is_refused_with_both_counts(tmp_path):
+    spec, document = review_gas()
+    values = [row["value"] for row in spec["data"]]
+    assert len(values) == 5
+    del values[2]                                     # one row lost: every row after it would shift by one
+    (tmp_path / "data.csv").write_text("name,value,unit,sigma\n" + "".join(
+        f"T{i},{v!r},K,3\n" for i, v in enumerate(values)), encoding="utf-8")
+    spec["data"] = {"csv": str(tmp_path / "data.csv"), "result": "derived.T"}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=document)
+    assert caught.value.path == "data.csv" and caught.value.code == "E-CONTRACT"
+    assert "4 rows" in str(caught.value) and "5 values" in str(caught.value)
