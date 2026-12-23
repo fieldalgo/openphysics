@@ -842,8 +842,8 @@ def _free_fall(system, spread):
 
 
 class _Extremes:
-    """The temperature warnings of galerkin.buoyant_flow (non-Boussinesq, turbulence likely) and the Rayleigh
-    estimates at the step where each is largest: a run whose temperatures pass a limit and come back is still
+    """The temperature warnings of galerkin.buoyant_flow (non-Boussinesq, turbulence likely, rounding limits the
+    resolution) and the Rayleigh estimates at the step where each is largest: a run whose temperatures pass a limit and come back is still
     warned."""
 
     def __init__(self, system):
@@ -857,16 +857,19 @@ class _Extremes:
         for name, ra in rayleigh.items():
             self.rayleigh[name] = max(self.rayleigh.get(name, ra), ra)
         spread = self.beta * float(np.max(np.abs(temperature[self.fluid_dofs] - self.system.t_ref)))
+        excess = float(getattr(self.system, "heat_floor_excess", 0.0))
         for message in warnings:
-            kind, value = self.kind(message, rayleigh, spread)
+            kind, value = self.kind(message, rayleigh, spread, excess)
             if kind is not None and (kind not in self.worst or value > self.worst[kind][0]):
                 self.worst[kind] = (value, time, message)
 
     @staticmethod
-    def kind(message, rayleigh, spread=None):
+    def kind(message, rayleigh, spread=None, excess=None):
         """(kind, value) of a temperature warning, (None, None) for the others."""
         if message.startswith("non-Boussinesq:"):
             return "non-Boussinesq", spread
+        if message.startswith("rounding limits the resolution:"):
+            return "rounding", excess
         if message.startswith("turbulence likely:"):
             for name, ra in rayleigh.items():
                 if f"fluid region {name!r} " in message:

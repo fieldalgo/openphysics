@@ -735,6 +735,33 @@ def test_kelvin_g_a_step_stalled_at_rounding_says_rounding(monkeypatch):
     assert caught.value.time_index == 14
 
 
+
+def _strong_air(level, difference, rayleigh=1e5):
+    """The air square at ``level`` K with ``difference`` K between left and right, gravity scaled to ``rayleigh``,
+    from ``level``: 4 steps of 0.5 s."""
+    nu, alpha = AIR["dynamic_viscosity"] / AIR["mass_density"], AIR["thermal_conductivity"] / AIR[
+        "volumetric_heat_capacity"]
+    g = rayleigh * nu * alpha / (AIR["isobaric_expansion_coefficient"] * difference * AIR_SIDE ** 3)
+    return _air(4, 0.5, initial_temperature=level, reference_temperature=level, gravitational_acceleration=(0.0, -g),
+                prescribed_temperature={"left": level + difference, "right": level})
+
+
+def test_kelvin_h_a_difference_below_the_rounding_of_its_level_is_warned():
+    # as the steady engine: with the floor, 1e-8 K at 300 K converges, and the floor of the heat rows is then above
+    # 1e6 times their own scale, which is warned ("rounding limits the resolution"), here at the step where it is
+    # largest. The same case at 0 K, 1e-4 K at 300 K and an isothermal start stay quiet. Ra 1e5, 4 x 4, 4 steps
+    def kinds(result):
+        return [w.split(":")[0] for w in result.warnings]
+    loud, quiet = _strong_air(300.0, 1e-8), _strong_air(0.0, 1e-8)
+    error = float(np.max(np.abs(loud.velocity[-1] - quiet.velocity[-1])) / np.max(np.abs(quiet.velocity[-1])))
+    print(f"Kelvin (h): 1e-8 K at 300 K, Ra 1e5: velocity off by {error:.1e}; warnings {kinds(loud)}")
+    assert "rounding limits the resolution" in kinds(loud)
+    assert [w for w in loud.warnings if w.startswith("rounding")][0].endswith(")")   # the step's instant
+    assert "rounding limits the resolution" not in kinds(quiet)
+    assert "rounding limits the resolution" not in kinds(_strong_air(300.0, 1e-4))
+    room = _air(3, initial_temperature=310.0, prescribed_temperature={t: 310.0 for t in cases.WALLS})
+    assert "rounding limits the resolution" not in kinds(room)
+
 # ------------------------------------------------------------------------------------------------- the page's example
 
 def _page_example(path):
