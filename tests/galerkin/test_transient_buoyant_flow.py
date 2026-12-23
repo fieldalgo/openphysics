@@ -606,11 +606,13 @@ AIR = dict(fluid_regions="fluid", mass_density=1.2, dynamic_viscosity=1.8e-5, th
            volumetric_heat_capacity=1200.0, isobaric_expansion_coefficient=1 / 300, reference_temperature=300.0,
            gravitational_acceleration=(0.0, -9.81), prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS})
 AIR_SIDE = 0.02
+AIR_N = 4
 
 
-def _air(steps, dt=1.0, **extra):
-    """A 20 mm air square (SI), 8 x 8, every wall no slip, stepped ``steps`` times by dt."""
-    mesh = cases.square(8, width=AIR_SIDE, height=AIR_SIDE)
+def _air(steps, dt=1.0, n=AIR_N, **extra):
+    """A 20 mm air square (SI), n x n (4 x 4 by default, for time; the failures quoted were measured on 8 x 8 and
+    recur on 4 x 4 at the same or nearby steps), every wall no slip, stepped ``steps`` times by dt."""
+    mesh = cases.square(n, width=AIR_SIDE, height=AIR_SIDE)
     return solve_transient_buoyant_flow(mesh, time=np.arange(steps + 1) * dt, **{**AIR, **extra})
 
 
@@ -626,7 +628,7 @@ def test_kelvin_a_heating_from_every_wall_reaches_the_wall_temperature():
     # |T - 310 K| while their rounding is eps 310 K. The slowest conduction mode decays at 2 alpha pi^2 / L^2 =
     # 1.07 /s; under BDF2 at dt 1 s its factor is complex of modulus (1/(2 (3/2 + 1.07)))^(1/2) = 0.44 per step, so
     # after 45 steps 10 K is 0.44^45 10 K = 9e-16 K: T is 310 K to rounding (measured 0) and the flow it drove is
-    # at rounding (7e-17 m/s). The bounds 1e-12 K and 1e-15 m/s are post hoc.
+    # at rounding (7.1e-17 m/s). The bounds 1e-12 K and 1e-15 m/s are post hoc.
     result = _air(45, initial_temperature=300.0, prescribed_temperature={t: 310.0 for t in cases.WALLS})
     deviation = float(np.max(np.abs(result.temperature[-1] - 310.0)))
     speed = float(np.max(np.abs(result.velocity[-1])))
@@ -635,9 +637,9 @@ def test_kelvin_a_heating_from_every_wall_reaches_the_wall_temperature():
 
 
 def test_kelvin_b_heating_from_one_wall_decays_at_the_conduction_rate():
-    # the left wall at 310 K, the others insulated, from 300 K, raised at step 79 (dt 1 s). The slowest mode,
+    # the left wall at 310 K, the others insulated, from 300 K, raised at step 79 (dt 1 s; step 39 at dt 2 s). The slowest mode,
     # sin(pi x / 2L), decays at alpha (pi / 2L)^2 = 0.134 /s, by the factor _bdf2_factor per BDF2 step of 2 s; the
-    # measured rate of max|T - 310 K| between 30 s and 110 s is within 0.15 % of it (the bound 2 % is post hoc), and
+    # measured rate of max|T - 310 K| between 30 s and 110 s is within 0.16 % of it (the bound 2 % is post hoc), and
     # after 120 s T is 310 K to the decay (bound post hoc)
     alpha = AIR["thermal_conductivity"] / AIR["volumetric_heat_capacity"]
     rate, dt = alpha * (np.pi / (2 * AIR_SIDE)) ** 2, 2.0
@@ -653,9 +655,10 @@ def test_kelvin_b_heating_from_one_wall_decays_at_the_conduction_rate():
 
 @pytest.mark.parametrize("level, stabilization", [(310.0, "supg"), (293.15, "none")])
 def test_kelvin_c_an_isothermal_start_stays_at_rest(level, stabilization):
-    # uniformly 310 K (SUPG) gave the residual 1.0 at the first steps, and 293.15 K without stabilization too: after
-    # the one solve every step takes, the rows held rounding over rounding. The bounds are post hoc
-    result = _air(5, initial_temperature=level, prescribed_temperature={t: level for t in cases.WALLS},
+    # uniformly 310 K (SUPG) gave the residual 1.0 at the first steps, and 293.15 K without stabilization too (on
+    # 8 x 8; on 4 x 4 the 293.15 K case passed): after the one solve every step takes, the rows held rounding over
+    # rounding. The bounds are post hoc
+    result = _air(5, n=8, initial_temperature=level, prescribed_temperature={t: level for t in cases.WALLS},
                   stabilization=stabilization)
     speed = float(np.max(np.abs(result.velocity)))
     deviation = float(np.max(np.abs(result.temperature - level)))
@@ -671,10 +674,10 @@ def _quench_velocity(x, y):
 
 def test_kelvin_d_a_quench_without_buoyancy_decays_to_rounding():
     # beta = 0: a divergence-free 1 mm/s roll decays with nothing to drive it, while 10 K conducts across. Before the
-    # floors, and with the heat floor alone, it stalled at step 65 on velocities of 5e-31 m/s: the momentum and
+    # floors, and with the heat floor alone, it stalled at step 67 (65 on 8 x 8, at 5e-31 m/s): the momentum and
     # continuity rows of a velocity at rounding were measured against their own rounding. The velocity floor is the
     # run's velocity scale U (here the initial 1e-3 m/s). BDF2 at dt 1 s damps it with complex factors (the decay
-    # is not monotone). The bounds are post hoc (measured 2.3e-37 m/s at 80 s)
+    # is not monotone). The bounds are post hoc (measured 1.0e-37 m/s at 80 s)
     result = _air(80, initial_temperature=300.0, prescribed_temperature={"left": 310.0, "right": 300.0},
                   isobaric_expansion_coefficient=0.0, initial_velocity=_quench_velocity)
     speeds = np.max(np.abs(np.asarray(result.velocity)), axis=(1, 2))
@@ -705,8 +708,8 @@ def test_kelvin_e_a_late_ramp_after_equilibrium_responds_as_at_zero_kelvin():
 def test_kelvin_f_the_same_run_shifted_by_300_k(kind):
     # the gate of the rounding floor: the same case at 300 K and at 0 K (T_ref, the initial and the boundary
     # temperatures shifted together) gives the same u and T - 300 K. Walls at +-10 K about the level, or (convection
-    # only) h = 10 W/(m^2 K) to ambients at +-10 K; from the level, 12 steps of 1 s. Measured u 1.2e-15, T 2.8e-15
-    # (prescribed) and u 2.2e-15, T 4.7e-15 (convection); the bound 1e-12 is the gate's. The balance of the
+    # only) h = 10 W/(m^2 K) to ambients at +-10 K; from the level, 12 steps of 1 s. Measured u 1.6e-15, T 2.4e-15
+    # (prescribed) and u 2.2e-15, T 3.7e-15 (convection); the bound 1e-12 is the gate's. The balance of the
     # convection-only run read 1.4e-8 at 300 K before its scale held the gross convective heat (bound post hoc).
     # The prescribed case passed before too: it guards the change
     def run(level):
@@ -758,7 +761,7 @@ def test_the_first_example_of_the_page_runs_as_printed():
     hot = float(result.reaction_heat_rate_per_depth["left"][-1])
     print(f"page example: Ra {result.rayleigh_number['air']:.3g}, centre {centre[-1]:.4f} K, max|u| "
           f"{float(np.max(np.abs(result.velocity[-1]))):.3e} m/s, hot wall {hot:.4f} W/m")
-    assert result.time[-1] == 60.0 and list(result.field_steps) == [0, 20, 40, 59, 60] and not result.warnings
+    assert result.time[-1] == 60.0 and len(result.time) == 31 and list(result.field_steps) == [0, 10, 20, 29, 30] and not result.warnings
     assert 300.0 < centre[-1] < 310.0 and result.reaction_heat_rate_per_depth["left"][-1] > 0
     assert namespace["result"].fields_at(namespace["points"])["temperature"].shape == (2,)
 
@@ -886,3 +889,4 @@ def test_an_initial_result_of_other_fluid_regions_is_refused():
     again = solve_transient_buoyant_flow(mesh, fluid_regions="low", time=np.linspace(0.02, 0.04, 3), initial=low,
                                          **common)
     assert again.time[0] == 0.02
+
