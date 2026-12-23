@@ -567,8 +567,8 @@ threshold.
   with the nodes renumbered moves the field by 4.3e-10 of its peak, against an error of 1.1e-9 (a ratio of 0.4:
   the same order, not larger than the error). The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
   is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
-  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 5.6e-10 and 1.5e-10 (orders −3.01 and 0.52):
-  still not met.
+  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 5.6e-10 and 1.5e-10 (orders −3.01 and 0.52,
+  against ≥ 2.8): the verdict above is unchanged.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
   largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows
