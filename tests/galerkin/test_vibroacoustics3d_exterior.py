@@ -354,3 +354,12 @@ def test_documented_example_runs_in_both_languages():
     result = names["result"]
     assert result.radiated_power[0] == pytest.approx(result.input_power[0], rel=1e-6, abs=0)
     assert result.radiated_power[0] > 0.0
+    # the page says how far this mesh is from a finer one: 3.3 % and 0.6 % from edges a quarter as long
+    finer = blocks[0].replace("0.3, 4, 3, 1)", "0.3, 8, 6, 2)")
+    assert finer != blocks[0]
+    exec(compile(finer, "vibroacoustics3d_exterior.md", "exec"), names)
+    place = {tuple(k): n for n, k in enumerate(np.round(names["mesh"].nodes * 4800).astype(int))}
+    coarse = QuadraticMesh3D.from_mesh(box_mesh(1.0, 0.8, 0.3, 4, 3, 1))
+    exact = names["result"].displacement[0][[place[tuple(k)] for k in np.round(coarse.nodes * 4800).astype(int)]]
+    assert np.linalg.norm(result.displacement[0] - exact) < 0.033 * np.linalg.norm(exact)
+    assert result.radiated_power[0] == pytest.approx(names["result"].radiated_power[0], rel=0.006, abs=0)
