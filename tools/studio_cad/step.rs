@@ -221,7 +221,7 @@ fn checked_and_measured(
     kept: Option<(&std::path::Path, &str)>,
 ) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>, Vec<Judged>), kernel::KernelError> {
     let imp = checked(read)?;
-    let judged = judged_once(&imp, kept);
+    let judged = judged_once(&imp, kept, &listing_has_time);
     let measures = crate::plc::each_at_once(imp.bodies.len(), |k| kernel::measure(&imp.bodies[k].body).ok());
     Ok((imp, measures, judged))
 }
@@ -240,20 +240,22 @@ pub struct Judged {
     hand_over: Option<(Vec<String>, f64)>,
     /// v16 section 4.9's `acceptable`, `null` for a solid an import may not accept as read.
     acceptable: Value,
+    /// A solid the listing had no time to judge (v16 sections 4.4 and 4.9): it gives `"judged": false`.
+    out_of_time: bool,
 }
 
 /// What closed solid `index` of `imp` is handed to a `repair` with and whether an import may accept it as read
 /// (v16 sections 4.4 and 4.9), as the import itself decides, in one judgment ([`read_closed`]). Only a closed
 /// solid the import report finds failing the check is judged, and only while the listing has the time for it
-/// ([`time_to_judge`]), the read having taken `read`: `Err` for a solid not judged for want of time. Judged on
+/// (`has_time`, [`listing_has_time`]): `Err` for a solid not judged for want of time. Judged on
 /// the body as the import reads it, before anything measures it.
-fn judge(imp: &kernel::StepImport, index: usize, read: std::time::Duration) -> Result<Judged, OutOfTime> {
+fn judge(imp: &kernel::StepImport, index: usize, has_time: &dyn Fn() -> bool) -> Result<Judged, OutOfTime> {
     let b = &imp.bodies[index];
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     if !b.closed || !needs_repair(&report, b) {
         return Ok(Judged::default());
     }
-    if LISTING.get().is_some_and(|(start, limit)| !time_to_judge(start.elapsed().max(read), *limit)) {
+    if !has_time() {
         return Err(OutOfTime);
     }
     let (body, face_origin) = settled(imp, index);
@@ -262,6 +264,7 @@ fn judge(imp: &kernel::StepImport, index: usize, read: std::time::Duration) -> R
         Closed::Invalid { tolerance, acceptable, .. } => Judged {
             hand_over: tolerance.map(|(_, _, _, names, gap)| (names, gap)),
             acceptable: acceptable.map_or(Value::Null, |(_, a)| a),
+            out_of_time: false,
         },
         Closed::Valid(_) => Judged::default(),
     })
@@ -270,11 +273,18 @@ fn judge(imp: &kernel::StepImport, index: usize, read: std::time::Duration) -> R
 /// A solid the listing has no time to judge ([`judge`]).
 struct OutOfTime;
 
+/// Whether this listing may still judge a solid, its read having taken `read` ([`time_to_judge`]): always outside a
+/// listing.
+fn listing_has_time(read: std::time::Duration) -> bool {
+    !LISTING.get().is_some_and(|(start, limit)| !time_to_judge(start.elapsed().max(read), *limit))
+}
+
 /// The judgment of each solid of a listed text ([`judge`]), the default for one not judged. With the import
 /// cache they are judged once: a later listing of the text finds them there, and one that finds only the read
 /// there counts the time the read took when it was made, not the moment it takes to fetch. Else a listing the
 /// cache makes quick would judge what the first one had no time for, and run into its limit.
-fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>) -> Vec<Judged> {
+/// `has_time` says, given the time the read took, whether the listing may still judge ([`listing_has_time`]).
+fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>, has_time: &dyn Fn(std::time::Duration) -> bool) -> Vec<Judged> {
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     if !imp.bodies.iter().any(|b| b.closed && needs_repair(&report, b)) {
         return imp.bodies.iter().map(|_| Judged::default()).collect();
@@ -284,9 +294,10 @@ fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>)
     if let Some(judged) = file.as_ref().and_then(|(dir, name)| kept_judgments(dir, name)).filter(|j| j.len() == imp.bodies.len()) {
         return judged;
     }
-    let judged: Vec<_> = (0..imp.bodies.len()).map(|k| judge(imp, k, read)).collect();
+    let judged: Vec<_> = (0..imp.bodies.len()).map(|k| judge(imp, k, &|| has_time(read))).collect();
     let whole = judged.iter().all(Result::is_ok);
-    let judged: Vec<_> = judged.into_iter().map(Result::unwrap_or_default).collect();
+    // a solid not judged for want of time says so (`"judged": false`); such a listing is never kept below
+    let judged: Vec<_> = judged.into_iter().map(|j| j.unwrap_or(Judged { out_of_time: true, ..Judged::default() })).collect();
     if let Some((dir, name)) = file.filter(|_| whole) {
         // kept only if reading it back gives every number to the bit
         let rows: Vec<KeptJudgment> = judged.iter().map(|j| (j.hand_over.clone(), j.acceptable.clone())).collect();
@@ -300,7 +311,7 @@ fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>)
 /// The judgments the cache keeps as `name` ([`judged_name`]).
 fn kept_judgments(dir: &std::path::Path, name: &str) -> Option<Vec<Judged>> {
     let rows: Vec<KeptJudgment> = serde_json::from_slice(&cache_get(dir, name)?).ok()?;
-    Some(rows.into_iter().map(|(hand_over, acceptable)| Judged { hand_over, acceptable }).collect())
+    Some(rows.into_iter().map(|(hand_over, acceptable)| Judged { hand_over, acceptable, out_of_time: false }).collect())
 }
 
 /// A [`Judged`] as the cache keeps it: its hand-over, then its `acceptable`.
@@ -428,6 +439,11 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             }
             // v16 section 4.9
             solid["acceptable"] = judged.acceptable;
+            // v16 sections 4.4 and 4.9: a solid the listing had no time to judge, its `acceptable` null and its
+            // hand-over keys absent for that reason alone
+            if judged.out_of_time {
+                solid["judged"] = json!(false);
+            }
             solid
         })
         .collect();
@@ -1648,6 +1664,28 @@ mod tests {
         let refused = kernel::Validity { record: Ok(()), smlib: Some(kernel::SmlibCheck::Invalid("SMLib: not a solid".into())) };
         assert_eq!(super::failure_of(&refused), None);
         assert_eq!(super::failure_of(&kernel::Validity { record: Ok(()), smlib: None }), None);
+    }
+
+    #[test]
+    fn a_solid_the_listing_has_no_time_to_judge_says_judged_false() {
+        // v16 sections 4.4 and 4.9: U7's box with a vertex 0.2 mm off fails the check after the import's repair, so the
+        // listing judges it; with no time left it gives `"judged": false`, `acceptable` null and no hand-over keys,
+        // and with time it gives no `judged` key at all
+        let text = u7_box("20.2", 0.0);
+        let sha = super::sha256_hex(text.as_bytes());
+        let read = super::read_whole(&text, &sha, None).ok().expect("read");
+        let imp = super::checked(&read).ok().expect("checked");
+        let solid = |has_time: bool| {
+            let judged = super::judged_once(&imp, None, &|_| has_time);
+            let reply = super::list_reply(&imp, vec![None; imp.bodies.len()], judged, super::PROTOCOL, &text);
+            reply["solids"][0].clone()
+        };
+        let skipped = solid(false);
+        assert_eq!(skipped["judged"], serde_json::json!(false));
+        assert!(skipped["acceptable"].is_null());
+        assert!(skipped.get("hand_over").is_none() && skipped.get("checks").is_none() && skipped.get("hand_over_gap_mm").is_none());
+        let judged = solid(true);
+        assert!(judged.get("judged").is_none(), "a judged solid has no judged key: {judged}");
     }
 
     #[test]
