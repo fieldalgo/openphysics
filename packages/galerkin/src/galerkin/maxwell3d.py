@@ -351,9 +351,9 @@ def _pec_faces(mesh, ports, absorbing):
     return boundary[~np.isin(_face_keys(boundary, mesh.num_nodes), open_keys)]
 
 
-def _factor(system, free, symmetric=False):
-    """LU of the free block. symmetric (order 2, or a PML): SuperLU's symmetric mode, diagonal pivots preferred,
-    with partial pivoting as the fallback on a zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
+def _factor(system, free, placed=None):
+    """LU of the free block. placed (order 2, or a PML): (points, groups), the position of every unknown of ``system``
+    and None or one integer each, equal for the unknowns at one point: SuperLU's symmetric mode, diagonal pivots preferred, in a nested-dissection order, with partial pivoting as the fallback on a zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
 
     The second-order matrix is denser per row; with plain partial pivoting the minimum-degree ordering
     of A + A^T is lost to row exchanges (m = 4 of the guide: 59e6 factor entries, 40 s, against 8.4e6
@@ -361,8 +361,9 @@ def _factor(system, free, symmetric=False):
     """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
-        if symmetric:
-            lu = _pml.symmetric_factor(matrix)
+        if placed is not None:
+            points, groups = placed
+            lu = _pml.symmetric_factor(matrix, points[free], None if groups is None else groups[free])
         else:
             lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
     except RuntimeError as exc:
@@ -398,7 +399,8 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
-    return space.num_edges, modes, free, _factor(system, free, symmetric=layer is not None)
+    placed = None if layer is None else (mesh.nodes[space.edges].mean(axis=1), None)
+    return space.num_edges, modes, free, _factor(system, free, placed)
 
 
 def _mode_vector_p2(space, port):
@@ -414,9 +416,11 @@ def _mode_vector_p2(space, port):
 def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     space = _Nedelec2Space3D(mesh)
     if layer is None:
-        system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
-        if np.any(eps.imag != 0.0):
-            system = system - 1j * k0 * k0 * space.mass(eps.imag)
+        lossy = np.any(eps.imag != 0.0)
+        curlcurl, mass, *loss = space.curlcurl_and_masses(eps.real, *([eps.imag] if lossy else []))
+        system = (curlcurl - k0 * k0 * mass).astype(complex)
+        if lossy:
+            system = system - 1j * k0 * k0 * loss[0]
     else:
         system = _pml.nedelec2_system(space, k0, eps, layer)
     for tag in absorbing:
@@ -430,7 +434,7 @@ def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     if len(pec):
         fixed[space.face_dofs(pec).ravel()] = True
     free = np.flatnonzero(~fixed)
-    return space, modes, free, _factor(system, free, symmetric=True)
+    return space, modes, free, _factor(system, free, (space.dof_points(), np.arange(space.num_dofs) // 2))
 
 
 def _solver(solver, relative_tolerance, order):
