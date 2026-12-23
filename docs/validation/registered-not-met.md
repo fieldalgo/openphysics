@@ -1608,6 +1608,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Natural frequencies of a supported 3D solid: not established: "the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres"
 
+### [structural_state_space3d.md](../packages/galerkin/structural_state_space3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): Case: The same, beam with a tip mass; Reference: beam theory; Measured: 9 %; Criterion: 1e-2: not met, see below
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "The same, beam with a tip mass"
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on 20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 % damping amplifies that difference many times.
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value"
+
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
 - **Item** ([Iteration for the ten-node solve](../packages/galerkin/thermal3d.md#iteration-for-the-ten-node-solve)): `tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's `relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every system answered by the exact solution of the assembled system (the balance error's floor is the rounding of the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15); it is not asserted.
