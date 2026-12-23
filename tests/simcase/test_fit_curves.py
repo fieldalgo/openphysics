@@ -535,6 +535,33 @@ def test_m7d_the_share_of_fits_that_flag_a_curve_without_a_bias(m6_draws):
         assert share <= limit, (k, share)
 
 
+def knee(a):
+    return a if a <= 4 else 4 + (a - 4) - (a - 4) ** 2 / 16
+
+
+def test_m16_a_parameter_linear_only_near_the_start_gets_no_secant_at_the_optimum():
+    rng = np.random.default_rng(16)
+    ya = knee(7.0) * X4 + rng.normal(0, 0.01, 10)
+    yb = 1.0 * X4 ** 2 + rng.normal(0, 0.01, 10)
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 1},
+                           {"name": "b", "lower": -10, "upper": 10, "start": 0}],
+            "curves": [{"name": "A", "model": lambda v: {"y": knee(v["a"]) * X4}, "parameters": ["a"],
+                        "data": curve_rows("A", ya), "sigma": 0.01},
+                       {"name": "B", "model": lambda v: {"y": v["b"] * X4 ** 2}, "parameters": ["b"],
+                        "data": curve_rows("B", yb), "sigma": 0.01}]}
+    result = fit(spec)
+    assert result.status == "converged", result.message
+    assert result.jacobian["linear"] == {"A": [], "B": ["b"]}, result.jacobian.get("linear")
+    a = by_name(result)["a"]["value_si"]
+    slope = 1.0 if a <= 4 else 1 - (a - 4) / 8
+    J = np.zeros((20, 2))
+    J[:10, 0] = slope * X4 / 0.01
+    J[10:, 1] = X4 ** 2 / 0.01
+    cov = np.linalg.inv(J.T @ J)
+    C = np.array([[0.0 if v is None else v for v in row] for row in result.covariance])
+    assert np.all(np.abs(C - cov) <= 1e-6 * np.abs(cov)), (C, cov)
+
+
 def test_m6_two_noise_levels_a_factor_ten_apart_keep_the_coverage():
     rng = np.random.default_rng(11)
     covered = {k: 0 for k in TRUTH6}
