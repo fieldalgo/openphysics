@@ -39,7 +39,8 @@ def differing(one, other, skip=()):
         if isinstance(a, tuple):
             return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
         return np.array_equal(a, b)
-    return [f.name for f in fields(one) if f.name not in skip and not same(getattr(one, f.name), getattr(other, f.name))]
+    return [f.name for f in fields(one) if f.name not in skip
+            and not same(getattr(one, f.name), getattr(other, f.name))]
 
 
 def moved(mesh, end, *, axis=0):
@@ -86,7 +87,8 @@ def tension_then_shear(order, steps):
                                            "shear": {"traction": shear}},
                                load_factors={"stretch": [1.]*(steps + 1), "shear": np.linspace(0, 1, steps + 1)})
     sigma, gamma, plastic, p = reference.tension_then_shear(E, NU, SY, tau)
-    return (cases.relative(r.stress[:, 0, 0], sigma, sigma), cases.relative(r.plastic_strain[:, 0, 0], plastic, plastic),
+    return (cases.relative(r.stress[:, 0, 0], sigma, sigma),
+            cases.relative(r.plastic_strain[:, 0, 0], plastic, plastic),
             cases.relative(2*r.strain[:, 0, 1], gamma, gamma), cases.relative(r.equivalent_plastic_strain, p, p))
 
 
@@ -230,7 +232,8 @@ def test_h1_a_failed_increment_is_halved_along_the_line_of_all_factors():
     mesh = cases.block()
     clamp = {(int(n), c): 0. for n in mesh.boundary["x0"] for c in range(3)}
     # Few iterations: which increments fail then does not hang on rounding.
-    inputs = STEEL | dict(isotropic_hardening_modulus=10e9, prescribed_displacement=clamp, iteration_limit=3, load_cases={
+    hardening = dict(isotropic_hardening_modulus=10e9, iteration_limit=3)
+    inputs = STEEL | hardening | dict(prescribed_displacement=clamp, load_cases={
         "side": {"traction": {"x1": (0., .55*SY, 0.)}},
         "across": {"traction": {"x1": (0., 0., .8*SY)}, "body_force_density": (0., 1e-3*SY, 0.)}})
     path = {"side": [.3, 1., .1], "across": [.2, 1.1, .4]}
@@ -322,7 +325,8 @@ if GATES:
         errors = np.array([case(n) for n in (4, 6, 8)])
         order = -np.polyfit(np.log([4, 6, 8]), np.log(errors.reshape(3, -1)), 1)[0]
         print(case.__name__, errors.tolist(), order)
-        assert np.all(errors[-1] <= 2e-2) and np.all(np.diff(errors, axis=0) < 0) and np.all(order >= 1.), (errors, order)
+        assert np.all(errors[-1] <= 2e-2) and np.all(order >= 1.), (errors, order)
+        assert np.all(np.diff(errors, axis=0) < 0), errors
 
 
 def test_t1_newton_is_quadratic():
@@ -354,7 +358,8 @@ LOAD = {"traction": {"x1": (1., 0., 0.)}}
     ({"body_force_density": (0., 0., 1.)}, ValueError, "belong inside the cases"),
     ({"prescribed_displacement": "moved"}, ValueError, "must be zero"),
     ({"load_factors": [1.]}, ValueError, "must map every case name"),
-    ({"load_factors": {"a": [1.], "c": [1.]}}, ValueError, r"missing factors: \['b'\], factors without a case: \['c'\]"),
+    ({"load_factors": {"a": [1.], "c": [1.]}}, ValueError,
+     r"missing factors: \['b'\], factors without a case: \['c'\]"),
     ({"load_factors": {"a": [1., 2.], "b": [1.]}}, ValueError, "got 'a': 2, 'b': 1"),
     ({"load_factors": {"a": [], "b": []}}, ValueError, r"load_factors\['a'\] must be a nonempty"),
     ({"load_factors": {"a": [1.], "b": [np.nan]}}, ValueError, r"load_factors\['b'\] must be .* finite"),
