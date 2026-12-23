@@ -7,7 +7,7 @@
 - `galerkin`, `simcase`: **a 2D steady species solve refuses a consumption of order 0 as the only sink of a species by name.** It runs at a fixed rate whatever the level, so balanced against a source or a flux it returned its start; `undetermined_levels` takes the reaction orders. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`: **a 2D species flux, mass transfer or surface reaction on a boundary whose concentration is prescribed is refused by name, the same tag included.** It was ignored: a flux 5 on a prescribed side left the field unchanged. [2D species transport](docs/packages/galerkin/species_transport.md).
 - `galerkin`: **a 2D steady species fed only by a source or by the volume reactions starts at its well-mixed level, not at zero.** 2A → 0 with a source and A → B, 2B → 0 were refused with "the line search found no decrease"; they now converge to the reference. [2D species transport](docs/packages/galerkin/species_transport.md).
-- `galerkin`: **a 2D transient species run bounds its adaptive steps and takes `time_breakpoints`.** `max_step` defaults to `MAX_STEP_SHARE` (1/8) of each output interval, and no step crosses a breakpoint; a 1 s source pulse in outputs [0, 10] added nothing and is now added (exactly with its breakpoints). [2D species transport](docs/packages/galerkin/species_transport.md).
+- `galerkin`: **a 2D transient species run bounds its adaptive steps and takes `breakpoint_times`.** `time_step_limit` defaults to `MAX_STEP_SHARE` (1/8) of each output interval, and no step crosses a breakpoint; a 1 s source pulse in outputs [0, 10] added nothing and is now added (exactly with its breakpoints). [2D species transport](docs/packages/galerkin/species_transport.md).
 
 ## 한국어
 
@@ -16,4 +16,4 @@
 - `galerkin`, `simcase`: **2D 정상 화학종 해석은 차수 0인 소비가 화학종의 유일한 빠져나갈 곳이면 이름을 대며 거부합니다.** 수준과 상관없이 고정된 속도로 진행하므로, 원천이나 플럭스와 균형을 이루면 해석이 시작값을 돌려주었습니다. `undetermined_levels`는 반응 차수를 받습니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`: **농도를 지정한 경계에 준 2D 화학종의 플럭스, 물질 전달, 표면 반응은 같은 태그라도 이름을 대며 거부합니다.** 전에는 무시되어, 지정한 변에 준 플럭스 5가 장을 바꾸지 않았습니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
 - `galerkin`: **원천이나 체적 반응으로만 공급되는 2D 정상 화학종은 0이 아니라 완전 혼합 수준에서 시작합니다.** 원천이 있는 2A → 0과 A → B, 2B → 0은 "the line search found no decrease"로 거부되었으나, 이제 기준해로 수렴합니다. [2D 화학종 수송](packages/galerkin/species_transport.md).
-- `galerkin`: **2D 과도 화학종 해석은 적응 스텝에 한도를 두고 `time_breakpoints`를 받습니다.** `max_step`의 기본값은 출력 구간마다 `MAX_STEP_SHARE`(1/8)이고, 어떤 스텝도 중단점을 넘지 않습니다. 출력 [0, 10] 안의 1 s 원천 펄스는 아무것도 더하지 않았으나 이제 더해집니다(중단점을 주면 정확히). [2D 화학종 수송](packages/galerkin/species_transport.md).
+- `galerkin`: **2D 과도 화학종 해석은 적응 스텝에 한도를 두고 `breakpoint_times`를 받습니다.** `time_step_limit`의 기본값은 출력 구간마다 `MAX_STEP_SHARE`(1/8)이고, 어떤 스텝도 중단점을 넘지 않습니다. 출력 [0, 10] 안의 1 s 원천 펄스는 아무것도 더하지 않았으나 이제 더해집니다(중단점을 주면 정확히). [2D 화학종 수송](packages/galerkin/species_transport.md).
