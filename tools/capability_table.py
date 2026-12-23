@@ -85,6 +85,7 @@ STUDIO_NAMED_NOT_RUN = {
     "acoustics.thermoviscous2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.richards2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
@@ -333,7 +334,7 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",),
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Variably saturated flow in soils (Richards equation)", "토양의 변포화 유동(Richards 방정식)",
-        ("richards",), (), "2D", "steady, transient", "nonlinear", G + "richards.md#validation"),
+        ("richards",), ("flow.richards2d",), "2D", "steady, transient", "nonlinear", G + "richards.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), ("fsi.steady2d", "fsi.transient2d"),

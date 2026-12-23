@@ -84,7 +84,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # thermoviscous acoustics documents are for the command line and the API (simcase.acoustics_thermoviscous2d)
             "acoustics.thermoviscous2d",
             # fluid–structure documents are for the command line and the API (simcase.fsi2d)
-            "fsi.steady2d", "fsi.transient2d"}
+            "fsi.steady2d", "fsi.transient2d",
+            # variably saturated flow documents are for the command line and the API (simcase.richards2d)
+            "flow.richards2d"}
 
 
 @pytest.fixture

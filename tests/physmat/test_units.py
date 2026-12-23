@@ -955,10 +955,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-DEBYE-MESH of semiconductor.steady2d (a region's cell spacing above its extrinsic Debye length): 127 and 52
     # until then.
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
-    assert len(codes) == 129
+    # W-RICHARDS-PONDING, W-RICHARDS-FRONT and I-RICHARDS-SUBSTEPS of flow.richards2d (an infiltration that raises the
+    # head above zero on an upward-facing surface; a front resolved by too few elements; steps solved in substeps):
+    # 129, 53 and 24 until then.
+    assert len(codes) == 132
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1542,8 +1545,12 @@ TOPOLOGY3D_OUTPUT_ONLY = {"compliance": "J", "compliance_sensitivity": "J"}
 RICHARDS_MENUS = {"pressure_head": ("m",), "head_tolerance": ("m",), "residual_tolerance": ("1",),
                   "specific_storage": ("1/m",), "gravity_direction": ("1",), "residual_water_content": ("1",),
                   "saturated_water_content": ("1",), "saturated_hydraulic_conductivity": ("m/s",),
-                  "van_genuchten_alpha": ("1/m",), "van_genuchten_exponent": ("1",), "pore_connectivity": ("1",),
-                  "gardner_alpha": ("1/m",)}
+                  "van_genuchten_alpha": ("1/m", "1/cm"), "van_genuchten_exponent": ("1",), "pore_connectivity": ("1",),
+                  "gardner_alpha": ("1/m", "1/cm")}
+# simcase's flow.richards2d documents: the rain rate (a document input in mm/h or m/s), the water content, the degree
+# of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take 1/cm as well.
+RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "m/s")}
+RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
@@ -1759,7 +1766,8 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
+              RICHARDS_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1784,7 +1792,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1804,7 +1812,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **RICHARDS_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2469,7 +2477,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.richards adds the 12 bases of RICHARDS_MENUS and the roles prescribed_ and initial_pressure_head:
     # 722 and 917 until then.
     assert {"prescribed_pressure_head", "initial_pressure_head"} <= names
-    assert len(units._ENTRIES) == 734 and len(names) == 931
+    # simcase's flow.richards2d documents add rainfall_rate (a document input), water_content, degree_of_saturation and
+    # cumulative_inflow_per_depth (results) and the statistic maximum_pressure_head; pressure_head, gravity_direction,
+    # head_tolerance and residual_tolerance gain the document place: 734 and 931 until then.
+    assert "maximum_pressure_head" in names and units.quantity("pressure_head").places == ("document", "api", "result")
+    for name in ("gravity_direction", "head_tolerance", "residual_tolerance"):
+        assert units.quantity(name).places == ("document", "api"), name
+    assert len(units._ENTRIES) == 738 and len(names) == 936
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
