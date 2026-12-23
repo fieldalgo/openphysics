@@ -8,9 +8,11 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import verification_hot_spot as hot_spot
 import verification_natural_convection as natural_convection
+import verification_peltier_pulse as peltier_pulse
 import verification_piezoelectric_cube as piezoelectric_cube
 import verification_thermal_crack as thermal_crack
 import verification_thermoelectric_couple as thermoelectric_couple
+import verification_thermoelectric_generator as thermoelectric_generator
 import verification_thermoelectric_leg as thermoelectric_leg
 
 
@@ -66,3 +68,20 @@ def test_thermoelectric_leg_short_ladder():
     values = [thermoelectric_leg.solve(n)["voltage"] for n in thermoelectric_leg.CI_LADDER]
     print("thermoelectric leg:", values)
     assert abs(values[-1]/49.1 - 1) <= 0.01
+
+
+def test_thermoelectric_generator_short_ladder():
+    """The generator with temperature-dependent properties against Ansys: heat, current and efficiency 1 %, power 1.5 %."""
+    values = thermoelectric_generator.solve(thermoelectric_generator.CI_LADDER[-1])
+    print("generator, properties of temperature:", values)
+    for name, (reference, _) in thermoelectric_generator.REFERENCE.items():
+        assert abs(values[name]/reference - 1) <= (0.015 if name == "power" else 0.01), name
+
+
+def test_peltier_pulse_short_ladder():
+    """Snyder's measured pulse as printed: steady within 2 K, lowest within 3 K and between 0.5 and 1.5 s, highest within 5 K."""
+    values = peltier_pulse.solve(peltier_pulse.CI_LADDER[-1])
+    print("Peltier pulse:", values)
+    for name, bound in (("steady", 2.0), ("lowest", 3.0), ("highest", 5.0)):
+        assert abs(values[name] - peltier_pulse.REFERENCE[name][0]) <= bound, name
+    assert 0.5 <= values["time of the lowest"] <= 1.5
