@@ -601,7 +601,8 @@ def error_norm(problem, estimate, c0, c1, rtol, atol):
 # ``source``, ``temp_nodes``, ``element_names``, ``composition``, ``tags()``, ``species_map(value, what)``,
 # ``velocity.kind``, ``natural_inflow(time)``, ``frozen_supg(c, time)``, ``integral(c)`` (int c_i over the domain),
 # ``length()`` (the domain's size as a length) and, without ``balanced_steady``, ``closure_floor(value)`` (the smallest
-# balance scale of a steady solve whose largest datum is ``value``), and may give ``owner`` (``{dof: tag}``, see ``dirichlet_tags``); with
+# balance scale of a steady solve whose largest datum is ``value``), and may give ``owner`` (``{dof: tag}``, see ``dirichlet_tags``) and
+# ``shares`` (``{dof: {tag: share}}``, a prescribed node that the balance divides between its tags); with
 # ``Refinements``, also ``time_probe(concentration_tolerance, fixed, origin)``, ``node_shares()`` (each node's share
 # of the domain) and ``source_points()`` (where a source callback is averaged for the well-mixed start).
 
@@ -690,7 +691,7 @@ def dirichlet_tags(problem):
 def balance_tables(problem, residual, parts_list, weights, accumulation):
     """Species (and element) balance tables from all-dof residuals and per-stage integrals."""
     S, N = problem.S, problem.N
-    owner = dirichlet_tags(problem)
+    owner, shares = dirichlet_tags(problem), getattr(problem, "shares", {})
     combined = {k: sum(w * parts[k] for w, parts in zip(weights, parts_list))
                 for k in ("production", "source", "assembled_advection", "divergence_term")}
     tables = {}
@@ -699,7 +700,8 @@ def balance_tables(problem, residual, parts_list, weights, accumulation):
         for dof, tag in owner.items():
             if dof // N == i:
                 # at a prescribed dof the residual row is the consistent inward diffusive flow
-                diffusive[tag] = diffusive.get(tag, 0.0) + float(residual[dof])
+                for name_, share in shares.get(dof, {tag: 1.0}).items():
+                    diffusive[name_] = diffusive.get(name_, 0.0) + share * float(residual[dof])
         for w, parts in zip(weights, parts_list):
             for (kind, k, tag), value in parts["boundary"].items():
                 if k == i:
@@ -910,10 +912,12 @@ def _run_balance(problem, totals, given, last):
              **{f"element {e}": {n: float(problem.composition[i, k]) for i, n in enumerate(problem.names)}
                 for k, e in enumerate(problem.element_names or ())}}
     first = {n: {} for n in problem.names}
-    for dof, tag in dirichlet_tags(problem).items():
+    shares = getattr(problem, "shares", {})
+    for dof, owner in dirichlet_tags(problem).items():
         i, node = divmod(dof, problem.N)
         taken = first[problem.names[i]]
-        taken[tag] = taken.get(tag, 0.0) + float(share[node] * (problem.fixed_values[dof] - given[dof]))
+        for tag, part in shares.get(dof, {owner: 1.0}).items():
+            taken[tag] = taken.get(tag, 0.0) + part * float(share[node] * (problem.fixed_values[dof] - given[dof]))
     change = dict(zip(problem.names, problem.integral(last) - problem.integral(given)))
     out = {}
     for key, table in totals.items():
