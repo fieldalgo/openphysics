@@ -34,7 +34,9 @@ use; that coupling itself is a later stage.
 - **Solid:** Newton's method with the exact element tangent (complex-step differentiation of the element residual).
   The loads can be applied in increments; an increment that fails is halved. The iteration stops at the larger of
   1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
-  round.
+  round at strains of order one. It stops at the second level only after a Newton step, so a load or a prescribed
+  displacement below it still moves the solid. The strain is formed from the displacement gradient H = F − I as
+  ½(H + Hᵀ + HᵀH), which keeps strains below eps.
 - **Coupling:** a partitioned Dirichlet–Neumann iteration with Aitken relaxation.
   1. The interface displacement moves the fluid mesh. A Laplace problem extends it into the fluid region, with the
      element stiffness scaled by 1/area so that small cells near the interface move almost rigidly. Every other
@@ -87,6 +89,12 @@ Code verification (fast tests):
 | V3, the CSM1 bar at 1e-4 of its load against linear plane strain | u_y(A) within 1e-3 | SVK / linear − 1 = −1.7e-9 | met |
 | I, N2 | input refusals; two FSI1 runs on B1 bit-identical | as registered | met |
 | S (2026-12-23), a cantilever under its own weight, b L/E = 1e-7, 1e-5 and 1e-3, L from 1e-9 to 1e5 m | u/L equal within 1e-10 | 6.5e-12 | met |
+| Z (2026-12-23, after an independent review), a steel cantilever under its own weight or with a moved end, in one and in three increments, at 1e-6 to 1e-24 of the load | not registered (written with the fix): u per load within 1e-6 of the answer at 1e-3 of the load; exactly zero with nothing applied | 8.8e-8; zero | met |
+
+Before Z, a load below the rounding floor was accepted without a Newton step and the displacement came back as zero:
+the self-weight of a steel cantilever of 3 µm or less, for example. The change from Z moves the results of the other
+tests by at most 5.9e-12 relative and coupled FSI1 results by 1.4e-13. Single solid solves inside that coupling move
+by up to 1.0e-10, the size of their stopping rule.
 
 Before S, the floor of the Newton iteration was 1e-13 E times the area, a force instead of a force per depth. Parts of
 1 mm and below did not converge at the two smaller loads, and parts of 1 km and above stopped early, up to 2.0e-6 off.
@@ -137,7 +145,9 @@ to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles
   point load or a large step excites. A step stops at the larger of two levels:
   - 1e-10 of the largest force magnitude at a degree of freedom;
   - the rounding level of the residual, 1e3 eps times the magnitudes at which it rounds. These are the operands of
-    the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which the Green–Lagrange strain rounds.
+    the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which a Green–Lagrange strain of order one rounds. A step
+    stops at this level only after a Newton solve. Before 2026-12-23 it could stop without one, and a solid under a
+    very small load (1e-6 of its weight for a 1 m steel cantilever) stayed at rest.
 - **Prescribed displacements.** A callable `(X, Y, t)` is allowed. Its velocity and acceleration are taken by central
   differences of step Δt/100, so it is also evaluated up to Δt/50 before the first instant and after the last. Make it
   defined and constant before the first instant: a jump or an undefined value there gives a wrong start velocity
