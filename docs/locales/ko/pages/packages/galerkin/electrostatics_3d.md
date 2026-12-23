@@ -79,6 +79,10 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 `7e-9`까지 틀려 위 검사가 거부했습니다. [2D 정전기](electrostatics.md)와
 [열린 경계](electrostatics_3d_open.md)는 아직 곱으로 구합니다.
 
+실수 유전율이면 대칭 양의 정부호 시스템이므로, SuperLU가 대칭 최소 차수 순서매김으로 피벗 없이 분해합니다.
+복소 유전율은 부분 피벗을 쓰는 기본 순서매김 그대로입니다. 분해는 풀이에서 가장 큰 배열입니다. 미지수
+69,729개에서 원소가 7,400만 개이고, 기본 순서매김이면 1억 7,700만 개입니다.
+
 `capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)`는 도체 `{이름: 노드 id}`의
 사전 순서대로, 반드시 비어 있지 않아야 하는 `ground`에 대한 F 단위 Maxwell 정전용량 행렬을 반환합니다.
 
