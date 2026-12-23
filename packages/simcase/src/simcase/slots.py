@@ -840,7 +840,7 @@ def _validate(entries) -> None:
         if key in seen:
             raise ValueError(f"slot {e['pattern']!r} is listed twice")
         seen.add(key)
-        if e["kind"] == "accept" and e.get("physics_kind") and e["pattern"].count(".") == 2:
+        if e["kind"] == "accept" and e.get("physics_kind") and re.sub(r"\{[^}]*\}", "", e["pattern"]).count(".") == 2:
             raise ValueError(f"slot {e['pattern']!r}: every entry has it (shared_slots); a kind does not add its own")
         for form in e.get("forms", ()):
             if form not in FORMS:
