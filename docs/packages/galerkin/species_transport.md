@@ -197,8 +197,12 @@ of nodes below zero.
     strong one (from 0 to 1e2 at t = 5 s at the default tolerances, or to 1 at 9:00 of a day, the floor being 1e-14
     of the time) is then rejected there by the error control, and the run stops with
     `SpeciesTransportConvergenceError` naming the datum, the time and `breakpoint_times`. Within the 32-step window
-    of a datum taken as noise the probe does not cut for it: a real change there is warned, not resolved by the
-    probe. The scale is per region: a small pulse beside a large steady value in the same region is judged against
+    of a datum taken as noise, a step whose difference in a region or tag is more than `WINDOW_EXIT_RATIO` (100)
+    times the largest the window has seen there leaves the window and is judged as usual. A smaller change is not:
+    a pulse below about 100 times the noise is lost without a word while the noise itself stays below the datum's
+    tolerance, which can be up to some tens of tolerances (with `concentration_tolerance` 1e-3 and noise of 1e-4, a
+    pulse of 0.005 for 5 s, 25 tolerances, was lost at 4 of 5 positions; with the default tolerance the bound is
+    2.5e-12). The scale is per region: a small pulse beside a large steady value in the same region is judged against
     the large one.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
