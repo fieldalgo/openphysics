@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Studio's 2D physics page: ``GET /api/physics2d/types``, ``POST /api/physics2d/check``, ``POST /api/physics2d/run``,
-``GET /api/physics2d/runs/{id}``, ``GET /api/physics2d/runs/{id}/record`` and ``POST /api/physics2d/runs/{id}/cancel``.
+``GET /api/physics2d/runs/{id}``, ``GET /api/physics2d/runs/{id}/record``, ``POST /api/physics2d/runs/{id}/cancel`` and
+``GET /api/physics2d/runs/{id}/export/vtu`` and ``/export/csv`` (the field export, ``physics2d_export``).
 
 The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; the flow adapter is
 ``physics2d_flow``), a module with:
@@ -28,18 +29,24 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is computed from the vector.
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
-the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
+the record. A child whose adapter gives ``digests`` also writes the run's full-precision arrays to a snapshot in the
+server's own directory (``physics2d_export.write_snapshot``, before ``done``): the field export reads it. The file
+goes with its run: when a fifth finished run prunes it, on cancel, on failure, when the record is refused, and the
+directory at exit; a file being exported is deleted once its readers are done. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
 ``{result, run, adapter, kind, document, document_sha256, seconds, mesh, fields, vector, values, boundary, balance,
 history}``, arrays as little-endian base64 (float64 coordinates, float32 field values, uint32 indices).
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import copy
 import hashlib
 import importlib
 import json
 import logging
+import re
+import shutil
 import multiprocessing
 import threading
 import time
@@ -49,11 +56,12 @@ import uuid
 import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from meshine import MeshSizeLimitError
 from simcase import DocumentError
 
+from . import physics2d_export
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 
@@ -78,6 +86,8 @@ RECORD_BYTES = 8_000_000
 BUSY = "A 2D physics run is running; wait for it to finish or cancel it."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 CANCELLED = "The run was cancelled; nothing was solved to the end and no result was kept."
+#: a done run whose arrays the server no longer has (or never had: an adapter without digests)
+NO_ARRAYS = "This run's full-precision arrays are not kept on the server; run again to export."
 
 
 class Refused(Exception):
@@ -152,9 +162,10 @@ def progress_sender(conn, end_time, every=PROGRESS_SECONDS, clock=time.monotonic
     return send
 
 
-def child(module, doc, conn) -> None:
+def child(module, doc, conn, snapshot=None) -> None:
     """In a spawn child: read, mesh, the bound, solve, the record; one message on ``conn``. ``module`` is the
-    adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too)."""
+    adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too).
+    ``snapshot``: the path of the run's arrays for the field export (written when the adapter gives ``digests``)."""
     try:
         start = time.monotonic()
         a = importlib.import_module(module)
@@ -177,9 +188,12 @@ def child(module, doc, conn) -> None:
         else:
             result = a.solve(document, meshed)
         record = a.record(result)
+        done = {"record": record}
         if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
             record["result_sha256"] = a.digests(result)
-        conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))
+            if snapshot is not None:     # the arrays themselves, for the field export
+                done["snapshot"] = physics2d_export.write_snapshot(result, snapshot)
+        conn.send(("done", {**done, "seconds": time.monotonic() - start}))
     except DocumentError as exc:
         body = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
         extra = getattr(exc, "studio", None)       # an adapter's own words on the refusal (a sweep that stopped)
@@ -215,6 +229,9 @@ class Run:
         self.status, self.error, self.record, self.process = "running", None, None, None
         self.started, self.seconds, self.triangles = time.monotonic(), None, None
         self.progress = None
+        # the field export's arrays: the path given to the child, what it answered, the exports reading it now, and
+        # whether the file goes once they are done
+        self.snapshot_path, self.snapshot, self.readers, self.drop = None, None, 0, False
 
 
 class Physics2DRuns:
@@ -224,6 +241,25 @@ class Physics2DRuns:
         self.lock = threading.Lock()
         self.runs: dict[str, Run] = {}
         self.context = multiprocessing.get_context("spawn")
+        self.directory = None
+
+    def _directory(self):
+        """The server's snapshot directory, made at the first run (crashed servers' left first) and removed at exit."""
+        if self.directory is None:
+            physics2d_export.remove_stale_directories()
+            self.directory = physics2d_export.make_directory()
+            atexit.register(shutil.rmtree, self.directory, ignore_errors=True)
+        return self.directory
+
+    def _forget(self, run) -> None:
+        """Delete a run's snapshot, now or, while an export reads it, once that export is done (under the lock)."""
+        if run.snapshot_path is None:
+            return
+        if run.readers:
+            run.drop = True
+            return
+        physics2d_export.remove_snapshot(run.snapshot_path)
+        run.snapshot_path, run.snapshot = None, None
 
     def start(self, doc: dict) -> dict:
         a, _document = read(doc)
@@ -234,8 +270,11 @@ class Physics2DRuns:
             run = Run(run_id, a.ID, copy.deepcopy(doc))
             self._prune()
             self.runs[run_id] = run
+            if hasattr(a, "digests"):
+                run.snapshot_path = str(self._directory() / f"{run_id}.npz")
             parent, child_end = self.context.Pipe(duplex=False)
-            run.process = self.context.Process(target=child, args=(a.__name__, run.doc, child_end), daemon=True)
+            run.process = self.context.Process(target=child, args=(a.__name__, run.doc, child_end, run.snapshot_path),
+                                               daemon=True)
             run.process.start()
             child_end.close()
         threading.Thread(target=self._wait, args=(run, parent), daemon=True).start()
@@ -246,7 +285,7 @@ class Physics2DRuns:
                               (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
             finished = [k for k, r in self.runs.items() if wanted(r)]
             for k in finished[:-limit] if len(finished) > limit else []:
-                del self.runs[k]
+                self._forget(self.runs.pop(k))
 
     def _wait(self, run: Run, conn) -> None:
         try:
@@ -258,6 +297,8 @@ class Physics2DRuns:
                         if run.status == "running":
                             run.status, run.error = "failed", {"detail": "The run's process ended without a result.",
                                                                "code": None, "path": None}
+                        if run.status != "done":
+                            self._forget(run)
                     return
                 if kind == "meshed":
                     with self.lock:
@@ -269,14 +310,20 @@ class Physics2DRuns:
                     continue
                 with self.lock:
                     if run.status != "running":          # cancelled meanwhile: nothing is kept
+                        self._forget(run)
                         return
                     if kind == "done":
                         record = self._record(run, body)
                         if record is not None:
                             run.record, run.status = record, "done"
                             run.seconds = body["seconds"]
+                            run.snapshot = body.get("snapshot")
+                            if run.snapshot is not None and "refused" in run.snapshot:
+                                run.snapshot_path = None          # the child kept no file
                     else:
                         run.status, run.error = "failed", logged(run.id, body)
+                    if run.status != "done":
+                        self._forget(run)
                 return
         finally:
             conn.close()
@@ -303,6 +350,7 @@ class Physics2DRuns:
                 return {"run": run.id, "status": run.status}
             run.status, run.error = "cancelled", {"detail": CANCELLED, "code": None, "path": None}
             process = run.process
+            self._forget(run)
         ended = process is None or stop(process)
         return {"run": run.id, "status": "cancelled", "alive": not ended}
 
@@ -332,6 +380,30 @@ class Physics2DRuns:
         if run.status != "done":
             raise Refused(409, f"run {run_id} is {run.status}; its record exists once it is done")
         return run.record
+
+    def export(self, run_id, writer, *args):
+        """``writer(snapshot, record, *args)`` (``physics2d_export.vtu`` or ``csv``) on a done run's snapshot, with the
+        file held for the export; ``ExportRefused`` for a run that has none."""
+        run = self.get(run_id)
+        with self.lock:
+            if run.status != "done":
+                raise physics2d_export.ExportRefused(409, f"run {run_id} is {run.status}; it has no result to export",
+                                                     "status")
+            if run.snapshot is not None and "refused" in run.snapshot:
+                body = run.snapshot["refused"]
+                raise physics2d_export.ExportRefused(409, body["detail"], body.get("reason", "size"), body.get("path"))
+            if run.snapshot_path is None:
+                raise physics2d_export.ExportRefused(409, NO_ARRAYS, "arrays")
+            run.readers += 1
+            path, record = run.snapshot, run.record
+        try:
+            return writer(path, record, *args)
+        finally:
+            with self.lock:
+                run.readers -= 1
+                if run.drop and not run.readers:
+                    physics2d_export.remove_snapshot(run.snapshot_path)
+                    run.snapshot_path, run.snapshot, run.drop = None, None, False
 
 
 runs = Physics2DRuns()
@@ -429,6 +501,43 @@ def physics2d_record(run_id: str):
         return exact_json(runs.record(run_id))
     except Refused as exc:
         return _refusal(exc)
+
+
+#: a query's time_index: an integer, or the text as it came (refused in the export's words)
+_INTEGER = re.compile(r"-?\d{1,9}\Z")
+
+
+def _query_index(request: Request):
+    text = request.query_params.get("time_index")
+    if text is None:
+        return None
+    return int(text) if _INTEGER.match(text) else text
+
+
+def _export_reply(call):
+    try:
+        name, media, data = call()
+    except Refused as exc:
+        if exc.status == 404:
+            return JSONResponse({"detail": exc.message, "code": physics2d_export.CODE, "reason": "unknown",
+                                 "path": None}, status_code=404, headers=NO_STORE)
+        return _refusal(exc)
+    except physics2d_export.ExportRefused as exc:
+        return JSONResponse(exc.body(), status_code=exc.status, headers=NO_STORE)
+    return Response(data, media_type=media, headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/api/physics2d/runs/{run_id}/export/vtu")
+def physics2d_export_vtu(run_id: str, request: Request):
+    """The run's fields as VTU: one record instant (``time_index``), or every instant as a ZIP."""
+    return _export_reply(lambda: runs.export(run_id, physics2d_export.vtu, _query_index(request)))
+
+
+@router.get("/api/physics2d/runs/{run_id}/export/csv")
+def physics2d_export_csv(run_id: str, request: Request):
+    """The run's ``table`` (nodes, triangles or domain) as CSV: one record instant, or every instant as a ZIP."""
+    table = request.query_params.get("table", "")
+    return _export_reply(lambda: runs.export(run_id, physics2d_export.csv, table, _query_index(request)))
 
 
 @router.post("/api/physics2d/runs/{run_id}/cancel")
