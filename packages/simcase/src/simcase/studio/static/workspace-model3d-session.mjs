@@ -19,6 +19,7 @@
 // is written as before, byte for byte. Studio before stage 5a refuses version 3 (newer than it reads).
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
+import {isWarnings} from './workspace-warnings.mjs';
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 import {isCadHeatRecord,isCadStudyRecord,isCadStructuralRecord} from './workspace-cad-heat-record.mjs';
@@ -271,6 +272,7 @@ export function isRecord(r,version=1){
  const transient=row.record===TRANSIENT_RECORD;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
+ if(Object.hasOwn(r,'warnings')&&!isWarnings(r.warnings))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
  if(r.maps==='kept')return isObject(r.surface)&&['positions','indices',...(row.heat===false?[]:['temperature']),...row.fields].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
