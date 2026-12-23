@@ -77,3 +77,11 @@ test('S19: a power balance reads input = viscous + thermal + absorbed (+ porous)
  assert.equal(P.balanceText({balance:{...b,porous:null,ratio:2e-9}}),'input 0.000047792 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.000035662 W/m; closure 2e-9, above 1e-9: it does not balance');
  assert.equal(P.balanceText({balance:{...b,bound:undefined}}).endsWith('closure 4.7e-14'),true);
 });
+
+test('S19: a power balance with perforated plates adds their dissipation; without them the words are unchanged',async()=>{
+ const P=await import(root+'workspace-physics2d.mjs');
+ const b={what:'power',unit:'W/m',input:4.65536e-5,viscous:0,thermal:0,absorbed:3.34716e-5,porous:1.09524e-5,plates:2.12966e-6,ratio:3e-14,bound:1e-9};
+ assert.equal(P.balanceText({balance:b}),'input 0.0000465536 W/m = viscous 0 + thermal 0 + absorbed at the impedances 0.0000334716 + porous 0.0000109524 + perforated plates 0.00000212966 W/m; closure 3e-14: balances (at most 1e-9)');
+ const {plates,...without}=b;
+ assert.equal(P.balanceText({balance:without}).includes('perforated'),false);
+});
