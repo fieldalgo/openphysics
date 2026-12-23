@@ -1382,6 +1382,7 @@
     "tests/simcase/test_studio_thermal_conductivity_table.py": 1.0,
     "tests/simcase/test_studio_thermal_lifecycle.py": 53.7,
     "tests/simcase/test_studio_thermal_radiation_precheck.py": 0.3,
+    "tests/simcase/test_studio_tracing.py": 25.0,
     "tests/simcase/test_studio_transient.py": 8.2,
     "tests/simcase/test_studio_transient_lifecycle.py": 1.2,
     "tests/simcase/test_studio_transient_server_http.py": 0.3,
