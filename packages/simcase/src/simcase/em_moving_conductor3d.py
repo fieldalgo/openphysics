@@ -51,6 +51,9 @@ MAXIMUM_MOTIONS = 8
 WALL_TAG = "em.moving_conductor3d.flux_walls"
 ENTRY_KEYS = frozenset({"type", "motion", "coils", "applied_flux_density", "flux_walls", "accept_peclet"})
 LORENTZ_NOTE = "J × B; not the total force when μr ≠ 1"
+#: what the per-body numbers cover
+SCOPE_NOTE = ("of the meshed bodies: a model of part of a body (cut on a symmetry plane) gives that part's force, "
+              "torque and loss, not the whole body's")
 _REFUSED = {
     "frequency": f"{TYPE} is steady; time-harmonic motion is not in this kind",
     "conductors": f"{TYPE} takes no voltage-driven conductors (the engine refuses them at steady state); drive coils "
@@ -762,6 +765,7 @@ class MovingConductor3DRunResult:
             lines.append(f"{mname}: Lorentz force ({LORENTZ_NOTE}) [{F[0]:.8g}, {F[1]:.8g}, {F[2]:.8g}] N; "
                          f"Lorentz torque ({LORENTZ_NOTE.replace('force', 'torque')}) [{T[0]:.8g}, {T[1]:.8g}, "
                          f"{T[2]:.8g}] N m; loss {float(self.body_loss[b]):.8g} W")
+        lines.append(f"forces, torques and losses are those {SCOPE_NOTE}")
         if self.at_rest:
             lines.append(f"conductor loss {self.conductor_loss:.8g} W; every velocity is zero: solved at rest")
         else:
@@ -794,6 +798,7 @@ class MovingConductor3DRunResult:
             row.update({"lorentz_force": ta(self.lorentz_force[b], "lorentz_force"),
                         "lorentz_torque": ta(self.lorentz_torque[b], "lorentz_torque"),
                         "lorentz_note": LORENTZ_NOTE,
+                        "scope_note": SCOPE_NOTE,
                         "loss": vo(float(self.body_loss[b]), "joule_power")})
             motions[mname] = row
         coils = p.get("coils") or {}
