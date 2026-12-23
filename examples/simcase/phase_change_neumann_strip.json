@@ -17,11 +17,21 @@
       "phase_change": {
         "solid": {
           "thermal_conductivity": "2 W/(m K)",
-          "volumetric_heat_capacity": "1.5 J/(m^3 K)"
+          "volumetric_heat_capacity": {
+            "value": "1.5 J/(m^3 K)",
+            "accept": {
+              "W-MAGNITUDE": "nondimensional benchmark values"
+            }
+          }
         },
         "liquid": {
           "thermal_conductivity": "1 W/(m K)",
-          "volumetric_heat_capacity": "1 J/(m^3 K)"
+          "volumetric_heat_capacity": {
+            "value": "1 J/(m^3 K)",
+            "accept": {
+              "W-MAGNITUDE": "nondimensional benchmark values"
+            }
+          }
         },
         "volumetric_latent_heat": "10 J/m^3",
         "melting_temperature": "273.15 K"
