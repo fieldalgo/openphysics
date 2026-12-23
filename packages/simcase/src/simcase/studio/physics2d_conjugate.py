@@ -88,6 +88,17 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): the region mesh (heat) and the fluid mesh (flow)
+EXPORT = {"thermal.conjugate2d": {
+    "node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+    "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None),
+    "temperature": ("point", None, None), "heat_flux": ("cell", None, "vector"),
+    "cell_peclet_number": ("cell", None, None),
+    "flow_triangles": ("flow_cells", None, None), "flow_node_to_node": ("flow_map", None, None),
+    "flow_edges": ("flow_midpoints", None, None), "velocity": ("flow_point", None, "vector"),
+    "pressure": ("flow_point", None, None)}}
+
+
 def region_edges(triangles_) -> np.ndarray:
     """(E, 2) every edge of the triangles once, each (low, high), sorted."""
     t = np.asarray(triangles_, dtype=np.int64)
