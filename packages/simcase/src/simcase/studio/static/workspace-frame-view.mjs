@@ -102,12 +102,13 @@ export function createFrameView(ctx){
   examples=await reply.json();return examples;
  }
  async function loadForm(kind){if(!forms[kind])forms[kind]=await ctx.get(`/api/form/${encodeURIComponent(kind)}`);return forms[kind];}
+ let checks=0;   // the number of the latest check: an answer to an earlier one is for a document since replaced
  async function check(){
-  refusal=null;
-  try{await loadForm(kindOf(doc));const answer=await ctx.request('/api/frame/check',{doc});checked=answer;
+  const mine=++checks;refusal=null;
+  try{await loadForm(kindOf(doc));if(mine!==checks)return;const answer=await ctx.request('/api/frame/check',{doc});if(mine!==checks)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};
    else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
-  catch(e){refusal={detail:e.message};}
+  catch(e){if(mine!==checks)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[],text=null}={}){
