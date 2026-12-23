@@ -6,8 +6,8 @@ Pre-registered 2026-12-04, before any code or measurement:
 
 - EC1: on the two-shell mesh at h = 0.1 the charge route Q_ij (reaction sums) and the energy route
   V_i^T K V_j (K assembled independently by assemble_stiffness_3d) agree to 1e-10 of max|Q|, and Q is
-  symmetric to 1e-10, both read before symmetrising; a doctored energy stiffness makes
-  capacitance_matrix_3d raise.
+  symmetric to 1e-10, both read before symmetrising; a stiffness 1% off, or reactions of the held nodes
+  0.1% off, make capacitance_matrix_3d raise (its energy route reads the element fields only).
 - EC2: a 1 x 1 x 0.3 m box, 4 x 4 x 6 cells, layers eps 2 below the grid plane z = 0.1 and 5 above,
   z = 0 at 1 V and z = 0.3 grounded: C within 1e-12 of refsol.layered_plate_capacitance, the stored
   energy C V^2 / 2 to 1e-12 and every nodal potential within 1e-12 V of the piecewise-linear exact one.
@@ -82,15 +82,25 @@ def test_ec1_charge_and_energy_routes_agree_before_symmetrising():
     assert np.max(np.abs(charge - charge.T)) <= 1e-10 * scale
 
 
-def test_ec1_a_doctored_energy_stiffness_is_refused(monkeypatch):
+def test_ec1_a_doctored_stiffness_is_refused(monkeypatch):
     mesh, bottom, top, eps = plate()
-    solve = es3._solve
+    stiffness = es3._stiffness                       # the potentials stay right: only the reactions are 1% off
+    monkeypatch.setattr(es3, "_stiffness", lambda *args: 1.01 * stiffness(*args))
+    with pytest.raises(ValueError, match="energy and charge routes disagree"):
+        capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"hot": bottom}, ground=top)
 
-    def doctored(*args, shared=None, **kwargs):
-        raw = solve(*args, shared=shared, **kwargs)
-        shared["stiffness"] = shared["stiffness"] * 1.01   # read by the energy route after the solves
-        return raw
-    monkeypatch.setattr(es3, "_solve", doctored)
+
+@pytest.mark.parametrize("loss", [0.0, 0.02])
+def test_ec1_a_flux_wrong_on_the_held_nodes_is_refused(loss, monkeypatch):
+    """0.1% on every held node keeps the charge balance and the free residual: only the energy route sees it."""
+    mesh, bottom, top, eps = plate()
+    held, flux = np.concatenate([bottom, top]), es3._flux
+
+    def wrong(K, differences):
+        out = flux(K, differences)
+        out[held] *= 1.001
+        return out
+    monkeypatch.setattr(es3, "_flux", wrong)
     with pytest.raises(ValueError, match="energy and charge routes disagree"):
         capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"hot": bottom}, ground=top)
 
