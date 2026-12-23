@@ -978,3 +978,24 @@ def test_r_two_rigid_surfaces_on_one_slave_are_refused():
     contact["flat"] = {"slave": "top", "rigid_line": {"point": ["0 mm", "1 mm"], "normal": [0, -1]}}
     code, path, message = refusal(data, solve=True)
     assert path.endswith("contact.flat.slave") and "'top'" in message, (code, path, message)
+
+
+def test_a_rigid_line_pressing_a_flat_face_is_solved():
+    """A block's flat bottom on a rigid line: its end nodes lie on the joint of the line's end segments, where the
+    nearest segment is either, and the run was always refused ("the contact reaches the end of the rigid surface").
+    Only a node beyond the polyline's actual ends is refused. Left side held in x: the exact uniform state, force
+    per depth E/(1 - nu^2) * (0.004 / 4) * 10 mm."""
+    phys = {"type": "mechanics.contact2d", "plane": "strain",
+            "prescribed_displacement": {"top": {"y": "-0.004 mm"}, "left": {"x": "0 mm"}},
+            "contact": {"floor": {"slave": "bottom", "rigid_line": {"point": ["0 mm", "0 mm"], "normal": [0, 1]}}}}
+    data = {"openphysics": "0.3", "name": "block on a line",
+            "geometry": {"version": 1, "components": {"block": {
+                "dimension": "2d", "length_unit": "mm", "depth": None,
+                "domain": {"xmin": 0.0, "xmax": 10.0, "ymin": 0.0, "ymax": 4.0},
+                "background": {"material": "steel"}, "features": [], "finalize": "later_wins", "boundary_tags": []}}},
+            "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
+            "mesh": {"element_size": "1 mm"}, "physics": {"press": phys}}
+    result = go(data)
+    force = result.engine.contact[0].contact_force_per_depth
+    exact = 200e9 / (1 - 0.3 ** 2) * (0.004 / 4) * 10e-3
+    assert abs(force[1] / exact - 1) <= 1e-9 and abs(force[0]) <= 1e-9 * exact, (force, exact)
