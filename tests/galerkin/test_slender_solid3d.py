@@ -22,6 +22,8 @@ from galerkin.rotating_modes3d import (LargeStaticDeformationWarning, campbell_d
                                        solve_rotating_modes_3d)
 from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, slender_solids,
                                       slender_solids_reported)
+from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, PretensionSection, RigidLink,
+                                               solve_connected_elasticity_3d, solve_connected_modes_3d)
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
 from galerkin.structural_modes3d import solve_structural_modes_3d
 from galerkin.structural_transient3d import solve_structural_transient_3d
@@ -168,6 +170,8 @@ SOLVERS = {
     "thermoelasticity history": lambda m, u: solve_thermoelasticity_history_3d(
         m, time=[0.0, 1.0], temperature=np.full((2, m.num_nodes), 320.0), prescribed_displacement=u, **HOT),
     "modes": lambda m, u: solve_structural_modes_3d(m, prescribed_displacement=u, **DENSE),
+    "connected elasticity": lambda m, u: solve_connected_elasticity_3d(m, prescribed_displacement=u, **ELASTIC, **WEIGHT),
+    "connected modes": lambda m, u: solve_connected_modes_3d(m, prescribed_displacement=u, **DENSE),
     "harmonic": lambda m, u: solve_structural_harmonic_3d(m, prescribed_displacement=u, frequency=[10.0], **DENSE,
                                                           **WEIGHT),
     "transient": lambda m, u: solve_structural_transient_3d(m, time=[0.0, 1e-3], prescribed_displacement=u, **DENSE,
@@ -234,3 +238,119 @@ def test_an_adaptive_run_warns_once_for_the_mesh_it_returns():
         result = solve_elasticity_adaptive_3d(mesh, prescribed_displacement={("x0", c): 0.0 for c in range(3)}, iteration_limit=2,
                                               relative_tolerance=1e-6, **ELASTIC, **WEIGHT)
     assert len(result.history) == 2 and len(raised) == 1 and raised[0].filename == __file__
+
+
+# ----------------------------------------------------------------------------- what holds a solid with connections
+
+ALL = ("ux", "uy", "uz", "rx", "ry", "rz")
+STIFF = {"translational_spring_stiffness": (1e8, 1e8, 1e8), "rotational_spring_stiffness": (1e4, 1e4, 1e4)}
+
+
+def bar(across, along=20):
+    """200 x 10 x 10 mm of steel, clamped or linked at x = 0 and x = 200 mm."""
+    return box_mesh(0.2, 0.01, 0.01, along, across, across)
+
+
+def link(end, kind=RigidLink):
+    return kind(f"x{end}", position=(0.2 * end, 0.005, 0.005))
+
+
+def locking(solve):
+    """The reach in the solver's one warning, None without a warning."""
+    with warnings.catch_warnings(record=True) as raised:
+        warnings.simplefilter("always")
+        solve()
+    assert len(raised) <= 1 and all(w.category is LinearTetrahedraLockingWarning for w in raised)
+    return float(str(raised[0].message).split("reaches ")[1].split(" m")[0]) if raised else None
+
+
+def test_a_connected_cantilever_that_locks_warns():
+    """Independent review of the batch: a tip force of 10 N gave 22 % of the beam's deflection, and 103 Hz for 54 Hz."""
+    mesh = bar(1)
+    clamp, second = hold(mesh, 0, 0.0), 0.01 ** 4 / 12
+    with pytest.warns(LinearTetrahedraLockingWarning) as raised:
+        result = solve_connected_elasticity_3d(mesh, prescribed_displacement=clamp, links={"tip": link(1)},
+                                               force={"tip": (0, 0, -10.0)}, **ELASTIC)
+    assert len(raised) == 1 and raised[0].filename == __file__ and "reaches 0.2 m" in str(raised[0].message)
+    beam = 10 * 0.2 ** 3 / (3 * 200e9 * second)
+    assert -result.points["tip"].displacement[2] < 0.3 * beam
+    with pytest.warns(LinearTetrahedraLockingWarning) as raised:
+        modes = solve_connected_modes_3d(mesh, prescribed_displacement=clamp, links={"tip": link(1)},
+                                         point_masses={"tip": PointMass(mass=0.1)}, **DENSE)
+    assert len(raised) == 1 and raised[0].filename == __file__
+    mass = 0.1 + 33 / 140 * 7850 * 0.2 * 1e-4                                  # Rayleigh's share of the bar
+    assert modes.frequency[0] > 1.5 * np.sqrt(3 * 200e9 * second / 0.2 ** 3 / mass) / (2 * np.pi)
+    with slender_solids_reported():
+        assert locking(lambda: solve_connected_modes_3d(mesh, prescribed_displacement=clamp, **DENSE)) is None
+
+
+HOLDS = {
+    "a held link": dict(links={"a": link(0)}, prescribed_points={("a", c): 0.0 for c in ALL}),
+    "a rigid link on a spring": dict(links={"a": link(0)}, springs={"s": PointSpring("a", **STIFF)}),
+    "a distributing link on a spring": dict(links={"a": link(0, DistributingLink)}, springs={"s": PointSpring("a", **STIFF)})}
+
+
+@pytest.mark.parametrize("name", HOLDS)
+def test_a_solid_without_supports_is_read_from_its_connections(name):
+    for across, reach in ((1, 0.2), (6, None)):
+        mesh = bar(across, 20 if across == 1 else 120)
+        assert locking(lambda: solve_connected_elasticity_3d(mesh, **HOLDS[name], **ELASTIC, **WEIGHT)) == reach
+
+
+def test_both_ends_hold_and_a_loaded_link_does_not():
+    mesh = bar(1)
+    ends = {"links": {"a": link(0), "b": link(1)}, "force": {"b": (0, 0, -1.0)}}
+    one = {("a", c): 0.0 for c in ALL}
+    assert locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_points=one, **ends, **ELASTIC)) == 0.2
+    both = {**one, ("b", "uz"): 0.0, ("b", "uy"): 0.0}
+    assert locking(lambda: solve_connected_elasticity_3d(
+        mesh, prescribed_points=both, links=ends["links"], **ELASTIC, **WEIGHT)) == 0.1
+    # a spring holds along its own axes only: turned by 90 degrees about x, its y is the global z
+    turned = PointSpring("b", translational_spring_stiffness=(0, 1e6, 0), axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+    from galerkin.structural_connections3d import _system
+    system, _ = _system(mesh, prescribed_displacement=None, prescribed_points=one, links=ends["links"],
+                        springs={"s": turned}, pretension_sections=None, bonded_interfaces=None, **ELASTIC)
+    far = set(np.flatnonzero(mesh.nodes[:, 0] == mesh.nodes[:, 0].max()).tolist())
+    assert {c for n, c in system.holders() if n in far} == {2}
+
+
+def two_bars(gap):
+    """The bar twice along x, with separate nodes and ``gap`` between them; the first is clamped at x = 0."""
+    first = bar(1)
+    x, count = first.nodes + (0.2 + gap, 0, 0), first.num_nodes
+    faces = {f"{side}_{tag}": f + shift for side, shift in (("a", 0), ("b", count)) for tag, f in first.tagged_faces.items()}
+    mesh = Mesh3D(np.vstack([first.nodes, x]), np.vstack([first.tets, first.tets + count]), tagged_faces=faces)
+    return mesh, count
+
+
+@pytest.mark.parametrize("how", ["bond", "section", "link", "spring", "none"])
+def test_a_solid_that_hangs_on_another_one_is_held_where_they_join(how):
+    mesh, count = two_bars(0.0 if how in ("bond", "section") else 0.01)
+    join = {"bond": dict(bonded_interfaces=[("a_x1", "b_x0")]),
+            "section": dict(pretension_sections={"s": PretensionSection(("a_x1", "b_x0"), adjustment=0.0)}),
+            "link": dict(links={"j": RigidLink(("a_x1", "b_x0"), position=(0.205, 0.005, 0.005))}),
+            "spring": dict(links={"a": RigidLink("a_x1", position=(0.2, 0.005, 0.005)),
+                                  "b": RigidLink("b_x0", position=(0.21, 0.005, 0.005))},
+                           springs={"s": PointSpring("a", "b", **STIFF)}),
+            "none": {}}[how]
+    from galerkin.structural_connections3d import _system
+    given = dict(links=None, prescribed_points=None, springs=None, pretension_sections=None, bonded_interfaces=None)
+    clamp = hold(mesh, 0, 0.0)
+    if how == "none":
+        with pytest.raises(ValueError, match="free motions"):
+            _system(mesh, prescribed_displacement=clamp, **given, **ELASTIC)
+        return
+    system, _ = _system(mesh, prescribed_displacement=clamp, **{**given, **join}, **ELASTIC)
+    held = {n for n, _ in system.holders()}
+    assert held == {int(n) for n in np.flatnonzero(mesh.nodes[:, 0] == 0)} | {
+        int(n) + count for n in np.flatnonzero(bar(1).nodes[:, 0] == 0)}       # not the first bar's far end
+    found = slender_solids(mesh, prescribed_displacement=system.holders())
+    np.testing.assert_allclose([s.reach for s in found], [0.2, 0.2], rtol=1e-12)
+
+
+def test_a_very_long_bar_is_refused_for_its_length_not_for_springs_it_does_not_have():
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(3000.0, 1.0, 1.0, 750, 1, 1))
+    end = {"links": {"tip": RigidLink("x1", position=(3000.0, 0.5, 0.5))}, "force": {"tip": (0, 0, -1.0)}}
+    with pytest.raises(ValueError, match="very long, thin solids") as refused:
+        solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **end, **ELASTIC)
+    assert "spring" not in str(refused.value)

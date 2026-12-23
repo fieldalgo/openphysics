@@ -137,14 +137,16 @@ print(modes.frequency)                                                          
 - Supports and `prescribed_points` must be zero. Every rigid motion must be held; springs count as holding.
 - A tightened, locked bolt is a joined pair: list the two sides of its section in `bonded_interfaces`. Preload does not change the
   frequencies here (no stress stiffening), and the opening of a joint is not modelled.
-- Linear tetrahedra only, as in [structural modes](structural_modes3d.md); they overestimate bending frequencies on coarse meshes.
+- Linear tetrahedra only, as in [structural modes](structural_modes3d.md); they overestimate bending frequencies on coarse meshes
+  (see [Limits](#limits)).
 
 ## Solution
 
 Links, sections and bonds are eliminated, so the operator stays symmetric positive definite. Up to 10,000 unknowns it is
 factored; above, it is solved by the [iteration of the elastic solver](elasticity3d.md#linear-solve), with the
 factorization as fallback. The result is then refined with its residual. If a refinement still changes a displacement or a
-stress by more than 1e-9 of the largest one in the whole model, the solve raises `ValueError` ("too ill-conditioned") instead of returning a doubtful answer. The scale is the model's, not each body's:
+stress by more than 1e-9 of the largest one in the whole model, the solve raises `ValueError` ("too ill-conditioned") instead of returning a doubtful answer. Besides extreme springs, a solid thousands of thicknesses long does this: a bar 3000
+thicknesses long on ten-node tetrahedra is refused. The scale is the model's, not each body's:
 a lightly stressed body on very soft springs, next to one with a far larger stress, can have a larger error relative to its
 own stress. An independent review found up to 1e-7 of it at springs 1e-8 of the stiffness and 1e-5 at 1e-10. In the
 runs below that happened for a body hung on springs 1e-5 of its own stiffness or softer, and for a distributing point with
@@ -189,6 +191,8 @@ CalculiX's own pretension card, applied to the unsplit tetrahedral mesh, gave an
 ## Limits
 
 - No contact, separation or friction, and no large rotation: a link's rotation is infinitesimal.
+- Four-node tetrahedra are far too stiff in slender solids: a 200 × 10 × 10 mm cantilever one element thick bends 22 % of what it
+  should. Both solvers [warn](slender_solid3d.md), also for a solid that only links or springs hold.
 - Links tie all three displacement components. Springs are linear and carry no preload of their own.
 - Springs and links cannot be combined with elastic interfaces, thermal strain or JAX and PyTorch values.
 - The two sides of a section need matching triangles, a plane and their own node numbers.
