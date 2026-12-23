@@ -372,6 +372,8 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        if _common.rounding_dominates(nu):              # one correction by the same factor; a second one gains nothing
+            a[cot] += lu.solve((b - _common.curlcurl_product(space, curls, nu * vol, a))[cot])
         _mesh_holes3d.checked(Kcc, a[cot], rhs)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
     Ka = K @ a
@@ -420,9 +422,7 @@ def _solve_hx(space, gauge, K, a, b, curls, nu, vol):
     def residual_of(x, k):
         full = a[:, k].copy()
         full[free] = x
-        flux = np.einsum("te,ted->td", full[space.tet_edges], curls) * (nu * vol)[:, None]
-        element = np.einsum("ted,td->te", curls, flux)
-        return b[free, k] - np.bincount(space.tet_edges.ravel(), element.ravel(), space.num_edges)[free]
+        return b[free, k] - _common.curlcurl_product(space, curls, nu * vol, full[:, None])[free, 0]
     counts = {}
     x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts, incidence=gauge.incidence,
                             residual_of=residual_of, accept=_curl_iterate.acceptance(nu))

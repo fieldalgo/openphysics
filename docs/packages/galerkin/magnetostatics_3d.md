@@ -103,6 +103,7 @@ solves stay near 1e-11, but a large ratio of permeabilities costs digits: 2.9e-8
 one mesh with `tree="dfs"`, and about 20 times less with `"bfs"`. A solve between 1e-8 and 1e-3 is returned without a
 notice, and the result has no field for it. To check one, compare `stiffness @ vector_potential` with `load` on
 `gauge.cotree_edges` (linear solves without wall potentials), or compare the two trees.
+That residual does not show the error of B beside iron of a [large permeability](#large-permeabilities), where the solve is corrected.
 
 ## Validation
 
@@ -456,7 +457,22 @@ the largest being 1.3e-10 against an estimate of 4.6e-10 at 1e6. The last correc
 smaller.
 
 The error grows as about 2e-16 times the ratio, the rounding of the load and of the flux density, so a smaller correction does not
-lower it. The direct solve is further off: 2e-10 to 1.4e-8 at 1e5 and 2e-9 to 1.7e-7 at 1e6.
+lower it. The direct solve was further off, 2e-10 to 1.4e-8 at 1e5 and 2e-9 to 1.7e-7 at 1e6, and is now corrected once in the same
+way.
+
+Post hoc: much of the error at 1e6 belongs to the reference. It took the load in double precision, whose rounding is a current that
+does not close, and iron answers it in proportion to its permeability. Against a reference whose load is formed in long double too,
+the seven hx-pcg answers at 1e6 are within 3.6e-11, the block beside the coil at 3.6e-11 instead of 1.81e-10. The iteration projects
+that part of the load away. The gate stays recorded as it was registered.
+
+**The direct solve.** Above a ratio of 4,500 a linear direct solve, with magnets, prescribed wall potentials or several
+excitations, is corrected once by its own factor from the same residual; below it nothing changes, bit for bit. JAX and PyTorch
+solves do the same. On 20 problems (five geometries at the four permeabilities, criteria fixed before a corrected one was seen) the
+largest error of B fell from 7.2e-10 to 6.0e-13 at 1e4, from 1.0e-8 to 4.3e-12 at 1e5 and from 7.0e-8 to 3.7e-11 at 1e6, within the
+registered 1e-16 times `mu_r`, against the reference with the load in double precision. Post hoc, against the reference of the
+paragraph above, the corrected direct solve is up to 2e-16 times `mu_r` off (2.0e-12, 1.7e-11 and 1.8e-10): its gauge keeps the part
+of the load that does not close. The correction takes 0.5 to 2.3 % of the time of the factor. The nonlinear, eddy-current and transient
+solves are not corrected.
 
 ## Derivatives (JAX, PyTorch)
 
