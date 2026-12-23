@@ -33,7 +33,7 @@ import math
 import numpy as np
 
 import simcase
-from simcase import Document
+from simcase import Document, velocity_profile
 
 from .physics2d_runs import b64
 
@@ -72,7 +72,7 @@ def check_extra(document) -> dict:
     component = next(iter(document.si["geometry"]["components"].values()))
     background = (component.get("background") or {}).get("material")
     material = (document.si.get("materials") or {}).get(background) or {}
-    speeds = [math.hypot(*(float(c) for c in v)) for v in (p.get("prescribed_velocity") or {}).values()]
+    speeds = [math.hypot(*u) for v in (p.get("prescribed_velocity") or {}).values() for u in velocity_profile.vectors(v)]
     d = component["domain"]
     extent = min(float(d["xmax"]) - float(d["xmin"]), float(d["ymax"]) - float(d["ymin"]))   # SI: metres
     area = (float(d["xmax"]) - float(d["xmin"])) * (float(d["ymax"]) - float(d["ymin"]))
@@ -87,8 +87,8 @@ def check_extra(document) -> dict:
         return {**out, "reynolds": None, "reynolds_note": "no estimate (the fluid gives no mass_density)"
                 if rho is None else "no estimate"}
     return {**out, "reynolds": float(rho) * max(speeds) * extent / float(mu),
-            "reynolds_note": "estimate ρ U L / μ of the background material: U the largest prescribed speed, L the "
-                             "smallest extent of the domain"}
+            "reynolds_note": "estimate ρ U L / μ of the background material: U the largest prescribed speed (the mean "
+                             "of a developed flow), L the smallest extent of the domain"}
 
 
 def _owner_and_midpoints(arrays):

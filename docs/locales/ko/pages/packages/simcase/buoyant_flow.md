@@ -65,7 +65,7 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `type` | `thermal.buoyant2d` |
 | `reference_temperature` | 필수, 기본값 없음: 부력 rho beta (T − T_ref) g와 유체 물성의 T_ref |
 | `gravitational_acceleration` | 필수, 기본값 없음: m/s²의 `[x, y]`, 예: `["0 m/s^2", "-9.80665 m/s^2"]` |
-| `flow.prescribed_velocity` | `{경계: [x, y]}`; 벽은 `[0, 0] m/s`. 유체–고체 경계면이 아닌 유체의 모든 경계에는 여기의 벽이나 `flow.traction`의 열린 경계가 있어야 합니다; 고체로만 둘러싸인 유체(속이 빈 벽돌의 공동)는 빈 맵 `{}`을 받습니다; 둘 다 없는 경계는 이름을 알리며 거부하고(`E-KEY-MISSING`), 기본으로 열지 않습니다 |
+| `flow.prescribed_velocity` | `{경계: [x, y]}`; 벽은 `[0, 0] m/s`이고 입구는 [분포](flow2d.md#속도-분포)도 됩니다. 유체–고체 경계면이 아닌 유체의 모든 경계에는 여기의 벽이나 `flow.traction`의 열린 경계가 있어야 합니다; 고체로만 둘러싸인 유체(속이 빈 벽돌의 공동)는 빈 맵 `{}`을 받습니다; 둘 다 없는 경계는 이름을 알리며 거부하고(`E-KEY-MISSING`), 기본으로 열지 않습니다 |
 | `flow.traction` | `{경계: [x, y]}`, 열린 경계(견인력 0이면 열림) |
 | `flow.body_force_density` | N/m³의 `[x, y]`, 부력 외의 힘 |
 | `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | 정상 열 영역 문서와 같음 |

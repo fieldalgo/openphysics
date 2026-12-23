@@ -789,14 +789,14 @@ class _Walker:
                 from .materials import check_record_model
                 self.extend(check_record_model(value, where), path)
                 return out
-            if "values" in value and "TA" in forms:
+            if "values" in value and "TA" in forms and not set(slot.get("object_keys", ())) & set(value):
                 if slot.get("array_types") is not None and not self._physics_types() & set(slot["array_types"]):
                     self.error("E-VALUE-FORM", path, slot["array_message"])      # a tensor this run does not read
                     return None
                 return self.array(name, value, path, authored, accept, record)
             if "CO" in forms:
                 return self.components(slot, value, path, accept, record)
-            if "OBJECT" in forms:
+            if "OBJECT" in forms and not (slot.get("object_only") and not set(slot["object_keys"]) & set(value)):
                 return self.obj(slot, value, path)          # a typed object whose keys are slots
             self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not this object")
             return None

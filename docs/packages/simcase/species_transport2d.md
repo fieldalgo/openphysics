@@ -86,7 +86,8 @@ follows the same rule. Orders above 3 in total, non-integer orders and an Arrhen
 [`thermal.conjugate2d`](conjugate_heat.md) does:
 
 - `model`: `"flow.navier_stokes2d"` (the default) or `"flow.stokes2d"`;
-- `prescribed_velocity` (at least one boundary; a wall is `[0, 0] m/s`), `traction` and `body_force_density`.
+- `prescribed_velocity` (at least one boundary; a wall is `[0, 0] m/s`; an inlet may be a [developed flow or a
+  table](flow2d.md#velocity-profiles)), `traction` and `body_force_density`.
   A point two names share keeps the value of the name written first, so write the walls before an inlet;
 - a boundary no flow key names is stress-free (`I-DEFAULT-BOUNDARY` at `physics.<name>.flow.traction.<side>`).
 
