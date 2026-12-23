@@ -364,6 +364,8 @@
   "W-RICHARDS-RUNOFF-NOT-JUDGED": {"severity": "warning", "en": "An atmospheric boundary ran off and the runoff is not judged without resolution_check: on a mesh coarse at the surface the runoff comes out too low, by tens of percent with surface elements of 0.05 m or more on the measured columns, and the water balance does not reveal it.", "ko": "대기 경계에서 유출이 생겼으나 resolution_check 없이는 유출을 판단하지 않음: 표면에서 성긴 메시에서는 유출이 너무 작게 나오며(측정한 흙기둥에서 표면 요소 0.05 m 이상이면 수십 퍼센트), 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
+  "W-PERIODIC-STATE": {"severity": "warning", "en": "The window taken as one period may not be a settled periodic state.", "ko": "한 주기로 쓴 구간이 정착한 주기 상태가 아닐 수 있음."},
+  "W-SKIN-DEPTH": {"severity": "warning", "en": "The elements at the surface of a conductor are longer than the skin depth.", "ko": "도체 표면의 요소가 표피 깊이보다 긺."},
   "W-SOUND-SPEED": {"severity": "warning", "en": "sqrt(E/rho) is outside the range of solids.", "ko": "sqrt(E/rho)가 고체의 범위를 벗어남."},
   "W-CELSIUS-AS-KELVIN": {"severity": "warning", "en": "A temperature written in K looks like a Celsius value.", "ko": "K로 쓴 온도가 섭씨 값처럼 보임."},
   "W-DATUM-FAR": {"severity": "warning", "en": "A constant is evaluated far from its datum temperature.", "ko": "상수를 기준 온도에서 멀리 떨어진 곳에서 씀."},
@@ -2804,12 +2806,14 @@
    "places": ["result"],
    "description": {"en": "Source work minus stored energy minus dissipated energy, over the source work (output).", "ko": "원천의 일에서 저장 에너지와 소산 에너지를 뺀 값을 원천의 일로 나눈 값(출력)."}
   },
-  "core_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Time-averaged magnetic core loss per unit volume (reference_: at the reference frequency and peak flux density of a loss law).", "ko": "단위 부피당 시간 평균 철손(reference_: 손실 법칙의 기준 주파수와 최대 자속 밀도에서의 값)."}},
-  "hysteresis_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Hysteresis part of the core loss per unit volume.", "ko": "단위 부피당 철손의 히스테리시스 성분."}},
+  "core_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Time-averaged magnetic core loss per unit volume (reference_: at the reference frequency and peak flux density of a loss law).", "ko": "단위 부피당 시간 평균 철손(reference_: 손실 법칙의 기준 주파수와 최대 자속 밀도에서의 값)."}},
+  "core_loss": {"dimension": {"M": 1, "L": 2, "T": -3}, "unit": "W", "menu": ["W"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Time-averaged magnetic core loss, a true total (output).", "ko": "시간 평균 철손. 실제 합(출력)."}},
+  "core_loss_per_depth": {"dimension": {"M": 1, "L": 1, "T": -3}, "unit": "W/m", "menu": ["W/m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Time-averaged magnetic core loss per metre of depth (output).", "ko": "깊이 1 m당 시간 평균 철손(출력)."}},
+  "hysteresis_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Hysteresis part of the core loss per unit volume.", "ko": "단위 부피당 철손의 히스테리시스 성분."}},
   "classical_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Classical eddy-current part of the core loss of a lamination per unit volume (output).", "ko": "단위 부피당 적층판 철손의 고전 와전류 성분(출력)."}},
-  "excess_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Excess part of the core loss per unit volume.", "ko": "단위 부피당 철손의 초과 성분."}},
-  "frequency_exponent": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "band": null, "domain": {"min": "1"}, "places": ["api"], "description": {"en": "Exponent alpha of the frequency in the Steinmetz core loss law.", "ko": "Steinmetz 철손 법칙에서 주파수의 지수 alpha."}},
-  "flux_density_exponent": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "band": null, "domain": {"min": "1"}, "places": ["api"], "description": {"en": "Exponent beta of the peak flux density in a core loss law.", "ko": "철손 법칙에서 최대 자속 밀도의 지수 beta."}},
+  "excess_loss_density": {"dimension": {"M": 1, "L": -1, "T": -3}, "unit": "W/m^3", "menu": ["W/m^3", "W/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["reference"]}, "description": {"en": "Excess part of the core loss per unit volume.", "ko": "단위 부피당 철손의 초과 성분."}},
+  "frequency_exponent": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "band": null, "domain": {"min": "1"}, "places": ["document", "api"], "description": {"en": "Exponent alpha of the frequency in the Steinmetz core loss law.", "ko": "Steinmetz 철손 법칙에서 주파수의 지수 alpha."}},
+  "flux_density_exponent": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "band": null, "domain": {"min": "1"}, "places": ["document", "api"], "description": {"en": "Exponent beta of the peak flux density in a core loss law.", "ko": "철손 법칙에서 최대 자속 밀도의 지수 beta."}},
   "periodicity_gap": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "band": null, "domain": {"min": "0"}, "places": ["result"], "description": {"en": "Difference between the ends of a waveform taken as one period, over its range (output).", "ko": "한 주기로 쓴 파형의 양 끝 차이를 파형의 범위로 나눈 값(출력)."}},
   "applied_magnetic_flux_density": {
    "dimension": {"M": 1, "T": -2, "I": -1},
@@ -2820,7 +2824,7 @@
    "complex": true,
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Uniform magnetic flux density applied to a model from outside: the field in the same region if it were vacuum without currents.", "ko": "모델에 밖에서 가한 균일 자속 밀도. 같은 영역이 전류 없는 진공일 때의 자기장."}
   },
   "magnetic_coenergy": {
@@ -3542,7 +3546,7 @@
    "band": null,
    "places": ["document", "api", "result"],
    "hint": false,
-   "description": {"en": "Natural period T = 1/f: a breakpoint of a design response spectrum.", "ko": "고유 주기 T = 1/f: 설계 응답 스펙트럼의 꺾임점."}
+   "description": {"en": "Period T = 1/f: of a periodic drive, or a natural period (a breakpoint of a design response spectrum).", "ko": "주기 T = 1/f: 주기 구동의 주기, 또는 고유 주기(설계 응답 스펙트럼의 꺾임점)."}
   },
   "spectral_acceleration": {
    "dimension": {"L": 1, "T": -2},

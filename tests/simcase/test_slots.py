@@ -81,6 +81,8 @@ def test_the_frozen_table_equals_its_generator():
                               "em.transient_eddy2d": ["em.transient_eddy2d"],
                               "em.transient_eddy3d": ["em.transient_eddy3d"],
                               "em.moving_conductor3d": ["em.moving_conductor3d"],
+                              "em.eddy_current2d": ["em.eddy_current2d"],
+                              "em.induction_heating_axisymmetric": ["em.induction_heating_axisymmetric"],
                               "rotating_machine2d": ["em.rotating_machine2d", "em.rotating_machine_static2d"],
                               "electrochemistry2d": ["electrochemistry.secondary2d", "electrochemistry.tertiary2d"],
                               "porous2d": ["flow.darcy2d", "flow.darcy_transient2d",
