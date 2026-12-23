@@ -1031,6 +1031,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # limit): 125 and 50 until then.
     # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e7 or more):
     # 197 and 109 until then.
+    # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e6 or more):
+    # 126 and 51 until then.
     assert len(codes) == 200
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111

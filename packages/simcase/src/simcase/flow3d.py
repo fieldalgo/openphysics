@@ -89,8 +89,9 @@ DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), 
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 #: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
 TOLERANCE_FLOOR = 1e-10
-#: R7 V2: from this viscosity ratio an iterative solve gets W-ITERATIVE-VISCOSITY-CONTRAST (expected error above 1e-3)
-VISCOSITY_CONTRAST_WARNING = 1e7
+#: R7 V2: from this viscosity ratio an iterative solve gets W-ITERATIVE-VISCOSITY-CONTRAST. Post hoc (2026-12-23): 1e6,
+#: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4)
+VISCOSITY_CONTRAST_WARNING = 1e6
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
 
 
@@ -236,8 +237,8 @@ def check_viscosity_contrast(doc, kind, viscosity):
     if ratio >= VISCOSITY_CONTRAST_WARNING:
         found = Diagnostic("W-ITERATIVE-VISCOSITY-CONTRAST", f"{path}.solver",
                            f"the regions' viscosities differ by a factor {ratio:.3g} (from {VISCOSITY_CONTRAST_WARNING:g} "
-                           f"on), where the {solver} solver's velocity error is expected above about 1e-3 even at its "
-                           'default tolerance; use "solver": "direct"')
+                           f"on), where the {solver} solver's velocity error was measured above 1e-4 of the direct solve's "
+                           'even at its default tolerance; use "solver": "direct"')
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     return ratio
