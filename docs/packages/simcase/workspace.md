@@ -2717,8 +2717,10 @@ slid with friction.
   friction coefficient of every pair and the multipliers (with friction); each pair's own friction coefficient and its
   rigid surface's numbers (a cylinder's centre, radius and displacement, a line's point, normal and displacement);
   the load path's load factors (a comma-separated list) and each rigid surface's translation (rows of x, y); each
-  prescribed displacement and traction; and the element size. A value is written as typed, in the reader's units,
-  and refused in named words; the load path's columns keep one length. A field left as it is keeps the document's
+  prescribed displacement and traction; and the element size. Each field lists the units of the quantity the kind's
+  reader reads there (its menu, from `/api/quantities`); the page checks only that a value is a number and a unit
+  and writes it as typed, and the reader's refusal of a unit, a sign or a range is shown at the row. The load path's
+  columns keep one length. A field left as it is keeps the document's
   own value (its spelling, a bare list of load factors, a quantity with an accepted warning), so Apply without an
   edit changes nothing; an edit of a quantity with an accepted warning keeps the acceptance. Geometry, contact surfaces and the shape of a
   rigid surface are edited in the document.
