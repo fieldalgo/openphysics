@@ -27,6 +27,10 @@ Maintain one canonical body per document; several indexes may link to it.
 3. Link from the relevant indexes in both languages and add reciprocal language links. Preserve units, equations, commands, thresholds, sources, dates and limits.
 4. Distinguish teaching, normative contracts, measurements and historical records. An index must not invent new theory or validation results.
 
+5. Make the first Python block of a page in `docs/packages/galerkin/` run as printed: import what it uses and build its own
+   mesh. `tests/galerkin/test_first_examples.py` runs it on every page and compares the Korean code. A block that takes 5 s
+   or more goes on the test's list, and `OPENPHYSICS_ALL_EXAMPLES=1` runs those too.
+
 Keep established package paths for citations and inbound links. If a separate change
 moves a canonical body, update relative links, images, manifests and code references
 together. Public documents cite shipped material or accessible public sources; private
