@@ -158,8 +158,8 @@ class ElectrostaticActuationModes2DResult(ResultSurface):
     frequency (S, m) Hz; mode_shapes (S, m, N + E, 2): displacement of the solid at the nodes and edge midpoints
     of ``static`` with unit generalized mass per metre of depth, zero in the gap; their sign, and the basis of a repeated
     frequency, have no meaning. unbiased_frequency (m,) Hz: those at zero voltage. unresolved_fraction (S, m):
-    the share of a mode's squared surface motion in waves shorter than two of the longest surface edges: near one, the
-    mode is a motion of single elements and an error of the mesh. relative_residual (S, m): the norm of
+    the share of a mode's squared surface motion in waves shorter than twice the longest edge of the elements at the
+    surface: near one, the mode is a motion of single elements and an error of the mesh. relative_residual (S, m): the norm of
     phi - (2 pi f)^2 K_c^-1 M phi, for phi of unit norm, in the mass norm."""
     static: ElectrostaticActuation2DResult
     frequency: np.ndarray
