@@ -124,3 +124,12 @@ test('G16 reader: an interval that reaches a bound is shown beside the interval,
  assert.deepEqual(M.parameterRows(record())[1].reach,[]);
  try{M.setLanguage('ko');assert.match(M.parameterRows(r)[1].reach[0].text,hangul);}finally{M.setLanguage('en');}
 });
+
+test('G17: a parameter at its bound is named beside the other intervals, in English and Korean',()=>{
+ const r=record({flags:[[],['at the upper bound']]});r.fit.parameters[1].interval=null;
+ const rows=M.parameterRows(r);
+ assert.deepEqual(rows[0].boundNotes,['q ended at its bound; the other intervals hold only if that bound is right.']);
+ assert.deepEqual(rows[1].boundNotes,[]);
+ assert.deepEqual(M.parameterRows(record()).map(x=>x.boundNotes),[[],[]]);
+ try{M.setLanguage('ko');assert.match(M.parameterRows(r)[0].boundNotes[0],/^q.*[\uac00-\ud7a3]/);}finally{M.setLanguage('en');}
+});

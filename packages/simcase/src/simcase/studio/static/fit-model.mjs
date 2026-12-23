@@ -50,6 +50,7 @@ export const STRINGS=Object.freeze({
   goodness:'Goodness of fit',chi_square:'χ² = {chi} with {dof} degree(s) of freedom; reduced χ² = {reduced}; probability {p}',
   residual_sd:'residual standard deviation s = {s} {unit} with {dof} degree(s) of freedom (σ not given)',
   misfit:'the residuals are larger than sigma explains; the intervals assume that the model is right',
+  bound_note:'{name} ended at its bound; the other intervals hold only if that bound is right.',
   level_note:'{text}'}),
  ko:Object.freeze({app:'매개변수 맞춤',title:'문서의 값을 측정 데이터에 맞춤',
   scope:'thermal.steady2d 또는 mechanics.elasticity2d 문서의 물리 값과 재료 값을 simcase.fit으로 CSV 파일의 행에 맞춥니다. 한 번에 하나씩 맞춥니다.',
@@ -83,6 +84,7 @@ export const STRINGS=Object.freeze({
   goodness:'맞음의 정도',chi_square:'χ² = {chi}, 자유도 {dof}; 축소 χ² = {reduced}; 확률 {p}',
   residual_sd:'잔차 표준편차 s = {s} {unit}, 자유도 {dof} (σ 없음)',
   misfit:'잔차가 σ로 설명되는 것보다 큽니다. 구간은 모델이 옳다고 가정합니다',
+  bound_note:'{name}이(가) 경계에서 끝났습니다. 다른 구간은 그 경계가 옳을 때만 성립합니다.',
   level_note:'{text}'}),
 });
 
@@ -263,6 +265,7 @@ export function plotSvg(p,{width=640,height=420}={}){
  * API's conditional flag beside the interval; no interval where the fit gives none (G1, G7, G8, G13). */
 export function parameterRows(r,{units={},fullPrecision=false}={}){
  const f=r.fit,si=r.curve?.si_units??{},level=`${formatNumber(100*f.level).text.replace(/\.?0+$/,'')} %`;
+ const atBound=f.parameters.filter(p=>(p.flags??[]).some(x=>x==='at the lower bound'||x==='at the upper bound')).map(p=>p.name);
  return f.parameters.map(p=>{
   const inSi=units[p.name]==='si',suffix=inSi?'_si':'',unit=inSi?(si[p.name]||p.unit):p.unit;
   const v=p[`value${suffix}`],se=p[`standard_error${suffix}`],iv=p[`interval${suffix}`];
@@ -270,7 +273,8 @@ export function parameterRows(r,{units={},fullPrecision=false}={}){
   return {name:p.name,unit,units:[p.unit,...(si[p.name]&&si[p.name]!==p.unit?[si[p.name]]:[])],
    value:formatValue(v,se,opt),standardError:se===null||se===undefined?null:formatValue(se,se,opt),
    interval:Array.isArray(iv)?iv.map(e=>formatValue(e,se,opt)):null,intervalLabel:words('interval',{level}),
-   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),flags:shownFlags(p)};
+   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),
+   boundNotes:Array.isArray(iv)?atBound.filter(n=>n!==p.name).map(n=>words('bound_note',{name:n})):[],flags:shownFlags(p)};
  });
 }
 
