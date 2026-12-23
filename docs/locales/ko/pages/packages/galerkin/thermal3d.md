@@ -260,6 +260,14 @@ JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 �
 1스레드와 4스레드: 증분의 1e-14; 보정을 넣기 전의 풀이로 2026-11-29에 측정). macOS와 Windows는 측정하지
 않았습니다.
 
+### 분해 없이 풀기(`direct_fallback=False`)
+
+`solve_steady_heat_3d`는 `direct_fallback`을 받으며 기본값은 `True`입니다. `False`이면 자유 미지수가 10,000개를 넘고 반복이 받아들여지지 않을 때
+직접 풀이 대신 `ValueError`("... direct_fallback is off, so nothing was factorised")를 냅니다. 직접 풀이의 메모리는 대략 미지수의 4/3제곱으로
+커집니다. 반복이 받아들여지면 결과는 비트까지 같고, 10,000개 이하에서는 이 인수가 아무것도 바꾸지 않습니다. 본래 분해하는 풀이는 `False`를 이름을
+밝혀 거부합니다: 복사, 자연 대류, 열전도율 모델, 열접촉, 메시 이동, JAX나 PyTorch 값, `element_order=2`. simcase의
+[메시 검사](../simcase/mesh_check.md#3d-문서)가 씁니다.
+
 ### 선택 AMG 전처리
 
 `solve_steady_heat_3d(..., preconditioner="amg")`는 위 반복의 대각 전처리를

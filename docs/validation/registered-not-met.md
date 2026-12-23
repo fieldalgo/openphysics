@@ -2685,7 +2685,15 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): ; Gate: fillets of 1 and 3 mm: `elsewhere`; Result: as arcs 2 of 2. **As 24 straight sides, as registered, not met**: `at_point`, since the amendment lists every such corner
   - **Cause:** "since the amendment lists every such corner"
   - **Next action:** not documented
-  - **Impact:** Is the mesh fine enough? 2D heat and elasticity documents (`results.mesh_check`): not established: "Gate: fillets of 1 and 3 mm: `elsewhere`"
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "Gate: fillets of 1 and 3 mm: `elsewhere`"
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): 3D G3; Gate: of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 %; Result: none; **registered, not met**: 29 of 31 (93.5 %), the largest e 12.0 %. As registered for this case, the changes are numbers only
+  - **Cause:** "Both misses of G3 are heat at a 270° edge with one face held and one insulated (L = 1/3)"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 %"
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): 3D G6; Gate: ten whole documents get the rule written by hand; Result: **registered, not met**: 8 of 10. A thin L prism and a clamped bar are at the right line, but their peak grew too little: `at_point` for `unbounded`, so they too are not sent to a finer mesh
+  - **Cause:** "their peak grew too little"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 

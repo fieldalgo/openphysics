@@ -134,6 +134,9 @@ elastic system is too ill-conditioned to solve accurately …"). 여기서 척�
 V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 척도는 0이고 정확히 0인 잔차만 받으므로, 하중 없는
 문서는 0을 답합니다.
 
+`"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 변위가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
+응력이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
 ## 결과
 
 결과 형식은 `mechanics.elasticity3d-result-v1`, 배치는 `elasticity3d-p1-node-tet-regions-v1`입니다.

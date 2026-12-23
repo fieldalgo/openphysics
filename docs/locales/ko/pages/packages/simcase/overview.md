@@ -651,7 +651,7 @@ script / CLI  ->  runs the document      simcase.run
 | 다공성 매질 문서 | [Contract](../../../../../packages/simcase/porous2d.md) | [한국어](porous2d.md) |
 | 열전 문서 | [Contract](../../../../../packages/simcase/thermoelectric3d.md) | [한국어](thermoelectric3d.md) |
 | 변포화 유동 문서(Richards) | [Contract](../../../../../packages/simcase/richards2d.md) | [한국어](richards2d.md) |
-| 2D 열·탄성 문서의 메시 검사 | [Contract](../../../../../packages/simcase/mesh_check.md) | [한국어](mesh_check.md) |
+| 열·탄성 문서의 메시 검사 | [Contract](../../../../../packages/simcase/mesh_check.md) | [한국어](mesh_check.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 적층·파손 문서 | [Contract](../../../../../packages/simcase/mechanics_laminate.md) | [한국어](mechanics_laminate.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |

@@ -147,6 +147,9 @@ scale is the largest, over tetrahedra, of max |σ_ij| · V^(2/3), a stress times
 With no load it is zero, and only an exactly zero residual is accepted: a document without loads
 answers zeros.
 
+`"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the displacement
+changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents)).
+
 ## Results
 
 The result format is `mechanics.elasticity3d-result-v1`, layout

@@ -1,4 +1,4 @@
-# Is the mesh fine enough? 2D heat and elasticity documents (`results.mesh_check`)
+# Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/mesh_check.md)
 
@@ -7,7 +7,7 @@
 `"results": {"mesh_check": true}` solves the document a second time on another mesh and reports how much the temperature or the
 displacement **changed**, and whether a finer mesh would settle the largest stress and heat flux. It is off by default. Three
 document types take it, as rectangles (`mesh.subdivision_count`) and as [region documents](thermal_regions2d.md) (`mesh.element_size`):
-`thermal.steady2d`, `mechanics.elasticity2d` and `mechanics.thermoelastic2d`. Plates and shells have
+`thermal.steady2d`, `mechanics.elasticity2d` and `mechanics.thermoelastic2d`. [3D documents](#3d-documents) have a section of their own. Plates and shells have
 [their own page](mechanics_shell.md#is-the-mesh-fine-enough).
 
 ```json
@@ -109,6 +109,46 @@ With `mesh.element_size` alone it still changed by 6.1 % at 24,862.
 - A load can leave a listed point without a growing part. Then the caution of `at_point` was not needed.
 - The outline is checked as meshed, and a wrong load, support or material changes nothing between the two meshes.
 
+## 3D documents
+
+`thermal.steady3d` and `mechanics.elasticity3d` take the same key. The document is solved again on its own mesh with **every
+tetrahedron split in eight**; a new node on a cylinder or sphere face goes onto that surface. The results stay those of the
+document's own mesh, to the bit.
+
+**In 3D the change of the temperature or the displacement is a number, not a verdict** (`verdict` is `not_judged`, or `rounding`).
+There is no "speaks for" and no `W-MESH-CHANGE` for it, because such a verdict did not pass its [registered test](#validation).
+Where the solution is smooth, the change is most of the error of your own mesh. Near an edge with a small exponent it can be less than half
+of it. Linear tetrahedra are stiff in bending: a clamped bar five times as long as high changes by 35 % with two elements over its height and by 15 % with four.
+
+**The largest stress and heat flux keep their rules.** Along an edge or a border the exact value can have no upper limit, so the
+check lists lines in place of points (`listed_lines`, with two `ends` and a `length`; a closed line has the same end twice): sharp
+edges, the borders of supports and loads, the edges and borders of material interfaces. The exponent L is the smaller of that of
+the plane field and that of the field along the line. A cylinder or a sphere has no edges of its own.
+
+**Size, memory and time.** The finer mesh has eight times the tetrahedra, so its size is counted and its memory estimated before a
+node of it is made. The check is refused at `results.mesh_check` (`E-MESH-COUNT`), with the size of mesh that would pass, when the
+estimate is above 4,096 MB, or above 80 % of the memory the system has left (Linux; elsewhere the summary says that this was not
+checked), or when an elastic document would exceed 1,500,000 displacement unknowns. `mesh.element_count_limit` holds for the
+document's own mesh and **not** for the finer one. The log announces the second solve with its size and estimates.
+
+- The second solve iterates. If the iteration is not accepted, it is factorised only where that fits in the same limits, and
+  refused otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in
+  the finer mesh, 15,000 in yours.
+- An elastic body that reaches more than 3.5 thicknesses from its supports is factorised at once where that fits. Above 7
+  thicknesses it is refused where it does not fit, because the iteration does not solve it.
+
+| Own mesh (a 10 mm cube) | Heat, without → with the check | Elasticity, without → with |
+|---|---|---|
+| 4,979 tetrahedra | 1.0 → 2.0 s, 164 MB | 1.0 → 3.8 s, 351 MB |
+| 20,510 | 3.9 → 6.3 s, 212 MB | 4.8 → 23 s, 767 MB |
+| **60,419** | **11 → 21 s, 317 MB** | **15 → 88 s, 925 MB** |
+
+One thread, Linux, meshing included. **Not taken**, and refused by name: `enclosure_radiation`, `mechanics.thermoelastic3d` and every
+other 3D kind, and Studio's 3D runs.
+
+**What it cannot see**, besides [the list above](#the-largest-stress-and-heat-flux): a corner point where no listed line ends, and
+locking near ν = 0.5. At ν = 0.499 the change was 6 % while the error was 25 to 28 %.
+
 ## Summary
 
 `mesh_check` holds `checked`, `cells`, `second_cells`, `second_grid` (`"twice"` or `"half"`, then with a `reason`), `verdict`,
@@ -119,7 +159,8 @@ next `cells` with the `seconds` they took here, or the `triangle_limit` they exc
 `element_size_at_peak`. `von_mises_stress_peak` and `heat_flux_peak` hold `value`, `position`, `second_value`, `second_position`,
 `rule` and `change`, with `settled` under `elsewhere` and `point` and `slope` at a listed point. `listed_points` gives each
 `position`, `place`, `strength` (`strong`, `weak` for 1 − L below 0.10, `unknown` where L is not certain) and `exponent` (L) or `logarithm`.
-A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
+A 3D document has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
+points. A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
 `largest_displacement` (m) in place of its changes.
 
 ## Validation
@@ -164,5 +205,30 @@ Two pairs of G4 were `at_point`: a clamped side beside a free one at ν = 0.499 
 With the displacement error taken with its rigid motion, three cantilevers with an error of 1.5 to 2.0 % change by 7 %: a warning at a grid that
 is good enough is possible, and the words allow for it. No pair with e < 5 % changed by more than 15 %.
 
-Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, and `test_region_mesh_check.py`, about 40 s; the cases are in
-`rectangle_mesh_check_cases.py` and `mesh_check_documents.py`.
+The 3D check was registered in the same way, with e the error of the document's own mesh. 66 pairs with an exact field: sine fields, bars in
+pure bending and under end shear up to 20 times as long as high, spherical shells (39 pairs); fields r^L along the edge of a
+prism in heat, in the plane and along the edge (27). 12 pairs with a finite peak: cavities and holes.
+
+| | Gate | Result |
+|---|---|---|
+| 3D G1 | of the pairs with e > 15 %, at least 95 % change by more than 5 %; all with e > 30 % | 27 of 27; 22 of 22 |
+| 3D G2 | of the pairs with e < 5 %, at most 10 % change by more than 5 % | 0 of 21 |
+| 3D G3 | of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 % | none; **registered, not met**: 29 of 31 (93.5 %), the largest e 12.0 %. As registered for this case, the changes are numbers only |
+| 3D G4 | at least 90 % of the edge fields are `unbounded` (95 % in 2D; lowered in the registration, before any run, because the peak wanders along the edge), none is sent to a finer mesh | 27 of 27; none |
+| 3D G5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12; 3 of 3, at most 3.7 % |
+| 3D G6 | ten whole documents get the rule written by hand | **registered, not met**: 8 of 10. A thin L prism and a clamped bar are at the right line, but their peak grew too little: `at_point` for `unbounded`, so they too are not sent to a finer mesh |
+| 3D G7, G16 | L against closed equations; the listed lines of the documents against a list written by hand | within 1e-4; equal |
+| 3D G8, G9, G11, G12 | rigid motion and 1000 K more, 1e-6; m for mm, the same bits; the change against galerkin on a mesh split by the test's own code, 1e-10; volumes and areas of the split mesh, 1e-12 | met |
+| 3D G10 | arrays of 44 documents of the tests against the version before, with the key absent, `false` and `true` | equal |
+| 3D G13, G18 | refusals before the finer mesh exists; no factorisation that was not estimated | met |
+| 3D G17 | the peak memory of 14 runs in processes of their own that the estimate was not fitted to: never above it, and above 500 MB at most 2.5 times below | met; 1.1 to 1.8 times below |
+
+- Both misses of G3 are heat at a 270° edge with one face held and one insulated (L = 1/3): changes of 4.3 and 4.8 %, errors of 10.2 and
+  12.0 %. In four of the 31 pairs every node of the coarser mesh is prescribed, so e is 0; without them it is 25 of 27.
+- Deviations from the registration: the second solve iterates first and factorises only where that fits; the sine field of
+  elasticity is a harmonic one without a body force; the memory is measured from the start of the second solve. Added after the
+  runs: the rule for bodies far from their supports.
+
+Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, `test_region_mesh_check.py`, about 40 s, and `test_solid_mesh_check.py`, about
+50 s, and 35 s more marked slow. The cases are in `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py` and
+`solid_mesh_check_documents.py`; the memory points are in `studies/solid_mesh_check_memory.py`.

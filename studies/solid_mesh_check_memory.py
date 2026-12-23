@@ -64,8 +64,8 @@ def point(kind, shape, size, factorise, route):
     own = check.plan
     plans = []
 
-    def plan(doc, mesh):
-        plans.append(own(doc, mesh))
+    def plan(*a):
+        plans.append(own(*a))
         with open("/proc/self/clear_refs", "w", encoding="ascii") as f:
             f.write("5")
         return plans[-1]
