@@ -75,7 +75,8 @@ The supports must stop all six rigid motions of every connected part; otherwise
 midpoints of `edges`); per triangle at its centroid, in its local `frame` (T, 3, 3) (rows
 e₁, e₂, n): `membrane_force_per_width` [N₁₁, N₂₂, N₁₂] (N/m), `moment_per_width`
 [M₁₁, M₂₂, M₁₂] (N m/m), `shear_force_per_width` [Q₁, Q₂] (N/m); `applied_force` and
-`reaction_force` (N, 3) at the vertices (N); `strain_energy` (J). Reactions are the nodal
+`reaction_force` (N, 3) at the vertices (N); `strain_energy` (J); `large_deflection_ratio`, the deflection of large-deformation theory over this one,
+estimated ([large deflection](large_deflection.md#shells-and-plates)). Reactions are the nodal
 residuals at held vertex components; forces taken by held midpoints are not in them.
 
 ## Method

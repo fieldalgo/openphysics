@@ -36,6 +36,7 @@ from scipy.sparse.csgraph import connected_components
 from .core.checks import contains_live
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
+from .large_deflection import NEGLIGIBLE, amplitude
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
 from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator
@@ -120,10 +121,13 @@ class ShellResult(ResultSurface):
     per triangle at the centroid in its local frame (``frame`` rows e1, e2, n): membrane_force_per_width
     [N_11, N_22, N_12] (N/m), moment_per_width [M_11, M_22, M_12] (N m/m), shear_force_per_width
     [Q_1, Q_2] (N/m), and strain [e_11, e_22, e_12] and curvature [k_11, k_22, k_12] (1/m) of the reference
-    surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J)."""
+    surface (tensor components, k of the plate's rotation beta); applied_force and reaction_force (N, 3) at the vertices (N); strain_energy (J).
+    large_deflection_ratio estimates the deflection of large-deformation theory over this one (galerkin.large_deflection), None
+    with a prescribed displacement or a temperature load."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "applied_force": "N",
-                              "reaction_force": "N", "strain_energy": "J", "strain": "1", "curvature": "1/m"})
+                              "reaction_force": "N", "strain_energy": "J", "strain": "1", "curvature": "1/m",
+                              "large_deflection_ratio": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -139,6 +143,7 @@ class ShellResult(ResultSurface):
     strain_energy: float
     strain: np.ndarray | None = None
     curvature: np.ndarray | None = None
+    large_deflection_ratio: float | None = None
 
 
 def _positive(value, name):
@@ -361,7 +366,8 @@ def _solve(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, pre
            second_load=None):
     """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
     vertex forces (N, 3), the reactions (N, 3) and the element dof map. With ``second_load`` a sixth value follows:
-    the x of that load alone, prescribed values at zero, from the same factorization."""
+    the x of that load alone, prescribed values at zero, from the same factorization. It is the load, or a function of
+    (x, stiffness) that returns it, or None for no second solve (the sixth value is then None)."""
     if gauge_pressure is not None:
         _orientation_check(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
@@ -423,11 +429,65 @@ def _solve(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, pre
         reaction[is_held[dofs], c] = residual[dofs[is_held[dofs]]]
     if second_load is None:
         return x, stiffness, fv, reaction, gd
+    if callable(second_load):
+        second_load = second_load(x, stiffness)
+        if second_load is None:
+            return x, stiffness, fv, reaction, gd, None
+        x2 = np.zeros(ndof)                                            # for an estimate: no refinement
+        x2[free] = lu(np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
+        return x, stiffness, fv, reaction, gd, x2
     x2 = np.zeros(ndof)
     x2[free] = refine(lu, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
     if not np.all(np.isfinite(x2)):
         raise ValueError("the shell solve produced non-finite values")
     return x, stiffness, fv, reaction, gd, x2
+
+
+class _Stretching:
+    """The estimate of ``galerkin.large_deflection`` for a shell: the second load of ``_solve`` and the ratio. The strain
+    1/2 grad u^T grad u is taken at each facet's mean slope; a, b are its section matrices (3, 3) or (T, 3, 3)."""
+
+    def __init__(self, geo, tmap, a, b):
+        self.geo, self.tmap = geo, tmap
+        self.a, self.b = (np.broadcast_to(m, (len(geo.tri), 3, 3)) for m in (a, b))
+
+    def load(self, x, stiffness):
+        """The global load that relaxes that strain, or None while the ratio cannot be further than about 5 % from 1."""
+        geo = self.geo
+        gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
+        local = np.einsum("tai,ti->ta", self.tmap, x[gd])
+        grads = geo.p2_gradients(np.full((1, 3), 1.0 / 3.0))
+        slope = np.stack([np.einsum("tk,tka->ta", local[:, :3], geo.grad),
+                          np.einsum("tk,tka->ta", local[:, 15:21], grads[:, 0]),
+                          np.einsum("tk,tka->ta", local[:, 21:27], grads[:, 0])], axis=1)          # (T, w u1 u2, d/dx1 d/dx2)
+        square = np.einsum("tca,tcb->tab", slope, slope)
+        extra = np.column_stack([square[:, 0, 0] / 2, square[:, 1, 1] / 2, square[:, 0, 1]])
+        operator = bending_operator(grads)[:, 0]
+        stretch = np.einsum("tai,ti->ta", operator, local[:, 15:27])
+        bend = np.einsum("tai,ti->ta", operator, local[:, 3:15])
+        force = np.einsum("tab,tb->ta", self.a, stretch) - np.einsum("tab,tb->ta", self.b, bend)
+        dropped = np.einsum("tab,tb->ta", self.a, extra)
+        self.whole = float(x @ (stiffness @ x))
+        if not self.whole > 0:
+            self.ratio = 1.0
+            return None
+        self.cubic = float(np.einsum("t,ta,ta->", geo.area, force, extra)) / self.whole
+        self.quartic = float(np.einsum("t,ta,ta->", geo.area, dropped, extra)) / self.whole + self.cubic**2
+        if 3 * abs(self.cubic) + 2 * self.quartic < NEGLIGIBLE:
+            self.ratio = 1.0
+            return None
+        element = np.zeros((len(geo.tri), 33))
+        element[:, 15:27] = -np.einsum("t,ta,tai->ti", geo.area, dropped, operator)
+        element[:, 3:15] = np.einsum("t,ta,tai->ti", geo.area, np.einsum("tab,tb->ta", self.b, extra), operator)
+        self.second = np.bincount(gd.ravel(), np.einsum("ta,tai->ti", element, self.tmap).ravel(), len(x))
+        self.ratio = None
+        return self.second
+
+    def of(self, relaxed):
+        """The ratio, from the solution of ``load`` (None without one)."""
+        if relaxed is None:
+            return self.ratio
+        return amplitude(self.cubic, max(self.quartic - float(self.second @ relaxed) / self.whole, 0.0))
 
 
 def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0,
@@ -456,8 +516,9 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     k = _positive(shear_correction_factor, "shear_correction_factor")
     geo = _ShellGeometry(mesh)
     ke, tmap, bs, a_mat, d_mat, s_mat = _element_stiffness(geo, e, nu, h, k)
-    x, stiffness, fv, reaction, gd = _solve(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+    stretching = None if prescribed else _Stretching(geo, tmap, a_mat, np.zeros((3, 3)))
+    x, stiffness, fv, reaction, gd, *relaxed = _solve(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
+                                                      held_vertices, None if stretching is None else stretching.load)
     npts = geo.n_p2
     u = x.reshape(npts, 6)
     xe = x[gd]                                                       # (T, 36)
@@ -470,7 +531,8 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     gamma = -np.einsum("ta,tac->tc", m_edge, geo.whitney(centroid)[:, 0])
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
-                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5])
+                       -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5],
+                       None if stretching is None else stretching.of(relaxed[0]))
 
 
 def material_rotation(geo, material_axis):
@@ -711,8 +773,9 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     extra, nt_c, mt_c = None, np.zeros((ntri, 3)), np.zeros((ntri, 3))
     if temperature_change is not None or temperature_gradient is not None:
         extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
-    x, stiffness, fv, reaction, gd = _solve(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+    stretching = None if prescribed or extra is not None else _Stretching(geo, tmap, a_t, b_t)
+    x, stiffness, fv, reaction, gd, *relaxed = _solve(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
+                                                      held_vertices, None if stretching is None else stretching.load)
     u = x.reshape(npts, 6)
     loc = np.einsum("tai,ti->ta", tmap, x[gd])
     centroid = np.full((1, 3), 1.0 / 3.0)
@@ -725,7 +788,8 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
                        mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
-                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5])
+                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5],
+                       None if stretching is None else stretching.of(relaxed[0]))
 
 
 def tied_basis(geo):

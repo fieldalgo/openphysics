@@ -5,7 +5,7 @@
 Linear theory leaves out how the deflection of a body changes its stretching. A strip whose ends cannot move in stiffens as
 it bends, a pulled bar too; a shallow arch softens under load and snaps through. This happens at rotations far below one, and
 the linear solution shows nothing of it. `galerkin.large_deflection` estimates it with at most one more linear solve. It changes no
-result, and the solvers do not call it.
+result; only the shell solvers call it themselves.
 
 ```python
 import numpy as np
@@ -61,6 +61,22 @@ Against `solve_hyperelastic_3d` on the same mesh: a strip 20 thicknesses t long,
 | Cantilever pushed near buckling and bent | 1.0 | 1.8 | 5.5 |
 | Cantilever | 2.1 / 10.3 / 31 | 0.99 / 0.83 / 0.46 | 1.00 / 1.00 / 1.00 |
 
+## Shells and plates
+
+`solve_shell` and `solve_laminated_shell` make the estimate themselves, from the factorization they have, in 1 to 2 % of the solve:
+`result.large_deflection_ratio` (None with a prescribed displacement or a temperature load). The slope is taken at each facet's
+mean. A plate solver has no in-plane motion, so `estimate_plate_large_deflection` takes the held in-plane components and makes a
+plane-stress solve on the plate's mesh, 3 to 9 % of the plate solve.
+
+| Case | True ratio | Estimate |
+|---|---|---|
+| Shell strip clamped at both ends, linear deflection 0.47 / 0.95 / 1.9 / 3.8 t | 0.90 / 0.76 / 0.57 / 0.41 | 0.89 / 0.74 / 0.56 / 0.39 |
+| Clamped square plate, side 20 t, linear 0.5 / 1 / 2 t | 0.92 / 0.78 / 0.60 | 0.90 / 0.77 / 0.59 |
+| Shallow arch as a shell, pressed / pulled up | 1.31 / 0.64 | 1.41 / 0.61 |
+| Scordelis–Lo roof, linear 1.2 t (2,400 ten-node tetrahedra) | 0.84 | 0.86 |
+
+A simply supported square plate whose edges cannot move in is already 19 % off at half its thickness (estimate).
+
 Tests: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_strain_diagnostic.py`.
 
 ## Limits
@@ -70,5 +86,5 @@ Tests: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_stra
 - **One amplitude for the whole model.** A thin part that stretches beside a stiff part with most of the energy is diluted.
 - Above 2 the number only says "many times": the body is near buckling or snaps through.
 - Not for thermal stress. A strip clamped at both ends and heated past buckling gets 1.0, because its expansion hides its bending.
-- Not for supports that move, for pressure that turns with the surface, or for shells and plates.
+- Not for supports that move, for pressure that turns with the surface, or for heated shells and plates.
 - On cells too coarse to bend, the deflection is too small and so is its effect: see [too stiff linear cells](stress_recovery.md).
