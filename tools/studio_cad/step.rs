@@ -167,15 +167,16 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
 /// The listing of a STEP text, its revolved lines read as what they are (analytic.rs).
 pub fn listing(text: &str) -> Result<Value, Error> {
     analytic::listing(text, |t| {
-        let (imp, measures) = read_for_list(t)?;
-        Ok(list_reply(&imp, measures, PROTOCOL, t))
+        let (imp, measures, hand_overs) = read_for_list(t)?;
+        Ok(list_reply(&imp, measures, hand_overs, PROTOCOL, t))
     })
 }
 
-/// The reader's import of `text` for a listing, with the measure of each body: refused when the reader cannot
+/// The reader's import of `text` for a listing, with the measure of each body and what each closed solid
+/// would be handed to a `repair` with (v16 section 4.4, [`hand_over`]): refused when the reader cannot
 /// read it (`read`), when it holds no solid (`empty`) or more than can be listed (`read`); the slot of each
 /// solid kept in the import cache, for the replays that import one of them (section 4).
-pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>), Error> {
+pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>, Vec<Option<(Vec<String>, f64)>>), Error> {
     pin_reader();
     let dir = cache();
     let sha = sha256_hex(text.as_bytes());
@@ -199,21 +200,50 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", read.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
-    let (imp, measures) = checked_and_measured(&read).map_err(refusal)?;
+    let (imp, measures, hand_overs) = checked_and_measured(&read).map_err(refusal)?;
     // The slot of each solid, for the replays that import one of them (section 4's cache).
     if let Some(dir) = dir {
         keep_slots(&dir, &sha, &imp);
     }
-    Ok((imp, measures))
+    Ok((imp, measures, hand_overs))
 }
 
-/// [`checked`] with the kernel's measure of each body, `None` for one it cannot measure: the bodies are measured
-/// at once, but only when the reader's check of its parts has ended. Measuring a body changes the form of it
-/// that the kernel keeps, and the check of a body measured first can name other failed tests.
-fn checked_and_measured(read: &kernel::StepImport) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>), kernel::KernelError> {
+/// [`checked`] with the kernel's measure of each body, `None` for one it cannot measure, and the hand-over of
+/// each (v16 section 4.4, [`hand_over`]): the bodies are measured at once, but only when the reader's check of
+/// its parts has ended and every hand-over is judged. Measuring a body changes the form of it that the kernel
+/// keeps, and the check of a body measured first can name other failed tests, so that a solid a replay hands
+/// over would not be listed as such.
+fn checked_and_measured(
+    read: &kernel::StepImport,
+) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>, Vec<Option<(Vec<String>, f64)>>), kernel::KernelError> {
     let imp = checked(read)?;
+    let hand_overs = (0..imp.bodies.len()).map(|k| hand_over(&imp, k)).collect();
     let measures = crate::plc::each_at_once(imp.bodies.len(), |k| kernel::measure(&imp.bodies[k].body).ok());
-    Ok((imp, measures))
+    Ok((imp, measures, hand_overs))
+}
+
+/// Whether the import report says the kernel's check fails solid `b` (its needs_repair issue for the solid's
+/// item; cad_document_v16.md section 4.5).
+fn needs_repair(report: &kernel::ImportReport, b: &kernel::ImportedBody) -> bool {
+    report.issues.iter().any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item))
+}
+
+/// What closed solid `index` of `imp` is handed to a `repair` with (v16 section 4.4): the failing tests' names
+/// and the largest gap the kernel certifies, as the import itself decides ([`read_closed`]); `None` for a
+/// solid not handed over. Only a closed solid the import report finds failing the check is judged. Judged on
+/// the body as the import reads it, before anything measures it.
+fn hand_over(imp: &kernel::StepImport, index: usize) -> Option<(Vec<String>, f64)> {
+    let b = &imp.bodies[index];
+    let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
+    if !b.closed || !needs_repair(&report, b) {
+        return None;
+    }
+    let (body, face_origin) = settled(imp, index);
+    let known = smlib_passed(imp, index, b.source_item, &body);
+    match read_closed(body, face_origin, known) {
+        Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } => Some((names, gap)),
+        _ => None,
+    }
 }
 
 /// The import `kernel::step_import` returns, from a shared one: once the reader's check of the parts has
@@ -236,7 +266,7 @@ fn checked(imp: &kernel::StepImport) -> Result<kernel::StepImport, kernel::Kerne
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
 /// solids in reader order. Kept apart from the request so that the listing's shape changes in one
 /// place (the worker's import report).
-pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMeasure>>, protocol: u32, text: &str) -> Value {
+pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMeasure>>, hand_overs: Vec<Option<(Vec<String>, f64)>>, protocol: u32, text: &str) -> Value {
     // The import report once SMLib's check of the parts has ended (a whole read waits for it).
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     let places = placements(imp);
@@ -245,8 +275,11 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
         .iter()
         .zip(places)
         .zip(measures)
-        .enumerate()
-        .map(|(index, ((b, (occurrence, names)), measure))| {
+        .zip(hand_overs)
+        .map(|(((b, (occurrence, names)), measure), hand_over)| {
+            // cad_document_v16.md section 4.5: the kernel's check fails the part (its import report's
+            // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
+            let measure_reliable = !needs_repair(&report, b);
             // `measure`, the placed solid's: exact volume and area, and the exact axis-aligned box of
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
@@ -259,10 +292,6 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
                     Some(json!({"face": face, "color": rgb(f.color), "opacity": short(f.opacity)}))
                 }).collect())
                 .unwrap_or_default();
-            // cad_document_v16.md section 4.5: the kernel's check fails the part (its import report's
-            // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
-            let measure_reliable = !report.issues.iter()
-                .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
             let mut solid = json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
                    "closed": b.closed, "faces": b.body.face_count(), "file_faces": b.file_faces,
                    "measure": measure, "validation": Value::Null,
@@ -272,17 +301,11 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             if let (Some(out), Value::Object(open)) = (solid.as_object_mut(), open_report(text, b.source_item, b.closed, &b.body)) {
                 out.extend(open);
             }
-            // v16 section 4.4: a closed solid the kernel's check fails only for its tolerance tests, after
-            // the import's own repair, can be handed to a `repair`; only such a solid has these keys
-            if b.closed && !measure_reliable {
-                let (body, face_origin) = settled(imp, index);
-                let known = smlib_passed(imp, index, b.source_item, &body);
-                if let Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } = read_closed(body, face_origin, known) {
-                    solid["hand_over"] = json!("tolerance");
-                    solid["checks"] = json!(names);
-                    // the largest gap the kernel certifies, rounded up to the next 1e-6 mm, as repairable_at_mm
-                    solid["hand_over_gap_mm"] = json!(round_up_gap(gap));
-                }
+            if let Some((names, gap)) = hand_over {
+                solid["hand_over"] = json!("tolerance");
+                solid["checks"] = json!(names);
+                // the largest gap the kernel certifies, rounded up to the next 1e-6 mm, as repairable_at_mm
+                solid["hand_over_gap_mm"] = json!(round_up_gap(gap));
             }
             solid
         })
