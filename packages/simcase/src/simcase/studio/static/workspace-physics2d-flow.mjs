@@ -20,7 +20,7 @@ export const STRINGS=Object.freeze({
   stress_free:'Stress-free (traction 0)',condition:'Condition',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'Move up',move_down:'Move down',none:'none',reynolds:'Reynolds number (estimate)',
   ns_needs_density:'Navier–Stokes reads each fluid\'s mass density; set it in Materials.',
-  gauge:'Pressure gauge',apply:'Apply',kind_transient:'Navier–Stokes flow in time',
+  gauge:'Pressure gauge',apply:'Apply',instant_streamlines:'instantaneous streamlines',kind_transient:'Navier–Stokes flow in time',
   initial_velocity:'Initial velocity',at_rest:'at rest (0 m/s)',study_times:'Study times',start:'Start',step:'Step',count:'Steps',
   grid_text:'from {start} s, step {step} s, {count} steps (to {end} s)',uneven:'uneven times ({n}), kept as written; edit them in the document',
   table:'a time table ({n} points), kept as written; edit it in the document',
@@ -33,7 +33,7 @@ export const STRINGS=Object.freeze({
   stress_free:'응력 없음(견인력 0)',condition:'조건',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'위로',move_down:'아래로',none:'없음',reynolds:'레이놀즈 수(추정)',
   ns_needs_density:'나비에–스토크스는 각 유체의 밀도를 읽습니다. 재료에서 정하세요.',
-  gauge:'압력 기준',apply:'적용',kind_transient:'시간에 따른 나비에–스토크스 유동',
+  gauge:'압력 기준',apply:'적용',instant_streamlines:'순간 유선',kind_transient:'시간에 따른 나비에–스토크스 유동',
   initial_velocity:'초기 속도',at_rest:'정지(0 m/s)',study_times:'연구 시각',start:'시작',step:'간격',count:'단계 수',
   grid_text:'{start} s부터 {step} s 간격으로 {count}단계({end} s까지)',uneven:'고르지 않은 시각({n}개), 적힌 그대로 둡니다. 문서에서 고치세요',
   table:'시간 표({n}점), 적힌 그대로 둡니다. 문서에서 고치세요',
@@ -257,4 +257,5 @@ export const checkLines=checked=>checked?.reynolds_note?[`${W.reynolds}: ${check
 /** The adapter as the shell registers it. */
 export const FLOW_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
  rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,
- collapsedHistory:h=>h.log===true});   // flow in time: the Newton residual history starts closed
+ collapsedHistory:h=>h.log===true,   // flow in time: the Newton residual history starts closed
+ streamlineLabel:doc=>{try{return entryOf(doc).e.type===TRANSIENT?W.instant_streamlines:null;}catch{return null;}}});   // lines of one instant's velocity
