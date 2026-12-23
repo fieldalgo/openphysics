@@ -1037,6 +1037,7 @@ script / CLI  ->  runs the document      simcase.run
 | Thermoviscous acoustics documents | [Contract](acoustics_thermoviscous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustics_thermoviscous2d.md) |
 | Porous absorbers in acoustic documents | [Contract](acoustics_porous_regions.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustics_porous_regions.md) |
 | Perforated plates in acoustic documents | [Contract](acoustics_perforated_plates.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustics_perforated_plates.md) |
+| Thin screens in acoustic documents | [Contract](acoustic_screens.md) | [한국어](../../locales/ko/pages/packages/simcase/acoustic_screens.md) |
 | Steady heat Studio | [Guide](thermal_studio.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_studio.md) |
 | Steady Studio validation | [Report](studio_thermal_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/studio_thermal_independent_validation.md) |
 | Transient heat Studio | [Guide](thermal_transient_studio.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_transient_studio.md) |
