@@ -143,8 +143,10 @@ print(modes.frequency)                                                          
 
 Links, sections and bonds are eliminated, so the operator stays symmetric positive definite. Up to 10,000 unknowns it is
 factored; above, it is solved by the [iteration of the elastic solver](elasticity3d.md#linear-solve), with the
-factorization as fallback. The result is then refined with its residual. If a refinement still changes the solution or its
-stress by more than 1e-9 of itself, the solve raises `ValueError` ("too ill-conditioned") instead of returning a doubtful answer. In the
+factorization as fallback. The result is then refined with its residual. If a refinement still changes a displacement or a
+stress by more than 1e-9 of the largest one in the whole model, the solve raises `ValueError` ("too ill-conditioned") instead of returning a doubtful answer. The scale is the model's, not each body's:
+a lightly stressed body on very soft springs, next to one with a far larger stress, can have a larger error relative to its
+own stress. An independent review found up to 1e-7 of it at springs 1e-8 of the stiffness and 1e-5 at 1e-10. In the
 runs below that happened for a body hung on springs 1e-5 of its own stiffness or softer, and for a distributing point with
 springs 1e7 of it or stiffer. A clamped body with springs on a rigid point was solved at every ratio from 1e-8 to 1e8.
 
