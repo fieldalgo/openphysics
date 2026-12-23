@@ -102,8 +102,8 @@ def warn_rounding(bound, stacklevel=3):
 def resolved_modes(terms, mass, count):
     """The ``count`` lowest eigenpairs of an ill-conditioned positive definite pencil, for bodies on which a plain search fails.
 
-    Solves are refined and one Rayleigh-Ritz step follows each search. The count of missed modes is taken as far below the highest
-    one as rounding requires. Raises ``_pencil3d.Singular`` or ``_pencil3d.Unresolved``.
+    The count of missed modes is taken as far below the highest one as rounding requires, and the values are Rayleigh quotients.
+    Refined solves or a Rayleigh-Ritz step brought nothing on bars 1000 to 2000 times longer than thick. Raises ``_pencil3d.Singular`` or ``_pencil3d.Unresolved``.
     """
     scale, scaled = _pencil3d.scaled(terms[0], (*terms, mass))
     k, m = sum(scaled[:-1]).tocsr(), scaled[-1]
@@ -124,10 +124,7 @@ def resolved_modes(terms, mass, count):
     rng = np.random.default_rng(0)
     while True:
         def solve(x, basis=found, weighted=m @ found):
-            x = np.ravel(x)
-            y = inverse(x)
-            for _ in range(3):
-                y += inverse(x - k @ y)
+            y = inverse(np.ravel(x))
             return y - basis @ (weighted.T @ y)
         _, vectors = eigsh(k, k=min(search, size - 1), M=m, sigma=0.0, which="LM",
                            OPinv=LinearOperator(k.shape, matvec=solve, dtype=float), v0=solve(rng.standard_normal(size)),
@@ -136,9 +133,9 @@ def resolved_modes(terms, mass, count):
         for _ in range(2):
             gram = found.T @ (m @ found)
             found = linalg.solve_triangular(np.linalg.cholesky((gram + gram.T) / 2), found.T, lower=True).T
-        projected = found.T @ (k @ found)
-        values, turn = linalg.eigh((projected + projected.T) / 2)
-        found = found @ turn
+        values = np.einsum("ij,ij->j", found, k @ found)
+        order = np.argsort(values)
+        values, found = values[order], found[:, order]
         top = values[count - 1]
         # The count is blind within rounding of its cut, so it is taken at two of them.
         margin = max(_pencil3d.COUNT_MARGIN, 8 * float(rounding(scaled[:-1], m, top, found[:, [count - 1]])[1][0]))
