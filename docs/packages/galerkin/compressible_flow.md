@@ -269,13 +269,13 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 | N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 8.8e-5 of the rise; heat 6e-7; the adiabatic wall's flux exactly 0: met |
 | N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
 | N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
-| N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh | C_D within 2 %, recirculation length within 3 % | pending |
+| N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U | C_D within 2 %, recirculation length within 3 % | **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met** |
 | N7 | Closed box of adiabatic walls, random smooth state, ≥ 200 steps | mass, energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: met |
 | N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
 | N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
 | N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
 | N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected |
-| N12 | Cylinder, Re 40: C_D at M 0.2 and 0.1 on one mesh, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | pending |
+| N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
 
 **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
 continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
@@ -289,6 +289,21 @@ M 5 adiabatic keeps 6.7 % over 0.4–0.8, for a physical reason. Its wall pressu
 and 12 % at x = 0.2, 0.4, 0.6 and 0.8 L. The viscous interaction parameter is χ̄ = M³/√Re_x = 0.88 to 0.44, and
 the weak-interaction estimate 1 + 0.31 χ̄ gives 1.19 at x = 0.4. So the zero-pressure-gradient similarity solution
 does not apply there. Keep the outlet away from the region you measure.
+
+**N6 and N12, not met: mostly the inlet.** The compressible `SubsonicInflow` holds the free stream's total pressure
+and temperature, and with the cylinder's blockage its inlet speed falls to 0.88–0.95 U, while the incompressible run
+prescribes U. Given the compressible run's inlet profile, the incompressible engine gives the following:
+
+- N12: C_D 1.4389 (M 0.2) and 1.4522 (M 0.1). The compressible values are then +6.0 % and +4.6 % above it
+  (+4.2 % at M → 0), and L_r is +12 % above it.
+- N6: C_D +3.6 % and L_r +6.4 %.
+
+The residual difference falls from M 0.2 to M 0.1. On this mesh it does not show the growth with 1/M that the
+amendment predicted for the flux's low-Mach dissipation. C_D still moved by 1.8–5.9 % over the last 10 D/U (sound
+waves between the reflecting boundaries); the verdict uses t = 40, as registered. The runs took 616 s and 902 s alone, and 380 s for M 0.2 (2–3 minutes of it
+shared with one short script).
+**For drag at low Mach numbers, prescribe the same inflow in both models**, or compare at the same mass flow; an
+inlet that fixes the totals is not the same flow as one that fixes the velocity.
 
 **Cost of the plates.** The finest runs took 1,203–1,819 s with four runs on four cores. Alone they take 667–775 s,
 with the same steps and values. The measured step counts are 0.994–1.015 of those predicted from the time-step
