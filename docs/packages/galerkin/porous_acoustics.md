@@ -72,7 +72,7 @@ own boundary layer is left out. The power lost is ½ω Im(1/K)∫|p|² − Im(1/
 - **Delany–Bazley–Miki** is a fit. Its density has a negative real part, which no material has, below f/σ = 0.0065 m³/kg (refused); it warns below 0.01 and above 1.
 - **The limp frame** holds when the frame's stiffness does not matter: its own resonance far away, no bond to a vibrating plate, no carried load. Otherwise a full Biot model is needed, which is not here. Nothing checks this.
   ρ₁ is the bulk density of the dry frame, not that of the solid it is made of.
-- Isotropic, linear, at rest. No perforated facings; `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
+- Isotropic, linear, at rest. Perforated facings are in [perforated plates](perforated_plates.md) (2D); `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
 
 `PorousMaterialWarning` also says when Λ > Λ′, which no pore geometry gives but published fits have; when 8ηα∞/(σφΛ²) is outside 0.03 to 30, which is 1 for round pores and 0.05 to 2.8 in the 25 published parameter sets
 checked, so that a wrong unit shows; likewise when the Prandtl number of the gas is outside 0.1 to 3, or the thermal permeability is outside 0.05 to 10⁴ times the viscous one η/σ; when the frame is lighter than the gas; when a 2D material was made with another gas than the solve's; and when a region's longest edge times |k| **of the material** is above 1 (quadratic elements) or 0.3
