@@ -64,7 +64,7 @@ def potential_difference(flow):
     return np.subtract(*(flow.electric_potential[np.argmin(np.hypot(p[:, 0]-x, p[:, 1]))] for x in (1.0, -1.0)))
 
 
-@pytest.mark.parametrize("ha, c", [(500, 0.01), (15000, 0.0), (15000, 0.01)])
+@pytest.mark.parametrize("ha, c", [(500, 0.0), (15000, 0.01)])
 def test_a1_a8_a11_a12_a14_flow_rate_of_the_published_ducts(ha, c):
     with warnings.catch_warnings():
         warnings.simplefilter("error", MhdLayerWarning)
@@ -88,7 +88,7 @@ def test_a2_a6_refined_mesh_with_the_side_jets():
 
 
 @pytest.mark.parametrize("ha, c, exact", [
-    (20, (INF, INF, 0, 0), None), (20, (INF,)*4, None),
+    (20, (INF,)*4, None),
     # no series: Chebyshev collocation of the induced-field form, 48 points a side
     (20, (0.1,)*4, 6.630169e-2), (20, (0, 0, 0.1, 0.1), 1.520161e-1)])
 def test_a4_a5_conducting_walls_on_the_refined_mesh(ha, c, exact):

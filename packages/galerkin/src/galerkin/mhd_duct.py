@@ -354,6 +354,7 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
         flow/total_area, 4*total_area/float(boundary.length[boundary.no_slip].sum()), mean_viscosity, mass_density,
         readonly_copy(boundary.edges[:, :2]), tuple(boundary.tags[k] for k in boundary.tag),
         readonly_copy(sheet_current), MappingProxyType(currents), viscous, joule,
-        fields.sheet_power(potential, boundary), float(supplied), rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
+        fields.sheet_power(potential, boundary), float(supplied),
+        rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
         MappingProxyType(layers.hartmann), MappingProxyType(layers.side),
         _imbalance(space.cells, points, current_at))
