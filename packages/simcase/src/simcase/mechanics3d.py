@@ -599,7 +599,8 @@ def _loose(doc, mesh, route, of_tet, group, several):
 
 def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     """Refuse supports (the entry's ``supports_key``) that leave the mesh free to move or turn, counted exactly
-    and named (``_free_motions``).
+    and named (``_free_motions``). The refusal is at ``supports_key``, or at ``prescribed_displacement`` when the entry
+    has only that.
 
     The mesh falls into groups joined by shared nodes. A group that is one face-connected part has the six
     rigid motions as its only free motions: the supports hold it iff those six have rank 6 at the held
@@ -608,7 +609,10 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     supports hold it iff the held components and the shared-node ties have rank 6 x (parts)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    name = next(iter(doc.si["physics"]))
+    name, p = next(iter(doc.si["physics"].items()))
+    given = supports_key if p.get(supports_key) or not p.get("prescribed_displacement") else "prescribed_displacement"
+    where = f"physics.{name}.{given}"
+    more = "; prescribed_displacement holds single components" if p.get("prescribed_displacement") else ""
     tets = np.asarray(mesh.tets)
     rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
     cols = tets[:, 1:].ravel()
@@ -639,9 +643,9 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
             if rank < 6:
                 free = ways(6 - rank, rows, rank)
                 _refuse(f"Supports leave {who} free to move or turn {free}; fix one of its faces, or add rollers on "
-                        "three of its faces, normal to x, y and z." if several else
+                        f"three of its faces, normal to x, y and z{more}." if several else
                         f"Supports leave {who} free to move or turn {free}; fix one face, or add rollers on three "
-                        "faces, normal to x, y and z.", f"physics.{name}.{supports_key}")
+                        f"faces, normal to x, y and z{more}.", where)
             continue
         # several parts: (node, part) pairs; each part's motions about its own centre, one scale
         pairs = np.unique(np.column_stack([mine_tets.ravel(), np.repeat(part_of, 4)]), axis=0)
@@ -669,7 +673,7 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
         if rank < 6 * parts:
             free = ways(6 * parts - rank, rows, rank)
             _refuse(f"Supports leave {who} free to move or turn {free}: parts of it meet only along an edge "
-                    "or at a point; join them by a face, or support each part.", f"physics.{name}.{supports_key}")
+                    "or at a point; join them by a face, or support each part.", where)
 
 
 def check_anchors(doc, heat_mesh, route, heat_kwargs):
