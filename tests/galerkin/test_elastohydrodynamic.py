@@ -162,7 +162,7 @@ def test_the_barus_spike_has_no_bound_above_a_limit():
     assert (share[-1] - share[-2]) / (height[-1] - height[-2]) < 0.05 * (share[1] - share[0]) / (height[1] - height[0])
 
 
-@pytest.mark.parametrize("nodes", [400, pytest.param(800, marks=pytest.mark.slow), pytest.param(1600, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("nodes", [pytest.param(n, marks=pytest.mark.slow) for n in (400, 800, 1600)])
 def test_e15_barus_beyond_the_limit_gives_no_unmarked_answer(nodes):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -204,6 +204,7 @@ def test_e9_two_sets_of_si_data():
         assert b[name] == pytest.approx(a[name], rel=1e-8)
 
 
+@pytest.mark.slow
 def test_e10_order_of_the_smallest_film():
     nodes = np.array([100, 200, 400, 800, 1600])
     film = np.array([contact(20, 5, inlet=4.5, nodes=int(n))[1]["smallest"] for n in nodes])
