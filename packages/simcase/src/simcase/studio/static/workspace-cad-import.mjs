@@ -78,7 +78,7 @@ export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system
 export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairWith)&&picked.has(r.key)).map(r=>{
  const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
  // version 16 section 4.4: an open solid the user chose to import with a repair at the listing's estimate
- return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairWith?{repair:{...r.repairWith}}:{})};
+ return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairWith?{repair:{...r.repairWith}}:{}),...(r.acceptWith?{accept:'kernel_check'}:{})};
 });
 /** The display name an import of a listed solid starts with (version 16 section 4.1), or null. */
 export function importName(r){
@@ -223,13 +223,16 @@ export function repairOffer(row){
  return null;
 }
 
-export function chooseSolids(reply,fileName,word,{repair=false}={}){
+export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={}){
  // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
  const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
  // stage 8b: an IGES file (the server chose --iges-list from its first line) is listed as STEP's, read
  // through the kernel's translation; its schema is the translation's, so the dialog says IGES instead
  const iges=reply?.format==='iges',units=unitLine(diagnosis);
  const unitNote=r=>{const u=rowUnit(r,diagnosis);return u?[el('br'),el('span',{className:'muted cad-step-unit'},word(u.en,u.ko))]:[];};
+ // version 16 section 4.9: an acceptable solid is imported only once the user accepts it below (where the model
+ // can hold the key), never by default; elsewhere it cannot be picked, as the import would be refused `invalid`
+ for(const r of rows)if(r.acceptable)r.pickable=false;
  const closed=rows.filter(r=>r.pickable);if(closed.length===1)picked.add(closed[0].key);
  const dialog=el('dialog',{id:'cad-step-dialog',className:'cad-step-dialog','aria-labelledby':'cad-step-title'});
  const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
@@ -264,13 +267,23 @@ export function chooseSolids(reply,fileName,word,{repair=false}={}){
     :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
      `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
   }
+  // version 16 section 4.9: the user accepts a solid that fails only the tests the section lets through; the
+  // import then carries "accept": "kernel_check" and every result that uses the body says so
+  if(accept&&r.acceptable){
+   const box=el('input',{type:'checkbox',className:'cad-step-accept'});box.dataset.solid=r.key;
+   box.onchange=()=>{r.acceptWith=box.checked;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   nameCell.append(el('br'),el('label',{className:'cad-step-accept-offer'},box,' ',
+    word('Accept it as read: import it although the strict check fails, and say so with every result that uses it',
+     '읽은 그대로 받아들이기: 엄격한 검사를 통과하지 못해도 가져오고, 이 솔리드를 쓰는 모든 결과에 그 사실을 알림')));
+  }
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
   const notes=r.notes.filter(n=>n.kind!=='open_shell');
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
   const kinds=surfacesText(r);
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
    // the columns keep their places (one cell each), so a row reads the same for every solid
-   ...(r.reliable===false?[el('td',{className:'cad-step-uncertain'},word('uncertain (needs repair)','불확실(수리 필요)')),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
+   ...(r.acceptable?[el('td',{},num(r.acceptable.volume_mm3)),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
+    :r.reliable===false?[el('td',{className:'cad-step-uncertain'},word('uncertain (needs repair)','불확실(수리 필요)')),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
     :[el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2))]),el('td',{},r.size_mm?r.size_mm.join(' × '):'—',...unitNote(r))));
  }
  const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':head.schema??'—'}${head.system?' · '+head.system:''}`,
@@ -319,7 +332,8 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  const base0=into??null;
  // version 16: an open solid may be imported with a repair, offered only where the model can hold one
  const canRepair=typeof ops.addFeature==='function'&&(base0?base0.version>=16:true);
- const solids=await chooseSolids(reply,file.name,word,{repair:canRepair});
+ // version 16 section 4.9: a solid that fails only the strict check may be accepted in a version 16 model
+ const solids=await chooseSolids(reply,file.name,word,{repair:canRepair,accept:base0?base0.version>=16:true});
  if(!solids?.length)return;
  const base=into??ops.blankCadDocument(modelNameOf(file.name),'mm');
  let next;
