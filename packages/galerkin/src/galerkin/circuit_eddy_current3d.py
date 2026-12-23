@@ -30,6 +30,7 @@ from scipy.sparse.linalg import LinearOperator, cg, splu
 from . import _mesh_holes3d
 from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
+from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._magnetostatics3d_common import current_load, curls, reluctivity, region_mask, wall_faces
 from ._magnetostatics3d_common import gauge as _gauge
 from .core.backend import is_live
@@ -262,6 +263,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     _engine.refuse_text_value("time", time)
+    warn_coincident_boundary_faces(mesh)
     if is_live(time):
         raise TypeError("time: galerkin.circuit_eddy_current3d takes NumPy values only")
     t, dt = _circuit.checked_times(time)
