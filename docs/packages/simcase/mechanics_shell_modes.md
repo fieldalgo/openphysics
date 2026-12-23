@@ -64,7 +64,8 @@ The keys of [`mechanics.plate2d`](mechanics_shell.md#keys) for the plates (`supp
 
 A shell buckling document needs at least one load.
 
-Two warnings of shell buckling documents, also given by `simcase validate`:
+Two warnings of shell buckling documents, also given by `simcase validate` (`bottom` and `top` of a closed surface count
+as one side, the seam):
 
 - `W-PRESTRESS-SUPPORT-RELEASED`: `prestress_held` holds a component that `held` does not. The static solution then has a
   reaction there, and the answer holds only if that reaction stays on as a constant load when the hold is let go.
