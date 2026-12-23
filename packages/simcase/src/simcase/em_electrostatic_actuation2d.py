@@ -710,7 +710,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=TYPE, types=frozenset({TYPE}), precedence=79,
+    name=TYPE, types=frozenset({TYPE}), precedence=80,
     validate=validate, run=run, summary=summary_text, result_types=(ElectrostaticActuation2DRunResult,),
     fresh_output=True, stage_refusal="{stage} is not an actuation stage; use run(document) for " + TYPE,
     slots=actuation_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
