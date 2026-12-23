@@ -55,9 +55,18 @@ def test_a_wrong_velocity_is_refused(solve):
 
 
 def test_the_advice_in_the_message_works():
-    with pytest.raises(ValueError, match="Divide the viscosity"):
-        _cavity(1e6, 1e21)
-    assert np.max(np.abs(_cavity(1e6, 1e21 / 1e15) - _cavity(1.0, 1.0))) <= 1e-12
+    """Which of these solves are refused depends on the rounding of the BLAS kernel: (1e6, 1e21) is solved, and right,
+    on some. Every refusal gives the advice, and the advice brings the right velocity."""
+    reference, refused = _cavity(1.0, 1.0), 0
+    for length, viscosity in [(1.0, 10.0**k) for k in range(15, 22)] + [(1e6, 1e21)]:
+        try:
+            velocity = _cavity(length, viscosity)
+        except ValueError as error:
+            assert "Divide the viscosity" in str(error)
+            refused += 1
+            velocity = _cavity(length, viscosity / (viscosity / length))        # brings it near 1 Pa s/m
+        assert np.max(np.abs(velocity - reference)) <= 1e-12, (length, viscosity)
+    assert refused >= 1
 
 
 @pytest.mark.parametrize("viscosity", [1e-6, 1e-3, 1.0, 1e6])
