@@ -47,7 +47,7 @@ from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_fo
 |---|---|
 | `mesh` | `fluid_region`과 `solid_region`(기본 "fluid", "solid") 영역을 가진 `galerkin.mesh.Mesh` |
 | `mass_density`, `dynamic_viscosity` | 유체 상수 > 0 |
-| `prescribed_velocity` | 유체의 `{tag: value}`, `galerkin.navier_stokes`와 같음; 경계면은 no-slip |
+| `prescribed_velocity` | 유체의 `{tag: value}`, `galerkin.navier_stokes`와 같음; 경계면은 연성이 정하는 no-slip이며, "interface"라는 항목은 거절함 |
 | `youngs_modulus`, `poisson_ratio` | 고체 상수: E > 0, ν는 (−1, 0.5) 안 |
 | `prescribed_displacement` | 고체의 `{tag: (u_x, u_y) 또는 호출 가능 객체}`(태그 하나 이상) |
 | `relative_tolerance`, `iteration_limit` | 연성의 멈춤 규칙(1e-8, 50) |
