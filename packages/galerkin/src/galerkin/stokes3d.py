@@ -150,8 +150,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         velocity_free, pressure, iterations, residual = _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance,
                                                                  block)
         return _finish(problem, mesh, u, free, velocity_free, pressure, int(iterations), float(residual))
+    aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
     u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
-                                               _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)]), _ORDERING, _REFINEMENT_STEPS)
+                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u)
     return _result(problem, mesh, u, pressure)
 
 

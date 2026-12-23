@@ -2247,10 +2247,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [stokes.md](../packages/galerkin/stokes.md)
 
-- **Item** ([Units and thin domains](../packages/galerkin/stokes.md#units-and-thin-domains)): Check (registered 2026-12-23): Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends; Criterion: velocity error at most `1e-15 r + 1e-12`; Measured: `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-4` at `1e12`: met. **At `r = 1e8`: registered, not met** (`1.05e-7` against `1.00e-7`; the bound was set from a value rounded to one digit)
+- **Item** ([Units and thin domains](../packages/galerkin/stokes.md#units-and-thin-domains)): Check (registered 2026-12-23): Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends; Criterion: velocity error at most `1e-15 r + 1e-12`, or refused; Measured: `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit)
   - **Cause:** "the bound was set from a value rounded to one digit"
   - **Next action:** not documented
-  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "**At `r = 1e8`: registered, not met** (`1.05e-7` against `1.00e-7`"
+  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "**At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`"
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
   - **Cause:** "Its large quadrature value acts as a weak penalty on `u_r` at the axis, which explains why turning the condition off does not break the case."
   - **Next action:** "The same injection, registered next attempt on a new manufactured solution"

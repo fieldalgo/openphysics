@@ -601,7 +601,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         bp = self.B[rows]
         pressure = np.zeros(n1)
         u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
-                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect)
+                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
