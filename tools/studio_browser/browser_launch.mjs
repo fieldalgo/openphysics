@@ -9,6 +9,9 @@
 // blank page the browser starts with, before any Studio page is loaded.
 // On 2026-12-22 Chrome listed its page after 0.8 s on macOS and then left Page.enable without an
 // answer for 60 s, which the list alone could not show.
+// The checks start Chrome with --disable-gpu --enable-unsafe-swiftshader: WebGL drawn by software on every
+// platform. With --disable-gpu alone Chrome 159 has no WebGL on the macOS runner (run 51416058118), so the
+// pages with a 3D view, which the start page's cards open, reported errors there and passed on Linux.
 
 export const LAUNCH_WAIT_MS = 60000;
 export const LAUNCH_ATTEMPTS = 2;
