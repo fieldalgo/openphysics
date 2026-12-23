@@ -360,6 +360,13 @@ def solver_arguments(doc, plain, region_materials) -> tuple:
 
 # ----------------------------------------------------------------------------- the run
 
+def stop_advice(exc) -> str:
+    """What to change when the engine stopped the path; the 3D documents say the same."""
+    if exc.separated:
+        return "End the path before the parts separate, or give the loose part a support"
+    return "Refine the interface or give smaller steps"
+
+
 def _engine_solve(engine, mesh, kwargs) -> tuple:
     """``(result, the engine's RuntimeWarning texts)``. The engine warns when a step breaks the work balance; the texts
     go to the log and the summary, and the warnings are given on."""
@@ -388,10 +395,10 @@ def run_cohesive2d(doc, verbose=True):
         k, steps = int(exc.step_index), kwargs["control_displacement"]
         if k == 0:
             _refuse(f"{where}: the path stopped before its first step ({exc}); nothing converged, so nothing is kept. "
-                    "Refine the interface or give smaller steps", where, "E-PATH-STOPPED")
+                    f"{stop_advice(exc)}", where, "E-PATH-STOPPED")
         # the converged steps again: the same arithmetic, so the same arrays
         solution, notes = _engine_solve(engine, mesh, dict(kwargs, control_displacement=steps[:k]))
-        stopped = (steps[k - 1], steps[k], str(exc))
+        stopped, advice = (steps[k - 1], steps[k], str(exc)), stop_advice(exc)
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Cohesive2DRunResult(doc, mesh, solution, kwargs, region_materials,
@@ -407,7 +414,7 @@ def run_cohesive2d(doc, verbose=True):
     if stopped is not None:
         error = PathStoppedError(f"{where}: the path stopped at {stopped[0]:.12g} m on its way to {stopped[1]:.12g} m "
                                  f"({stopped[2]}); the converged part is kept with this error (error.partial; simcase "
-                                 "run saves it). Refine the interface or give smaller steps", path=where,
+                                 f"run saves it). {advice}", path=where,
                                  code="E-PATH-STOPPED")
         error.partial = result
         raise error
