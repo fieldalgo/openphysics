@@ -1,0 +1,104 @@
+{
+  "openphysics": "0.3",
+  "name": "Electrons between two plates",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "gap": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 10,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 10
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "vacuum",
+                "thickness": 10,
+                "material": "physmat:vacuum"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "physics": {
+    "beam": {
+      "type": "em.charged_particles3d",
+      "prescribed_electric_potential": {
+        "z0": "0 V",
+        "z1": "100 V"
+      },
+      "releases": {
+        "cathode": {
+          "grid": {
+            "origin": [
+              "2 mm",
+              "2 mm",
+              "1 um"
+            ],
+            "first_edge": [
+              "6 mm",
+              "0 mm",
+              "0 mm"
+            ],
+            "second_edge": [
+              "0 mm",
+              "6 mm",
+              "0 mm"
+            ],
+            "counts": [
+              4,
+              4
+            ]
+          },
+          "initial_velocity": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "particle_charge": "-1.602176634e-19 C",
+          "particle_mass": "9.1093837139e-31 kg"
+        }
+      },
+      "wall_actions": {
+        "z1": "stop"
+      },
+      "steps_per_interval": 400
+    }
+  },
+  "mesh": {
+    "element_size": "2.5 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "ns",
+      "values": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
