@@ -58,7 +58,7 @@ def errors(given, result, reference):
     return np.linalg.norm(moved - tip) / np.linalg.norm(tip), np.max(np.abs(result.frequency / frequency - 1))
 
 
-@pytest.mark.parametrize("name", SPEEDS)
+@pytest.mark.parametrize("name", [pytest.param("0.1 L", marks=pytest.mark.slow), "0.2 L"])
 def test_a_blade_bent_by_its_spin_follows_the_exact_beam(beam, name):
     given = blade(2)
     large = quiet(angular_velocity=SPEEDS[name], static_deformation="large", **given)
