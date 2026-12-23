@@ -10,6 +10,7 @@ import numpy as np
 
 import verification_cylinder_heating as cylinder_heating
 import verification_heated_annulus as heated_annulus
+import verification_moisture_plate as moisture_plate
 import verification_radiating_bar as radiating_bar
 import verification_transient_bar as transient_bar
 
@@ -61,3 +62,12 @@ def test_heated_annulus():
     print("annulus:", coarse, middle, fine)
     assert abs(fine - 59.82) <= 0.2
     assert abs(fine - middle) < abs(middle - coarse)
+
+
+def test_moisture_plate_short_ladder():
+    """Crank's plate as evaluated by the Ansys manual: concentration and share of the final uptake within 0.5 %, the errors falling."""
+    values = [moisture_plate.solve(level) for level in moisture_plate.CI_LADDER]
+    print("moisture in a plate:", values)
+    for name, (published, _) in moisture_plate.REFERENCE.items():
+        assert abs(values[-1][name]/published - 1) <= 0.005, name
+        assert abs(values[-1][name] - published) < abs(values[0][name] - published), name
