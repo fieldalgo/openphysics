@@ -445,7 +445,7 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
 이어짐. 그래서 지우는 묶음은 바디와 크기에만 달리며 시간에는 달리지 않습니다. 시간은 결과와 이름 있는 거부를 가를
 뿐입니다. 지울 수 없는 묶음이 남으면 작업기는 그것을 모두 적어 형상을 `kernel`로 거부합니다. 조용히 건너뛰는 것은
 없습니다. 사용자는
-그 묶음을 `keep`에 넣고 형상을 다시 적용합니다. 이웃은 출처를 지키고(고쳐짐), 지운 면은 출처를 잃으며, 참조가
+그 묶음을(시간 예산에서 멈췄으면 아래의 `undecided` 묶음도) `keep`에 넣고 형상을 다시 적용합니다. 이웃은 출처를 지키고(고쳐짐), 지운 면은 출처를 잃으며, 참조가
 없는 면은 `?<body>/<n>`(n은 지우기 전 색인, 버전 5 10절)로 부릅니다.
 
 응답은 준 크기 이하로 찾은 묶음을 지운 것과 남긴 것으로 적습니다(크기보다 큰 형상은 찾지 않고 적지 않음):
@@ -458,7 +458,15 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
 거부는 `CAD_DEFEATURE`와 `params.reason`입니다: `too_many`(7절의 한도를 넘음, `count`, `limit`),
 `kernel`(`message`, 그리고 `failed`: 지울 수 없는 묶음 모두, `[{"group", "kind", "size_mm", "faces", "message"}]`,
 곧 커널이 홀로 거부하거나 지우면 바디가 조각나거나 유효하지 않게 되는 묶음마다, 그 문장이 어느 쪽인지 말함, 그리고
-늘 주는 `complete`: 모든 묶음을 해 보았으면 `true`, 시간 예산에 걸려 모든 묶음을 해 보기 전에 멈췄으면 `false`).
+늘 주는 `complete`: 모든 묶음을 해 보았으면 `true`, 시간 예산에 걸려 모든 묶음을 해 보기 전에 멈췄으면 `false`,
+그리고 `complete`가 `false`일 때만 주는 `undecided`: 멈출 때 지우지도, 실패로 찾지도 않은 묶음,
+`[{"group", "kind", "size_mm", "faces"}]`, 묶음 순서. 키 순서는 `message`, `failed`, `complete`, `undecided`, 그다음
+`reason`). 묶음마다 홀로는 지워지는데 그 조합 때문에 거부되는 집합이 있으므로, 멈춘 지우기의 `failed`가 비어 있을 수
+있습니다. `failed`와 `undecided`의 묶음을 남기면 나머지 묶음이 지워집니다. 문장은 둘을 모두 셉니다(영어 원문):
+`failed`가 비어 있으면 "The CAD kernel cannot remove the defeature's groups together, and the time ran out with
+m of them undecided", 둘 다 있으면 "The CAD kernel cannot remove n of the defeature's groups found before the
+time ran out, and m more are undecided", 미정인 것이 없으면 뒤의 절 없이 쓰며, 어느 쪽이든 뒤에 커널의 문장이
+붙습니다.
 예산은 요청의 남은 시간(7절의 작업기 시간, 서버가 정하는 방식으로 정함)에서 2 s를 뺀 것이며, 요청에 한도가 없으면
 18 s입니다. `"complete": false`인 거부는 기계마다 다를 수 있으므로 서버도 Studio도 그것을 저장하거나 다시 쓰지
 않습니다. 찾은 것이 없으면 거부하지 않습니다: `"groups": []`.
