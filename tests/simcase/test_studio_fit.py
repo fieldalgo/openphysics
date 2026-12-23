@@ -728,7 +728,7 @@ def test_f23_page_strict_ends_the_fit_with_its_code(client):
 RATIO_POINTS = [(4, 4), (6, 10), (8, 7), (10, 2), (10, 16), (12, 12), (14, 9), (16, 5)]
 
 
-def _ratio_doc(kh, ki):
+def _ratio_doc(kh, ki, size="2 mm"):
     return {"openphysics": "0.3", "name": "inc",
             "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 20},
                          "background": {"material": "host"},
@@ -737,24 +737,24 @@ def _ratio_doc(kh, ki):
                           "inc": {"thermal_conductivity": f"{ki} W/(m K)"}},
             "physics": {"heat": {"type": "thermal.steady2d",
                                  "prescribed_temperature": {"left": "400 K", "right": "300 K"}}},
-            "mesh": {"element_size": "2 mm"},
+            "mesh": {"element_size": size},
             "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature",
                                      "points": [[f"{x} mm", f"{y} mm"] for x, y in RATIO_POINTS]}]}}
 
 
-def _ratio_case(start):
+def _ratio_case(start, size="2 mm"):
     import numpy as np
-    y = np.round(np.array(_summary(_ratio_doc(1, 0.2))["derived"]["T"]["value"]), 2)
+    y = np.round(np.array(_summary(_ratio_doc(1, 0.2, size))["derived"]["T"]["value"]), 2)
     csv = "name,value,unit\n" + "".join(f"T{i},{v},K\n" for i, v in enumerate(y))
     spec = {"parameters": [{"name": n, "path": f"materials.{m}.thermal_conductivity", "lower": "0.01 W/(m K)",
                             "upper": "400 W/(m K)", "start": f"{v} W/(m K)"}
                            for n, m, v in (("kh", "host", start[0]), ("ki", "inc", start[1]))],
             "jacobian": {"scheme": "central"}, "data": {"result": "derived.T"}}
-    return _ratio_doc(1, 0.2), spec, csv
+    return _ratio_doc(1, 0.2, size), spec, csv
 
 
-def _check_ratio(client, start):
-    doc, spec, csv = _ratio_case(start)
+def _check_ratio(client, start, size="2 mm"):
+    doc, spec, csv = _ratio_case(start, size)
     status, record = c.route(client, doc, spec, csv)
     assert status["status"] == "done", status
     assert all(p["interval"] is None for p in record["fit"]["parameters"]), record["fit"]["parameters"]
@@ -768,4 +768,6 @@ def test_f26b_page_the_reviews_ratio_case_gives_no_interval_and_no_band(client):
 @pytest.mark.slow
 @pytest.mark.parametrize("start", [(1, 0.1), (0.5, 0.5), (2, 2), (10, 1), (0.2, 0.1), (30, 30)])
 def test_f26b_page_the_reviews_ratio_case_from_every_start(client, start):
-    _check_ratio(client, start)
+    # the six other starts on a 4 mm mesh since amendment 5f (the review's own 2 mm runs by default); on 9f6238c8 the
+    # 4 mm case gives intervals too: k_h 0.502 [0.461, 0.544] from (0.1, 0.1), 0.999 [0.762, 1.235] from (1, 0.1)
+    _check_ratio(client, start, "4 mm")
