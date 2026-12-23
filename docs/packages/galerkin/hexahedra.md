@@ -311,7 +311,8 @@ time. This is a record, not an acceptance criterion.
 - Isotropic materials, constant per region; linear problems. No material data that depend on
   temperature, transient or prestressed solve, damping, free bodies, bonded interfaces, contact,
   radiation, derivatives with JAX or PyTorch, AMG preconditioner, section or bond resultants. Meshes that mix
-  hexahedra with other cells are not supported, and Studio and simcase do not use this module.
+  hexahedra with other cells are not supported, and Studio does not use this module. simcase documents of
+  [three types](../simcase/mechanics_elasticity3d.md#hexahedra) do, on grids of boxes.
 - 8-node elastic cells are far too stiff in bending when tapered (above), whatever the warning's limit lets pass.
 - **Warped 8-node cells give a false thermal stress.** In a free body under a linear temperature, which has none, cells whose nodes
   were moved by 20 % of the spacing had 0.05 to 0.07 E α ΔT at points inside them at a Poisson ratio of 0.3, and means of up to
