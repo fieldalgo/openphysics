@@ -503,7 +503,7 @@ def test_r_the_kinds_refusals_at_the_check_route(client, edit, code, path):
 def test_r_an_ohmic_contact_on_the_oxide_is_refused_by_the_kind(client):
     doc = mos()
     entry(doc)["contacts"]["gate"]["type"] = "ohmic"
-    entry(doc)["contacts"]["gate"].pop("work_function_difference")
+    entry(doc)["contacts"]["gate"].pop("gate_work_function_from_midgap")
     reply = client.post("/api/physics2d/check", json={"doc": doc}).json()
     assert reply["ok"] is False and reply["code"] == "E-CONTACT-MATERIAL", reply
 
@@ -628,7 +628,7 @@ def test_k_the_doping_is_written_as_typed_and_shown_in_the_other_unit():
     (["setDoping", "background", {"donors": "1", "acceptors": "1", "unit": "cm^-3"}], "The doping unit is 1/cm^3 or 1/m^3."),
     (["setVoltage", "gate", "0, x, 1"], "Enter the sweep as numbers in V"),
     (["setVoltage", "nobody", "1 V"], "No contact named nobody."),
-    (["setWorkFunction", "body", "0 V"], "only a gate has a work function difference"),
+    (["setWorkFunction", "body", "0 V"], "only a gate has a work function"),
     (["setTemperature", "-3 K"], "must be above 0"),
     (["setMethod", "newton", "0 V"], "must be above 0"),
     (["setRecombination", ["srh", "radiative"]], "The recombination mechanisms are srh and auger."),
@@ -643,7 +643,7 @@ def test_k_the_sweep_setter_writes_the_contact_named_and_the_reader_takes_it():
     doc = page({"action": "edit", "doc": mos(), "ops": [["setVoltage", "gate", "-1, 0, 0.5"],
                                                         ["setWorkFunction", "gate", "0.1 V"]]})["doc"]
     assert entry(doc)["contacts"]["gate"]["voltage"] == {"unit": "V", "values": [-1, 0, 0.5]}
-    assert entry(doc)["contacts"]["gate"]["work_function_difference"] == "0.1 V"
+    assert entry(doc)["contacts"]["gate"]["gate_work_function_from_midgap"] == "0.1 V"
     assert entry(doc)["contacts"]["body"] == entry(mos())["contacts"]["body"]
     A.read(doc)
     one = page({"action": "edit", "doc": mos(), "ops": [["setVoltage", "body", "0.2"]]})["doc"]
@@ -678,3 +678,13 @@ def test_u_the_words_in_english_and_korean():
         for k, v in strings["ko"].items():
             if re.search(r"[A-Za-z]{2,}", re.sub(r"\{\w+\}", "", strings["en"][k])):    # words, not symbols
                 assert any("\uac00" <= c <= "\ud7a3" for c in v), (k, v)
+
+
+def test_r_the_earlier_work_function_key_is_refused_at_the_gate_with_the_conversion(client):
+    doc = mos()
+    gate = entry(doc)["contacts"]["gate"]
+    gate["work_function_difference"] = gate.pop("gate_work_function_from_midgap")
+    reply = client.post("/api/physics2d/check", json={"doc": doc}).json()
+    assert reply["ok"] is False and reply["code"] == "E-KEY-UNKNOWN", reply
+    assert "gate_work_function_from_midgap = phi_ms - psi_bulk" in reply["detail"], reply
+    assert page({"action": "paths", "doc": doc, "paths": [reply["path"]]}) == ["contacts.gate"], reply

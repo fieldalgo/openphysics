@@ -2577,7 +2577,8 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
     is written to the document as typed and never converted, and the row shows the other unit beside it
     ("= 1e+23 m⁻³"). An erf-junction document edits its five values instead;
   - each contact's voltage, as one value or the sweep (a comma-separated list in V), and a gate's work function
-    difference. The type and the boundary are read-only;
+    from midgap (the gate work function minus the semiconductor's intrinsic level; the field's note gives the
+    conversion from a textbook φ_ms). The type and the boundary are read-only;
   - each material's values that the kind reads, and the element size.
 - **The sweep.** The slider steps through the run's points. Point 0 reads "equilibrium (every contact at 0 V)",
   and point k reads "bias point k of M: anode 0.4 V, cathode 0 V". At most 101 points keep their fields; when more
