@@ -60,6 +60,7 @@ not followed), NumPy values only, no 3D. See docs/packages/galerkin/cohesive_zon
 """
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -84,6 +85,11 @@ MAX_STEP_HALVINGS = 10
 FIXED_DAMAGE_ITERATIONS = 200
 #: dissipation-controlled substeps of one load step before CohesiveConvergenceError
 MAX_ARC_LENGTH_SUBSTEPS = 2000
+#: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
+RELEASED_FRACTION = 0.1
+#: a load step that moves external work minus strain and dissipated energy by more than this fraction of the final
+#: dissipated energy gets a RuntimeWarning
+WORK_BALANCE_WARNING = 0.1
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
 #: (contact) traction of a damaged point is smoothed
 CONTACT_BAND = 1e-2
@@ -664,27 +670,23 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     tau_min, tau_max = 1e-6 * point_energy, 10.0 * point_energy
     zero_row = np.zeros(n_dof)
 
+    def released(state):
+        """(energy the damage growth up to ``state`` dissipates, the points that grew, their final separations)"""
+        grew = state[2] > d_hist
+        end = np.column_stack([state[6][grew], state[7][grew]])
+        start = np.where(np.isnan(surface[grew]), end, surface[grew])
+        return float(np.sum(weight[grew] * 0.5 * sum(
+            _dissipated(params, *mix.T, d_hist[grew], state[2][grew]) for mix in (start, end)))), grew, end
+
     def accept(solved):
         nonlocal u, lam, d_hist, work, dissipated, last_state, surface
         new_u, new_lam, state, _ = solved
-        grew = state[2] > d_hist
-        if np.any(grew):
-            end = np.column_stack([state[6][grew], state[7][grew]])
-            start = np.where(np.isnan(surface[grew]), end, surface[grew])
-            dissipated += float(np.sum(weight[grew] * 0.5 * sum(
-                _dissipated(params, *mix.T, d_hist[grew], state[2][grew]) for mix in (start, end))))
-            surface = surface.copy()
-            surface[grew] = end
+        energy, grew, end = released(state)
+        dissipated += energy
+        surface = surface.copy()
+        surface[grew] = end
         work += 0.5 * (new_lam + lam) * (f_pat @ new_u - f_pat @ u)
         u, lam, d_hist, last_state = new_u, new_lam, state[2], state
-
-    def snapshot():
-        return u.copy(), lam, d_hist.copy(), work, dissipated, last_state, surface
-
-    def restore(saved):
-        nonlocal u, lam, d_hist, work, dissipated, last_state, surface
-        u, lam, d_hist, work, dissipated, last_state, surface = saved
-        u, d_hist = u.copy(), d_hist.copy()
 
     for index, target in enumerate(steps):
         iters, subs, arcs = 0, 0, 0
@@ -713,17 +715,21 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                 iters, subs, s_cur, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
             # a snap-back of the controlled displacement itself: dissipation-based arc length until an
-            # equilibrium at the target exists from the more damaged state
+            # equilibrium at the target exists from the more damaged state. Its constraint also holds near the
+            # origin, where the interface has only unloaded, so a substep counts only if its damage releases
+            # the energy asked for; and one that passes the target is not taken, since going back from there
+            # would unload a state more damaged than the path's.
             tau = 0.1 * point_energy
             direction = 1.0 if target >= s_prev else -1.0
-            s_last, below = c_pat @ u, None
+            s_last = c_pat @ u
             while True:
                 if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
                     raise CohesiveConvergenceError(
                         f"load step {index} (control_displacement {target!r} m) did not reach its control value "
                         f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
                 solved = newton(u, lam, d_hist, 0.5 * lam * f_pat, -0.5 * (f_pat @ u), tau, iteration_limit, True)
-                if solved is None:
+                if (solved is None or released(solved[2])[0] < RELEASED_FRACTION * tau
+                        or direction * (c_pat @ solved[0] - target) > 0):
                     tau /= 2.0
                     if tau < tau_min:
                         raise CohesiveConvergenceError(
@@ -736,23 +742,12 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                 s_now = c_pat @ u
                 rising = direction * (s_now - s_last) > 0
                 s_last = s_now
-                if rising:
-                    # on a rising branch (not inside the snap-back): try the target under displacement
-                    # control, from the last rising state below it when the path has passed it
-                    here = snapshot()
-                    direct = None
-                    if below is not None and direction * (s_now - target) >= 0:
-                        restore(below)
-                        direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit, False)
-                        if direct is None:
-                            restore(here)
-                    if direct is None:
-                        direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit, False)
+                if rising:                          # not inside the snap-back: try the target itself
+                    direct = newton(u, lam, d_hist, c_pat, 0.0, target, iteration_limit, False)
                     if direct is not None:
                         accept(direct)
                         iters, subs, s_cur = iters + direct[3], subs + 1, target
                         break
-                below = snapshot() if rising and direction * (s_now - target) < 0 else None
         s_prev = target
         sep, tr, d = last_state[0], last_state[1], last_state[2]
         k = params[0]
@@ -770,6 +765,14 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         out["iters"].append(iters)
         out["subs"].append(subs)
         out["arcs"].append(arcs)
+
+    moved = np.abs(np.diff(np.array(out["work"]) - out["energy"] - out["diss"], prepend=0.0))
+    worst = int(np.argmax(moved))
+    if moved[worst] > WORK_BALANCE_WARNING * dissipated > 0:
+        warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) moves external work minus strain and "
+                      f"dissipated energy by {100 * moved[worst] / dissipated:.0f} % of the dissipated energy: the step is "
+                      "too large for the work integral, or the solution left the loading path; compare the force and the "
+                      "damage with a run in smaller steps", RuntimeWarning, stacklevel=2)
 
     def frozen(a, dtype=float):
         a = np.array(a, dtype=dtype)
