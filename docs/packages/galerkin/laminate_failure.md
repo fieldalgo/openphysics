@@ -62,7 +62,7 @@ and Y in tension (t) and compression (c).
 | `"puck"` | Puck's inter-fibre fracture in plane stress, modes A, B and C, with maximum stress along the fibres | `shear_inclination_tension`, `shear_inclination_compression` |
 
 A criterion refuses when its extra input is missing; it assumes nothing. A strength below 1e-4 of the ply's
-modulus raises a warning, because it was probably typed in MPa instead of Pa.
+modulus raises a warning, because it was probably typed in MPa instead of Pa; so does one above the modulus.
 
 - `failure_index` is the criterion's value at the given loads. It is **not** a margin: it grows with
   the load for maximum stress and Puck, with its square for Tsai–Hill, and in a mixed way for
