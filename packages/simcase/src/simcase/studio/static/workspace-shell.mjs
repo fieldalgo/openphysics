@@ -10,6 +10,7 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 import {chosenLanguage} from './workspace-warnings.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const PATH='mechanics.shell_large_displacement3d';
@@ -130,10 +131,10 @@ export const kindWords=kind=>({[PLATE]:W.kind_plate,[SHELL]:W.kind_shell,[PATH]:
 export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
- length:{m:1,cm:1e-2,mm:1e-3,um:1e-6},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},pressure:{Pa:1,kPa:1e3,MPa:1e6},
+ length:unitsOf(['thickness','length'],['m','cm','mm','um']),modulus:unitsOf(['youngs_modulus','shear_modulus'],['Pa','kPa','MPa','GPa']),pressure:unitsOf(['gauge_pressure'],['Pa','kPa','MPa']),
  held_displacement:{m:1,mm:1e-3,um:1e-6,nm:1e-9,pm:1e-12,in:0.0254,mil:2.54e-5},held_rotation:{rad:1,deg:Math.PI/180,mrad:1e-3,urad:1e-6},
- force:{N:1,mN:1e-3,kN:1e3},angle:{deg:Math.PI/180,rad:1},temperature_change:{K:1},
- temperature_gradient:{'K/m':1,'K/mm':1e3},expansion:{'1/K':1,'ppm/K':1e-6}});
+ traction:unitsOf(['traction'],['Pa','kPa','MPa']),force:unitsOf(['force'],['N','mN','kN']),angle:unitsOf(['rotation'],['deg','rad']),temperature_change:unitsOf(['temperature_change'],['K']),
+ temperature_gradient:unitsOf(['temperature_gradient'],['K/m','K/mm']),expansion:unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])});
 /** each quantity key of a physics entry: its unit kind and sign rule */
 export const ENTRY_QUANTITIES=Object.freeze({youngs_modulus:['modulus','positive'],thickness:['length','positive'],
  gauge_pressure:['pressure','any'],temperature_change:['temperature_change','any'],temperature_gradient:['temperature_gradient','any']});
@@ -342,7 +343,7 @@ export function setTraction(doc,list){
  if(!isShell(e.type))fail('A plate takes a pressure; a traction belongs to a shell.');
  if(list===null){delete e.traction;return out;}
  if(!Array.isArray(list)||list.length!==3)fail('Give the traction as x, y and z.');
- e.traction=list.map((v,k)=>quantity(v,'pressure',`the traction ${'xyz'[k]}`).text);return out;
+ e.traction=list.map((v,k)=>quantity(v,'traction',`the traction ${'xyz'[k]}`).text);return out;
 }
 const r12=v=>Number(Number(v).toPrecision(12));
 /** The grid vertex (i, j) (0 <= i <= nx, 0 <= j <= ny) as numbers in the document's length unit: [x, y] on a
@@ -456,9 +457,10 @@ export function toPath(doc){
 
 // -- unit switching (P4): the document rewritten in another unit, the same case
 /** The length unit of the rectangle (point force positions carry their own unit). */
+export const PLANFORM_UNITS=Object.freeze(['m','cm','mm','um']);
 export function setLengthUnit(doc,unit){
+ if(!PLANFORM_UNITS.includes(unit))fail(`${unit} is not a length unit (${PLANFORM_UNITS.join(', ')}).`);
  const out=copy(doc),from=UNITS.length[out.geometry.length_unit??'m'],to=UNITS.length[unit];
- if(to===undefined)fail(`${unit} is not a length unit (${Object.keys(UNITS.length).join(', ')}).`);
  const f=from/to;
  for(const k of ['xmin','xmax','ymin','ymax'])out.geometry.domain[k]=clean(out.geometry.domain[k]*f);
  out.geometry.length_unit=unit;
