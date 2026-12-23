@@ -39,7 +39,8 @@ from scipy.sparse.linalg import splu
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import WARN_EXCESS, at_rounding, floor_excess, floored_ratio
+from ._rounding_floor import (STOP_ERROR, STOP_NOISE, STOP_ROUNDING, WARN_EXCESS, at_rounding, floor_excess,
+                              floored_ratio, rounding_multiple, rounding_stop)
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import ConjugateHeatResult, region_submesh
@@ -94,7 +95,9 @@ class BuoyantFlowResult(ResultSurface):
     the last continuation step; continuation: one entry per step tried, (fraction of g, Newton iterations,
     final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the estimate
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
-    warnings: strings.
+    warnings: strings. stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
+    residual in the rows' own scale still above the tolerance, the floored one below it, and stalled) rather than at
+    the tolerance itself.
     """
     mesh: Mesh
     fluid_mesh: Mesh
@@ -114,6 +117,7 @@ class BuoyantFlowResult(ResultSurface):
     rayleigh_number: Mapping
     peclet_number: np.ndarray
     warnings: tuple
+    stopped_at_rounding: bool
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -647,6 +651,12 @@ class _Coupled:
             groups += [(f[0], f[1], a_u), (f[2], f[3], np.abs(f[3]))]
         groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
         norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
+        # the same in the rows' own scale, without the floor, and how many roundings of their terms the groups still
+        # above the tolerance there are: what galerkin._rounding_floor.rounding_stop needs
+        own = [floored_ratio(r, sc, np.zeros(1), TOLERANCE) for r, sc, _a in groups]
+        self.own_norm = max(own)
+        self.rounding_multiple = max([rounding_multiple(r, a) for (r, _sc, a), o in zip(groups, own) if o > TOLERANCE],
+                                     default=0.0)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
         self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
         self.part_norms = [max(floored_ratio(f[0], f[1], a_u, TOLERANCE), floored_ratio(f[2], f[3], np.abs(f[3]),
@@ -684,8 +694,15 @@ def _newton(system, state, s, iterations):
     history = []
     norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
     history.append(norm)
+    own = [system.own_norm]                       # the same residuals in the rows' own scale (no rounding floor)
+
+    def at_its_rounding():
+        # the floor's test, and the residual at the rounding of its terms (not only within the floor's FACTOR eps)
+        return norm <= TOLERANCE and system.rounding_multiple <= STOP_NOISE
+    stop = None
     for it in range(iterations):
-        if norm <= TOLERANCE:
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding())
+        if stop is not None:                      # the floor accepts a stalled iteration at rounding only
             break
         if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
             break                                                  # stalled: the caller ramps gravity instead
@@ -700,7 +717,12 @@ def _newton(system, state, s, iterations):
         u, pressure, multiplier, temperature = system.update(u, pressure, multiplier, temperature, step)
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
-    return (u, pressure, multiplier, temperature), history, norm <= TOLERANCE
+        own.append(system.own_norm)
+    if stop is None:                              # no iteration left (or none possible): the floor's test decides
+        stop = rounding_stop(own, TOLERANCE, at_its_rounding(), last=True)
+    system.stopped_at_rounding = stop == STOP_ROUNDING
+    system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
+    return (u, pressure, multiplier, temperature), history, stop is not None
 
 
 def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
@@ -867,7 +889,8 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         edges=readonly_copy(system.space.edges), heat=heat, temperature_agreement=agreement,
         relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
         continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
-        peclet_number=heat.peclet_number, warnings=tuple(warnings))
+        peclet_number=heat.peclet_number, warnings=tuple(warnings),
+        stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)))
 
 
 def _heat_result(system, velocity_whole):
@@ -896,12 +919,20 @@ def _warnings(system, temperature, velocity=None):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+        # a stop above the rounding of the terms (rounding_multiple x > 1, the rounding itself is 0.1-0.25) leaves
+        # the velocity up to about STOP_ERROR x eps T0 / dT off: say so rather than the converged resolution
+        multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
+        if multiple > 1.0:
+            accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
+                        f"so a difference is resolved only to about {STOP_ERROR * multiple * resolved:.1e} (eps T0 / "
+                        f"dT = {resolved:.1e} once converged) and the velocity can be wrong by that much")
+        else:
+            accuracy = (f"A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
+                        "convection, so the velocity is wrong by about that much")
         out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
                    f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
-                   f"scale). A difference is resolved to about eps T0 / dT = {resolved:.1e} without convection and up "
-                   "to about 1000 times worse with it, so the velocity can be wrong by percent; solve with "
-                   "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with "
-                   "larger differences")
+                   f"scale). {accuracy}; solve with temperatures measured from a nearby level (T - T_ref) where the "
+                   "inputs allow it, or with larger differences")
     rayleigh = {}
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
