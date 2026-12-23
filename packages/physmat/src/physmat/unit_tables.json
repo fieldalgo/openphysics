@@ -4875,6 +4875,7 @@
   "sliding_stress_intensity_factor": "sliding_stress_intensity_factor",
   "slip": "slip",
   "slip_increment": "slip_increment",
+  "softening_zone_element_count": "softening_zone_element_count",
   "solid_mass_density": "solid_mass_density",
   "solid_velocity": "solid_velocity",
   "solidus_temperature": "solidus_temperature",
