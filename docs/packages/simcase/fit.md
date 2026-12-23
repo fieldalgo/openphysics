@@ -374,7 +374,8 @@ result = fit({
   curve's own probability is below 0.01 the report says "the model fits none of the curves by itself … the model is
   wrong for all of them, or sigma is understated" instead of any disagreement (`misfit_all`). Without σ a Welch-type
   F test, with the curve's own scale from its own fit and the others' from theirs, and degrees of freedom by
-  Welch–Satterthwaite on the trace. `shift_without` gives the change of each estimate, in standard errors, if the
+  Welch–Satterthwaite on the trace; a curve on the pooled scale takes the pooled extra sum of squares, Σ RSS_j /
+  Σ (n_j − r_j) over every curve at its own fit, with that many degrees of freedom (none left: not judged). `shift_without` gives the change of each estimate, in standard errors, if the
   curve were dropped. **Holm step-down:** the curve with the smallest probability is flagged when it is below
   0.01 / K (K curves), then leaves the reference set, and the remaining curves are tested again against 0.01 / (K − 1),
   and so on; so one biased curve does not flag the rest, and an unbiased fit flags a curve with a chance of at most
@@ -524,6 +525,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M17 | two curves that see only a b, 12 draws, upper 10, 30, 100, 1000 × stated noise 1e-6, 1e-8, 1e-12 | no interval for a or b | as required (on 9f6238c8: 5, 12 and 11 of 12 tight at 1e-6 and upper 30, 100, 1000) |
 | M18 | the ν 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa) | W-MAGNITUDE carried and named beside the interval; strict refuses after the first batch | as required |
 | M19 | the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves | no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three | as required, except the offset case: curve B alone fits (own probability 0.049), so "fits none" is not said: **registered, not met** for that clause |
+| M20 | 2000 points (b 1) against n = 3, 4, 5, 8, 20 points (b 1.3), no σ | flagged below 0.01 | as required: n = 3 at 6.6e-12 (0.147 before) |
 | M7 | three exponential curves, the third offset by 3 σ, on held-out seeds (60–62, 63–65); the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 9.8e-12 and 7.5e-18, largest; `disagreeing` ["c3"] for both; controls 0.090 or more |
 | M7 | fits without a bias that flag any curve (Holm): 2 curves with σ and without (400 draws each); without σ also 3 and 5 curves (400 draws each) | each at most 2.49 %; the 1200 without σ at most 1.86 % | with σ 1.0 %; without σ 0.0 % (2), 1.25 % (3), 0.75 % (5), 0.67 % together |
 | M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
