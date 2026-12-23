@@ -218,6 +218,10 @@ const ceil3=x=>{const e=10**(Math.floor(Math.log10(x))-2);return Number((Math.ce
  * a repair (the import refuses it whatever follows). A closed solid the listing hands over (`hand_over` "tolerance") is
  * offered {gap_mm, patch_holes: false, hand_over: true, checks}: the gap is hand_over_gap_mm rounded up at 3
  * significant digits, since a repair below it leaves the import's own refusal. */
+/** Whether a closed solid's hand-over is for its cones' apexes (version 16 section 4.4): every failing test is the
+ * surface pole test SmSurface #5 or the generating-curve test SmSurfOfRevolution #10, matched by class and number. */
+export const apexHandOver=checks=>Array.isArray(checks)&&checks.length>0
+ &&checks.every(c=>/^SmSurface::Test #5 /.test(String(c))||/^SmSurfOfRevolution::Test #10 /.test(String(c)));
 export function repairOffer(row){
  const h=row?.hand_over_gap_mm;
  if(row?.hand_over==='tolerance'&&Number.isFinite(h)&&h>0&&h<=1)return {gap_mm:ceil3(h),patch_holes:false,hand_over:true,checks:row.hand_over_checks??[]};
@@ -276,7 +280,10 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
     if(box.checked&&ways.accept?.checked){ways.accept.checked=false;r.acceptWith=false;}chosen();};
    const n=offer.holes;
    const checks=(offer.checks??[]).join('; ');
-   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over
+   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over&&apexHandOver(offer.checks)
+    ?word(`Import with a repair that sets the cones' apex rows exactly onto their apex, moving a point up to about ${offer.gap_mm} mm, which the kernel's check finds off the apex${checks?` (${checks})`:''}; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
+     `커널 검사가 꼭짓점에서 벗어났다고 보는 원뿔의 꼭짓점 행을 꼭짓점에 정확히 옮기는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임)${checks?`(${checks})`:''}. 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
+    :offer.hand_over
     ?word(`Import with a repair that closes gaps of up to about ${offer.gap_mm} mm, which the kernel's check finds wider than its tolerance${checks?` (${checks})`:''}; the faces stay as they are, and if the solid still fails the check the import is refused`,
      `커널 검사가 허용 오차보다 넓다고 보는 약 ${offer.gap_mm} mm까지의 틈을 닫는 수리와 함께 가져오기${checks?`(${checks})`:''}. 면은 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
     :offer.patch_holes
