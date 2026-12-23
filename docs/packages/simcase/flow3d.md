@@ -152,9 +152,10 @@ iterative solvers are validated up to Re 100.
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
   solvers are not validated on such cells and may stop without converging; use `"direct"`.
-- **`W-ITERATIVE-VISCOSITY-CONTRAST`:** with an iterative solver, regions whose viscosities differ by 1e7 or more get
-  this warning at `physics.<name>.solver`. There the expected velocity error is above about 1e-3 even at the default
-  tolerance; use `"direct"`.
+- **`W-ITERATIVE-VISCOSITY-CONTRAST`:** with an iterative solver, regions whose viscosities differ by 1e6 or more get
+  this warning at `physics.<name>.solver`. There the velocity error was measured above 1e-4 of the direct solve's
+  even at the default tolerance (V1a: 2.1e-4 at 1e6); use `"direct"`. The threshold was registered at 1e7 and moved
+  to 1e6 after that measurement (post hoc, 2026-12-23).
 
 ### Times and memory
 
@@ -189,7 +190,7 @@ The criteria were registered before the code, in `tests/simcase/test_flow3d_iter
 | D0: documents without `solver` | identical bytes to before | pass |
 | V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct | each ≤ 1e-4 | r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met** |
 | V1b (R7): a tolerance above the rule | `E-DOMAIN` at `relative_tolerance`, no solve | pass |
-| V2 (R7): the contrast warning at r = 1e8, both solvers; silent at r = 1e6 | as stated | pass |
+| V2 (R7, threshold post hoc 1e6): the contrast warning at r = 1e6, both solvers; silent at r = 1e5 | as stated | pass |
 | V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow) | each ≤ 1e-4 | refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met** |
 | V4 (R7): `"gmres"` on the layers at r = 1e2, 1e4, 1e6 (slow) | reported | r = 1e2: 3.7e-8; r = 1e4 and 1e6: refused, GMRES stalls at 1,000 iterations; no wrong field returned |
 
