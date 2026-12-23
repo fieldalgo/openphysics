@@ -60,7 +60,7 @@ The bound was fixed without looking at this scatter. No change of the software f
   the gap. Halving the mesh changes it by 0.005 %; the rest of the difference is the end of the thermal entry length.
 - **`duct_startup`:** the ends of the duct are open and free of stress, while the series is for an endless duct.
 - **`silicon_diode`:** the formula has no voltage drop along the p side, 800 µm long. The document therefore gives that side a hole mobility of 10⁵ cm²/(V s), which the formula does not contain.
-  With kT/q at 300 K the same formula gives 40.4 µA; the book rounds kT/q.
+  With kT/q at 300 K the same formula gives 40.4 µA; the book's 40.7 µA does not follow exactly from this formula.
 - **`felix_brick`:** an aluminium brick with a hole in a field of 0.1 T that decays with 11.9 ms. The document starts from rest with the field 1 − exp(−t/τ), which gives the same
   currents with the other sign. One eighth is solved inside a long solenoid. The published values were read by eye from a figure, to about 0.05 kA, in the bundle that holds most of its curves.
 - **`portal_frame`:** two numbers of the manual's text do not fit its own results: the force at the ridge is 20 000 N, not 2000 N, and the line load is per metre of rafter. The test solves all four
