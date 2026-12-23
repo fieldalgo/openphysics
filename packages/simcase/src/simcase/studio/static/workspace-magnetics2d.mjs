@@ -42,6 +42,8 @@ export const STRINGS=Object.freeze({
   flux_linkage:'Flux linkage λ',induced_voltage:'Induced voltage dλ/dt',torque:'Torque',joule_power:'Joule loss',
   magnetic_energy:'Magnetic energy',magnetic_coenergy:'Magnetic co-energy',joule_power_per_depth:'Joule loss per depth',
   magnetic_energy_per_depth:'Magnetic energy per depth',saved:'Saved {file}',opened:'Opened {file}',
+  stale:'The document has changed since Run {n}. This result is of the values before the change.',
+  run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
   older_session:'This magnetics2d session holds a {kind} record, which this Studio does not run; it runs {kinds}.'}),
  ko:Object.freeze({app:'2D 자기',card_status:'와전류, 유도 가열, 회전기 · 2D',
   card_description:'와전류, 유도 가열, 회전기 예제 또는 문서를 열고 값을 고쳐 실행한 뒤, 시각, 주파수, 회전자 각도마다 장을 넘겨 봅니다.',
@@ -68,6 +70,8 @@ export const STRINGS=Object.freeze({
   flux_linkage:'쇄교 자속 λ',induced_voltage:'유도 전압 dλ/dt',torque:'토크',joule_power:'줄 손실',
   magnetic_energy:'자기 에너지',magnetic_coenergy:'자기 공에너지',joule_power_per_depth:'깊이당 줄 손실',
   magnetic_energy_per_depth:'깊이당 자기 에너지',saved:'{file} 저장함',opened:'{file} 열었음',
+  stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
+  run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
   older_session:'이 magnetics2d 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.'}),
 });
 export const W=STRINGS.en;
@@ -91,7 +95,7 @@ const UNITS=Object.freeze({
  current:{A:1,mA:1e-3,kA:1e3},electric_potential:{V:1,mV:1e-3,kV:1e3},electric_field:{'V/m':1,'mV/m':1e-3,'V/mm':1e3},
  frequency:{Hz:1,kHz:1e3,MHz:1e6},phase:{deg:Math.PI/180,rad:1},resistance:{Ohm:1,mOhm:1e-3,kOhm:1e3},
  conductivity:{'S/m':1,'MS/m':1e6},remanence:{T:1,mT:1e-3},speed:{'rad/s':1,'deg/s':Math.PI/180,rpm:Math.PI/30},
- time:{s:1,ms:1e-3,us:1e-6},angle:{deg:Math.PI/180,rad:1},potential:{'Wb/m':1},thermal_conductivity:{'W/(m K)':1}});
+ time:{s:1,ms:1e-3,us:1e-6,min:60,h:3600,ns:1e-9,ps:1e-12,fs:1e-15},angle:{deg:Math.PI/180,rad:1},potential:{'Wb/m':1},thermal_conductivity:{'W/(m K)':1}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any',unit=null}={}){
@@ -219,21 +223,25 @@ export function setFluxWall(doc,boundary,raw){
  return out;
 }
 const uniform=(stop,steps,start=0)=>Array.from({length:steps+1},(_,i)=>start+(stop-start)*i/steps);
-/** The study times: steps uniform steps from 0 to stop (a time quantity). */
+/** The end of the study times as the form shows it, in the document's own unit. */
+export const stopText=doc=>{const t=doc.study?.time;return `${t?.values?.at(-1)??''} ${t?.unit??'s'}`;};
+/** The study times: steps uniform steps from 0 to stop (a time quantity), in the document's unit when stop is given in it, else in
+ * s. The stop and steps the document already has leave its times as they are. */
 export function setTimes(doc,stopRaw,stepsRaw){
  const out=copy(doc),{e}=entryOf(out);
  if(e.type===STATIC)fail('A static sweep has rotor angles, not times.');
  if(isHarmonic(e.type))fail('A time-harmonic document has frequencies, not times.');
- const stop=quantity(stopRaw,'time','the stop time',{sign:'positive'}).si,steps=plainNumber(stepsRaw,'the number of steps',{positive:true});
+ const given=quantity(stopRaw,'time','the stop time',{sign:'positive'}),[number,unit]=given.text.split(' '),now=out.study?.time,steps=plainNumber(stepsRaw,'the number of steps',{positive:true});
  if(!Number.isInteger(steps))fail('The number of steps is a whole number.');
  if(steps+1>MAX_TIMES)fail(`At most ${MAX_TIMES} instants (${MAX_TIMES-1} steps).`);
- out.study={type:'transient',time:{unit:'s',values:uniform(stop,steps)}};
+ if(now?.unit===unit&&now.values.at(-1)===Number(number)&&now.values.length===steps+1)return out;
+ out.study={type:'transient',time:now?.unit===unit?{unit,values:uniform(Number(number),steps)}:{unit:'s',values:uniform(given.si,steps)}};
  if(e.type===MACHINE)pitchCheck(out);
  return out;
 }
 export const pitchOf=doc=>2*Math.PI/Number(doc.geometry.machine.angular_divisions);
 function pitchCheck(doc){
- const {e}=entryOf(doc),t=doc.study.time.values,dt=(t[1]-t[0])*(doc.study.time.unit==='s'?1:1),p=pitchOf(doc);
+ const {e}=entryOf(doc),t=doc.study.time.values,dt=(t[1]-t[0])*UNITS.time[doc.study.time.unit??'s'],p=pitchOf(doc);
  const omega=siOf(e.rotor_speed,'speed'),per=omega*dt/p;
  if(Math.abs(per-Math.round(per))>ON_PITCH*Math.max(1,Math.abs(per))){
   const near=Math.round(per)*p/dt;
