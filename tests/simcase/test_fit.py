@@ -9,10 +9,12 @@ The cases and their references:
   with sigma known (normal quantile) and unknown (s^2 and the t quantile);
 * F2: y = A theta, A 20 x 3: the normal equations, (A^T W A)^-1 and s^2 (A^T A)^-1;
 * F3: y = a b x (only the product is determined) and y = a b x + 0.1 a x^2 (determined, rho near -1);
-* F4: scipy.optimize.least_squares called directly on the same scaled residual;
+* F4: scipy.optimize.least_squares called directly on the same scaled residual (the wiring, not the optimum);
 * F5: a bump whose centre has a local and a global minimum; F6: an optimum on a bound, failures, refusals;
 * F9: the finite-difference step against a solve iterated to a relative tolerance of 1e-6;
-* F10: the t quantile of 3 degrees of freedom against its tabulated value.
+* F10: the t quantile of 3 degrees of freedom against its tabulated value;
+* F11: the product case with relative output noise 0, 1e-8, 1e-6 and 1e-4 is still reported not determined;
+* F12: the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 gives the same estimates, intervals and flags.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from simcase import parameter_fit as driver
 
 T = np.linspace(0.0, 2.0, 20)
 SIGMA = 0.02
-EXP_PARAMETERS = [{"name": "a", "lower": 0, "upper": 1000, "start": 2},
+EXP_PARAMETERS = [{"name": "a", "lower": 0, "upper": 10, "start": 2},
                   {"name": "b", "lower": 0.5, "upper": 4, "start": 1}]
 
 
@@ -136,7 +138,8 @@ def test_f3_a_product_is_one_direction_not_determined():
     result = fit({"parameters": AB, "data": rows(6.0 * X, 0.01)}, model=product)
     assert result.status == "converged", result.message
     s = result.singular_values
-    assert s[-1] / s[0] < 1e-6
+    assert s[-1] / s[0] < 1e-6 and result.identifiability["threshold"] == 1e-6
+    assert result.identifiability["ratio"] == s[-1] / s[0]
     assert len(result.not_determined) == 1
     direction = result.not_determined[0]
     assert sorted(direction["parameters"]) == ["a", "b"]
@@ -172,7 +175,7 @@ def test_f3c_a_near_product_is_determined_strongly_correlated_with_the_closed_fo
 def test_f4_the_optimum_equals_least_squares_called_directly(scheme, rule):
     y = np.exp(-2 * T) + np.random.default_rng(7).normal(0, SIGMA, T.size)
     result = fit(exp_spec(y, jacobian={"scheme": scheme}), model=decay)
-    lower, span = np.array([0.0, 0.5]), np.array([1000.0, 3.5])
+    lower, span = np.array([0.0, 0.5]), np.array([10.0, 3.5])
 
     def residual(u):
         a, b = lower + u * span
@@ -246,6 +249,7 @@ def test_f6_a_parameter_at_its_bound_has_no_interval_and_the_other_is_conditiona
     assert "at the lower bound" in a["flags"]
     assert a["interval"] is None and a["standard_error"] is None
     assert b["interval"] is not None and b["at_bound"] is None
+    assert b["conditional_on"] == ["a"] and "conditional on a" in b["flags"] and a["conditional_on"] == []
     assert result.conditional_on == ["a"] and result.dof == LINE_X.size - 1
     assert result.covariance[0][0] is None and result.covariance[1][1] > 0
     assert "conditional on a" in result.report()
@@ -359,8 +363,9 @@ def exact_standard_errors(y):
     return np.sqrt(np.diag(np.linalg.inv(J.T @ J)))
 
 
-def test_f9_the_step_from_the_stated_noise_gives_the_covariance_a_naive_step_does_not():
-    y = np.exp(-2 * T) + np.random.default_rng(11).normal(0, SIGMA, T.size)
+@pytest.mark.parametrize("seed", [11, 12, 13])
+def test_f9_the_step_from_the_stated_noise_gives_the_covariance_a_naive_step_does_not(seed):
+    y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0, SIGMA, T.size)
     exact = exact_standard_errors(y)
 
     def error(result):
@@ -411,6 +416,10 @@ def test_f10_the_interval_of_three_degrees_of_freedom_uses_the_tabulated_t_quant
     coef, *_ = np.linalg.lstsq(M, Y5, rcond=None)
     s2 = float(np.sum((M @ coef - Y5) ** 2) / 3)
     closed = np.sqrt(s2 * np.diag(np.linalg.inv(M.T @ M)))
+    gof = result.goodness_of_fit
+    assert gof["reduced_chi_square"] is None and gof["probability"] is None and gof["dof"] == 3
+    assert abs(gof["residual_standard_deviation"] / math.sqrt(s2) - 1) <= 1e-9
+    assert "residual standard deviation" in result.report()
     for p, se in zip(result.parameters, closed):
         assert abs(p["standard_error"] / se - 1) <= 1e-9
         half = (p["interval"][1] - p["interval"][0]) / 2
@@ -448,3 +457,74 @@ def test_data_from_a_csv_file(tmp_path):
     direct = fit(straight_spec(0.2), model=straight)
     assert [p["value"] for p in from_csv.parameters] == [p["value"] for p in direct.parameters]
     assert from_csv.covariance == direct.covariance
+
+
+def test_a_csv_file_that_is_not_utf8_is_refused_and_a_byte_order_mark_is_taken(tmp_path):
+    lines = ["name,value,unit,sigma"] + [f"y{i},{float(v)!r},,0.2" for i, v in enumerate(Y5)]
+    text = "\n".join(lines) + "\n"
+    (tmp_path / "latin1.csv").write_bytes(text.replace("y0", "y\u00e90").encode("latin-1"))
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "latin1.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert caught.value.spec_path == "data.csv" and caught.value.code == "E-CONTRACT"
+    assert "is not UTF-8 text" in str(caught.value)
+    (tmp_path / "bom.csv").write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+    spec["data"]["csv"] = str(tmp_path / "bom.csv")
+    with_bom = fit(spec, model=straight)
+    direct = fit(straight_spec(0.2), model=straight)
+    assert [p["value"] for p in with_bom.parameters] == [p["value"] for p in direct.parameters]
+
+
+# -- F11 noise does not hide an undetermined pair -------------------------------------------------------
+
+class NoisyProduct:
+    """y = a b x times (1 + noise g), g standard normal per call."""
+
+    def __init__(self, noise: float):
+        self.noise, self.rng = noise, np.random.default_rng(0)
+
+    def __call__(self, v):
+        y = v["a"] * v["b"] * X
+        return {"y": y * (1 + self.noise * self.rng.standard_normal(X.size)) if self.noise else y}
+
+
+@pytest.mark.parametrize("noise", [0.0, 1e-8, 1e-6, 1e-4])
+def test_f11_output_noise_does_not_hide_the_undetermined_product(noise):
+    spec = {"parameters": AB, "data": rows(6.0 * X, 0.01)}
+    if noise:
+        spec["jacobian"] = {"output_noise": noise}
+    result = fit(spec, model=NoisyProduct(noise))
+    assert result.status == "converged", result.message
+    idf = result.identifiability
+    assert idf["ratio"] < idf["threshold"], idf
+    assert idf["threshold"] == max(1e-6, 10 * result.jacobian["output_noise"] / result.jacobian["step"])
+    assert len(result.not_determined) == 1 and sorted(result.not_determined[0]["parameters"]) == ["a", "b"]
+    for p in result.parameters:
+        assert p["interval"] is None and p["standard_error"] is None and "not determined" in p["flags"]
+    assert "threshold" in result.report()
+
+
+# -- F12 the typed bounds do not decide -------------------------------------------------------------
+
+Y12 = np.exp(-2 * T) + np.random.default_rng(5).normal(0, SIGMA, T.size)
+
+
+def bounded_fit(upper):
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": upper, "start": 2},
+                           {"name": "b", "lower": 0.5, "upper": 4, "start": 1}], "data": rows(Y12, SIGMA)}
+    return fit(spec, model=decay)
+
+
+def test_f12_estimates_intervals_and_flags_do_not_depend_on_a_far_bound():
+    reference = bounded_fit(10)
+    assert reference.status == "converged"
+    for upper in (1e3, 1e6, 1e8):
+        other = bounded_fit(upper)
+        assert other.status == "converged", (upper, other.message)
+        for p, q in zip(reference.parameters, other.parameters):
+            assert q["flags"] == p["flags"], (upper, q["name"], q["flags"])
+            for key in ("value", "standard_error"):
+                assert abs(q[key] / p[key] - 1) <= 0.01, (upper, q["name"], key, q[key], p[key])
+            for end in (0, 1):
+                assert abs(q["interval"][end] / p["interval"][end] - 1) <= 0.01, (upper, q["name"], q["interval"])
+    assert reference.parameters[0]["flags"] == [] and reference.parameters[1]["flags"] == []
