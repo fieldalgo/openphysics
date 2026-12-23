@@ -210,11 +210,17 @@ function noteList(notes,word,className){
  */
 /** The gap Studio's offer to cover missing faces sews at: only the patch matters, so a small gap (as the worker's tests use). */
 export const PATCH_OFFER_GAP_MM=0.01;
+/** `x` rounded up at 3 significant digits: a repair gap that is never below the listing's own figure. */
+const ceil3=x=>{const e=10**(Math.floor(Math.log10(x))-2);return Number((Math.ceil(x/e-1e-9)*e).toPrecision(3));};
 /** The repair Studio offers to import an open solid with (version 16 section 4.4), {gap_mm, patch_holes, holes?}, or
  * null: sewing at the listing's estimate repairable_at_mm (3 significant digits) when it is within the repair's 1 mm;
  * else, when every loop of free edges is planar, covering those holes with new faces. A surface model is never offered
- * a repair (the import refuses it whatever follows). */
+ * a repair (the import refuses it whatever follows). A closed solid the listing hands over (`hand_over` "tolerance") is
+ * offered {gap_mm, patch_holes: false, hand_over: true, checks}: the gap is hand_over_gap_mm rounded up at 3
+ * significant digits, since a repair below it leaves the import's own refusal. */
 export function repairOffer(row){
+ const h=row?.hand_over_gap_mm;
+ if(row?.hand_over==='tolerance'&&Number.isFinite(h)&&h>0&&h<=1)return {gap_mm:ceil3(h),patch_holes:false,hand_over:true,checks:row.hand_over_checks??[]};
  if(row?.open_kind!=='open_solid')return null;
  const r=row.repairable_at_mm;
  if(Number.isFinite(r)&&r>0&&r<=1)return {gap_mm:Number(r.toPrecision(3)),patch_holes:false};
@@ -233,6 +239,9 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
  // version 16 section 4.9: an acceptable solid is imported only once the user accepts it below (where the model
  // can hold the key), never by default; elsewhere it cannot be picked, as the import would be refused `invalid`
  for(const r of rows)if(r.acceptable)r.pickable=false;
+ // version 16 section 4.4: a solid the listing hands over is refused `invalid` when imported alone; it is picked
+ // with its repair (below) where the model can hold one
+ if(repair)for(const r of rows)if(repairOffer(r)?.hand_over)r.pickable=false;
  const closed=rows.filter(r=>r.pickable);if(closed.length===1)picked.add(closed[0].key);
  const dialog=el('dialog',{id:'cad-step-dialog',className:'cad-step-dialog','aria-labelledby':'cad-step-title'});
  const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
@@ -261,7 +270,11 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
    const box=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
    box.onchange=()=>{r.repairWith=box.checked?{gap_mm:offer.gap_mm,...(offer.patch_holes?{patch_holes:true}:{})}:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
    const n=offer.holes;
-   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.patch_holes
+   const checks=(offer.checks??[]).join('; ');
+   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over
+    ?word(`Import with a repair that closes gaps of up to about ${offer.gap_mm} mm, which the kernel's check finds wider than its tolerance${checks?` (${checks})`:''}; the faces stay as they are, and if the solid still fails the check the import is refused`,
+     `커널 검사가 허용 오차보다 넓다고 보는 약 ${offer.gap_mm} mm까지의 틈을 닫는 수리와 함께 가져오기${checks?`(${checks})`:''}. 면은 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
+    :offer.patch_holes
     ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with ${n===1?'a new flat face':'new flat faces'} (if the shell does not close, the import is refused)`,
      `빠진 면 ${n}곳을 새 평면으로 덮는 수리와 함께 가져오기(셸이 닫히지 않으면 가져오기가 거부됩니다)`)
     :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
