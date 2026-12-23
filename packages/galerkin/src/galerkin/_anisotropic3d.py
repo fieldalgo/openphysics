@@ -9,7 +9,7 @@ import numpy as np
 
 from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d
-from .anisotropic_material import COMPONENTS, _FIRST, _SECOND, checked_tensors
+from .anisotropic_material import COMPONENTS, FIRST_INDEX, SECOND_INDEX, checked_tensors
 from .core.checks import finite_scalar, real_array
 
 _IDENTITY6 = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
@@ -120,7 +120,7 @@ def given_strain(mesh, value):
 def strain_matrix(gradients):
     """(..., 6, n, 3): engineering strain components of the displacement basis for (..., n, 3) gradients."""
     b = np.zeros(gradients.shape[:-2] + (6,) + gradients.shape[-2:])
-    for component, (i, j) in enumerate(zip(_FIRST, _SECOND)):
+    for component, (i, j) in enumerate(zip(FIRST_INDEX, SECOND_INDEX)):
         b[..., component, :, i] = gradients[..., j]
         b[..., component, :, j] = gradients[..., i]
     return b
@@ -137,13 +137,13 @@ def element_blocks(tensor, gradients):
 
 def components(strain):
     """(..., 6) engineering components of symmetric (..., 3, 3) strain tensors."""
-    return strain[..., _FIRST, _SECOND] * np.array([1, 1, 1, 2, 2, 2])
+    return strain[..., FIRST_INDEX, SECOND_INDEX] * np.array([1, 1, 1, 2, 2, 2])
 
 
 def stress_tensor(tensor, elastic):
     """(..., 3, 3) stress of (..., 6) engineering elastic strains."""
     six = (tensor @ elastic[..., None])[..., 0]
     out = np.empty(six.shape[:-1] + (3, 3))
-    out[..., _FIRST, _SECOND] = six
-    out[..., _SECOND, _FIRST] = six
+    out[..., FIRST_INDEX, SECOND_INDEX] = six
+    out[..., SECOND_INDEX, FIRST_INDEX] = six
     return out

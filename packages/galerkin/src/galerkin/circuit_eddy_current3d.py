@@ -145,7 +145,7 @@ class _Preconditioned:
         return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c)
 
 
-class _Field3D(_circuit._FixedField):
+class _Field3D(_circuit.FixedField):
     """The edge field: ``free`` are the cotree edges; tree edges are held at 0, wall edges at their values."""
 
     def __init__(self, stiffness, mass, cotree, load, scale, held, base, factorizations, reaction):
@@ -195,7 +195,7 @@ def _coil_loads(space, coils, gauge, conducting):
             raise ValueError(f"current_density of {name!r} must have shape ({space.mesh.num_tets}, 3)")
         if np.abs(density[conducting]).max(initial=0.0) > 1e-9*np.abs(density).max(initial=0.0):
             raise ValueError(f"current_density of {name!r} must vanish where sigma > 0")
-        _engine._refuse_text(f"resistance of {name!r}", coil.resistance)
+        _engine.refuse_text_value(f"resistance of {name!r}", coil.resistance)
         if float(real_array(coil.resistance, f"resistance of {name!r}")) != 0.0:
             raise ValueError(f"the coil {name!r} has a resistance; put a Resistor in series with its FieldBranch "
                              "instead")
@@ -261,15 +261,15 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
-    _engine._refuse_text("time", time)
+    _engine.refuse_text_value("time", time)
     if is_live(time):
         raise TypeError("time: galerkin.circuit_eddy_current3d takes NumPy values only")
-    t, dt = _circuit._times(time)
-    scheme = _engine._scheme(time_integration)
+    t, dt = _circuit.checked_times(time)
+    scheme = _engine.scheme_name(time_integration)
     if not isinstance(factorizations, str) or factorizations not in _FACTORIZATIONS:
         raise ValueError(f"factorizations must be one of {_FACTORIZATIONS}, not {factorizations!r}")
-    sigma = _engine._conductivity(mesh, electrical_conductivity)
-    _engine._refuse_text("relative_permeability", relative_permeability)
+    sigma = _engine.checked_conductivity(mesh, electrical_conductivity)
+    _engine.refuse_text_value("relative_permeability", relative_permeability)
     _, nu = reluctivity(mesh, relative_permeability)
     if wall_vector_potential is not None and not callable(wall_vector_potential):
         raise TypeError("wall_vector_potential must be a callable (points, t) -> (P, 3), or None")
@@ -277,7 +277,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     both = sorted(set(coils) & set(conductors))
     if both:
         raise ValueError(f"{both} name both a coil and a conductor")
-    _circuit._check_branches(circuit, list(coils) + list(conductors))
+    _circuit.check_branches(circuit, list(coils) + list(conductors))
 
     space = space or EdgeSpace3D(mesh)
     walls = wall_faces(mesh, flux_walls)
@@ -290,22 +290,22 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     mass = assemble_edge_mass_3d(space, sigma).tocsr()
     loads = _coil_loads(space, coils, gauge, conducting)
     edges = _regular_edges(space, gauge, conducting, loads)
-    branches = {name: _circuit._Branch(load, 1.0) for name, load in loads.items()}
+    branches = {name: _circuit.Branch(load, 1.0) for name, load in loads.items()}
     gradients = {}
     for name, phi in _conductor_potentials(mesh, conductors, sigma, wall_nodes).items():
         d = gradients[name] = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]
-        branches[name] = _circuit._Branch(-(mass @ d), 1.0, INJECT["conductance"]*float(d @ (mass @ d)))
+        branches[name] = _circuit.Branch(-(mass @ d), 1.0, INJECT["conductance"]*float(d @ (mass @ d)))
 
     def held(at, edges):
         values = np.zeros(space.num_edges)
         if wall_vector_potential is not None and len(wall_edges):
-            values[wall_edges] = _engine._wall_dofs(space, wall_edges, wall_vector_potential, at)
+            values[wall_edges] = _engine.wall_dof_values(space, wall_edges, wall_vector_potential, at)
         return values[edges]
     reaction = np.array([INJECT["coil_reaction"] if e.name in coils else 1.0
                          for e in circuit.elements if isinstance(e, _circuit.FieldBranch)])
-    system = _circuit._System(circuit, branches, lambda load, scale: _Field3D(
+    system = _circuit.CircuitSystem(circuit, branches, lambda load, scale: _Field3D(
         stiffness, mass, edges, load, scale, held, 1.0/dt, factorizations, reaction))
-    a, rate, x, volts, amps, record = _circuit._march(system, t, dt, scheme)
+    a, rate, x, volts, amps, record = _circuit.march_circuit(system, t, dt, scheme)
 
     e = -rate
     for name, d in gradients.items():
@@ -319,4 +319,4 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
         electric_field=readonly_copy(e), magnetic_flux_density=readonly_copy(density), joule_power=readonly_copy(joule),
         magnetic_energy=readonly_copy(energy), factorization_count=system.model.factorized,
         iteration_count=system.model.iterations,
-        **_circuit._circuit_fields(system, t, a, x, volts, amps, record, joule, energy))
+        **_circuit.circuit_fields(system, t, a, x, volts, amps, record, joule, energy))

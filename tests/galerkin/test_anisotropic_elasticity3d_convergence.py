@@ -172,7 +172,7 @@ def test_a12_iteration_amg_and_factorization_agree(monkeypatch):
             body_force_density=(1e5, 2e5, -3e5), traction={"z1": (1e6, -2e6, 3e6)}, **options)
     pytest.importorskip("pyamg")
     results = [solve(), solve(preconditioner="amg")]
-    monkeypatch.setattr(_elasticity3d, "_REACH_LIMIT", 0.)
+    monkeypatch.setattr(_elasticity3d, "REACH_LIMIT", 0.)
     direct = solve()
     assert len(systems) == 2                                    # the last solve was factored at construction
     for result, system in zip(results, systems):
