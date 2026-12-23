@@ -162,6 +162,9 @@ Poiseuille tractions of G = 1 from rest, steps of 0.05).
 
 ## Limits
 
+- Fewer than 1.5 cells across a passage between facing no-slip walls gives a `CellsAcrossWarning` (exported by
+  `galerkin.stokes3d`): a square duct's flow rate is 36 % low with one cell across. See
+  [the Stokes limits](stokes3d.md#limits) for what is counted and missed.
 - Uniform time steps only: no variable-step BDF2 and no adaptive steps.
 - No projection or splitting method, and no stabilization; each step is a full coupled Newton solve.
 - Direct sparse LU: about 5 s per solve at 17,000 unknowns on one core, so long runs on fine meshes are
