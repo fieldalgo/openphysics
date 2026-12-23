@@ -44,6 +44,7 @@ from dataclasses import dataclass
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from scipy.constants import mu_0
 
 from . import _mesh_holes3d
 from . import _eddy3d_motion
@@ -319,6 +320,12 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         loss = conductor_loss + (1.0 if w == 0 else 0.5) * (rdc[:, None] * amps ** 2).sum(0)
         if moving is not None:
             extra.update(lorentz_force=force, lorentz_torque=torque, body_loss=body_loss)
+            mur = 1.0 / (mu_0 * nu)
+            for b in range(len(moving.origins)):
+                if np.any(np.abs(mur[moving.body == b] - 1.0) > 0.0):
+                    import warnings
+                    warnings.warn(f"motion[{b}] has relative permeability != 1: lorentz_force and lorentz_torque are "
+                                  "int J x B only, without the force on the magnetisation", UserWarning, stacklevel=2)
     return EddyCurrent3DResult(mesh, space, gauge, w, a, e, B, loss, current, Y, Z, phi, Ms, K,
                                H, vstr, bw, rdc, compat, info, **extra)
 
