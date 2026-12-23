@@ -174,6 +174,7 @@ test('Cancel works from the click on, for as long as the run runs; polls without
  const real=Date.now,late=view.run();await until(()=>server.started.length===1);
  server.down=1;
  try{Date.now=()=>real()+3600*1000;await new Promise(r=>setTimeout(r,1500));}finally{Date.now=real;}      // an hour later
+ assert.equal(server.notices.filter(t=>t==='Still running after 15 minutes. Cancel ends it.').length,1);
  assert.deepEqual(server.cancelled,[]);await view.cancel();await late;
  assert.deepEqual(server.cancelled,['p2d-0']);assert.match(server.notices.at(-1),/cancelled/);assert.deepEqual(view.records(),[]);
 });
