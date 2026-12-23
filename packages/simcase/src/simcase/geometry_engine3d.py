@@ -149,8 +149,8 @@ def mesher_missing(document) -> list:
 
     from .mesh3d_estimate import route_of
     data = getattr(document, "data", document)
-    if data["geometry"].get("version") != 1:
-        return []
+    if data["geometry"].get("version") != 1 or (data.get("mesh") or {}).get("element_type") == "hexahedron":
+        return []                                           # a grid of hexahedra needs no mesher
     return [Diagnostic("W-MESHER-MISSING", f"geometry.components.{comp.name}",
                        f"run will refuse this component: {_missing_words(comp, data)}")
             for comp in parse(data).components.values() if comp.dimension == "3d" and route_of(comp) != "extrude"]
@@ -1629,6 +1629,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     mesh = document.get("mesh") or {}
     if not isinstance(mesh, dict):
         raise GeometryError("mesh: expected an object", path="mesh", code="E-VALUE-FORM")
+    if mesh.get("element_type") == "hexahedron":        # never meshed with tetrahedra instead
+        raise GeometryError('mesh.element_type: "hexahedron" is meshed and solved by simcase.run only '
+                            "(simcase.build_hexahedra3d gives the grid); this mesh is of tetrahedra",
+                            path="mesh.element_type", code="E-CONTRACT")
     reader = _Reader(document)
     size = None
     if "element_size" in mesh:
