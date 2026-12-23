@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Stiffness and thermal expansion of anisotropic solids for the 3D elastic and thermoelastic solves.
+"""Stiffness and thermal expansion of anisotropic solids for the 3D elastic and thermoelastic solves, and the (3, 3)
+tensors of the 3D heat and moisture solves (``principal_tensor``).
 
 Six components are ordered xx, yy, zz, yz, xz, xy. Stress components are tensor components; the shear
 components of strain and of thermal expansion are engineering ones (gamma_yz = 2 eps_yz, and the fourth
@@ -22,7 +23,7 @@ from ._tetra_materials import refuse_live_3d
 from .core.checks import finite_scalar, real_array
 
 __all__ = ["isotropic_elasticity_tensor", "orthotropic_elasticity_tensor", "rotate_elasticity_tensor",
-           "rotate_expansion_tensor"]
+           "rotate_expansion_tensor", "principal_tensor"]
 
 COMPONENTS = ("xx", "yy", "zz", "yz", "xz", "xy")
 FIRST_INDEX = np.array([0, 1, 2, 1, 0, 0])
@@ -179,3 +180,17 @@ def rotate_expansion_tensor(*, linear_expansion_coefficient, orientation):
     m = _stress_rotation(_orientation(orientation))
     half = np.array([1, 1, 1, 0.5, 0.5, 0.5])
     return m @ (alpha * half) / half
+
+
+def principal_tensor(*, principal_values, orientation=None):
+    """(3, 3) tensor R diag(v1, v2, v3) R^T on the global axes, in the unit of the values: the thermal conductivity
+    (W/(m K)) or moisture diffusion coefficient (m^2/s) of a solid with the principal values v1, v2, v3 > 0 along its
+    material axes 1, 2, 3.
+
+    orientation: as for ``rotate_elasticity_tensor``; None when the material axes are the global ones."""
+    values = _three(principal_values, "principal_values", True)
+    if orientation is None:
+        return np.diag(values)
+    r = _orientation(orientation)
+    tensor = (r * values) @ r.T
+    return tensor / 2 + tensor.T / 2
