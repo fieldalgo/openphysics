@@ -226,7 +226,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            "W-OUTFLOW-PRESSURE-IGNORED", "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH",
                            "W-OUTFLOW-SHOCK-HELD", "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS",
                            "W-MOVING-LORENTZ-ONLY", "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE",
-                           "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION"})
+                           "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION", "W-MOVING-BODIES"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
