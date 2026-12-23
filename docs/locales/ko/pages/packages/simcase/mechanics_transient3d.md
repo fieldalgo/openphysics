@@ -42,12 +42,15 @@ result.maximum_displacement_magnitude   # (81,) m, 시각마다 절점 가운데
 result.external_work                    # (81,) J; kinetic_energy, strain_energy, dissipated_energy도
 ```
 
+**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 판 두께에 요소가 2개이고, 6개로 줄이면 이 종류의 크기 한도를 넘습니다.
+
 ## 키
 
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`)를 인정함 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같고 첫 연구 시각부터 일정(계단 하중); 적어도 하나 필요 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
@@ -113,7 +116,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 
 ## 한계
 
-- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 주기가 짧게 나옵니다. 두께 방향으로
+- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 주기가 짧게 나옵니다. 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). 두께 방향으로
   메시를 줄이십시오.
 - 계단 하중만: 모든 하중이 첫 연구 시각부터 일정합니다. 시간에 따라 변하는 하중(엔진은 받음)은 아직 받지 않습니다.
 - 저장한 이력의 [피로 수명](fatigue_life.md)은 요청하면 구합니다(`results.fatigue`).

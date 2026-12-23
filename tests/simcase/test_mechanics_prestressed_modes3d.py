@@ -325,7 +325,7 @@ def test_ps1_a_static_state_that_has_buckled_is_reported(order, tmp_path, capsys
         model = tmp_path / "m.json"
         for reason, status in ((None, 3), ("a jig holds the bar while it is pressed", 0)):
             if reason:
-                data["physics"]["bar"]["accept"] = {"W-PRESTRESS-UNSTABLE": reason}
+                data["physics"]["bar"]["accept"] = {"W-PRESTRESS-UNSTABLE": reason, "W-P1-LOCKING": "this test's coarse mesh"}
             model.write_text(json.dumps(data), encoding="utf-8")
             assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / f"o{status}")]) == status
         assert "W-PRESTRESS-UNSTABLE" in capsys.readouterr().err
