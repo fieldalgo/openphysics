@@ -356,6 +356,10 @@ onto the range with one such pass (the projected iteration): without flux walls 
 otherwise drifts into the kernel and the iteration stops early. An iteration that is not accepted
 falls back to the direct solve; `solver_info["path"]` says which ran.
 
+Most of the time goes to the vertex Laplacians. Since 2026-12-23 their coarser AMG levels are smoothed by PyAMG's scalar
+kernel instead of its 1 x 1 block one, with the same bits: 852,650 unknowns took 165 s instead of 373 s on one thread (one
+run each, 2.4 GiB). The times in the tables below are older.
+
 Registered before any code (the pre-registration; the residual projection and its repetition were
 amendments recorded before the registered runs, after development meshes outside the series).
 Gates against the direct solve on the same mesh: (a) `max |dB| / max |B| <= 1e-10`; (b) linkage and

@@ -46,6 +46,30 @@ def test_the_cycle_is_pyamgs_preconditioner_bit_for_bit(monkeypatch, threads):
         assert np.asarray(reference @ b).tobytes() == cycle(b).tobytes()
 
 
+@pytest.mark.parametrize("ratio", [1.0, 1e8])
+def test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit(ratio):
+    """The coarser levels of a heat problem are in 1 x 1 blocks; their sweep is PyAMG's scalar kernel, not its block one."""
+    from galerkin.assembly3d import assemble_stiffness_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 14, 14, 14)
+    rng = np.random.default_rng(5)
+    A = assemble_stiffness_3d(mesh, np.where(rng.random(mesh.num_tets) < 0.3, ratio, 1.0)).tocsr()[1:, 1:]
+    hierarchy = pyamg.smoothed_aggregation_solver(A, B=np.ones((A.shape[0], 1)), **_amg.SETUP)
+    blocks = [level for level in hierarchy.levels[:-1] if level.A.format == "bsr"]
+    assert _amg.scalar_sweep(hierarchy.levels[0]) is None and blocks
+    reference, cycle = hierarchy.aspreconditioner(cycle="V"), _amg.v_cycle(hierarchy)
+    for _ in range(3):
+        b = rng.standard_normal(A.shape[0]) * 10.0 ** rng.integers(-9, 9, A.shape[0])
+        assert np.asarray(reference @ b).tobytes() == cycle(b).tobytes()
+        for level in blocks:
+            n = level.A.shape[0]
+            x, b = rng.standard_normal(n), rng.standard_normal(n)
+            y, sweep = x.copy(), _amg.scalar_sweep(level)
+            level.presmoother(level.A, x, b)
+            sweep(level.A, y, b)
+            assert x.tobytes() == y.tobytes()
+
+
 @pytest.mark.parametrize("fmt", ["csr", "bsr"])
 def test_a_row_split_product_is_scipys_bit_for_bit(monkeypatch, fmt):
     monkeypatch.setenv(_parallel.VARIABLE, "4")
@@ -58,6 +82,20 @@ def test_a_row_split_product_is_scipys_bit_for_bit(monkeypatch, fmt):
         assert matvec.blocks is not None and len(matvec.blocks) == 4
         assert matvec(x).tobytes() == (A @ x).tobytes()
     assert matvec.blocks is None and matvec(x).tobytes() == (A @ x).tobytes()      # closed: plain A @ x
+
+
+@pytest.mark.parametrize("index", [np.int32, np.int64])
+def test_the_scalar_sweep_is_used_whatever_the_index_type(monkeypatch, index):
+    """The vertex Laplacian of the 3D magnetic iteration has int64 indices."""
+    A = sp.diags([-np.ones(2999), 2.0 * np.ones(3000), -np.ones(2999)], [-1, 0, 1], format="csr")
+    A = sp.csr_array((A.data, A.indices.astype(index), A.indptr.astype(index)), shape=A.shape)
+    made, real = [], _amg.scalar_sweep
+    monkeypatch.setattr(_amg, "scalar_sweep", lambda level: made.append(real(level)) or made[-1])
+    apply, levels = _amg.preconditioner(A)
+    assert len(made) == levels - 1 >= 2 and made[0] is None and all(sweep is not None for sweep in made[1:])
+    b = np.linspace(-1.0, 1.0, 3000)
+    reference = pyamg.smoothed_aggregation_solver(A, B=np.ones((3000, 1)), **_amg.SETUP).aspreconditioner(cycle="V")
+    assert apply(b).tobytes() == np.asarray(reference @ b).tobytes()
 
 
 def test_the_heat_and_elastic_preconditioners_use_the_cycle(monkeypatch):
