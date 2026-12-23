@@ -152,6 +152,7 @@
 | 흙·암석·콘크리트의 3D Drucker–Prager 소성: Mohr–Coulomb 맞춤, 별도의 팽창각, 꼭짓점 복귀(소변형) | `galerkin.drucker_prager3d.solve_drucker_prager_3d` | [계약, 검증, 한계](drucker_prager3d.md) | — |
 | 2D 적응 정상 열(P1·P2, 잔차 오차 추정, Dörfler 표시, 호출자 메시 생성기로 재메시) | `galerkin.adaptive.solve_steady_heat_adaptive` | [계약, 검증, 한계](adaptive2d.md) | — |
 | 2D 적응 선형 탄성(P1, 평면 응력·평면 변형, 잔차 오차 추정, Dörfler 표시, 호출자 메시 생성기로 재메시) | `galerkin.adaptive_elasticity.solve_elasticity_adaptive` | [계약, 검증, 한계](adaptive_elasticity.md) | — |
+| 3D 적응 선형 탄성(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive_elasticity3d.solve_elasticity_adaptive_3d` | [계약, 검증, 한계](adaptive_elasticity3d.md) | — |
 | 3D 적응 정상 열(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive3d.solve_steady_heat_adaptive_3d`, `kuhn_mesh` | [계약, 검증, 한계](adaptive3d.md) | — |
 | 영역별 전도도 스윕을 위한 축소 기저 정상 열(평면·3D P1, greedy 또는 POD, 엄밀한 오차 한계) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [계약, 검증, 한계](reduced_basis.md) | — |
 | 절점 온도 이력으로 계산하는 3D 준정적 열탄성, 완전 접합 및 접합 부분면의 힘과 모멘트 | `galerkin.transient_thermoelasticity3d.solve_thermoelasticity_history_3d` | [입력과 시각 선택](transient_thermoelasticity3d.md) | [히터 펄스, 휨 및 접합력](../../../../../../examples/galerkin/bonded_heater_3d.py) |
