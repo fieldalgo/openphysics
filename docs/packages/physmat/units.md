@@ -305,6 +305,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`,
 `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of `acoustics.thermoviscous2d`,
 `W-POROUS-RANGE`, `W-POROUS-MESH` and `W-ABSORPTION-PLANE-WAVE` of `acoustics.pressure3d` and `acoustics.thermoviscous2d`,
+`W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d`,
 and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 of them
 `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`,
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
