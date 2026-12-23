@@ -116,3 +116,102 @@ def test_a_box_meshed_by_element_size_takes_no_grading_and_no_minimum_angle(make
     Document.from_dict(copy.deepcopy(data)).validate()
     data["mesh"][key] = MESH[key]
     assert refusal(data)[:2] == ("E-KEY-UNKNOWN", f"mesh.{key}")
+
+
+# ----------------------------------------------------------------------------- a grading of the mesh that no physics reads
+
+def example_types():
+    """One example meshed by element_size per combination of physics types."""
+    found = {}
+    for path in sorted(EXAMPLES.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("physics"), dict) and "element_size" in data.get("mesh", {}):
+            found.setdefault("+".join(sorted({p["type"] for p in data["physics"].values()})), path.stem)
+    return found
+
+
+TYPES = example_types()
+#: the 2D types that mesh their own regions, but for em.modes2d, which reads mesh.grading
+REGION_TYPES = ["em.eddy_current_axisymmetric", "em.electrostatics2d", "em.magnetostatics2d", "em.tm0_axisymmetric",
+                "em.transient_eddy2d", "thermal.steady2d", "thermal.transient2d", "thermal.conjugate2d",
+                "thermal.homogenization2d", "mechanics.elasticity2d", "mechanics.thermoelastic2d", "mechanics.topology2d",
+                "mechanics.homogenization2d", "electrochemistry.secondary2d", "electrochemistry.tertiary2d",
+                "flow.stokes2d", "flow.navier_stokes2d", "flow.transient_navier_stokes2d", "flow.darcy2d",
+                "joule.temperature2d", "electric.steady2d+mechanics.thermoelastic2d+thermal.steady2d"]
+
+
+def graded(name, size="1 mm"):
+    data = example(name)
+    data["mesh"]["grading"] = {"position": ["0 mm", "0 mm"], "near": size, "far": size, "refinement_distance": "1 mm"}
+    return data
+
+
+def grading_warnings(data):
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    return [(d.severity, d.path) for d in doc.diagnostics if d.code == "W-MESH-GRADING-UNUSED"]
+
+
+@pytest.mark.parametrize("types", REGION_TYPES)
+def test_a_grading_that_nothing_reads_is_said_once(types):
+    name = TYPES[types]
+    assert grading_warnings(example(name)) == []
+    assert grading_warnings(graded(name)) == [("warning", "mesh.grading")]
+
+
+def test_no_type_takes_a_grading_without_reading_warning_or_refusing_it():
+    said = {}
+    for types, name in TYPES.items():
+        try:
+            said[types] = len(grading_warnings(graded(name)))
+        except DocumentError:
+            continue
+    assert {t for t, n in said.items() if n == 0} == {"em.modes2d"}
+    assert set(REGION_TYPES) <= set(said) and set(said.values()) <= {0, 1}
+
+
+def test_a_modes_entry_reads_the_grading_for_the_document():
+    data = graded(TYPES["em.modes2d+thermal.steady2d"])
+    data["couplings"] = {}                                      # same_mesh refuses the grading: the heat mesh would differ
+    assert grading_warnings(data) == []
+
+
+def test_an_unread_grading_is_not_counted_in_the_mesh_estimate():
+    """1 nm elements that nothing builds were counted, and the document refused as too fine."""
+    assert grading_warnings(graded(TYPES["mechanics.elasticity2d"], size="1 nm")) == [("warning", "mesh.grading")]
+    assert refusal(graded("soi_strip", size="1 pm"))[0] == "E-MESH-ESTIMATE"
+
+
+def test_nothing_is_said_for_a_kind_of_another_provider():
+    """Such a kind may read the key; simcase does not know."""
+    from dataclasses import replace
+
+    from simcase.checks import reads_grading
+    from simcase.registry import kind_of_type
+    kind = kind_of_type("mechanics.elasticity2d")
+    assert not reads_grading(kind) and reads_grading(kind_of_type("em.modes2d"))
+    assert reads_grading(replace(kind, name="another provider's"))
+
+
+def test_strict_refuses_an_unread_grading(tmp_path):
+    from simcase.cli import main
+    path = tmp_path / "graded.json"
+    path.write_text(json.dumps(graded(TYPES["mechanics.elasticity2d"])), encoding="utf-8")
+    assert main(["validate", str(path)]) == 0
+    assert main(["validate", str(path), "--strict"]) == 3
+
+
+@pytest.mark.parametrize("name", [TYPES[t] for t in REGION_TYPES])
+def test_the_written_minimum_angle_reaches_the_mesher(name, monkeypatch):
+    class Reached(Exception):
+        pass
+
+    def generate(*args, min_angle=None, **kwargs):
+        raise Reached(min_angle)
+
+    data = example(name)
+    data["mesh"]["minimum_angle"] = "21 deg"
+    monkeypatch.setattr("meshine.generate", generate)
+    with pytest.raises(Reached) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert err.value.args == (21.0,)

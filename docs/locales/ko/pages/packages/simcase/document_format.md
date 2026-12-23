@@ -211,11 +211,12 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 | 코드 | 조건 |
 |---|---|
-| `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
+| `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, `em.modes2d`의 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
+| `W-MESH-GRADING-UNUSED` | 문서에 `mesh.grading`이 있지만 읽는 물리가 없음. 이 키로 메시를 조절하는 것은 `em.modes2d`뿐이고, 다른 2D 종류의 메시는 키가 없는 것과 같게 만들어짐. 키를 지우고, 촘촘히 하려면 버전 1 형상 블록의 `mesh.controls`나 더 작은 `element_size`를 쓸 것. `em.modes2d` 항목이 함께 있는 문서에서는 경고하지 않음 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
 | `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0 그대로임(다른 경고처럼 `--strict`에서는 3) |
 | `W-FILTER-RADIUS` | `mechanics.topology2d`와 `mechanics.topology3d`: `filter_radius` 안에 든 다른 삼각형이 평균 3개(사면체는 1개)보다 적어, 필터가 거의 일하지 않고 설계가 메시에 따라 달라짐. 설계는 돌려줍니다. 요소 크기의 두 배 이상을 쓰세요 |
