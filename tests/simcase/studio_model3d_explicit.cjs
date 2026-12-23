@@ -21,7 +21,8 @@
 //  X7  version 2 sessions hold the record (write → read → write equal); version 1 refuses it; Compare takes two runs of
 //      this kind and refuses a pair with another kind;
 //  X8  the English and Korean words have equal key sets, the Korean entries in Hangul;
-//  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K.
+//  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K;
+//  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -184,4 +185,12 @@ test('X9: the colour bar names each field of the run and its unit, the contact f
  for(const q of fields){const l=L.legendOf(shown,q.field);
   assert.equal(l.title,q.title,q.field);assert.equal(l.unit,q.unit,q.field);assert.notEqual(l.unit,'K',q.field);}
  assert.equal(L.legendOf(shown,'contact_force_magnitude').unit,'N');
+});
+
+test('X10: a cut answer of a field takes the server\'s unit, not a temperature\'s',async()=>{
+ const F=await import(STATIC+'workspace-model3d-fields.mjs');
+ const values=Buffer.from(new Float32Array([0.5,0.25,0.75]).buffer).toString('base64');
+ const cut=F.fieldCut({field:'velocity_magnitude',location:'points',values,minimum:{value:0.25,unit:'m/s'},maximum:{value:0.75,unit:'m/s'},time_index:60});
+ assert.deepEqual([cut.temperature_min,cut.temperature_max],[{value:0.25,unit:'m/s'},{value:0.75,unit:'m/s'}]);
+ assert.equal(cut.temperature,values);
 });

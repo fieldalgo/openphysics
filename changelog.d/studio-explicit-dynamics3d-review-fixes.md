@@ -3,7 +3,9 @@
 ## English
 
 - Studio, explicit dynamics: **the colour bar names the field shown.** The contact force was titled "Surface temperature" in K because the colour bar was not given the run's document; it now reads the contact force in N, and every field its own unit. [Studio: explicit dynamics](docs/packages/simcase/studio_3d.md#explicit-dynamics).
+- Studio, explicit dynamics: **a section's cut is of the field and output time shown.** The cut request and its Cut (CSV) link carried neither, so a cut at 1 ms coloured by |v| showed |u| at the last time, in K. Both now carry the shown field and time (for every kind, the CSV asks for the same cut as the picture), and a cut of a field takes the server's unit. [Studio: explicit dynamics](docs/packages/simcase/studio_3d.md#explicit-dynamics).
 
 ## 한국어
 
 - Studio 양해법 동역학: **색 막대가 보이는 장을 이름 붙입니다.** 색 막대가 실행의 문서를 받지 못해 접촉력이 K 단위의 "Surface temperature"로 붙었습니다. 이제 접촉력은 N으로, 각 장은 제 단위로 읽힙니다. [Studio: 양해법 동역학](packages/simcase/studio_3d.md#양해법-동역학).
+- Studio 양해법 동역학: **단면은 보이는 장과 출력 시각의 단면입니다.** 단면 요청과 Cut (CSV) 링크가 둘 다 싣지 않아, 1 ms에서 |v|로 칠한 단면이 마지막 시각의 |u|를 K로 보였습니다. 이제 둘 다 보이는 장과 시각을 싣고(모든 종류에서 CSV는 그림과 같은 단면을 요청), 장의 단면은 서버의 단위를 씁니다. [Studio: 양해법 동역학](packages/simcase/studio_3d.md#양해법-동역학).
