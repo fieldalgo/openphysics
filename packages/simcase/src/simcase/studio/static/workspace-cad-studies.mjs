@@ -284,7 +284,8 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
  const list=el('ul',{id:'cad-study-list'});
  for(const [i,s] of studies.entries()){
   const pick=el('button',{type:'button','aria-pressed':String(s.id===state.selected)});
-  cadText(pick,studyText(s,studies,doc));pick.dataset.study=s.id;pick.translate=false;
+  // the line in English, its Korean in data-cad-ko (cadText); the study's name is shown as written in both
+  cadText(pick,studyText(s,studies,doc));pick.dataset.study=s.id;
   pick.onclick=()=>{state.selected=s.id;onSelect(s.id);host.dispatchEvent(new CustomEvent('cad-study-select',{bubbles:true,detail:s.id}));};
   list.append(el('li',{dataset:{study:s.id,index:String(i)}},pick));
  }
