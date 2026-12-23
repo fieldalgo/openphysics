@@ -358,6 +358,24 @@ def test_m11_diffusion_inputs_refused(change, error, message):
         solve_transient_moisture_3d(island(), **{**call, **change})
 
 
+def test_a_region_without_tetrahedra_needs_a_coefficient_only_if_permeable():
+    layers = column((2, 1))
+    mesh = Mesh3D(layers.nodes, layers.tets, tagged_faces=layers.tagged_faces, regions=layers.regions,
+                  region_names=["a", "b", "empty"])
+    held = faces_at(mesh, 1., "z0") | faces_at(mesh, .2, "z1")
+    result = solve_steady_moisture_3d(mesh, prescribed_relative_humidity=held, impermeable_regions=("empty",), **LAYERS)
+    same = solve_steady_moisture_3d(layers, prescribed_relative_humidity=held, **LAYERS)
+    np.testing.assert_array_equal(result.relative_humidity, same.relative_humidity)
+    clamped = solve_hygrothermal_elasticity_3d(
+        mesh, relative_humidity=result.relative_humidity, impermeable_regions=("empty",), youngs_modulus=1e9,
+        poisson_ratio=.3, saturated_moisture_concentration=LAYERS["saturated_moisture_concentration"],
+        hygroscopic_expansion_coefficient={"a": 2e-4, "b": 1e-4},
+        prescribed_displacement=prescribe(range(mesh.num_nodes), 0 * mesh.nodes))
+    assert np.abs(clamped.stress).max() > 0
+    with pytest.raises(ValueError, match=r"missing \['empty'\]"):
+        solve_steady_moisture_3d(mesh, prescribed_relative_humidity=held, **LAYERS)
+
+
 def test_m11_humidity_on_an_impermeable_surface_is_refused():
     mesh = column((1, 1), (1e-3, 1e-3))
     with pytest.raises(ValueError, match="belongs to impermeable regions only"):
