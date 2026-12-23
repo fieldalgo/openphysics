@@ -269,6 +269,33 @@ def test_an_accept_that_nothing_needed_is_reported(tmp_path, capsys):
     assert [x["path"] for x in found if x["code"] == "I-ACCEPT-UNUSED"] == ["physics.p.accept.W-SKIN-DEPTH"]
 
 
+def test_an_unused_accept_says_what_became_of_its_warning():
+    from types import SimpleNamespace
+
+    from physmat.units import Diagnostic
+
+    from simcase.diagnostics import acknowledge, note_unused_accepts
+
+    def notes(accepts, *found):
+        doc = SimpleNamespace(_resolution=SimpleNamespace(accepts=accepts), data={"physics": {"p": {}}}, views=None)
+        doc.diagnostics = [found_by_run(doc, d) if late else d for d, late in found]
+        note_unused_accepts(doc)
+        note_unused_accepts(doc)                            # once each
+        return {d.path: d.message for d in doc.diagnostics if d.code == "I-ACCEPT-UNUSED"}
+    skin, size = Diagnostic("W-SKIN-DEPTH", "mesh.element_size", ""), "mesh.element_size"
+    # covered beside the value: the entry's is the one that is left, with the same reason or another
+    for reason in ("known", "other"):
+        (said,) = notes({size: {"W-SKIN-DEPTH": "known"}, "physics.p": {"W-SKIN-DEPTH": reason}}, (skin, True)).items()
+        assert said == ("physics.p.accept.W-SKIN-DEPTH", "W-SKIN-DEPTH was already acknowledged at mesh.element_size; this acknowledgement can be removed")
+    # a warning of a written value, which the entry's accept does not reach
+    (said,) = notes({"physics.p": {"W-MAGNITUDE": "known"}}, (Diagnostic("W-MAGNITUDE", "materials.m.density", ""), False)).items()
+    assert said == ("physics.p.accept.W-MAGNITUDE", "W-MAGNITUDE was raised at materials.m.density, which this accept does not reach: "
+                                                    "write it beside that value")
+    assert list(notes({"physics.p": {"W-SKIN-DEPTH": "known"}}).values()) == ["the run raised no W-SKIN-DEPTH; this acknowledgement can be removed"]
+    assert notes({size: {"W-SKIN-DEPTH": "known"}}, (skin, True)) == {}
+    assert notes({"materials.m.density": {"W-MAGNITUDE": "x"}}, (acknowledge(Diagnostic("W-MAGNITUDE", "materials.m.density.value", ""), "x"), False)) == {}
+
+
 def test_accept_is_found_at_the_path_and_in_the_blocks_above_it():
     from types import SimpleNamespace
 

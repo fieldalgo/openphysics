@@ -100,13 +100,9 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
 _LAST_STEP = re.compile(r'(?:\.[^.\[\]"]+|\[\d+\]|\["[^"]*"\])$')
 
 
-def found_by_run(doc, diagnostic: Diagnostic) -> Diagnostic:
-    """A diagnostic that a mesh or a solve found, acknowledged when an ``accept`` of the document names its code: beside the
-    value at its path, in a block that holds it, beside ``mesh.element_size`` for any path in ``mesh``, or in the physics
-    entry, which takes every code of its run."""
-    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
-    if diagnostic.severity == "error" or not accepts:
-        return diagnostic
+def _accepting_place(doc, accepts, diagnostic: Diagnostic, reason=None) -> str | None:
+    """The first block whose ``accept`` names the diagnostic's code (with ``reason``, when one is given): the value at its path,
+    the blocks that hold it, ``mesh.element_size`` for any path in ``mesh``, then the physics entries."""
     path, places = diagnostic.path, []
     while path:
         places.append(path)
@@ -117,25 +113,48 @@ def found_by_run(doc, diagnostic: Diagnostic) -> Diagnostic:
         places.append("mesh.element_size")
     places += [f"physics.{name}" for name in (doc.data.get("physics") or {})]
     for place in places:
-        reason = (accepts.get(place) or {}).get(diagnostic.code)
-        if reason is not None:
-            return acknowledge(diagnostic, reason)
-    return diagnostic
+        given = (accepts.get(place) or {}).get(diagnostic.code)
+        if given is not None and reason in (None, given):
+            return place
+    return None
+
+
+def found_by_run(doc, diagnostic: Diagnostic) -> Diagnostic:
+    """A diagnostic that a mesh or a solve found, acknowledged when an ``accept`` of the document names its code: beside the
+    value at its path, in a block that holds it, beside ``mesh.element_size`` for any path in ``mesh``, or in the physics
+    entry, which takes every code of its run."""
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    if diagnostic.severity == "error" or not accepts:
+        return diagnostic
+    place = _accepting_place(doc, accepts, diagnostic)
+    return diagnostic if place is None else acknowledge(diagnostic, accepts[place][diagnostic.code])
 
 
 def note_unused_accepts(doc) -> None:
-    """``I-ACCEPT-UNUSED`` for each acknowledgement that no warning of the finished run needed."""
-    documents = [doc, *(getattr(doc, "views", None) or {}).values()]
-    used = {(d.code, d.acknowledged) for one in documents for d in one.diagnostics if d.acknowledged is not None}
-    raised = {d.code for one in documents for d in one.diagnostics if d.acknowledged is None}
+    """``I-ACCEPT-UNUSED`` for each acknowledgement that no warning of the finished run needed, with what became of its code."""
     accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    if not accepts:
+        return
+    covered, open_ = {}, {}                         # code: the places that cover it; code: the path of one that stands
+    for one in (doc, *(getattr(doc, "views", None) or {}).values()):
+        for d in one.diagnostics:
+            if d.acknowledged is None:
+                open_.setdefault(d.code, d.path)
+            else:
+                covered.setdefault(d.code, set()).add(_accepting_place(doc, accepts, d, d.acknowledged))
     for place, reasons in accepts.items():
-        for code, reason in reasons.items():
+        for code in reasons:
             path = f"{place}.accept.{code}"
-            if (code, reason) not in used and not any(d.path == path for d in doc.diagnostics):
-                doc.diagnostics.append(Diagnostic("I-ACCEPT-UNUSED", path, (
-                    f"{code} was raised, but at another place: write its accept beside the value it names, or in the physics entry"
-                    if code in raised else f"the run raised no {code}; this acknowledgement can be removed")))
+            if place in covered.get(code, ()) or any(d.path == path for d in doc.diagnostics):
+                continue
+            if code in open_:
+                said = f"{code} was raised at {open_[code]}, which this accept does not reach: write it beside that value"
+            elif code in covered:
+                others = " and ".join(sorted(p for p in covered[code] if p))
+                said = f"{code} was already acknowledged{f' at {others}' if others else ''}; this acknowledgement can be removed"
+            else:
+                said = f"the run raised no {code}; this acknowledgement can be removed"
+            doc.diagnostics.append(Diagnostic("I-ACCEPT-UNUSED", path, said))
 
 
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
