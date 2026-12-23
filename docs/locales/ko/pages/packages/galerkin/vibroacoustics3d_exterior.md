@@ -4,7 +4,8 @@
 
 `galerkin.vibroacoustics3d_exterior`는 공기나 물속에 있는 탄성 고체의 강제 진동과, 고체가 방사하거나 산란하는 소리를 양방향으로
 연성해 계산합니다. **고체의** 사면체 메시만 있으면 됩니다. 닫힌 영역 안의 유체에는 유체도 메시로 나누는
-[`galerkin.vibroacoustics3d`](vibroacoustics3d.md)를 쓰십시오.
+[`galerkin.vibroacoustics3d`](vibroacoustics3d.md)를 쓰십시오. 문서로는
+[`mechanics.vibroacoustic_exterior3d`](../simcase/mechanics_vibroacoustic_exterior3d.md)입니다.
 
 ## 예제
 

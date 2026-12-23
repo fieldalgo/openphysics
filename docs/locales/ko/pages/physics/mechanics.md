@@ -60,6 +60,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 주어진 주파수의 같은 위상 하중, Rayleigh 감쇠
 - [3D 구성 요소의 음향–구조 연성 응답(`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md):
   고체와 유체 영역으로 된 `3d` 구성 요소 하나, 고체에 지지·하중, 유체에 음향 조건, 주어진 주파수의 같은 위상 구동
+- [무한 유체 속에서 진동하는 고체와 그 소리(`mechanics.vibroacoustic_exterior3d`)](../packages/simcase/mechanics_vibroacoustic_exterior3d.md):
+  공기나 물속의 고체 `3d` 구성 요소 하나, 하중이나 입사파, 방사 파워와 유체 안 점의 음압
 - [벽의 점성·열 손실이 있는 소리(`acoustics.thermoviscous2d`)](../packages/simcase/acoustics_thermoviscous2d.md):
   `2d`나 `axisymmetric` 구성 요소의 기체 한 가지, 주어진 주파수의 구동과 임피던스, 손실과 투과
 - [3D 유체의 음압과 음향 모드(`acoustics.pressure3d`, `acoustics.modes3d`)](../packages/simcase/acoustics3d.md):

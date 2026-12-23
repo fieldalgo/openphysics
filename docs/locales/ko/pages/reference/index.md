@@ -108,6 +108,7 @@
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md)
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md)
 - [3D 구성 요소의 음향–구조 연성 응답(`mechanics.vibroacoustic3d`)](../packages/simcase/mechanics_vibroacoustic3d.md)
+- [무한 유체 속에서 진동하는 고체와 그 소리(`mechanics.vibroacoustic_exterior3d`)](../packages/simcase/mechanics_vibroacoustic_exterior3d.md)
 - [3D 유체의 음압과 음향 모드(`acoustics.pressure3d`, `acoustics.modes3d`)](../packages/simcase/acoustics3d.md)
 - [벽의 점성·열 손실이 있는 소리(`acoustics.thermoviscous2d`)](../packages/simcase/acoustics_thermoviscous2d.md)
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md)

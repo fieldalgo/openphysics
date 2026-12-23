@@ -422,6 +422,10 @@ _BUILTIN_MANIFEST = {
     "species_transport2d": {"field": "chemistry", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("heat_source_density", "heat_source_density", "W/m^3", "node")]},
     # thermoviscous acoustics: the complex pressure at the nodes, per frequency
+    # a solid in an unbounded fluid: the surface pressure is at the wet nodes only, which no port location names
+    "vibroacoustic_exterior3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                 "ports": [_out("displacement", "displacement", "m", "node"),
+                                           _out("radiated_power", "radiated_power", "W", "scalar")]},
     "acoustics_thermoviscous2d": {"field": "acoustics", "engine": "galerkin", "process": "in_process",
                                   "ports": [_out("acoustic_pressure", "acoustic_pressure", "Pa", "node")]},
     # 2D phase change: the temperature and liquid fraction histories at the nodes

@@ -106,6 +106,7 @@ DOCUMENTS = {
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],
     "acoustics_thermoviscous2d": lambda: examples.EXAMPLES["thermoviscous_microphone_gap"],
+    "vibroacoustic_exterior3d": lambda: examples.EXAMPLES["vibrating_block_in_water"],
     "species_transport2d": lambda: examples.EXAMPLES["species_tubular_reactor"],
     "participating_radiation2d": lambda: examples.EXAMPLES["participating_fibrous_insulation"],
     "rotating_machine2d": lambda: __import__("json").loads(

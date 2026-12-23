@@ -273,7 +273,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`입니다. 이 모듈은 그중 16개를
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
-`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `mechanics.vibroacoustic_exterior3d`의 `W-SOLID-WAVELENGTH-MESH`·`W-FLUID-WAVELENGTH-MESH`·`W-NARROW-GAP-MESH`·`W-WET-SURFACE-MESH`·`W-SLOW-COUPLING`·`W-POINT-NEAR-SURFACE`·`W-EXTERIOR-ACOUSTICS`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`입니다. 이 모듈은 그중 16개를
 `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`,
@@ -413,6 +413,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `solidus_temperature`, `liquidus_temperature`([상변화](../galerkin/phase_change.md) 물질이 모두 고체 또는 모두 액체인 온도) | K | `K mK degC` |
 | `base_acceleration_spectral_density`([랜덤 진동](../galerkin/random_vibration3d.md)의 단측 기저 가속도 PSD, (m/s²)²/Hz, 0보다 큼) | m^2/s^3 | `m^2/s^3` |
 | `modal_damping_ratio`(구조 모드별 임계 감쇠 대비 비율, 0보다 큼) | 1 | `1` |
+| `propagation_direction`(입사 평면파가 나아가는 방향; 정규화됨) | 1 | `1` |
 | `excitation_direction`(균일 기저 가진 방향, 정규화됨) | 1 | `1` |
 | `period`, `frequency`([설계 응답 스펙트럼](../galerkin/response_spectrum3d.md)의 꺾임점, 0보다 큼) | s, Hz | `s ms` |
 | `spectral_acceleration`(의사 가속도 Sa = ω² Sd, 0보다 큼), `zero_period_acceleration`(누락 질량 보정의 a₀, 0 이상) | m/s^2 | `mm/s^2 m/s^2` |

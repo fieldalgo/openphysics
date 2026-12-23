@@ -879,7 +879,8 @@ if (HARNESS / "compare.py").is_file():
     #: 185 until those pieces were joined with the species examples and the delamination one
     #: 198 until the three planar and axisymmetric eddy-current ones,
     #: 201 until the capacitor discharged into a coil
-    PHASE3_CORPUS_SIZE = 202
+    #: 202 until the block vibrating in water
+    PHASE3_CORPUS_SIZE = 203
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
