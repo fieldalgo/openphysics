@@ -228,8 +228,15 @@ def tet_values(result, field: str) -> np.ndarray:
 
 
 def probe_values(result, mesh, found) -> dict:
+    """The five fields at the probe's tetrahedron, and the Lorentz force density J x B there (N/m^3, the force per
+    volume on the conductor; the motion entries' totals are its integrals over each moving body)."""
     k = found.tetrahedron
-    return {name: w.quantity(tet_values(result, name)[k], FIELDS[name][1]) for name in FIELDS}
+    out = {name: w.quantity(tet_values(result, name)[k], FIELDS[name][1]) for name in FIELDS}
+    a = result.fields
+    f = np.cross(np.real(np.asarray(a["current_density"])[k]), np.real(np.asarray(a["magnetic_flux_density"])[k]))
+    out["lorentz_force_density"] = {"value": [float(v) for v in f], "unit": "N/m^3"}
+    out["lorentz_force_density_magnitude"] = w.quantity(float(np.linalg.norm(f)), "N/m^3")
+    return out
 
 
 def record_ranges(fields: dict) -> dict:
