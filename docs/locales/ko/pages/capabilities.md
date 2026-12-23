@@ -56,7 +56,7 @@
 | 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | `em.rays3d` | 예 | [문서](packages/galerkin/ray_tracing.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
 | 정자기와 와전류 | 3D | 정상, 주파수 | 선형; 비선형 B-H (정자기) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d`, `em.moving_conductor3d` | 예 | [문서](packages/simcase/em_magnetic3d.md#검증) |
-| 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | `em.eddy_current2d` | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
+| 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | `em.eddy_current2d` | 예 | [문서](packages/galerkin/eddy_current.md#검증) |
 | 회전체 위 코일 임피던스 | 축대칭 | 주파수 | 선형 | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | 아니요 | [문서](packages/galerkin/eddy_current_axisymmetric.md#검증) |
 | 루프 전류의 인덕턴스 | 축대칭 | 정상 | 선형 | `axisymmetric_inductance` | Python만 | 아니요 | [문서](packages/galerkin/axisymmetric_inductance.md#검증) |
 | 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | Python만 | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
@@ -66,7 +66,7 @@
 | 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
 | 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | Python만 | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
-| 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | `em.induction_heating_axisymmetric` | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
+| 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | `em.induction_heating_axisymmetric` | 예 | [문서](packages/galerkin/induction_heating.md#검증) |
 | 유도 가열 | 3D | 주파수, 정상 | 선형; 비선형 k(T) | `induction_heating3d` | `em.induction_heating3d` | 예 | [문서](packages/galerkin/induction_heating_3d.md#검증) |
 | 포트와 원거리장이 있는 3D 구동장 | 3D | 주파수 | 선형 | `maxwell3d`, `radiation3d` | `em.driven3d` | 예 | [문서](packages/galerkin/maxwell3d.md#검증) |
 | 공동 고유모드(진공 또는 손실) | 3D | 모드 | 선형 | `cavity`, `material_cavity` | `em.cavity3d` | 아니요 | [문서](packages/galerkin/cavity3d_validation.md) |

@@ -686,7 +686,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 #cad-results th,#cad-results td:not(:first-child){white-space:nowrap}#cad-results td:first-child{overflow-wrap:anywhere}
 /* version 14 (cad_document_v14.md section 9): the time warning beside an estimate; it does not block the run */
 .cad-estimate-warning{color:var(--warning)}
-/* Transient magnetics (2D): workspace-magnetics2d-view.mjs */
+/* 2D magnetics: workspace-magnetics2d-view.mjs */
 .mag-tree{list-style:none;margin:0;padding:8px}
 .mag-tree button{display:block;width:100%;text-align:left;margin:2px 0}
 .mag-tree button[aria-current="true"]{font-weight:600}

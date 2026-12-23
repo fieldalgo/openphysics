@@ -15,7 +15,7 @@ The two types solve a planar machine with a turning rotor through
 The geometry is a `machine` block, not a version 1 component: a rotor disk and a stator annulus of concentric
 layers, each layer optionally split by angle into named sectors (slots, coil sides, magnet poles). They meet on a
 sliding circle with the same number of nodes on each side. Studio's
-[Transient magnetics](workspace.md#transient-magnetics-2d) page opens, edits values of and runs both types.
+[2D magnetics](workspace.md#2d-magnetics) page opens, edits values of and runs both types.
 
 ```python
 from simcase import Document, run
