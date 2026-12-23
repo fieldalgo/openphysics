@@ -257,3 +257,46 @@ def test_the_page_gives_the_load_factor_forms_the_reader_takes(page):
     text = re.sub(r"\s+", " ", (ROOT / page).read_text(encoding="utf-8"))
     assert '`[0.25, 0.5, 0.75, 1]` ' in text and '`{"values": [0.25, 0.5, 0.75, 1]}`' in text
     assert "numbers as strings" not in text and "문자열 숫자 목록" not in text
+
+
+# ------------------------------------------------------------------------------------------- notes of the review
+
+@pytest.mark.parametrize("node, component, held", [("base", "uz", ["clamped"]), ("left", "uy", ["pinned"]),
+                                                    ("apex", "uz", ["uz"])])
+def test_a_stop_displacement_on_a_held_component_is_refused(node, component, held):
+    from simcase import DocumentError
+    stop = {"node": node, "component": component, "value": "-0.1 m"}
+    path = {"control": "arc_length", "arc_length": {"stop_displacement": stop}}
+    doc = cases.column(path) if node == "base" else _truss(path)
+    doc["physics"]["frame"]["held"][node] = held
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(doc), verbose=False)
+    assert err.value.code == "E-CONTRACT"
+    assert err.value.path == "physics.frame.path.arc_length.stop_displacement.component"
+    assert f"{component} of node {node} is held" in str(err.value)
+
+
+def test_a_polygonal_arch_gives_one_coarse_warning_naming_its_chords():
+    result = _run(cases.parabolic_arch(ARCH_LONG))
+    (coarse,) = found(result, "W-COARSE-COMPRESSED-MEMBER")
+    assert coarse.path == "geometry.frame.members.m1"
+    assert "20 straight runs" in coarse.message
+    assert all(f"m{k} (1)" in coarse.message for k in range(1, 21))
+    assert "straight chords" in coarse.message
+
+
+#: the cantilever elastica under a dead tip load across it, PL²/EI = 10: tip deflection / L (Mattiasson 1981,
+#: inextensible; the shear-flexible, extensible beam here converges 9e-4 above it)
+ELASTICA_10 = 0.81061
+
+
+@pytest.mark.parametrize("parts, low, high", [(1, 0.03, 0.05), (4, 0.0, 1e-3)])
+def test_one_element_on_the_elastica_is_several_percent_off_as_the_page_says(parts, low, high):
+    import math
+    ei = 210e9 * 0.05 ** 4 / 12
+    doc = cases.column({"control": "load", "load_factors": [k / 20 for k in range(1, 21)]}, parts=parts)
+    doc["physics"]["frame"]["nodal_loads"] = [{"node": "top", "force": [f"{10 * ei / 4.0:.17g} N", "0 N", "0 N"]}]
+    result = _run(doc)
+    tip = result.solved.displacement[-1, result.model.node_index["top"], 0] / 2.0
+    assert low <= abs(tip - ELASTICA_10) / ELASTICA_10 <= high
+    assert not math.isnan(tip)

@@ -286,6 +286,12 @@ def _check_path(block, p, path):
         if not (math.isfinite(stop["value"]) and stop["value"] != 0):
             _refuse(f"{at}.stop_displacement.value: give a displacement other than 0 (the path starts at 0)",
                     f"{at}.stop_displacement.value", "E-DOMAIN")
+        comps = list((p.get("held") or {}).get(stop["node"]) or ())
+        held = set(comps) | ({"ux", "uy", "uz"} if comps and comps[0] in ("clamped", "pinned") else set())
+        if stop["component"] in held:
+            _refuse(f"{at}.stop_displacement.component: {stop['component']} of node {stop['node']} is held "
+                    f"(held.{stop['node']}: {', '.join(comps)}), so it stays 0 and the path would never reach the "
+                    "stop; give a free component or another node", f"{at}.stop_displacement.component")
 
 
 def _check_yield(doc, block):
@@ -595,13 +601,26 @@ def _coarse_compressed(result):
 def _diagnostics(doc, result, path):
     from physmat.units import Diagnostic
     coarse, needed = _coarse_compressed(result)
-    for run, count, (st, n) in coarse:
+    if len(coarse) == 1:
+        (run, count, (st, n)), = coarse
         names = ", ".join(run)
         doc.diagnostics.append(Diagnostic("W-COARSE-COMPRESSED-MEMBER", f"{BLOCK}.members.{run[0]}", (
             f"member{'s' if len(run) > 1 else ''} {names} {'are' if len(run) > 1 else 'is'} in compression (N = "
             f"{n:.6g} N at state {st}) and split into {count} element{'s' if count != 1 else ''} along "
             f"{'their' if len(run) > 1 else 'its'} straight run; galerkin.frame3d needs {needed} per member for a "
             f"buckling or limit load within 1 %; give subdivision_count {needed} or more")))
+    elif coarse:
+        # one warning per document: a polygonal arch has a straight run per chord, and one warning each would bury
+        # the rest
+        runs = "; ".join(f"{', '.join(run)} ({count})" for run, count, _ in coarse)
+        run, _count, (st, n) = min(coarse, key=lambda c: c[2][1])
+        doc.diagnostics.append(Diagnostic("W-COARSE-COMPRESSED-MEMBER", f"{BLOCK}.members.{coarse[0][0][0]}", (
+            f"{len(coarse)} straight runs of beams are in compression with fewer than {needed} elements each "
+            f"(members, and elements per run): {runs}; the most compressed is {', '.join(run)} (N = {n:.6g} N at "
+            f"state {st}). galerkin.frame3d needs {needed} elements per member for a buckling or limit load within "
+            f"1 %; give subdivision_count {needed} or more. A curved member drawn as straight chords counts each "
+            "chord as a run of its own, so the warning cannot tell whether the chords together resolve its "
+            f"buckling: compare with the chords split in {needed}")))
     for k, lam, message, jumped in _jumps(doc, result):
         engine = message.split(": ", 1)[1]
         doc.diagnostics.append(Diagnostic("W-PATH-JUMP", f"{path}.path.load_factors[{k}]", (
