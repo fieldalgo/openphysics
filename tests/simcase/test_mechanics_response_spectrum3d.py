@@ -13,7 +13,7 @@ Registered before implementation (2026-12-23):
 - RS2: the effective-mass ratios of the first three bending modes of a cantilever (1 x 0.05 x 0.1 m, nu 0) at 12.5 mm
   against Euler-Bernoulli 0.6131, 0.1883, 0.0647: 0.5, 1.5, 2.5 %. RS3: mode 1's error falls from 50 to 25 to 12.5 mm.
 - U1: the example written in mm and GPa, and in m and Pa: 1e-9.
-- W1: less than 90 % of the mass and no zero-period acceleration is reported (W-MODES-INCOMPLETE), and only then.
+- W1: less than 90 % of the mass and no zero-period acceleration (absent or 0) is reported (W-MODES-INCOMPLETE), and only then.
 - the refusals, in words, before any solve.
 """
 import copy
@@ -235,6 +235,18 @@ def test_w1_missing_mass_without_a_correction_is_reported(shipped, tmp_path, cap
     data["physics"]["quake"]["accept"] = {"W-MODES-INCOMPLETE": "the first mode is the one of interest"}
     model.write_text(json.dumps(data), encoding="utf-8")
     assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / "b")]) == 0
+
+
+def test_w1_a_zero_acceleration_corrects_nothing_and_is_reported():
+    """Added after the review: 0 m/s^2 silenced the warning while the peaks stayed those without a correction."""
+    data = example()
+    entry = data["physics"]["quake"]
+    entry["zero_period_acceleration"] = "0 m/s^2"
+    zero = solved(data)
+    found, = warnings(zero)
+    assert found.path == "physics.quake.mode_count" and "zero_period_acceleration above 0" in found.message
+    del entry["zero_period_acceleration"]
+    assert np.array_equal(zero.response.displacement, solved(data).response.displacement)
 
 
 def test_w1_enough_mass_is_not_reported():

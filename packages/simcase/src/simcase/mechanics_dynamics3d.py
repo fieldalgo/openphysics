@@ -44,8 +44,8 @@ POINT_TOLERANCE = 1e-9
 COMBINATIONS = ("srss", "cqc")
 #: the doubles the per-mode arrays may hold: about 400 MB at 8 bytes each
 MAXIMUM_MODAL_VALUES = 50_000_000
-#: a response spectrum whose modes carry less than this share of the total mass, with no zero-period acceleration to
-#: correct for the rest, is reported (W-MODES-INCOMPLETE)
+#: a response spectrum whose modes carry less than this share of the total mass, with no zero-period acceleration
+#: (absent or 0) to correct for the rest, is reported (W-MODES-INCOMPLETE)
 MASS_SHARE = 0.90
 MODES_INCOMPLETE = "W-MODES-INCOMPLETE"
 AXES = ("x", "y", "z")
@@ -510,9 +510,9 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
         _engine_refusal(path, exc, "response spectrum solve")
     t_solve = time.perf_counter() - t0
     share = float(response.cumulative_effective_mass_ratio[-1])
-    if share < MASS_SHARE and response.zero_period_acceleration is None:
+    if share < MASS_SHARE and not response.zero_period_acceleration:        # 0 m/s^2 corrects nothing either
         _warn_incomplete(doc, f"the {len(response.natural_frequency)} modes carry {100 * share:.1f} % of the total mass "
-                              f"along the excitation, below {100 * MASS_SHARE:.0f} %, and no zero_period_acceleration "
+                              f"along the excitation, below {100 * MASS_SHARE:.0f} %, and no zero_period_acceleration above 0 "
                               "corrects for the rest; the peaks can be too small. Ask more modes or give "
                               "zero_period_acceleration")
     result = ResponseSpectrum3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
