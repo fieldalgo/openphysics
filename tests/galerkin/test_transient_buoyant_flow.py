@@ -1091,3 +1091,18 @@ def test_kelvin_j_a_step_still_falling_after_the_extra_solves_is_refused(monkeyp
     with pytest.raises(TransientBuoyantFlowConvergenceError, match="still falling") as caught:
         _falling_at_the_last_solve(300.0)
     assert caught.value.time_index == 1 and len(caught.value.history) == tbf.NEWTON_STEPS + 2
+
+
+def test_kelvin_k_an_isothermal_room_does_not_warn_of_its_heat_balance():
+    # every wall and the start at 300 K: every heat rate is about 1e-30 W/m, about 1e-16 of the rounding of the heat
+    # terms at 300 K (eps times them, summed over the rows). The relative tests warned that the balance missed 1 of
+    # the largest heat term and that Newton's residual left 0.04 of it; measured against at least that rounding over
+    # HEAT_DEFECT they stay quiet. A real defect at the same level (1e-8 K, Ra 1e5: its largest heat term 350 times
+    # the rounding, the balance missing 4.8e-2 of it, as at 0 K) is still warned
+    def kinds(result):
+        return [w.split(":")[0] for w in result.warnings]
+    room = _air(15, 2.0, initial_temperature=300.0, prescribed_temperature={t: 300.0 for t in cases.WALLS})
+    print(f"Kelvin (k): isothermal room: warnings {kinds(room)}, largest |heat rate| "
+          f"{np.max(np.abs(room.prescribed_heat_rate_per_depth)):.1e} W/m")
+    assert "heat balance" not in kinds(room) and "Newton's residual" not in kinds(room)
+    assert "heat balance" in kinds(_strong_air(300.0, 1e-8)) and "heat balance" in kinds(_strong_air(0.0, 1e-8))
