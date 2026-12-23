@@ -44,7 +44,7 @@ result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 | `minimum_stiffness_ratio` | 기본 1e-9 |
 | `move_limit` | 기본 0.2; `relative_tolerance` 이하이면 모든 갱신이 수렴으로 읽히므로 거부합니다 |
 | `relative_tolerance` | 기본 1e-2: 갱신의 가장 큰 설계 변화가 이 값 이하이면 멈춤 |
-| `iteration_limit` | 0–1000, 기본 200 |
+| `iteration_limit` | 0–1000, 기본 200. 수렴하지 않고 여기서 끝난 실행은 `W-ITERATION-LIMIT`로 경고합니다. 그 설계는 최적해가 아닙니다 |
 
 문서에는 하중(표면력이나 체적력)이 있어야 합니다(없으면 `physics.<n>`에서 `E-KEY-MISSING`). 지지가 묶은 성분에 걸린
 하중은 엔진의 말로 거부합니다. 해석은 `{"type": "single"}`이고 `mesh.element_size`는 필수입니다. `gauge_pressure`,

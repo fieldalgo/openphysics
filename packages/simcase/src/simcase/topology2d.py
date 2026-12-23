@@ -27,7 +27,7 @@ from .mechanics import CLAMPS, COMPONENTS, PLANES, default_traction_free_03, dis
     vector_03
 from .registry import PhysicsKind, register
 from .topology3d import (DEFAULTS, MATERIAL_KEYS, MAXIMUM_ITERATIONS, OPTIMALITY_RESIDUAL_MEANING, check_step,
-                         flag_filter_radius, mean_neighbours, parameters)
+                         flag_filter_radius, flag_iteration_limit, mean_neighbours, parameters)
 
 TYPE = "mechanics.topology2d"
 KIND_NAME = "topology2d"
@@ -238,6 +238,7 @@ def run_topology2d(doc, verbose=True):
                                  {"mesh": mesh_seconds, "solve": time.perf_counter() - t0})
     if not all(np.isfinite(a).all() for a in result.arrays().values()):
         _refuse(f"{path}: the optimization is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
+    flag_iteration_limit(doc, path, result, kwargs["iteration_limit"], kwargs["relative_tolerance"])
     c = result.compliance_per_depth
     printed = [doc.summary(), f"mesh: {len(mesh.nodes)} nodes, {len(mesh.triangles)} triangles",
                f"{result.iteration_count} update(s), {result.reason}; compliance {c[0]:.12g} J/m at the start, "

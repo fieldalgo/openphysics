@@ -2557,7 +2557,8 @@ cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each. T
   estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
   document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
-  Opening the other document also cancels that run, so **Run** runs the new document at once. A run of a document
+  Opening the other document also cancels that run and says so, so **Run** runs the new document as soon as the
+  server has ended it. A run that ended with warnings is announced as such. A run of a document
   edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
   document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
@@ -2946,7 +2947,8 @@ document**, **Open example** or **Problem types** (which opens the first example
   The view shows the mesh of the full cell coloured by region; **Mesh** turns its lines off. The table is the effective
   tensor, rows and columns in the order it names. **Colour by** also offers the microscopic fields of each unit case: the
   stress for ε_xx = 1, ε_yy = 1 and γ_xy = 1, or the heat flux and the periodic part of the temperature for 1 K/m along x and y.
-- **Warnings.** Every warning of the document and of the run is listed above the field with its code and place, and the
+- **Warnings.** The shipped example stops at its limit of 60 updates and says so (`W-ITERATION-LIMIT`); with a limit of
+  200 it converges after 184. Every warning of the document and of the run is listed above the field with its code and place, and the
   reason if the document accepts it.
 
 The page has no progress of a running optimization, no 3D cells and no export of a design as a shape.

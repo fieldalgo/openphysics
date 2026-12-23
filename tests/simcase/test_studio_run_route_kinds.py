@@ -125,6 +125,21 @@ def test_a_kind_no_list_names_is_refused_before_a_solve(client, solves, server, 
     assert solves == []
 
 
+@pytest.mark.parametrize("name", ["flow_channel_post", "topology_cantilever2d", "homogenization_fiber_composite",
+                                  "homogenization_via_sheet"])
+def test_a_kind_of_the_2d_physics_page_is_sent_there(client, solves, name):
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{name}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    (entry, physics), = doc["physics"].items()
+    reply = client.post("/api/run", json={"doc": doc})
+    assert reply.status_code == 400
+    assert reply.json() == {
+        "detail": f"{physics['type']} runs on Studio's 2D physics page (Model library, 2D physics) or through Python "
+                  "and the CLI; a run here shows Optical waveguide results only",
+        "code": "E-CONTRACT", "path": f"physics.{entry}.type"}
+    assert solves == []
+
+
 @pytest.mark.parametrize("name", sorted(TODAY))
 def test_the_kinds_refused_before_keep_their_words(client, solves, name):
     from simcase import examples

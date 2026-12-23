@@ -48,7 +48,7 @@ required. `physics.<n>`:
 | `minimum_stiffness_ratio` | default 1e-9 |
 | `move_limit` | default 0.2; at or below `relative_tolerance` it is refused, because every update would count as converged |
 | `relative_tolerance` | default 1e-2: the run stops when an update's largest design change is at most this |
-| `iteration_limit` | 0 to 1000, default 200 |
+| `iteration_limit` | 0 to 1000, default 200. A run that ends here instead of converging warns (`W-ITERATION-LIMIT`): its design is not an optimum |
 
 A document needs a load. `supports` (a 3D key), `gauge_pressure`, point loads, imposed motion and heat keys are refused
 by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple 2e7 pairs of triangles, which
