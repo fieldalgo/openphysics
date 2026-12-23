@@ -534,7 +534,17 @@ def solver_arguments(doc, quadratic):
 def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
     """The run on a mesh; ``longer`` are the documents and meshes ``crack_life.prepare`` made."""
     result = _solved(doc, quadratic, mesh_seconds)
-    result.growth = crack_life.grow(doc, result, longer, lambda document, mesh: _solved(document, mesh, 0.0))
+    told = []
+
+    def solve(document, mesh):
+        other = _solved(document, mesh, 0.0)
+        told.append([text for text in other.warnings if not text.startswith("no K at")])
+        return other
+    result.growth = crack_life.grow(doc, result, longer, solve)
+    if any(told):
+        first = next(texts[0] for texts in told if texts)
+        result.warnings.append(f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: "
+                               f"{first}")
     if result.growth is not None:
         result.timings["solve"] += result.growth.seconds
     printed = [doc.summary(), *result.result_lines()]
