@@ -35,7 +35,8 @@ def solve_thermoelasticity_3d(
     independently. Each triangle uses its undeformed normal.
     preconditioner is "diagonal" (the default) or "amg", as for solve_elasticity_3d: "amg" changes
     only the preconditioner of the iteration above 10,000 free unknowns (pip install "galerkin[amg]");
-    with the default direct_fallback=True, which systems are iterated is unchanged.
+    with the default direct_fallback=True, which systems are iterated is unchanged. "diagonal_then_amg"
+    tries AMG only where the diagonal does not converge, before the direct solve.
     direct_fallback=False changes only a system of more than 10,000 free
     unknowns: it is solved by the iteration alone, whatever its reach from the
     supports, and a system the iteration does not accept (or cannot be given)

@@ -578,6 +578,9 @@ class _Elastic:
         # serves every solve of the run (its results are those of solve_linear_elastic3d, to the bit)
         self.fixed_operator = not any(study_runs.is_table(s["bodies"][b]["E"]) for b in bodies)
         self._operator = None
+        # solved once, unless the coupled loop says otherwise (_solve_thermoelastic)
+        from simcase.structure3d import one_solve_preconditioner
+        self.preconditioner = one_solve_preconditioner()
         self.prescribed, self.owner = {}, {}
         for sup in s["supports"]:
             for face, components in sup["faces"].items():
@@ -646,7 +649,8 @@ class _Elastic:
         m, s = self.mesh, self.s
         if T is None:
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
-            solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction)
+            solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction,
+                                                       preconditioner=self.preconditioner)
             return solution, version, None
         if not self.tabled:
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
@@ -660,7 +664,8 @@ class _Elastic:
             solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, young, self.nu,
                                                        traction=self.traction, temperature=T,
                                                        stress_free_temperature=self.tref,
-                                                       linear_expansion_coefficient=0.0, thermal_strain=strain)
+                                                       linear_expansion_coefficient=0.0, thermal_strain=strain,
+                                                       preconditioner=self.preconditioner)
         return solution, version, (young, poisson, alpha, strain)
 
     def _operator_for(self, young):
@@ -668,7 +673,7 @@ class _Elastic:
         if self._operator is None:
             from simcase import LinearElastic3D
             self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
-                                             traction=self.traction)
+                                             traction=self.traction, preconditioner=self.preconditioner)
         return self._operator
 
 
@@ -978,6 +983,9 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     (Mesh.listed), and ``whole`` the heat's: the structure reads the temperature at its nodes, and only its
     tetrahedra take the thermoelastic heat and the capacity at constant strain."""
     import copy
+    # the structure is solved at every iterate: where the diagonal does not converge, one kept factorization costs less
+    # than AMG each time
+    el.preconditioner = "diagonal"
     from simcase import (CapacityError, CouplingError, TableRangeError, solve_transient_heat3d,
                          solve_transient_thermoelastic3d_coupled)
     from . import cad_transfer
