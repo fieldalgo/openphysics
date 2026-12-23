@@ -55,6 +55,38 @@ simcase validate examples/simcase/thermal_regions.json
 simcase run examples/simcase/thermal_regions.json -o heated_plate
 ```
 
+## 예제: 핀이 있는 방열판
+
+핀 사이의 틈은 빈 피처(`"material": null`)입니다. 그 테두리가 경계 `outer`이므로, `outer`에 대류 하나를 주면 핀의
+옆면과 핀 사이의 바닥이 모두 식습니다. 가장 바깥 옆면은 `left`와 `right`, 핀 끝은 `top`입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Heat sink with three fins",
+  "geometry": {"version": 1, "components": {"sink": {
+    "dimension": "2d", "length_unit": "mm", "depth": "60 mm",
+    "domain": {"xmin": 0, "xmax": 26, "ymin": 0, "ymax": 30},
+    "background": {"material": "physmat:aluminum"},
+    "features": [
+      {"name": "gap1", "type": "rect", "x": 2, "y": 5, "w": 10, "h": 25, "material": null},
+      {"name": "gap2", "type": "rect", "x": 14, "y": 5, "w": 10, "h": 25, "material": null}]}}},
+  "physics": {"heat": {
+    "type": "thermal.steady2d",
+    "inward_heat_flux": {"bottom": "5000 W/m^2"},
+    "convection": {
+      "outer": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "left": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "right": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "top": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"}}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+바닥판 아랫면이 가장 뜨겁고, 7.8 W에서 326.86 K(53.7 °C)입니다. 핀 방정식으로 손계산해 확인하세요. 둘레 P, 단면적 A인
+핀에서 m = √(hP/(kA))로 두면 이 핀의 효율은 97.7 %입니다(끝면 대류 포함). 핀 셋과 그 사이 바닥, 바닥판 양 끝을 더하면
+326.77 K로 0.1 K 낮습니다. 다른 방열판이라면 h를 팬이나 자연 대류의 값으로 바꾸세요. 답은 k보다 h에 훨씬 크게 좌우됩니다.
+
 ## 입력
 
 - `geometry.length_unit`: domain과 도형 숫자의 단위입니다(모든 형식 0.3 기하처럼 숫자만 씀).
