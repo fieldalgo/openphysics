@@ -267,7 +267,9 @@ values:
   two perpendicular global directions of any length, and axis 3 their cross product. A region without an entry has its axes
   along x, y, z, noted once as `I-DEFAULT-AXES`. In `mechanics.thermoelastic3d` one entry turns the stiffness, the expansion
   and the conductivity of its region together.
-- The heat flux is −K ∇T with the turned tensor K, so it is not along the temperature gradient in general. The summary lists
+- The heat flux is −K ∇T with the turned tensor K, so it is not along the temperature gradient in general.
+  An insulated face is therefore a plane of symmetry only where one axis is normal to it: with tilted axes, model the whole
+  body, not a half or a quarter. The summary lists
   the axes used (`material_axes`), and its smallest and largest conductivity are principal values.
 - Regions with one value may stand beside them. Refused by name with three values: a temperature table in any region,
   `radiation`, `natural_convection` and `enclosure_radiation`. Two values, axes for a region with one value and, at
@@ -597,7 +599,9 @@ criteria were fixed before the implementation. Errors are relative to the larges
 | swapped axes; ignored axes; a thermal stress whose heat step ignores the directions; a smallest conductivity read from tensor entries | each caught | caught |
 
 A heat document may not start with a jump at a fixed temperature, as a moisture document does, so the comparison with
-moisture gives that jump to the solver beside the inputs the document makes (changed after the registration).
+moisture gives that jump to the solver beside the inputs the document makes. The two-layer cell is solved as `mirrored_octant`: on this mesh the
+opposite faces of `whole` do not match and it is refused; the share of each layer is the same. Both were changed after the
+registration.
 
 ## Limits
 
