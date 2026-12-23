@@ -793,19 +793,19 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
                       "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
 
 
-def _bound_side(p: _Parameter, u: float, delta: float | None, step: float) -> int:
-    """-1 or 1 when the parameter at scaled ``u`` is at its lower or upper bound, else 0. At a bound: the bound
-    is active (the Gauss-Newton step ``delta`` from the estimate, in SI, would carry it beyond the bound), or
-    the distance to the bound is below the finite-difference step taken relative to the parameter's own size,
-    ``step * max(|theta|, |bound|)`` (not to its range, so a far bound changes nothing)."""
+def _bound_side(p: _Parameter, u: float, gradient: float, curvature: float) -> int:
+    """-1 or 1 when the parameter at scaled ``u`` is at its lower or upper bound, else 0. At a bound: the cost
+    ``gradient`` (J^T r in SI) points out of the box at the nearer bound, and the one-parameter Newton move
+    |gradient| / ``curvature`` (curvature = ||J_j||^2, the others held) is at least the distance to it. At an
+    interior optimum that move is about 0, so neither a near nor a far bound alone decides."""
     theta = p.si(u)
-    value, lower, upper = float(theta), float(p.lower), float(p.upper)
     below, above = float(theta - p.lower), float(p.upper - theta)
-    if delta is not None and value + delta < lower or below < step * max(abs(value), abs(lower)):
-        return -1
-    if delta is not None and value + delta > upper or above < step * max(abs(value), abs(upper)):
-        return 1
-    return 0
+    lower_side = below <= above
+    distance = below if lower_side else above
+    outward = gradient > 0 if lower_side else gradient < 0
+    if not outward or not curvature > 0 or abs(gradient) / curvature < distance:
+        return 0
+    return -1 if lower_side else 1
 
 
 def _covariance(J, free: list, norms, r, absolute: bool):
@@ -859,13 +859,9 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
                                           "si": {names[live[j]]: float(w[j]) for j in range(len(live))},
                                           "parameters": members})
     determined = [j for j in range(n) if names[j] not in out["in_undetermined"]]
-    # the Gauss-Newton step from the estimate, every determined parameter free: where the bound is active it
-    # points beyond the bound
-    delta = (np.linalg.lstsq(J[:, determined] / norms[determined], -r, rcond=None)[0] / norms[determined]
-             if determined else None)
+    gradient = J.T @ r                                # of the cost, in SI: positive where it falls downward
     for j in range(n):
-        dj = float(delta[determined.index(j)]) if j in determined else None
-        side = _bound_side(parameters[j], float(x[j]), dj, jac["step"])
+        side = _bound_side(parameters[j], float(x[j]), float(gradient[j]), float(norms[j] ** 2))
         out["side"][j] = side
     withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
     free = [j for j in range(n) if j not in withheld]
