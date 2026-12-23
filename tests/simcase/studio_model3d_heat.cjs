@@ -48,7 +48,7 @@ test('fixed temperatures, heat sources and conductivities: quantities in range, 
  doc=M.setFixedTemperature(doc,'stack.top.top','310 K');
  assert.deepEqual(heat(doc).prescribed_temperature,{z0:'300 K','stack.top.top':'310 K'});
  assert.throws(()=>M.setFixedTemperature(doc,'z0','0'),{message:'Fixed temperature must be between 1–2000 K.'});
- assert.throws(()=>M.setFixedTemperature(doc,'z0','300 C'),{message:'C is not a temperature unit (K).'});
+ assert.throws(()=>M.setFixedTemperature(doc,'z0','300 C'),{message:'C is not a temperature unit (K, mK, degC).'});
  doc=M.setHeatSource(doc,'via','1e12 W/m^3');assert.equal(heat(doc).heat_source_density.via,'1e12 W/m^3');
  assert.equal(heat(M.setHeatSource(doc,'via','2e12')).heat_source_density.via,'2e12 W/m^3');
  assert.throws(()=>M.setHeatSource(doc,'via','2e15'),{message:'Heat source must be between -1e15–1e15 W/m³.'});
