@@ -1,0 +1,450 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Parameter fitting (simcase.fit) on Python callables: coverage, closed forms, SciPy, starts, bounds, refusals.
+
+The cases and their references:
+
+* F1: y = a exp(-b t) at 20 points t in [0, 2], truth (1, 2), sigma = 0.02, 400 seeded draws; the 95 %
+  intervals must cover the truth in 91.7 % to 98.3 % of the draws (0.95 +- 3 binomial standard deviations),
+  with sigma known (normal quantile) and unknown (s^2 and the t quantile);
+* F2: y = A theta, A 20 x 3: the normal equations, (A^T W A)^-1 and s^2 (A^T A)^-1;
+* F3: y = a b x (only the product is determined) and y = a b x + 0.1 a x^2 (determined, rho near -1);
+* F4: scipy.optimize.least_squares called directly on the same scaled residual;
+* F5: a bump whose centre has a local and a global minimum; F6: an optimum on a bound, failures, refusals;
+* F9: the finite-difference step against a solve iterated to a relative tolerance of 1e-6;
+* F10: the t quantile of 3 degrees of freedom against its tabulated value.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+from scipy.optimize import least_squares
+
+import simcase
+from simcase import FitError, fit
+from simcase import parameter_fit as driver
+
+T = np.linspace(0.0, 2.0, 20)
+SIGMA = 0.02
+EXP_PARAMETERS = [{"name": "a", "lower": 0, "upper": 1000, "start": 2},
+                  {"name": "b", "lower": 0.5, "upper": 4, "start": 1}]
+
+
+def decay(values):
+    return {"y": values["a"] * np.exp(-values["b"] * T)}
+
+
+def rows(y, sigma=None, result="y"):
+    out = []
+    for i, v in enumerate(y):
+        row = {"name": f"{result}{i}", "result": f"{result}[{i}]", "value": float(v)}
+        if sigma is not None:
+            row["sigma"] = float(sigma if np.isscalar(sigma) else sigma[i])
+        out.append(row)
+    return out
+
+
+def exp_spec(y, sigma=SIGMA, **extra):
+    return {"parameters": [dict(p) for p in EXP_PARAMETERS], "data": rows(y, sigma), **extra}
+
+
+def by_name(result):
+    return {p["name"]: p for p in result.parameters}
+
+
+# -- F1 coverage --------------------------------------------------------------------------------------
+
+def test_f1_coverage_of_the_intervals_with_sigma_known_and_unknown():
+    rng = np.random.default_rng(0)
+    truth = {"a": 1.0, "b": 2.0}
+    exact = truth["a"] * np.exp(-truth["b"] * T)
+    covered = {("known", "a"): 0, ("known", "b"): 0, ("unknown", "a"): 0, ("unknown", "b"): 0}
+    estimates = {"known": {"a": [], "b": []}, "unknown": {"a": [], "b": []}}
+    draws = 400
+    for _ in range(draws):
+        y = exact + rng.normal(0.0, SIGMA, T.size)
+        for mode, sigma in (("known", SIGMA), ("unknown", None)):
+            result = fit(exp_spec(y, sigma), model=decay)
+            assert result.status == "converged", result.message
+            assert result.sigma == ("absolute" if sigma else "estimated")
+            assert result.not_determined == [] and result.strongly_correlated == []
+            for name, p in by_name(result).items():
+                assert p["flags"] == [], (mode, name, p["flags"])
+                lo, hi = p["interval"]
+                covered[(mode, name)] += lo <= truth[name] <= hi
+                estimates[mode][name].append(p["value"])
+    for key, count in covered.items():
+        assert 0.917 <= count / draws <= 0.983, (key, count / draws)
+    for mode in estimates:
+        for name, values in estimates[mode].items():
+            values = np.array(values)
+            assert abs(values.mean() - truth[name]) <= 3 * values.std(ddof=1) / math.sqrt(draws), (mode, name)
+
+
+# -- F2 the linear problem ----------------------------------------------------------------------------
+
+A = np.random.default_rng(0).normal(size=(20, 3))
+THETA = np.array([2e5, -3e5, 1e5])
+SIGMAS = np.linspace(0.5, 2.0, 20)
+Y_LINEAR = A @ THETA + np.random.default_rng(1).normal(size=20) * SIGMAS
+
+
+def linear(values):
+    return {"y": A @ np.array([values["t0"], values["t1"], values["t2"]])}
+
+
+def linear_spec(sigma):
+    return {"parameters": [{"name": f"t{j}", "lower": -1e6, "upper": 1e6, "start": 0} for j in range(3)],
+            "data": rows(Y_LINEAR, sigma)}
+
+
+def test_f2_the_linear_fit_is_the_normal_equation_solution_and_its_covariance():
+    W = np.diag(1 / SIGMAS ** 2)
+    normal = np.linalg.solve(A.T @ W @ A, A.T @ W @ Y_LINEAR)
+    C = np.linalg.inv(A.T @ W @ A)
+    result = fit(linear_spec(SIGMAS), model=linear)
+    assert result.status == "converged", result.message
+    got = np.array([p["value"] for p in result.parameters])
+    assert np.max(np.abs(got / normal - 1)) <= 1e-9
+    assert np.max(np.abs(np.array(result.covariance) / C - 1)) <= 1e-6
+
+
+def test_f2_with_sigma_unknown_the_covariance_has_the_s2_factor():
+    normal, *_ = np.linalg.lstsq(A, Y_LINEAR, rcond=None)
+    s2 = float(np.sum((A @ normal - Y_LINEAR) ** 2) / (20 - 3))
+    C = s2 * np.linalg.inv(A.T @ A)
+    result = fit(linear_spec(None), model=linear)
+    assert result.status == "converged" and result.sigma == "estimated" and result.dof == 17
+    got = np.array([p["value"] for p in result.parameters])
+    assert np.max(np.abs(got / normal - 1)) <= 1e-9
+    assert abs(result.scale / s2 - 1) <= 1e-6
+    assert np.max(np.abs(np.array(result.covariance) / C - 1)) <= 1e-6
+
+
+# -- F3 what the data cannot determine ----------------------------------------------------------------
+
+X = np.linspace(1.0, 2.0, 10)
+AB = [{"name": "a", "lower": 0, "upper": 4, "start": 1}, {"name": "b", "lower": 0, "upper": 6, "start": 1}]
+
+
+def test_f3_a_product_is_one_direction_not_determined():
+    def product(v):
+        return {"y": v["a"] * v["b"] * X}
+    result = fit({"parameters": AB, "data": rows(6.0 * X, 0.01)}, model=product)
+    assert result.status == "converged", result.message
+    s = result.singular_values
+    assert s[-1] / s[0] < 1e-6
+    assert len(result.not_determined) == 1
+    direction = result.not_determined[0]
+    assert sorted(direction["parameters"]) == ["a", "b"]
+    a, b = (p["value"] for p in result.parameters)
+    expected = np.array([a, -b]) / math.hypot(a, b)
+    got = np.array([direction["si"]["a"], direction["si"]["b"]])
+    angle = math.acos(min(1.0, abs(float(got @ expected)) / float(np.linalg.norm(got))))
+    assert angle <= 1e-3
+    for p in result.parameters:
+        assert p["interval"] is None and p["standard_error"] is None and "not determined" in p["flags"]
+
+
+def test_f3c_a_near_product_is_determined_strongly_correlated_with_the_closed_form_rho():
+    def near(v):
+        return {"y": v["a"] * v["b"] * X + 0.1 * v["a"] * X ** 2}
+    a, b = 2.0, 3.0
+    data = a * b * X + 0.1 * a * X ** 2
+    result = fit({"parameters": AB, "data": rows(data, 0.01)}, model=near)
+    assert result.status == "converged", result.message
+    J = np.c_[b * X + 0.1 * X ** 2, a * X] / 0.01
+    C = np.linalg.inv(J.T @ J)
+    rho = C[0, 1] / math.sqrt(C[0, 0] * C[1, 1])
+    assert result.not_determined == []
+    assert abs(result.correlation[0][1] - rho) <= 1e-6 and abs(result.correlation[1][0] - rho) <= 1e-6
+    assert result.correlation[0][0] == pytest.approx(1.0, abs=1e-12)
+    assert [c["pair"] for c in result.strongly_correlated] == [["a", "b"]]
+    assert "strongly correlated with b" in by_name(result)["a"]["flags"]
+
+
+# -- F4 the same optimum as SciPy -------------------------------------------------------------------
+
+@pytest.mark.parametrize("scheme, rule", [("forward", "2-point"), ("central", "3-point")])
+def test_f4_the_optimum_equals_least_squares_called_directly(scheme, rule):
+    y = np.exp(-2 * T) + np.random.default_rng(7).normal(0, SIGMA, T.size)
+    result = fit(exp_spec(y, jacobian={"scheme": scheme}), model=decay)
+    lower, span = np.array([0.0, 0.5]), np.array([1000.0, 3.5])
+
+    def residual(u):
+        a, b = lower + u * span
+        return (a * np.exp(-b * T) - y) / SIGMA
+    direct = least_squares(residual, (np.array([2.0, 1.0]) - lower) / span, jac=rule, bounds=(0.0, 1.0),
+                           method="trf", ftol=1e-8, xtol=1e-8, gtol=1e-8, x_scale=1.0)
+    got = np.array([p["value"] for p in result.parameters])
+    assert np.max(np.abs(got / (lower + direct.x * span) - 1)) <= 1e-8
+    assert abs(result.cost / direct.cost - 1) <= 1e-12
+
+
+@pytest.mark.parametrize("scheme, rule", [("forward", "2-point"), ("central", "3-point")])
+def test_the_jacobian_takes_scipys_steps_inside_and_at_the_bounds(scheme, rule):
+    from scipy.optimize._numdiff import approx_derivative
+
+    def f(u):
+        return np.array([np.sin(3 * u[0]) * u[1], np.exp(u[1]) - u[2] ** 2, u[0] * u[1] * u[2]])
+    step = (2.220446049250313e-16 ** (0.5 if scheme == "forward" else 1 / 3))
+    for x0 in ([0.0, 0.5, 1.0], [1 - 1e-9, 1e-12, 0.3], [0.25, 0.75, 1 - 3e-6]):
+        x0 = np.array(x0)
+        points, combine = driver._difference_points(x0, step, scheme)
+        ours = combine(f(x0), [f(p) for p in points])
+        theirs = approx_derivative(f, x0, method=rule, bounds=(0.0, 1.0))
+        assert np.array_equal(ours, theirs), (x0, ours - theirs)
+
+
+# -- F5 several starts ------------------------------------------------------------------------------
+
+BUMP_T = np.linspace(-5.0, 5.0, 41)
+BUMP_DATA = np.exp(-(BUMP_T - 2) ** 2 / 2) + 0.6 * np.exp(-(BUMP_T + 2) ** 2 / 2)
+
+
+def bump(values):
+    return {"y": np.exp(-(BUMP_T - values["p"]) ** 2 / 2)}
+
+
+def bump_spec(**extra):
+    return {"parameters": [{"name": "p", "lower": -4, "upper": 4, "start": -2.5}], "data": rows(BUMP_DATA, 0.01),
+            **extra}
+
+
+def test_f5_one_start_ends_in_its_basin_and_eight_find_the_global_minimum():
+    one = fit(bump_spec(), model=bump)
+    assert one.status == "converged" and abs(one.parameters[0]["value"] + 2) < 0.3
+    eight = fit(bump_spec(starts={"count": 8, "seed": 0}), model=bump)
+    assert eight.status == "converged" and abs(eight.parameters[0]["value"] - 2) < 0.3
+    assert [s["start"] for s in eight.starts] == list(range(8))
+    assert all(s["cost"] is not None and s["status"] for s in eight.starts)
+    assert eight.cost == min(s["cost"] for s in eight.starts) < eight.starts[0]["cost"]
+    assert eight.starts[0]["cost"] == one.cost
+    assert eight.message.startswith("start ") and "start 0:" in eight.report()
+
+
+# -- F6 bounds, failures and refusals -----------------------------------------------------------------
+
+LINE_X = np.arange(6.0)
+
+
+def line(values):
+    return {"y": values["a"] * LINE_X + values["b"]}
+
+
+def test_f6_a_parameter_at_its_bound_has_no_interval_and_the_other_is_conditional():
+    y = -1.0 * LINE_X + 1.0 + np.random.default_rng(3).normal(0, 0.05, LINE_X.size)
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 2, "start": 1},
+                           {"name": "b", "lower": -5, "upper": 5, "start": 0}], "data": rows(y, 0.05)}
+    result = fit(spec, model=line)
+    assert result.status == "converged", result.message
+    a, b = by_name(result)["a"], by_name(result)["b"]
+    assert a["value"] == pytest.approx(0.0, abs=1e-9) and a["at_bound"] == "lower"
+    assert "at the lower bound" in a["flags"]
+    assert a["interval"] is None and a["standard_error"] is None
+    assert b["interval"] is not None and b["at_bound"] is None
+    assert result.conditional_on == ["a"] and result.dof == LINE_X.size - 1
+    assert result.covariance[0][0] is None and result.covariance[1][1] > 0
+    assert "conditional on a" in result.report()
+
+
+def test_f6_a_run_that_fails_ends_the_fit_with_its_words():
+    def failing(values):
+        if values["a"] > 1.5:
+            raise ValueError("the solve diverged")
+        return line(values)
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 2, "start": 1.8},
+                           {"name": "b", "lower": -5, "upper": 5, "start": 0}], "data": rows(LINE_X, 0.1)}
+    result = fit(spec, model=failing)
+    assert result.status == "run_failed"
+    assert "ValueError: the solve diverged" in result.message
+    assert result.history[-1]["status"] == "failed" and result.parameters[0]["value"] is None
+    assert result.covariance is None
+    spec["parameters"][0]["start"] = 1.0
+
+    def not_finite(values):
+        return {"y": [math.nan] * LINE_X.size}
+    result = fit(spec, model=not_finite)
+    assert result.status == "run_failed" and "is not finite" in result.message
+
+
+def refusal(spec, model=line, **kw):
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=model, **kw)
+    return caught.value.spec_path, str(caught.value)
+
+
+def good():
+    return {"parameters": [{"name": "a", "lower": 0, "upper": 2, "start": 1},
+                           {"name": "b", "lower": -5, "upper": 5}], "data": rows(LINE_X, 0.1)}
+
+
+def _edit(change):
+    spec = good()
+    change(spec)
+    return spec
+
+
+@pytest.mark.parametrize("change, path, words", [
+    (lambda s: s["parameters"][0].pop("upper"), "parameters[0].upper", "both bounds"),
+    (lambda s: s["parameters"][0].update(lower=3), "parameters[0]", "must be below upper"),
+    (lambda s: s["parameters"][0].update(start=7), "parameters[0].start", "outside"),
+    (lambda s: s["parameters"][1].update(name="a"), "parameters[1].name", "repeats"),
+    (lambda s: s["parameters"][0].update(path="physics.x.y"), "parameters[0].path", "no document path"),
+    (lambda s: s.update(extra=1), "spec", "unknown keys"),
+    (lambda s: s["data"][2].pop("sigma"), "data[2].sigma", "every row or on none"),
+    (lambda s: s["data"][0].update(sigma=0), "data[0].sigma", "above 0"),
+    (lambda s: s["data"][0].update(unit="K"), "data[0].unit", "numbers in SI"),
+    (lambda s: s["data"][0].update(result="y[x]"), "data[0].result", "not a dotted path"),
+    (lambda s: s.update(level=1.5), "level", "between 0 and 1"),
+    (lambda s: s.update(jacobian={"scheme": "backward"}), "jacobian.scheme", "not one of"),
+    (lambda s: s.update(jacobian={"step": 0.5}), "jacobian.step", "must be in"),
+    (lambda s: s.update(jacobian={"output_noise": 0}), "jacobian.output_noise", "must be in"),
+    (lambda s: s.update(data=rows([1.0], 0.1)), "data", "at least as many rows"),
+    (lambda s: s.update(data=rows([1.0, 2.0], None)), "data", "more rows than parameters"),
+    (lambda s: s.update(absolute_sigma=True, data=rows(LINE_X, None)), "absolute_sigma", "no sigma"),
+    (lambda s: s.update(starts={"count": 0, "seed": 0}), "starts.count", "integer from 1"),
+    (lambda s: s.update(max_evaluations=1), "max_evaluations", "at least 3"),
+])
+def test_f6_a_spec_that_cannot_run_is_refused_at_its_path(change, path, words):
+    got_path, message = refusal(_edit(change))
+    assert got_path == path and words in message, message
+
+
+def test_workers_take_document_models_only():
+    assert refusal(good(), workers=2)[0] == "workers"
+    assert refusal(good(), workers=0)[0] == "workers"
+
+
+def test_a_result_the_callable_does_not_return_is_refused_at_the_data_row():
+    spec = good()
+    spec["data"][1]["result"] = "z[1]"
+    path, message = refusal(spec)
+    assert path == "data[1].result" and "'z[1]' is not in the run's results" in message
+
+
+# -- F9 the step against an iterative solve's noise ---------------------------------------------------
+
+class IterativeDecay:
+    """y = a exp(-b t) by the fixed-point iteration y <- y + (target - y) / 2, started from the previous
+    call's answer and stopped once the largest change is at most 1e-6 of the largest |y|."""
+
+    def __init__(self, tolerance=1e-6):
+        self.tolerance, self.y = tolerance, np.zeros(T.size)
+
+    def __call__(self, values):
+        target = values["a"] * np.exp(-values["b"] * T)
+        y = self.y.copy()
+        while True:
+            change = 0.5 * (target - y)
+            y = y + change
+            if np.max(np.abs(change)) <= self.tolerance * np.max(np.abs(y)):
+                break
+        self.y = y
+        return {"y": y}
+
+
+def exact_standard_errors(y):
+    def residual(p):
+        return (p[0] * np.exp(-p[1] * T) - y) / SIGMA
+
+    def jac(p):
+        e = np.exp(-p[1] * T)
+        return np.c_[e, -p[0] * T * e] / SIGMA
+    best = least_squares(residual, [1.0, 2.0], jac=jac, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    J = jac(best.x)
+    return np.sqrt(np.diag(np.linalg.inv(J.T @ J)))
+
+
+def test_f9_the_step_from_the_stated_noise_gives_the_covariance_a_naive_step_does_not():
+    y = np.exp(-2 * T) + np.random.default_rng(11).normal(0, SIGMA, T.size)
+    exact = exact_standard_errors(y)
+
+    def error(result):
+        se = [p["standard_error"] for p in result.parameters]
+        return math.inf if None in se else float(np.max(np.abs(np.array(se) / exact - 1)))
+    naive = fit(exp_spec(y, jacobian={"step": 1e-8}), model=IterativeDecay())
+    chosen = fit(exp_spec(y, jacobian={"output_noise": 1e-6}), model=IterativeDecay())
+    assert chosen.jacobian["step"] == pytest.approx(1e-3, rel=1e-12)
+    assert chosen.jacobian["noise_source"] == "jacobian.output_noise" and "step 0.001" in chosen.report()
+    assert naive.jacobian["step"] == 1e-8
+    assert chosen.status == "converged", chosen.message
+    assert error(chosen) <= 0.03, error(chosen)
+    assert error(naive) >= 0.3 or naive.covariance is None, error(naive)
+
+
+def test_the_default_step_of_a_callable_is_scipys():
+    result = fit(exp_spec(np.exp(-2 * T)), model=decay)
+    assert result.jacobian["step"] == 2.220446049250313e-16 ** 0.5
+    assert result.jacobian["output_noise"] == 2.220446049250313e-16
+    central = fit(exp_spec(np.exp(-2 * T), jacobian={"scheme": "central"}), model=decay)
+    assert central.jacobian["step"] == 2.220446049250313e-16 ** (1 / 3)
+
+
+# -- F10 the t quantile against its table -------------------------------------------------------------
+
+X5 = np.arange(5.0)
+Y5 = np.array([0.9, 3.2, 4.8, 7.1, 9.2])
+#: Student t, 3 degrees of freedom, upper tail 0.025: NIST/SEMATECH e-Handbook of Statistical Methods,
+#: section 1.3.6.7.2, "Critical Values of the Student's t Distribution"
+T_TABLE_3 = 3.182
+#: the standard normal 0.975 quantile, the same handbook, section 1.3.6.7.1 (Phi(1.96) = 0.9750)
+Z_TABLE = 1.960
+
+
+def straight(values):
+    return {"y": values["c0"] + values["c1"] * X5}
+
+
+def straight_spec(sigma):
+    return {"parameters": [{"name": "c0", "lower": -10, "upper": 10, "start": 0},
+                           {"name": "c1", "lower": -10, "upper": 10, "start": 0}], "data": rows(Y5, sigma)}
+
+
+def test_f10_the_interval_of_three_degrees_of_freedom_uses_the_tabulated_t_quantile():
+    result = fit(straight_spec(None), model=straight)
+    assert result.status == "converged" and result.dof == 3
+    M = np.c_[np.ones(5), X5]
+    coef, *_ = np.linalg.lstsq(M, Y5, rcond=None)
+    s2 = float(np.sum((M @ coef - Y5) ** 2) / 3)
+    closed = np.sqrt(s2 * np.diag(np.linalg.inv(M.T @ M)))
+    for p, se in zip(result.parameters, closed):
+        assert abs(p["standard_error"] / se - 1) <= 1e-9
+        half = (p["interval"][1] - p["interval"][0]) / 2
+        assert abs(half / p["standard_error"] - T_TABLE_3) <= 5e-4, half / p["standard_error"]
+    known = fit(straight_spec(0.2), model=straight)
+    for p in known.parameters:
+        half = (p["interval"][1] - p["interval"][0]) / 2
+        assert abs(half / p["standard_error"] - Z_TABLE) <= 5e-4
+
+
+def test_the_level_sets_the_quantile():
+    result = fit({**straight_spec(None), "level": 0.9}, model=straight)
+    # 3 degrees of freedom, upper tail 0.05: 2.353 in the same table
+    assert abs(result.quantile - 2.353) <= 5e-4
+
+
+# -- the result --------------------------------------------------------------------------------------
+
+def test_the_result_is_json_and_saved(tmp_path):
+    result = fit(straight_spec(0.2), model=straight)
+    out = result.save(tmp_path / "fit")
+    import json
+    saved = json.loads((out / "fit.json").read_text(encoding="utf-8"))
+    assert saved["format"] == "simcase-fit-v1" and saved["status"] == "converged"
+    assert [r["name"] for r in saved["residuals"]] == [f"y{i}" for i in range(5)]
+    assert not (out / "model.json").exists()
+    assert {"fit", "FitResult", "FitError"} <= set(simcase.__all__)
+
+
+def test_data_from_a_csv_file(tmp_path):
+    lines = ["name,value,unit,sigma"] + [f"y{i},{float(v)!r},,0.2" for i, v in enumerate(Y5)]
+    (tmp_path / "data.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    from_csv = fit(spec, model=straight)
+    direct = fit(straight_spec(0.2), model=straight)
+    assert [p["value"] for p in from_csv.parameters] == [p["value"] for p in direct.parameters]
+    assert from_csv.covariance == direct.covariance

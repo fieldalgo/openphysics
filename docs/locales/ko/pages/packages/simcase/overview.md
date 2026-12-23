@@ -634,6 +634,7 @@ script / CLI  ->  runs the document      simcase.run
 | AI 에이전트용 MCP 서버 | [Guide](../../../../../packages/simcase/mcp_server.md) | [한국어](mcp_server.md) |
 | 설계 최적화 | [Guide](../../../../../packages/simcase/optimization.md) | [한국어](optimization.md) |
 | 불확도와 민감도 분석 | [Guide](../../../../../packages/simcase/uncertainty.md) | [한국어](uncertainty.md) |
+| 측정 데이터에 매개변수 맞춤 | [Guide](../../../../../packages/simcase/fit.md) | [한국어](fit.md) |
 | 다중물리 문서 | [Contract](../../../../../packages/simcase/multiphysics_document.md) | [한국어](multiphysics_document.md) |
 | 다른 프로그램이 읽는 층 적층과 재료 값 | [Contract](../../../../../packages/simcase/stack.md) | [한국어](stack.md) |
 | 매개변수 스윕의 한 점 | [Contract](../../../../../packages/simcase/sweep_point.md) | [한국어](sweep_point.md) |
