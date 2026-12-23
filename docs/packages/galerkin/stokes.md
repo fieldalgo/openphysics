@@ -110,11 +110,11 @@ bound; in the registered cases it was within a factor of about 10 of the error, 
 difference. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
 `1e-4` of that region's scale, the largest of:
 - the mean of `|p|` over the region (not the largest `|p|`, which grows without bound at a lid's corner as the mesh is refined);
-- the mean viscous stress;
+- the mean over the elements of their largest viscous stress;
 - viscosity × largest speed / region size.
 
 The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
-mean. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
+mean (this last rule was added after the results were seen, post hoc; it only adds warnings). A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
 wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value; the
 force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
 each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
@@ -122,10 +122,11 @@ transient Navier–Stokes and turbulent flows give no estimate yet.
 
 | Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements) | Criterion | Measured |
 |---|---|---|
-| 132 regions: bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met |
+| 152 regions: bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met |
 | The same | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met |
 | A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
 | Velocity and pressure of six flows | the same bits as before | met |
+| CPU time added to a 64×64 Stokes solve | at most 1 % | 0.86 % (median of 7): met. The first version took 4.2 % |
 | Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
 
 ## Results
