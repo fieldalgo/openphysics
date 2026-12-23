@@ -552,7 +552,7 @@ the file together, so a pull request that changes such a file does not wait for 
 test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
 tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
 stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
-somebody has looked at: whether to split them, which tests to keep together, and why. The plugin looks for such
+somebody has looked at: whether to split them, which tests, or single cases of a test, to keep together, and why. The plugin looks for such
 sharing itself: a new fixture or cache that no entry names under `shares` keeps the file whole, and the end of
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
