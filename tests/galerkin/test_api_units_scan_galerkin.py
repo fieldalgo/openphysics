@@ -883,6 +883,68 @@ def _critical_speeds_3d():
     return critical_speeds_3d, dict(kwargs, mode_count=1)
 
 
+def _connected_elasticity_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.structural_connections3d import PointSpring, RigidLink, solve_connected_elasticity_3d
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    spring = PointSpring("end", translational_spring_stiffness=(1., 1., 1.))
+    return solve_connected_elasticity_3d, dict(
+        mesh=mesh, youngs_modulus=1., poisson_ratio=.25, links={"end": RigidLink("x1", position=(1., 0., 0.))},
+        prescribed_displacement={(int(n), a): 0. for n in mesh.boundary["x0"] for a in range(3)},
+        prescribed_points={("end", "rx"): 0.}, force={"end": (1., 0., 0.)}, moment={"end": (0., 1., 0.)},
+        springs={"ground": spring}, body_force_density=(0., 0., 1.), traction={"y0": (0., 1., 0.)})
+
+
+def _connected_modes_3d():
+    from galerkin.structural_connections3d import PointMass, solve_connected_modes_3d
+    _, options = _connected_elasticity_3d()
+    for name in ("force", "moment", "body_force_density", "traction"):
+        del options[name]
+    return solve_connected_modes_3d, dict(options, mass_density=1., point_masses={"end": PointMass(mass=1.)}, mode_count=1)
+
+
+def _point_mass():
+    from galerkin.structural_connections3d import PointMass
+    return PointMass, dict(mass=1., rotational_inertia=((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)))
+
+
+def _connected_bond_resultant():
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    from galerkin.structural_connections3d import solve_connected_elasticity_3d
+    import numpy as np
+    box = box_mesh(1, 1, 1, 1, 1, 1)
+    count = len(box.nodes)
+    tags = {f"{side}_{tag}": faces + shift for side, shift in (("a", 0), ("b", count))
+            for tag, faces in box.tagged_faces.items()}
+    mesh = Mesh3D(np.vstack((box.nodes, box.nodes + [1., 0., 0.])), np.vstack((box.tets, box.tets + count)),
+                  tagged_faces=tags)
+    result = solve_connected_elasticity_3d(
+        mesh, youngs_modulus=1., poisson_ratio=.25, bonded_interfaces=[("a_x1", "b_x0")],
+        prescribed_displacement={(int(n), a): 0. for n in box.boundary["x0"] for a in range(3)})
+    return result.bond_resultant, dict(face_tag="a_x1", position=(1., 0., 0.))
+
+
+def _rigid_link():
+    from galerkin.structural_connections3d import RigidLink
+    return RigidLink, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _distributing_link():
+    from galerkin.structural_connections3d import DistributingLink
+    return DistributingLink, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _point_spring():
+    from galerkin.structural_connections3d import PointSpring
+    return PointSpring, dict(first="p", translational_spring_stiffness=(1., 0., 0.),
+                             rotational_spring_stiffness=(0., 1., 0.), position=(0., 0., 0.))
+
+
+def _pretension_section():
+    from galerkin.structural_connections3d import PretensionSection
+    return PretensionSection, dict(faces=("a", "b"), axial_force=1.)
+
+
 def _random_vibration_3d():
     from galerkin.random_vibration3d import solve_random_vibration_3d
     from galerkin.mesh3d import box_mesh
@@ -3287,6 +3349,15 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # Craig-Bampton substructuring (2026-12-22)
                 "galerkin.substructuring3d:reduce_substructure_3d": _reduce_substructure_3d,
                 "galerkin.substructuring3d:solve_assembled_modes_3d": _assembled_modes_3d,
+                # links, springs and pretension sections of solids (2026-12-23)
+                "galerkin.structural_connections3d:solve_connected_elasticity_3d": _connected_elasticity_3d,
+                "galerkin.structural_connections3d:ConnectedElasticity3DResult.bond_resultant": _connected_bond_resultant,
+                "galerkin.structural_connections3d:solve_connected_modes_3d": _connected_modes_3d,
+                "galerkin.structural_connections3d:PointMass": _point_mass,
+                "galerkin.structural_connections3d:RigidLink": _rigid_link,
+                "galerkin.structural_connections3d:DistributingLink": _distributing_link,
+                "galerkin.structural_connections3d:PointSpring": _point_spring,
+                "galerkin.structural_connections3d:PretensionSection": _pretension_section,
                 # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve
                 "galerkin.response_spectrum3d:DesignSpectrum": _design_spectrum,
                 "galerkin.response_spectrum3d:DesignSpectrum.spectral_acceleration_at": _design_spectrum_at,

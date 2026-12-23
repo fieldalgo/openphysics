@@ -128,6 +128,7 @@
 | 상태 공간 모델을 NumPy·MATLAB 파일과 FMI 3.0 FMU로 | `galerkin.state_space_export.save_state_space`, `load_state_space`, `export_fmu` | [사용법, 검증, 한계](state_space_export.md) | — |
 | 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |
 | 회전하는 3D 고체: 모드, 캠벨 선도, 임계 속도(회전 좌표계) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [사용법과 검증](rotating_modes3d.md) | |
+| 3D 고체의 볼트 예하중, 강체 연결(RBE2)과 하중 분배(RBE3), 점 스프링, 점질량 | `galerkin.structural_connections3d.solve_connected_elasticity_3d`, `solve_connected_modes_3d` | [계약, 검증, 한계](structural_connections3d.md) | [볼트 이음](../../../../../../examples/galerkin/bolted_joint_3d.py) |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 이미 구한 2D·축대칭 자기장의 철손(후처리): 정현파는 Steinmetz, 주기 파형은 작은 루프를 나누는 iGSE, 히스테리시스·고전·초과로 나누는 Bertotti 분리, 영역 합계. 장에 되먹임 없음 | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [계약·검증·한계](core_loss.md) | — |
 | 응력·소성 변형률 이력의 피로 수명(후처리): rainflow 세기(ASTM E1049 3점), Basquin S–N 또는 Coffin–Manson 저주기 손상과 Miner 합, Goodman·Gerber·SWT 평균 응력 보정, 응력 텐서의 부호 있는 스칼라 축약 | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [계약, 검증, 한계](fatigue.md) | — |
@@ -236,6 +237,7 @@ src/galerkin/
   response_spectrum3d.py # Design spectra, SRSS and CQC combination, and the 3D response spectrum solve
   core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   substructuring3d.py # Craig-Bampton reduction of 3D parts and the modes of their assembly
+  structural_connections3d.py # Bolt preload, rigid and distributing links, point springs of 3D solids
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   fracture3d.py   # J, K_I, K_II, K_III along a planar 3D crack front (domain and interaction integrals)
   crack_growth.py # Paris-law crack growth life from a K table and a load history
