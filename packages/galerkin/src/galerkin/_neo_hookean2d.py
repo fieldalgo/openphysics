@@ -40,18 +40,34 @@ def _inverse(f):
     return inv / j[..., None, None], j
 
 
-def neo_hookean_plane_strain(f, mu, lam, *, tangent=False):
+def neo_hookean_plane_strain(f, mu, lam, *, tangent=False, displacement_gradient=None):
     """Energy density W (Pa), in-plane first Piola-Kirchhoff stress P (..., 2, 2) and optionally
-    A[..., i, J, k, L] = dP_iJ/dF_kL (Pa) of the plane-strain law; f (..., 2, 2) with det F > 0."""
+    A[..., i, J, k, L] = dP_iJ/dF_kL (Pa) of the plane-strain law; f (..., 2, 2) with det F > 0.
+
+    With displacement_gradient H = F - I the stress is formed without cancellation at small strain:
+    J - 1 = tr H + det H, ln J = log1p(J - 1), F^-T - I = (cof H - (J - 1) I) / J with cof H = [[H_11, -H_10],
+    [-H_01, H_00]], and P = mu (H - (F^-T - I)) + lambda ln J F^-T."""
     f = np.asarray(f, float)
     mu, lam = np.asarray(mu, float), np.asarray(lam, float)
     inv, j = _inverse(f)
     if not np.all(j > 0):
         raise ValueError("the deformation gradient must have a positive determinant")
-    log_j = np.log(j)
     inv_t = np.swapaxes(inv, -1, -2)
-    energy = mu / 2 * (np.einsum("...ij,...ij->...", f, f) - 2) - mu * log_j + lam / 2 * log_j ** 2
-    p = mu[..., None, None] * f + (lam * log_j - mu)[..., None, None] * inv_t
+    if displacement_gradient is None:
+        log_j = np.log(j)
+        energy = mu / 2 * (np.einsum("...ij,...ij->...", f, f) - 2) - mu * log_j + lam / 2 * log_j ** 2
+        p = mu[..., None, None] * f + (lam * log_j - mu)[..., None, None] * inv_t
+    else:
+        h = np.asarray(displacement_gradient, float)
+        jm1 = h[..., 0, 0] + h[..., 1, 1] + h[..., 0, 0] * h[..., 1, 1] - h[..., 0, 1] * h[..., 1, 0]
+        log_j = np.log1p(jm1)
+        cof = np.empty_like(h)
+        cof[..., 0, 0], cof[..., 1, 1] = h[..., 1, 1] - jm1, h[..., 0, 0] - jm1
+        cof[..., 0, 1], cof[..., 1, 0] = -h[..., 1, 0], -h[..., 0, 1]
+        inv_t_minus_i = cof / (1 + jm1)[..., None, None]
+        energy = (mu / 2 * (2 * (h[..., 0, 0] + h[..., 1, 1]) + np.einsum("...ij,...ij->...", h, h))
+                  - mu * log_j + lam / 2 * log_j ** 2)
+        p = mu[..., None, None] * (h - inv_t_minus_i) + (lam * log_j)[..., None, None] * inv_t
     if not tangent:
         return energy, p
     a = (mu[..., None, None, None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
@@ -77,11 +93,15 @@ class Bulk2D:
         self.rows = np.repeat(self.dofs, 6, axis=1).ravel()
         self.cols = np.tile(self.dofs, (1, 6)).ravel()
 
-    def gradient(self, u):
-        """(T, 2, 2) deformation gradients; the displacements relative to each triangle's first node first, so a
-        common translation does not round F."""
+    def displacement_gradient(self, u):
+        """(T, 2, 2) displacement gradients H = F - I; the displacements relative to each triangle's first node
+        first, so a common translation does not round them."""
         local = np.asarray(u, float).reshape(-1, 2)[self.t]
-        return _EYE + np.einsum("tai,taJ->tiJ", local - local[:, :1], self.grad)
+        return np.einsum("tai,taJ->tiJ", local - local[:, :1], self.grad)
+
+    def gradient(self, u):
+        """(T, 2, 2) deformation gradients."""
+        return _EYE + self.displacement_gradient(u)
 
     def jacobian(self, u):
         f = self.gradient(u)
@@ -90,8 +110,8 @@ class Bulk2D:
     def internal(self, u, *, tangent=False):
         """Internal force (2N,), energy (J per m of depth), and with tangent the sparse tangent (2N, 2N) and the
         absolute force sum_e A |P| |grad N| (2N,) (the rounding scale of the force)."""
-        f = self.gradient(u)
-        out = neo_hookean_plane_strain(f, self.mu, self.lam, tangent=tangent)
+        h = self.displacement_gradient(u)
+        out = neo_hookean_plane_strain(_EYE + h, self.mu, self.lam, tangent=tangent, displacement_gradient=h)
         local = np.einsum("t,tiJ,taJ->tai", self.area, out[1], self.grad).reshape(-1, 6)
         force = np.zeros(self.size)
         np.add.at(force, self.dofs, local)
@@ -108,8 +128,9 @@ class Bulk2D:
     def fields(self, u):
         """Per element: F (T,2,2), J (T,), in-plane P (T,2,2), Cauchy stress (T,3,3) with sigma_zz, Green-Lagrange
         strain (T,3) as (E_xx, E_yy, 2 E_xy) and the Cauchy stress (T,3) as (sigma_xx, sigma_yy, sigma_xy)."""
-        f = self.gradient(u)
-        _, p = neo_hookean_plane_strain(f, self.mu, self.lam)
+        h = self.displacement_gradient(u)
+        f = _EYE + h
+        _, p = neo_hookean_plane_strain(f, self.mu, self.lam, displacement_gradient=h)
         _, j = _inverse(f)
         sig2 = p @ np.swapaxes(f, -1, -2) / j[:, None, None]
         sigma = np.zeros((len(f), 3, 3))
