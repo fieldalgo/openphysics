@@ -401,7 +401,8 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이 30초 이상인 시험입니다(약 30,000개 중 293개, 전체 시험 시간의 약 70%). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
 설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
-모두 돕니다(`--changed-files=PATH`). 패키지 코드만 바꾼 경우에는 그 코드의 느린 시험이 돌지 않으므로, 해당하는
+모두 돕니다(`--changed-files=PATH`). 패키지 코드만 바꾸거나 여러 시험이 함께 쓰는
+파일(`*_cases.py`, `conftest.py`, 저장된 기준값)만 바꾼 경우에는 그것을 쓰는 느린 시험이 돌지 않으므로, 해당하는
 시험을 로컬에서 돌리고 pull request에 적으십시오. 느린 시험이나 설치한 패키지에서만 드러나는 실패는 `main`에서
 나타납니다. 그 상태를 배포하기 전에 고치거나 되돌리십시오. `Release` 워크플로는 전체 실행(main push나
 수동 실행)이 통과한 커밋만 올립니다. 빠른 시험을 로컬에서 돌리거나, 브랜치에서 모든 시험을 CI로 돌리려면:
