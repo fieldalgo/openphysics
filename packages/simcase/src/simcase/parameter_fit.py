@@ -1666,18 +1666,43 @@ def _drift(parameters, x, directions) -> dict:
     return out
 
 
-def _covariance(J, free: list, norms, r, absolute: bool):
-    """(covariance in SI of the ``free`` columns, s^2 or None), the columns scaled to unit length for the solve."""
+def _truncated(Jn, tau: float):
+    """(the inverse of Jn^T Jn over the singular directions of Jn at or above tau x s_max, the number kept, the dropped
+    directions as rows) for unit-length columns Jn (amendment 5e)."""
     import numpy as np
+    _, s, vt = np.linalg.svd(Jn, full_matrices=False)
+    keep = s >= tau * s[0] if s.size else np.zeros(0, dtype=bool)
+    A = (vt[keep].T / s[keep] ** 2) @ vt[keep]
+    return A, int(keep.sum()), vt[~keep]
+
+
+def _normal_inverse(J, free: list, norms, support, tau):
+    """(the inverse normal matrix of the ``free`` unit columns, the rank it carries, the columns it was taken over).
+    With ``support`` (the free parameters plus the members of the dropped directions, amendment 5e) the inverse is
+    the truncated one over the support, so only the dropped directions are held; else the plain inverse."""
+    import numpy as np
+    if support is not None and tau is not None and set(support) != set(free):
+        cols = list(support)
+        A, rank, _ = _truncated(J[:, cols] / norms[cols], tau)
+        idx = [cols.index(j) for j in free]
+        return A, rank, cols, idx
     Jn = J[:, free] / norms[free]
-    cov = np.linalg.inv(Jn.T @ Jn) / np.outer(norms[free], norms[free])
+    return np.linalg.inv(Jn.T @ Jn), len(free), list(free), list(range(len(free)))
+
+
+def _covariance(J, free: list, norms, r, absolute: bool, support=None, tau=None):
+    """(covariance in SI of the ``free`` columns, s^2 or None), the columns scaled to unit length for the solve; with
+    ``support`` and ``tau`` only the dropped directions of the support are held (amendment 5e)."""
+    import numpy as np
+    A, rank, _cols, idx = _normal_inverse(J, free, norms, support, tau)
+    cov = A[np.ix_(idx, idx)] / np.outer(norms[free], norms[free])
     if absolute:
         return cov, None
-    scale = float(r @ r / (len(r) - len(free)))
+    scale = float(r @ r / (len(r) - rank))
     return cov * scale, scale
 
 
-def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
+def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool, support=None, tau=None):
     """(covariance in SI of the ``free`` columns, the pooled s^2 or None, {dof, scale, kind, nu}) with several
     curves or a weight other than 1. With sigma absolute the weights are emphasis: the sandwich
     (J_s^T W J_s)^-1 (J_s^T W^2 J_s) (J_s^T W J_s)^-1, or (J_s^T J_s)^-1 when every weight is equal. With the scale
@@ -1686,10 +1711,11 @@ def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
     import numpy as np
     w = model.row_weight()
     sw = np.sqrt(w)
-    m, nf = len(r), len(free)
-    Jn = J[:, free] / norms[free]
-    A = np.linalg.inv(Jn.T @ Jn)
-    outer = np.outer(norms[free], norms[free])
+    A, nf, cols, idx = _normal_inverse(J, free, norms, support, tau)     # nf: the rank carried (amendment 5e)
+    m = len(r)
+    Jn = J[:, cols] / norms[cols]
+    outer = np.outer(norms[cols], norms[cols])
+    pick = np.ix_(idx, idx)
     rc = model.row_curve()
     # P maps the sigma-scaled data to the fitted values: J_s (J^T J)^-1 J^T sqrt(W), J_s = J / sqrt(w) by row
     P = (Jn / sw[:, None]) @ A @ (Jn.T * sw[None, :])
@@ -1702,11 +1728,11 @@ def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
             cov = A / outer if w[0] == 1.0 else A / outer * float(w[0])
         else:
             cov = (A @ (Jn.T @ (Jn * w[:, None])) @ A) / outer
-        return cov, None, extra
+        return cov[pick], None, extra
     pooled = float(r @ r / (m - nf))
     if len(model.curves) == 1:
-        extra.update(scale=[pooled / model.curves[0].weight], kind=["own"], nu=[float(m - nf)] * nf)
-        return A / outer * pooled, pooled, extra
+        extra.update(scale=[pooled / model.curves[0].weight], kind=["own"], nu=[float(m - nf)] * len(free))
+        return (A / outer * pooled)[pick], pooled, extra
     e2 = (r / sw) ** 2
     var = np.empty(m)
     kinds, scales = [], []
@@ -1721,8 +1747,8 @@ def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
         scales.append(s2)
     extra.update(scale=scales, kind=kinds)
     if all(k == "pooled" for k in kinds):
-        extra["nu"] = [float(m - nf)] * nf
-        return A / outer * pooled, pooled, extra
+        extra["nu"] = [float(m - nf)] * len(free)
+        return (A / outer * pooled)[pick], pooled, extra
     wv = w * var
     cov = (A @ (Jn.T @ (Jn * wv[:, None])) @ A) / outer
     groups, dofs = [], []
@@ -1737,10 +1763,10 @@ def _multi_covariance(model: "_Model", J, free: list, norms, r, absolute: bool):
     if pooled_rows.any():
         groups.append(pooled_rows)
         dofs.append(float(m - nf))
-    parts = np.array([np.diag(A @ (Jn[g].T @ (Jn[g] * wv[g][:, None])) @ A) for g in groups])
+    parts = np.array([np.diag(A @ (Jn[g].T @ (Jn[g] * wv[g][:, None])) @ A)[idx] for g in groups])
     nu = parts.sum(axis=0) ** 2 / np.sum(parts ** 2 / np.array(dofs)[:, None], axis=0)
     extra["nu"] = [float(v) for v in nu]
-    return cov, pooled, extra
+    return cov[pick], pooled, extra
 
 
 def _least(A, b, tau: float):
@@ -2070,7 +2096,7 @@ def _polish(model: _Model, best: dict, parameters, jacobian_at, rounds: int = 3)
 
 
 def _probe(model: "_Model", parameters, x, J, r, model_values, trial: list, out: dict, settings: dict,
-           jac: dict) -> None:
+           jac: dict, support=None, hold=None) -> None:
     """The chi-square probe (amendment 5, section 2, with 5a): along each eigen-direction of the correlation of the
     determined free parameters ``trial``, weakest first, move by PROBE_T predicted standard deviations (at least
     PROBE_MIN_STEPS difference steps; shortened to the box) and compare chi^2's rise with ||J d||^2. A direction whose
@@ -2080,8 +2106,9 @@ def _probe(model: "_Model", parameters, x, J, r, model_values, trial: list, out:
     names = [p.name for p in parameters]
     ranges = np.array([p.range for p in parameters])
     began = time.perf_counter()
-    cov = (_covariance(J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"])[0] if model.single else
-           _multi_covariance(model, J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"])[0])
+    cov = (_covariance(J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"], support, hold)[0]
+           if model.single else
+           _multi_covariance(model, J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"], support, hold)[0])
     se = np.sqrt(np.maximum(np.diag(cov), 0.0))
     record = out["identifiability"].setdefault("probe", [])
     out["identifiability"]["probe_rule"] = {"t": PROBE_T, "factor": PROBE_FACTOR, "min_steps": PROBE_MIN_STEPS,
@@ -2151,7 +2178,7 @@ def _probe(model: "_Model", parameters, x, J, r, model_values, trial: list, out:
             at = ", ".join(f"{p.name} = {_start_text(p, better['point'][j])}" for j, p in enumerate(parameters))
             out["stopped_early"] = (f"the search stopped before the optimum: chi^2 falls by {-better['observed']:.3g} "
                                     f"along {', '.join(members)} (the probe); fit again from the better point the "
-                                    f"probe found: {at}")
+                                    f"probe found: {at}, or with narrower bounds")
         record.append({"direction": {names[j]: float(u[a]) for a, j in enumerate(trial)}, "t": PROBE_T,
                        "sides": sides, "verdict": verdict, "members": members})
         if verdict == "pass":
@@ -2243,11 +2270,24 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     for j in range(n):
         side = _bound_side(parameters[j], float(x[j]), float(gradient[j]), float(norms[j] ** 2))
         out["side"][j] = side
+    # amendment 5e: only the dropped directions of the visible parameters not at a bound are held; a parameter with
+    # a component above DIRECTION_WEIGHT in one of them is not determined, every other one takes its marginal
+    # covariance from the truncated inverse
+    support = [j for j in live if out["side"][j] == 0]
+    hold, rank = None, None
+    if support:
+        _, kept, dropped = _truncated(J[:, support] / norms[support], tau)
+        if len(dropped):
+            hold, rank = tau, kept
+            for v in dropped:
+                out["in_undetermined"].update(names[j] for a, j in enumerate(support) if abs(v[a]) > DIRECTION_WEIGHT)
+    out["identifiability"]["held"] = "the dropped directions" if hold is not None else "the parameters"
     # a parameter outside an undetermined direction can still move with it, by a small weight: when moving along
     # the direction across the box shifts it by more than its standard error, its interval would be tight and wrong
     drift = _drift(parameters, x, out["not_determined"])
     trial = [j for j in range(n) if names[j] not in out["in_undetermined"] and out["side"][j] == 0]
     if drift and trial:
+        # the drift is judged against the standard error with every member held (the conservative one, amendment 5e)
         provisional = (_covariance(J, trial, norms, r, settings["absolute"])[0] if model.single else
                        _multi_covariance(model, J, trial, norms, r, settings["absolute"])[0])
         for a, j in enumerate(trial):
@@ -2255,14 +2295,15 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
                 out["in_undetermined"].add(names[j])
     trial = [j for j in range(n) if names[j] not in out["in_undetermined"] and out["side"][j] == 0]
     if trial:
-        _probe(model, parameters, x, J, r, model_values, trial, out, settings, jac)
+        _probe(model, parameters, x, J, r, model_values, trial, out, settings, jac, support, hold)
     withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
     free = [j for j in range(n) if j not in withheld]
-    out["conditional_on"] = [names[j] for j in withheld]
-    out["dof"] = m - len(free)
+    # with only the dropped directions held, the members are not held: no interval is conditional on them
+    out["conditional_on"] = [names[j] for j in withheld if hold is None or out["side"][j] != 0]
+    out["dof"] = m - (rank if hold is not None else len(free))
     extra = None
     if free and not model.single:
-        cov, pooled, extra = _multi_covariance(model, J, free, norms, r, settings["absolute"])
+        cov, pooled, extra = _multi_covariance(model, J, free, norms, r, settings["absolute"], support, hold)
         if settings["absolute"] and not np.all(model.row_weight() == model.row_weight()[0]):
             out["dof"] = float(sum(extra["dof"]))
     out["extra"] = extra
@@ -2301,7 +2342,7 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
             out["curves"] = _curve_blocks(model, parameters, J, r, model_values, out, settings, jac, free, extra)
         return out
     if model.single:
-        cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"])
+        cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"], support, hold)
         if out["scale"] is not None:
             out["scale"] *= model.data_scale ** 2       # s^2 in the data's units (the covariance needs no change)
     else:
