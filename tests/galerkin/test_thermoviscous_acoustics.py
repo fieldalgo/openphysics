@@ -16,10 +16,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_support"))
 
 from thermoviscous_cases import (Duct, back_wall_pressure, errors, kernel, polar_mesh, resonance,  # noqa: E402
-                                 resonator_mesh)
+                                 resonator_mesh, slit_wall_loss)
 from thermoviscous_meshes import grid_mesh  # noqa: E402
 from thermoviscous_reference import (SHAPES, Air, DuctMode, SphereField, layer_condition_wavenumber,  # noqa: E402
-                                     low_reduced_frequency)
+                                     adiabatic_wavenumber, low_reduced_frequency)
 from galerkin import thermoviscous_acoustics as tv  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
 
@@ -82,7 +82,8 @@ def test_g5_mesh_advice_and_warning():
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             duct.solve()
-        assert [w.category for w in caught] == ([tv.ThermoviscousResolutionWarning] if ratio > 1 else [])
+        high = [w.category for w in caught if "times as high" in str(w.message)]
+        assert high == ([tv.ThermoviscousResolutionWarning] if ratio > 1 else [])
         assert duct.result.boundary_layer_resolution["right"] == pytest.approx(ratio)
         loss = errors(duct.extract()[0], exact)[1]
         print(ratio, loss)
@@ -186,6 +187,44 @@ def test_g12_resonator_both_models():
     assert abs(f2 / f1 - 1) <= 1e-2 and abs(q2 / q1 - 1) <= 0.1
 
 
+@pytest.mark.parametrize("ratio", [1, 3, 10])
+@pytest.mark.filterwarnings("ignore::galerkin.thermoviscous_acoustics.ThermoviscousResolutionWarning")
+def test_d6_adiabatic_walls(ratio):
+    """The closed form is of the low reduced frequency model: isentropic compression, viscous walls."""
+    duct = Duct("slit", ratio * AIR.delta_v, AIR, adiabatic=True).solve()
+    whole, loss = errors(duct.extract()[0], adiabatic_wavenumber(duct.a, AIR))
+    viscous, thermal = duct.dissipation()
+    print(ratio, whole, loss, thermal / viscous)
+    assert whole <= 1e-3 and loss <= 5e-3 and thermal <= 1e-3 * viscous
+
+
+def test_adiabatic_walls_in_the_wall_condition():
+    """The thermal term alone is dropped: the closed form without it, and no thermal loss."""
+    duct = Duct("slit", 10 * AIR.delta_v, AIR, layer=True, adiabatic=True).solve()
+    assert duct.result.thermal_dissipation_per_depth == 0.0
+    assert errors(duct.extract()[0], adiabatic_wavenumber(duct.a, AIR))[1] <= 1e-4
+
+
+def test_d13_duct_end_check():
+    air = AIR.at(frequency=2000.0)
+    thin = min(air.delta_v, air.delta_t)
+    exact, _, _ = slit_wall_loss(thin / 8, air)
+    assert abs(slit_wall_loss(thin / 4, air)[0] / exact - 1) <= 1e-3
+    fine, ratio, messages = slit_wall_loss(thin, air)
+    print(ratio, fine / exact - 1)
+    assert ratio == pytest.approx(1) and abs(fine / exact - 1) <= 5e-3 and messages == []
+    coarse, ratio, messages = slit_wall_loss(0.5e-3, air)
+    print(ratio, coarse / exact - 1)
+    assert 8 <= ratio <= 12 and abs(coarse / exact - 1) >= 1e-2
+    assert len(messages) == 1 and "meets a driven or open end" in messages[0]
+
+
+def test_overlapping_tags_are_named():
+    twin = Mesh(SMALL.nodes, SMALL.triangles, {}, {**SMALL.boundary_edges, "lid": SMALL.boundary_edges["top"]})
+    with pytest.raises(ValueError, match="'lid' shares an edge with .* tag 'top'"):
+        tv.solve_thermoviscous_acoustics(twin, **AIR.arguments(), **DRIVE, slip_walls=("top",), adiabatic_walls=("lid",))
+
+
 def test_layer_condition_warns_outside_its_range():
     a = 5 * AIR.delta_v
     with pytest.warns(tv.ThermoviscousResolutionWarning, match="radius of curvature"):
@@ -235,6 +274,8 @@ def test_g14_refusals_of_both_models(solve, layer):
             solve(SMALL, **{**good, name: "1"})
     with pytest.raises(TypeError, match="slip_walls"):
         solve(SMALL, **good, slip_walls="top")
+    with pytest.raises(TypeError, match="adiabatic_walls"):
+        solve(SMALL, **good, adiabatic_walls="top")
     turned = Mesh(SMALL.nodes @ np.array([[1.0, 0.1], [-0.1, 1.0]]), SMALL.triangles, {}, SMALL.boundary_edges)
     with pytest.raises(ValueError, match="parallel"):
         solve(turned, **good, slip_walls=("top",))
