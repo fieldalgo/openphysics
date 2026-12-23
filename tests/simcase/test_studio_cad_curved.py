@@ -8,8 +8,7 @@ its ends held flat, the bore moves by Lame's plane strain formula, and with its 
 comparison. The nodes are checked alone too: skin nodes stay, every element is proved, both sides of a separated contact
 get the same bits, and a face that would fold goes back whole.
 
-Until the worker's reader takes the key, the tests take it out of the copy of the document the worker reads. They need the
-CAD worker and the compiled mesher, and are skipped without them.
+The tests need the CAD worker and the compiled mesher, and are skipped without them.
 """
 import copy
 import math
@@ -36,16 +35,9 @@ class Jobs:
 
 
 @pytest.fixture(autouse=True)
-def native(monkeypatch):
+def native():
     if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
-    real = cad_replay.replay
-
-    def replay(doc, *args, **kwargs):
-        if isinstance(doc, dict) and doc.get("studies"):
-            doc = dict(doc, studies=[{k: v for k, v in s.items() if k != "element_shape"} for s in doc["studies"]])
-        return real(doc, *args, **kwargs)
-    monkeypatch.setattr(cad_replay, "replay", replay)
 
 
 def quarter(core=False):
