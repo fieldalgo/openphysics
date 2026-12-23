@@ -88,6 +88,55 @@ JSON objects keep their key order when simcase reads and writes them (`model.jso
   exterior boundary but the axis has a prescribed velocity; otherwise the stress-free and traction
   boundaries set it. The summary says which (`pressure_gauge`).
 
+## Example: pressure loss in a pipe
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Water in a 10 mm pipe, 0.05 m/s",
+  "geometry": {"version": 1, "components": {"pipe": {
+    "dimension": "axisymmetric", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 500},
+    "background": {"material": "water"}}}},
+  "materials": {"water": {"dynamic_viscosity": "1.002e-3 Pa s", "mass_density": "998 kg/m^3"}},
+  "physics": {"flow": {
+    "type": "flow.navier_stokes2d",
+    "prescribed_velocity": {"right": ["0 m/s", "0 m/s"], "bottom": ["0 m/s", "0.05 m/s"]},
+    "traction": {"top": ["0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.8 mm"}
+}
+```
+
+Saved as `pipe.json` and run with `python -m simcase run pipe.json`, it gives a flow that develops along the pipe. Take the
+loss per metre from the pressure away from both ends, and check it against Hagen–Poiseuille, 128 μ Q / (π D⁴):
+
+```python
+import json, math
+import numpy as np
+f = np.load("pipe_results/fields.npz")
+summary = json.load(open("pipe_results/summary.json"))
+z, p = f["node_coordinates"][:, 1], f["pressure"]
+mean = lambda at: p[abs(z - at) < 1e-3].mean()                       # the pressure is uniform across a developed pipe
+slope = (mean(0.35) - mean(0.45)) / 0.10                             # Pa/m, away from both ends
+flow = summary["volumetric_flow_rate"]["top"]["value"]               # m^3/s
+print("pressure loss", slope, "Pa/m; Hagen-Poiseuille", 128 * 1.002e-3 * flow / (math.pi * 0.010**4), "Pa/m")
+print("flow over the inlet's v A", flow / (0.05 * math.pi * 0.005**2))
+```
+
+```text
+pressure loss 15.4146302641744 Pa/m; Hagen-Poiseuille 15.363999999999995 Pa/m
+flow over the inlet's v A 0.9583333333333329
+```
+
+- **The flow is 4 % below v A.** The wall holds the corner point of the inlet at rest, so the velocity falls to zero across
+  the inlet's last element. The missing part shrinks with the element: 4.2, 2.1 and 1.0 % at 0.8, 0.4 and 0.2 mm. Use the
+  flow rate of the summary, not v A, in any comparison.
+- **The whole pressure drop is larger** than the slope times the length by the entrance loss, where the profile develops.
+- **Laminar only.** Compute Re = ρ v D / μ first (here 498). Above about 2300 a real pipe flow is turbulent, but the solve
+  still converges to a laminar one without a warning: at 1 m/s (Re 9960) this pipe, 1 m long, gives 720 Pa where the Blasius
+  friction factor gives 1580 Pa. Use a friction-factor formula there; the
+  [Spalart–Allmaras solver](../galerkin/rans.md) is experimental and planar.
+
 ## Corner triangles are split
 
 Taylor–Hood loses its inf-sup stability on a triangle whose three vertices all lie on

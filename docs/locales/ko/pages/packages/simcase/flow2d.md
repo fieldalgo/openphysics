@@ -78,6 +78,53 @@ Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습�
 - 축을 뺀 모든 바깥 경계에 속도가 지정되면 압력 평균이 0입니다(축대칭은 2πr 측도). 아니면 응력 없음·견인 경계가
   압력을 정합니다. 요약의 `pressure_gauge`가 어느 쪽인지 말합니다.
 
+## 예제: 관의 압력 손실
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Water in a 10 mm pipe, 0.05 m/s",
+  "geometry": {"version": 1, "components": {"pipe": {
+    "dimension": "axisymmetric", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 500},
+    "background": {"material": "water"}}}},
+  "materials": {"water": {"dynamic_viscosity": "1.002e-3 Pa s", "mass_density": "998 kg/m^3"}},
+  "physics": {"flow": {
+    "type": "flow.navier_stokes2d",
+    "prescribed_velocity": {"right": ["0 m/s", "0 m/s"], "bottom": ["0 m/s", "0.05 m/s"]},
+    "traction": {"top": ["0 Pa", "0 Pa"]}}},
+  "mesh": {"element_size": "0.8 mm"}
+}
+```
+
+`pipe.json`으로 저장하고 `python -m simcase run pipe.json`으로 실행하면 관을 따라 발달하는 유동이 나옵니다. 1 m당 손실은
+양 끝에서 떨어진 곳의 압력에서 구하고, Hagen–Poiseuille 식 128 μ Q / (π D⁴)과 비교합니다.
+
+```python
+import json, math
+import numpy as np
+f = np.load("pipe_results/fields.npz")
+summary = json.load(open("pipe_results/summary.json"))
+z, p = f["node_coordinates"][:, 1], f["pressure"]
+mean = lambda at: p[abs(z - at) < 1e-3].mean()                       # the pressure is uniform across a developed pipe
+slope = (mean(0.35) - mean(0.45)) / 0.10                             # Pa/m, away from both ends
+flow = summary["volumetric_flow_rate"]["top"]["value"]               # m^3/s
+print("pressure loss", slope, "Pa/m; Hagen-Poiseuille", 128 * 1.002e-3 * flow / (math.pi * 0.010**4), "Pa/m")
+print("flow over the inlet's v A", flow / (0.05 * math.pi * 0.005**2))
+```
+
+```text
+pressure loss 15.4146302641744 Pa/m; Hagen-Poiseuille 15.363999999999995 Pa/m
+flow over the inlet's v A 0.9583333333333329
+```
+
+- **유량이 v A보다 4 % 작습니다.** 입구의 모서리 점은 벽이 멈춰 두므로, 입구의 마지막 요소에서 속도가 0까지 떨어집니다.
+  빠지는 양은 요소와 함께 줄어, 0.8, 0.4, 0.2 mm에서 4.2, 2.1, 1.0 %입니다. 비교할 때는 v A가 아니라 요약의 유량을 쓰세요.
+- **전체 압력 강하는** 기울기 곱하기 길이보다 입구 손실만큼 큽니다. 입구에서는 속도 분포가 발달하기 때문입니다.
+- **층류에만 맞습니다.** 먼저 Re = ρ v D / μ를 계산하세요(여기서는 498). 약 2300을 넘으면 실제 관 유동은 난류지만, 풀이는
+  경고 없이 층류로 수렴합니다. 1 m/s(Re 9960)에서 길이 1 m인 이 관은 720 Pa를 주는데, Blasius 마찰 계수로는 1580 Pa입니다.
+  그 범위에서는 마찰 계수 식을 쓰세요. [Spalart–Allmaras 풀이](../galerkin/rans.md)는 실험 단계이고 평면 전용입니다.
+
 ## 모서리 삼각형은 나눕니다
 
 세 꼭짓점이 모두 속도 지정 경계 위인 삼각형에서는 Taylor–Hood가 inf-sup 안정성을 잃으므로 galerkin이 그 삼각형을
