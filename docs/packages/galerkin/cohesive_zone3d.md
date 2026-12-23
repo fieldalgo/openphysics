@@ -81,7 +81,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   3 % of the work.
 - A second `RuntimeWarning` names the load step with the fewest elements across the softening zone, where the traction falls from its peak
   to zero, if they are fewer than 2. The number is 1 over the area mean, in the zone, of the share of that fall an element
-  spans; before the crack grows it is larger. It was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
+  spans; before the crack grows it is larger. It is taken after every substep, the fewest of a step is `softening_zone_element_count`, and it is 0
+  if points separate while no element holds part of the fall, that is when the zone is shorter than an element. At the load steps it was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
   saws. The bound was set after those runs, between A and C; mesh C would get the warning. A mesh between them, run afterwards with elements of
   4/3 mm, has 1.8 to 2.1 and gets it too: its load is within 2.5 % of fracture mechanics (A 1.02 %, C 6.7 %) and is the same in steps of 0.05 and
   0.2 mm to 1.2e-11, with 9 dissipation-controlled substeps.
@@ -101,6 +102,7 @@ are the midpoints of the edges 01, 12 and 20 of that row.
 | `damage`, `mean_damage` | (S, E, 3), (S, E) | 1 | damage at the points, and its mean per element |
 | `delaminated_area`, `process_zone_area` | (S,) | m² | area with damage 1 (the initial damage included), and with 0 < damage < 1 |
 | `dissipated_energy`, `external_work`, `strain_energy` | (S,) | J | energies since the start of the load path; bodies plus elastic interface |
+| `softening_zone_element_count` | (S,) | 1 | fewest interface elements across the softening zone in the step, a real number; inf while nothing softens |
 | `iteration_count`, `substep_count`, `dissipation_control_substep_count` | (S,) | 1 | Newton iterations and substeps of the step |
 | `displacement` | (N, 3) | m | last step |
 | `interface_separation`, `interface_traction` | (E, 3, 3) | m, Pa | last step, [sliding 1, sliding 2, opening] at the points |
@@ -225,6 +227,8 @@ damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
 - One pair of tags per call, matching triangle to triangle.
 - Resolve the cohesive zone with at least four elements along the direction of growth, and check the convergence. On coarser meshes the force
   depends on the steps too; the warning starts only below about two by its own count, which was 0.6 to 0.75 of the formula's in the DCB runs.
+- That count is too low where elements are long across the width and the front runs obliquely to them, because it then measures part of
+  their length: a warning there can come from a mesh that is fine enough in the direction of growth.
 - `external_work` is a trapezoidal sum over the substeps: begin with a step without damage, take small steps where the force changes, and a step at the earlier maximum
   when reloading.
 - A direct solver factors the whole model in every Newton iteration, so time and memory grow fast with the model.
