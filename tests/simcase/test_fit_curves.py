@@ -535,6 +535,45 @@ def test_m7d_the_share_of_fits_that_flag_a_curve_without_a_bias(m6_draws):
         assert share <= limit, (k, share)
 
 
+SLOPES = (2.0, -1.0, 0.5, 1.5, -2.0)
+LINE_ROWS = (12, 8, 10, 6, 9)
+
+
+def lines_spec(ys):
+    """Amendment 3a: K curves y = t1 + t_(k+1) x, no sigma."""
+    curves = []
+    for k, y in enumerate(ys):
+        x = np.linspace(0, 1, LINE_ROWS[k])
+        curves.append({"name": f"L{k + 1}", "model": line_model(f"L{k + 1}", {"t1": np.ones(x.size), f"s{k + 1}": x}),
+                       "parameters": ["t1", f"s{k + 1}"], "data": curve_rows(f"L{k + 1}_", y)})
+    names = ["t1"] + [f"s{k + 1}" for k in range(len(ys))]
+    return {"parameters": [{"name": n, "lower": -10, "upper": 10, "start": 0} for n in names], "curves": curves}
+
+
+def lines_draws(count, seed):
+    rng = np.random.default_rng(seed)
+    flagged = 0
+    for _ in range(400):
+        ys = []
+        for k in range(count):
+            x = np.linspace(0, 1, LINE_ROWS[k])
+            ys.append(1.0 + SLOPES[k] * x + rng.normal(0, 0.1, x.size))
+        result = fit(lines_spec(ys))
+        assert result.status == "converged", result.message
+        flagged += bool(result.disagreeing)
+    return flagged
+
+
+def test_m7d_false_alarms_without_sigma_for_two_three_and_five_curves(m6_draws):
+    # amendment 3a: 400 draws for each count (2: M6's draws; 3: default_rng(13); 5: default_rng(15)); each share at most
+    # 0.01 + 3 sqrt(0.01 0.99 / 400), the 1200 together at most 0.01 + 3 sqrt(0.01 0.99 / 1200)
+    flagged = {2: sum(bool(d[2].disagreeing) for d in m6_draws), 3: lines_draws(3, 13), 5: lines_draws(5, 15)}
+    print("M7d without sigma, fits that flag a curve:", {k: v / 400 for k, v in flagged.items()})
+    for count, n in flagged.items():
+        assert n / 400 <= 0.01 + 3 * math.sqrt(0.01 * 0.99 / 400), (count, n)
+    assert sum(flagged.values()) / 1200 <= 0.01 + 3 * math.sqrt(0.01 * 0.99 / 1200), flagged
+
+
 def knee(a):
     return a if a <= 4 else 4 + (a - 4) - (a - 4) ** 2 / 16
 
