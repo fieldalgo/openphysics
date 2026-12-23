@@ -11,7 +11,7 @@ import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
-SLOW = {"duct_startup", "square_cylinder_shedding"}
+SLOW = {"duct_startup", "pollu", "square_cylinder_shedding"}
 
 
 @pytest.fixture
@@ -62,3 +62,28 @@ def test_the_l_frame_pushed(problems):
     document = problems.load("l_frame")
     document["physics"]["frame"]["nodal_loads"][0]["force"][0] = "-1 N"
     assert problems.solve("l_frame", document)["buckling load, pulled"] == pytest.approx(0.680, rel=0.02)
+
+
+@pytest.mark.slow
+def test_the_other_walls_of_the_cavity(problems):
+    """Walls that conduct like the fluid, and ten times as well."""
+    for conductivity, want in ((0.0257, 2.08), (0.257, 3.72)):
+        document = problems.load("thick_wall_cavity")
+        document["materials"]["wall"]["thermal_conductivity"] = f"{conductivity} W/(m K)"
+        assert problems.solve("thick_wall_cavity", document)["Nusselt number"] == pytest.approx(want, rel=0.02)
+
+
+def test_the_gas_slab_between_the_published_and_the_exact_flux():
+    """participating_gas_slab.json is this published problem: 0.798 in the table, 0.7694 exactly."""
+    import json
+    import sys
+    from simcase import Document, run
+    sys.path.insert(0, str(EXAMPLES))
+    try:
+        from published_problems import gas_slab
+    finally:
+        sys.path.remove(str(EXAMPLES))
+    document = json.loads((EXAMPLES / "participating_gas_slab.json").read_text(encoding="utf-8"))
+    result = run(Document.from_dict(document), verbose=False)
+    flux = gas_slab(document, result.arrays(), result)["total heat flux"]
+    assert flux == pytest.approx(0.798, rel=0.06) and flux == pytest.approx(0.7694, rel=1e-3)
