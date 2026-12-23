@@ -870,6 +870,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Until it lands, check the energy balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt."
   - **Impact:** 2D fluid–structure interaction: not established: "The tip's time order is therefore not met (0.65)"
 
+### [fsi3d.md](../packages/galerkin/fsi3d.md)
+
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: the same with the 1/volume stiffness (the default) on the moved grid; Registered: reproduced within 1e-12; Measured: 2.5e-2; Verdict: **registered, not met**: the gate does not hold for this operator on unequal volumes
+  - **Cause:** "which do not cancel for unequal volumes"
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "the same with the 1/volume stiffness (the default) on the moved grid"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-a, B1: u_x(A), u_y(A), drag, lift against 2D; Registered: each within 1 %; Measured: u_x +0.46 %, u_y −1.81 %, drag −0.008 %, lift −0.12 %; Verdict: u_x, drag, lift met; u_y **registered, not met** (1.81 %)
+  - **Cause:** "The difference is in the flow's load on the bar on the split prisms, a discretization error."
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "u_y **registered, not met** (1.81 %)"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-b, the 3D–2D difference at B2 against B1, each quantity; Registered: smaller at B2; Measured: no B2 state: the registered "gmres" flow solve fails in the first coupling iteration; Verdict: **not decidable**
+  - **Cause:** "The slab's cells are stretched"
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "S-b, the 3D–2D difference at B2 against B1, each quantity"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-c, max \|u_z\| / max \|u\| of the fluid; Registered: ≤ 1e-2 at B1 and B2, smaller at B2; Measured: B1 1.55e-3; no B2 state; Verdict: B1 met; B2 part **not decidable**
+  - **Cause:** "The slab's cells are stretched"
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "B2 part **not decidable**"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): At B2 (140,696 flow unknowns) the registered linear solver, "gmres" (fixed in advance because "direct" took 49 min and 9.2 GiB at 115,700 unknowns in the 3D Navier–Stokes record), does not converge: in the first flow solve of the first coupling iteration GMRES reaches its 1000 iterations at a relative residual of 1.4e-8 against the inexact Newton target 6.7e-11, after 21 minutes. The slab's cells are stretched: the depth 0.05 m against edges of about 1 mm near the body gives an edge ratio of 43.6 (20.6 on B1), and `solve_navier_stokes_3d` does not validate "gmres" above 4. "direct" there is estimated at about 14 GiB, beyond the registered 4 GB. So S-b and the B2 part of S-c are not decidable as registered; the 2D reference at B2 (u_x 2.26923e-5, u_y 8.13825e-4, drag 14.28984, lift 0.764612) was computed.
+  - **Cause:** "The slab's cells are stretched"
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "So S-b and the B2 part of S-c are not decidable as registered"
+- **Item** ([Limits](../packages/galerkin/fsi3d.md#limits)): - S-a for u_y(A) is registered and not met at B1 (−1.81 % against 1 %); S-b, which was to show that difference fall on B2, is not decidable: the slab of B2 has no "gmres" solution (below).
+  - **Cause:** ""gmres" does not converge on the stretched cells of a one-layer slab"
+  - **Next action:** "A thin slab needs "direct" or a mesh with more, thinner layers."
+  - **Impact:** 3D steady fluid–structure interaction: not established: "S-a for u_y(A) is registered and not met at B1"
+- **Item** ([Limits](../packages/galerkin/fsi3d.md#limits)): - The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes (2.5e-2 on a perturbed grid; registered, not met, see Validation); `mesh_stiffness="uniform"` does.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes"
+
 ### [hexahedra.md](../packages/galerkin/hexahedra.md)
 
 - **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 5, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.94, 0.95; Warped: 1.76, 0.88 (**registered, not met**)
