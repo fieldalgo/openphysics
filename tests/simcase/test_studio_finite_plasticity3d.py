@@ -543,7 +543,7 @@ def test_e1_the_page_writes_the_documents_this_test_writes():
     for fn, *args in steps:
         doc, = page(("N", fn, doc, *args))
     mine = solid(kind.example())
-    mine["physics"]["solid"].update(accept={"W-P1-LOCKING": "only the force is wanted"})
+    mine["physics"]["solid"].update(accept={"W-P1-LOCKING": "homogeneous"})
     assert doc["physics"] == mine["physics"]
     plastic, = page(("N", "setPlasticProperty", doc, "steel", "isotropic_hardening_modulus", "5 GPa"))
     assert plastic["materials"]["steel"]["isotropic_hardening_modulus"] == "5 GPa"
