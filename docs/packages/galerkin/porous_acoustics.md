@@ -65,12 +65,31 @@ Time dependence exp(−iωt); ρ and K are per unit of the material's total area
 The solvers use 1/ρ and 1/K of each element. In the 2D solver a wall beside a porous region is a plain rigid wall: the losses at the pore walls are in the material, and the wall's
 own boundary layer is left out. The power lost is ½ω Im(1/K)∫|p|² − Im(1/ρ)/(2ω)∫|∇p|².
 
+## When the frame matters
+
+Largest error of the absorption coefficient between 50 and 4000 Hz, layers of 20 and 50 mm on a hard wall, against Biot's equations for a layer (closed form, two formulations that agree within 1e-13). The materials are B, a dense fibrous one (58 kg/m³, 17 kPa),
+and C, a stiff foam (46 kg/m³, 214 kPa), measured by Doutres and others (2008):
+
+| | limp frame | rigid frame |
+|---|---|---|
+| B, bare | 0.01, 0.03 | 0.01, 0.04 |
+| **C, bare** | **0.32, 0.49** | 0.30, 0.30 |
+| B, an airtight film of 0.5 kg/m² bonded to its face | 0.66, 0.45 | 0.66, 0.46 |
+| C, the same film | 0.93, 0.88 | 0.93, 0.66 |
+| B on a wall that vibrates: radiated sound | 1.2, 1.2 dB | 1.3, 2.0 dB |
+| C on that wall | 10, 14 dB | 11, 18 dB |
+
+- Both formulations rest on Biot's theory and on the pore formulas above; no measurement of such a layer was compared. Materials: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, *Acta Polytechnica* **48** (3), 2008, [arXiv:0810.3126](https://arxiv.org/abs/0810.3126), table 1.
+- `PorousMaterialWarning` comes when `outward_normal_velocity` drives a face of a porous region, and when an interior impedance on one is a mass (−Im Z above 10 Re Z): a vibrating wall and a bonded film.
+- **A bare stiff foam at rest gives no warning**, since its stiffness is not known here. `frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, poisson_ratio)` tells where to be careful: 989 Hz for 20 mm of C, 214 Hz for B; in full they
+  ring at 1033 and 222 Hz on a vibrating wall. Stiffness and loss of foams are uncertain: E 20 to 25 % off moves the absorption of C at its resonance by 0.06, and a value measured at 5 Hz is not the one at 1000 Hz.
+
 ## What the models leave out
 
 - **A model is not the material.** The Johnson–Champoux–Allard–Lafarge form is exact for slow and for fast oscillation and interpolates between. For a single round pore the engine compares it with the exact
   solution: the attenuation is **up to 11.5 % off**, worst where the pore is 6.5 viscous layers in radius, the wavenumber up to 3 %, the bulk modulus 1.3 % and the density 5 %. That is the model's error, and no mesh reduces it.
 - **Delany–Bazley–Miki** is a fit. Its density has a negative real part, which no material has, below f/σ = 0.0065 m³/kg (refused); it warns below 0.01 and above 1.
-- **The limp frame** holds when the frame's stiffness does not matter: its own resonance far away, no bond to a vibrating plate, no carried load. Otherwise a full Biot model is needed, which is not here. Nothing checks this.
+- **The frame does not ring.** A rigid frame stands still and a limp one has no stiffness; a real one can resonate, and carries what is bonded to it ([how much that matters](#when-the-frame-matters)). A full Biot model is not here yet.
   ρ₁ is the bulk density of the dry frame, not that of the solid it is made of.
 - Isotropic, linear, at rest. Perforated facings are in [perforated plates](perforated_plates.md) (2D); `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
 
