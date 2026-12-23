@@ -1147,3 +1147,22 @@ def test_c3_a_halved_step_warns_and_is_listed():
     path = [_plain_blocks(s, ((7, 3), (5, 2)))[0] for s in np.linspace(1.0, 0.7, 11)[1:]]
     st = solve_finite_strain_contact_2d(path).steps[-1]
     assert max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) <= 1e-12 * scale
+
+
+def test_c4_a_rigid_punch_with_walls_names_the_folding_segments():
+    """Review C4: a rigid punch given with its vertical walls stops when the slave surface wraps a corner onto a
+    wall; the error names the contact pair, the two rigid segments and the slave edge, and advises leaving the
+    walls out."""
+    m = rectangle_mesh(1.0, 0.5, 20, 10)
+    fixed = {(int(i), c): 0.0 for i in m.boundary["bottom"] for c in (0, 1)}
+    body = ElasticBody2D(m, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fixed)
+    punch = [[0.31, 0.8], [0.31, 0.5], [0.69, 0.5], [0.69, 0.8]]
+    steps = [ContactLoadStep2D([body], [ContactPair2D((0, "top"), RigidSurface2D(punch,
+                                                                               prescribed_displacement=(0.0, -d)))])
+             for d in np.linspace(0.0, 0.15, 16)[1:]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", C.ContactStepHalvingWarning)
+        with pytest.raises(ContactConvergenceError, match=r"contact pair 0: rigid segment \d \(polyline nodes \d and "
+                                                          r"\d\) and rigid segment \d .* overlap in projection on the "
+                                                          r"slave edge of nodes \d+ and \d+.*leave the walls"):
+            solve_finite_strain_contact_2d(steps)

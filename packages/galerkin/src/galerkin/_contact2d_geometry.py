@@ -252,7 +252,8 @@ def candidate_pairs(xs, edges, sign, master_points, master_normals, where="", ma
             raise ValueError(f"{where}{names[0]} and {names[1]} overlap in projection on the slave edge of nodes "
                              f"{i} and {j} (a folded or doubled master); the finite-strain solvers refuse it (the "
                              "large-sliding solvers pair the smaller gap instead): give a master whose projection "
-                             "onto each slave edge does not fold")
+                             "onto each slave edge does not fold; leave the walls of a rigid punch out of its "
+                             "polyline (the slave surface wraps the punch's corners onto them)")
     return e_idx, m_idx
 
 
