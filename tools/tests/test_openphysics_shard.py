@@ -128,6 +128,31 @@ def test_parts_of_a_real_collection_add_up_to_the_whole(small_suite):
     assert sum(len(f) for f in files) == 3
 
 
+def test_a_whole_suite_run_imports_only_its_own_files(small_suite):
+    # With testpaths and no path on the command line, a part does not import the files of the others.
+    # A test file only the suite's own python_files names is not lost: the first part runs it.
+    (small_suite / "pytest.ini").write_text("[pytest]\ntestpaths = sub top\npython_files = test_*.py check_*.py\n",
+                                            encoding="utf-8")
+    (small_suite / "top").mkdir()
+    for name in ("top/test_a.py", "top/test_b.py", "top/check_c.py"):
+        (small_suite / name).write_text(
+            f"import pathlib\npathlib.Path(__file__ + '.imported').touch()\ndef test_{name[4:-3]}():\n    pass\n",
+            encoding="utf-8")
+    every = node_ids(collect(small_suite).stdout)
+    assert len(every) == 5
+    parts = []
+    for k in (1, 2, 3):
+        for mark in small_suite.rglob("*.imported"):
+            mark.unlink()
+        result = collect(small_suite, "--shard", f"{k}/3")
+        assert result.returncode == 0, result.stdout + result.stderr
+        parts.append(node_ids(result.stdout))
+        imported = {mark.name[:-len(".imported")] for mark in small_suite.rglob("*.imported")} - {"check_c.py"}
+        assert imported == {node.split("::")[0].split("/")[-1] for node in parts[-1]} - {"check_c.py", "test_three.py"}
+    assert sorted(sum(parts, [])) == sorted(every)
+    assert "top/check_c.py::test_check_c" in parts[0]
+
+
 def test_a_bad_shard_stops_the_run(small_suite):
     result = collect(small_suite, "--shard", "4/3")
     assert result.returncode == 4  # pytest's usage error

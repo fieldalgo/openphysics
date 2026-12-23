@@ -296,9 +296,9 @@ jobs:
   linux-py312-tests:
     # The whole source suite (python -m pytest, every test in tests/ and tools/tests/) in
     # eighteen parts on eighteen runners at once, and on a pull request, which runs no installed parts,
-    # in thirty-six. Each part collects the whole suite and keeps the
+    # in thirty-six. Each part imports and runs the
     # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
-    # times in tools/shards/durations.json; together the parts run every collected test
+    # times in tools/shards/durations.json; together the parts run every test
     # exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
     # lists (30 s or longer), except those in test files the pull request changes; main pushes and
     # manual dispatch run every test.
