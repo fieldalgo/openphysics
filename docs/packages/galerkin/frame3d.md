@@ -61,7 +61,8 @@ r.reaction_force[0], r.reaction_moment[0]
   - **Releases.** The axis of a hinge turns with its node, and so does the rail of a sliding end (`ux`). The moment and the
     force that pass a released end about and along the other axes therefore enter K_G as ½ M·(θ × Φ) and s F·(θ × x̂), with Φ
     the turn of the hinge and s the slide. Two rotations released at one end act as one rotation vector, a
-    constant-velocity joint. Under a torque a Cardan joint has another critical load.
+    constant-velocity joint. Under a torque a Cardan joint has another critical load. With `ux` and a
+    rotation released at one end, the rail follows the node, not the member; the other choice changes the factor by about 1 %.
   - That torsional factor is **repeated**: under a uniform axial force every torsional shape of a member has the
     same λ, one per free twist unknown. On a section whose torsional load is the lower one (thin-walled open
     sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
