@@ -264,3 +264,243 @@ def test_u11_the_records_size_counts_the_displacement():
     size = A.record_bytes(mesh["node_count"], mesh["triangle_count"], mesh["edge_count"], 3, 3, 1, True)
     held = len(physics2d_runs.text_of(rec))
     assert held <= size < 3 * held
+
+
+# ----------------------------------------------------------------------------- the forms
+
+def menus() -> dict:
+    from simcase.studio.server import quantity_menus
+    return json.loads(json.dumps(quantity_menus()["quantities"]))
+
+
+def ask(action, doc, row=None, **more):
+    """One look at the page, or one Apply or Remove, as a user does it: with the server's menus and its layout."""
+    return page({"action": action, "doc": doc, "row": row, "menus": menus(), "layout": simcase.acoustic_places(doc), **more})
+
+
+def fields(doc, row, fill=None, **more) -> dict:
+    (form,) = ask("form", doc, row, fill=fill or {}, **more)["forms"]
+    assert form["left"] == []
+    return {f["name"]: f for f in form["fields"]}
+
+
+def shows(doc, row, fill=None, **more) -> set:
+    return {name for name, f in fields(doc, row, fill, **more).items() if f["shown"]}
+
+
+def apply(doc, row, fill, **more) -> dict:
+    got = ask("submit", doc, row, fill=fill, **more)
+    assert "doc" in got, got
+    return got["doc"]
+
+
+def place(doc, *between) -> str:
+    """The option of the place select for the boundary between two regions."""
+    return next(v for v, text in fields(doc, "add_layer")["place"]["options"] if v and json.loads(v)["between"] == sorted(between))
+
+
+def without(doc, *keys) -> dict:
+    """The document before a user adds what ``keys`` hold: no entries and no selections."""
+    d = copy.deepcopy(doc)
+    for key in keys:
+        sound(d).pop(key, None)
+    for component in d["geometry"]["components"].values():
+        component.pop("selections", None)
+    return d
+
+
+def same_but_names(got, want):
+    """Equal documents up to the names of the selections and the order of keys."""
+    def renamed(d):
+        d = copy.deepcopy(d)
+        (component,) = d["geometry"]["components"].values()
+        names = {name: "+".join(sorted(s["boundary"]["between"])) for name, s in component.get("selections", {}).items()}
+        component["selections"] = {names[n]: {"boundary": {"between": sorted(s["boundary"]["between"])}} for n, s in component.get("selections", {}).items()}
+        for key in ("perforated_plates", "acoustic_screens", "bonded_sheets"):
+            if key in sound(d):
+                sound(d)[key] = {names[n]: v for n, v in sound(d)[key].items()}
+        d.pop("name")
+        return d
+    assert renamed(got) == renamed(want)
+
+
+PLATE = {"what": "plate", "hole_diameter": "0.3 mm", "plate_thickness": "0.5 mm", "open_area_ratio": "0.01", "hole_ends": "computed_sharp_edges"}
+
+
+def test_u3_a_document_without_layers_has_one_more_row_and_no_other_change():
+    shipped = json.loads((Path(A.__file__).parent / "static" / "physics2d-acoustics-examples.json").read_text(encoding="utf-8"))
+    for x in shipped:
+        keys = [row[0] for row in ask("rows", x["document"])]
+        assert [k for k in keys if k == "add_layer" or k.startswith(("plate.", "screen."))] == ["add_layer"]
+        assert keys[-1] == "mesh" and keys[-2] == "add_layer"
+        assert ask("submit", x["document"], "add_layer").get("doc", x["document"]) == x["document"]         # Apply on the empty form
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_u4_apply_without_an_edit_changes_no_byte(name):
+    doc = example(name)
+    done = ask("apply_unchanged", doc)
+    assert done and all(f.get("same") is True for f in done), [f for f in done if not f.get("same")]
+    for row in [r[0] for r in ask("rows", doc)]:
+        for i, _form in enumerate(ask("form", doc, row)["forms"]):
+            got = ask("submit", doc, row, form=i)
+            assert json.dumps(got["doc"]) == json.dumps(doc), (row, i)
+
+
+def test_u5_a_plate_built_on_the_page_is_the_shipped_document():
+    want = example("perforated_absorber")
+    start = without(want, "perforated_plates")
+    got = apply(start, "add_layer", {**PLATE, "place": place(start, "cavity", "background")})
+    same_but_names(got, want)
+    assert accepted(got) is None and list(sound(got)["perforated_plates"]) == ["plate"]
+    want = example("perforated_lined_duct")
+    start = without(want, "perforated_plates")
+    got = apply(start, "add_layer", {"what": "plate", "place": place(start, "lining", "background"), "hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm",
+                                     "share_by": "hole_spacing", "hole_spacing": "2.2156 mm", "hole_pattern": "square", "hole_ends": "computed_sharp_edges",
+                                     "porous_contact": "true"})
+    same_but_names(got, want)
+
+
+def test_u5_a_screen_built_on_the_page_is_the_shipped_document():
+    want = example("screen_absorber")
+    start = without(want, "acoustic_screens")
+    got = apply(start, "add_layer", {"what": "screen", "place": place(start, "cavity", "background"), "specific_acoustic_impedance": "400 Pa s/m",
+                                     "surface_mass_density": "0.1 kg/m^2"})
+    same_but_names(got, want)
+    assert accepted(got) is None
+
+
+IN_GAS = {"hole_diameter", "plate_thickness", "share_by", "open_area_ratio", "hole_ends"}
+
+
+def test_u6_a_plates_form_shows_what_its_choices_need():
+    gas, foam = example("perforated_absorber"), example("perforated_lined_duct")
+    assert shows(gas, "plate.plate") == IN_GAS
+    spaced = IN_GAS - {"open_area_ratio"} | {"hole_spacing", "hole_pattern"}
+    assert shows(gas, "plate.plate", {"share_by": "hole_spacing"}) == spaced
+    assert shows(gas, "plate.plate", {"hole_ends": "given_factors"}) == IN_GAS | {"end_resistance_factor", "end_mass_factor"}
+    assert shows(foam, "plate.facing") == spaced | {"porous_contact"}
+
+
+def test_u6_the_add_form_opens_with_one_question_and_no_answer():
+    gas, foam = without(example("perforated_absorber"), "perforated_plates"), without(example("perforated_lined_duct"), "perforated_plates")
+    assert shows(gas, "add_layer") == {"what"}
+    assert shows(gas, "add_layer", {"what": "plate"}) == {"what", "place"} | IN_GAS
+    assert shows(gas, "add_layer", {"what": "screen"}) == {"what", "place", "specific_acoustic_impedance", "surface_mass_density"}
+    assert shows(foam, "add_layer", {"what": "plate"}) == {"what", "place"} | IN_GAS                    # the place says whether it can touch
+    assert shows(foam, "add_layer", {"what": "plate", "place": place(foam, "lining", "background")}) == {"what", "place", "porous_contact"} | IN_GAS
+    for name, f in fields(foam, "add_layer").items():
+        assert f["value"] == ("open_area_ratio" if name == "share_by" else ""), name                    # nothing is chosen for the user
+
+
+def test_u6_no_choice_is_made_for_the_user():
+    start = without(example("perforated_lined_duct"), "perforated_plates")
+    full = {**PLATE, "place": place(start, "lining", "background"), "porous_contact": "false"}
+    for left_out, words in (("place", "where it lies"), ("hole_ends", "the hole edges"), ("porous_contact", "touches the absorber"),
+                            ("hole_diameter", "the hole diameter"), ("open_area_ratio", "the open share")):
+        fill = {k: v for k, v in full.items() if k != left_out}
+        if left_out == "place":
+            del fill["porous_contact"]
+        got = ask("submit", start, "add_layer", fill=fill)
+        assert words in got["error"], (left_out, got)
+    assert accepted(apply(start, "add_layer", full)) is None
+    got = ask("submit", start, "add_layer", fill={"what": "screen", "place": full["place"]})
+    assert "the flow resistance, the mass per area, or both" in got["error"]
+
+
+def test_u6_a_choice_drops_the_fields_of_the_other():
+    doc = example("perforated_lined_duct")
+    got = apply(doc, "plate.facing", {"share_by": "open_area_ratio", "open_area_ratio": "0.04", "hole_ends": "given_factors", "end_resistance_factor": "4"})
+    assert sound(got)["perforated_plates"]["facing"] == {"hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm", "open_area_ratio": 0.04, "hole_ends": "given_factors",
+                                                         "end_resistance_factor": 4, "porous_contact": True}
+    back = apply(got, "plate.facing", {"share_by": "hole_spacing", "hole_spacing": "2.2156 mm", "hole_pattern": "square", "hole_ends": "computed_sharp_edges"})
+    assert back == doc
+
+
+def test_u6_the_range_beside_a_field_is_the_registrys():
+    from simcase import quantities
+    got = fields(without(example("perforated_lined_duct"), "perforated_plates"), "add_layer")
+    want = {"above 0": {"min_exclusive": "0"}, "above 0, at most 1": {"min_exclusive": "0", "max": "1"}, "at least 0": {"min": "0"}}
+    for name in ("hole_diameter", "plate_thickness", "open_area_ratio", "hole_spacing", "end_resistance_factor", "end_mass_factor", "surface_mass_density"):
+        entry = quantities.quantity(name)
+        assert entry.band is None and dict(entry.domain) == want[got[name]["hint"]], name
+    assert got["specific_acoustic_impedance"]["hint"] == "above 0"
+
+
+def test_u6_a_field_that_does_not_show_is_hidden_and_not_part_of_the_form():
+    doc = example("perforated_lined_duct")
+    html = ask("html", doc, "plate.facing")
+    groups = html.split('<fieldset class="p2d-when"')[1:]
+    hidden = {name for g in groups if " hidden disabled>" in g[:g.index("</fieldset>")] for name in ("open_area_ratio", "hole_spacing", "hole_pattern",
+              "end_resistance_factor", "end_mass_factor", "porous_contact") if f'name="{name}"' in g[:g.index("</fieldset>")]}
+    assert hidden == set(fields(doc, "plate.facing")) - shows(doc, "plate.facing") == {"open_area_ratio", "end_resistance_factor", "end_mass_factor"}
+    assert "<details" in html and "<details open" not in html and 'type="button" data-ac-remove=' in html
+
+
+def test_u7_the_page_offers_the_free_places_and_no_taken_one():
+    doc = EVERYTHING()
+    assert ask("form", doc, "add_layer")["forms"] == [] and "split the region in the document first" in ask("form", doc, "add_layer")["text"]
+    less = without(doc, "perforated_plates", "acoustic_screens", "bonded_sheets")
+    offered = [json.loads(v)["between"] for v, _text in fields(less, "add_layer")["place"]["options"] if v]
+    assert offered == [["background", "middle"], ["middle", "rear"]]                              # not the face of the moving frame
+    one = apply(less, "add_layer", {"what": "screen", "place": place(less, "middle", "rear"), "specific_acoustic_impedance": "400 Pa s/m"})
+    assert [json.loads(v)["between"] for v, _text in fields(one, "add_layer")["place"]["options"] if v] == [["background", "middle"]]
+    two = apply(one, "add_layer", {"what": "screen", "place": place(one, "background", "middle"), "surface_mass_density": "0.2 kg/m^2"})
+    assert list(sound(two)["acoustic_screens"]) == ["screen", "screen_2"] and accepted(two) is None
+
+
+def test_u7_a_selection_the_geometry_has_is_used_by_its_name():
+    doc = example("screen_absorber")
+    del sound(doc)["acoustic_screens"]
+    got = apply(doc, "add_layer", {"what": "screen", "place": place(doc, "cavity", "background"), "specific_acoustic_impedance": "400 Pa s/m"})
+    assert list(sound(got)["acoustic_screens"]) == ["cloth"] and got["geometry"] == doc["geometry"]
+
+
+@pytest.mark.parametrize("name, row, change, path, code", [
+    ("perforated_absorber", "plate.plate", {"open_area_ratio": "0.2"}, "physics.sound.perforated_plates.plate.open_area_ratio", "E-DOMAIN"),
+    ("perforated_absorber", "plate.plate", {"hole_diameter": "3 kg"}, "physics.sound.perforated_plates.plate.hole_diameter", "E-UNIT-DIMENSION"),
+    ("screen_absorber", "screen.cloth", {"surface_mass_density": "-1 kg/m^2"}, "physics.sound.acoustic_screens.cloth.surface_mass_density", "E-DOMAIN"),
+])
+def test_u8_a_refusal_of_the_reader_stands_at_its_row(name, row, change, path, code):
+    doc = apply(example(name), row, change)
+    refusal = accepted(doc)
+    assert (refusal.path, refusal.code) == (path, code)
+    told = {"path": refusal.path, "detail": str(refusal), "code": refusal.code}
+    assert [key for key, _label, text in ask("rows", doc, refusal=told) if text.endswith("⚠")] == [row]
+
+
+def test_u8_the_warnings_of_plates_and_screens_name_their_rows():
+    doc = example("perforated_absorber")
+    sound(doc)["perforated_plates"]["plate"]["open_area_ratio"] = 0.005
+    sound(doc)["prescribed_acoustic_pressure"]["left"] = "200 Pa"
+    read = A.read(doc)
+    rec = record(A.solve(read, A.mesh(read)))
+    where = {w["code"]: w["path"] for w in rec["warnings"]}
+    assert {"W-PERFORATED-PLATE-RANGE", "W-PERFORATED-PLATE-LEVEL"} <= set(where)
+    assert set(ask("paths", doc, paths=[where["W-PERFORATED-PLATE-RANGE"], where["W-PERFORATED-PLATE-LEVEL"]])) == {"plate.plate"}
+    share = next(v for label, v, _unit in rec["values"] if label.startswith("Share of that limit"))
+    assert share > 100                                                                       # the warning's own measure
+    doc = example("perforated_lined_duct")
+    del sound(doc)["perforated_plates"]
+    sound(doc)["acoustic_screens"] = {"facing": {"surface_mass_density": "0.5 kg/m^2"}}
+    found = Document.from_dict(doc).diagnostics
+    (path,) = {d.path for d in found if d.code == "W-POROUS-FRAME"}
+    assert ask("paths", doc, paths=[path]) == ["porous.lining"]
+
+
+@pytest.mark.parametrize("name, key, thing", [("perforated_absorber", "perforated_plates", "plate.plate"), ("perforated_lined_duct", "perforated_plates", "plate.facing"),
+                                              ("screen_absorber", "acoustic_screens", "screen.cloth")])
+def test_u9_remove_takes_the_thing_out_and_leaves_the_selection(name, key, thing):
+    doc = example(name)
+    got = ask("remove", doc, thing)
+    want = copy.deepcopy(doc)
+    del sound(want)[key]
+    assert got["doc"] == want and accepted(want) is None
+    assert thing.split(".")[1] in got["says"] and "no undo" in got["says"]
+
+
+def test_u10_the_words_are_in_english_and_korean():
+    _shell, words = page({"action": "strings"})
+    assert sorted(words["ko"]) == sorted(words["en"])
+    holes = lambda text: sorted(part.split("}")[0] for part in text.split("{")[1:])
+    assert all(holes(words["ko"][k]) == holes(text) for k, text in words["en"].items())

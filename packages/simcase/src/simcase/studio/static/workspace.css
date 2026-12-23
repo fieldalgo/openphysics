@@ -728,6 +728,10 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .p2d-warnings li{margin:3px 0;overflow-wrap:anywhere}
 .p2d-tree li.p2d-warned{box-shadow:inset 3px 0 0 #c98a00}
 .p2d-warn-mark{color:#a86a00}
+.p2d-when{border:0;padding:0;margin:0;min-width:0}
+.p2d-hint{color:#5b6472;font-size:11px}
+.p2d-more{margin:6px 0}
+.p2d-more summary{cursor:pointer}
 /* 3D frames (workspace-frame-view.mjs) */
 .frame-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
 .frame-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}

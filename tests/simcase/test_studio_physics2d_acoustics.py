@@ -578,9 +578,9 @@ def _example(name) -> dict:
 
 
 @pytest.mark.parametrize("name", PERFORATED)
-def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_runs_and_applies_unchanged(client, name):
-    """Post hoc (not registered; asked for when the page moved onto the absorber commits): the page does not edit
-    perforated plates. A document with them opens, shows each as a read-only row, runs what simcase.run runs (N1),
+def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_runs_and_applies_unchanged(client, name):
+    """Post hoc (not registered; asked for when the page moved onto the absorber commits). A document with perforated
+    plates opens, shows each as a row with its form (read-only until plates could be edited), runs what simcase.run runs (N1),
     closes its power balance with the plates' dissipation at or below 1e-9 (B), and Apply leaves it byte-identical."""
     doc = _example(name)
     plates = entry(doc)["perforated_plates"]
@@ -589,14 +589,12 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
     rows = {key: text for key, _label, text in page({"action": "rows", "doc": doc})}
     for plate, p in plates.items():
         assert f"plate.{plate}" in rows and p["hole_diameter"] in rows[f"plate.{plate}"]
-        html = page({"action": "settings", "doc": doc, "row": f"plate.{plate}"})
-        assert "data-ac-plate" in html and "[" not in html, html          # a note and a list: no input, no form
         assert page({"action": "paths", "doc": doc, "paths": [f"physics.sound.perforated_plates.{plate}.hole_diameter"]}) \
             == [f"plate.{plate}"]
     menus = client.get("/api/quantities").json()["quantities"]
     forms = page({"action": "apply_unchanged", "doc": doc, "menus": menus})
     assert forms and all(f.get("same") is True for f in forms), [f for f in forms if not f.get("same")]
-    assert not any(f["row"].startswith("plate.") for f in forms)
+    assert {f"plate.{plate}" for plate in plates} <= {f["row"] for f in forms}
     status, rec, _s = route(client, doc, meanwhile=lambda: run_once(_example(name)))
     assert status["status"] == "done", status
     result = run_once(_example(name))
