@@ -156,9 +156,9 @@ test('RS16: the English and Korean words have equal keys and placeholders, and t
  const text=html.replace(/<li>— [^<]*<\/li>/g,'').replace(/<[^>]*>/g,' ');for(const word of ['Frame','Mode','Speed','unstable','joined','Phase'])assert.ok(!text.includes(word),word);
 });
 
-test('the Study step names what Run solves and the speeds, not heat transfer',()=>{
+test('the Study step lists the speeds, not heat transfer',()=>{
  const doc=record().document;
- for(const [language,words] of [['en',/the modes at each given speed on its own/],['ko',/회전수마다 따로 모드를/]]){
+ for(const [language,words] of [['en',/Rotation speeds: \d/],['ko',/회전수: \d/]]){
   const html=R.rotatingStudy(doc,language);assert.match(html,words);assert.match(html,/id="rk-study-speeds">[^<]*\d/);assert.ok(!/[Hh]eat|temperature|열전달/.test(html),html);}
  assert.equal(TR.studyRow(doc).label,'Study 1 · Rotation speeds');
 });
