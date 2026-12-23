@@ -378,7 +378,8 @@ alternates from step to step and the alternation grows: the face acceleration go
 - A smaller Δt (0.002) does not help M. With restarts, the safeguard's tenfold-growth trigger ends the run at its
   first or second step, an iterate that the plain iteration recovers from. Without restarts
   (`consistent_start=True`, `restarts=0`), the run reaches t = 0.296 s, and then the solid's Newton iteration
-  fails as the step-to-step alternation grows. An earlier version of this page counted that failure as the
+  fails as the step-to-step alternation grows. With `spectral_radius=0.8` as well, the run without restarts
+  completes, within 0.1 % of the closed form. An earlier version of this page counted that failure as the
   coupling's added-mass limit; that was withdrawn on 2026-12-22. Start such a problem from rest, or with a small
   initial load, where possible.
 - Use `coupling="iqn-ils"` (the default). Aitken relaxation needs about twice as many iterations on E (6.8 against
