@@ -66,8 +66,13 @@ STALL_RATIO = 0.5
 #: and a slow Newton phase there is not rounding. Measured on an air square at 300 K (Ra 3e4-2e5, 1e-4 to 1e-12 K,
 #: Newton run on past every stop): the stalled residual is 0.1-0.25 eps of the terms in the momentum and heat rows,
 #: while the floored norm let a slow phase stop at 14 to 95 eps, the velocity then 0.13 to 1.4 off (against 1e-4 to
-#: 1e-3 at rounding)
-STOP_NOISE = 4.0
+#: 1e-3 at rounding). With heat entering through a wall flux the stalled residual is 0.17-0.21 eps, and 4 eps let a
+#: slow phase stop at 3.9 eps (steady water and oil, Ra 1e5, 1e-10 K: 0.25 off, 5e-4 run on) and at 2.7 eps (a
+#: transient air square, Ra 1e5, 3e-12 K, dt 100 s: step 1 1.0 off, 5.4e-2 with 1 eps): one eps, 4 times the
+#: largest stalled residual measured, separates them
+STOP_NOISE = 1.0
+#: a rounding stop above this many eps (twice the largest stalled residual measured) is reported as above rounding
+STOP_REPORTED = 0.5
 #: once converged at rounding the velocity is off by about eps T0 / dT; a stop at a residual of x eps (x > 1) leaves
 #: it about STOP_ERROR x eps T0 / dT off (measured: 6 to 9 x, for x from 0.4 to 95). Both measured on a side-heated
 #: air square only: with heat entering through a wall flux or a volume source the error was 2 to 12 times larger, so

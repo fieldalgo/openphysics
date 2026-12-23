@@ -11,7 +11,8 @@ from scipy.sparse.linalg import splu
 
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
-from ._rounding_floor import FACTOR, STOP_ERROR, WARN_EXCESS, at_rounding, floor_excess, floored_ratio, rounding_multiple
+from ._rounding_floor import (FACTOR, STOP_ERROR, STOP_REPORTED, WARN_EXCESS, at_rounding, floor_excess, floored_ratio,
+                              rounding_multiple)
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import region_submesh
@@ -686,10 +687,10 @@ def flow_warnings(system, temperature, velocity=None):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
-        # a stop above the rounding of the terms (rounding_multiple x > 1, the rounding itself is 0.1-0.25) leaves
-        # the velocity up to about STOP_ERROR x eps T0 / dT off: say so rather than the converged resolution
+        # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is
+        # 0.1-0.25) leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so, not the converged value
         multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
-        if multiple > 1.0:
+        if multiple > STOP_REPORTED:
             accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
                         f"so the velocity can be wrong by at least about {STOP_ERROR * multiple * resolved:.1e} "
                         f"(eps T0 / dT = {resolved:.1e} once converged)")

@@ -52,7 +52,7 @@ result.relative_energy_balance, result.continuation, result.warnings
   eps T0 / ΔT: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to 3e-8. The floor
   accepts only a stalled iteration, never ends a falling one (`galerkin._rounding_floor.rounding_stop`): Newton
   converges when its residual in the rows' own scale reaches 1e-10, and stops at rounding when the floored one is
-  at 1e-10, every group still above 1e-10 in its own scale is within 4 eps of its terms' absolute size, and the
+  at 1e-10, every group still above 1e-10 in its own scale is within 1 eps of its terms' absolute size, and the
   own residual has stalled (it falls by less than half in an iteration) or no iteration is left;
   `stopped_at_rounding` says which. The floored norm alone admits 100 eps, far above the rounding of the rows (a
   stalled residual is 0.1 to 0.25 eps of its terms): below about 3e-10 K at 300 K a slow early Newton phase,
@@ -71,9 +71,11 @@ result.relative_energy_balance, result.continuation, result.warnings
   The error is now within about eps T0 / ΔT (6.7e-7 at 1e-7 K, 6.7e-4 at 1e-10 K), with or without convection;
   the 0.24 at 1e-10 K was not rounding but that early stop. With and without SUPG at Ra 3e4 to 2e5 and 1e-8 to
   3e-11 K it is 0.3 to 0.6 times eps T0 / ΔT (it was up to 1.4 at 3e-11 K), and 2.7 times at 1e-11 K. Below
-  that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 1 to 4 eps of its terms before the rows'
-  rounding; the warning then says so and states at least about 10 x eps T0 / ΔT for a stop at x eps (0.49 for an
-  error of 0.29 at 3e-12 K). Both numbers of the warning, eps T0 / ΔT and 10 x eps T0 / ΔT, were measured on this
+  that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 0.5 to 1 eps of its terms before the rows'
+  rounding; the warning then says so and states at least about 10 x eps T0 / ΔT for a stop at x eps (0.21 for an
+  error of 0.15 at 3e-12 K). The rows' rounding was first taken as 4 eps: a slow phase then stopped at 2.2 eps
+  there (0.29 off, warned as 0.49), and with heat entering through a wall flux (water and oil, Ra 1e5, 1e-10 K) at
+  3.9 eps, 0.23 to 0.25 off against 4.4e-4 to 4.9e-4 run on, where the stalled residual is 0.17 to 0.21 eps. Both numbers of the warning, eps T0 / ΔT and 10 x eps T0 / ΔT, were measured on this
   side-heated air square only and are no bounds: with heat entering through a wall flux or a volume source the
   velocity error was 2 to 12 times larger (water heated by a wall flux, Ra 1e6, 1e-8 K: 2.6e-4 against 2.2e-5
   stated; Ra 1e5, 1e-10 K: 0.25 against 4.8e-2), so the warning says "at least about". When the floor exceeds 1e6 times the heat
