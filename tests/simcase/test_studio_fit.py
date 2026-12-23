@@ -40,6 +40,7 @@ import copy
 import json
 import math
 from fractions import Fraction
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -425,6 +426,43 @@ def test_g4_cancel_leaves_no_temp_folder(client, tmp_path, monkeypatch):
     while list(tmp_path.glob("studio-fit-*")) and time.monotonic() - asked < 10:
         time.sleep(0.05)
     assert list(tmp_path.glob("studio-fit-*")) == []
+
+
+def test_g4_a_server_exiting_mid_fit_ends_the_child_and_deletes_its_folder(tmp_path):
+    """A server process that exits while a fit runs: the exit hook ends the child and deletes the run's folder
+    (the waiting thread that deletes it after the child's answer dies with the process)."""
+    script = tmp_path / "exiting.py"
+    work = tmp_path / "work"
+    work.mkdir()
+    script.write_text(
+        "import json, sys, tempfile, time\n"
+        "if __name__ == '__main__':\n"
+        "    tempfile.tempdir = sys.argv[2]\n"
+        "    sys.path.insert(0, sys.argv[1])\n"
+        "    import studio_fit_cases as c\n"
+        "    from simcase.studio import fit_runs\n"
+        "    doc = dict(c.SLAB, mesh=dict(c.SLAB['mesh'], element_size='0.1 mm'))\n"
+        "    b = c.body(doc, c.SLAB_SPEC, c.SLAB_CSV)\n"
+        "    run = fit_runs.runs.start(b['doc'], b['spec'], b['csv'])['run']\n"
+        "    start = time.monotonic()\n"
+        "    while fit_runs.runs.get(run).runs < 2 and time.monotonic() - start < 120:\n"
+        "        time.sleep(0.02)\n"
+        "    r = fit_runs.runs.get(run)\n"
+        "    print(json.dumps({'folder': r.folder, 'pid': r.process.pid, 'status': r.status}), flush=True)\n",
+        encoding="utf-8")
+    out = subprocess.run([sys.executable, str(script), str(Path(__file__).resolve().parent), str(work)],
+                         capture_output=True, text=True, timeout=180)
+    assert out.returncode == 0, out.stderr
+    seen = json.loads(out.stdout.strip().splitlines()[-1])
+    assert seen["status"] == "running" and Path(seen["folder"]).parent == work    # it exited mid-fit
+    assert list(work.glob("studio-fit-*")) == []
+    import os
+    try:
+        os.kill(seen["pid"], 0)
+        alive = True
+    except OSError:
+        alive = False
+    assert not alive
 
 
 # -- G5, G7, G12a, G14: the page module on the records -------------------------------------------------
