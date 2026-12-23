@@ -608,7 +608,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         self.factors.clear()
         u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
                                                          (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u,
-                                                         keep=self.factors, solver=self.solver)
+                                                         keep=self.factors, solver=self.solver, speed=self.earlier_speed)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
@@ -748,6 +748,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             coefficient = 1.5/dt
             history = flow.M @ (2.0*velocities[-1] - 0.5*velocities[-2])/dt
             u = 2.0*velocities[-1] - velocities[-2]
+        flow.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
         residuals = []
         if jacobian == "exact":
             for _ in range(_NEWTON_STEPS):

@@ -74,7 +74,8 @@ thin gaps.
 
 An answer is accepted only when both of these hold; otherwise the solve raises `ValueError`:
 - it satisfies momentum and continuity, each to `1e-10` of its own terms;
-- its velocity is estimated to be right to `1e-4` of the largest speed. The estimate is the correction of one more
+- its velocity is estimated to be right to `1e-4` of the largest speed; in a time step, now or in the states the step starts
+  from, because a flow that turns back is nearly still for a moment. The estimate is the correction of one more
   refinement step, which is not added to the answer. In the cases below it was within a factor of about 3 of the error. It says
   nothing about the pressure.
 

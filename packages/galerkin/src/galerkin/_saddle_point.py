@@ -66,7 +66,8 @@ def refusal(part, solver="Stokes"):
         return (f"{solver} solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
                 "system is too ill-conditioned for the direct solve, as with a channel much thinner than the rest of the "
                 "domain or viscosities more than about 1e13 apart: refine or thicken the thin part, treat it with a "
-                "lubrication model, or bring the viscosities closer")
+                "lubrication model, or bring the viscosities closer. A weight that hardly moves the fluid can do it too: leave a "
+                "uniform one out of the body force and add its hydrostatic pressure afterwards")
     return (message + f" of the {part} equation: the system is too ill-conditioned for the direct solve, for example "
             "with elements of extreme shape or viscosities of extreme contrast")
 
@@ -154,18 +155,19 @@ class Factored:
         except RuntimeError as error:
             raise ValueError(refusal("system", solver)) from error
 
-    def solve(self, momentum, continuity, refinement_steps=2, accept=True, held=None):
+    def solve(self, momentum, continuity, refinement_steps=2, accept=True, held=None, speed=0.0):
         """The solution (velocity, pressure, multiplier of the mean pressure).
 
         Unless ``accept`` is False, raises ValueError when the answer does not satisfy the system (``unresolved``) or
-        when its velocity is uncertain (``_uncertain``); ``held`` are the prescribed velocities."""
+        when its velocity is uncertain (``_uncertain``); ``held`` are the prescribed velocities and ``speed`` the largest
+        of the state a time step starts from."""
         b = np.concatenate([momentum, self.s * continuity, np.zeros(1 if self.gauge else 0)])
         x = self.lu.solve(b)
         for _ in range(refinement_steps):           # removes the round-off the fill-reducing ordering spreads
             x += self.lu.solve(b - self.system @ x)
         pressures, velocities = self.shape
         part = unresolved(self.system, x, b, velocities, pressures) if accept else None
-        if part is None and accept and self._uncertain(x, b, held):
+        if part is None and accept and self._uncertain(x, b, held, speed):
             part = "velocity"
         if part is not None:
             raise ValueError(refusal(part, self.solver))
@@ -210,8 +212,9 @@ class Factored:
         y = self.lu.solve(np.finfo(float).eps * size[:, None] * signs)
         return [self._parts(column) for column in y.T]
 
-    def _uncertain(self, x, b, held):
-        """Whether the velocity of ``x`` may be off by more than ``_VELOCITY_ERROR`` of the largest speed.
+    def _uncertain(self, x, b, held, earlier=0.0):
+        """Whether the velocity of ``x`` may be off by more than ``_VELOCITY_ERROR`` of the largest speed, now or in the
+        state ``earlier`` that a time step starts from: a flow that turns back is nearly still for a moment.
 
         Small residuals do not show it when the system is ill-conditioned. The correction that one more refinement
         step would make does: measured on thin channels joined to a bulk and on viscosity contrasts to 1e18, it is
@@ -224,7 +227,7 @@ class Factored:
         error = float(np.max(np.abs(self.correction[:n])))
         moving = 0.0 if held is None or not len(held) else float(np.max(np.abs(held)))
         speed = max(float(np.max(np.abs(x[:n]))), moving)
-        if error <= _VELOCITY_ERROR * speed:
+        if error <= _VELOCITY_ERROR * max(speed, earlier):
             return False
         if moving:
             return True
@@ -237,11 +240,11 @@ class Factored:
 
 
 def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None,
-          solver="Stokes"):
-    """``Factored(A, B, mean, aspect, ordering, solver).solve(momentum, continuity, held=held)``; the factors are appended to
+          solver="Stokes", speed=0.0):
+    """``Factored(A, B, mean, aspect, ordering, solver).solve(momentum, continuity, held=held, speed=speed)``; the factors are appended to
     the list ``keep``, if given."""
     factors = Factored(A, B, mean, aspect, ordering, solver)
-    solution = factors.solve(momentum, continuity, refinement_steps, held=held)
+    solution = factors.solve(momentum, continuity, refinement_steps, held=held, speed=speed)
     if keep is not None:
         keep.append(factors)
     return solution
