@@ -422,6 +422,11 @@ def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
         face_flow[fluid, lf] = rc * np.einsum("q,tqd,td,tq->t", fwts, u_f, normal2, T_f)
         volume_flow[fluid, lf] = np.einsum("q,tqd,td->t", fwts, u_f, normal2)
     ext = system.exterior_local
+    speed = float(np.max(np.linalg.norm(u_local, axis=2))) if u_local.size else 0.0
+    corner = linear.nodes[np.unique(linear.tets[fluid].ravel())] if np.any(fluid) else np.zeros((1, 3))
+    extent = float(np.linalg.norm(corner.max(axis=0) - corner.min(axis=0)))
+    alpha = float(np.max(system.k[fluid] / rc)) if np.any(fluid) else 1.0
+    system.fluid_speed = (speed, speed * extent / alpha)   # max|u| and max|u| L / alpha over the fluid
     exterior_total = float(face_flow[ext].sum())
     jump = float(face_flow[~ext].sum())
     by_tag = {}
@@ -429,8 +434,17 @@ def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
     for tag, faces in linear.tagged_faces.items():
         rows = [system.key_of.get(tuple(sorted(f))) for f in np.asarray(faces, dtype=int).reshape(-1, 3).tolist()]
         by_tag[tag] = float(sum(face_flow[t, lf] for t, lf in rows if t is not None)) if rows else 0.0
-        q = np.array([volume_flow[t, lf] for t, lf in rows if t is not None])
-        system.tag_flows[tag] = (float(-q[q < 0].sum()), float(q[q > 0].sum())) if len(q) else (0.0, 0.0)
+        kept = [(r[0], r[1], f) for r, f in zip(rows, np.asarray(faces, dtype=int).reshape(-1, 3).tolist())
+                if r is not None]
+        q = np.array([volume_flow[t, lf] for t, lf, _f in kept])
+        # a face whose six temperature dofs are all held brings a chosen temperature, whatever tag holds them
+        held = np.array([all(int(d) in system.fixed_t for d in quad_faces)
+                         for quad_faces in (system.quad.lift_faces(np.array([f]))[0] for _t, _lf, f in kept)],
+                        dtype=bool) if kept else np.zeros(0, dtype=bool)
+        x = linear.nodes[np.array([f for _t, _lf, f in kept], dtype=int)] if kept else np.zeros((0, 3, 3))
+        area = float(0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1).sum())
+        entering = (q < 0) & ~held
+        system.tag_flows[tag] = (float(-q[entering].sum()), float(q[q > 0].sum()), area)
     _, d_c = adapter.tet10_basis(np.full((1, 4), 0.25))
     gradient = np.einsum("nk,tkd,tn->td", d_c[0], system.gradients, temperature[cells])
     heat_flux = -system.k[:, None] * gradient
@@ -536,14 +550,15 @@ def _inflow_without_temperature(system):
     converged state): the entering temperature there is what the natural condition (zero conductive flux) gives,
     not a chosen value. Natural inflow at an open end is ordinary, so it is warned, not refused."""
     flows = {t: v for t, v in getattr(system, "tag_flows", {}).items() if t != INTERFACE}
-    if not flows:
+    speed, peclet = getattr(system, "fluid_speed", (0.0, 0.0))
+    if not flows or peclet < REST_PECLET:                 # a fluid at rest takes in only rounding
         return []
-    floor = INFLOW_FLOOR * max(a + b for a, b in flows.values())
-    entering = sum(a for a, _b in flows.values())
+    entering = sum(a for a, _b, _area in flows.values())
     out = []
     for tag in sorted(flows):
-        inflow, outflow = flows[tag]
-        if tag in system.temperature_tags or not inflow > floor:
+        inflow, outflow, area = flows[tag]
+        # round-off against what the flow could carry through the tag (max|u| times its area)
+        if tag in system.temperature_tags or not inflow > INFLOW_FLOOR * speed * area:
             continue
         out.append(f"inflow without temperature: fluid enters through {tag!r} ({inflow:.3g} m^3/s, "
                    f"{inflow / (inflow + outflow):.3g} of the flow through {tag!r} and "
