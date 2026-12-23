@@ -1622,6 +1622,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The registered retry B2′ refines the transient case the same way"
   - **Impact:** Surface radiation in heat conduction: not established: "B2's order clause, registered and not met"
 
+### [thin_film.md](../packages/galerkin/thin_film.md)
+
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G11 at squeeze number 1000: registered, not met.** On the registered 64 × 64 uniform cells the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %; the stiffness meets it. The pressure falls to ambient within two cells of the edge. A graded mesh of the same size, chosen afterwards, meets the bound for both: grade the mesh towards vented edges when the squeeze number is large.
+  - **Cause:** "The pressure falls to ambient within two cells of the edge."
+  - **Next action:** "grade the mesh towards vented edges when the squeeze number is large"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %"
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G9, plates that open and close: registered, not met.** The liquid balance holds to 1e-14 in every step, but with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96, by up to 7.7 %. Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest. With 800 steps the front meets its bound and the largest pressure error halves: halve the step to check a transient result.
+  - **Cause:** "Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest."
+  - **Next action:** "halve the step to check a transient result"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96"
+
 ### [threads.md](../packages/galerkin/threads.md)
 
 - **Item** ([Measured](../packages/galerkin/threads.md#measured)): The registered first run, with 65,536-tetrahedron chunks at every thread count, gave an assembly speedup of 1.37: **registered, not met**, against a gate of 1.4. The element matrices gained little there, because NumPy's 3×3 `inv` and `det` hold the global interpreter lock. Its elasticity peak at 4 threads was 1.6 GiB. Dividing the chunk among the threads afterwards (post hoc) gave the numbers above, at the same results bit for bit.
