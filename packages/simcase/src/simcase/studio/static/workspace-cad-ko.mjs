@@ -1432,6 +1432,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair('The CAD worker is busy with other requests; a request stopped on this page may still be finishing in the background. Try again in a moment. The model is unchanged.',
         'CAD 작업기가 다른 요청을 처리하고 있습니다. 이 페이지에서 멈춘 요청이 뒤에서 아직 끝나는 중일 수 있습니다. 잠시 뒤 다시 시도하세요. 모델은 바뀌지 않았습니다.', false);
     case 'CAD_MESH_UNSUPPORTED': {
+      // version 16 section 11: a condition on a face the volume mesh gives no triangle (after meshing, before the
+      // solve); the mesh exists, so the words are the condition's, not the mesh's
+      if (p.reason === 'no_triangle')
+        return pair(`Face ${p.face ?? '?'} of condition ${p.condition ?? '?'} gets no triangle in the volume mesh, so the condition would act on nothing. Take the face out of the condition, or mesh with a smaller size.`,
+          `조건 ${p.condition ?? '?'}의 면 ${p.face ?? '?'}이(가) 볼륨 메시에서 삼각형을 하나도 받지 못해, 그 조건은 아무것에도 작용하지 않습니다. 그 면을 조건에서 빼거나, 더 작은 크기로 메시를 만드세요.`, false);
       if (V6_MESH_REASONS[p.reason]) {
         const [en, ko] = V6_MESH_REASONS[p.reason](p, {doc, h_mm});
         return pair(`This model cannot be meshed: ${en}. The model itself is valid; you can keep editing and saving it.`,
