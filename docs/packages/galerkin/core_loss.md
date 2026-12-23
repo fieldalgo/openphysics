@@ -6,6 +6,8 @@
 result of a 2D or axisymmetric solve ([eddy currents](eddy_current.md),
 [axisymmetric eddy currents](eddy_current_axisymmetric.md), [transient eddy currents](transient_eddy_current.md),
 [rotating machine](rotating_machine.md)). It is post-processing in SI units with NumPy; it changes no solver and no field.
+As a document: the `core_loss` block of [`em.eddy_current2d`](../simcase/em_eddy_current2d.md#core-loss) and
+[`em.transient_eddy2d`](../simcase/em_transient_eddy2d.md#core-loss).
 
 ```python
 import numpy as np
