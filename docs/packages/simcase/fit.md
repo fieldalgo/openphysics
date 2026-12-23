@@ -184,6 +184,14 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     probability of 0.01 the report adds "the residuals are larger than sigma explains; the intervals assume
     that the model is right".
   - σ not given: `residual_standard_deviation` s = √(Σ r_i² / dof), the s the intervals use.
+  - With σ or without, two checks of a misfit that s alone cannot show (rows in their order; for several curves,
+    each curve's own in `curves[c].goodness_of_fit`). `runs` is the runs test on the residual signs, with at least
+    10 rows and both signs (two-sided, normal approximation: `runs`, `expected`, `probability`). `explained` is
+    R² = 1 − Σ w r² / Σ w (y − ȳ_w)², with w = 1/σ² or 1 and at least 3 rows. A runs probability below 0.01, or
+    R² ≤ 0 (the model at the fitted values is no closer to the data than their mean), puts a sentence ending "a
+    local minimum or a wrong model; try other starts" in the report and in `misfit`. A frequency fitted to
+    sin(15 t) from a start of 5 ends at a local minimum, w = 5.10 [4.58, 5.62]: its signs look random (runs p =
+    0.65), but R² = −0.81. Neither check can prove a fit right.
 - **The polish.** Trust-region reflective stops short of a bound it approaches, so after the search up to three
   Gauss–Newton steps are taken from its end, the parameters at a bound set on it and held; a step is kept only when
   it lowers the cost (for a linear model the first reaches the constrained optimum). `starts` keeps each search's own
@@ -235,7 +243,9 @@ bounds, bounds in two units or of another quantity, a geometry path, a path the 
 parameters on one value, a repeated name, an unknown key, `sigma` on some rows only, σ ≤ 0, a `level`
 outside (0, 1), a step or noise level out of range, fewer rows than parameters (or not more, without σ),
 `workers` with a callable. At the first run it refuses a row whose result is not one scalar of
-`summary.json`, or whose unit is not one of that result's quantity.
+`summary.json`, or whose unit is not one of that result's quantity, and a CSV whose rows are the entries of
+`data.result` by their place when its row count (rows left out included) is not that list's length: one row lost
+would shift every row after it (`E-CONTRACT` at `data.csv`, with both counts).
 
 ## Checks and differences without a fit
 
