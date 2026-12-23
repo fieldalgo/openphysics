@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
@@ -30,6 +31,29 @@ import {mountStepFiles} from './workspace-cad-import.mjs';
  * workspace-cad-features.mjs); without them the version 5 tree is read-only. physics: the version 6
  * operations on materials, body settings, interfaces and conditions (
  * workspace-cad-physics.mjs); without them the physics panels are read-only. */
+/**
+ * Stage 8: the bodies shown in the model view (CAD solid or mesh surface), one choice with the results' Bodies
+ * shown (HIDDEN_BODIES): a body left out here is left out of every result too, and the other way round. With two
+ * or more bodies a "Bodies shown" choice stands above the view; a body the model does not hold is ignored.
+ */
+function modelBodies(host,target,display,word,ctx){
+ const names=(display?.regions??[]).filter(r=>!r.void).map(r=>r.name);
+ const hidden=names.filter(b=>HIDDEN_BODIES.has(b));
+ const now=[...(target.hidden??[])].sort();
+ if(JSON.stringify(now)!==JSON.stringify([...hidden].sort()))target.setHidden(hidden);
+ if(names.length<2)return;
+ const box=document.createElement('fieldset');box.id='cad-model-bodies';box.className='cad-map-bodies';
+ const legend=document.createElement('legend');legend.textContent=word('Bodies shown','보이는 바디');box.append(legend);
+ for(const b of names){
+  const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.dataset.body=b;
+  tick.checked=!HIDDEN_BODIES.has(b);tick.onchange=()=>{if(tick.checked)HIDDEN_BODIES.delete(b);else HIDDEN_BODIES.add(b);ctx.render();};
+  label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+ }
+ if(hidden.length===names.length){const p=document.createElement('p');p.id='cad-model-bodies-none';p.setAttribute('role','status');
+  p.textContent=word('Every body is hidden: choose one to show.','모든 바디가 숨겨졌습니다. 보일 바디를 고르세요.');box.append(p);}
+ host.insertBefore(box,target.canvas);
+}
+
 export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
@@ -146,6 +170,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
+   modelBodies(host,target,display,word,ctx);
    if(!surface&&reply.bodies?.length===1){
     const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
     toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
@@ -193,6 +218,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer&&target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
+   modelBodies(host,target,display,word,ctx);
    // a pick names the instance and the face (section 6): the display's face names are qualified
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
@@ -283,6 +309,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
+   modelBodies(host,target,display,word,ctx);
    pickNote=document.createElement('p');pickNote.id='cad-face-pick-note';pickNote.setAttribute('role','status');
    if(facePick){
     pickNote.textContent=word('Click a planar face to sketch on. Esc cancels.','스케치할 평면 면을 클릭하세요. Esc로 취소합니다.');
