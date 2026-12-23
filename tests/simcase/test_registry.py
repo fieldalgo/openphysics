@@ -57,7 +57,6 @@ BUILTIN = {
     "species_transport2d": {"species.transport2d"},
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
-    "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "thin_film2d": {"flow.thin_film2d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},

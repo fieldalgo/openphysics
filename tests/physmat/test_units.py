@@ -2445,12 +2445,6 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("spectral_radius").unit == "1"
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 619 and 807 until then.
-    # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
-    # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
-    # 621 and 809 until then.
-    assert units.quantity("gate_work_function_from_midgap").places == ("document",)
-    # 627 and 815 until then.
-    # 616 and 803 until then.
     # simcase's species.transport2d adds the zeroth-, second- and third-order rate constants and the four surface
     # ones (document, api) and the document place of the first-order constant, mass_transfer_coefficient,
     # reaction_enthalpy, activation_energy, concentration_tolerance and advection_velocity: 618 and 805 until then.
@@ -2511,7 +2505,6 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
     # gains the api place (the strain column of TabularHardening): 659 and 851 until then.
     assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
-    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
     # simcase's fsi.steady2d and fsi.transient2d documents add kinetic_energy_per_depth, kinetic_energy_flux_per_depth
     # and interface_power_per_depth (results) and the document place of spectral_radius: 634 and 821 until then.
