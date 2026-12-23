@@ -49,6 +49,7 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {createMagnetics2dView} from './workspace-magnetics2d-view.mjs';
 import {warningsAmong,warningsHtml} from './workspace-warnings.mjs';
 import {createShellView} from './workspace-shell-view.mjs';
+import {createKeptMaterials} from './workspace-model3d-material.mjs';
 import {createPhysics2dView} from './workspace-physics2d-view.mjs';
 import {createFrameView} from './workspace-frame-view.mjs';
 import {createTracingView} from './workspace-tracing-view.mjs';
@@ -239,7 +240,10 @@ const m3Slots=[{view:null,savedRuns:'',savedMapless:null,askedMapless:[]}];
 let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
-const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
+// A periodic cell's result as a material: kept for every 3D document this tab opens
+const keptMaterials=createKeptMaterials({request:(url,body)=>studioRequest('POST',url,body),
+ async upload(url,blob){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),reply=await r.json();if(!r.ok)throw new Error(reply.detail||'HTTP '+r.status);return reply;}});
+const m3View=m3Slots[0].view=createModel3dView({$,ui,kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Transient magnetics (2D): its own page, like the 3D view's; Save and Open of its sessions are its own.
