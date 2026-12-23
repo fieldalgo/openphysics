@@ -47,12 +47,14 @@ print(model.rebuild(history.state).max())                       # the largest no
 ## Range and accuracy
 
 `time_range` holds the shortest and longest time after a change of an input at which you need the response. States are added until the
-estimated error is at most `relative_tolerance` (default 1 %).
+estimated errors are at most `relative_tolerance` (default 1 %).
 
 - `estimated_relative_error` compares the frequency response with full solves at nine frequencies. **It is measured there; it is not a bound.**
+  The 1 % is relative to the largest response of each pair of input and output over the range, not to the output at a given time.
+- `estimated_relative_error_of_start` is the same for the decay of the initial temperature. A start with fine detail takes more states.
 - The steady response is that of the full mesh, and no state can grow.
-- Before the shortest time after a jump, the start included, the outputs are less accurate. A jump between two close times and a frequency
-  above the range give a `StateSpaceRangeWarning`.
+- Before the shortest time after a jump, the start included, the outputs are less accurate. A jump between two close times, output times so early after a start
+  that the first inputs do not hold steady, and a frequency above the range give a `StateSpaceRangeWarning`.
 - The error of the mesh itself is not included. Refine the mesh as for the full solve.
 
 ## Validation
@@ -67,6 +69,7 @@ The criteria were registered before the first run. "Full" is the full discrete p
 | The same, 20 / 40 / 80 cells | closed form (hyperbolic functions) | 0.52 / 0.27 / 0.14 % | 1 % on the finest, falling |
 | Step of a flux and of the air temperature, 20 cells | all 189 eigenvectors of the full problem | 0.29 % of the range | 1 % |
 | The same, 20 / 40 / 80 cells | eigenfunction series | 0.48 / 0.30 / 0.28 % | 1 % on the finest, falling |
+| Decay of five starts without input: hot spot, three half waves, hot slice, uniform, noise | all 369 eigenvectors of the full problem | at most 0.62 % of the largest value | 1 %, estimate as above |
 | Two blocks with a weak link, Biot number 1e-3 | two-body RC chain, closed form | 0.06 % | 1 % |
 | Ramp, sine and pulses of a source | `solve_transient_heat_3d`, 2.5 s steps | 0.08 / 0.17 / 0.20 % | 1 % |
 | 20 random boxes without input | stored energy | never grows | 1e-12 |
