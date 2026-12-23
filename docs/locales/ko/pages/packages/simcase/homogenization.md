@@ -32,7 +32,7 @@ result.solution.stress        # (3, T, 3) Pa, 단위 변형률마다 한 행
 
 ## 키
 
-문서에는 구성 요소가 하나인 버전 1 형상 블록이 있습니다. `materials.<m>`은 `youngs_modulus`와 `poisson_ratio`, 또는 등방 상수 `thermal_conductivity` 하나를 줍니다. `mesh.element_size`는 필수입니다. `physics.<n>`:
+문서에는 구성 요소가 하나인 버전 1 형상 블록이 있습니다. `materials.<m>`은 `youngs_modulus`와 `poisson_ratio`, 또는 등방 상수 `thermal_conductivity` 하나를 줍니다. `mechanics.homogenization3d` 문서의 재료는 `linear_expansion_coefficient`와 `thermal_conductivity`도 줄 수 있습니다. 셀의 모든 재료가 준 물성은 유효값이 결과에 나오고, 일부만 준 물성은 `I-UNUSED-PROPERTY`로 알립니다. `mesh.element_size`는 필수입니다. `physics.<n>`:
 
 | 키 | 뜻 |
 |---|---|
@@ -60,6 +60,8 @@ result.solution.stress        # (3, T, 3) Pa, 단위 변형률마다 한 행
 
 - `elasticity_tensor`, `displacement`(단위 변형률마다 평균 0인 주기 요동 하나), 요소별 `stress`, 또는
 - `thermal_conductivity`, `temperature`(단위 기울기마다 요동 하나), 요소별 `heat_flux`.
+
+재료가 열 물성을 준 3D 강성 결과에는 `linear_expansion_coefficient`(여섯 성분, 1/K, 공학 전단), `free_expansion_displacement`와 `free_expansion_stress`(평균 응력 없이 1 K 데운 셀), `thermal_conductivity`(3 × 3)도 들어갑니다. 나머지 결과는 바뀌지 않습니다.
 
 `summary.json`에는 행별 텐서, `component_order`, 셀 크기, 영역별 재료와 분율, `relative_asymmetry`(max |C − Cᵀ| / max |C|)가 더 있습니다. 정확한 텐서는 대칭이므로 이 값은 반올림의 크기를 보여 줍니다. 아래 검사에서는 1e-12보다 작고, 재료 차이가 아주 크면 커집니다(1e10:1에서 1.2e-5를 봄).
 
@@ -122,7 +124,8 @@ python -m simcase run board_with_stack.json -o board
 
 Python에서는 `simcase.homogenized_material("stack")`이나 실행 결과를 넣은 호출이 `material`(항목), `physics_type`, `deviation`을 가진 객체를 줍니다. 항목에는 숫자가 그대로 들어가고 `source`가 어떤 셀인지 적습니다. 문서가 결과 폴더를 가리키지는 않습니다. 이미 있는 파일은 덮어쓰지 않습니다.
 
-- **강성**은 셀의 x, y, z를 축으로 하는 [`orthotropic`](mechanics_thermoelastic3d.md#직교이방성-재료) 기록이 되며 `mechanics.elasticity3d`에서 씁니다. 부품의 축이 다르면 `material_axes`를 주십시오. `mechanics.thermoelastic3d`에는 기록의 `linear_expansion_coefficient`와 `thermal_conductivity`도 필요하므로 직접 더해야 합니다. 3D 셀의 [열팽창](../galerkin/homogenization.md)은 엔진이 주지만 이 문서들은 아직 주지 않습니다.
+- **강성**은 셀의 x, y, z를 축으로 하는 [`orthotropic`](mechanics_thermoelastic3d.md#직교이방성-재료) 기록이 되며 `mechanics.elasticity3d`에서 씁니다. 부품의 축이 다르면 `material_axes`를 주십시오.
+- **열응력.** 셀의 재료가 `linear_expansion_coefficient`와 `thermal_conductivity`를 주었으면 항목에도 들어가고, 그대로 `mechanics.thermoelastic3d`에서 쓸 수 있습니다. 기록에는 전단 열팽창이 없습니다. 그래서 붙잡은 물체의 열응력을 1 % 넘게 잃는 셀은 거부합니다. 그 문서는 재료마다 열전도도를 하나만 받으므로, 어느 방향으로든 평균에서 1 % 넘게 다르면 열전도도만 빼고 이유를 `source`와 오류 출력에 적습니다. 나머지 항목은 그대로입니다. 층 적층은 대개 여기에 듭니다. 그때는 `thermal_conductivity`를 직접 주십시오. 온도가 균일하면 어떤 값이든 상관없고, 그렇지 않으면 그 선택이 답을 바꿉니다.
 - **열전도도**는 대각합의 3분의 1인 숫자 하나가 됩니다. 3D 열 문서가 재료마다 하나만 받기 때문입니다. 층 적층은 대부분 여기서 거부됩니다.
 - **얼마나 맞는지**는 `source`에 적힙니다. 셀의 텐서 대신 기록을 썼을 때 어떤 변형률에서든 생길 수 있는 변형 에너지의 가장 큰 상대 오차입니다(열전도도에서는 ∇T·K∇T의 오차). 1 %를 넘으면 거부합니다. 거부 문장은 가장 큰 결합 성분을 말하고, 축을 돌리면 직교이방인 셀에는 그 축을 `material_axes`가 받는 자릿수로 적습니다. 방향을 탐색해도 찾지 못하면 그렇다고 하고 찾은 가장 작은 어긋남을 적습니다. 그런 축이 없다는 증명은 아닙니다.
 
@@ -167,9 +170,28 @@ HM1–HM11 기준은 구현 전인 2026-12-23에 정했습니다. 시험은 `tes
 
 결과가 나온 뒤 독립 검토에 따라 거부 문장을 고쳤습니다(2026-12-23, 사후). 축을 6자리로 적어 `material_axes`가 거부했습니다. 또 축을 텐서의 두 축약에서만 얻었는데, 주값 둘이 가까우면 작은 결합에도 그 축이 돌아갑니다. 그래서 어떤 축에서는 한도 안인 셀에 돌려도 소용없다고 했습니다. 이제는 탐색으로 축을 찾아 모든 자릿수를 적습니다. 아는 축에서 0~0.9 % 어긋나게 만들어 무작위로 돌린 셀 1,200개(플라이, 거의 정방정, 입방정, 거의 입방정)에서 놓친 것은 없습니다. 전에 «판정 못 함»이던 HM11의 정방정 셀에는 이제 축을 줍니다.
 
+### 열응력 재료로 쓸 때
+
+HT1–HT10 기준은 구현 전인 2026-12-23에 정했습니다. 시험은 `tests/simcase/test_effective_thermoelastic.py`입니다. 모두 충족했습니다.
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| HT1 | 열 물성이 없는 예제 셋과 거울 복사한 구 셀, 바꾸기 전과 뒤 | 배열·요약·로그 같음 | 같음 |
+| HT2 | 새 배열과 엔진의 공개 함수; 강성과, 열 물성 없이 돌린 것 | 비트 동일 | 같음 |
+| HT3 | x, y, z로 쌓은 두 층 셀의 열팽창 셋과 닫힌 식 | ≤ 1e-9 | 9.0e-15 |
+| HT4 | 전단 때문에 0.99 %, 1.01 %를 잃는 열팽창, 전단 성분마다 | 받음; 거부 | 성립 |
+| HT5 | 등방에서 0.99 %, 1.01 % 벗어난 열전도도 | 받음; 그것만 뺌 | 성립 |
+| HT6 | 여섯 층을 그린 적층과 기록을 쓴 블록 하나(명령줄로), 롤러 사이에서 100 K 데움: 윗면 변위와 옆면 힘을 닫힌 식과 | ≤ 1e-9 | 9.4e-15 |
+| HT7 | 정육면체가 든 셀을 여섯 면에서 잡고 100 K 데움: 그린 8분의 1과 기록의 반력, 손으로 더한 것 없음 | ≤ 1e-8 | 1.1e-15 |
+| HT8 | 자유로운 2 × 2 × 1 mm 적층판, 주기 2, 4, 8: 면내 평균 열팽창과 기록의 값 | 줄어듦; 8이 4의 0.7배 이하 | 41 %, 8.2 %, 2.1 % |
+| HT9 | 한 재료에 없는 물성; 온도 표; 0 이하인 열전도도 | 알림; 거부; 거부, 자리와 함께 | 성립 |
+| HT10 | 일부러 넣은 오류 일곱(축 바뀜, 전단 무시, 가장 큰 열전도도, 없는 열팽창을 0으로 읽음 등) | 모두 잡힘 | 잡힘 |
+
+HT8은 기록이 빠뜨리는 것을 보여 줍니다. 자유로운 가장자리 근처에서는 층들이 변형률을 함께하지 않습니다. 두께에 주기가 둘뿐이면 부품은 그 재료와 41 % 다르게 늘어납니다.
+
 ## 한계
 
-- 상자 셀, P1 요소, 등방 상수 재료만 됩니다. 빈 곳, 열팽창, 압전 연성은 없습니다.
+- 상자 셀, P1 요소, 등방 상수 재료만 됩니다. 빈 곳과 압전 연성은 없고, 열팽창은 3D 셀에서만 냅니다.
 - 메시 생성기에 주기 옵션이 없습니다. 비대칭 셀은 요소 크기를 여러 번 바꿔야 할 수 있고, 3D에서는 층 적층만 됐습니다.
 - 3D 직접 풀이는 빠르게 커집니다. 탄성 미지수 107,811개가 스레드 하나로 약 21분, 6 GB였습니다([엔진 문서](../galerkin/homogenization.md)).
 - macOS와 Windows에서는 돌리지 않았습니다.
