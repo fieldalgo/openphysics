@@ -2312,6 +2312,8 @@ It opens with the two-bar eddy-current example.
 
   **Values** gives the values at the end. The torque is Arkkio's band formula with the engine's mesh-orientation
   offset; the page says so.
+- **Warnings.** Every warning of the document and of its run stands above the field, with its code and its place in the document. One the
+  document accepts (`accept`) is marked so. They are kept in the session.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
   "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
   run a record's kind refuses the session in its own words. These sessions are not part of a project file in this
