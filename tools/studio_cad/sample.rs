@@ -1654,6 +1654,17 @@ pub fn build(
         // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
         let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
         for (k, &j) in neighbours.iter().enumerate() {
+            // A contact of whole faces (`Contact::whole`) names this body's faces that lie on the neighbour, the
+            // whole of each and nothing else, so a point is on its boundary exactly where its face is one of them.
+            let named: Option<Vec<usize>> = meeting.contacts.iter().find(|c| c.whole && ((c.a, c.b) == (i, j) || (c.a, c.b) == (j, i))).map(|c| {
+                (if c.a == i { &c.pieces_a } else { &c.pieces_b }).iter().map(|p| p.face).collect()
+            });
+            if let Some(named) = named {
+                for (f, original) in originals.iter().enumerate() {
+                    on_boundary[k][f] = points[f].is_some() && original.is_some_and(|o| named.contains(&o));
+                }
+                continue;
+            }
             let inside: Vec<(usize, Vec3)> = points
                 .iter()
                 .enumerate()
