@@ -73,6 +73,7 @@ use exp(+iωt).
   in `acoustic_volume_velocity`.
 - An impedance end of the full model asks for a flat velocity, but the gas is at rest where the end meets a no-slip wall. The solve makes up for
   the flow of that corner element: over each connected piece of the end, a uniform pressure p drives the mean velocity p/Z on any mesh.
+- Pressure boundaries that touch divide the flow at the node they share; their flows add up to that of the whole.
 - `coordinate_system="axisymmetric"` reads the mesh as (r, z). The axis r = 0 needs no condition, and powers are totals
   over the revolution (`viscous_dissipation`, W) instead of per metre of depth (`viscous_dissipation_per_depth`, W/m).
 - `bulk_viscosity` μ_B is 0 when omitted. `isobaric_expansion_coefficient` α is the ideal gas's 1/T0 when omitted. That is
