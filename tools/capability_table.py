@@ -81,6 +81,7 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.two_phase2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -286,7 +287,7 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "non_newtonian.md#validation"),
     Row("fluids", "Turbulence (RANS, Spalart-Allmaras)", "난류(RANS, Spalart-Allmaras)", ("rans",), (),
         "2D", "steady", "nonlinear", G + "rans.md#validation"),
-    Row("fluids", "Two-phase flow with surface tension (level set)", "표면장력이 있는 2상 유동(레벨셋)", ("level_set",), (),
+    Row("fluids", "Two-phase flow with surface tension (level set)", "표면장력이 있는 2상 유동(레벨셋)", ("level_set",), ("flow.two_phase2d",),
         "2D", "transient", "nonlinear", G + "level_set.md#validation"),
     Row("fluids", "Darcy flow in porous media", "다공성 매질의 Darcy 유동", ("porous_flow",),
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),

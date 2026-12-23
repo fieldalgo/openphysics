@@ -419,6 +419,10 @@ _BUILTIN_MANIFEST = {
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),
                                       _out("stress", "stress", "Pa", "element")]},
+    # two-phase flow: the pressure per vertex, as in transient_flow; the velocity and the level set are saved at the
+    # P2 degrees of freedom, which no port location names
+    "two_phase2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                    "ports": [_out("pressure", "pressure", "Pa", "node")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

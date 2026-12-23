@@ -190,6 +190,12 @@ MATERIAL_MODELS = {
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
                          "joule.steady3d and joule.transient3d have; give one constant value such as \"2 S/m\""},
 }
+#: fluid properties a physmat temperature table may give, read by flow.two_phase2d at its reference_temperature
+MATERIAL_MODELS.update({
+    name: {"model_types": ["flow.two_phase2d"],
+           "model_message": f"a temperature table of {name} is read by flow.two_phase2d only (at its "
+                            f"reference_temperature); give one constant value"}
+    for name in ("mass_density", "dynamic_viscosity")})
 
 
 def _geometry_flat(form: str) -> list[dict]:

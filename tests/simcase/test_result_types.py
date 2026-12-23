@@ -117,6 +117,20 @@ DOCUMENTS = {
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "explicit_sphere_indentation.json").read_text(encoding="utf-8")),
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
+    "two_phase2d": lambda: {   # no example yet: a resting drop in a box
+        "openphysics": "0.3", "name": "drop",
+        "geometry": {"version": 1, "components": {"box": {
+            "dimension": "2d", "length_unit": "m", "depth": None,
+            "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1}, "background": {"material": "gas"},
+            "features": []}}},
+        "materials": {"drop": {"mass_density": "1 kg/m^3", "dynamic_viscosity": "0.1 Pa s"},
+                      "gas": {"mass_density": "1 kg/m^3", "dynamic_viscosity": "0.1 Pa s"}},
+        "physics": {"tp": {"type": "flow.two_phase2d", "phases": {"inside": "drop", "outside": "gas"},
+                           "initial_interface": {"circle": {"centre": ["0.5 m", "0.5 m"], "radius": "0.25 m"}},
+                           "surface_tension": "1 N/m", "gravitational_acceleration": ["0 m/s^2", "0 m/s^2"]}},
+        "mesh": {"element_size": "0.05 m"},
+        "study": {"type": "transient", "time": {"unit": "s", "values": [0, 0.001, 0.002]}},
+        "results": {"save_fields": True, "plots": False}},
 }
 
 
