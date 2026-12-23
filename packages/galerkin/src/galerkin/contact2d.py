@@ -594,6 +594,16 @@ def _active_set_constant(systems, pairs):
     return max(s["e_max"] for s in systems) / (shortest * longest)
 
 
+def _active_set_constant(systems, pairs):
+    """c (Pa/m^2) of the tests ``lambda - c weighted_gap > 0``: E_max / (shortest slave edge * longest contact boundary).
+
+    The weighted gap is in m^2, so with this c the sets visited do not depend on the unit of length.
+    """
+    shortest = min(float(pr["_length"].min()) for pr in pairs)
+    longest = max(float(pr["_length"].sum()) for pr in pairs)
+    return max(s["e_max"] for s in systems) / (shortest * longest)
+
+
 def _initial_active(weighted_gap):
     """The initial active set: the multipliers whose weighted gap at u = 0 is not positive."""
     return weighted_gap <= 0
