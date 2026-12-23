@@ -1093,9 +1093,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # state): 243, 151 and 34 until then.
     # W-RICHARDS-RUNOFF-NOT-JUDGED of flow.richards2d (an atmospheric name that ran off without the resolution check):
     # 248 and 154 until then.
-    assert len(codes) == 249
+    # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 249 and 155
+    # until then.
+    assert len(codes) == 250
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 155
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 156
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1828,7 +1830,10 @@ SEMICONDUCTOR_MENUS = {
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
     "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
-    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm"),
+    "electron_impact_ionisation_coefficient": ("1/m", "1/cm"), "hole_impact_ionisation_coefficient": ("1/m", "1/cm"),
+    "electron_impact_ionisation_critical_field": ("V/m", "kV/cm"),
+    "hole_impact_ionisation_critical_field": ("V/m", "kV/cm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
 # residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
@@ -3043,7 +3048,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
     # height loses the role water_level_: 855 and 1133 until then.
     assert "water_level_height" not in names
-    assert len(units._ENTRIES) == 855 and len(names) == 1132
+    # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 855 and 1132
+    # until then.
+    assert units.quantity("electron_impact_ionisation_critical_field").places == ("material", "api")
+    assert units.q("1231 kV/cm", "electron_impact_ionisation_critical_field") == 1.231e8
+    assert len(units._ENTRIES) == 859 and len(names) == 1136
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

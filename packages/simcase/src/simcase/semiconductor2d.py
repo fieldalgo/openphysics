@@ -45,7 +45,17 @@ SEMICONDUCTOR_KEYS = ("relative_permittivity", "intrinsic_carrier_concentration"
                       "hole_mobility")
 MECHANISM_KEYS = {"srh": ("electron_lifetime", "hole_lifetime"),
                   "auger": ("electron_auger_coefficient", "hole_auger_coefficient")}
-CARRIER_KEYS = SEMICONDUCTOR_KEYS[1:] + MECHANISM_KEYS["srh"] + MECHANISM_KEYS["auger"]
+#: impact ionisation's material keys (Chynoweth's alpha = a exp(-b / E) per carrier) and the engine's names for them
+IONISATION_KEYS = {"electron_impact_ionisation_coefficient": "electron_a",
+                   "electron_impact_ionisation_critical_field": "electron_b",
+                   "hole_impact_ionisation_coefficient": "hole_a",
+                   "hole_impact_ionisation_critical_field": "hole_b"}
+#: the material keys each region list asks for: the recombination mechanisms and impact ionisation
+MATERIAL_KEYS = {**MECHANISM_KEYS, "impact_ionisation": tuple(IONISATION_KEYS)}
+#: the keys a material may give that may be 0 (the rest must be positive)
+MAY_BE_ZERO = ("electron_auger_coefficient", "hole_auger_coefficient", "electron_impact_ionisation_coefficient",
+               "hole_impact_ionisation_coefficient")
+CARRIER_KEYS = SEMICONDUCTOR_KEYS[1:] + MECHANISM_KEYS["srh"] + MECHANISM_KEYS["auger"] + tuple(IONISATION_KEYS)
 STATISTICS = ("boltzmann", "fermi_dirac")
 METHODS = ("newton", "gummel")
 #: Boltzmann statistics are not valid near and above this doping in silicon near 300 K (m^-3)
@@ -90,6 +100,8 @@ def _type_slots():
             {"pattern": f"{p}.recombination[]", "kind": "enum", "values": list(MECHANISM_KEYS)},
             lst(f"{p}.recombination.srh"), {"pattern": f"{p}.recombination.srh[]", "kind": "string"},
             lst(f"{p}.recombination.auger"), {"pattern": f"{p}.recombination.auger[]", "kind": "string"},
+            lst(f"{p}.impact_ionisation", default=[], default_reason="absent: no impact ionisation"),
+            {"pattern": f"{p}.impact_ionisation[]", "kind": "string"},
             obj(f"{p}.doping"), obj(f"{p}.doping.*"),
             q(f"{p}.doping.*.donor_concentration", "donor_concentration", required=True),
             q(f"{p}.doping.*.acceptor_concentration", "acceptor_concentration", required=True),
@@ -390,11 +402,24 @@ def _regions(doc):
 
 
 def _mechanisms(doc, regions, insulators, semis) -> dict:
-    """``{mechanism: [semiconductor regions]}``: a list applies to every semiconductor region, an object names them."""
+    """``{mechanism: [semiconductor regions]}``: a recombination list applies to every semiconductor region, an
+    object names them; ``impact_ionisation`` (when it names regions) is listed under its own name."""
     _name, p, path = _entry(doc)
     spec = p["recombination"]
-    if isinstance(spec, list):
-        return {m: list(semis) for m in dict.fromkeys(spec)}
+    out = {m: list(semis) for m in dict.fromkeys(spec)} if isinstance(spec, list) else _named(path, spec, regions, insulators)
+    names = p.get("impact_ionisation") or []
+    for k, r in enumerate(names):
+        at = f"{path}.impact_ionisation[{k}]"
+        if r not in regions:
+            _refuse(f"{at}: {r!r} is not a region (the regions: {sorted(regions)})", at, "E-SELECTION-UNKNOWN")
+        if r in insulators:
+            _refuse(f"{at}: {r!r} is an insulator region; it carries no current to ionise", at, "E-UNREAD")
+    if names:
+        out["impact_ionisation"] = list(dict.fromkeys(names))
+    return out
+
+
+def _named(path, spec, regions, insulators):
     out = {}
     for mech, names in spec.items():
         for k, r in enumerate(names):
@@ -439,22 +464,26 @@ def _materials(doc, regions, insulators, semis, mechanisms):
             continue
         used_by = {r for r, mm in regions.items() if mm == m}
         applies = [mech for mech, names in mechanisms.items() if used_by & set(names)]
-        needed = list(SEMICONDUCTOR_KEYS[1:]) + [k for mech in applies for k in MECHANISM_KEYS[mech]]
+        needed = list(SEMICONDUCTOR_KEYS[1:]) + [k for mech in applies for k in MATERIAL_KEYS[mech]]
         for key in needed:
             if key not in values:
-                why = "" if key in SEMICONDUCTOR_KEYS else " (recombination lists its mechanism for a region of it)"
+                why = ("" if key in SEMICONDUCTOR_KEYS else " (impact_ionisation lists a region of it)"
+                       if key in IONISATION_KEYS else " (recombination lists its mechanism for a region of it)")
                 _refuse(f"materials.{m}.{key}: a semiconductor material needs {key}{why}", f"materials.{m}.{key}",
                         "E-KEY-MISSING")
-        for mech, keys in MECHANISM_KEYS.items():
+        for mech, keys in MATERIAL_KEYS.items():
             if mech not in applies:
                 for key in keys:
                     if key in values:
-                        _refuse(f"materials.{m}.{key}: recombination does not list {mech!r} for a region of "
-                                f"{m!r}, so the value would not be read", f"materials.{m}.{key}", "E-UNREAD")
+                        where = ("impact_ionisation does not list a region" if mech == "impact_ionisation"
+                                 else f"recombination does not list {mech!r} for a region")
+                        _refuse(f"materials.{m}.{key}: {where} of {m!r}, so the value would not be read",
+                                f"materials.{m}.{key}", "E-UNREAD")
         for key in needed:
             v = float(values[key])
-            if not (v > 0 if key != "electron_auger_coefficient" and key != "hole_auger_coefficient" else v >= 0):
-                _refuse(f"materials.{m}.{key}: must be positive", f"materials.{m}.{key}", "E-DOMAIN")
+            if not (v >= 0 if key in MAY_BE_ZERO else v > 0):
+                _refuse(f"materials.{m}.{key}: must be {'0 or more' if key in MAY_BE_ZERO else 'positive'}",
+                        f"materials.{m}.{key}", "E-DOMAIN")
 
 
 def _doping(doc, regions, insulators, semis):
@@ -767,6 +796,14 @@ def solver_arguments(doc, mesh) -> dict:
         for key in MECHANISM_KEYS["auger"]:
             listed = _table(doc, regions, mechanisms["auger"], key)
             out[key] = {r: listed.get(r, 0.0) for r in semis}
+    if mechanisms.get("impact_ionisation"):
+        # the engine takes the coefficients on every semiconductor region; a region impact_ionisation does not list
+        # has none (a = 0), and its b is then not read (an edge's alpha is the mean of its two sides' alphas)
+        table = {}
+        for key, name in IONISATION_KEYS.items():
+            listed = _table(doc, regions, mechanisms["impact_ionisation"], key)
+            table[name] = {r: listed.get(r, 0.0 if name.endswith("_a") else 1.0) for r in semis}
+        out["impact_ionisation"] = table
     if insulators:
         out["insulator_regions"] = tuple(insulators)
 
@@ -811,11 +848,14 @@ def solve(doc, mesh):
     regions, insulators, _semis = _regions(doc)
     contacts = _contacts(doc, grid(doc), regions, insulators)
     try:
-        with warnings.catch_warnings():        # the engine's own words on it become W-DEBYE-MESH below
+        with warnings.catch_warnings():        # the engine's own words become W-DEBYE-MESH, W-AVALANCHE-BREAKDOWN
             warnings.filterwarnings("ignore", message="the cells across an inversion or accumulation layer",
+                                    category=RuntimeWarning)
+            warnings.filterwarnings("ignore", message=r"bias point \d+ of \d+ .* is past avalanche breakdown",
                                     category=RuntimeWarning)
             sweep = solve_drift_diffusion(mesh, **kwargs)
         _debye_layer(doc, mesh, sweep)
+        _avalanche_breakdown(doc, contacts, sweep)
         return sweep, kwargs
     except DriftDiffusionConvergenceError as exc:
         _stopped(doc, contacts, exc)
@@ -868,6 +908,35 @@ def _debye_layer(doc, mesh, sweep) -> None:
         f"than 1 mV was above this; give the cells there a size of at most {DEBYE_CELL_LIMIT * smallest / per:.3g} "
         f"{g.unit} across the layer and compare the results"))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def _avalanche_breakdown(doc, contacts, sweep) -> None:
+    """``W-AVALANCHE-BREAKDOWN`` (late): a bias point whose multiplication estimate (``solver``) exceeds the engine's
+    BREAKDOWN_MULTIPLICATION, once per run, naming the first such point and the last one below."""
+    from galerkin.semiconductor import BREAKDOWN_MULTIPLICATION
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, _p, path = _entry(doc)
+    estimates = [r.solver.get("multiplication_estimate", np.nan) for r in sweep.results]
+    past = [k for k, m in enumerate(estimates) if m > BREAKDOWN_MULTIPLICATION]
+    if not past:
+        return
+    tags = {tag: c for c, (_kind, tag, _v, _phi) in contacts.items()}
+
+    def at(k):
+        volts = sweep.results[k].electrode_potential
+        return ", ".join(f"{tags.get(t, t)} {volts[t]:.6g} V" for t in volts)
+    first = past[0]
+    below = [k for k in range(first) if estimates[k] <= BREAKDOWN_MULTIPLICATION]
+    before = (f"the last point below it is bias point {below[-1] + 1} ({at(below[-1])}, estimate "
+              f"{estimates[below[-1]]:.4g})" if below else "no bias point before it is below it")
+    found = Diagnostic("W-AVALANCHE-BREAKDOWN", f"{path}.impact_ionisation", (
+        f"bias point {first + 1} of {len(estimates)} ({at(first)}) is past avalanche breakdown: its multiplication "
+        f"estimate is {estimates[first]:.4g}, above {BREAKDOWN_MULTIPLICATION:g} ({len(past)} point(s) in all); "
+        f"{before}. There the current is limited by the series resistance and space charge, and Chynoweth's local "
+        f"model is outside its range"))
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-AVALANCHE-BREAKDOWN")
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 
