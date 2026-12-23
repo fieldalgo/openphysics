@@ -33,3 +33,12 @@ test('the diagnostic row keeps the three keys of a handed-over solid, and none o
  const [plain]=D.diagnoseReply({ok:true,solids:[solid]}).rows;
  assert.deepEqual([plain.hand_over,plain.hand_over_gap_mm,plain.hand_over_checks],[null,null,null]);
 });
+
+test('a solid picked through an offer is imported: accepted as read, or with its repair, though not pickable alone',async()=>{
+ const I=await import(base+'workspace-cad-import.mjs');
+ // the dialog leaves an acceptable or handed-over solid unpickable and picks it through its offer
+ const row={key:'1299@0',item:1299,occurrence:[0],name:'FTC-11',pickable:false};
+ assert.deepEqual(I.pickedSelections([row],new Set([row.key])),[],'not picked without an offer');
+ assert.deepEqual(I.pickedSelections([{...row,acceptWith:true}],new Set([row.key])),[{item:1299,occurrence:[0],name:'FTC-11',accept:'kernel_check'}]);
+ assert.deepEqual(I.pickedSelections([{...row,repairWith:{gap_mm:0.00188}}],new Set([row.key])),[{item:1299,occurrence:[0],name:'FTC-11',repair:{gap_mm:0.00188}}]);
+});
