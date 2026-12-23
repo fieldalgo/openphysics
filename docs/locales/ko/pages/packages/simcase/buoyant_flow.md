@@ -94,9 +94,10 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
+| `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고: 내용은 메시지에 있고 `physics.<n>`에서 냄; 실행은 성공함 |
 | `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 결과는 쓰지 않음 |
 
-엔진의 경고는 저마다 코드 하나에 대응합니다. 코드가 없는 경고는 버리지 않고 내부 오류로 냅니다.
+엔진의 경고는 첫 단어에 따라 저마다 코드 하나에 대응합니다. 첫 단어에 해당하는 코드가 없는 경고는 버리지 않고 엔진의 글과 함께 `W-BUOYANT-ENGINE`으로 냅니다.
 
 ## 결과
 
