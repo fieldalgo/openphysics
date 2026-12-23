@@ -99,11 +99,15 @@ def hole_wavelength(plate, omega, density, speed):
     return 2 * np.pi * speed / omega * float(np.sqrt(abs(1 - 2 * jve(1, b) / (b * jve(0, b)))))
 
 
-def contact_impedance(plate, omega, excess_density):
-    """What an absorber that touches one side of ``plate`` adds to Z: the gas that moves outside the holes, half of
-    0.85 psi rho d for potential flow, has ``excess_density`` = rho_absorber - rho (complex) more. For the solvers; not in
-    ``__all__``."""
-    return -1j * omega * excess_density * 0.425 * _interaction(plate.open_area_ratio) * plate.hole_diameter / plate.open_area_ratio
+def contact_impedance(plate, omega, density, excess_density, sides):
+    """What absorbers that touch ``sides`` (1 or 2) of ``plate`` add to Z in a gas of ``density``. The gas that moves outside the
+    holes there, half of 0.85 psi rho d for potential flow, has rho_absorber - rho (complex) more; ``excess_density`` is their sum.
+    The friction of that end, half of beta Rs, goes: it is that of free gas on the face, and the absorber's density holds its own.
+    For the solvers; not in ``__all__``."""
+    x = plate.hole_diameter * np.sqrt(omega * density / (4 * plate.dynamic_viscosity))
+    beta = _factor("end_resistance_factor", plate.end_resistance_factor, perforation_constant=x)
+    moved = -1j * omega * excess_density * 0.425 * _interaction(plate.open_area_ratio) * plate.hole_diameter
+    return (moved - sides * beta / 2 * np.sqrt(2 * plate.dynamic_viscosity * omega * density) / 2) / plate.open_area_ratio
 
 
 @dataclass(frozen=True, init=False)
@@ -116,8 +120,8 @@ class PerforatedPlate:
     sqrt(omega rho / (4 eta)). Required. end_mass_factor is the mass of both ends over rho hole_diameter: a number, or a
     callable of the keywords perforation_constant and open_area_ratio. None is the literature's 0.85 psi, which is too small for x under about 10.
 
-    porous_contact says whether a porous absorber beside the plate touches it: True adds the resistance and mass of the gas
-    that moves inside the absorber at the holes, False stands for a gap of about a hole diameter or more that the mesh leaves
+    porous_contact says whether a porous absorber beside the plate touches it: True puts the gas that moves outside the holes
+    there into the absorber, False stands for a gap of about a hole diameter or more that the mesh leaves
     out. A plate beside a porous region needs one of them; ``transfer_impedance`` is without that part."""
     hole_diameter: float
     plate_thickness: float
