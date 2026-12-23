@@ -226,7 +226,7 @@ force sums to F exactly.
 
 **Engine connection.** As in version 10, Studio reaches the engines only through simcase's public API,
 and the document-level `solve_elasticity3d` and `solve_thermoelastic3d` (format 0.3 documents) are not
-used. Track C adds a mesh-level wrapper beside `solve_steady_heat3d`:
+used. The solve part adds a mesh-level wrapper beside `solve_steady_heat3d`:
 
 - `solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
   temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`: galerkin's
@@ -239,7 +239,7 @@ used. Track C adds a mesh-level wrapper beside `solve_steady_heat3d`:
   force in this version, so the wrapper takes none.
 
 Bonded bodies share nodes after the node split of version 6 section 8, so galerkin's
-`bonded_interfaces` are not used. Track C confirmed this signature (it may still record a final form in
+`bonded_interfaces` are not used. The solve part confirmed this signature (it may still record a final form in
 section 15).
 
 ## 10. Results
@@ -283,7 +283,7 @@ the `-v3` values; transient: the transient values).
   exact as `Σ V_e σ_e : ε_e` on P1 tetrahedra; it equals `load_work_j` (the discrete equilibrium tested
   with the solution itself, also with prescribed nonzero displacements and in a `thermo_structural`
   study, where it may be negative), and in a `structural` study it equals twice the sum of
-  `strain_energy_j` (Clapeyron). Track C measured both equalities to better than 10⁻¹² on a two-material mesh;
+  `strain_energy_j` (Clapeyron). The solve part measured both equalities to better than 10⁻¹² on a two-material mesh;
   with galerkin's iterative solve, on a box of 35,721 nodes (about 105,000 free components), the work
   differed by 3.6·10⁻¹² (elastic) and 4.3·10⁻¹¹ (thermo-elastic) and the force balance by 7.7·10⁻¹³ and
   1.4·10⁻¹³, the thermo-elastic work gap growing with the mesh.
@@ -309,8 +309,8 @@ of the magnitudes of the reactions and loads, plus `thermal_force_n`; the work s
 `|stress_work_j|`, `|load_work_j|` and `thermal_work_j`. Without thermal strain the extra terms are 0;
 with it they keep a run whose exact solution is stress-free (a freely heated bar: reactions, loads and
 work all at rounding level) from being refused for rounding alone, as galerkin's own residual check
-scales by `|K||u| + |f|`. The threshold of 10⁻⁹ is set by track C's measurement on every registered mesh
-of E's cases EL3, EL7 and TE4: no force or work ratio exceeds 1.5·10⁻¹¹ (the largest, the work of EL3 at
+scales by `|K||u| + |f|`. The threshold of 10⁻⁹ is set by the solve part's measurement on every registered mesh
+of the acceptance cases EL3, EL7 and TE4: no force or work ratio exceeds 1.5·10⁻¹¹ (the largest, the work of EL3 at
 h 4 mm), and the finest mesh (TE4 at h 0.5 mm, 24,309 nodes and 112,414 tetrahedra) gives 2.8·10⁻¹⁷ for
 the force and 9.7·10⁻¹⁴ for the work, a margin of at least 67 (the gap grows like the condition number
 of the stiffness times the rounding unit). Readers check the same relations (and `stress_work_j = 2 Σ strain_energy_j` for
@@ -348,54 +348,54 @@ The version 10 codes apply. New and changed codes:
 
 ## 13. Who changes what
 
-| Track | Owns | Delivers |
+| Part | Owns | Delivers |
 |---|---|---|
-| A — schema and editing | as in version 10 | Version 11 read, validate and save in Studio and the worker; the upgrade; sections 3–7; the record reader of section 10 and `cadRecordView` for the new kinds |
-| B — worker | `tools/studio_cad/` outside `document.rs` | No change expected; B reviews that supports and loads reach the worker's faces as thermal conditions do |
-| C — solve | `cad_study.py`, the new wrapper | The refusal order; supports, loads and symmetry on the mesh; the elastic and thermo-elastic solves; reactions, loads, energies, stress fields; the record and its checks; the jobs' new phases |
-| D — Studio | as in version 10 | Elastic properties; structural conditions on faces (with the component choice of `displacement` and the force vector); the new study kinds and `heat`; results: deformed view with a scale, von Mises and principal stress maps, reactions per support, the balance and work check shown; the new refusals in English and Korean |
-| E — acceptance | the stage 6b corpus | Cases with independent values: a bar in tension (δ = FL/(EA)), a cantilever tip deflection (Euler–Bernoulli with a shear correction, converged), a plate with a hole (Kirsch, stress concentration 3), a thick cylinder under pressure (Lamé), a free bar heated uniformly (no stress, δ = αLΔT), a clamped bar heated uniformly (σ = −EαΔT), a bimaterial strip (Timoshenko), symmetry halves equal to the whole, a patch test, a thermo-structural slab loaded by the stage 6a slab's temperature, Lamé at ν = 0.49, the refusals of section 11, and mesh convergence |
+| Schema and editing | as in version 10 | Version 11 read, validate and save in Studio and the worker; the upgrade; sections 3–7; the record reader of section 10 and `cadRecordView` for the new kinds |
+| Worker | `tools/studio_cad/` outside `document.rs` | No change expected; the worker part reviews that supports and loads reach the worker's faces as thermal conditions do |
+| Solve | `cad_study.py`, the new wrapper | The refusal order; supports, loads and symmetry on the mesh; the elastic and thermo-elastic solves; reactions, loads, energies, stress fields; the record and its checks; the jobs' new phases |
+| Studio | as in version 10 | Elastic properties; structural conditions on faces (with the component choice of `displacement` and the force vector); the new study kinds and `heat`; results: deformed view with a scale, von Mises and principal stress maps, reactions per support, the balance and work check shown; the new refusals in English and Korean |
+| Acceptance | the stage 6b corpus | Cases with independent values: a bar in tension (δ = FL/(EA)), a cantilever tip deflection (Euler–Bernoulli with a shear correction, converged), a plate with a hole (Kirsch, stress concentration 3), a thick cylinder under pressure (Lamé), a free bar heated uniformly (no stress, δ = αLΔT), a clamped bar heated uniformly (σ = −EαΔT), a bimaterial strip (Timoshenko), symmetry halves equal to the whole, a patch test, a thermo-structural slab loaded by the stage 6a slab's temperature, Lamé at ν = 0.49, the refusals of section 11, and mesh convergence |
 
 ## 14. Questions for review and their answers
 
-- **Q1 (E) Benchmarks and tolerances.** Answered: the set of section 13 stands. Exact for P1 (to 10⁻⁹):
+- **Q1 Benchmarks and tolerances.** Answered: the set of section 13 stands. Exact for P1 (to 10⁻⁹):
   the bar in tension and the free and the clamped heated bars, with axial-only supports
   (`displacement` with one component) so that the field is linear, and a patch test (a boundary from a
   linear field reproduced inside). By convergence: Lamé and Kirsch (Heywood's finite-width factor). By
   comparison with stored quadratic values and theory: the cantilever and the bimaterial strip (P1 is
   stiff in bending). Also a `thermo_structural` case loaded by the stage 6a slab's final temperature,
   and Lamé at ν = 0.49 to register the volumetric locking of P1. Section 8 keeps P1.
-- **Q2 (C) Wrapper.** Answered: the signature of section 9, without a body force; the wrapper checks
+- **Q2 Wrapper.** Answered: the signature of section 9, without a body force; the wrapper checks
   rigid motions itself to name the bodies, and checks the balance and the work.
-- **Q3 (C, E) Work check.** Answered by C's measurement (section 10): both equalities hold to better than
-  10⁻¹²; the thermo-elastic stored energy is left out. E notes that `2 Σ strain_energy_j` is an identity
-  with the same element stresses, and that 10⁻⁹ may be tight at the finest meshes: C's measurement on
+- **Q3 Work check.** Answered by the solve part's measurement (section 10): both equalities hold to better than
+  10⁻¹²; the thermo-elastic stored energy is left out. The acceptance part notes that `2 Σ strain_energy_j` is an identity
+  with the same element stresses, and that 10⁻⁹ may be tight at the finest meshes: the solve part's measurement on
   every registered mesh sets it, with a margin of at least 67 (section 10).
-- **Q4 (D) Displacement components.** Answered: one condition with one to three components (one
+- **Q4 Displacement components.** Answered: one condition with one to three components (one
   structural condition per face); Studio shows an omitted component as free and offers `fixed` when all
   three are 0.
-- **Q5 (D) Results.** Answered: the scale is Studio's and not stored (automatic by default, shown on
+- **Q5 Results.** Answered: the scale is Studio's and not stored (automatic by default, shown on
   screen); von Mises is the default map; reactions per support with their magnitude. The surface gains
-  the principal stresses and the ranges D asked for (section 10).
-- **Q6 (B) Symmetry normal.** Answered: the mesh is enough, by node coordinates (section 6); the face
+  the principal stresses and the ranges Studio asked for (section 10).
+- **Q6 Symmetry normal.** Answered: the mesh is enough, by node coordinates (section 6); the face
   table stays as it is.
-- **Q7 (all) `heat` at `t_end` only.** Answered: yes in this version; the record states the time
+- **Q7 `heat` at `t_end` only.** Answered: yes in this version; the record states the time
   (`load_time_s`). A chosen or worst time is left for later.
-- **Q8 (all) Separated bodies.** Answered: allowed and reported: `overlaps` gives each separated pair's
+- **Q8 Separated bodies.** Answered: allowed and reported: `overlaps` gives each separated pair's
   largest overlap; a refusal would block common assemblies.
-- **Q9 (E) Poisson ratio range.** Answered: [0, 0.5) in this version; negative ratios stay an open item.
-- **Q10 (C) The free motion.** Answered: yes. The wrapper builds the constraint matrix of the
+- **Q9 Poisson ratio range.** Answered: [0, 0.5) in this version; negative ratios stay an open item.
+- **Q10 The free motion.** Answered: yes. The wrapper builds the constraint matrix of the
   prescribed components over the six rigid motions per part, as galerkin's own check does, and gives a
   basis of its null space as `params.free` (section 9).
-- **C's notes on section 10.** Every touching separated pair is recorded in `overlaps`, 0 included;
+- **The solve part's notes on section 10.** Every touching separated pair is recorded in `overlaps`, 0 included;
   `load_time_s` is `t_end` or `null`; the thermal strain uses the tetrahedron's mean temperature
-  (section 9), so the record's stresses equal galerkin's exactly. C's measurement on E's registered
-  meshes, the finest included, sets the 10⁻⁹ threshold (section 10). The scales of the checks include the thermal load (C's proposal; the
+  (section 9), so the record's stresses equal galerkin's exactly. The solve part's measurement on the acceptance part's registered
+  meshes, the finest included, sets the 10⁻⁹ threshold (section 10). The scales of the checks include the thermal load (the solve part's proposal; the
   record carries `thermal_force_n` and `thermal_work_j` so that readers can apply the same checks).
 - **Open: a solution whose exact work is zero.** Separated bodies moved rigidly by prescribed
-  displacements (E's overlap case) have reactions, loads and work at rounding level, which the thermal
+  displacements (the acceptance overlap case) have reactions, loads and work at rounding level, which the thermal
   scales do not cover: the relative checks of section 10 refuse such a run for rounding alone (a real
-  run gave `error_rel` 1.0, with a load work of 10⁻¹⁷ to 10⁻¹⁶ J and a stress work of 10⁻²⁹ J). C
+  run gave `error_rel` 1.0, with a load work of 10⁻¹⁷ to 10⁻¹⁶ J and a stress work of 10⁻²⁹ J). The solve part
   measured the rounding of rigid motions at 1·10⁻¹⁸ to 5·10⁻¹⁸ of the bounds `|u|ᵀ|K||u|` (work) and
   `|K||u|` (force), and proposes adding a floor of 10⁻¹⁵ times these bounds to the relative criteria, as
   galerkin's residual check does. On loaded runs that floor widens the work test by 10⁻¹¹ of the work in
@@ -404,9 +404,9 @@ The version 10 codes apply. New and changed codes:
 
 ## 15. Implementation notes
 
-Added by the tracks as they land, in the order A, B, C, D.
+Added by the parts as they land, in the order schema, worker, solve, Studio.
 
-- **Reader and writer (track A).** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
   (worker) apply the same checks and the same upgrade and give the same code, pointer and `params` for
   each document error (`tests/simcase/studio_cad_schema.cjs`, also against the worker, and
   `tests/simcase/test_studio_cad_upgrade.py`). A version 10 file is checked against the version 10
@@ -421,21 +421,21 @@ Added by the tracks as they land, in the order A, B, C, D.
   condition is checked for overlap within its own category; then, per study in document order,
   `initial_kelvin`, `reference_kelvin`, `heat` (`CAD_ID_UNKNOWN`, then `CAD_SCHEMA` for a study of
   another kind) and the time grid.
-- **Editing (track A).** `setMaterialProperty` takes the elastic properties (written after the version
+- **Editing.** `setMaterialProperty` takes the elastic properties (written after the version
   10 ones). `applyCondition` and `replaceCondition` write the `displacement` components given, in the
   order `dx`, `dy`, `dz`, and replace the components of a condition they change rather than merge them;
   `removeConditionFaces` takes the `structural` category. `addStudy` and `editStudy` take the new kinds,
   `reference_kelvin` and `heat` (null clears `heat`); a kind change drops what the new kind does not take.
   `deleteStudy` refuses a study that a `heat` names (`CAD_FEATURE_IN_USE` at `/studies/<i>`, `params`
   `{study, dependents}`, the dependents in document order). A unit change scales `dx`, `dy` and `dz`.
-- **History comparison (track A).** `cadRecordView(doc, study)` keeps the structural conditions and the
+- **History comparison.** `cadRecordView(doc, study)` keeps the structural conditions and the
   elastic properties for a `structural` study (`thermal_expansion` aside); for a `thermo_structural`
   study it also keeps what its heat solve reads: the steady heat's view without `heat`, or the view of
   the named study, which is kept in `studies`. Every other run drops the elastic properties.
-- **Worker (track A's part).** `cad_replay.DOCUMENT_VERSION` is 11; `cad_heat.upgrade_v6` (track C's file)
+- **Worker (the schema part's share).** `cad_replay.DOCUMENT_VERSION` is 11; `cad_heat.upgrade_v6` (the solve part's file)
   takes a version 6 document to it, a `-v3` heat record embeds a document of version 6 to 11, and a study
   record of version 10 accepts an embedded document of version 10 or 11.
-- **Record reader (track A).** `isCadStructuralRecord` in `workspace-cad-heat-record.mjs` reads
+- **Record reader.** `isCadStructuralRecord` in `workspace-cad-heat-record.mjs` reads
   `cad-structural-v1` (`isCadStructureType` names it; `isCadStudyRecord` does not take it). Besides the
   fields, it checks that the study is `structural` or `thermo_structural` and that every body's
   material has the elastic properties it needs; that `reactions_n` and `loads_n` name exactly the
@@ -446,11 +446,11 @@ Added by the tracks as they land, in the order A, B, C, D.
   record's heat part reads as version 10's (with its electric part for a Joule heat study) and its
   `load_time_s` is the heat solve's end time or null; and, with maps kept, that the principal stresses of
   each tetrahedron decrease and the surface ranges are the extremes of the vertex values (to 32-bit
-  precision). The tests read track C's records (`tests/simcase/cad_structure_records.json`) and check
+  precision). The tests read the solve part's records (`tests/simcase/cad_structure_records.json`) and check
   them against closed forms: the work of a bar in tension, a freely heated plate (no stress, a corner
   displacement of `α ΔT` times its distance, the thermal work scale), a plate heated between two
   clamps (`σ = −E α ΔT`) and two separated plates heating into each other (`2 α ΔT` times their width).
-- **Track C (solve, `claude/cad6b-solve`: the wrapper 889e808b, the structural run 41b10590, the tip 343f86d9).**
+- **Solve (`claude/cad6b-solve`: the wrapper 889e808b, the structural run 41b10590, the tip 343f86d9).**
   `simcase.solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None, temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)`
   returns `(solution, solver_version)` as section 9 states; it is in
   `simcase.__all__`. Its support check builds, for each connected part of the mesh (tetrahedra joined

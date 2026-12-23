@@ -150,7 +150,7 @@ the server.
   and kept for the component afterwards as **Mesh** keeps it. `solve`: `simcase.solve_thermal3d` on
   a server thread, on the kept mesh read back with `simcase.mesh3d_from_arrays`
   ([on an existing mesh](thermal_steady3d.md#on-an-existing-mesh)), so the result is
-  `simcase.run`'s, bit for bit. The status has C's fields: `step` of `steps` `mesh`, `solve`,
+  `simcase.run`'s, bit for bit. The status has the mesh job's fields: `step` of `steps` `mesh`, `solve`,
   `done`, the elapsed and expected times, `longer_than_estimate` (in the mesh step only: the expected
   time is the mesh estimate), `route`.
 - **One run at a time**, and one mesh child per server: a run that needs a mesh is refused while a mesh

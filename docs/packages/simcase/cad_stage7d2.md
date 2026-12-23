@@ -25,7 +25,7 @@ version 15 reader would have to refuse the key that says so.
 
 ## 1. What is kept today
 
-Read from the code on main at this page's commit, and confirmed by track C's survey of every cache and
+Read from the code on main at this page's commit, and confirmed by a survey of every cache and
 reuse path (main 8ab8c24b0).
 
 - **Meshes, across runs.** The server keeps up to four meshes in its process (`mesh3d_jobs.MAX_KEPT`),
@@ -50,7 +50,7 @@ reuse path (main 8ab8c24b0).
 A mesh is made by one call of the mesher over all bodies, the faces between bodies are shared facets (a
 `separated` interface splits their nodes after meshing), plane facets take Steiner points and the size
 field is global. So meshing one body again does not give the triangles and tetrahedra of a full
-meshing, byte for byte (track C). Version 15's several meshes are per physics part (electric, heat,
+meshing, byte for byte. Version 15's several meshes are per physics part (electric, heat,
 structure), each holding every body, not per assembly part.
 
 ## 2. What an edit changes
@@ -65,8 +65,8 @@ another unit of the run reads, and of the coupled loops only one: a coupled `jou
 one-way structure (a `thermo_structural` study over it without `coupling.thermoelastic`), kept whole as
 one unit. A thermo-elastic loop, a coupled loop that feeds nothing, any part of a loop on its own, and a
 unit that feeds nothing (the run's last) are computed in every run and recorded as `not_kept` (the
-coordinator's scope for this stage, 2026-12-17, widened the same day for the `joule` loop after track
-B's measurement). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
+coordinator's scope for this stage, 2026-12-17, widened the same day for the `joule` loop after a
+measurement). The gain is where a downstream edit is solved again on a kept upstream result; a run of an
 unchanged document still computes its last unit. The geometry column says what a geometry key would keep (section 3.1, not done); every
 run replays the geometry. The table says which stages an edit makes stale;
 every stage downstream of a stale one is stale too. "Kept" means the stage may be reused if its key
@@ -225,7 +225,7 @@ recomputed with reason `disabled`, and keeps what it computes as any run does. O
 every point. The key is not part of the record's `settings` or `run`, so the record of a run with
 `"reuse": false` equals that of a run that reused, outside `measured`. The keys hold the versions the
 code reports, not the identity of every binary: two builds of the meshloom kernel have given different
-meshes under one mesh key (track D's finding). Kept entries live only in the server's process, and a
+meshes under one mesh key (a finding of this stage). Kept entries live only in the server's process, and a
 process does not change its mesher or worker, so a change of either, or of any version, starts with
 nothing kept. Keeping entries on disk would need the binaries' identity in the keys. Only one run computes at a time (version 12 section
 8); a kept entry is read, never changed, by a run.
@@ -240,7 +240,7 @@ dropped before the client that started it reads it, if the other client finishes
 
 ## 7. Registered cases
 
-Registered by track E (`tests/simcase/cad_partial_cases.json`). Each PR case runs the document, makes
+Registered as acceptance cases (`tests/simcase/cad_partial_cases.json`). Each PR case runs the document, makes
 the edit, runs again, then runs the edited document with `"reuse": false`, and compares the two records
 apart from `run` and `measured`: byte for byte equal. It also checks `measured.reuse`: the stages listed
 as reused and recomputed, and their reasons. Geometry is replayed in every run and is not listed
@@ -262,14 +262,14 @@ as reused and recomputed, and their reasons. Geometry is replayed in every run a
 | PR12 | PR1's second run with `"reuse": false`, then a third run as usual | nothing; then mesh | every stage (`disabled`); then heat (`not_kept`) |
 | PR13 | A `joule` study with a table of σ (a coupled loop) read by a `thermo_structural` study without `coupling.thermoelastic`; the structure's support changed (fixed on every face, then a symmetry plane on each face) | mesh, the loop (`coupled`) | structure (`not_kept`); closed forms before and after the edit, with C3F's bounds: 330.1483494934614 K within 1e-6 K, 6.507417474673069 A within 1e-8 relative, hydrostatic stress −60.297 MPa within 1e-6 relative |
 
-Track E's closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
+The closed-form cases PX1 to PX6 (a series bar and two bars side by side, after a geometry, k, σ,
 no-op or α edit) check the physics after an edit independently of reuse; their reuse expectations follow
 the table of section 2 and the reasons above (PX5, a no-op edit: every kept stage reused, the last unit `not_kept`).
 
 Times: each case also records `saved_s` and the run's elapsed time against the full run's, for the
 user's report; no time is a pass or fail item.
 
-**Baseline (track B, main 8ab8c24b0, 4 cores, medians of three runs, each in a fresh process).** Where a run's time goes before this stage:
+**Baseline (main 8ab8c24b0, 4 cores, medians of three runs, each in a fresh process).** Where a run's time goes before this stage:
 
 | Run | Whole | Replay | Mesh | Electric | Heat | Structure |
 |---|---|---|---|---|---|---|
@@ -294,7 +294,7 @@ What this stage can save follows from it:
   the structure's 1.9 s and about 2 s of the run to compute. The edited document run in full took
   149.7 s.
 
-**Measured with the implementation** (track C's server, the same process, three runs each; track B):
+**Measured with the implementation** (the server, the same process, three runs each):
 
 | Run and edit | Full run | Reusing run | Saved | Reused |
 |---|---|---|---|---|
@@ -319,13 +319,13 @@ limited to structural or heat factors (TR4: 9.6 s).
 
 ## 8. Who changes what
 
-| Track | Changes |
+| Part | Changes |
 |---|---|
-| A — schema and editing | This page; the record readers accept `measured.reuse` (section 5); the editing operations are unchanged. |
-| B — worker and measurement | The baseline and the saved times of section 7; the geometry key and the kept solids (section 3.1) were not done. |
-| C — server and solve | The keys of sections 3.3 and 3.4, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
-| D — Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`, beside the run's time, and offers to run again with nothing reused (section 6). |
-| E — acceptance | The cases of section 7. |
+| Schema and editing | This page; the record readers accept `measured.reuse` (section 5); the editing operations are unchanged. |
+| Worker and measurement | The baseline and the saved times of section 7; the geometry key and the kept solids (section 3.1) were not done. |
+| Server and solve | The keys of sections 3.3 and 3.4, the kept entries, their budget and their checks (section 6), the request for a full recompute, `measured.reuse`, and reuse in runs and sweeps. |
+| Studio | Shows what a run reused and why the rest was recomputed, from `measured.reuse`, beside the run's time, and offers to run again with nothing reused (section 6). |
+| Acceptance | The cases of section 7. |
 
 ## 9. Questions for review
 
@@ -342,7 +342,7 @@ limited to structural or heat factors (TR4: 9.6 s).
 - **Q3 A factorization across runs.** Keeping it needs a solving process that outlives the run, and the
   memory of the largest factorization (several GB at the element limit) held between runs.
   *Answer (user, as recommended):* not in this stage; keep factorizations within a run, as now (each sweep point is its
-  own run). Reconsider with track B's measurement of how much of a large run's time is the
+  own run). Reconsider with a measurement of how much of a large run's time is the
   factorization.
 - **Q4 A mesh per part.** Remeshing only the changed part needs non-matching meshes between parts, which
   is version 15's Q2 (coupling across interfaces). Meshing one body again inside the conforming mesh is
