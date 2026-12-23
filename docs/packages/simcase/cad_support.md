@@ -36,10 +36,10 @@ runs: every run, and every point of a sweep, replays its whole document.
 |---|---|---|
 | Document without its file texts (compact JSON) | 131,072 bytes | `CAD_SIZE` |
 | Files kept in the document | 64, holding at most 10 MiB together | `CAD_RANGE`, `CAD_SIZE` |
-| Commands | 128 | `CAD_RANGE` |
+| Commands | 512 from version 16; 128 in versions up to 15 | `CAD_SCHEMA` |
 | Per sketch: points; lines, arcs, circles (each); constraints | 64; 64; 192 | `CAD_RANGE` |
 | Workplanes | 32 | `CAD_RANGE` |
-| Materials, body settings, interfaces | 128 each | `CAD_RANGE` |
+| Materials, body settings, interfaces | 128 each; body settings 512 from version 16 | `CAD_SCHEMA` |
 | Faces of one condition, shell or draft; edges of one fillet or chamfer | 128; 64 | `CAD_RANGE` |
 | Tools of one boolean; features of one pattern | 32; 64 | `CAD_RANGE` |
 | Sections of one loft | 2 to 16, no sketch twice | `CAD_SCHEMA` |

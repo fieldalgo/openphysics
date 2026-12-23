@@ -963,6 +963,17 @@ const IMPORT_OPTIONAL_KEYS: [(&str, u64); 3] = [("surfaces", SURFACES_VERSION), 
 /// The document version that brings an import's `surfaces`: a version is frozen once a release writes it,
 /// so this moves if one is published first.
 const SURFACES_VERSION: u64 = 16;
+/// The first version whose documents hold up to 512 commands and 512 body entries (version 16
+/// section 7); before it, 128 each.
+const LONG_LISTS_VERSION: u64 = 16;
+/// The most commands, or body entries, a document of this grammar holds.
+fn list_limit(grammar: u64) -> usize {
+    if grammar >= LONG_LISTS_VERSION {
+        512
+    } else {
+        128
+    }
+}
 /// The optional keys of an import in a document of `version`.
 fn import_optional(version: u64) -> Vec<&'static str> {
     IMPORT_OPTIONAL_KEYS.iter().filter(|(_, from)| version >= *from).map(|(k, _)| *k).collect()
@@ -1147,8 +1158,9 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
     // version 16 section 4.1: an import's display keys (unknown keys before grammar 16)
     let display = import_optional(grammar);
     let display = display.as_slice();
+    let limit = list_limit(grammar);
     let grammar = grammar.min(5);
-    for (i, c) in list(v, "/commands", 128)?.iter().enumerate() {
+    for (i, c) in list(v, "/commands", limit)?.iter().enumerate() {
         let path = format!("/commands/{i}");
         let op = c.get("op").and_then(Value::as_str).unwrap_or("");
         let keys = op_keys(op, ops).ok_or_else(|| {
@@ -3077,7 +3089,7 @@ fn check_physics(map: &Map<String, Value>, grammar: u64) -> Result<()> {
             }
         }
     }
-    for (i, b) in list(&map["bodies"], "/bodies", 128)?.iter().enumerate() {
+    for (i, b) in list(&map["bodies"], "/bodies", list_limit(grammar))?.iter().enumerate() {
         let q = format!("/bodies/{i}");
         let b = object(b, &q, &["body"], &BODY_FIELDS)?;
         text(&b["body"], &format!("{q}/body"))?;

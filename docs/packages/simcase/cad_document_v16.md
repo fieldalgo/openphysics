@@ -721,6 +721,7 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 | worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
 | imported assembly | 64 instances, 32 part definitions (version 13) | `CAD_IMPORT` `assembly_size` |
 | surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
+| commands of a part document or of one part definition; body entries | 512 each; a document of version 15 or earlier keeps 128 (the materials and interfaces lists keep 128 in every version) | `CAD_SCHEMA` at `/commands` (`/parts/<i>/commands`) or `/bodies` |
 
 ## 8. Kernel calls and the support table
 
