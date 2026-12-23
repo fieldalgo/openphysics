@@ -2576,9 +2576,11 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
 - **Edit.** The tree lists:
   - the temperature, the recombination (SRH and Auger as check boxes; a per-region form is kept as written), and the
     method with its bias step;
-  - each semiconductor region's donor and acceptor concentrations. The unit is chosen (1/cm^3 or 1/m^3), the value
-    is written to the document as typed and never converted, and the row shows the other unit beside it
-    ("= 1e+23 m⁻³"). An erf-junction document edits its five values instead;
+  - each semiconductor region's donor and acceptor concentrations, each its own number and unit in any of the
+    reader's spellings (1/cm^3, 1/m^3, cm^-3, m^-3). A value is written to the document as typed and never
+    converted; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. The
+    other unit is shown beside each field as it is typed ("= 1e+23 m⁻³"). An erf-junction document edits its five
+    values instead;
   - each contact's voltage, as one value or the sweep (a comma-separated list in V), and a gate's work function
     from midgap (the gate work function minus the semiconductor's intrinsic level; the field's note gives the
     conversion from a textbook φ_ms). The type and the boundary are read-only;

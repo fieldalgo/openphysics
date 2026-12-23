@@ -51,7 +51,7 @@ export const kindWords=()=>W.kind;
 
 // the reader's spellings, the first the default; the factor to SI
 export const UNITS=Object.freeze({
- concentration:{'1/cm^3':1e6,'1/m^3':1},temperature:{K:1},voltage:{V:1,mV:1e-3},length:{um:1e-6,nm:1e-9,m:1},
+ concentration:{'1/cm^3':1e6,'1/m^3':1,'cm^-3':1e6,'m^-3':1},temperature:{K:1},voltage:{V:1,mV:1e-3},length:{um:1e-6,nm:1e-9,m:1},
  mobility:{'cm^2/(V s)':1e-4,'m^2/(V s)':1},lifetime:{s:1,us:1e-6,ns:1e-9},auger:{'cm^6/s':1e-12,'m^6/s':1}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si, value, unit}; refused in named words. */
@@ -71,7 +71,7 @@ const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
 export function otherUnit(text){
  const e=v=>{const x=sig(v);return x!==0&&(Math.abs(x)>=1e5||Math.abs(x)<1e-3)?x.toExponential():String(x);};
  try{const q=quantity(text,'concentration','a concentration');
-  return q.unit==='1/cm^3'?`${e(q.si)} m⁻³`:`${e(q.si/1e6)} cm⁻³`;}catch{return '';}
+  return q.unit.includes('cm')?`${e(q.si)} m⁻³`:`${e(q.si/1e6)} cm⁻³`;}catch{return '';}
 }
 const shownValue=v=>Array.isArray(v)?`[${v.join(', ')}]`:isObject(v)&&Array.isArray(v.values)?`[${v.values.join(', ')}] ${v.unit??''}`.trim():String(v??'—');
 const componentOf=doc=>{const c=Object.values(doc?.geometry?.components??{});if(c.length!==1)fail('A semiconductor document has one geometry component.');return c[0];};
@@ -99,24 +99,31 @@ export function setMethod(doc,method,step){
  e.bias_step=quantity(step,'voltage','the bias step',{sign:'positive'}).text;return out;
 }
 /** A region's donor and acceptor concentrations, each a number in the chosen unit (written as typed). */
-export function setDoping(doc,region,{donors,acceptors,unit}){
- if(!(unit in UNITS.concentration))fail(`The doping unit is ${Object.keys(UNITS.concentration).join(' or ')}.`);
+/** A concentration as typed (a number and its unit, in any of the reader's spellings); a value whose text is the
+ * document's own is kept exactly as it is, so Apply without an edit changes nothing. */
+function concentration(raw,current,what,sign){
+ const text=String(raw??'').trim();
+ if(current!==undefined&&text===String(current).trim())return current;
+ return quantity(text,'concentration',what,{sign}).text;
+}
+/** A region's donor and acceptor concentrations, each a number and a unit (written as typed, never converted). */
+export function setDoping(doc,region,{donors,acceptors}){
  const out=copy(doc),{e}=entryOf(out);
  if(!isObject(e.doping))fail('This document gives its doping as a profile; edit the profile.');
  if(!semiconductorRegions(out).includes(region))fail(`${region} is not a semiconductor region (${semiconductorRegions(out).join(', ')}).`);
- const q=(raw,what)=>quantity(`${String(raw??'').trim()} ${unit}`,'concentration',what,{sign:'nonnegative'}).text;
- e.doping[region]={donor_concentration:q(donors,`the donor concentration of ${region}`),acceptor_concentration:q(acceptors,`the acceptor concentration of ${region}`)};
+ const d=e.doping[region]??{};
+ e.doping[region]={...d,donor_concentration:concentration(donors,d.donor_concentration,`the donor concentration of ${region}`,'nonnegative'),
+  acceptor_concentration:concentration(acceptors,d.acceptor_concentration,`the acceptor concentration of ${region}`,'nonnegative')};
  return out;
 }
-const numberOf=text=>{const m=QNUM.exec(String(text??''));return m?m[1]:'';};
-const unitOf=text=>{const m=QNUM.exec(String(text??''));return (m?.[2]??'').trim();};
-export function setProfile(doc,{peak,unit,junction,transition,axis,donors}){
- const out=copy(doc),{e}=entryOf(out);
- if(!isObject(e.doping_profile))fail('This document gives its doping per region; edit each region.');
+export function setProfile(doc,{peak,junction,transition,axis,donors}){
+ const out=copy(doc),{e}=entryOf(out),p=e.doping_profile;
+ if(!isObject(p))fail('This document gives its doping per region; edit each region.');
  if(!['x','y'].includes(axis))fail('The axis is x or y.');
  if(!['above','below'].includes(donors))fail('The donors are above or below the junction.');
- e.doping_profile={type:'erf_junction',peak_net_concentration:quantity(`${String(peak??'').trim()} ${unit}`,'concentration','the peak net concentration',{sign:'positive'}).text,
-  junction:quantity(junction,'length','the junction').text,transition_length:quantity(transition,'length','the transition length',{sign:'positive'}).text,axis,donors};
+ const kept=(raw,current,kind,what,sign)=>String(raw??'').trim()===String(current??'').trim()&&current!==undefined?current:quantity(raw,kind,what,{sign}).text;
+ e.doping_profile={...p,type:'erf_junction',peak_net_concentration:concentration(peak,p.peak_net_concentration,'the peak net concentration','positive'),
+  junction:kept(junction,p.junction,'length','the junction','any'),transition_length:kept(transition,p.transition_length,'length','the transition length','positive'),axis,donors};
  return out;
 }
 /** A contact's voltage: one value ("0.6 V" or "0.6") or the sweep, a comma-separated list in V. */
@@ -188,6 +195,7 @@ export function rowOfPath(doc,path){
  return 'type';
 }
 
+const sameAs=text=>{const v=otherUnit(text);return v?words('same_as',{value:v}):'';};
 /** The settings of a tree row: HTML from the shell's helpers ({esc, input, select, form, refusedAt}). */
 export function settingsOf(doc,selection,h){
  const {e}=entryOf(doc),[group,...rest]=selection.split('.'),key=rest.join('.'),out=[];
@@ -195,13 +203,13 @@ export function settingsOf(doc,selection,h){
  else if(group==='recombination'){const list=Array.isArray(e.recombination)?e.recombination:[];
   out.push(h.form('data-sc-recombination',W.recombination,MECHANISMS.map(m=>`<label><input type="checkbox" name="${m}"${list.includes(m)?' checked':''}> ${h.esc(W[m])}</label>`).join(' '))+h.refusedAt('recombination'));}
  else if(group==='method')out.push(h.form('data-sc-method',W.method,h.select('method',W.method,METHODS.map(m=>[m,W[m]]),e.method??'newton')+h.input('bias_step',W.bias_step,e.bias_step??'0.05 V'))+h.refusedAt('method'));
- else if(group==='doping'){const d=e.doping?.[key]??{},unit=unitOf(d.donor_concentration)||'1/cm^3';
-  out.push(h.form(`data-sc-doping="${h.esc(key)}"`,`${W.doping}: ${key}`,h.select('unit',W.unit,Object.keys(UNITS.concentration).map(u=>[u,u]),unit)+
-   h.input('donors',W.donors,numberOf(d.donor_concentration))+`<span class="note" data-sc-other="donors">${h.esc(words('same_as',{value:otherUnit(d.donor_concentration)}))}</span>`+
-   h.input('acceptors',W.acceptors,numberOf(d.acceptor_concentration))+`<span class="note" data-sc-other="acceptors">${h.esc(words('same_as',{value:otherUnit(d.acceptor_concentration)}))}</span>`)+h.refusedAt(`doping.${key}`));}
+ else if(group==='doping'){const d=e.doping?.[key]??{},units=Object.keys(UNITS.concentration).join(', ');
+  out.push(h.form(`data-sc-doping="${h.esc(key)}"`,`${W.doping}: ${key}`,
+   h.input('donors',`${W.donors} (${units})`,d.donor_concentration??'',' data-sc-concentration="donors"')+`<span class="note" data-sc-other="donors">${h.esc(sameAs(d.donor_concentration))}</span>`+
+   h.input('acceptors',`${W.acceptors} (${units})`,d.acceptor_concentration??'',' data-sc-concentration="acceptors"')+`<span class="note" data-sc-other="acceptors">${h.esc(sameAs(d.acceptor_concentration))}</span>`)+h.refusedAt(`doping.${key}`));}
  else if(group==='profile'){const p=e.doping_profile??{};
-  out.push(h.form('data-sc-profile',W.profile,h.select('unit',W.unit,Object.keys(UNITS.concentration).map(u=>[u,u]),unitOf(p.peak_net_concentration)||'1/cm^3')+
-   h.input('peak',W.peak,numberOf(p.peak_net_concentration))+`<span class="note" data-sc-other="peak">${h.esc(words('same_as',{value:otherUnit(p.peak_net_concentration)}))}</span>`+
+  out.push(h.form('data-sc-profile',W.profile,
+   h.input('peak',`${W.peak} (${Object.keys(UNITS.concentration).join(', ')})`,p.peak_net_concentration??'',' data-sc-concentration="peak"')+`<span class="note" data-sc-other="peak">${h.esc(sameAs(p.peak_net_concentration))}</span>`+
    h.input('junction',W.junction,p.junction??'')+h.input('transition',W.transition,p.transition_length??'')+
    h.select('axis',W.axis,[['x','x'],['y','y']],p.axis??'x')+h.select('donors',W.donor_side,[['above',W.above],['below',W.below]],p.donors??'above'))+h.refusedAt('profile'));}
  else if(group==='contacts'){const c=e.contacts?.[key]??{};
@@ -219,8 +227,10 @@ export function bindSettingsOf(host,edit){
  on('[data-sc-temperature]',(f,d)=>edit(x=>setTemperature(x,d.get('temperature'))));
  on('[data-sc-recombination]',(f,d)=>edit(x=>setRecombination(x,MECHANISMS.filter(m=>d.get(m)))));
  on('[data-sc-method]',(f,d)=>edit(x=>setMethod(x,d.get('method'),d.get('bias_step'))));
- on('[data-sc-doping]',(f,d)=>edit(x=>setDoping(x,f.dataset.scDoping,{donors:d.get('donors'),acceptors:d.get('acceptors'),unit:d.get('unit')})));
- on('[data-sc-profile]',(f,d)=>edit(x=>setProfile(x,{peak:d.get('peak'),unit:d.get('unit'),junction:d.get('junction'),transition:d.get('transition'),axis:d.get('axis'),donors:d.get('donors')})));
+ on('[data-sc-doping]',(f,d)=>edit(x=>setDoping(x,f.dataset.scDoping,{donors:d.get('donors'),acceptors:d.get('acceptors')})));
+ on('[data-sc-profile]',(f,d)=>edit(x=>setProfile(x,{peak:d.get('peak'),junction:d.get('junction'),transition:d.get('transition'),axis:d.get('axis'),donors:d.get('donors')})));
+ // the other unit beside a concentration follows the field as it is typed
+ host.querySelectorAll('[data-sc-concentration]').forEach(i=>i.oninput=()=>{const n=host.querySelector(`[data-sc-other="${i.dataset.scConcentration}"]`);if(n)n.textContent=sameAs(i.value);});
  on('[data-sc-contact]',(f,d)=>edit(x=>{let y=setVoltage(x,f.dataset.scContact,d.get('voltage'));if(d.has('work_function'))y=setWorkFunction(y,f.dataset.scContact,d.get('work_function'));return y;}));
  on('[data-sc-material]',(f,d)=>edit(x=>setMaterial(x,f.dataset.scMaterial,Object.fromEntries([...d.entries()]))));
  on('[data-sc-size]',(f,d)=>edit(x=>setElementSize(x,d.get('element_size'))));

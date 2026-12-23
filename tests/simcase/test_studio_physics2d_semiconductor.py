@@ -595,8 +595,9 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
     units = page({"action": "units"})
     base = diode()
     for unit in units["concentration"]:
-        doc = page({"action": "edit", "doc": base, "ops": [["setDoping", "n_side", {"donors": "1e16", "acceptors": "0",
-                                                                                     "unit": unit}]]})["doc"]
+        doc = page({"action": "edit", "doc": base, "ops": [["setDoping", "n_side", {"donors": f"1e16 {unit}",
+                                                                                     "acceptors": f"0 {unit}"}]]})["doc"]
+        assert entry(doc)["doping"]["n_side"]["donor_concentration"] == f"1e16 {unit}"
         A.read(doc)
     for unit in units["temperature"]:
         A.read(page({"action": "edit", "doc": base, "ops": [["setTemperature", f"300 {unit}"]]})["doc"])
@@ -611,8 +612,8 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
 
 
 def test_k_the_doping_is_written_as_typed_and_shown_in_the_other_unit():
-    doc = page({"action": "edit", "doc": diode(), "ops": [["setDoping", "background", {"donors": "0", "acceptors": "2e22",
-                                                                                         "unit": "1/m^3"}]]})["doc"]
+    doc = page({"action": "edit", "doc": diode(), "ops": [["setDoping", "background", {"donors": "0 1/m^3",
+                                                                                         "acceptors": "2e22 1/m^3"}]]})["doc"]
     assert entry(doc)["doping"]["background"] == {"donor_concentration": "0 1/m^3", "acceptor_concentration": "2e22 1/m^3"}
     rows = dict((k, t) for k, _label, t in page({"action": "rows", "doc": mos()}))
     assert rows["doping.background"] == "Nd 0 1/cm^3, Na 1e17 1/cm^3"
@@ -622,10 +623,47 @@ def test_k_the_doping_is_written_as_typed_and_shown_in_the_other_unit():
     assert out.stdout.strip() == "1e+23 m⁻³ | 2e+16 cm⁻³", out.stderr
 
 
+@pytest.mark.parametrize("spellings", [("1/cm^3", "1/m^3"), ("m^-3", "1/cm^3"), ("cm^-3", "m^-3")])
+def test_k_apply_without_an_edit_leaves_the_document_byte_identical(spellings):
+    """Review A1: the doping form kept one unit for both fields (the donor's), so Apply alone changed a doping by 1e6
+    when the two were written in different units, or in a spelling the form did not list."""
+    doc = diode()
+    donor, acceptor = spellings
+    entry(doc)["doping"]["background"] = {"donor_concentration": f"0 {donor}",
+                                          "acceptor_concentration": f"1e{16 if 'cm' in acceptor else 22} {acceptor}"}
+    entry(doc)["doping"]["n_side"] = {"donor_concentration": f"1e{16 if 'cm' in donor else 22} {donor}",
+                                      "acceptor_concentration": f"0 {acceptor}"}
+    got = page({"action": "apply_unchanged", "doc": doc})
+    assert [r[0] for r in got["rows"]] == ["doping.background", "doping.n_side"]
+    assert all(r[2] for r in got["rows"]) and got["same"], got
+
+
+def test_k_apply_without_an_edit_leaves_a_profile_document_byte_identical():
+    doc = diode()
+    e = entry(doc)
+    e.pop("doping")
+    e["doping_profile"] = {"type": "erf_junction", "peak_net_concentration": "1e22 m^-3", "junction": "1 um",
+                           "transition_length": "0.05 um", "axis": "x", "donors": "above"}
+    A.read(doc)
+    got = page({"action": "apply_unchanged", "doc": doc})
+    assert [r[0] for r in got["rows"]] == ["profile"] and got["same"], got
+
+
 @pytest.mark.parametrize("op, words", [
-    (["setDoping", "oxide", {"donors": "0", "acceptors": "1", "unit": "1/cm^3"}], "oxide is not a semiconductor region"),
-    (["setDoping", "background", {"donors": "-1", "acceptors": "1", "unit": "1/cm^3"}], "must be 0 or above"),
-    (["setDoping", "background", {"donors": "1", "acceptors": "1", "unit": "cm^-3"}], "The doping unit is 1/cm^3 or 1/m^3."),
+    (["setDoping", "n_side", {"donors": "", "acceptors": "0 1/cm^3"}],
+     "Enter the donor concentration of n_side as a number and a unit"),
+    (["setDoping", "n_side", {"donors": "1e16", "acceptors": "0 1/cm^3"}],
+     "Give the donor concentration of n_side a unit (1/cm^3, 1/m^3, cm^-3, m^-3)."),
+])
+def test_k_the_doping_refusals_name_the_field(op, words):
+    got = page({"action": "edit", "doc": diode(), "ops": [op]})
+    assert "error" in got and got["error"].startswith(words), got
+
+
+@pytest.mark.parametrize("op, words", [
+    (["setDoping", "oxide", {"donors": "0 1/cm^3", "acceptors": "1 1/cm^3"}], "oxide is not a semiconductor region"),
+    (["setDoping", "background", {"donors": "-1 1/cm^3", "acceptors": "1 1/cm^3"}], "must be 0 or above"),
+    (["setDoping", "background", {"donors": "1 1/um^3", "acceptors": "1 1/cm^3"}], "1/um^3 is not a unit of the donor"),
     (["setVoltage", "gate", "0, x, 1"], "Enter the sweep as numbers in V"),
     (["setVoltage", "nobody", "1 V"], "No contact named nobody."),
     (["setWorkFunction", "body", "0 V"], "only a gate has a work function"),
