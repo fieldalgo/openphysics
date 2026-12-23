@@ -33,6 +33,12 @@ PARTS = ("hysteresis_loss_density", "classical_loss_density", "excess_loss_densi
 #: from the period before, is reported (the engine refuses a gap above 1e-2)
 GAP_WARNING = 1e-3
 SETTLED = 1e-2
+#: a drive that differs from itself one period earlier by more than this part of its range does not repeat: refused
+REPEATS = 1e-3
+#: B that differs from the period before by more than this part of its range has not settled: reported
+SETTLED_FIELD = 5e-3
+#: a table drive whose own loss changes by more than this when it is read at the time steps only is reported
+SAMPLING = 1e-2
 #: how closely a period is a whole number of steps, and a sine's cycles a whole number in it
 WHOLE = 1e-9
 CYCLES = 1e-6
@@ -110,9 +116,18 @@ def validate(doc, h, p, path):
             common.refuse(f"{at}: {exc}", at, "E-DOMAIN")
 
 
+def _drives(p):
+    """``(where, drive)`` of every drive of the entry, ``where`` as ``group.name.key``."""
+    for group in ("conductors", "coils"):
+        for name, source in (p.get(group) or {}).items():
+            for key in ("current", "electric_field", "electric_potential"):
+                if key in source:
+                    yield f"{group}.{name}.{key}", source[key]
+
+
 def window_steps(doc, p, path) -> int:
     """The number of time steps in ``core_loss.period``: whole, at least 2 and inside the run; every sine drive has a
-    whole number of cycles in it and at least ``STEPS_PER_CYCLE`` steps in each. 0 when the times are not uniform: the engine
+    whole number of cycles in it and at least ``STEPS_PER_CYCLE`` steps in each, and every drive repeats. 0 when the times are not uniform: the engine
     refuses those."""
     where = f"{path}.{KEY}.period"
     times = np.asarray(doc.si["study"]["time"], dtype=float)
@@ -125,19 +140,72 @@ def window_steps(doc, p, path) -> int:
                       "least 2", where, "E-DOMAIN")
     if count > len(times) - 1:
         common.refuse(f"{where}: {period:.9g} s is longer than the run ({times[-1] - times[0]:.9g} s)", where, "E-DOMAIN")
-    for group in ("conductors", "coils"):
-        for name, source in (p.get(group) or {}).items():
-            for key, drive in source.items():
-                if isinstance(drive, dict) and drive.get("waveform") == "sine":
-                    cycles = float(drive["frequency"]) * period
-                    if round(cycles) < 1 or abs(cycles - round(cycles)) > CYCLES:
-                        common.refuse(f"{where}: {group}.{name}.{key} makes {cycles:.6g} cycles in {period:.9g} s; the period "
-                                      "holds a whole number of cycles of every sine drive", where, "E-DOMAIN")
-                    if count < STEPS_PER_CYCLE * round(cycles):
-                        common.refuse(f"study.time: {count / round(cycles):.4g} time steps in a cycle of {group}.{name}.{key}; "
-                                      f"a core loss needs at least {STEPS_PER_CYCLE} (use shorter steps)", "study.time",
-                                      "E-DOMAIN")
+    for drive_, spec in _drives(p):
+        if isinstance(spec, dict) and spec["waveform"] == "sine":
+            cycles = float(spec["frequency"]) * period
+            if round(cycles) < 1 or abs(cycles - round(cycles)) > CYCLES:
+                common.refuse(f"{where}: {drive_} makes {cycles:.6g} cycles in {period:.9g} s; the period holds a whole "
+                              "number of cycles of every sine drive", where, "E-DOMAIN")
+            if count < STEPS_PER_CYCLE * round(cycles):
+                common.refuse(f"study.time: {count / round(cycles):.4g} time steps in a cycle of {drive_}; a core loss needs "
+                              f"at least {STEPS_PER_CYCLE} (use shorter steps)", "study.time", "E-DOMAIN")
+        elif isinstance(spec, dict):
+            values = np.interp(times, spec["time"], spec["values"])
+            last = values[-count - 1:]
+            earlier = min(len(times) - 1 - count, count) + 1                   # the steps that have one a period earlier
+            off = np.abs(values[-earlier:] - values[-earlier - count:len(values) - count]).max()
+            scale = np.ptp(last) or np.abs(values[-count - earlier:]).max()
+            if scale and off > REPEATS * scale:
+                common.refuse(f"{where}: {drive_} does not repeat after {period:.9g} s: in the last period it differs from the "
+                              f"period before by {off / scale:.3g} of its range. The period is wrong, or the drive still "
+                              "changes (then run at least two equal periods at the end)", where, "E-DOMAIN")
     return count
+
+
+def sampled_loss_ratio(times, count, spec, law) -> float:
+    """The loss ``law`` gives a table drive's own last period when it is read at the time steps only, over the loss with
+    its corners. In a linear, nonconducting core B follows the current, and the loss has this ratio."""
+    from galerkin.core_loss import waveform_core_loss
+    start, end = times[-count - 1], times[-1]
+    corners = np.asarray(spec["time"], dtype=float)
+    steps = times[-count - 1:]
+    corners = corners[(corners > start) & (corners < end)]
+    corners = corners[np.abs(corners[:, None] - steps).min(axis=1) > 1e-6 * (end - start) / count] if len(corners) else corners
+    exact = np.union1d(steps, corners)
+
+    def loss(at):
+        x = np.interp(at, spec["time"], spec["values"])
+        x = x - 0.5 * (scale_high + scale_low)
+        b = np.stack([x, np.zeros(len(x))], axis=1)[:, None, :] * (2 * law.reference_magnetic_flux_density
+                                                                  / (scale_high - scale_low))
+        return float(waveform_core_loss(magnetic_flux_density=b, time=at, loss=law).core_loss_density[0])
+    shape = np.interp(exact, spec["time"], spec["values"])
+    scale_high, scale_low = shape.max(), shape.min()
+    if scale_high <= scale_low:
+        return 1.0
+    whole = loss(exact)
+    return loss(steps) / whole if whole > 0 else 1.0
+
+
+def check_sampling(doc, p, path):
+    """``W-WAVEFORM-SAMPLING`` for the table drive whose own loss the time steps change most (found before the solve)."""
+    count = window_steps(doc, p, path)
+    if not count:
+        return
+    times = np.asarray(doc.si["study"]["time"], dtype=float)
+    worst = (0.0, 1.0, None)
+    for drive_, spec in _drives(p):
+        if isinstance(spec, dict) and spec["waveform"] == "table":
+            for law in laws(p).values():
+                try:
+                    ratio = sampled_loss_ratio(times, count, spec, law)
+                except ValueError:                                             # the period does not close: said after the solve
+                    continue
+                worst = max(worst, (abs(ratio - 1), ratio, drive_), key=lambda x: x[0])
+    if worst[0] > SAMPLING:
+        harmonic.warn(doc, "W-WAVEFORM-SAMPLING", "study.time", (
+            f"the {count} time steps in a period do not follow the table of {worst[2]}: read at the steps only, its own core "
+            f"loss is {worst[1]:.3g} times that of the table. Put the table's corners on time steps, or use shorter steps"))
 
 
 # ----------------------------------------------------------------------------- the loss
@@ -237,7 +305,11 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
     # the elements the engine judges: those whose B varies by more than NEGLIGIBLE_RANGE of the largest variation
     judged = used & (span > NEGLIGIBLE_RANGE * span[used].max(initial=0.0))
     gap, total = float(np.max(last.periodicity_gap[judged], initial=0.0)), out.total(last.core_loss_density)
-    change, reason = None, "the run holds one period only"
+    change, moved, reason = None, None, "the run holds one period only"
+    first = max(len(t) - 1 - 2 * n, 1)                                         # index 0 is the rest state, not the field
+    if len(t) > 2 * n and np.any(judged):
+        now, then = b[first + n:][:, judged], b[first:len(t) - n][:, judged]
+        moved = float((np.abs(now - then).max(axis=(0, 2)) / span[judged]).max())
     if len(t) > 2 * n:
         try:
             before = waveform_core_loss(magnetic_flux_density=b[-2 * n - 1:-n], time=t[-2 * n - 1:-n], loss=table, mesh=mesh)
@@ -247,7 +319,7 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
             reason = "the period before does not close"
     vo = results_common.value_object
     out.window = {"start": vo(t[-n - 1], "time"), "end": vo(t[-1], "time"), "steps": n, "largest_periodicity_gap": gap,
-                  "change_from_previous_period": change}
+                  "largest_difference_from_previous_period": moved, "change_from_previous_period": change}
     found = []
     if gap > GAP_WARNING:
         found.append(f"the flux density at the two ends of the core-loss window differs by {gap:.3g} of its range")
@@ -255,6 +327,9 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
         found.append(f"settling was not checked: {reason}")
     elif change > SETTLED:
         found.append(f"the core loss changed by {change:.3g} from the period before")
+    if moved is not None and moved > SETTLED_FIELD:
+        found.append(f"the drives repeat, but the flux density differs from the period before by {moved:.3g} of its range: the "
+                     "field has not settled")
     if found:
         harmonic.warn(doc, "W-PERIODIC-STATE", where, "; ".join(found) + ". The core loss is that of a settled periodic "
                       "field; run more periods and compare")

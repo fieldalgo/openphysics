@@ -67,12 +67,25 @@ waveform (iGSE). Laws and coefficients are those of [`em.eddy_current2d`](em_edd
 ```
 
 - The period is a whole number of time steps, at least 2, and holds a whole number of cycles of every sine drive; anything else is refused.
+- Every table drive must repeat after the period. One that differs from itself a period earlier by more than 1e-3 of its range is refused:
+  the period is wrong, or the drive still changes. With one period in the run this cannot be checked, and the run warns.
 - Every sine drive needs at least 20 steps per cycle; fewer are refused. At 20 the loss of a settled sine was within 0.6 % of
-  `em.eddy_current2d`, at 100 within 0.03 %. The corners of a table drive are not checked: put them on time steps.
+  `em.eddy_current2d`, at 100 within 0.03 %.
+- Put the corners of a table drive on time steps. `W-WAVEFORM-SAMPLING` warns, before the solve, when the drive's own loss read at the steps is more than 1e-2 off
+  that of the table, and gives the ratio. For the Steinmetz law of the tests (exponents 1.4 and 2):
+
+  | Drive | Steps per period: ratio |
+  |---|---|
+  | triangle, corners at 1/4 and 3/4 | 6: 0.52, 20: 1.00, 22: 0.86, 30: 0.90 |
+  | square, edges of 2 % of the period | 20: 0.53, 40: 0.69, 100: 1.00 |
+  | sine with a 50th harmonic of 10 % | 25 to 100: 0.25, 400: 0.98 |
+
+  In all of these the loss comes out too low. The ratio is that of a core whose B follows the current; with eddy currents in copper bars the 20-step square gave 0.56.
 - The loss is that of a settled periodic field. `summary.json` gives the window used (`start`, `end`, `steps`), the largest difference
-  between its two ends as a part of the range of B, and the change of the loss from the period before.
-- Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. A difference above 1e-3, a loss that changed by more than 1e-2, or a run without a
-  whole period before the window is warned about with `W-PERIODIC-STATE`. Start-up currents can decay slowly: run more periods and compare.
+  between its two ends and from the period before (both as a part of the range of B), and the change of the loss from the period before.
+- Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. `W-PERIODIC-STATE` warns about a
+  difference of the ends above 1e-3, a flux density more than 5e-3 away from the period before (the drives repeat, but the field has not settled), a loss that
+  changed by more than 1e-2, and a run without a whole period before the window. Start-up currents can decay slowly: run more periods and compare.
 - The total is `core_loss_per_depth` (W/m) on a planar component, with `core_loss` (W) when it has a depth, and `core_loss` (W, full
   revolution) on an axisymmetric one.
 
