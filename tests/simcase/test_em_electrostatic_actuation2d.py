@@ -352,6 +352,32 @@ def test_d8_refusals_on_the_mesh():
         simcase.run(Document.from_dict(d), verbose=False)
 
 
+def test_the_permittivity_of_the_gap_scales_the_voltage():
+    """The force depends on eps V^2 alone: with eps_r 2.5 every state is that of vacuum at V/sqrt(2.5), its charge larger by
+    the same root."""
+    volts, root = [0.3*pull_in()[1], 0.9*pull_in()[1]], np.sqrt(2.5)
+    filled = column([v/root for v in volts])
+    filled["geometry"]["components"]["c"]["background"]["material"] = "oil"
+    filled["materials"]["oil"] = {"relative_permittivity": 2.5}
+    vacuum, oil = run(column(volts)), run(filled)
+    assert oil.usable_limit == pytest.approx(vacuum.usable_limit/root, rel=1e-9)
+    assert oil.limit_reason == vacuum.limit_reason == "pull_in"
+    assert oil.arrays()["displacement"] == pytest.approx(vacuum.arrays()["displacement"], rel=1e-9, abs=1e-18)
+    for a, b in zip(oil.summary()["voltages"], vacuum.summary()["voltages"], strict=True):
+        assert a["charge_per_depth"]["value"] == pytest.approx(root*b["charge_per_depth"]["value"], rel=1e-9)
+        assert a["electric_force_per_depth"]["y"]["value"] == pytest.approx(b["electric_force_per_depth"]["y"]["value"], rel=1e-9)
+
+
+@pytest.mark.parametrize("value, code", [({"re": 2.5, "im": 0.1}, "E-VALUE-FORM"), (0, "E-DOMAIN"), (-2, "E-DOMAIN")])
+def test_a_permittivity_that_is_not_real_and_positive_is_refused(value, code):
+    d = column()
+    d["geometry"]["components"]["c"]["background"]["material"] = "oil"
+    d["materials"]["oil"] = {"relative_permittivity": value}
+    with pytest.raises(DocumentError) as refused:
+        Document.from_dict(d).validate()
+    assert (refused.value.code, refused.value.path) == (code, "materials.oil.relative_permittivity")
+
+
 def test_d9_units_do_not_matter():
     seen = []
     for unit, scale in (("um", 1e-6), ("nm", 1e-9), ("mm", 1e-3), ("m", 1.0)):
