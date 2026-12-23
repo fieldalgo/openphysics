@@ -60,6 +60,7 @@ BUILTIN = {
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
+    "richards2d": {"flow.richards2d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
@@ -142,6 +143,7 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -154,7 +156,7 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
-        "thermoelectric3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
 
@@ -233,7 +235,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 79 until acoustics.thermoviscous2d
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
-    assert len(listed) == 83
+    # 83 until flow.richards2d
+    assert len(listed) == 84
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
