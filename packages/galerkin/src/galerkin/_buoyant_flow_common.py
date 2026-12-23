@@ -585,6 +585,9 @@ class CoupledSystem:
         absolute_t = abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
         if term is not None:                               # a time step's history at its absolute level
             absolute_t = absolute_t + self.heat_time_absolute(term)
+        # the heat terms' size at the absolute level summed over every heat row: the rounding of a heat rate is a
+        # few eps of it (galerkin.transient_buoyant_flow does not warn of a balance whose largest term is there)
+        self.heat_absolute = float(np.sum(absolute_t))
         absolute_t = absolute_t[self.free_t]
         absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
         # with a velocity scale (a time step's hook), the momentum and continuity rows' sizes at it join them

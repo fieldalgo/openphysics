@@ -810,7 +810,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
 
     series = {name: [] for name in ("storage", "generated", "prescribed", "outward", "convective", "advective",
                                     "residual", "imbalance", "relative", "enthalpy", "defect", "heat_defect",
-                                    "free_gross")}
+                                    "free_gross", "heat_defect_warned", "free_gross_warned")}
     tags = {tag: [] for tag in temperatures.tag_dofs}
     probe_u, probe_t, probe_p = [], [], []
 
@@ -882,12 +882,18 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         # imbalance above holds both, so it closes whatever they are): what they amount to
         physical = storage - (generated + prescribed - outward - convective - enthalpy)
         whole_scale = max(largest, abs(enthalpy), np.finfo(float).tiny)
+        # for the warnings the scale is at least the heat rows' rounding over HEAT_DEFECT (eps times their terms at
+        # the absolute level, summed over the rows): a balance whose largest term is itself at rounding (an
+        # isothermal room, every heat rate about 1e-30 W/m) is not measured against its rounding
+        warn_scale = max(whole_scale, np.finfo(float).eps * system.heat_absolute / HEAT_DEFECT)
         for name, value in (("storage", storage), ("generated", generated), ("prescribed", prescribed),
                             ("outward", outward), ("convective", convective), ("advective", advective),
                             ("residual", free), ("imbalance", imbalance),
                             ("relative", abs(imbalance) / max(largest, np.finfo(float).tiny)),
                             ("enthalpy", enthalpy), ("defect", defect), ("heat_defect", abs(physical) / whole_scale),
-                            ("free_gross", free_gross / whole_scale)):
+                            ("free_gross", free_gross / whole_scale),
+                            ("heat_defect_warned", abs(physical) / warn_scale),
+                            ("free_gross_warned", free_gross / warn_scale)):
             series[name].append(value)
         for tag, dofs in temperatures.tag_dofs.items():
             tags[tag].append(float(np.sum(residual[dofs])))
@@ -1046,16 +1052,16 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
             "order in time from there on (the error halves, not quarters, with dt). Restart at the jump: end the run "
             "at its instant and start a new run there from the last level (initial_temperature=result.temperature[-1], "
             "initial_velocity=result.velocity[-1]: one level, so backward Euler, then BDF2)")
-    worst = int(np.argmax(series["heat_defect"])) if series["heat_defect"] else 0
-    if series["heat_defect"] and series["heat_defect"][worst] > HEAT_DEFECT:
+    worst = int(np.argmax(series["heat_defect_warned"])) if series["heat_defect_warned"] else 0
+    if series["heat_defect_warned"] and series["heat_defect_warned"][worst] > HEAT_DEFECT:
         warnings.append(
             f"heat balance: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the heat crossing the boundary "
             f"and stored misses {series['heat_defect'][worst]:.3g} of the largest heat term (above {HEAT_DEFECT:g}): "
             f"the divergence defect -int rho_c T div u is {series['defect'][worst]:.3e} W/m and the free temperature "
             f"rows' residual {series['residual'][worst]:.3e} W/m. relative_energy_balance holds both and closes "
             "anyway; refine the mesh for the first, lower newton_tolerance for the second")
-    worst = int(np.argmax(series["free_gross"])) if series["free_gross"] else 0
-    if series["free_gross"] and series["free_gross"][worst] > HEAT_DEFECT:
+    worst = int(np.argmax(series["free_gross_warned"])) if series["free_gross_warned"] else 0
+    if series["free_gross_warned"] and series["free_gross_warned"][worst] > HEAT_DEFECT:
         warnings.append(
             f"Newton's residual: at time step {worst + 1} (t = {float(t[worst + 1]):.6g} s) the free temperature rows "
             f"leave {series['free_gross'][worst]:.3g} of the largest heat term (half the sum of |residual|, above "
