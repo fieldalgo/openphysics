@@ -73,10 +73,10 @@
 | 선형 탄성 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive_elasticity` | Python만 | 아니요 | [문서](packages/galerkin/adaptive_elasticity.md#검증) |
 | 정상 열 후 열응력 | 2D | 정상 | 선형 | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | 아니요 | [문서](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | 과도 열 후 준정적 응력 | 2D | 과도 | 선형 | `transient_thermal_mechanical` | Python만 | 아니요 | [문서](packages/galerkin/transient_thermal_mechanical.md#독립-검증-및-재현) |
-| 선형 탄성 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
+| 선형 탄성, 등방·직교 이방 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
 | 육면체 메시의 정상 열전도, 선형 탄성, 열응력, 고유진동수 | 3D | 정상, 모드 | 선형 | `hexahedra` | Python만 | 아니요 | [문서](packages/galerkin/hexahedra.md#검증) |
-| 정상 열 후 열응력 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
-| 직교 이방·일반 이방 고체와 열팽창 | 3D | 정상 | 선형 | `anisotropic_material` | Python만 | 아니요 | [문서](packages/galerkin/anisotropic_elasticity3d.md#검증) |
+| 정상 열 후 열응력, 등방·직교 이방 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
+| 일반 이방 고체와 열팽창 | 3D | 정상 | 선형 | `anisotropic_material` | Python만 | 아니요 | [문서](packages/galerkin/anisotropic_elasticity3d.md#검증) |
 | 수분 확산과 흡습 팽윤 응력 | 3D | 정상, 과도 | 선형 | `moisture3d` | Python만 | 아니요 | [문서](packages/galerkin/moisture3d.md#검증) |
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
