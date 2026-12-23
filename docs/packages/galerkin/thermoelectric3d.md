@@ -43,10 +43,35 @@ Every quantity is a keyword-only SI number; a `str` raises `TypeError`.
 - **Terminals** are exterior face tags, each an equipotential: `prescribed_electric_potential` `{tag: V}`,
   `inward_current` `{tag: total A}` (positive enters the body), and `external_resistor` `{(tag, tag): ohm}`, one
   resistor outside the body. Other faces are insulated.
-- **References.** Each connected part needs a prescribed potential (the resistor connects parts) and a prescribed
-  temperature or convection. A part that floats is refused before the solve, named by its regions and terminals.
+- **Contacts** (`electrical_contact_conductance`, `thermal_contact_conductance`): see [below](#contact-resistance).
+- **References.** Each connected part needs a prescribed potential (the resistor and electrical contacts connect parts)
+  and a prescribed temperature or convection (thermal contacts connect parts). A part that floats is refused before the solve, named by its regions and terminals.
   Currents alone, or a resistor alone, do not set the potential.
 - `initial_temperature` (K) is required. When several steady states exist, it selects the branch.
+
+## Contact resistance
+
+Bodies that touch with their own nodes exchange nothing until a contact joins them. Both inputs map pairs of face tags to
+a conductance per area, with the mesh requirements of the [thermal contact](thermal3d.md#finite-thermal-contact-between-solids)
+of the heat solve: `electrical_contact_conductance` g in S/m² (the inverse of the specific contact resistance; 1e-9 Ω m²
+is 1e9 S/m²) and `thermal_contact_conductance` h in W/(m² K). For a perfect bond, share the nodes instead.
+
+A contact is a layer of zero thickness with S = 0, the limit of a uniform thin layer. With j the current density from
+a to b:
+
+    j = g (V_a − V_b)
+    total heat leaving a  = h (T_a − T_b) − j²/(2g)
+    total heat entering b = h (T_a − T_b) + j²/(2g)
+
+- **Half of the contact's Joule heat j²/g enters each side.**
+- The temperature jumps, and each material's Peltier heat uses the temperature of its own side, S_a T_a j and S_b T_b j.
+- The two inputs are independent. A pair with only g passes current and no conducted heat, and its Joule heat still
+  enters both sides. A pair with only h passes no current. A conductance of 0 separates the bodies.
+- Refused: a negative or infinite value, faces that do not match, a face in two pairs of one input, and a contact face
+  that is also a terminal or carries convection or a heat flux.
+
+The result adds `contact_heat_rate` (N,) (total heat leaving each side), `contact_current` (from the first tag of the
+pair to the second) and `contact_joule_power`.
 
 ## Iteration and failure
 
@@ -78,8 +103,8 @@ tetrahedron, terminal potentials and currents, `reaction_heat_rate` (heat enteri
 
 ## Limits
 
-Steady and isotropic, P1 tetrahedra, NumPy only. Not covered: transients, electrical or thermal contact resistance,
-radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
+Steady and isotropic, P1 tetrahedra, NumPy only. Not covered: transients, contacts that depend on temperature or
+pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
 and Studio.
 
 **Refine where a cooled face meets an electrode.** The heat flux varies sharply there. On a 1.6 × 0.8 × 0.8 mm block
@@ -118,6 +143,27 @@ A and L have no discretization error on these meshes: they check signs and terms
 nothing about accuracy. The energy balance (F, gate 1e-10, measured 9e-16) is an identity of the discrete
 equations, and at S = 0 the solver reproduces the [Joule heating solve](steady_joule_heat3d.md) (H, 1e-7 K and 1e-9).
 
+### Contact resistance
+
+Gates registered before these cases ran. The bar of E with a contact in the middle, g = 1e8 S/m² and h = 5e3 W/(m² K)
+unless given; 8, 16 and 32 cells along the length.
+
+| Id | Case and independent reference | Gate | Measured |
+|---|---|---|---|
+| C1 | ±0.3 A, and 0 A with 300/340 K: closed form of three layers in series; jumps of 10.1, 5.9 and 8 K | contact faces 0.1 K, heat rates and voltage 1e-3, L2 order 1.8 | 0.017 K, 3.0e-9, 2.01 |
+| C2 | Insulated copper plate on the leg at its best current, h = 5e4: 260.16 K instead of 229.67 K without the contact | 0.1 K | 0.004 K |
+| C3 | g = 1e12, h = 1e9 against the closed form and the bonded mesh | 0.1 K; 1e-3 K from the bond | 0.016 K; 7.5e-4 K |
+| C4 | A real layer of thickness L/40 and L/80 in the solver without contacts | 0.1 K | 0.015 K with 8 cells through the layer |
+| C9 | A patch contact with 3D spreading: the same discrete equations assembled by scikit-fem | 1e-8 | 5.4e-14 |
+| C10 | Electrical contact alone, ±0.3 A: closed form | 0.1 K, 1e-3 | 0.021 K, 1.5e-9 |
+| C11 | Four wrong copies: Joule heat on one side only, no Joule heat, Peltier heat at the mean temperature, at one side's temperature | each detected | the first is wrong by 1.8 and 2.1 K; the energy balance refuses the others |
+
+The registration did not say how many cells go through the layer of C4. Two cells gave 0.110 and 0.113 K, over the gate;
+that layered solve is itself 0.16 K off the closed form, and eight cells were chosen **post hoc**. The order of the
+largest nodal error at the contact is 1.63, reported without a gate. The results also hold to 1e-9 in units of length
+from 1e-9 to 1e3 m and of voltage 1e-6 and 1e6 times. With no current, the solver reproduces the heat solve's contact to
+1e-9, which is no evidence of accuracy.
+
 ### Registered and not met
 
 - **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. The norm was missing from the registration; the L2 order was added knowing these results. The L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
@@ -131,4 +177,5 @@ leg as well as along it.
 The tests hold these three items to loose regression guards near the measured values. The guards do not replace the
 registered gates; they only fail when a later change makes the results worse.
 
-Tests: `tests/galerkin/test_thermoelectric3d.py` and `tests/galerkin/test_thermoelectric3d_references.py`.
+Tests: `tests/galerkin/test_thermoelectric3d.py`, `tests/galerkin/test_thermoelectric3d_references.py` and
+`tests/galerkin/test_thermoelectric3d_contact.py`.
