@@ -925,8 +925,12 @@ def _species_scales(problem, J, c, G0):
 
 
 def _relative(scales, G):
-    """The stopping measure: max over species of max over its free rows of ``|G| / scale``."""
-    return max((float(np.abs(G[rows]).max()) / s for rows, s in scales if rows.size), default=0.0)
+    """The stopping measure: max over species of max over its free rows of ``|G| / scale``; inf when any of them is
+    not finite (Python's max skips a NaN that follows a number, so a NaN species would count as converged)."""
+    values = [float(np.abs(G[rows]).max()) / s for rows, s in scales if rows.size]
+    if not all(np.isfinite(v) for v in values):
+        return float("inf")
+    return max(values, default=0.0)
 
 
 def _merit(scales, G):
@@ -956,6 +960,9 @@ def _newton(problem, stage, c0, what):
         scales = _species_scales(problem, J, c, G0)
         rel = _relative(scales, G)
         history.append(rel)
+        if not np.isfinite(rel):
+            raise SpeciesTransportConvergenceError(f"{what}: the residual is not finite (a NaN or inf in a source, a "
+                                                   "flux, a rate or the state)", history)
         if rel <= NEWTON_TOLERANCE:
             return c, iteration, rel, J
         if iteration == NEWTON_MAX_ITERATIONS:
@@ -1290,6 +1297,9 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 continue
             if time_stepping == "adaptive":
                 err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
+                if not np.isfinite(err):
+                    raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
+                                                           "estimate", [err])
                 factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
                 if err > 1.0:
                     rejected += 1
