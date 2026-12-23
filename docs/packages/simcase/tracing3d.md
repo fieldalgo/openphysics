@@ -234,5 +234,22 @@ within 2.8 mm of the axis, rms distance from the exact ray in the plane 10 mm be
 | 1.4 mm (the example) | 6,747 | 373 µm | 57 µm |
 | 1 mm | 16,964 | 251 µm | 23 µm |
 
+**What this means for a focus.** The same ball with 60 rays spread over a round beam of the given radius. The focus is
+the plane where the rms distance of the rays from their centre is smallest; exact rays put it 7.486, 7.444 and 7.270 mm
+behind the centre for the three beams, and their spots there are 0.2, 1.9 and 16.0 µm (the ball's own spherical
+aberration). With `"smooth"` normals:
+
+| `mesh.element_size` | Focus error, beam 0.5 / 1 / 2 mm | Relative to the focal distance | Spot, beam 0.5 / 1 / 2 mm |
+|---|---|---|---|
+| 2 mm | −173 / −165 / −169 µm | 2.2–2.3 % | 0.8 / 3.5 / 17.2 µm |
+| 1.4 mm | −55 / −82 / −93 µm | 0.7–1.3 % | 0.7 / 2.8 / 18.0 µm |
+| 1 mm (a fifth of the radius) | −32 / −36 / −44 µm | 0.4–0.6 % | 0.5 / 2.0 / 16.3 µm |
+
+At a fifth of the radius, then, read a focal position to about 0.6 %, and do not read a spot, or an aberration, below
+about 2 µm: the three meshes add 0.1 to 2 µm to the exact spot. The focus came out short on every mesh. **`"facet"` normals do not give a
+focus of a curved surface**: on the same meshes the spot is 158 to 488 µm and the focus 0.2 to 2.2 mm short. For
+sub-micrometre work pass the exact normals to [galerkin](../galerkin/ray_tracing.md). These are measurements of one
+ball, not a bound for other shapes.
+
 The physics of the engines themselves is validated on their own pages: [particles](../galerkin/particle_tracing.md#validation),
 [rays](../galerkin/ray_tracing.md#validation).
