@@ -30,6 +30,7 @@
   "tests/simcase/test_studio_cad_condition_no_triangle.py",
   "tests/simcase/test_studio_cad_conditions.py",
   "tests/simcase/test_studio_cad_cone_band.py",
+  "tests/simcase/test_studio_cad_late_plane.py",
   "tests/simcase/test_studio_cad_cone_lattice.py",
   "tests/simcase/test_studio_cad_coupling.py",
   "tests/simcase/test_studio_cad_curved.py",
