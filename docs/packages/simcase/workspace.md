@@ -2548,6 +2548,8 @@ contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)). It opens with
   draws them from all instants (the default) or from the shown instant on; a new run or document returns to all.
   A history may give its own x at each kept instant and a title for its x (a load–displacement curve: the
   displacement at each step); its marker and its range then sit at that x, and its axis is named by it.
+- **Fixed colour range.** A type may give a field its own colour range (a liquid fraction: 0 to 1). The map then
+  spans that range at every instant, whatever the values shown, and the note under the map says it is fixed.
 - **Progress.** A type whose solve reports its steps (a run in time with adaptive steps) shows, beside **Cancel**
   while it runs, the time reached of the end time, the steps accepted and rejected and the seconds so far, as
   *t = 40 s of 120 s · 233 steps accepted (2 rejected) · 12 s*. The run's process sends it at most four times a
