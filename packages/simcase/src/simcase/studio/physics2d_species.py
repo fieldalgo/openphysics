@@ -323,6 +323,15 @@ COLUMNS_TRANSIENT = [{"key": "diffusive_inflow", "title": "diffusive inflow over
                      {"key": "advective_inflow", "title": "advective inflow over the whole run, per depth", "unit": "mol/m"}]
 
 
+def reaction_title(rx: dict) -> str:
+    """A reaction's words from its stoichiometry: "A → B", "2 A + B ⇌ C" (⇌ when it has a reverse rate)."""
+    def side(sign):
+        return " + ".join(f"{abs(c):g} {nm}" if abs(c) != 1 else nm
+                          for nm, c in rx.get("stoichiometry", {}).items() if c * sign > 0) or "∅"
+    arrow = "⇌" if any(k in rx for k in ("reverse_rate_constant", "reverse_arrhenius")) else "→"
+    return f"{side(-1)} {arrow} {side(1)}"
+
+
 def record(result) -> dict:
     if result.transient:
         return transient_record(result)
@@ -334,8 +343,10 @@ def record(result) -> dict:
     fields = [{"name": f"concentration_{nm}", "title": f"c {nm}", "unit": FIELD_UNIT, "where": "nodes",
                "values": b64(conc[i], "f4"), "scale": scale} for i, nm in enumerate(species)]
     rates = np.asarray(a["reaction_rate_density"], dtype=np.float64)
+    reactions = _entry(result.doc).get("reactions", [])
     for i in range(len(rates)):
-        fields.append({"name": f"reaction_rate_{i}", "title": f"rate of reactions[{i}]", "unit": "mol/(m³ s)",
+        words = reaction_title(reactions[i]) if i < len(reactions) else f"reactions[{i}]"
+        fields.append({"name": f"reaction_rate_{i}", "title": f"rate of {words}", "unit": "mol/(m³ s)",
                        "where": "nodes", "values": b64(rates[i], "f4"), "scale": _scale(rates[i])})
     if "heat_source_density" in a:
         heat = np.asarray(a["heat_source_density"], dtype=np.float64)
