@@ -2777,7 +2777,7 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
 
 - **Open.** **Open example** lists the four shipped documents: the portal frame, the cantilever with a tip load, the
   beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
-  file of this page. Before another frame takes the place of runs that no file holds, the page asks. File › Save
+  file of this page. Before another frame takes the place of runs or edits that no file holds, the page asks. File › Save
   (Ctrl+S) saves the session when there are runs and the document otherwise, unless the tab holds a project, whose
   file has no frame in it. **Save document** (on the document row) writes the file's own text while the document is
   unedited, and two-space JSON with a final newline after an edit.
