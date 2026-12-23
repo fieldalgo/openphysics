@@ -18,6 +18,7 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "joule_temperature": "joule.temperature2d", "elastic_plate": "mechanics.elasticity2d",
             "thermoelastic_bar": "mechanics.thermoelastic2d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
+            "laminate_damage_strip": "mechanics.laminate_damage2d",
             "fsi_flap_steady": "fsi.steady2d"}
 
 

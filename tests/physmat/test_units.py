@@ -952,9 +952,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # document's paths): 124 and 49 until then.
     # W-ROUNDING-RESOLUTION of thermal.buoyant2d (temperature differences below the rounding of their absolute
     # level): 126 and 51 until then.
-    assert len(codes) == 127
+    # Five warnings of mechanics.laminate_damage2d: 127 and 52 until then.
+    assert len(codes) == 132
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 57
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2468,8 +2469,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.laminate_crack_band adds the five fracture energies of a ply, tooth_count and end_load_ratio (api) and
     # load_carried, released_energy, fiber_damage, matrix_damage, size_ratio and intact_load (results): 722 and 917
     # until then.
+    # simcase's mechanics.laminate_damage2d documents add the document place of the seven inputs.
     for name in CRACK_BAND_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == ("document", "api"), name
     assert len(units._ENTRIES) == 735 and len(names) == 930
 
 
