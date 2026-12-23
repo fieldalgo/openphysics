@@ -628,7 +628,7 @@
     "tests/galerkin/test_temperature_dependent_heater_3d.py": 2.1,
     "tests/galerkin/test_temperature_joule_heating.py": 2.0,
     "tests/galerkin/test_temperature_joule_newton.py": 6.8,
-    "tests/galerkin/test_tensor_conductivity3d.py": 5.0,
+    "tests/galerkin/test_tensor_conductivity3d.py": 10.0,
     "tests/galerkin/test_thermal3d.py": 1.6,
     "tests/galerkin/test_thermal3d_amg.py": 7.4,
     "tests/galerkin/test_thermal3d_boundaries.py": 0.5,
