@@ -235,6 +235,8 @@ class _Parameter:
     start: Fraction
     lower_number: Fraction    # in ``unit``, exact
     upper_number: Fraction
+    #: a dimensionless document leaf: written into the document as a bare number, not a text
+    bare: bool = False
 
     @property
     def range(self) -> float:
@@ -253,8 +255,10 @@ class _Parameter:
     def in_unit(self, si: Fraction) -> Fraction:
         return self.lower_number + (si - self.lower) * self.per_si()
 
-    def text(self, si: Fraction) -> str:
+    def text(self, si: Fraction):
         from .optimization import shortest_text
+        if self.bare:
+            return float(si)
         text = shortest_text(self.in_unit(si), self.unit, self.quantity, float(si))
         if text is None:
             raise FitError(f"parameters.{self.name}", f"no text in {self.unit} reads back as {float(si)!r}")
@@ -277,6 +281,42 @@ def _bounds_of_callable(entry: dict, where: str) -> tuple[Fraction, Fraction, Fr
     if not lower <= start <= upper:
         raise FitError(f"{where}.start", f"{entry['start']!r} is outside [{entry['lower']}, {entry['upper']}]")
     return Fraction(lower), Fraction(upper), Fraction(start)
+
+
+_DIMENSIONLESS = "is dimensionless, so its value is a bare JSON number"
+
+
+def _bound(value, quantity: str, path: str):
+    """A bound or start as ``units.convert`` reads it. A dimensionless quantity (a Poisson ratio) takes a bare number
+    or a numeric string ("0.1"), read as the same number; a quantity text for any other quantity."""
+    from .optimization import OptimizationError, _convert
+    if isinstance(value, bool):
+        raise OptimizationError(path, f"must be a number or a quantity text; got {value!r}")
+    if isinstance(value, (int, float)):
+        if not math.isfinite(value):
+            raise OptimizationError(path, f"{value!r} is not finite")
+        read = units.convert(value, quantity, path=path)
+        if not read.ok:
+            raise OptimizationError(path, f"{read.error.message} ({read.error.code})")
+        return read
+    try:
+        return _convert(value, quantity, path)
+    except OptimizationError as exc:
+        if not isinstance(value, str) or _DIMENSIONLESS not in str(exc):
+            raise
+    text = value.strip()
+    if "_" in text:
+        raise OptimizationError(path, f"{value!r}: a number with an underscore is refused")
+    try:
+        number = float(text)
+    except ValueError:
+        raise OptimizationError(path, f"{value!r} is not a number") from None
+    if not math.isfinite(number):
+        raise OptimizationError(path, f"{value!r} is not finite")
+    read = units.convert(number, quantity, path=path)
+    if not read.ok:
+        raise OptimizationError(path, f"{read.error.message} ({read.error.code})")
+    return read
 
 
 def _parameters(spec: dict, tree: dict | None) -> list[_Parameter]:
@@ -322,8 +362,8 @@ def _parameters(spec: dict, tree: dict | None) -> list[_Parameter]:
         try:
             if current is not None:
                 sweep_point(tree, path, current, check=False)
-            lower = _convert(entry["lower"], quantity, f"{where}.lower")
-            upper = _convert(entry["upper"], quantity, f"{where}.upper")
+            lower = _bound(entry["lower"], quantity, f"{where}.lower")
+            upper = _bound(entry["upper"], quantity, f"{where}.upper")
             if lower.unit_text != upper.unit_text:
                 raise FitError(f"{where}.upper", f"is written in {upper.unit_text!r}, the lower bound in "
                                                  f"{lower.unit_text!r}; write both bounds in one unit")
@@ -332,8 +372,7 @@ def _parameters(spec: dict, tree: dict | None) -> list[_Parameter]:
             start_text = entry.get("start", current)
             if start_text is None:
                 raise FitError(f"{where}.start", "is missing and the document's value cannot be read")
-            start = _convert(start_text if isinstance(start_text, str) else str(start_text), quantity,
-                             f"{where}.start")
+            start = _bound(start_text, quantity, f"{where}.start")
         except OptimizationError as exc:
             raise FitError(exc.spec_path or f"{where}.path", _words(exc)) from None
         except DocumentError as exc:
@@ -342,9 +381,9 @@ def _parameters(spec: dict, tree: dict | None) -> list[_Parameter]:
             raise FitError(f"{where}.path", str(exc)) from None
         if not lower.exact <= start.exact <= upper.exact:
             raise FitError(f"{where}.start", f"{start_text!r} is outside [{entry['lower']}, {entry['upper']}]")
-        out.append(_Parameter(name, path, quantity, lower.unit_text, Fraction(lower.exact), Fraction(upper.exact),
+        out.append(_Parameter(name, path, quantity, lower.unit_text or "1", Fraction(lower.exact), Fraction(upper.exact),
                               Fraction(start.exact), units.exact_number(lower.number_text),
-                              units.exact_number(upper.number_text)))
+                              units.exact_number(upper.number_text), lower.unit_text is None))
     return out
 
 
