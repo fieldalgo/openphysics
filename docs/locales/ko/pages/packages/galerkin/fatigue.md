@@ -183,7 +183,7 @@ P번 부른 결과와 비트까지 같다.
 - 다축·임계면 기준이 없다. [랜덤 진동](random_vibration3d.md) PSD에서 구하는 스펙트럼 피로도 없다.
 - 변형률–수명은 소성 Coffin–Manson 항뿐이다. 탄성 항, 노치(Neuber) 보정, 온도·주파수 의존,
   Engelmaier/Darveaux 솔더 모형이 없다.
-- 균열 성장이 없다.
+- 여기에는 균열 진전이 없다. [crack_growth](crack_growth.md)를 쓴다.
 - 피로 상수는 입력이다. physmat에는 피로 재료 데이터가 없다.
 - 세기는 이력마다 Python 반복문이다. 점이 많은 (S, P) 이력은 S × P에 비례해 시간이 든다.
 - Studio에서는 쓸 수 없다. simcase 문서에서 `basquin_damage`는
