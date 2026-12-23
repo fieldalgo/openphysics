@@ -193,6 +193,12 @@ elements across.
 smaller inflow gets this warning when its actual inflow is off by more than 1 % of the largest one prescribed for the
 species. The difference falls in proportion to the element size.
 
+**`W-CONCENTRATION-JUMP`.** Where two boundaries prescribe different concentrations and meet with no gap, an inlet
+beside an absorbing wall among them, the diffusive flux beside the corner is D Δc/(θ r) for an angle θ. The
+`diffusive_inflow` of one grows, and that of the other falls, by (D Δc/θ) ln 2 at every halving of the element
+(2 D Δc/π · ln 2 at a right angle): each is a value of the mesh. Their sum, the advective inflow and the concentrations
+away from the corner are not affected. Use the sum, or leave a gap between the two boundaries.
+
 **`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
 leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
 output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
