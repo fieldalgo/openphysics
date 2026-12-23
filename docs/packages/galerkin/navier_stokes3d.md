@@ -90,7 +90,8 @@ iterations raises `NavierStokesConvergenceError`. The iterative solver is valida
 
 The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
-suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
+suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
+tetrahedron's longest edge to its shortest, and `STRETCH_LIMIT` is 4.0, so a caller can warn before the solve.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
 does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). For the same reason
