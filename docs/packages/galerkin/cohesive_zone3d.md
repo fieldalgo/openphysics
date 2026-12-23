@@ -82,7 +82,9 @@ of the interface carry no interface traction of their own; the bodies hold them.
 - A second `RuntimeWarning` names the load step with the fewest elements across the softening zone, where the traction falls from its peak
   to zero, if they are fewer than 2. The number is 1 over the area mean, in the zone, of the share of that fall an element
   spans; before the crack grows it is larger. It was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
-  saws. The bound was set after those runs, between A and C; mesh C would get the warning.
+  saws. The bound was set after those runs, between A and C; mesh C would get the warning. A mesh between them, run afterwards with elements of
+  4/3 mm, has 1.8 to 2.1 and gets it too: its load is within 2.5 % of fracture mechanics (A 1.02 %, C 6.7 %) and is the same in steps of 0.05 and
+  0.2 mm to 1.2e-11, with 9 dissipation-controlled substeps.
 - The work balance does not show a move to another equilibrium branch: it can hold on both. Where the path matters, for example
   after a snap-back or a drop of the force, compare the force and the damage with a run in smaller steps.
 
