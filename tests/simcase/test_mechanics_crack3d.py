@@ -103,6 +103,19 @@ def test_the_mesh_fills_the_box_and_is_cut_along_the_crack(crack):
     assert (mesh.nodes[np.unique(mesh.tagged_faces["crack_upper"]), crack.axis] == crack.centre[crack.axis]).all()
 
 
+@pytest.mark.parametrize("count", range(8, 21))
+def test_every_element_size_keeps_the_edges_of_the_box(count):
+    """With an odd count of elements in a quarter of the front the edges were cut off, and the run was refused after
+    its solve."""
+    for crack, share in ((crack_mesh3d.BoxCrack((-3, -3, -3), (3, 3, 3), 2, (0, 0, 0), ((0, 1.0), (1, 1.0))), 1),
+                         (crack_mesh3d.BoxCrack((0, 0, -5), (12, 1.67, 5), 2, (0, 0, 0), ((0, 2.5), (1, 1.0))), 0.25)):
+        mesh, front = crack_mesh3d.box_crack_mesh(crack, np.pi / 4 / (count - 0.01))
+        box = np.prod(np.subtract(crack.upper, crack.lower))
+        assert np.abs(mesh.volumes()).sum() == pytest.approx(box, rel=1e-12)
+        assert len(front) == (4 * (count + count % 2) if share == 1 else count + count % 2 + 1)
+        assert (mesh.nodes[np.unique(mesh.tagged_faces["crack_upper"]), 2] == 0).all()
+
+
 # ---- C1: the document is the two engine calls ------------------------------------------------------------------------
 
 def test_the_run_is_the_engine_on_the_same_mesh():
