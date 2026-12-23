@@ -60,6 +60,15 @@ def test_a_nearly_incompressible_block_is_reported_with_its_reason():
     assert not locking(data)
 
 
+def test_the_limit_is_stricter_near_incompressibility():
+    """A cube on a rough base, 4 cells through: 0.82 of the ten-node deflection at nu 0.49, where the estimate is 0.92, and 0.98 at nu 0.3."""
+    cube = lambda nu: solid({"a": (0, 20, 0, 20, 0, 20)}, {"a.z0": "fixed"}, {"a.z1": DOWN}, "5 mm",                # noqa: E731
+                            materials={"steel": {"youngs_modulus": "10 MPa", "poisson_ratio": nu}})
+    [found] = locking(cube(0.49))
+    assert "come out at least " in found.message
+    assert not locking(cube(0.3))
+
+
 @pytest.mark.parametrize("change, warned", [
     (dict(cells=[10, 1]), True), (dict(cells=[40, 4]), True), (dict(cells=[80, 8]), False),
     (dict(cells=[80, 8], nu=0.49, plane="strain"), True), (dict(cells=[20, 2], traction=("1 MPa", "0 MPa")), False)])
