@@ -66,7 +66,7 @@ class MhdDuctResult(ResultSurface):
     current_density: np.ndarray
     pressure_gradient: float
     volumetric_flow_rate: float
-    mean_velocity: float
+    mean_axial_velocity: float
     hydraulic_diameter: float
     dynamic_viscosity: float
     mass_density: float | None
@@ -87,7 +87,7 @@ class MhdDuctResult(ResultSurface):
     PER_DEPTH_KIND = "currents and powers"
     UNITS = MappingProxyType({
         "axial_velocity": "m/s", "electric_potential": "V", "current_density": "A/m^2", "pressure_gradient": "Pa/m",
-        "volumetric_flow_rate": "m^3/s", "mean_velocity": "m/s", "hydraulic_diameter": "m",
+        "volumetric_flow_rate": "m^3/s", "mean_axial_velocity": "m/s", "hydraulic_diameter": "m",
         "dynamic_viscosity": "Pa s", "mass_density": "kg/m^3", "wall_sheet_current_density": "A/m",
         "reaction_current_per_depth": "A/m", "viscous_dissipation_per_depth": "W/m", "joule_power_per_depth": "W/m",
         "wall_joule_power_per_depth": "W/m", "inward_electric_power_per_depth": "W/m", "hartmann_number": "1"})
@@ -105,14 +105,15 @@ class MhdDuctResult(ResultSurface):
     def reynolds_number(self):
         """rho U D_h/mu with the mean velocity and the hydraulic diameter 4 area/(length of the no-slip walls)."""
         density = self._density("Reynolds number")
-        return density*abs(self.mean_velocity)*self.hydraulic_diameter/self.dynamic_viscosity
+        return density*abs(self.mean_axial_velocity)*self.hydraulic_diameter/self.dynamic_viscosity
 
     def friction_factor(self):
         """Darcy friction factor 2 D_h (-dp/dz)/(rho U |U|), four times the Fanning factor."""
         density = self._density("friction factor")
-        if self.mean_velocity == 0:
+        if self.mean_axial_velocity == 0:
             raise ValueError("the friction factor is undefined without flow")
-        return 2*self.hydraulic_diameter*self.pressure_gradient/(density*self.mean_velocity*abs(self.mean_velocity))
+        mean = self.mean_axial_velocity
+        return 2*self.hydraulic_diameter*self.pressure_gradient/(density*mean*abs(mean))
 
 
 def _graded(half, layer, fraction, largest):

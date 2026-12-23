@@ -68,7 +68,7 @@ def test_w7_w9_w10_a_wall_resolved_in_the_mesh():
     assert balance(flow) <= 1e-8 and net_current(flow) <= 1e-9
     # geometry, mean velocity and Hartmann number are those of the liquid, a square of side 2
     assert flow.hydraulic_diameter == pytest.approx(2.0) and flow.hartmann_number == pytest.approx(HA)
-    assert flow.mean_velocity == pytest.approx(flow.volumetric_flow_rate/4)
+    assert flow.mean_axial_velocity == pytest.approx(flow.volumetric_flow_rate/4)
     y = np.concatenate([flow.mesh.nodes, flow.mesh.nodes[flow.edges].mean(axis=1)])[:, 1]
     assert np.all(flow.axial_velocity[np.abs(y) >= 1-1e-12] == 0)
     # the power splits into liquid and wall
