@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """State-space models as files (galerkin.state_space_export): the registered gates D12 and D13 and the refusals.
 
-D13 compiles the generated C on Linux only, against the declarations below; every platform reads the numbers back out of the C text.
+D13 compiles the generated C with ``cc`` on Linux and macOS, against the declarations below. Windows has no ``cc``: these tests are not defined
+there. Every platform reads the numbers back out of the C text.
 Gate D14, validation and simulation of the units by FMPy, is a study outside these tests (docs/packages/galerkin/state_space_export.md).
 """
 import ctypes
@@ -293,8 +294,8 @@ def exact_step(square, rate, step, forces):
     return out
 
 
-# The C text itself is the same on every platform; a C compiler is only expected on Linux.
-if sys.platform.startswith("linux"):
+# The C text itself is the same on every platform.
+if sys.platform != "win32":
     @pytest.mark.parametrize("kind", ["heat", "free", "clamped"])
     def test_d13_the_compiled_c_code_gives_the_simulated_history(models, tmp_path, kind):
         model = models[kind]
