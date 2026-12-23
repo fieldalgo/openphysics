@@ -118,6 +118,29 @@ so a rounding term capped at 1e-6 of them refused 42 of 48 such runs. A balance 
 imbalance is within 4 eps of the convection term's own summands, h A |T| (with the law's reference temperatures, from
 which H counts) and the ambient load; this bound is not capped by the rates. The 48 runs measured at most 0.17 of it.
 
+**The residual's scale at a Kelvin level.** The free residual is normalized by the terms as they drive the step:
+storage, conduction by differences of the Kirchhoff variable, convection from the common temperature, flux and
+source. The same terms at the absolute temperature level, with the enthalpies themselves, set only a floor at
+their rounding (100 eps / 1e-12 of them, `galerkin._rounding_floor`, shared with the buoyant flow engines). A
+step stops below 1e-8 without halving only when its residual is within 1e4 eps of those absolute terms, or below
+1e-8 of the driving ones. Before 2026-12-23 the scale held conduction and convection at the absolute temperature
+(about h × 300 K) while the drive is h ΔT. In a strip at 300 K melting from one convecting end, with a mushy range
+of 0.1 ΔT and the latent heat scaled with ΔT, the liquid fraction must not depend on ΔT; it was off by 3e-2 to
+4e-2 below 1e-4 K, with the melted total right. It now follows the resolution of the temperatures:
+
+| ΔT (K) | 1e3 … 1 | 1e-2 | 1e-4 | 1e-5 | 1e-6 | 1e-7, 1e-8 |
+|---|---|---|---|---|---|---|
+| liquid fraction against the scaled answer | ≤ 5.9e-13 | 5.6e-11 | 6.4e-9 | 5.1e-8 | 5.8e-7 | refused |
+
+A problem driven only by temperatures whose spread is below 1e-7 of their level, eps max|T| / (max T − min T)
+(below about 7e-7 K at 300 K), is refused with that number: its liquid fraction would be wrong by about ten
+times it. A narrow melting range in a problem with a larger drive is fine: its fraction follows the enthalpy (P6
+keeps a 1e-9 K range). A problem driven by a flux or a source is not judged by this rule. Measure the temperatures
+from a nearby reference (T − T_ref, the same physics) where a smaller drive is needed. The ordinary cases are
+bit-identical (same steps, iterations and fields); the paraffin-in-aluminium example (regions) moves by at most
+1.3e-9 K (1.7e-10 of its range) and 1.0e-10 in the liquid fraction, with one more iteration in 21 of its 240
+steps (641 to 662).
+
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
 the lumped mass is the default.
