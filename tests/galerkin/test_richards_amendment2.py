@@ -8,8 +8,7 @@ registered before the code changes; the bounds are the registered ones.
 - 14.2 the flux step mean: FT1 (an exact integral), FT2 (3-point Gauss-Legendre in time on a degree-5 flux).
 - 14.4 and 14.9 the warnings: WP (infiltration on upward-facing edges; silent for an upward flux through the bottom)
   and WF (front_resolution above 0.5; its silence at nz = 100 is reported, not asserted: a miss is registered, not
-  met, and the threshold stays). Amendment 3 (15.2) withdraws 0.5 as the warning rule: the warning now follows
-  front_conductivity_ratio above 10^2.5 (test_richards_amendment3.py); WF reports both measures.
+  met, and the threshold stays). Amendment 3 withdraws the front warning (15.10); WF reports both measures.
 - 14.5 and 14.6 the G2 refusals: tags that hold one edge, and the Picard refusal text.
 
 The reference loam is van Genuchten-Mualem with theta_r 0.078, theta_s 0.43, alpha 3.6 1/m, n 1.56, Ks 2.889e-6 m/s.
@@ -22,7 +21,7 @@ import pytest
 
 import richards_cases as rc
 from galerkin.mesh import Mesh, rectangle_mesh
-from galerkin.richards import (FRONT_CONDUCTIVITY_RATIO_LIMIT, ExponentialGardner, RichardsConvergenceError,
+from galerkin.richards import (ExponentialGardner, RichardsConvergenceError,
                                VanGenuchtenMualem, solve_richards, solve_steady_richards)
 
 LOAM = VanGenuchtenMualem(residual_water_content=0.078, saturated_water_content=0.43, van_genuchten_alpha=3.6,
@@ -236,15 +235,13 @@ def wf_run(nz):
 
 def test_wf_front_warning(record_property):
     coarse, fine = wf_run(10), wf_run(100)
-    verdict = "met" if not front_warnings(fine) else "registered, not met"
     report(record_property, "wf", {"front_resolution_nz10": coarse.front_resolution,
-                                   "front_resolution_nz100": fine.front_resolution, "silence_nz100": verdict,
+                                   "front_resolution_nz100": fine.front_resolution,
                                    "front_conductivity_ratio_nz10": coarse.front_conductivity_ratio,
                                    "front_conductivity_ratio_nz100": fine.front_conductivity_ratio})
     assert coarse.front_resolution > 0.5
-    # amendment 3: the warning follows front_conductivity_ratio
-    assert bool(front_warnings(coarse)) == (coarse.front_conductivity_ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT)
-    assert front_warnings(coarse)
+    # amendment 3 (15.10): the front warning is withdrawn; the measures are reported
+    assert not front_warnings(coarse) and not front_warnings(fine)
 
 
 # ------------------------------------------------------------------------------------------------ 14.5, 14.6 (G2)

@@ -76,7 +76,7 @@ equally among the tags that prescribe it.
 | `max_flux_tag_head` | `{tag: (S+1,)}` m |
 | `infiltration_head` | `{tag: (S+1,)}` m: the largest head on the tag's edges that face upwards (`n · (−g_hat) > 0`) and take an infiltration (> 0) at that step; NaN at index 0 and at steps without one |
 | `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps (reported) |
-| `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (the front warning's measure) |
+| `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (reported) |
 | `warnings` | a tuple of plain sentences (below) |
 
 `SteadyRichardsResult` has the same fields without the time axis, plus `balance_residual` (the sum of the tag
@@ -88,9 +88,10 @@ edges take an infiltration, the head there exceeds `10 × head_tolerance`; the s
 and says that the flux is still forced in, so the head there is not physical (ponding is not modelled). It does not
 estimate the water that could not enter, which needs a second solve with a head condition: in the review's example,
 rain at 2 Ks put in 0.2496 m with a top head of 0.91 m, while `h = 0` on the top takes 0.139 m. An injection from
-below or through a well wall can have `h > 0` physically and is not warned. *Unresolved front*: `front_conductivity_ratio`
-exceeds `FRONT_CONDUCTIVITY_RATIO_LIMIT` = 10^2.5 (amendment 3). The threshold is calibrated on a probe table, not
-derived, and it misses on other soils (WF3 below): it is a hint, not a bound on the error.
+below or through a well wall can have `h > 0` physically and is not warned. There is no front warning. Neither
+`front_resolution` nor `front_conductivity_ratio` judged the infiltration's error reliably (amendment 3, WF3 and
+"No front warning" below). A mesh too coarse across a wetting front can overestimate the infiltration by tens of
+percent with no warning: compare with a run on a mesh refined across the front, with the time steps halved.
 
 **Seepage face and pool.** At a node shared by a seepage tag and a prescribed-head tag, the porous-flow sharing rule
 gives the node's whole reaction to the head tag, so the per-tag split is mesh dependent and only the total is
@@ -269,9 +270,27 @@ K falls by about 13 % between `h = 0` and −1e-10 m. Every refusal is loud. At 
 320 and 640 cells and is refused at 20 to 160. The front measure of amendment 2 (`front_resolution` above 0.5) is
 reported, no longer warned on. On the runs of the default file the new measure is at most 22.6 (VG2D), and the
 Tracy runs that amendment 2 recorded as not met are now silent. On the sand from −100 m of WF, K spans many decades, so the ratio stays high even at
-nz = 100. For WF3 and WF the next action is a better
-indicator, probed first and registered as an amendment 4, which is not decided; for the clay it is an air-entry
-form of the law (Vogel et al. 2001), with its own registration.
+nz = 100. For WF3 and WF the next action is an opt-in check on
+a refined mesh, registered as amendment 4; the front warning is withdrawn. For the clay it is an air-entry form of
+the law (Vogel et al. 2001), with its own registration.
+
+**No front warning (amendment 3, 15.10).** A second candidate was probed: the element's overestimate of conductance,
+`o_e = (mean nodal K) / K_h − 1` with `K_h` the harmonic mean of K over the element's head range, weighted by the
+element's share of the flux (`F`). It is not in the unit of the error, and no single threshold separates the runs:
+
+| Case (480 steps, 12 h) | Cells: infiltration error → F |
+|---|---|
+| silt from −5 m | 80: +10.5 % → 49.6; 160: +4.3 % → 9.7; 320: +1.6 % → 2.9 |
+| loam from −1 m | 20: +6.0 % → 61; 40: +3.5 % → 27; 80: +1.7 % → 7.0; 320: +0.3 % → 0.54 |
+| loam from −10 m | 40: +8.6 % → 362; 80: +4.3 % → 64; 160: +2.0 % → 12.9 |
+| silt from −1 m | 40: +7.0 % → 12.0; 80: +3.1 % → 6.5; 320: +0.5 % → 0.77 |
+
+The independent review measured, on a silt column from −5 m with the earlier warning silent, infiltration too high
+by +78 % (10 cells, 4 steps), +37 % (20 cells, 4 steps), +44 % (20 cells, 20 steps) and +19 % (40 cells, 20 steps):
+few time steps hide the front as well. So no front warning is raised. `front_resolution` and
+`front_conductivity_ratio` stay as reported numbers, and the document summary of a run that takes water into
+unsaturated soil says that front resolution is not judged. The recommended check is the same run on a mesh refined
+once across the front with the steps halved.
 
 ### Fault injections
 
@@ -314,8 +333,8 @@ refusal is now the named one.
   break it, and that is not tested.
 - Ponding is not modelled: flux tags force the given flux, and the infiltration warning says so where a head rises
   above `10 × head_tolerance` on an upward-facing infiltrating edge.
-- A front resolved by too few elements is warned (`front_conductivity_ratio` above 10^2.5). The warning misses large
-  errors where the run's whole range of `K` is small (silt from −1 m) and fires on resolved runs (WF3).
+- Front resolution is not judged: a mesh or a time step too coarse across a wetting front can overestimate the
+  infiltration by tens of percent with no warning (amendment 3). Compare with a refined run.
 - An outward flux is refused where it drives its edges below −150 m: there is no switching atmospheric boundary.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
