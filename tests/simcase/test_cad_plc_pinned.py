@@ -1,0 +1,95 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""What three documents of version 15 and earlier mesh to (cad_document_v16.md section 11), pinned to the bytes of
+the PLC that the worker of main 0034080e4 gave them.
+
+Section 11 promises that a document that uses none of version 16's new features replays and records as before. The
+meshing's input, the `--plc` reply, carries everything the mesh is built from, so its bytes pin the mesh. Each
+document passes at least one of four code paths of the worker's sampling that run on every document, whatever its
+version:
+
+- `nist_ftc_11_asme1_rb.stp` (NIST, public domain, in tests/simcase/data/cad_step/nist): its cone bands are laid
+  anew where their boundary is finer than their step (lattice.rs, a narrow lattice face) and their rims sampled alike
+  when a neighbour refines one (sample.rs, a band's rims);
+- `nist_ctc_01_asme1_rd.stp`: the same two rules are asked on 57 faces without acting, and the move of a kernel seed
+  off its trimmed face (sample.rs) is asked on its analytic faces;
+- two boxes stacked face on face: a contact of whole faces, which the meshing takes from the contact instead of
+  imprinting (sample.rs).
+
+The hashes were recorded with main's worker, not with the one under test. On Linux x86_64 the reply's SHA-256 is
+compared. Elsewhere the kernel's floating point can differ in the last bits (another C library's mathematics), so the
+counts are compared instead: vertices, facets and each curved face's triangles, which every one of the four rules
+changes when it acts. The tests need the CAD worker; without it they are skipped, not passed.
+"""
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import cad_worker
+import cad_enclosure_docs as E
+
+STEP = Path(__file__).parent / "data" / "cad_step"
+EXACT = sys.platform.startswith("linux") and platform.machine() in ("x86_64", "AMD64")
+
+
+def imported(name, item):
+    """A version 15 document of one import of solid `item` of the STEP file `name`."""
+    text = (STEP / name).read_bytes().decode()
+    data = text.encode()
+    return {"format": "openphysics-cad", "version": 15, "name": Path(name).name, "unit": "mm", "next_id": 4,
+            "files": [{"id": "file1", "name": Path(name).name, "sha256": hashlib.sha256(data).hexdigest(),
+                       "bytes": len(data), "text": text}],
+            "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                            "item": item, "occurrence": [0]}],
+            "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+
+
+def stacked():
+    """A version 5 document of two 10 x 10 x 4 mm boxes, one on the other's top face."""
+    return E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "A"), E.ext("e2", "s1", "body3", "new", 4),
+                  E.rect("s4", "wp1", 0, 0, 10, 10, "B"), E.ext("e5", "s4", "body6", "new", 4)], [E.wp(1, 4)])
+
+
+CTC01_CURVED = [32, 32, 528, 290, 290, 290, 290, 378, 272, 546, 546, 546, 272, 290, 290, 290, 290, 272, 546, 546, 546,
+                546, 272, 378, 528, 49, 49, 49, 49, 949, 949, 1952, 1952, 1952, 1952, 1021, 1021, 1021, 1021, 830, 117,
+                830, 117, 830, 117, 830, 117, 336, 336, 336, 336, 336, 336, 9, 9, 9, 9, 20, 26, 22, 22, 24, 30, 34, 16,
+                26, 36, 40]
+
+#: name -> (document, mesh size in mm: the bodies' box diagonal / 20, main's PLC SHA-256, vertices, facets,
+#: triangles of each curved face)
+CASES = {
+    "ftc11_rb": (lambda: imported("nist/nist_ftc_11_asme1_rb.stp", 189), 4.457297387431088,
+                 "2bb8bb229f51b4228412a94f35e99330321cc3fffac2d70e4a06abff77063830", 2378, 4300, [157, 301, 2560, 1280]),
+    "ctc01_rd": (lambda: imported("nist/nist_ctc_01_asme1_rd.stp", 101), 46.502688094345686,
+                 "6f7d8f34579168e3af65740d64cd81bb44ba1ca49a0565e31a7cc765af110102", 16168, 29299, CTC01_CURVED),
+    "stacked_boxes": (stacked, 0.812403840463596,
+                      "30a8a328af7c495f007e4c63a792ae0c7a26d887fb7e885e73f22bd81632a35d", 12, 11, []),
+}
+
+
+@pytest.fixture(scope="module")
+def worker():
+    path = cad_worker.worker_path()
+    if not path:
+        pytest.skip("the CAD worker is not installed")
+    return path
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_an_older_document_meshes_from_the_same_plc_as_on_main(worker, name):
+    make, h, sha, vertices, facets, curved = CASES[name]
+    raw = json.dumps(make(), separators=(",", ":"), ensure_ascii=False).encode()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPENPHYSICS_CAD_STEP_CACHE")}
+    job = subprocess.run([worker, "--plc", f"--h-mm={h!r}"], input=raw, capture_output=True, check=True, env=env)
+    reply = json.loads(job.stdout)
+    assert reply["ok"], reply
+    plc = reply["plc"]
+    counts = (len(plc["vertices_mm"]), len(plc["facets"]), [c["triangles"] for c in plc.get("curved", [])])
+    assert counts == (vertices, facets, curved), name
+    if EXACT:
+        assert hashlib.sha256(job.stdout).hexdigest() == sha, name
