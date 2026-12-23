@@ -112,7 +112,8 @@ def dim_of(key: str) -> dict:
 def parse_unit(text: str) -> list[tuple[str, int | Fraction]]:
     """Independent reading of a canonical unit: [(symbol or integer, signed exponent)]; a
     half-integer exponent is written in parentheses (``1/m^(3/2)``)."""
-    num, slash, den = text.partition("/")
+    bar = re.search(r"/(?![0-9]+\))", text)                 # not the fraction of an exponent, kg^(1/2)
+    num, den = (text, "") if bar is None else (text[:bar.start()], text[bar.end():])
     if den.startswith("("):
         den = den[1:-1]
     factors = []
@@ -913,9 +914,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
-    assert len(codes) == 80
+    # W-MODES-INCOMPLETE of simcase's mechanics.response_spectrum3d and
+    # mechanics.random_vibration3d (the modes leave out mass or the end of the band): 80 until then.
+    # W-FATIGUE-UNBOUNDED of results.fatigue (a mean stress at the ultimate tensile strength): 81 until then.
+    assert len(codes) == 82
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 23
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1403,6 +1407,12 @@ PLASTIC_MODELS_MENUS = {
                     ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
     **dict.fromkeys(("back_stress_recovery", "isotropic_saturation_rate"), ("1",)),
     **dict.fromkeys(("friction_angle", "dilation_angle"), ("deg", "rad"))}
+#: the outputs of simcase's mechanics.response_spectrum3d and mechanics.random_vibration3d documents and of their
+#: fatigue post-processing (results.fatigue)
+STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
+    "participation_factor": "kg^(1/2)", "effective_mass": "kg", "effective_mass_ratio": "1",
+    "modal_coordinate": "kg^(1/2) m", "base_shear": "N", "displacement_spectral_density": "m^2/Hz",
+    "acceleration_spectral_density": "m^2/s^3", "miner_sum": "1", "repeats_to_failure": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1602,7 +1612,8 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
+              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS,
+              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1640,7 +1651,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY}.items():
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2002,7 +2013,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.random_vibration3d adds base_acceleration_spectral_density and modal_damping_ratio (api and
     # result) and excitation_direction (api): 418 and 562 until then (404 and 548 before all three additions).
     assert (units.quantity("base_acceleration_spectral_density").unit,
-            units.quantity("base_acceleration_spectral_density").places) == ("m^2/s^3", ("api", "result"))
+            units.quantity("base_acceleration_spectral_density").places) == ("m^2/s^3", ("document", "api", "result"))
     # galerkin.stress_optic adds photoelastic_p11 and photoelastic_p12 (material, api): 421 and 565 until then
     # (404 and 548 before the four additions).
     for name in STRESS_OPTIC_MENUS:
@@ -2048,8 +2059,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("document",)), name
     # galerkin.response_spectrum3d adds period, spectral_acceleration, spectral_displacement and
     # zero_period_acceleration (api): 462 and 612 until then.
-    for name in RESPONSE_SPECTRUM_MENUS:
-        assert units.quantity(name).places == ("api",), name
+    for name in RESPONSE_SPECTRUM_MENUS:       # the document places came with mechanics.response_spectrum3d (below)
+        assert "api" in units.quantity(name).places, name
     # simcase's piezoelectric.modes3d documents add electromechanical_coupling_factor and modal_assurance_criterion
     # (results): 466 and 616 until then.
     for name in ("electromechanical_coupling_factor", "modal_assurance_criterion"):
@@ -2186,7 +2197,20 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
     # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
     assert units.quantity("blocking_resistance").places == ("api",)
-    assert len(units._ENTRIES) == 606 and len(names) == 792
+    # simcase's mechanics.response_spectrum3d and mechanics.random_vibration3d documents and results.fatigue add nine
+    # results (STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY), document places for the base excitation, the spectra and
+    # the modal damping, and material places for the S-N constants: 606 and 792 until then.
+    for name in ("excitation_direction", "period", "spectral_acceleration", "spectral_displacement",
+                 "zero_period_acceleration", "modal_damping_ratio"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
+    for name in ("fatigue_strength_coefficient", "fatigue_strength_exponent", "ultimate_tensile_strength"):
+        assert units.quantity(name).places == ("material", "api", "result"), name
+    # The modal parts, the missing-mass parts and the RMS of a field are role words of the field's own quantity.
+    for name, unit in (("modal_displacement", "m"), ("modal_frequency", "Hz"),
+                       ("missing_mass_stress", "Pa"), ("modal_base_shear", "N"),
+                       ("cumulative_effective_mass_ratio", "1"), ("rms_acceleration", "m/s^2")):
+        assert units.quantity(name).unit == unit and not units.quantity(name).complex, name
+    assert len(units._ENTRIES) == 615 and len(names) == 853
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2315,7 +2339,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized"]
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

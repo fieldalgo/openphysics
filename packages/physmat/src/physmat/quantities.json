@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "modal", "missing_mass", "cumulative", "rms"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -217,6 +217,8 @@
   "E-SELECTION-UNKNOWN": {"severity": "error", "en": "Unknown selection name.", "ko": "알 수 없는 선택 이름."},
   "E-PATH-STOPPED": {"severity": "error", "en": "A load path stopped before its last load factor; the converged part is kept with the error.", "ko": "하중 경로가 마지막 하중 계수 전에 멈춤. 수렴한 부분은 오류와 함께 남음."},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear tetrahedra under large isochoric plastic flow lock; the result can be far too stiff.", "ko": "큰 등적 소성 흐름에서 선형 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
+  "W-MODES-INCOMPLETE": {"severity": "warning", "en": "The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band.", "ko": "모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림."},
+  "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The mean stress of a counted cycle reaches the ultimate tensile strength; the fatigue damage there is infinite.", "ko": "센 사이클의 평균 응력이 인장 강도에 이름. 그곳의 피로 손상은 무한대."},
   "E-ABSOLUTE-AS-LOAD": {"severity": "error", "en": "An absolute pressure used as a mechanical load.", "ko": "절대 압력을 기계 하중으로 씀.", "raised_by": ["physmat.units"]},
   "E-LIBRARY-UNKNOWN": {"severity": "error", "en": "Unknown library material.", "ko": "알 수 없는 라이브러리 재료."},
   "E-OVERDETERMINED": {"severity": "error", "en": "Two forms of one behaviour are given.", "ko": "한 거동을 두 형태로 줌."},
@@ -2405,6 +2407,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["document", "api", "result"],
+   "qualifiers": {"role": ["modal"]},
    "symbols": ["f", "freq"],
    "hint": true,
    "family": "spectral",
@@ -2771,7 +2774,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Fatigue strength coefficient sigma_f' of the Basquin curve S_a = sigma_f' (2 N_f)^b.", "ko": "Basquin 곡선 S_a = sigma_f' (2 N_f)^b의 피로 강도 계수 sigma_f'."}
   },
@@ -2783,7 +2786,7 @@
    "rank": ["scalar"],
    "domain": {"max_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Fatigue strength exponent b (negative) of the Basquin curve S_a = sigma_f' (2 N_f)^b.", "ko": "Basquin 곡선 S_a = sigma_f' (2 N_f)^b의 피로 강도 지수 b(음수)."}
   },
@@ -2819,7 +2822,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Ultimate tensile strength S_u, used by the Goodman and Gerber mean stress corrections.", "ko": "Goodman·Gerber 평균 응력 보정에 쓰는 극한 인장 강도 S_u."}
   },
@@ -2831,7 +2834,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Natural period T = 1/f: a breakpoint of a design response spectrum.", "ko": "고유 주기 T = 1/f: 설계 응답 스펙트럼의 꺾임점."}
   },
@@ -2843,7 +2846,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Pseudo-acceleration ordinate Sa = omega^2 Sd of a design response spectrum.", "ko": "설계 응답 스펙트럼의 의사 가속도 세로값 Sa = omega^2 Sd."}
   },
@@ -2855,7 +2858,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Displacement ordinate Sd of a design response spectrum.", "ko": "설계 응답 스펙트럼의 변위 세로값 Sd."}
   },
@@ -2867,7 +2870,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Zero-period acceleration a0 of a design spectrum, applied to the missing mass of a response spectrum analysis.", "ko": "응답 스펙트럼 해석의 누락 질량에 쓰는 설계 스펙트럼의 영주기 가속도 a0."}
   },
@@ -3299,9 +3302,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["prescribed", "initial"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
+   "qualifiers": {"role": ["prescribed", "initial", "modal", "missing_mass", "rms"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
    "name_rank": {"maximum_displacement": ["scalar"]},
-   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
+   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "modal_displacement": false, "missing_mass_displacement": false, "rms_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
    "statistic_definitions": {"maximum_displacement": {"en": "Largest nodal Euclidean norm of the displacement.", "ko": "절점 변위의 유클리드 노름 가운데 가장 큰 값."}, "mean_displacement": {"en": "Length-weighted mean of the displacement over a boundary tag's edges (per component).", "ko": "경계 태그의 변에 걸친 변위의 길이 가중 평균(성분별)."}},
    "symbols": ["u"],
    "description": {"en": "Displacement.", "ko": "변위."}
@@ -3368,6 +3371,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["rms"]},
    "description": {"en": "Nodal Cartesian acceleration of a solid.", "ko": "고체 절점의 직교좌표계 가속도."}
   },
   "stable_time_step": {
@@ -3491,9 +3495,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
+   "qualifiers": {"role": ["modal", "missing_mass", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
    "name_rank": {"maximum_stress": ["scalar"]},
-   "name_complex": {"maximum_stress": false, "minimum_stress": false},
+   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "rms_stress": false},
    "statistic_definitions": {"maximum_stress": {"en": "Largest absolute in-plane Cartesian stress component over elements.", "ko": "요소들에 걸친 면내 직교 응력 성분의 절댓값 가운데 가장 큰 값."}},
    "symbols": ["sigma_stress"],
    "description": {"en": "Cauchy stress.", "ko": "코시 응력."}
@@ -3736,6 +3740,8 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["modal", "missing_mass"]},
+   "name_complex": {"modal_reaction_force": false, "missing_mass_reaction_force": false},
    "sign": {"reaction_force": {"en": "Force the constraint exerts on the body; a component is positive along its axis.", "ko": "구속이 물체에 가하는 힘. 성분은 축 방향이 양수."}},
    "description": {"en": "Force the constraint exerts on the body (output).", "ko": "구속이 물체에 가하는 힘(출력)."}
   },
@@ -4425,7 +4431,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Fraction of critical damping of each structural mode (one value or one per mode).", "ko": "각 구조 모드의 임계 감쇠 대비 비율(한 값 또는 모드마다 한 값)."}
   },
   "excitation_direction": {
@@ -4436,7 +4442,7 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Cartesian direction of a uniform base excitation; normalized to unit length.", "ko": "균일 기저 가진의 직교좌표 방향. 단위 길이로 정규화됨."}
   },
   "base_acceleration_spectral_density": {
@@ -4447,8 +4453,109 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "One-sided power spectral density of the base acceleration, (m/s^2)^2/Hz.", "ko": "기저 가속도의 단측 파워 스펙트럼 밀도, (m/s^2)^2/Hz."}
+  },
+  "participation_factor": {
+   "dimension": {"M": 0.5},
+   "unit": "kg^(1/2)",
+   "menu": ["kg^(1/2)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Participation factor of a mass-normalized structural mode under a rigid base translation; its sign follows the mode's (output).", "ko": "강체 기저 병진에 대한 질량 정규화 구조 모드의 참여 계수. 부호는 모드의 부호를 따름(출력)."}
+  },
+  "effective_mass": {
+   "dimension": {"M": 1},
+   "unit": "kg",
+   "menu": ["kg"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mass a structural mode, or a set of modes, carries under a rigid base translation (output).", "ko": "강체 기저 병진에서 구조 모드 하나 또는 여러 모드가 나르는 질량(출력)."}
+  },
+  "effective_mass_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"role": ["cumulative"]},
+   "description": {"en": "Effective modal mass over the total mass of the body (output).", "ko": "물체 전체 질량에 대한 유효 모드 질량의 비(출력)."}
+  },
+  "modal_coordinate": {
+   "dimension": {"M": 0.5, "L": 1},
+   "unit": "kg^(1/2) m",
+   "menu": ["kg^(1/2) m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Peak coordinate of a mass-normalized structural mode (output).", "ko": "질량 정규화 구조 모드의 최대 좌표(출력)."}
+  },
+  "base_shear": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"role": ["modal", "missing_mass"]},
+   "description": {"en": "Resultant force of the supports on a body shaken at its base (output).", "ko": "기저가 흔들리는 물체에 지지가 가하는 합력(출력)."}
+  },
+  "displacement_spectral_density": {
+   "dimension": {"L": 2, "T": 1},
+   "unit": "m^2/Hz",
+   "menu": ["m^2/Hz"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "One-sided power spectral density of a displacement component (output).", "ko": "변위 성분의 단측 파워 스펙트럼 밀도(출력)."}
+  },
+  "acceleration_spectral_density": {
+   "dimension": {"L": 2, "T": -3},
+   "unit": "m^2/s^3",
+   "menu": ["m^2/s^3"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "One-sided power spectral density of an acceleration component, (m/s^2)^2/Hz (output).", "ko": "가속도 성분의 단측 파워 스펙트럼 밀도, (m/s^2)^2/Hz(출력)."}
+  },
+  "miner_sum": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Miner's cumulative fatigue damage of a stress history; 1 is failure (output).", "ko": "응력 이력의 Miner 누적 피로 손상. 1이면 파괴(출력)."}
+  },
+  "repeats_to_failure": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "How many repeats of a stress history bring Miner's sum to 1 (output).", "ko": "Miner 합이 1이 되기까지 응력 이력을 되풀이하는 횟수(출력)."}
   },
   "mass_normalized_displacement": {
    "dimension": {"M": -0.5},
