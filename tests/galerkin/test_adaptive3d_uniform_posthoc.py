@@ -31,7 +31,7 @@ from galerkin.mesh3d import box_mesh
 
 
 def _refine(mesh, rounds):
-    state = adaptive3d._Bisection(mesh)
+    state = adaptive3d.KuhnBisection(mesh)
     for _ in range(3 * rounds):
         state.refine(np.arange(len(state.tets)))
     return state.mesh()
