@@ -1165,7 +1165,7 @@ DESIGN_MENUS = {
     **_menus("electrical_conductivity reference_conductivity", SIGMA),
     **_menus("electrical_resistivity reference_resistivity", RHO),
     **_menus("resistivity_temperature_coefficient conductivity_temperature_coefficient volumetric_expansion_coefficient "
-             "thermo_optic_coefficient", PER_K),
+             "isobaric_expansion_coefficient thermo_optic_coefficient", PER_K),
     **_menus("current axial_current", ("uA", "mA", "A", "kA")),
     "current_per_depth": ("A/m", "A/mm", "mA/mm"), "sheet_current_density": ("A/m", "A/mm"),
     "current_density": ("A/m^2", "A/mm^2", "A/cm^2", "A/um^2", "mA/um^2"),
@@ -2330,7 +2330,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("length_scale", "residual_stiffness", "damage_tolerance", "energy_tolerance",
                  "staggered_iteration_limit"):
         assert "document" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 659 and len(names) == 851
+    # the Boussinesq buoyancy of a fluid adds isobaric_expansion_coefficient (material, api, result): 659 and 851
+    # until then.
+    assert units.quantity("isobaric_expansion_coefficient").band["range"] == ("-1e-4", "2e-2")
+    assert len(units._ENTRIES) == 660 and len(names) == 852
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

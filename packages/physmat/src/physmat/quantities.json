@@ -3456,7 +3456,18 @@
    "domain": null,
    "band": {"range": ["-6e-5", "9e-4"], "abs_min": "3e-9"},
    "places": ["material", "api", "result"],
-   "description": {"en": "Volumetric thermal expansion coefficient.", "ko": "체적 열팽창 계수."}
+   "description": {"en": "Volumetric thermal expansion coefficient of a solid (3 alpha for an isotropic solid); for the buoyancy of a fluid see isobaric_expansion_coefficient.", "ko": "고체의 체적 열팽창 계수(등방성 고체에서 3 alpha). 유체의 부력에는 isobaric_expansion_coefficient를 보세요."}
+  },
+  "isobaric_expansion_coefficient": {
+   "dimension": {"Theta": -1},
+   "unit": "1/K",
+   "menu": ["1/K", "ppm/K"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": {"range": ["-1e-4", "2e-2"], "abs_min": "1e-8"},
+   "places": ["material", "api", "result"],
+   "description": {"en": "Isobaric expansion coefficient of a fluid, beta = -(1/rho) (d rho / d T) at constant pressure: the coefficient of the Boussinesq buoyancy (1/T for an ideal gas).", "ko": "유체의 등압 팽창 계수, 일정 압력에서 beta = -(1/rho) (d rho / d T): Boussinesq 부력의 계수(이상 기체는 1/T)."}
   },
   "displacement": {
    "dimension": {"L": 1},
