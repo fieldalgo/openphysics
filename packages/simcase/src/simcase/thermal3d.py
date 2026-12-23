@@ -298,6 +298,15 @@ def _builder_names(plan, comp, key, where, label="Fixed temperature", end="."):
             f"{plain(sorted(plan.tags | exterior))}", where, "E-SELECTION-UNKNOWN")
 
 
+def _outer_names(cx, comp, most=12) -> str:
+    """The names that select outer faces: boundary selections and tags first, then the faces of features."""
+    outer = [f for f in cx.faces if f.exterior]
+    first = [name for name, entry in (comp.selections or {}).items() if "boundary" in entry]
+    first += sorted({f.tag for f in outer if f.tag} - set(first))
+    names = first + sorted(p for p in {p for f in outer for p in f.provenance} - set(first) if "domain." not in p)
+    return plain(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
+
+
 def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end="."):
     """The complex faces a ``prescribed_temperature`` key names (meshloom route)."""
     from .geometry_document import GeometryError
@@ -306,7 +315,10 @@ def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end="."):
     try:
         chosen = _resolve_boundary(cx, comp, key, where, ())
     except GeometryError as exc:
-        _refuse(selection_message(exc, where, key), where, "E-SELECTION-UNKNOWN")
+        said = selection_message(exc, where, key)
+        if said.endswith("or a feature id"):
+            said += f"; expected one of {_outer_names(cx, comp)}"
+        _refuse(said, where, "E-SELECTION-UNKNOWN")
     if not chosen:
         _refuse(f"{key} selects no face", where, "E-SELECTION-UNKNOWN")
     inside = [i for i in chosen if not cx.faces[i].exterior]
