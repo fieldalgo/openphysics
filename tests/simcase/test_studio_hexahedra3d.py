@@ -202,7 +202,7 @@ def test_s4_the_probe_uses_the_shape_functions_of_the_cell(order):
     for p in np.random.default_rng(4).uniform(0, 1, (200, 3)) * [4e-3, 3e-3, 2e-3]:
         found = heat3d_slice.probe(view.mesh.nodes, view.mesh.tets, values, p)
         got = view.nodal_at(int(view.mesh.cell[found.tetrahedron]), p, values)
-        assert got == pytest.approx(exact(p), rel=1e-12, abs=1e-12 * np.abs(values).max())
+        assert got == pytest.approx(exact(p), rel=1e-12, abs=1e-12 * float(np.abs(values).max()))
 
 
 @ORDERS
