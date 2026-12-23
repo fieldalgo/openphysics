@@ -11,6 +11,7 @@ import dataclasses
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import frame_large_cases as cases
@@ -96,3 +97,43 @@ def test_the_page_says_that_long_arc_steps_can_change_branch(page):
     english = "ko" not in page
     assert ("can change branch" if english else "다른 가지로 옮겨 갈 수 있습니다") in text
     assert "`maximum`" in text and ("two step sizes" if english else "두 단계 크기") in text
+
+
+# ------------------------------------------------------------------------------------------- W-PATH-JUMP
+
+#: the column at its Euler load with 1e-3 of it sideways, by load control (the engine's increment ratio warns at 0.9
+#: and 1, its secant check does not)
+AT_EULER = {"control": "load", "load_factors": {"values": [0.5, 0.9, 1.0]}}
+AT_EULER_ARC = {"control": "arc_length", "arc_length": {"max_steps": 400, "stop_load_factor": 1}}
+
+
+def test_an_increment_ratio_alone_says_may_and_not_another_branch():
+    result = _run(cases.column_at(AT_EULER, 1.0, sideways=1e-3))
+    engine = result.solved.warnings
+    assert engine and all("the displacement increment per unit load factor is" in m for m in engine)
+    jumps = found(result, "W-PATH-JUMP")
+    assert [d.path for d in jumps] == ["physics.frame.path.load_factors[1]", "physics.frame.path.load_factors[2]"]
+    for d in jumps:
+        assert "may have jumped" in d.message and "secant check found the step continuous" in d.message
+        assert "lies on another branch" not in d.message
+    notes = [n for n in result.summary()["notes"] if "jump" in n["topic"]]
+    assert [n["topic"] for n in notes] == ["possible_jump", "possible_jump"]
+    assert all("may have jumped" in n["en"] and "lies on another branch" not in n["en"] for n in notes)
+    assert all("건너뛰었을 수 있습니다" in n["ko"] for n in notes)
+    # the states are those of arc length, whose path has no limit point: the step did not jump
+    arc = _run(cases.column_at(AT_EULER_ARC, 1.0, sideways=1e-3))
+    assert not [c for c in arc.critical_points() if c.kind == "limit"]
+    assert arc.solved.load_factor[-1] == 1.0
+    u_load, u_arc = result.solved.displacement[-1], arc.solved.displacement[-1]
+    assert np.max(np.abs(u_load - u_arc)) <= 1e-6 * np.max(np.abs(u_arc))
+
+
+def test_the_secant_check_s_jump_still_lies_on_another_branch():
+    doc = cases.two_bar_truss({"control": "load", "load_factors": {"values": [0.9 * 3.8108719041808e-4,
+                                                                             1.05 * 3.8108719041808e-4]}})
+    doc["materials"]["unit"]["youngs_modulus"] = {"value": "1 Pa", "accept": {"W-MAGNITUDE": "the unit truss"}}
+    result = _run(doc)
+    assert any("the path jumped" in m for m in result.solved.warnings)
+    (jump,) = found(result, "W-PATH-JUMP")
+    assert "lies on another branch" in jump.message and "the path jumped" in jump.message
+    assert [n["topic"] for n in result.summary()["notes"] if "jump" in n["topic"]] == ["jump"]
