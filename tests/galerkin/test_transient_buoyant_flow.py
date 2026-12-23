@@ -890,3 +890,21 @@ def test_an_initial_result_of_other_fluid_regions_is_refused():
                                          **common)
     assert again.time[0] == 0.02
 
+
+# ------------------------------------------------------------------------------------------------- warnings over the run
+
+def test_the_temperature_warnings_keep_their_largest_over_the_steps():
+    # the left wall of the air square rises by 40 K and comes back within 10 s; by 40 s the cavity is at 300 K again
+    # (6e-9 K). The warnings and the Rayleigh estimate looked at the last level only: no non-Boussinesq warning
+    # (beta 40 K = 0.133 at t = 5 s) and Ra about 5e-6. Now both are the largest over the steps: Ra = g beta 40 K L^3 /
+    # (nu alpha) = 3.22e4 at t = 5 s
+    pulse = lambda x, y, t: 300.0 + 40.0 * np.sin(np.pi * np.minimum(t, 10.0) / 10.0) + 0 * x  # noqa: E731
+    result = _air(40, initial_temperature=300.0, prescribed_temperature={"left": pulse, "right": 300.0})
+    nu, alpha = AIR["dynamic_viscosity"] / AIR["mass_density"], AIR["thermal_conductivity"] / AIR[
+        "volumetric_heat_capacity"]
+    expected = 9.81 * AIR["isobaric_expansion_coefficient"] * 40.0 * AIR_SIDE ** 3 / (nu * alpha)
+    boussinesq = [w for w in result.warnings if w.startswith("non-Boussinesq")]
+    print(boussinesq, dict(result.rayleigh_number))
+    assert float(np.max(np.abs(result.temperature[-1] - 300.0))) < 1e-6
+    assert len(boussinesq) == 1 and "is 0.133" in boussinesq[0] and "at t = 5 s" in boussinesq[0]
+    assert result.rayleigh_number["fluid"] == pytest.approx(expected, rel=1e-9)
