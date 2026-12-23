@@ -6,6 +6,8 @@ studio_session_fixtures/model3d-narrow-duct-run-record.json and model3d-topology
 the documents (n1) and (t1) of model3d-round12-documents.json, solved on the stored meshes beside them
 (``model3d-<name>-mesh.npz``: the mesh job's own files, made once on Linux), which the test puts in the kept meshes
 through the job's reader so that Run reuses them. ``write`` made them once; a fixture is never regenerated silently.
+On 2026-12-23 the topology record gained its ``warnings``, and nothing else: that run ends at its iteration limit without
+converging, and since W-ITERATION-LIMIT the record says so.
 Each test's client clears the kept meshes and runs before and after (order-independent, as fixed in 2ac4ab3ed).
 
 Pre-registered rules (those of test_studio_structure3d_fixtures.py): exact apart from solve results; a solve-derived
