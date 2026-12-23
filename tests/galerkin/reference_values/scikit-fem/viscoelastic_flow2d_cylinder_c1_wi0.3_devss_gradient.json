@@ -1,0 +1,142 @@
+{
+  "schema": "openphysics.reference-values/1",
+  "case": "viscoelastic_flow2d_cylinder_c1_wi0.3_devss_gradient",
+  "physics": "Oldroyd-B flow past a confined cylinder (Wi 0.3, beta 0.59) in log-conformation form",
+  "comparison": "same-discretization",
+  "role": "blind code-to-code reference (V10, cylinder C1, the gradient DEVSS-G form the blind code first used)",
+  "references": [
+    {
+      "tool": "scikit-fem",
+      "version": "12.0.2",
+      "build": "PyPI wheel scikit-fem-12.0.2",
+      "modified": {
+        "value": false,
+        "description": "unmodified"
+      },
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/kinnala/scikit-fem",
+      "install": {
+        "kind": "pip",
+        "command": "pip install scikit-fem==12.0.2",
+        "lock": "none"
+      },
+      "settings": "36-point Gauss-Duffy rule, Newton with continuation in lambda",
+      "discretization": "P2-P1 velocity-pressure, P1 Psi (3), P1 G (4)",
+      "arrays": [
+        "velocity",
+        "pressure",
+        "log_conformation",
+        "velocity_gradient_projection",
+        "drag_K"
+      ],
+      "execution": "separate-process",
+      "independence": {
+        "product_loaded": false,
+        "inputs_from_product": false
+      }
+    }
+  ],
+  "generator": {
+    "path": "private research repository",
+    "sha256": null,
+    "command": "blind V10 generator (not read by this repository's author)",
+    "product_commit": null,
+    "clean": null
+  },
+  "generated_utc": "2026-12-23T12:22:28Z",
+  "environment": {
+    "python": "3.12.3",
+    "numpy": "2.5.4",
+    "os": "Linux",
+    "cpu": "x86_64",
+    "dtype": "float64",
+    "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+  },
+  "cost": {
+    "compile_s": null,
+    "compute_s": null,
+    "wall_time_s": 617.8112659454346,
+    "peak_rss_mb": 649.34375,
+    "threads": 1,
+    "not_measured": [
+      "compile time",
+      "compute time apart from the wall time"
+    ]
+  },
+  "inputs": {
+    "case": "oldroyd_b_cylinder_c1_wi0.3_gradient",
+    "equations": "2D planar steady viscoelastic flow, Oldroyd-B, log-conformation, registration sections 1 and 3",
+    "model": {
+      "kind": "oldroyd_b",
+      "polymer_viscosity": 0.41,
+      "relaxation_time": 0.3
+    },
+    "solvent_viscosity": 0.59,
+    "rho": 0.0,
+    "weissenberg_number": 0.3,
+    "mean_velocity": 1.0,
+    "devss_form": "gradient",
+    "domain": "channel [-15, 15] x [-2, 2] m minus the unit disk, mesh C1 of the registration (straight P2 edges)",
+    "boundary": "parabolic inlet 1.5 U (1 - (y/2)^2) with the closed-form Oldroyd-B channel conformation, no slip on the walls and the cylinder, traction-free outlet",
+    "mesh": {
+      "nodes": 1719,
+      "triangles": 3154,
+      "array_sha256": "27c3401c09c3113c7b82283fd77a81c84caaf8e6113bb961cdb76428fa00a5c9",
+      "array_rule": "sha256 of the (N, 2) little-endian float64 node array then the (T, 3) little-endian int64 triangle array"
+    },
+    "floors": {
+      "velocity": 2.6986973080738738e-15,
+      "pressure": 1.547954134227855e-15,
+      "log_conformation": 2.473425001327068e-15,
+      "velocity_gradient_projection": 2.1629847376188563e-15
+    },
+    "array_layout": {
+      "velocity": "rows (x, y, u_x, u_y) at every P2 location (vertices and edge midpoints), coordinates rounded to 1e-12, sorted by x then y",
+      "pressure": "rows (x, y, p) at the vertices",
+      "log_conformation": "rows (x, y, Psi_xx, Psi_xy, Psi_yy) at the vertices",
+      "velocity_gradient_projection": "rows (x, y, G_xx, G_xy, G_yx, G_yy), G_ij ~ du_i/dx_j",
+      "drag_K": "(1,) K = F_x over eta_0 U on the cylinder"
+    }
+  },
+  "matched": [
+    "the same mesh arrays (array SHA-256 matched before the comparison)",
+    "the registered discrete equations, quadrature and continuation"
+  ],
+  "not_matched": [
+    "assembly, nonlinear iteration path and linear-solver implementation",
+    "DOF numbering"
+  ],
+  "reference_self_check": [
+    "floors over 3 renumberings: {\"velocity\": 2.6986973080738738e-15, \"pressure\": 1.547954134227855e-15, \"log_conformation\": 2.473425001327068e-15, \"velocity_gradient_projection\": 2.1629847376188563e-15}"
+  ],
+  "failed_or_discarded": [],
+  "not_run": [
+    "macOS and Windows"
+  ],
+  "payload": {
+    "file": "viscoelastic_flow2d_cylinder_c1_wi0.3_devss_gradient.npz",
+    "format": "npz",
+    "file_sha256": "87fc5c062a6b832667ba433161c3dd2418e122b50cca408b207f53ae03dcf568",
+    "arrays": [
+      "velocity",
+      "pressure",
+      "log_conformation",
+      "velocity_gradient_projection",
+      "drag_K"
+    ]
+  },
+  "values_sha256": "2af8594cc22728d1c35c79efe1ea5e3593c68ab427447091920b03f6a294d3ed",
+  "content_sha256": "069b57e1f706829f0f3304ebf77e4f456a047fafbf8b15894e632a2a2905a0cc",
+  "consumers": [
+    "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py"
+  ],
+  "provenance_status": "complete",
+  "not_recorded": {
+    "cost.compile_s": "no compile step; source: generator metadata",
+    "cost.compute_s": "only the wall time was recorded; source: generator metadata",
+    "generator.sha256": "the generator is held back from this repository's author until V10 is judged; source: reviewer",
+    "generator.product_commit": "the generator imports no product code; source: generator metadata",
+    "generator.clean": "not recorded in the generator metadata; source: generator metadata"
+  },
+  "regeneration": []
+}

@@ -1,0 +1,153 @@
+{
+  "schema": "openphysics.reference-values/1",
+  "case": "viscoelastic_flow2d_giesekus_channel",
+  "physics": "Giesekus plane Poiseuille flow (alpha 0.3, Wi_wall 2, beta 0.59) in log-conformation form",
+  "comparison": "same-discretization",
+  "role": "blind code-to-code reference (V10): an independent scikit-fem Taylor-Hood P2-P1, P1 log-conformation, SUPG, DEVSS-G Newton solve written from the registration only",
+  "references": [
+    {
+      "tool": "scikit-fem",
+      "version": "12.0.2",
+      "build": "PyPI wheel scikit-fem-12.0.2",
+      "modified": {
+        "value": false,
+        "description": "unmodified"
+      },
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/kinnala/scikit-fem",
+      "install": {
+        "kind": "pip",
+        "command": "pip install scikit-fem==12.0.2",
+        "lock": "none"
+      },
+      "settings": "36-point Gauss-Duffy rule, Newton with continuation in lambda",
+      "discretization": "P2-P1 velocity-pressure, P1 Psi (3), P1 G (4)",
+      "arrays": [
+        "velocity",
+        "pressure",
+        "log_conformation",
+        "velocity_gradient_projection"
+      ],
+      "execution": "separate-process",
+      "independence": {
+        "product_loaded": false,
+        "inputs_from_product": false
+      }
+    }
+  ],
+  "generator": {
+    "path": "private research repository",
+    "sha256": null,
+    "command": "blind V10 generator (not read by this repository's author)",
+    "product_commit": null,
+    "clean": null
+  },
+  "generated_utc": "2026-12-23T09:14:45Z",
+  "environment": {
+    "python": "3.12.3",
+    "numpy": "2.5.4",
+    "os": "Linux",
+    "cpu": "x86_64",
+    "dtype": "float64",
+    "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+  },
+  "cost": {
+    "compile_s": null,
+    "compute_s": null,
+    "wall_time_s": 6.4817821979522705,
+    "peak_rss_mb": 96.30859375,
+    "threads": 1,
+    "not_measured": [
+      "compile time",
+      "compute time apart from the wall time"
+    ]
+  },
+  "inputs": {
+    "case": "giesekus_channel",
+    "equations": "2D planar steady viscoelastic flow, Giesekus, log-conformation, registration sections 1 and 3",
+    "model": {
+      "kind": "giesekus",
+      "mobility_factor": 0.3,
+      "polymer_viscosity": 0.41000000000000003,
+      "relaxation_time": 0.3141829816896769
+    },
+    "solvent_viscosity": 0.59,
+    "rho": 0.0,
+    "wall_weissenberg_number": 2.0,
+    "mean_velocity": 1.0,
+    "pressure_gradient": -9.93162048825156,
+    "domain": "[0, 0.5] x [0, 1] m, 2 x 16 cells, alternating diagonals",
+    "boundary": "exact Giesekus channel velocity and conformation at x = 0, no slip at y = 0 and y = 1, exact traction at x = 0.5",
+    "mesh": {
+      "nodes": 51,
+      "triangles": 64,
+      "array_sha256": "b0f2b47ee1cba7280632a9246dc989479059555c780c9ebab1358bc864447a96",
+      "array_rule": "sha256 of the (N, 2) little-endian float64 node array then the (T, 3) little-endian int64 triangle array"
+    },
+    "continuation": "lambda k/4, k = 1..4, from the Stokes start",
+    "convergence": "Newton to a normalized residual of about 1e-14 (final parts: {\"momentum\": 6.672731483271041e-15, \"continuity\": 3.5329127443275295e-17, \"constitutive\": 1.1486771760710182e-16, \"projection\": 2.453394472641152e-16})",
+    "floors": {
+      "velocity": 1.5140325356235672e-16,
+      "pressure": 6.646794235769173e-16,
+      "log_conformation": 8.803088495219634e-16,
+      "velocity_gradient_projection": 1.3953074694930972e-15
+    },
+    "array_layout": {
+      "velocity": "rows (x, y, u_x, u_y) at every P2 location (vertices and edge midpoints), coordinates rounded to 1e-12, sorted by x then y",
+      "pressure": "rows (x, y, p) at the vertices",
+      "log_conformation": "rows (x, y, Psi_xx, Psi_xy, Psi_yy) at the vertices",
+      "velocity_gradient_projection": "rows (x, y, G_xx, G_xy, G_yx, G_yy), G_ij ~ du_i/dx_j"
+    }
+  },
+  "matched": [
+    "the same mesh arrays (array SHA-256 matched before the comparison)",
+    "the registered discrete equations, quadrature and continuation"
+  ],
+  "not_matched": [
+    "assembly, nonlinear iteration path and linear-solver implementation",
+    "DOF numbering"
+  ],
+  "reference_self_check": [
+    "closed form vs direct algebraic solve (alpha 0.1/0.3/0.5, Lambda 1e-6..20): max rel diff 4.50e-16",
+    "log-conformation identities vs expm_frechet (separations 1, 1e-3, 1e-8, 0): max rel diff 2.72e-13",
+    "exact channel state in the pointwise log-conformation equation: max |residual| lambda over |A| 9.81e-16",
+    "channel: lambda 0.3141829816896769 s, dp/dx np.float64(-9.93162048825156) Pa/m, mean velocity by quad 0.9999999999999998, Wi_wall 2.0000000000000004",
+    "mesh: 51 nodes, 64 triangles, array sha256 b0f2b47ee1cba7280632a9246dc989479059555c780c9ebab1358bc864447a96",
+    "final normalized residuals: {\"momentum\": 6.672731483271041e-15, \"continuity\": 3.5329127443275295e-17, \"constitutive\": 1.1486771760710182e-16, \"projection\": 2.453394472641152e-16}",
+    "velocity max error over max velocity vs exact: 7.268e-05, max |u_y| 6.863e-05",
+    "pressure max error over max |p|: 1.229e-03",
+    "Psi max error over max |Psi|: 5.052e-03",
+    "renumbering seed 11",
+    "renumbering seed 12",
+    "renumbering seed 13"
+  ],
+  "failed_or_discarded": [],
+  "not_run": [
+    "macOS and Windows"
+  ],
+  "payload": {
+    "file": "viscoelastic_flow2d_giesekus_channel.npz",
+    "format": "npz",
+    "file_sha256": "37d94c7ffff9518c94cec7a4bdd81bea7fe73043cb9414a944a86766a0ccbc48",
+    "arrays": [
+      "velocity",
+      "pressure",
+      "log_conformation",
+      "velocity_gradient_projection"
+    ]
+  },
+  "values_sha256": "d9b5480b793ecf8b411ca65262a84479e3692d1f7c172d9257f551d6e9c2a5f8",
+  "content_sha256": "a8dbfd965e6dbabc1278be7e88df60383c0962fce27b81935fdcfa043e5df7bb",
+  "consumers": [
+    "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py"
+  ],
+  "provenance_status": "complete",
+  "not_recorded": {
+    "cost.compile_s": "no compile step; source: generator metadata",
+    "cost.compute_s": "only the wall time was recorded; source: generator metadata",
+    "generator.sha256": "the generator is held back from this repository's author until V10 is judged; source: reviewer",
+    "generator.product_commit": "the generator imports no product code; source: generator metadata",
+    "generator.clean": "not recorded in the generator metadata; source: generator metadata"
+  },
+  "regeneration": []
+}
