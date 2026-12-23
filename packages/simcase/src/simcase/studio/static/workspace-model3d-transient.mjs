@@ -16,7 +16,6 @@
 import {writtenNumber} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
