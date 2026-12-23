@@ -74,7 +74,7 @@ def _words(code, path, message) -> str:
         return f"{PROPERTY_WORDS[found.group(2)]} is missing for {found.group(1)}."
     if found and code == "E-DOMAIN" and found.group(2) == "poisson_ratio":
         return POISSON_WORDS
-    if code == "E-CONTRACT" and re.fullmatch(r"physics\.[^.]+\.supports", path or ""):
+    if code == "E-CONTRACT" and re.fullmatch(r"physics\.[^.]+\.(supports|prescribed_displacement)", path or ""):
         return _shown_component(message)
     return message
 
