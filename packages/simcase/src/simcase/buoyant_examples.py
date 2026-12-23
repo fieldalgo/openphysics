@@ -1,0 +1,87 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The shipped buoyant flow examples (``examples/simcase/buoyant_*.json``), as ``simcase.examples`` lists them.
+
+The cavity is air between a warm and a cool wall (Rayleigh number about 1.3e5 on the width). The double glazing has
+two 20 mm air gaps on either side of a glass pane, 100 mm tall, each gap closed: about 10 K across each gap gives a
+Rayleigh number near 1e4 on its width, so the flow shows (a 12 mm gap, near 2e3, would be almost pure conduction).
+The summary's Nusselt number per gap compares the heat through the unit with conduction across that gap."""
+
+BUOYANT_CAVITY = {'openphysics': '0.3',
+ 'name': 'Side-heated square air cavity, 50 mm (2D natural convection)',
+ 'geometry': {'version': 1,
+              'components': {'cavity': {'dimension': '2d',
+                                        'length_unit': 'mm',
+                                        'depth': '1 m',
+                                        'domain': {'xmin': 0, 'xmax': 50, 'ymin': 0, 'ymax': 50},
+                                        'background': {'material': 'air'}}}},
+ 'materials': {'air': {'mass_density': 'physmat:dry_air_vs_temperature',
+                       'dynamic_viscosity': 'physmat:dry_air_vs_temperature',
+                       'specific_heat_capacity': 'physmat:dry_air_vs_temperature',
+                       'thermal_conductivity': '0.0257 W/(m K)',
+                       'volumetric_expansion_coefficient': '0.003411 1/K',
+                       'source': 'density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at '
+                                 'reference_temperature; thermal conductivity near 20 C and beta = 1/T_ref (an ideal '
+                                 'gas): document values'}},
+ 'physics': {'convection': {'type': 'thermal.buoyant2d',
+                                'load_step_count': 4,
+                            'reference_temperature': '293.15 K',
+                            'gravitational_acceleration': ['0 m/s^2', '-9.80665 m/s^2'],
+                            'flow': {'prescribed_velocity': {'left': ['0 m/s', '0 m/s'],
+                                                             'right': ['0 m/s', '0 m/s'],
+                                                             'bottom': ['0 m/s', '0 m/s'],
+                                                             'top': ['0 m/s', '0 m/s']}},
+                            'prescribed_temperature': {'left': '298.15 K', 'right': '288.15 K'}}},
+ 'mesh': {'element_size': '4 mm'},
+ 'study': {'type': 'single'},
+ 'results': {'save_fields': True, 'plots': False}}
+
+BUOYANT_DOUBLE_GLAZING = {'openphysics': '0.3',
+ 'name': 'Double glazing: two 20 mm air gaps and a glass pane (2D natural convection)',
+ 'geometry': {'version': 1,
+              'components': {'glazing': {'dimension': '2d',
+                                         'length_unit': 'mm',
+                                         'depth': '1 m',
+                                         'domain': {'xmin': 0, 'xmax': 44, 'ymin': 0, 'ymax': 100},
+                                         'background': {'material': 'air'},
+                                         'features': [{'name': 'inner_gap',
+                                                       'type': 'rect',
+                                                       'x': 0,
+                                                       'y': 0,
+                                                       'w': 20,
+                                                       'h': 100,
+                                                       'material': 'air'},
+                                                      {'name': 'pane',
+                                                       'type': 'rect',
+                                                       'x': 20,
+                                                       'y': 0,
+                                                       'w': 4,
+                                                       'h': 100,
+                                                       'material': 'physmat:fused_silica'},
+                                                      {'name': 'outer_gap',
+                                                       'type': 'rect',
+                                                       'x': 24,
+                                                       'y': 0,
+                                                       'w': 20,
+                                                       'h': 100,
+                                                       'material': 'air'}]}}},
+ 'materials': {'air': {'mass_density': 'physmat:dry_air_vs_temperature',
+                       'dynamic_viscosity': 'physmat:dry_air_vs_temperature',
+                       'specific_heat_capacity': 'physmat:dry_air_vs_temperature',
+                       'thermal_conductivity': '0.0257 W/(m K)',
+                       'volumetric_expansion_coefficient': '0.003532 1/K',
+                       'source': 'density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at '
+                                 'reference_temperature; thermal conductivity near 10 C and beta = 1/T_ref (an ideal '
+                                 'gas): document values'}},
+ 'physics': {'convection': {'type': 'thermal.buoyant2d',
+                                'load_step_count': 4,
+                            'reference_temperature': '283.15 K',
+                            'gravitational_acceleration': ['0 m/s^2', '-9.80665 m/s^2'],
+                            'flow': {'prescribed_velocity': {'left': ['0 m/s', '0 m/s'],
+                                                             'right': ['0 m/s', '0 m/s'],
+                                                             'bottom': ['0 m/s', '0 m/s'],
+                                                             'top': ['0 m/s', '0 m/s']}},
+                            'prescribed_temperature': {'left': '293.15 K', 'right': '273.15 K'}}},
+ 'mesh': {'element_size': '4 mm'},
+ 'study': {'type': 'single'},
+ 'results': {'save_fields': True, 'plots': False}}

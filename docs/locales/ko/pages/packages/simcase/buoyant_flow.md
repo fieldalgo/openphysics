@@ -1,0 +1,137 @@
+# 2D 문서의 자연 대류(`thermal.buoyant2d`)
+
+[English](../../../../packages/simcase/buoyant_flow.md) | **한국어**
+
+[문서 홈](../../README.md)
+
+`thermal.buoyant2d`는 정상 층류 자연 대류를 풉니다. 재료 영역의 유체는 자기 부력(Boussinesq)으로 움직이고 고체 영역은
+열을 전도합니다. 유동과 온도는 한 계로 함께 풉니다. 엔진은 [`galerkin.buoyant_flow`](../galerkin/buoyant_flow.md)입니다:
+유체 영역의 Taylor–Hood 유동, 모든 영역의 P2 온도, 중력 연속법을 쓰는 Newton 방법. 변을 공유하지 않는 유체 영역(유리판을
+사이에 둔 두 공기층)은 따로 된 부분이며, 부분마다 압력 수준이 따로 있습니다.
+
+한계는 엔진의 것입니다: 층류, 정상, Boussinesq(기준 온도에서 일정한 물성), 평면 2D. 그 이상을 요구하는 문서는 이름으로
+거부합니다([키](#키) 참고).
+
+예제 둘:
+
+- [`examples/simcase/buoyant_cavity.json`](../../../../../examples/simcase/buoyant_cavity.json): 50 mm 정사각 공기 공동.
+  왼쪽 벽 298.15 K, 오른쪽 벽 288.15 K, 위아래 단열. 공기의 밀도, 점성, 비열은 기준 온도 293.15 K에서 physmat의 건조 공기
+  표로 얻습니다. 폭 기준 Rayleigh 수는 약 1.3e5이고 Nusselt 수는 4.90입니다. 요소 4 mm, 약 5 s.
+- [`examples/simcase/buoyant_double_glazing.json`](../../../../../examples/simcase/buoyant_double_glazing.json): 4 mm
+  유리판(physmat의 용융 실리카) 양쪽의 20 mm 공기층 둘, 높이 100 mm, 실내 쪽 293.15 K, 실외 쪽 273.15 K. 공기층마다 약
+  10 K가 걸려 폭 기준 Rayleigh 수가 1e4 가까이 되고, 유동이 공기층마다 열을 전도의 약 2.2배로 올립니다. 12 mm 공기층(약
+  2e3)이면 거의 순수 전도입니다. 약 6 s.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/buoyant_double_glazing.json"))
+s = result.summary()
+s["inward_heat_rate_per_depth"]          # {"left": {"value": 2.77, "unit": "W/m"}, "right": ...}
+s["nusselt_number_by_part"]              # 공기층마다 Nusselt 수와 온도 차
+s["fluid_parts"]                         # [{"regions": ["inner_gap"], "enclosed": true, ...}, ...]
+s["continuation"]                        # Newton이 거친 중력 단계
+```
+
+## 키
+
+형상은 `2d` 구성 요소 하나(평면, `depth` 있음)의 version 1 블록입니다. 영역과 경계 이름은 정상 열 종류와 같습니다.
+유체–고체 경계는 종류가 스스로 더하는 미끄럼 없는 벽이며 이름이 `interface`입니다. 문서는 그 이름을 쓸 수 없습니다.
+
+`materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다.
+
+- 고체에는 `thermal_conductivity`가 필요합니다. 국소 값이나 이름으로 부른 physmat 재료(`"physmat:fused_silica"`)를 쓸 수
+  있습니다. 라이브러리의 상수 값은 physmat 자신의 온도에서의 값이며, 그 온도가 기준 온도와 1 K 넘게 다르면
+  `I-LIBRARY-TEMPERATURE` 알림이 그렇다고 알립니다.
+- 유체에는 `mass_density`, `dynamic_viscosity`, `thermal_conductivity`, `volumetric_expansion_coefficient`(일정 압력에서
+  beta = −(1/rho) drho/dT)와, `volumetric_heat_capacity`(rho c_p) 또는 `specific_heat_capacity`(c_p, `mass_density`를
+  곱함) 중 하나가 필요합니다. 표 규칙:
+  - `mass_density`, `dynamic_viscosity`, `specific_heat_capacity`는 physmat 온도 표를 가리킬 수 있습니다
+    (`"physmat:dry_air_vs_temperature"`, `"physmat:liquid_water_vs_temperature"`). 표는 기준 온도에서 평가하며, 점 사이는
+    선형이고 밖으로 늘이지 않습니다. 기준 온도가 표 밖이면 표의 범위를 알리며 거부합니다(`E-OUTSIDE-VALID`).
+  - 쓴 값과 그 값이 성립하는 온도는 모두 요약의 `material_values`에 있습니다.
+- 팽창 계수는 늘 숫자입니다. physmat에는 유체의 팽창 계수가 없고, 1/T_ref를 가정하지 않습니다. 없으면 거부하며
+  (`E-PROPERTY-MISSING`), 메시지가 문서의 기준 온도에서 이상 기체에 쓸 숫자를 알려 줍니다(예: 293.15 K에서
+  0.00341122 1/K).
+- 유체의 `linear_expansion_coefficient`는 써야 할 키를 알리며 거부합니다.
+
+`physics.<n>`:
+
+| 키 | 뜻 |
+|---|---|
+| `type` | `thermal.buoyant2d` |
+| `reference_temperature` | 필수, 기본값 없음: 부력 rho beta (T − T_ref) g와 유체 물성의 T_ref |
+| `gravitational_acceleration` | 필수, 기본값 없음: m/s²의 `[x, y]`, 예: `["0 m/s^2", "-9.80665 m/s^2"]` |
+| `flow.prescribed_velocity` | 필수: `{경계: [x, y]}`; 벽은 `[0, 0] m/s` |
+| `flow.traction` | `{경계: [x, y]}`, 열린 경계(견인력 0이면 열림) |
+| `flow.body_force_density` | N/m³의 `[x, y]`, 부력 외의 힘 |
+| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | 정상 열 영역 문서와 같음 |
+| `stabilization` | `"supg"`(기본값) 또는 `"none"` |
+| `load_step_count` | 중력 단계의 최대 수(기본값 8: 먼저 전체 중력에서 Newton, 이어서 g/2^(n−1) … g) |
+| `iteration_limit` | 중력 단계마다 Newton 반복 수(기본값 30) |
+
+이름으로 거부(`E-CONTRACT`): `element_order`(온도는 P2), `flow.model`, `radiation`, `enclosure_radiation`,
+`natural_convection`, `turbulence`, `initial_temperature`, 항목 안의 재료 키.
+
+## 진단과 오류
+
+| 코드 | 언제 |
+|---|---|
+| `I-CONTINUATION` | Newton이 전체 중력에서 바로 수렴하지 않아 중력을 단계적으로 올림; 메시지가 단계(g의 비율, 반복, 잔차)를 나열 |
+| `W-NON-BOUSSINESQ` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음(엔진의 경고) |
+| `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고) |
+| `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
+| `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
+| `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 결과는 쓰지 않음 |
+
+엔진의 경고는 저마다 코드 하나에 대응합니다. 코드가 없는 경고는 버리지 않고 내부 오류로 냅니다.
+
+## 결과
+
+배열은 [`thermal.conjugate2d`](conjugate_heat.md)의 것(절점 좌표, 삼각형, 영역, 변을 포함한 P2 온도, 열유속, 셀 Peclet
+수, 유동 부분 메시와 그 속도·압력)에 유동 절점마다 유체 부분을 주는 `flow_node_part`를 더한 것입니다.
+
+요약에 있는 것:
+
+- 경계마다 들어오는 열(`inward_heat_rate_per_depth`), `relative_energy_balance`, `temperature_agreement`;
+- 유체 영역마다 `rayleigh_number`: 엔진의 추정 g beta dT L³ / (nu alpha). dT는 영역의 온도 범위, L은 g 방향의 크기입니다
+  (g가 수직이면 높이이며 공기층의 폭이 아님);
+- `nusselt_number_by_part`: 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 닫힌 부분마다 장치를 지나는
+  열을 그 부분을 가로지르는 전도 k ΔT H / w로 나눈 값(ΔT는 두 옆면 사이, w는 폭, H는 높이);
+- `fluid_parts`(영역, 유동 절점, 닫힘), `continuation`(시도한 모든 중력 단계), `material_values`;
+- `pressure_note`. 닫힌 부분마다 압력은 그 부분에서 평균 0, 즉 저마다의 0이므로 닫힌 두 부분의 압력 수준은 비교할 수
+  없습니다. 열린 경계가 있는 부분은 옮기지 않습니다. T_ref에서의 정수압 rho g · x는 들어 있지 않습니다.
+
+벽이 모두 한 온도이거나 온도 차가 없는 유체 영역에는 유동이 없습니다. 그때 요약은 최대 속력 0(반올림 수준), 그 영역의
+Rayleigh 추정 0, 층이면 Nusselt 수 1을 보입니다.
+
+## 검증
+
+확인은 `tests/simcase/test_buoyant_flow_documents.py`에 있으며 코드보다 먼저 등록했습니다(2026-12-23, 같은 날 보정 둘).
+Linux에서 2026-12-23에 측정했습니다.
+
+| 확인 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| S1 | 공동 예제 대 실행의 메시에서 직접 부른 `solve_buoyant_flow`(입력은 테스트가 physmat에서 직접 얻음) | u, p, T와 연속법 기록이 비트 단위로 같음 | 같음(SUPG; 안정화 없음은 느린 묶음) |
+| S2 | SI 단위 공동 대 같은 Ra(1.31e5)와 Pr의 엔진 무차원 공동, 실행의 메시를 1/L로 축소 | 축척한 u, T와 압력 자체가 범위의 1e-9 이하 | u 3.3e-14, p 3.5e-14, T 1.9e-14 |
+| S3 | physmat에서 얻은 값 | T_ref에서 physmat 자신의 표와 1e-15까지 같음; 표 밖이면 거부; 상수는 physmat의 값과 같음; 다른 종류는 이 물성의 표를 여전히 거부 | 요구대로 |
+| S4 | 이름으로 거부: T_ref, 중력, beta 없음; physmat의 beta; 유체의 선팽창; `element_order`, `flow.model`, 복사, 난류; `load_step_count` 0; 한 점에서 닿는 유체 부분 | 코드마다 그 경로에서; beta 메시지가 이상 기체 숫자를 알림 | 요구대로 |
+| S5 | 코드: 공동의 연속법; beta dT 0.25; Rayleigh 추정 2e8인 안정 성층(16 × 16); `load_step_count` 1, `iteration_limit` 2 | 엔진이 경고하거나 멈추는 곳에서만 코드 | 요구대로; 멈춘 실행은 비율 0을 알림 |
+| S6 | 이중 유리 | 닫힌 부분 둘; 실행의 수지 안에서 뜨거운 쪽 = 찬 쪽; 부분마다 평균 압력이 범위의 1e-12 이하 | 뜨거운 쪽 2.7708 W/m, 찬 쪽 2.7701 W/m, 수지 2.6e-4; 공기층마다 Nu 2.16 |
+| S7 | 두 예제의 저장 결과 | 등록부 물리량이거나 구조 배열; 예제가 스모크 테스트에서 실행됨 | 요구대로 |
+| 고장 주입 | (a) 엔진에 T_ref = 0; (b) 중력 반전; (c) 300 K에서의 표; (d) 두 경고 코드 맞바꿈; (e) beta를 ppm/K로 읽음 | 각각 잡힘 | (a) S2 압력 1.0e2, u와 T는 움직이지 않음(3e-14): 닫힌 공동에서 T_ref는 압력만 봄; (b) S2 1.0; (c) S3 2.3e-2; (d) S5; (e) S2 0.7 |
+
+참고:
+
+- 연속법 키는 `load_step_count`와 `iteration_limit`이며, 엔진의 `continuation_steps`와 `newton_iterations`에 해당하는
+  등록부 이름입니다.
+- 예제는 `load_step_count` 4를 씁니다. 두 예제 모두 첫 전체 중력 시도가 수렴하지 않아 중력을 단계적으로 올립니다
+  (`I-CONTINUATION`).
+
+## 한계
+
+- 엔진의 것: 정상과 층류, 기준 온도의 일정 물성을 쓰는 Boussinesq, 에너지 수지의 Taylor–Hood 발산 항, 거친 메시에서 정지
+  유체의 가짜 유동([2D 부력 유동](../galerkin/buoyant_flow.md#한계) 참고).
+- 유체 물성은 기준 온도에서만 얻습니다. 유동을 가로지르는 온도 의존 점성이나 전도도는 모델링하지 않습니다.
+- 열전도도는 physmat 유체 표를 가리킬 수 없습니다: physmat에는 공기나 물의 전도도 표가 없습니다.
+- 헤드리스: Python과 CLI만.
