@@ -108,7 +108,10 @@ residual's sum still outside the balance tolerance, for example one that starts 
 iterates on. If its residual reaches the rounding floor while the balance still fails, it is refused with a reason of
 its own that names the balance. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
 1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at
-1 W/m³ per source. Smaller sources, and a body at one temperature with nothing applied, can still be refused.
+1 W/m³ per source. Smaller sources can still be refused. Conduction and convection are computed from temperature
+differences, so a body at one temperature with nothing applied does not drift; before, its rounding left heat rates
+that did not balance, and it could be refused. The same holds in the region solve. A body at one temperature with a
+convection boundary at that same ambient temperature can still be refused (below).
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
@@ -416,6 +419,10 @@ SkylakeX kernels give the same verdicts and, except R1, the same digits.
 
 ## Limitations
 
+- A body at one temperature with a convection boundary at that same ambient temperature can be refused at its first
+  step, in both solves: its heat rates are rounding only, below the 1e-6 cap of the balance's rounding term. Measured
+  on 1 × 0.7 squares (n 2, 5, 8; h 1 and 1000 W/(m² K); 0.1 to 500 K): 42 of 48 runs refused, the same as before the
+  uniform-body change.
 - Near an isothermal front a step can need hundreds or thousands of Newton iterations: the line search takes short
   steps and the residual falls slowly. The iterations grow with the mesh (up to 5.3 per free node measured). A step
   that reaches the cap of 1000 plus 8 per free node raises.
