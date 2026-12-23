@@ -1283,6 +1283,39 @@ def _steady_start(problem):
     return c
 
 
+def _negativity(problem, c):
+    """The largest ``-min c_i / max |c_i|`` over the species (0 when none is below zero): how far a state's most
+    negative species lies below zero against its own size."""
+    C = c.reshape(problem.S, problem.N)
+    top = np.abs(C).max(axis=1)
+    return float(max((-C[i].min() / top[i] for i in range(problem.S) if top[i] > 0 and C[i].min() < 0), default=0.0))
+
+
+def _batch_start(problem, start):
+    """The restart of a steady solve whose root is clearly negative: every species uniform at the composition that
+    the volume reactions reach in a closed, well-mixed batch from the start state's values (SciPy's BDF to 1e6 s at
+    the mean temperature; sources, fluxes and transport left out), prescribed nodes held. ``None`` without volume
+    reactions or when the batch integration fails."""
+    if not problem.reactions:
+        return None
+    from scipy.integrate import solve_ivp
+    nu = np.stack([rx.nu for rx in problem.reactions])                     # (J, S)
+    temp = None if problem.temp_nodes is None else np.array([float(np.mean(problem.temp_nodes))])
+
+    def rate(_t, y):
+        return nu.T @ _rates(problem.reactions, y[:, None], temp)[0][:, 0]
+
+    def jacobian(_t, y):
+        return _einsum("js,jk->sk", nu, _rates(problem.reactions, y[:, None], temp)[1][:, :, 0])
+    y0 = start.reshape(problem.S, problem.N).mean(axis=1)
+    with np.errstate(all="ignore"):
+        batch = solve_ivp(rate, (0.0, 1e6), y0, method="BDF", jac=jacobian, rtol=1e-6,
+                          atol=1e-12 * max(1.0, float(np.abs(y0).max())))
+    if not batch.success or not np.all(np.isfinite(batch.y[:, -1])):
+        return None
+    return np.repeat(batch.y[:, -1], problem.N)
+
+
 def _peclet(problem, c, time):
     _, pe = problem.supg_tau(c, time)
     return pe
@@ -1327,7 +1360,22 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
                              "transfer, or solve in time")
         stage = _Stage(problem, 0.0)
-        c, iterations, rel, _ = _newton(problem, stage, _steady_start(problem), "steady solve")
+        start = _steady_start(problem)
+        c, iterations, rel, _ = _newton(problem, stage, start, "steady solve")
+        # a nonlinear steady problem can have roots with negative concentrations (A + B -> 2B, k = 50, inlet A = 1,
+        # B = 0.01: B between -0.014 and 0.014, while the physical B rises to 1.007; independent review, 2026-12-23):
+        # a clearly negative root is solved again from the batch composition, and the less negative root is kept
+        if _negativity(problem, c) > NEGATIVE_CONCENTRATION_TOLERANCE:
+            restart = _batch_start(problem, start)
+            if restart is not None:
+                again = _Stage(problem, 0.0)
+                try:
+                    c2, iterations2, rel2, _ = _newton(problem, again, restart, "steady solve (restart)")
+                except SpeciesTransportConvergenceError:
+                    c2 = None
+                iterations += 0 if c2 is None else iterations2
+                if c2 is not None and _negativity(problem, c2) < _negativity(problem, c):
+                    c, rel, stage = c2, rel2, again
         F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
         balance = _balance(problem, F, [parts], [1.0], np.zeros(problem.S))
         scales = {}

@@ -80,6 +80,13 @@ of nodes below zero.
   with the history after 50 iterations. Because each species is divided by its own scale, a change of concentration
   unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
   of its prescribed values, otherwise its bulk value, otherwise zero.
+- **Roots below zero:** a nonlinear steady problem can have several roots. When the root found has a species whose
+  minimum is below −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' largest |c|, Newton is restarted from
+  a uniform state: the composition that the volume reactions reach in a closed, well-mixed batch from the start
+  values (SciPy's BDF to 1e6 s, at the mean temperature). The root whose most negative species is the smaller share
+  of its own size is returned. For A + B → 2B (k = 50, D = 1, inlet A = 1, B = 0.01, 1 m bar) the first root had B
+  between −0.014 and 0.014; the restart gives B from 0.01 to 1.007, within 7e-4 of SciPy's `solve_bvp` at 32 cells
+  (independent review, 2026-12-23). The restart is a heuristic: it does not prove that a root is unique.
 - **TR-BDF2** (γ = 2 − √2): a trapezoidal stage to t + γh, then BDF2 to t + h; L-stable and second order.
   - `time_stepping="fixed"` steps exactly through `time`.
   - `"adaptive"` (the default) estimates each step's error from the quadratic interpolant of the right-hand side on
