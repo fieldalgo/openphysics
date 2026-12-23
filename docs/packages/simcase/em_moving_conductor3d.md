@@ -174,4 +174,14 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
 - No sliding contact: a moving body is separated from every other conductor by air.
 - One element size for the component on the sphere and `layers` routes; the direct solve's memory limits the mesh
   (the plate's 319,488-tetrahedron mesh did not fit in 15 GiB).
+- **Fast motion is not resolved without a warning.** The plate at 223 m/s (v/w 1.4, largest element Péclet number 0.70,
+  skin cells 2.24, 5 mm) has its drag 21.5 % above the exact slab and its lift 18 % below, and nothing warns: the
+  Péclet refusal starts at 1 and the skin-layer warning at 2 cells. At 8 m/s (Péclet 0.025) the drag is 4.6 % above.
+  Read results above a Péclet number of about 0.25 as unresolved, or refine.
+- **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
+  it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
+  field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.
+- **Forces, torques and losses are those of the meshed bodies.** A model of half a body cut on a symmetry plane
+  reports the half's force, torque and loss (the output says so); double them yourself, and only when the field and
+  the motion are symmetric about that plane.
 - Studio does not run this kind.

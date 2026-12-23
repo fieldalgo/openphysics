@@ -158,3 +158,14 @@ def test_a_layer_of_a_material_that_does_not_conduct_is_refused():
     with pytest.raises(DocumentError) as caught:
         quiet_run(two_plates("between"))
     assert caught.value.path == "physics.brake.motion.plate.region" and "does not conduct" in str(caught.value)
+
+
+# ----------------------------------------------------------------------------- what the numbers cover
+
+
+def test_the_output_says_the_numbers_are_the_meshed_bodies(tmp_path):
+    r = quiet_run(plate_in_applied_field())
+    out = Path(r.save(tmp_path / "out"))
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert "a model of part of a body" in summary["motions"]["plate"]["scope_note"]
+    assert "forces, torques and losses are those of the meshed bodies" in (out / "log.txt").read_text(encoding="utf-8")
