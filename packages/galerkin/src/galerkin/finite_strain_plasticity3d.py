@@ -24,6 +24,7 @@ tangent is symmetric. See docs/packages/galerkin/finite_strain_plasticity3d.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 
@@ -32,8 +33,9 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
 from ._plasticity3d_common import Body, Newton, State, positive_integer, return_map
 from ._plasticity3d_common import load_factors as factor_path
+from .slender_solid3d import tetrahedra_across
 
-__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError",
+__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "SoftBendingWarning",
            "solve_finite_strain_j2_plasticity_3d"]
 
 #: consecutive halvings of a load increment before FiniteStrainPlasticityConvergenceError
@@ -41,6 +43,14 @@ STEP_CUT_LIMIT = 8
 _EYE = np.eye(3)
 # below this relative eigenvalue gap the logarithm's divided difference uses its series
 _SERIES_GAP = 1e-4
+#: SoftBendingWarning: fewer elements than this across a slender solid, and at least this variation of the strain in them
+SOFT_ACROSS = 3
+SOFT_BENDING = 0.33
+_CHUNK = 512
+
+
+class SoftBendingWarning(UserWarning):
+    """Too few ten-node tetrahedra with the mean dilatation across a solid that bends: the result is too soft."""
 
 
 class FiniteStrainPlasticityConvergenceError(RuntimeError):
@@ -371,6 +381,20 @@ class _FiniteBody(Body):
         return np.concatenate([self.mean(1 + _jacobian_excess(self.displacement_gradient(u, part)), part)
                                for part in self._parts()])
 
+    def strain_variation(self, u, elements):
+        """How much of the Green strain of ``elements`` varies inside them: sqrt(sum w |E - mean E|^2 / sum w |E|^2). About
+        0.9, 0.4 and 0.27 for bending with one, two and three elements across the thickness; below 0.1 in tension."""
+        varying = total = 0.0
+        for start in range(0, len(elements), _CHUNK):
+            part = elements[start:start + _CHUNK]
+            h = self.displacement_gradient(u, part)
+            strain = (h + np.swapaxes(h, -1, -2) + np.swapaxes(h, -1, -2) @ h) / 2
+            weight = self._point_weights(part)
+            mean = np.einsum("tq,tqij->tij", weight, strain) / weight.sum(axis=1)[:, None, None]
+            varying += np.einsum("tq,tqij->", weight, (strain - mean[:, None]) ** 2)
+            total += np.einsum("tq,tqij->", weight, strain ** 2)
+        return np.sqrt(varying / total) if total > 0 else 0.0
+
     def fields(self, u, state):
         """Per-element means of the fields of the result (at the converged state, a fixed point of the update)."""
         names = ("f", "jac", "piola", "tau", "cauchy", "b", "cp", "ep")
@@ -469,7 +493,27 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
             jacobians.append(body.jacobians(u))
+    _warn_soft_bending(body, mesh, u, prescribed_displacement)
     return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians)
+
+
+def _warn_soft_bending(body, mesh, u, prescribed_displacement):
+    """``SoftBendingWarning``, once a solve: mean dilatation, too few elements across a solid, and bending."""
+    if not body.mean_dilatation:
+        return
+    worst = None
+    for mine, across, axis, thickness, _ in tetrahedra_across(mesh, prescribed_displacement=prescribed_displacement):
+        if across < SOFT_ACROSS * (1 - 1e-9) and (worst is None or across < worst[0]) \
+                and body.strain_variation(u, mine) >= SOFT_BENDING:
+            worst = across, axis, thickness
+    if worst is None:
+        return
+    across, axis, thickness = worst
+    warnings.warn(
+        f"the solid bends with {across:.2g} elements across its thickness of {thickness:.3g} m along {'xyz'[axis]}, and the "
+        "mean dilatation is too soft there: an elastic cantilever deflected up to 72 % too much with one element across, "
+        f"8 % with two and 4 % with three. Use at least {SOFT_ACROSS} across the thickness, or mean_dilatation=False where "
+        "little of the solid yields", SoftBendingWarning, stacklevel=3)
 
 
 def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians):

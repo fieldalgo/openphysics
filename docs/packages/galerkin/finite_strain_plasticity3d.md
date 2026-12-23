@@ -175,8 +175,13 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
 - **The mean dilatation is much too soft in bending with few elements across the thickness.** It averages the
   volume change over the element, which bending varies across it. An elastic cantilever of 1 × 0.1 × 0.1 under its own
   weight deflected 72 %, 8 % and 4 % more than beam theory with one, two and three cells across the thickness at a
-  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. No warning is
-  given. Use more elements across the thickness, or `mean_dilatation=False` where little of it yields.
+  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. Use at least
+  three elements across the thickness, or `mean_dilatation=False` where little of it yields. The solve issues one
+  `SoftBendingWarning` when a solid that reaches at least 2 thicknesses from its supports has fewer than three elements
+  across its thickness and its strain varies inside the elements by 0.33 or more of its size at the end of the path
+  (0.88–0.91, 0.40–0.41 and 0.27 in bending with one, two and three elements; at most 0.09 in tension, necking and clamped
+  ends included). The result does not change. Two limits: the thickness is measured along x, y and z, so an oblique bar can be
+  missed, and so can a solid that mostly stretches and bends in a small part.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
 - With perfect plasticity the result depends on how the load path is divided into increments,

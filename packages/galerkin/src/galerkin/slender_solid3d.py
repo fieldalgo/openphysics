@@ -21,7 +21,7 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["CoarseThinPlateWarning", "LinearTetrahedraLockingWarning", "SlenderSolid3D", "cells_across",
-           "slender_solids", "slender_solids_reported"]
+           "slender_solids", "slender_solids_reported", "tetrahedra_across"]
 
 #: four-node tetrahedra: fewer elements than this across the thickness are reported
 MIN_ACROSS = 6
@@ -139,6 +139,33 @@ def cells_across(mesh, *, prescribed_displacement):
             if far is not None and far >= MIN_REACH * extents[axis] * (1 - ROUNDING):
                 worst = float(across), axis, float(extents[axis]), far
     return worst
+
+
+def tetrahedra_across(mesh, *, prescribed_displacement) -> list:
+    """The solids of a ``Mesh3D`` or ``QuadraticMesh3D`` that reach at least 2 thicknesses from their supports
+    (``slender_solids``): ``(tetrahedra, elements, axis, thickness, reach)`` for each, with the numbers of its
+    tetrahedra and how many of them lie across its thickness, along the axis where they are fewest."""
+    if isinstance(mesh, QuadraticMesh3D):
+        linear = mesh.linear_mesh
+    elif isinstance(mesh, Mesh3D):
+        linear = mesh
+    else:
+        raise TypeError("tetrahedra_across takes a galerkin.Mesh3D or QuadraticMesh3D")
+    refuse_text("prescribed_displacement", prescribed_displacement)
+    extent = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1)
+    volumes = np.asarray(linear.volumes(), dtype=float)
+    found = []
+    for mine, extents, reaches in _bodies(np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=np.int64),
+                                          prescribed_displacement):
+        worst = None
+        for axis in range(3):
+            across, reach = extents[axis] / _half_volume_size(extent[mine, axis], volumes[mine]), reaches(axis)
+            if reach is not None and reach >= MIN_REACH * extents[axis] * (1 - ROUNDING) and (
+                    worst is None or across < worst[1]):
+                worst = mine, float(across), axis, float(extents[axis]), reach
+        if worst is not None:
+            found.append(worst)
+    return found
 
 
 def slender_solids(mesh, *, prescribed_displacement) -> list:

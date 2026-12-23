@@ -32,6 +32,10 @@ simcase의 3D 구조 문서는 같은 결과를
 받아, 받침에서 두께의 2배 이상 뻗은 고체 가운데 두께에 걸친 셀이 가장 적은 것의 `(cells, axis, thickness, reach)`를 주고, 없으면 None을 줍니다.
 이 함수를 부르는 풀이는 없고, simcase가 이것으로 경고합니다([`W-CELL-MEAN-STRESS`](../simcase/mechanics_elasticity3d.md#육면체)).
 
+`tetrahedra_across(mesh, *, prescribed_displacement)`는 `Mesh3D`나 `QuadraticMesh3D`를 받아, 받침에서 두께의 2배 이상 뻗은 고체마다
+`(tetrahedra, elements, axis, thickness, reach)`를 줍니다. 그 고체의 사면체 번호와, 두께에 걸친 사면체 수입니다.
+`solve_finite_strain_j2_plasticity_3d`가 이것으로 [`SoftBendingWarning`](finite_strain_plasticity3d.md#한계)을 냅니다.
+
 ## 알리는 조건
 
 `slender_solids(mesh, *, prescribed_displacement)`는 미터 단위의 `Mesh3D`나 `QuadraticMesh3D`와, 풀이 함수에 주는 것과 같은

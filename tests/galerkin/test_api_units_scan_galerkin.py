@@ -1456,6 +1456,13 @@ def _slender_solids():
     return slender_solids, dict(mesh=mesh, prescribed_displacement={(int(n), 0): 0.0 for n in mesh.boundary["x0"]})
 
 
+def _tetrahedra_across():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.slender_solid3d import tetrahedra_across
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    return tetrahedra_across, dict(mesh=mesh, prescribed_displacement={(int(n), 0): 0.0 for n in mesh.boundary["x0"]})
+
+
 def _elasticity_hex_3d():
     from galerkin.hexahedra import box_hex_mesh, solve_elasticity_hex_3d
     mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
@@ -2735,6 +2742,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
                 "galerkin.slender_solid3d:cells_across": _cells_across,
                 "galerkin.slender_solid3d:slender_solids": _slender_solids,
+                "galerkin.slender_solid3d:tetrahedra_across": _tetrahedra_across,
                 "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.hexahedra:solve_thermoelasticity_hex_3d": _thermoelasticity_hex_3d,
                 "galerkin.hexahedra:solve_structural_modes_hex_3d": _structural_modes_hex_3d,

@@ -36,6 +36,11 @@ takes a `HexMesh3D` and gives `(cells, axis, thickness, reach)` for the solid wi
 those that reach at least 2 thicknesses from their supports, or None. No solver calls it; simcase warns with it
 ([`W-CELL-MEAN-STRESS`](../simcase/mechanics_elasticity3d.md#hexahedra)).
 
+`tetrahedra_across(mesh, *, prescribed_displacement)` takes a `Mesh3D` or `QuadraticMesh3D` and gives `(tetrahedra, elements,
+axis, thickness, reach)` for every solid that reaches at least 2 thicknesses from its supports: the numbers of its tetrahedra and
+how many of them lie across its thickness. `solve_finite_strain_j2_plasticity_3d` uses it for its
+[`SoftBendingWarning`](finite_strain_plasticity3d.md#limits).
+
 ## What is reported
 
 `slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the
