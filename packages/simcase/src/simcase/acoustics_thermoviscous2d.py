@@ -55,6 +55,8 @@ COLDEST_GAS = 60.0
 LARGEST_GAS_RATIO = 1.70
 #: relative difference from rho c of the impedance at ``transmission.to`` above which the loss is not the usual one
 ANECHOIC_TOLERANCE = 1e-2
+#: excess over 1 of a power transmission coefficient above which it is reported
+LARGEST_TRANSMISSION_EXCESS = 1e-3
 _WALL = "simcase:no-slip walls"             # a scratch tag of the corner split; never saved
 
 
@@ -363,6 +365,20 @@ def solver_arguments(doc, mesh):
     return {**out, "prescribed_velocity": velocity}
 
 
+def _check_transmission(doc, result, path):
+    """``W-TRANSMISSION-END`` where more power leaves at ``to`` than the plane wave taken at ``from`` brings."""
+    sent = result.transmission()
+    if sent is None:
+        return
+    j = int(np.argmax(sent[1]))
+    if sent[1][j] > 1 + LARGEST_TRANSMISSION_EXCESS:
+        ends = result.entry["transmission"]
+        _note(doc, "W-TRANSMISSION-END", f"{path}.transmission",
+              f"at {result.frequency[j]:.6g} Hz the power transmission coefficient is {sent[1][j]:.4g}, above 1: more power is absorbed at "
+              f"{ends['to']!r} than a plane wave brings to {ends['from']!r}. Another drive feeds the end, or the sound at "
+              f"{ends['from']!r} is not a plane wave; transmission_loss is then not a loss")
+
+
 def run(doc, verbose=True):
     from galerkin import thermoviscous_acoustics as engine
     mesh, split, region_materials, mesh_seconds = thermoviscous2d_mesh(doc)
@@ -385,6 +401,7 @@ def run(doc, verbose=True):
             _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    _check_transmission(doc, result, path)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

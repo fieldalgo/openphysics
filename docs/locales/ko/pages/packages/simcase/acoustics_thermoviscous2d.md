@@ -88,6 +88,7 @@
 - `transmission`이 있으면 `pressure_transfer_ratio` = p(to)/p(from), `power_transmission_coefficient`, dB 단위의 `transmission_loss`. 계수는 `to`에서 흡수한 파워를
   `from`에 도착한 평면파의 파워로 나눈 값이고, 그 평면파는 `from` 평균값의 (p − ρc v_n)/2입니다. `from`에서 평면파를 가정합니다. 이 투과 손실은
   `to`가 Z = ρc일 때만 보통의 투과 손실입니다. 그렇지 않으면 그 끝이 반사하므로 `W-TRANSMISSION-END`로 알립니다.
+  계수가 1보다 클 때도 같은 코드로 알립니다. 다른 구동이 `to`에 파워를 넣거나 `from`에 평면파가 들어오지 않는다는 뜻입니다.
 - 경계층 두께, 그리고 `resolved`에서는 벽마다 두 가지 해상도 비.
 
 `engine_warnings`에는 엔진의 모든 경고가 주파수와 함께 있습니다. 형식은 `acoustics.thermoviscous2d-result-v1`이고 레이아웃은
