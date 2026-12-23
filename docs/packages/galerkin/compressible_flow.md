@@ -71,7 +71,12 @@ nothing beyond NumPy and SciPy.
   correction). `mu` and `k` on an edge come from the mean of the two cells' temperatures.
 - **No-slip walls.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: a wall at rest or moving
   along itself, isothermal or (None) adiabatic. The inviscid ghost mirrors the velocity about the wall's
-  (`2 u_w - u`). The viscous flux takes the cell's gradient with its normal part replaced by the one-sided
+  (`2 u_w - u`); the wall edge always uses HLLC and passes only the wall pressure (its mass and energy fluxes are
+  zero and its momentum flux keeps only its normal part), so the inviscid flux adds no friction of its own (before
+  this, HLLE there, or the carbuncle remedy's HLLE next to a shock, made a tangential traction several times the
+  viscous shear). A wall velocity with a part normal to the wall is refused. With `riemann_solver="hlle"` and a
+  transport model a `RuntimeWarning` says that HLLE's own dissipation can swamp a resolved layer (in a 5-cell layer
+  at M 1.5 the wall shear is 51 % off HLLC's). The viscous flux takes the cell's gradient with its normal part replaced by the one-sided
   difference to the wall value (zero for the temperature of an adiabatic wall). It is first order in the wall
   distance; for profiles with zero curvature at the wall, such as Blasius', it is better (N0).
 - **Corners and the limiter.** Where two walls with different conditions meet, each edge uses its own wall, and the
@@ -314,7 +319,7 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 | N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
 | N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
 | N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
-| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected |
+| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met** |
 | N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
 
 **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate

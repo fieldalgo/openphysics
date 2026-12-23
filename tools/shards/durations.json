@@ -1496,6 +1496,6 @@
     "tests/simcase/test_electrochemistry_start_review.py": 25.4,
     "tests/simcase/test_electrochemistry_step_halving.py": 69.1,
     "tests/simcase/test_richards2d_resolution.py": 466.3,
-    "tests/galerkin/test_compressible_flow_viscous.py": 132.8
+    "tests/galerkin/test_compressible_flow_viscous.py": 236.8
   }
 }
