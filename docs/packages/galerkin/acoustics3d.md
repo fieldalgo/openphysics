@@ -595,6 +595,15 @@ The R3 runs used OpenBLAS one thread on Linux.
   assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
+- **The time step of a transient must resolve the shortest wave the signal contains: about 20 steps per period.** For a pulse about as
+  short as the mesh can carry this means `dt <= h/(8c)`. A rigid 1 m duct with 25 mm quadratic elements and a sin² pulse 0.1 m long
+  returns, after one round trip, 0.62, 0.93 and 0.99 of the exact peak at `h/(2c)`, `h/(4c)` and `h/(8c)`. The scheme is stable at any
+  step, so a long step gives a smooth, late and too low pulse, not an obvious failure. Over the pulses tried, the largest error after one
+  round trip was 0.6 of the peak at 5 steps per period, 0.3 to 0.5 at 11, 0.06 to 0.12 at 20 to 23 and 0.02 to 0.04 at 45. It grows
+  with the distance travelled, and a mesh too coarse for the pulse adds its own.
+- `AcousticTimeStepWarning` names the period and the step to use below 20 steps per period, once per solve; the result is not
+  changed. The period is that of the frequency below which 99 % of the energy of the computed pressure lies, so it covers drives and
+  initial pressures alike. The 20 was chosen from the errors above; about 10 % still remains there. A tone that starts abruptly spreads: 30 steps per period of the tone read as 21. Records under 40 steps are not judged.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.
