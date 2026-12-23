@@ -59,7 +59,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/fit 을 �
   경계에 있을 때: 경계에서 표준오차 하나 이내) 다른 매개변수의 항목에는 맞춤의 `conditional on <이름>`이 있고,
   페이지는 그것을 그 구간 옆에 보입니다. 구간 옆에는 기록에 있을 때 맞춤의 `interval_warning`("with an estimate at
   a bound the interval is not a 95 % one")과 표시 `interval reaches the lower bound`, `interval reaches the upper
-  bound`도 그대로 보입니다(두 표시는 한국어로 번역).
+  bound`도 그대로 보입니다(두 표시는 한국어로 번역). 어떤 매개변수의 표시가 경계에서 끝났다고 하면 다른 구간마다
+  "<이름>이(가) 경계에서 끝났습니다. 다른 구간은 그 경계가 옳을 때만 성립합니다."를 붙입니다(맞춤의 그런 경우
+  연구에서 구간이 참값을 포함한 비율은 95 %가 아니라 82.5 %였습니다).
 - **맞음의 정도**는 맞춤이 주는 그대로(`goodness_of_fit`): σ가 있으면 χ², 그 자유도, 축소 χ², 확률; σ가 없으면 잔차
   표준편차. 맞춤의 보고가 "the residuals are larger than sigma explains; the intervals assume that the model is
   right"라고 하면 페이지가 그 문장을 보입니다. 페이지는 이 가운데 어느 것도 계산하지 않습니다.
