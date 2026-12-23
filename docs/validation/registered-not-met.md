@@ -2170,6 +2170,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The mesh error of the shell hides the difference between the equations."
   - **Next action:** not documented
   - **Impact:** A solid vibrating in an unbounded fluid: not established: "P2 steel shell in water, plane wave, at an inner resonance of its surface, ka = 3.1778 (162 nodes)"
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d_exterior.md#validation)): Criterion: the solid's mesh warning, P2, damping ratio 0.1, 18 cells of a block (0.03 to 3 GPa) and an L shape (500 to 4,000 Hz): displacement 20 % or more off without a warning; 2 % or less off with one; Threshold: none; none; Measured: **not met**: 3 of 18, all on the block with 3.9 to 7.8 edges per shear wavelength, off by 31 to 70 %; none. The coarse surface shifts a resonance in water: without the fluid's force the same three are off by 0.3 to 4.6 %. A stricter rule would warn on the example above
+  - **Cause:** "The coarse surface shifts a resonance in water"
+  - **Next action:** not documented
+  - **Impact:** A solid vibrating in an unbounded fluid: not established: "displacement 20 % or more off without a warning"
 
 ### [viscoelastic.md](../packages/galerkin/viscoelastic.md)
 
