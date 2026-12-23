@@ -34,6 +34,8 @@ CHECKS = 5
 USABLE = 1 / 3
 #: relative size of a singular value that counts as zero, and of damping between two modes that counts as none
 RANK, UNCOUPLED = 1e-9, 1e-8
+#: most corrections of a full solve, and the relative error left after one that is enough
+CORRECTIONS, CORRECTED = 8, 1e-12
 #: a loaded history shorter than this many periods of the frequency limit warns
 SHORT = 0.2
 _AXES = "xyz"
@@ -344,6 +346,44 @@ class _Structure:
         return np.concatenate([row.ravel(), np.zeros(self.count)])
 
 
+class _Differences:
+    """The stiffness acting on the differences between nodes: the force at node i is the sum over j of K_ij (v_j - v_i).
+
+    A translation gives exactly no force, so in a slender body rounding acts on the small differences and not on the large motion.
+    """
+
+    def __init__(self, stiffness):
+        blocks = stiffness.tobsr((3, 3))
+        row, col = np.repeat(np.arange(len(blocks.indptr) - 1), np.diff(blocks.indptr)), blocks.indices
+        apart = row != col
+        row, col, values = row[apart], col[apart], blocks.data[apart]
+        axis, pair = np.arange(3), np.arange(len(row))[:, None]
+        ends = 3 * np.stack([row, col], axis=1)[:, None, :] + axis[:, None]
+        self.difference = sparse.csr_matrix((np.tile([-1.0, 1.0], 3 * len(row)), ends.ravel(), np.arange(0, 6 * len(row) + 1, 2)),
+                                            shape=(3 * len(row), stiffness.shape[1]))
+        self.force = sparse.csr_matrix((values.ravel(), (np.repeat(ends[:, :, 0], 3, axis=1).ravel(), np.tile(3 * pair + axis, 3).ravel())),
+                                       shape=(stiffness.shape[0], 3 * len(row)))
+
+    def __matmul__(self, motion):
+        return self.force @ (self.difference @ motion)
+
+
+def _corrected(factors, product, load):
+    """The solution of ``product`` (x) = ``load`` by ``factors`` of nearly the same matrix, corrected until it settles."""
+    x, last = factors.solve(load), 1.0
+    for _ in range(CORRECTIONS):
+        change = factors.solve(load - product(x))
+        size = np.linalg.norm(change) / np.linalg.norm(x)
+        if not size < last:
+            break
+        x = x + change
+        # Each correction shrinks the error by about the same factor, size / last.
+        if size * size / last <= CORRECTED:
+            break
+        last = size
+    return x
+
+
 def _relative_errors(reduced, full, inputs):
     """(output, input) largest difference over the frequencies, relative to the geometric mean of the largest responses of the input and of the
     output to themselves. Rows and columns of both arrays are all inputs, then all outputs, taken as loads and as readings."""
@@ -415,10 +455,10 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         nodal[free] = part
         return np.vstack([nodal, motion])
 
-    held = _state_space3d.factor(k)
+    held, forces = _state_space3d.factor(k), _Differences(stiffness)
     rigid, motions = body.rigid()
     empty = sparse.csr_matrix((body.count, body.count))
-    k_all, m_all = (sparse.block_diag((matrix, empty), format="csr") for matrix in (stiffness, mass))
+    m_all = sparse.block_diag((mass, empty), format="csr")
     basis = _state_space3d.extend(np.empty((body.size + body.count, 0)), rigid, m_all)
     shapes = [everywhere(-held.solve(stiffness[free] @ (body.arms @ motions)), motions)]
     if loads:
@@ -430,7 +470,7 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     basis = _state_space3d.extend(basis, np.column_stack(shapes), m_all)
     zeros = rigid.shape[1]
     elastic = basis[:, zeros:]
-    projected = elastic.T @ (k_all @ elastic)
+    projected = elastic[:body.size].T @ (forces @ elastic[:body.size])
     squares, turn = linalg.eigh((projected + projected.T) / 2)
     if not squares[0] > 0:
         raise ValueError(f"the reduced stiffness is not positive: {_structural_eigen.CAUSES}")
@@ -441,14 +481,15 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     # The full problem on the free components and the interface motions.
     tie = sparse.vstack([sparse.hstack([sparse.identity(body.size, format="csc")[:, free], body.arms]),
                          sparse.hstack([sparse.csr_matrix((body.count, len(free))), sparse.identity(body.count)])]).tocsr()
-    k_tied, m_tied = ((tie.T @ matrix @ tie).tocsc() for matrix in (k_all, m_all))
+    nodal = tie[:body.size]
+    k_tied, m_tied = ((nodal.T @ matrix @ nodal).tocsc() for matrix in (stiffness, mass))
     omega = 2 * np.pi * limit * np.arange(1, CHECKS + 1) / CHECKS
     natural = np.sqrt(squares[zeros:])
     damping, usable = _damping(squares, alpha, beta, modal_damping_ratio)[zeros:], natural <= omega[-1]
     if np.all(damping > 0) and np.any(usable):
         # The frequency error of a mode follows from its residual with the interfaces held. The resonances that it disturbs most are checked.
         shapes = basis[:body.size, zeros:][:, usable]
-        residual = (stiffness @ shapes - (mass @ shapes) * squares[zeros:][usable])[free]
+        residual = (forces @ shapes - (mass @ shapes) * squares[zeros:][usable])[free]
         shift = np.sum(residual * held.solve(residual), axis=0) / natural[usable] / damping[usable]
         worst = natural[usable][np.argsort(shift)[::-1][:CHECKS]]
         omega = np.sort(np.concatenate([worst, omega[len(worst):]]))
@@ -456,7 +497,8 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     scale = 1 - 1j * omega * beta
     dynamic = -(omega ** 2 * (1 + 2j * (modal_damping_ratio or 0.0)) + 1j * omega * alpha) / scale
     both, small = tie.T @ np.column_stack([load, sense.T]), np.column_stack([gain, read.T])
-    full = np.stack([both.T @ _state_space3d.factor(k_tied + w * m_tied).solve(both.astype(complex)) for w in dynamic], axis=2) / scale
+    full = np.stack([both.T @ _corrected(_state_space3d.factor(k_tied + w * m_tied), lambda x, w=w: nodal.T @ (forces @ (nodal @ x)) + w * (m_tied @ x),
+                                         both.astype(complex)) for w in dynamic], axis=2) / scale
     reduced = np.einsum("na,nf,nb->abf", small, 1 / (squares[:, None] + dynamic) / scale, small)
     # What the model answers with: its modes in the range, and the elastic part of the static response to each input.
     static = basis[:, zeros:] @ (gain[zeros:] / squares[zeros:, None])

@@ -20,7 +20,7 @@ from galerkin.buckling3d import elastic_stiffness
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.state_space3d import StateSpaceRangeWarning
-from galerkin.structural_modes3d import LockingWarning
+from galerkin.structural_modes3d import FrequencyRoundingWarning, LockingWarning
 from galerkin.structural_state_space3d import (BodyForceInput, PointDisplacementOutput, RigidInterface, TractionInput, join_state_space,
                                                reduce_structure_3d)
 
@@ -569,3 +569,43 @@ def test_a_jump_in_several_steps_warns_like_one_in_a_single_step():
     force = np.concatenate([np.zeros(51), np.arange(1, 6) / 5, np.ones(50)])
     with pytest.warns(StateSpaceRangeWarning, match="'x0.force_x' change by more than half"):
         small.simulate(time=time, inputs={**rest, "x0.force_x": force})
+
+
+# ---- Very slender bodies: the stiffness acts on differences between nodes ------------------------------------------
+
+def flat_strip(length, cells):
+    return box_mesh(length, 0.04, 0.001, cells, 1, 1)
+
+
+def flat_ell():
+    """An L in one plane, arms to 1.5 m along x and y: 36 cells per arm and a corner cell."""
+    grid = box_mesh(37.0, 37.0, 1.0, 37, 37, 1)
+    middle = grid.nodes[grid.tets].mean(axis=1)
+    used, tets = np.unique(grid.tets[(middle[:, 1] < 1) | (middle[:, 0] > 36)], return_inverse=True)
+    place = grid.nodes[used].round().astype(int)
+    along, across = np.append(np.linspace(0, 1.46, 37), 1.5), np.append(0, np.linspace(0.04, 1.5, 37))
+    nodes = np.column_stack([along[place[:, 0]], across[place[:, 1]], 0.001 * place[:, 2]])
+    faces = Mesh3D(nodes, tets.reshape(-1, 4)).outward_boundary_faces()
+    first, last = np.isclose(nodes[faces, 0], 0).all(axis=1), np.isclose(nodes[faces, 1], 1.5).all(axis=1)
+    return Mesh3D(nodes, tets.reshape(-1, 4), tagged_faces={"x0": faces[first], "x1": faces[last], "side": faces[~(first | last)]})
+
+
+@pytest.mark.parametrize("make,wanted,static,estimate", [
+    # The motion of the tip per unit of its own force_z, moment_x and moment_y, from this formulation in 80-bit arithmetic
+    # (docs/packages/galerkin/structural_state_space3d.md). The thresholds of the strips were chosen after the study, those of the L before it ran.
+    (lambda: flat_strip(1.0, 25), (1.3534613359717054, 2.135218192696392, 4.098442620321378), 1e-4, 1e-3),
+    (lambda: flat_strip(2.0, 50), (11.081351012615414, 4.947649169309922, 8.374354884931954), 1e-3, 0.03),
+    (lambda: flat_strip(2.0, 100), (11.104345226188977, 5.433273848352729, 8.3923881139755), 1e-3, 0.01),
+    (lambda: flat_strip(4.0, 100), (89.94450436172485, 10.64988955992873, 16.945422746876442), 3e-3, None),
+    (flat_ell, (17.620067187570324, 9.90964861531738, 9.90965749451187), 2e-3, None),
+], ids=["1 m", "2 m", "2 m fine", "4 m", "L"])
+def test_v1_v2_v3_v7_very_slender_bodies(make, wanted, static, estimate):
+    mesh = QuadraticMesh3D(make())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FrequencyRoundingWarning)
+        found = reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=4,
+                                    modal_damping_ratio=0.02, **ALUMINIUM)
+    error = np.abs(np.diag(found.frequency_response(frequency=0.0)[..., 0].real)[2:5] / wanted - 1)
+    print("slender", error, found.estimated_relative_error.max())
+    assert error.max() <= static
+    assert estimate is None or found.estimated_relative_error.max() <= estimate
