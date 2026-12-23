@@ -1003,9 +1003,9 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
 const IMPORT_OPTIONAL_KEYS: [(&str, u64); 5] = [
     ("surfaces", SURFACES_VERSION),
     ("accept", ACCEPT_VERSION),
-    ("unplaced", STEP_ASSEMBLY_SINCE),
     ("name", 16),
     ("appearance", 16),
+    ("unplaced", STEP_ASSEMBLY_SINCE),
 ];
 /// The document version that brings the keys of a STEP assembly read as an assembly document (version 16
 /// section 4.2): an import's `unplaced`, an assembly's own `files` and an instance's `source`. One constant for
