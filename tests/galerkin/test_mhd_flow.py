@@ -8,6 +8,7 @@ import warnings
 import mhd_cases as cases
 import numpy as np
 import pytest
+from scipy.sparse import csc_array
 
 from galerkin import _mhd_common as common
 from galerkin import mhd, mhd3d
@@ -588,3 +589,16 @@ def test_dense_rows_stay_out_of_the_factorization_and_change_nothing(monkeypatch
     x = solve(right)
     exact = factorize(system.tocsc()).solve(right)
     assert np.abs(x-exact).max() <= 1e-9*np.abs(exact).max()
+
+
+def test_a_singular_spanwise_field_is_refused_by_the_elimination():
+    inner, column = np.diag([2.0, 3.0, 5.0, 7.0]), np.array([0.1, 0.7, 0.3, 0.9])
+    for extra in (0.0, 1e-3):
+        corner = column@np.linalg.solve(inner, column)+extra
+        system = csc_array(np.block([[inner, column[:, None]], [column[None], np.array([[corner]])]]))
+        if extra:
+            right = np.arange(1.0, 6.0)
+            np.testing.assert_allclose(system@common._bordered(system, None, None, True)(right), right, rtol=1e-9)
+        else:
+            with pytest.raises(ValueError, match="singular"):
+                common._bordered(system, None, None, True)
