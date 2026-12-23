@@ -54,7 +54,8 @@ __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitia
            "NegativeConcentrationWarning", "NEGATIVE_CONCENTRATION_TOLERANCE",
            "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
-           "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT"]
+           "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT",
+           "MAX_STEP_SHARE"]
 
 NEWTON_TOLERANCE = 1e-10
 #: a steady solve whose balance closure of a species exceeds this share of the largest balance term of any species is
@@ -71,6 +72,10 @@ LINE_SEARCH_HALVINGS = 30
 # much as SciPy's default COLAMD (nx = 128, three species: 9.2e6 against 1.7e7 entries of L + U)
 _ORDERING = "MMD_AT_PLUS_A"
 GAMMA = 2.0 - np.sqrt(2.0)
+#: the default bound of an adaptive step, as a share of the output interval it lies in (read at call time): from the
+#: initial state's small error estimate the controller grew a step over a whole interval, so a source pulse of 1 s at
+#: t = 5 in outputs [0, 10] added nothing (independent review, 2026-12-23)
+MAX_STEP_SHARE = 1.0 / 8.0
 # phi_a(q) phi_b(q) at the edge-midpoint points, (q, a*3 + b)
 _PHI_PHI = (p1.MIDPOINT_SHAPES[:, :, None] * p1.MIDPOINT_SHAPES[:, None, :]).reshape(3, 9)
 # weights of the quadratic interpolant of f on the stage times 0, gamma, 1 of a step, integrated over [0, 1]
@@ -1408,7 +1413,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             prescribed_concentration=None, inward_species_flux=None, mass_transfer=None,
                             surface_reactions=None, species_source_density=None, initial_concentration=None,
                             time=None, time_stepping="adaptive", relative_tolerance=None,
-                            concentration_tolerance=None, stabilization="none"):
+                            concentration_tolerance=None, stabilization="none", max_step=None,
+                            time_breakpoints=None):
     """Steady (``time=None``) or transient transport of diluted species with reactions; see the module.
 
     ``prescribed_concentration``, ``inward_species_flux`` (mol/(m^2 s), diffusive, positive inward) and
@@ -1418,9 +1424,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     ``initial_concentration`` ``{species: value, (N,) array or callback(nodes)}``. ``time_stepping="fixed"``
     steps exactly through ``time``; ``"adaptive"`` controls each step's error estimate with
     ``relative_tolerance`` (default 1e-6) and ``concentration_tolerance`` (default 1e-12 mol/m^3) and lands on
-    every output time.
+    every output time. ``max_step`` (s) bounds every adaptive step (default ``MAX_STEP_SHARE`` of the output
+    interval the step lies in); with ``"fixed"`` it splits each interval into equal steps of at most ``max_step``
+    (default: one step per interval). No step crosses a time of ``time_breakpoints`` (s): a step ends exactly at
+    each one inside the run, for sources or fluxes that switch on or off at known times.
     """
-    _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance)
+    _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
+            max_step=max_step, time_breakpoints=time_breakpoints)
     transient = time is not None
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
@@ -1436,6 +1446,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     if not transient:
         if initial_concentration is not None:
             raise ValueError("initial_concentration belongs to a transient run (give time)")
+        if max_step is not None or time_breakpoints is not None:
+            raise ValueError("max_step and time_breakpoints belong to a transient run (give time)")
         found = undetermined_levels(problem.names, _steady_reactions(problem), _steady_anchored(problem))
         if found:
             raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
@@ -1491,6 +1503,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     rtol = 1e-6 if relative_tolerance is None else _real(relative_tolerance, "relative_tolerance", positive=True)
     atol = 1e-12 if concentration_tolerance is None else _real(concentration_tolerance, "concentration_tolerance",
                                                                positive=True)
+    bound = None if max_step is None else _real(max_step, "max_step", positive=True)
+    breaks = np.zeros(0)
+    if time_breakpoints is not None:
+        breaks = np.asarray(time_breakpoints, dtype=float).ravel()
+        if not np.all(np.isfinite(breaks)):
+            raise ValueError("time_breakpoints must be finite times (s)")
+        breaks = np.unique(breaks[(breaks > times[0]) & (breaks < times[-1])])
     c = _initial(problem, initial_concentration, "initial_concentration")
     missing = [n for n in problem.names if not (isinstance(initial_concentration, Mapping) and n in initial_concentration)]
     if missing:
@@ -1504,44 +1523,58 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
     span = float(times[-1] - times[0])
-    for target in times[1:]:
-        # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-        # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-        while target - t > 1e-14 * max(abs(target), span):
-            if time_stepping == "fixed":
-                h_step = target - t
-            else:
-                h_step = min(h, target - t)
-            try:
-                c_new, info = _tr_bdf2(problem, c, t, h_step)
-            except SpeciesTransportConvergenceError:
+    for start, output in zip(times[:-1], times[1:]):
+        # an adaptive step is at most max_step, by default MAX_STEP_SHARE of its output interval; a fixed run takes
+        # equal steps of at most max_step between consecutive output times and breakpoints (one without max_step)
+        limit = (MAX_STEP_SHARE * float(output - start) if time_stepping == "adaptive" else None) if bound is None \
+            else bound
+        inside = breaks[(breaks > start) & (breaks < output)]
+        for target in [*inside, output]:
+            first, pieces = t, 1
+            at_break = target in inside
+            if time_stepping == "fixed" and limit is not None:
+                pieces = max(1, int(np.ceil((target - t) / limit * (1 - 1e-12))))
+            # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
+            # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
+            while target - t > 1e-14 * max(abs(target), span):
                 if time_stepping == "fixed":
-                    raise
-                rejected += 1
-                h = h_step / 2
-                if h < 1e-14 * max(abs(target), 1.0):
-                    raise
-                continue
-            if time_stepping == "adaptive":
-                err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
-                if not np.isfinite(err):
-                    raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
-                                                           "estimate", [err])
-                factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
-                if err > 1.0:
+                    taken = int(round((t - first) * pieces / (target - first)))
+                    h_step = target - t if taken >= pieces - 1 else (target - first) / pieces
+                else:
+                    h_step = min(h, target - t, limit)
+                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it
+                ends = (t + 1e-9 * h_step if t in breaks else None,
+                        t + h_step - 1e-9 * h_step if at_break and h_step >= target - t else None)
+                try:
+                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
+                except SpeciesTransportConvergenceError:
+                    if time_stepping == "fixed":
+                        raise
                     rejected += 1
-                    h = h_step * factor
+                    h = h_step / 2
                     if h < 1e-14 * max(abs(target), 1.0):
-                        raise SpeciesTransportConvergenceError("the step size fell below its floor", [err])
+                        raise
                     continue
-                clipped = h_step < h
-                h = max(h, h_step * factor) if clipped else h_step * factor
-            accepted += 1
-            sizes.append(h_step)
-            t += h_step
-            c = c_new
-            totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
-            last = info
+                if time_stepping == "adaptive":
+                    err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
+                    if not np.isfinite(err):
+                        raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
+                                                               "estimate", [err])
+                    factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
+                    if err > 1.0:
+                        rejected += 1
+                        h = h_step * factor
+                        if h < 1e-14 * max(abs(target), 1.0):
+                            raise SpeciesTransportConvergenceError("the step size fell below its floor", [err])
+                        continue
+                    clipped = h_step < h
+                    h = max(h, h_step * factor) if clipped else h_step * factor
+                accepted += 1
+                sizes.append(h_step)
+                t = float(target) if h_step >= target - t else t + h_step
+                c = c_new
+                totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
+                last = info
         pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
         states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
@@ -1570,8 +1603,12 @@ def _error_norm(problem, estimate, c0, c1, rtol, atol):
     return float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
 
 
-def _tr_bdf2(problem, c_n, t, h):
-    """One TR-BDF2 step; returns the new state and the estimate, balance and Newton data."""
+def _tr_bdf2(problem, c_n, t, h, start_time=None, end_time=None):
+    """One TR-BDF2 step; returns the new state and the estimate, balance and Newton data. ``start_time`` and
+    ``end_time`` replace ``t`` and ``t + h`` where the data are evaluated at the step's ends (a step at a breakpoint
+    evaluates its data just inside the step, the one-sided limit of a load switched there)."""
+    t0 = t if start_time is None else start_time
+    t1 = t + h if end_time is None else end_time
     beta = GAMMA * h / 2
     # SUPG's weight (tau and the weighting velocity) is evaluated from the step's start state with the velocity at
     # the middle of the step, and held for both stages and the mass matrix: the stage equations then combine into
@@ -1579,16 +1616,16 @@ def _tr_bdf2(problem, c_n, t, h):
     # in time keeps order 2 (at the step's start it fell to order 1 for u = 0.6 + 0.5 sin 6t; second review)
     tau = problem.frozen_supg(c_n, t + 0.5 * h) if problem.supg else None
     # stage 1 (trapezoidal to t + gamma h): M (c - c_n) + beta (F(c) + F(c_n)) = 0
-    F_n, _, p_n = problem.residual(c_n, t, tau, want_jacobian=False, parts=True)
+    F_n, _, p_n = problem.residual(c_n, t0, tau, want_jacobian=False, parts=True)
     s1 = _Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)
     c_g, it1, rel1, _ = _newton(problem, s1, c_n, f"TR stage at t = {t:g} s")
     # stage 2 (BDF2 to t + h): M (c - a1 c_g + a0 c_n) + beta F(c) = 0
     ref = _A1 * c_g - _A0 * c_n
-    s2 = _Stage(problem, t + h, beta, ref, tau=tau)
+    s2 = _Stage(problem, t1, beta, ref, tau=tau)
     c_1, it2, rel2, J2 = _newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s")
     M = problem.mass_matrix(tau, t + h)
     F_g, _, p_g = problem.residual(c_g, t + GAMMA * h, tau, want_jacobian=False, parts=True)
-    F_1, _, p_1 = problem.residual(c_1, t + h, tau, want_jacobian=False, parts=True)
+    F_1, _, p_1 = problem.residual(c_1, t1, tau, want_jacobian=False, parts=True)
     free = problem.free
     raw = (M @ (c_1 - c_n) + h * (_W0 * F_n + _WG * F_g + _W1 * F_1))[free]
     estimate = problem.factor(J2[free][:, free].tocsc()).solve(raw)          # J2 = M + beta dF/dc at c_1
