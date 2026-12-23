@@ -242,6 +242,21 @@ def test_same_name_loops_merge_through_region_and_a_unit_is_required():
         meshine_v1.to_geometry_v1(box_sides(0, 1, 0, 1), length_unit="um")
 
 
+@pytest.mark.parametrize("scale, unit", [(1.0, "um"), (1e-6, "m")])
+def test_the_part_of_a_hole_a_region_leaves_open_stays_void_in_any_unit(scale, unit):
+    """The notched region has the hole's four corners and lies in it, but not its area."""
+    points = lambda *xy: [(x * scale, y * scale) for x, y in xy]
+    hole = points((2, 2), (8, 2), (8, 8), (2, 8))
+    notched = points((2, 2), (8, 2), (8, 8), (6, 8), (6, 5), (4, 5), (4, 8), (2, 8))
+    for inner, features in ((notched, [("ring", "ring"), ("ring-hole1", None), ("inner", "inner")]),
+                            (hole, [("ring", "ring"), ("inner", "inner")])):
+        d = Domain(size=0.5 * scale)
+        d.add_region("ring", points((0, 0), (10, 0), (10, 10), (0, 10)), holes=[hole])
+        d.add_region("inner", inner)
+        out = meshine_v1.to_geometry_v1(d, length_unit=unit)["geometry"]["components"]["domain"]["features"]
+        assert [(f["name"], f["material"]) for f in out] == features
+
+
 def test_the_domain_order_does_not_depend_on_the_unit():
     def build(s):
         d = Domain(size=0.5 * s)
