@@ -122,7 +122,7 @@ a study other than single, plots. Studio does not open these documents.
 `fields.npz` (`field_layout` `em-electrostatic-actuation2d-p2-v1`): the mesh; `electric_potential` (K,) and `displacement`
 (K, N, 2) of the stable voltages at the mesh nodes (in the gap, the motion of the mesh); and the curve, `curve_electric_potential`,
 `curve_travel`, `curve_charge_per_depth`, `curve_electric_force_per_depth`, `curve_unstable_modes`, `curve_stable`.
-With `mode_count` also `unbiased_natural_frequency` (m,), `mode_electric_potential` (J,), `natural_frequency` (J, m) and `mode_shape` (J, m, N, 2) of
+With `mode_count` also `unbiased_frequency` (m,), `modal_electric_potential` (J,), `modal_frequency` (J, m) and `mode_shape` (J, m, N, 2) of
 the computed voltages, with unit generalized mass per metre of depth, zero in the gap.
 
 The electric force is minus the reaction of the supports, so a sharp edge of the electrode does not spoil it.
