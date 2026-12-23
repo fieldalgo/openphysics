@@ -20,8 +20,10 @@ limit the cell is refused. The conductivity is one number there too: one that is
 and ``omitted`` says so."""
 from __future__ import annotations
 
+import io
 import itertools
 import json
+import math
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -44,6 +46,12 @@ _DESCENTS = 8
 #: the shears of a record in its order, as places in the tensor's order (xx, yy, zz, yz, xz, xy)
 SHEARS = (5, 4, 3)
 _FIRST, _SECOND = (0, 1, 2, 1, 0, 0), (0, 1, 2, 2, 2, 1)
+
+
+#: the largest member of fields.npz that is read: a (6, 6) tensor takes 416 bytes
+TENSOR_BYTES = 4096
+#: what a cut, empty or foreign fields.npz raises
+_UNREADABLE = (OSError, ValueError, KeyError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error)
 
 
 class HomogenizedMaterialError(ValueError):
@@ -249,20 +257,46 @@ def _checked_expansion(value, summary, where) -> np.ndarray:
     return value
 
 
+def _small_array(archive, key):
+    """The array ``key`` of an open ``fields.npz``, or None. Only a tensor of a cell is read: the member's size and what
+    its header claims are checked first, so a file that
+    lies about its size is refused before it is unpacked (at most 4 MB, from ``TENSOR_BYTES`` deflated)."""
+    name = f"{key}.npy"
+    if name not in archive.namelist():
+        return None
+    member = archive.getinfo(name)
+    # the compressed size bounds the unpacking too: zipfile flushes its decompressor whatever file_size says
+    if max(member.file_size, member.compress_size) > TENSOR_BYTES or \
+            member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise ValueError(f"{key} is too large")
+    data = io.BytesIO(archive.read(name))
+    version = np.lib.format.read_magic(data)
+    if version not in ((1, 0), (2, 0)):
+        raise ValueError(f"{key} has an unknown array format")
+    read = np.lib.format.read_array_header_1_0 if version == (1, 0) else np.lib.format.read_array_header_2_0
+    shape, _order, dtype = read(data)
+    if math.prod(shape) * dtype.itemsize != data.getbuffer().nbytes - data.tell():
+        raise ValueError(f"{key} is not whole")
+    data.seek(0)
+    return np.lib.format.read_array(data, allow_pickle=False)
+
+
 def _folder(path):
     """``(kind, tensor, summary, {thermal key: array or None})`` of a saved results folder."""
     folder = Path(path)
     try:
         summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise HomogenizedMaterialError(f"{folder}: no readable summary.json; give the results folder of a 3D "
                                        "homogenization document" + _library_note(str(path))) from exc
     kind = _kind(summary.get("physics_type") if isinstance(summary, dict) else None, folder)
     try:
-        with np.load(folder / "fields.npz", allow_pickle=False) as fields:
-            tensor = fields[_tensor_key(kind)]
-            thermal = {key: fields[key] if key in fields else None for key in THERMAL_KEYS}
-    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
+        with zipfile.ZipFile(folder / "fields.npz") as archive:
+            tensor = _small_array(archive, _tensor_key(kind))
+            thermal = {key: _small_array(archive, key) for key in THERMAL_KEYS}
+        if tensor is None:
+            raise ValueError("no such array")
+    except _UNREADABLE as exc:
         raise HomogenizedMaterialError(f"{folder}: no {_tensor_key(kind)} in fields.npz (run the document with "
                                        "results.save_fields true)") from exc
     return kind, tensor, summary, thermal
