@@ -92,6 +92,11 @@ node (h_e the longest edge).
   **a mesh too coarse for l**: no triangle with a longest edge of at most l/2 (`RESOLUTION_LIMIT`).
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.
+- `PhaseFieldConvergenceError` when a converged step has separated: its largest displacement exceeds the body's
+  size (`SEPARATION_LIMIT` = 1). Under a traction past the peak stress the broken band carries the load by the
+  residual stiffness k alone (on a uniform bar 4 l × 2 l: 1.3e3 to 4.3e3 times the bar's length, against 1e-3
+  below the peak). A traction cannot follow a crack through the body; prescribe a displacement there. The
+  converged steps before it are kept in the error.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
 
 ## Validation

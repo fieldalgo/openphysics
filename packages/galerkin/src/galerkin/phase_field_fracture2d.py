@@ -57,6 +57,9 @@ KKT_TOLERANCE = 1e-10
 #: returns to an earlier maximum (a held, reloaded or reversed load) d sits on its lower bound with a gradient at
 #: rounding level, and an exact comparison flips from sweep to sweep. Far below KKT_TOLERANCE, which still checks
 ACTIVE_SET_BAND = 1e-12
+#: a converged step whose largest displacement exceeds this multiple of the body's size has separated: under a
+#: traction the cracked body carries the load by the residual stiffness k alone (displacements of order 1/k)
+SEPARATION_LIMIT = 1.0
 #: active-set sweeps of one damage subproblem
 ACTIVE_SET_SWEEPS = 100
 #: sweeps from the previous damage before the interior-point start
@@ -620,6 +623,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     held = _damage_field("prescribed_damage", prescribed_damage, mesh, per_node=False) or {}
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
+    size = float(np.ptp(mesh.nodes, axis=0).max())
     if body.h.min() > RESOLUTION_LIMIT * ell:
         raise ValueError(f"mesh: too coarse for length_scale {ell:g} m: the shortest longest-edge is "
                          f"{body.h.min() / ell:.3g} l, and the damage band needs triangles of at most "
@@ -671,6 +675,14 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                 displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
         # the converged displacement for the final damage
         u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+        reach = float(np.abs(u_k).max()) if u_k.size else 0.0
+        if reach > SEPARATION_LIMIT * size:
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): the body separated under the traction: the largest displacement "
+                f"is {reach / size:.3g} times the body's size, carried by the residual stiffness alone; a traction "
+                "cannot follow a crack through the body (prescribe a displacement instead)", step_index=step,
+                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                iterate_damage=d_k.copy())
         u, d, s_done = u_k, d_k, float(s)
         reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
         external = np.where(fixed_mask, state["force"], s * load)
