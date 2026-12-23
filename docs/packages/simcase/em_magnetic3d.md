@@ -126,7 +126,8 @@ solenoid in a 10 mm cube, on one thread:
 - It takes linear documents without magnets and needs PyAMG (`pip install "galerkin[amg]"`). A `bh_model`, a
   `remanent_flux_density` or a missing PyAMG is refused before meshing.
 - The summary's `solver` gives the path taken, the iterations and the last relative correction with the limit it is
-  held to, which grows with the ratio of the permeabilities up to 1e-10. An iteration that is
+  held to, which grows with the ratio of the permeabilities up to 1e-10, and an estimate of the relative error of the flux
+  density (`estimated_error`). An iteration that is
   not accepted falls back to the direct solve, and the printed lines and the summary (`"path": "direct-fallback"`)
   say so.
 

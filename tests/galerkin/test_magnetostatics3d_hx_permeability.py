@@ -62,7 +62,13 @@ def test_iron_is_accepted_and_right(permeability):
     result = solve_magnetostatics_3d(**problem(permeability), solver="hx-pcg", direct_fallback=False)
     info = result.solver_info
     assert info["path"] == "hx-pcg" and info["last_correction"] <= info["acceptance"] <= 1e-10
-    assert error(result, permeability) <= 1e-16*permeability + 1e-13
+    assert error(result, permeability) <= min(1e-16*permeability + 1e-13, info["estimated_error"])
+
+
+def test_a_load_of_zero_has_no_estimate():
+    data = {**problem(1e4), "current_density": np.zeros((len(problem(1e4)["mesh"].tets), 3))}
+    result = solve_magnetostatics_3d(**data, solver="hx-pcg", direct_fallback=False)
+    assert not result.magnetic_flux_density.any() and "estimated_error" not in result.solver_info
 
 
 def test_the_acceptance_follows_the_permeabilities_and_stops():

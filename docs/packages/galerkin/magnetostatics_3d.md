@@ -450,6 +450,11 @@ two materials, a yoke) were fixed before any was solved. The reference is the di
 | every accepted answer within 1e-10 of the reference in B | **registered, not met** at `mu_r` = 1e6: 1.01e-10 and 1.81e-10 in two of 7; at most 1.8e-11 up to 1e5 |
 | every accepted answer within 1e-10 in energy | met, at most 2.2e-12 |
 
+`solver_info["estimated_error"]` is an estimate of the relative error of B: the last correction plus `2 eps max(nu) / min(nu)`.
+The factor 2 was chosen on these problems; on 16 others, fixed before they were solved, it was above the true error every time,
+the largest being 1.3e-10 against an estimate of 4.6e-10 at 1e6. The last correction alone is not an error: it was up to 40 times
+smaller.
+
 The error grows as about 2e-16 times the ratio, the rounding of the load and of the flux density, so a smaller correction does not
 lower it. The direct solve is further off: 2e-10 to 1.4e-8 at 1e5 and 2e-9 to 1.7e-7 at 1e6.
 
