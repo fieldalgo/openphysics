@@ -43,7 +43,9 @@ result.radiated_power[0], result.input_power[0]             # W
   that the step below changed; it is a discretization error and falls as the surface is refined.
 - **Memory.** The estimate of the fluid's dense matrices, about 48 bytes per pair of wet nodes, is compared with
   `memory_limit` (default 4 GiB) before they are allocated. The solid's sparse factor is **not** in it, and for P2 solids
-  it is usually the larger part.
+  it is usually the larger part. On one core of the test machine, with P2 solids of about 155,000
+  unknowns, 1,442 wet nodes and four layers of tetrahedra took 451 s and 8.9 GiB, 2,562 and two layers 176 s and 5.4 GiB. The fluid's matrices were 184 and
+  307 MiB of that (estimated 404 and 635 MiB) and took 11 and 39 s.
 - **Warnings.** Those of [the exterior acoustics](acoustics3d_boundary.md#contract), `dissipation_correction` over 0.1,
   and more than 100 iterations.
 
