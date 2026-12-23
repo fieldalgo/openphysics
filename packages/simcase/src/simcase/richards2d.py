@@ -66,6 +66,8 @@ PONDING_FACTOR = 10.0
 #: W-RICHARDS-RESOLUTION fires above this relative change of the infiltrated amount on the refined run (amendment 4:
 #: stated, not tuned; with first-order convergence the coarse run's error is about twice the change)
 RESOLUTION_CHANGE_LIMIT = 0.05
+#: what the change means (review 5, post hoc): on the registered loam columns it was 0.38 to 0.51 of the true error
+RESOLUTION_ERROR_NOTE = "the run on this mesh may be off by about 2 to 3 times this change"
 FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
               "mesh too coarse across the wetting front can be tens of percent too high, and the water "
               "balance does not reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same "
@@ -856,9 +858,9 @@ def check_resolution(result):
     if change > RESOLUTION_CHANGE_LIMIT:
         _note(doc, "W-RICHARDS-RESOLUTION", at,
               f"the infiltrated amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
-              "the same document with the mesh refined once and the time steps halved: the wetting front is not "
-              "resolved, and with first-order convergence the coarse run's error is about twice that change; refine "
-              "the mesh across the front and take smaller steps")
+              "the same document with the mesh refined once and the time steps halved; "
+              f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of the error); "
+              "refine the mesh across the front and take smaller steps")
 
 
 def run(doc, verbose=True):
@@ -1083,10 +1085,11 @@ class Richards2DRunResult:
             return None
         if self.resolution and self.resolution.get("applicable"):
             change = 100.0 * self.resolution["relative_change"]
-            verdict = ("checked" if self.resolution["relative_change"] <= RESOLUTION_CHANGE_LIMIT
-                       else "not resolved (W-RICHARDS-RESOLUTION)")
-            return (f"front resolution {verdict}: the infiltrated amount changes by {change:.3g} % on the same "
-                    "document with the mesh refined once and the time steps halved")
+            limit = f"{100 * RESOLUTION_CHANGE_LIMIT:g} %"
+            verdict = (f"the change stayed below {limit}" if self.resolution["relative_change"] <= RESOLUTION_CHANGE_LIMIT
+                       else f"the change exceeds {limit} (W-RICHARDS-RESOLUTION)")
+            return (f"front resolution check: {verdict}: the infiltrated amount changes by {change:.3g} % on the same "
+                    f"document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
         return FRONT_NOTE
 
     def result_lines(self) -> list:
@@ -1167,6 +1170,7 @@ class Richards2DRunResult:
             if r.get("applicable"):
                 unit = "fluid_volume_per_depth" if not self.steady else "outward_volumetric_flow_rate_per_depth"
                 r["coarse"], r["refined"] = vo(r["coarse"], unit), vo(r["refined"], unit)
+                r["meaning"] = RESOLUTION_ERROR_NOTE
             out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
         out["engine_options"] = self.engine_options()
