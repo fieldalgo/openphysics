@@ -81,7 +81,10 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 
 - **Ohmic 접촉**은 전하 중성과 평형을 유지합니다: `n p = ni^2`, `n - p = N`, `psi = V + V_T asinh(N/(2 ni))`,
   `phi_n = phi_p = V`.
-- **게이트**는 절연체 절점에 놓이고 `psi = V_g - phi_ms`를 유지합니다.
+- **게이트**는 절연체 절점에 놓이고 `psi = V_g - phi`를 유지합니다. 여기서 `phi`는 게이트 일함수에서 반도체의 진성
+  준위를 뺀 값(q로 나눔)이고, `psi`는 진성 준위에서 재므로 평탄 대역은 `V_g = phi + psi_bulk`,
+  `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`에 있습니다. 교과서의 `phi_ms`(평탄 대역이 `V_g = phi_ms`)와 다르며,
+  그것에서 `phi = phi_ms - psi_bulk`입니다. 300 K, 1e17 cm^-3 p 몸체에서 `psi_bulk`는 -0.417 V입니다.
 - **다른 경계**는 모두 절연됩니다.
 - **전류.** 접촉 전류는 접촉 절점에서 조립한 운반자 잔차에서 얻습니다. 통상 전류가 소자로 들어가면 양수이고,
   게이트에는 전류가 없습니다. 그 합은 반올림 수준으로 0입니다. 접촉마다 가중 잔차 추정
@@ -126,7 +129,7 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 | `electron_auger_coefficient`, `hole_auger_coefficient` | m^6/s; None은 0 |
 | `insulator_regions` | Poisson만 푸는 영역 이름 |
 | `ohmic_contacts`, `gate_contacts` | `{경계 절점 tag: 전압 또는 전압 시퀀스}`; 시퀀스 길이는 하나 |
-| `work_function_difference` | `{게이트 tag: phi_ms}` V |
+| `work_function_difference` | `{게이트 tag: phi}` V, 진성 준위에서 잰 게이트 일함수(접촉 참조) |
 | `method`, `bias_step` | `"newton"` 또는 `"gummel"`; V |
 
 이름 있는 오류로 거부하는 것: Delaunay가 아닌 메시; ohmic 접촉 없음; 모르는 tag; 반도체 밖의 ohmic 접촉이나

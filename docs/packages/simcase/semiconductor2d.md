@@ -92,7 +92,12 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
   - `type`: `"ohmic"` or `"gate"`;
   - `boundary`: a side or a tag;
   - `voltage`: one value or a list;
-  - for a gate, `work_function_difference`: required, so write `"0 V"` for none.
+  - for a gate, `gate_work_function_from_midgap`: required (`"0 V"` is a midgap gate). It is the gate's work
+    function minus the semiconductor's intrinsic level (over q): the flat band is at
+    `V_g = gate_work_function_from_midgap + psi_bulk`, `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`. From a textbook
+    `phi_ms` (flat band at `V_g = phi_ms`), write `phi_ms - psi_bulk`; in a 1e17 cm^-3 p body at 300 K,
+    `psi_bulk` is -0.417 V. The earlier key `work_function_difference` is refused with this conversion
+    (`E-KEY-UNKNOWN`).
 
   The voltage lists are the bias sweep, and all of them have one length (`E-BIAS-LENGTHS`). A single value holds
   through the sweep.

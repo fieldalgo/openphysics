@@ -1571,7 +1571,7 @@ SEMICONDUCTOR_MENUS = {
     "hole_lifetime": ("ns", "us", "ms", "s"), "electron_auger_coefficient": ("m^6/s", "cm^6/s"),
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
-    "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
+    "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
     "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
@@ -2446,7 +2446,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
-    assert len(units._ENTRIES) == 721 and len(names) == 916
+    # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
+    # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
+    # 721 and 916 until then.
+    assert units.quantity("gate_work_function_from_midgap").places == ("document",)
+    assert len(units._ENTRIES) == 722 and len(names) == 917
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

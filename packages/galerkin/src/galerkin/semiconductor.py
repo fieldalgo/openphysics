@@ -194,7 +194,11 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     insulator_regions: names of the mesh regions solved for Poisson only (no carriers).
     ohmic_contacts: ``{boundary node tag: volts}``; each value is one voltage or a sequence, one per bias point.
     gate_contacts: the same for gates, whose nodes must touch insulator elements only.
-    work_function_difference: ``{gate tag: phi_ms (V)}``; None is 0. The gate holds ``psi = V_g - phi_ms``.
+    work_function_difference: ``{gate tag: phi (V)}``, the gate's work function minus the semiconductor's
+        intrinsic level, over q; None is 0 (a midgap gate). The gate holds ``psi = V_g - phi`` with psi measured from
+        the intrinsic level, so the flat band is at ``V_g = phi + psi_bulk``, ``psi_bulk = (kT/q)
+        asinh((N_D - N_A) / (2 ni))``. From a textbook ``phi_ms`` (flat band at ``V_g = phi_ms``):
+        ``phi = phi_ms - psi_bulk``.
     method: "newton" (full Newton on psi and the quasi-Fermi potentials) or "gummel".
     bias_step: the largest change of any contact voltage per continuation step (V); None is 0.05 V. A step
         that does not converge is halved, at most 8 times, before DriftDiffusionConvergenceError.

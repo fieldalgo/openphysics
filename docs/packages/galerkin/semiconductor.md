@@ -91,7 +91,11 @@ both potentials.
 
 - **Ohmic contacts** hold charge neutrality and equilibrium: `n p = ni^2`, `n - p = N`,
   `psi = V + V_T asinh(N/(2 ni))` and `phi_n = phi_p = V`.
-- **Gates** sit on insulator nodes and hold `psi = V_g - phi_ms`.
+- **Gates** sit on insulator nodes and hold `psi = V_g - phi`. Here `phi` is the gate's work function minus the
+  semiconductor's intrinsic level (over q), and `psi` is measured from the intrinsic level, so the flat band is at
+  `V_g = phi + psi_bulk`, `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`. It is not the textbook `phi_ms` (flat band
+  at `V_g = phi_ms`): from that, `phi = phi_ms - psi_bulk`. In a 1e17 cm^-3 p body at 300 K, `psi_bulk` is
+  -0.417 V.
 - **Every other boundary** is insulated.
 - **Currents.** Contact currents come from the assembled carrier residuals at the contact nodes. They are positive
   when conventional current enters the device, and a gate carries none. Their sum vanishes to rounding.
@@ -139,7 +143,7 @@ both potentials.
 | `electron_auger_coefficient`, `hole_auger_coefficient` | m^6/s; None is 0 |
 | `insulator_regions` | region names solved for Poisson only |
 | `ohmic_contacts`, `gate_contacts` | `{boundary node tag: volts or a sequence of volts}`; sequences have one length |
-| `work_function_difference` | `{gate tag: phi_ms}` V |
+| `work_function_difference` | `{gate tag: phi}` V, the gate's work function from the intrinsic level (see Contacts) |
 | `method`, `bias_step` | `"newton"` or `"gummel"`; V |
 
 Refused with a named error: a non-Delaunay mesh; no ohmic contact; an unknown tag; an ohmic contact off the
