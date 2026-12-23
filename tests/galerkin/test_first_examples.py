@@ -5,17 +5,17 @@ same code. The rules and the exceptions are in first_examples_cases.py; the page
 test_first_examples_f_to_z.py."""
 import pytest
 
-from first_examples_cases import (COMMANDS, KOREAN, NEEDS, PAGES, SLOW, WITHOUT_KOREAN_CODE, execute, first_block, runs,
-                                  tokens)
+from first_examples_cases import (COMMANDS, KOREAN, NEEDS, ON_MAIN, PAGES, SLOW, WITHOUT_KOREAN_CODE, execute,
+                                  first_block, runs, tokens)
 
 
 @pytest.mark.parametrize("name", runs("a", "e"))
-def test_the_first_example_runs_as_printed(name, tmp_path, monkeypatch):
-    execute(name, tmp_path, monkeypatch)
+def test_the_first_example_runs_as_printed(name, tmp_path, monkeypatch, request):
+    execute(name, tmp_path, monkeypatch, request.config)
 
 
 def test_the_lists_name_pages_with_an_example():
-    assert COMMANDS | set(SLOW) | set(NEEDS) | WITHOUT_KOREAN_CODE <= set(PAGES)
+    assert COMMANDS | set(SLOW) | set(ON_MAIN) | set(NEEDS) | WITHOUT_KOREAN_CODE <= set(PAGES)
     assert len(runs("a", "e")) + len(runs("f", "z")) == len(PAGES) - len(COMMANDS)      # every page is in one file
 
 
