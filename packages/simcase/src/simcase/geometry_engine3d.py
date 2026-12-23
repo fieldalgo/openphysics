@@ -116,10 +116,19 @@ def _refuse(message: str, path: str, code: str = CODE):
     raise GeometryError(message, path=path, code=code)
 
 
-def layers_hint(comp) -> str:
+#: the types whose documents must name a background material, so the void background of ``layers_hint`` is refused
+BACKGROUND_TYPES = frozenset({"em.driven3d", "em.cavity3d"})
+
+
+def layers_hint(comp, document=None) -> str:
     """How to write ``comp`` so that ``meshine.extrude`` meshes it without meshloom, or "": only for a plain box,
     a component whose background material fills the domain with no feature, selection or boundary tag. The extrude
-    route takes nothing else that is not already one slab ``layers`` feature."""
+    route takes nothing else that is not already one slab ``layers`` feature. ``document`` is the document that
+    holds ``comp``: one of ``BACKGROUND_TYPES`` gets no hint."""
+    physics = (getattr(document, "data", document) or {}).get("physics")
+    if any(isinstance(p, dict) and p.get("type") in BACKGROUND_TYPES
+           for p in (physics.values() if isinstance(physics, dict) else ())):
+        return ""
     material = (getattr(comp, "background", None) or {}).get("material")
     if not isinstance(material, str) or comp.features or comp.selections or comp.boundary_tags:
         return ""
@@ -143,16 +152,16 @@ def mesher_missing(document) -> list:
     if data["geometry"].get("version") != 1:
         return []
     return [Diagnostic("W-MESHER-MISSING", f"geometry.components.{comp.name}",
-                       f"run will refuse this component: {_missing_words(comp)}")
+                       f"run will refuse this component: {_missing_words(comp, data)}")
             for comp in parse(data).components.values() if comp.dimension == "3d" and route_of(comp) != "extrude"]
 
 
-def _missing_words(comp) -> str:
+def _missing_words(comp, document=None) -> str:
     return ("meshing it needs meshloom, which is not installed (build it from source: packages/meshloom of "
-            f"github.com/fieldalgo/openphysics){layers_hint(comp)}")
+            f"github.com/fieldalgo/openphysics){layers_hint(comp, document)}")
 
 
-def need_meshloom(comp: Component):
+def need_meshloom(comp: Component, document=None):
     """meshloom, or the refusal by name when it is not installed (it is no simcase dependency): ``E-CONTRACT``
     at the component, the words of the display's refusal (``display_shapes3d``). ``build_mesh3d`` gives it
     after its pre-mesh refusals; the builder and general routes' estimates, which sample with meshloom, too."""
@@ -161,7 +170,7 @@ def need_meshloom(comp: Component):
     except ModuleNotFoundError as exc:
         if exc.name != "meshloom":
             raise
-        raise GeometryError(f"component {comp.name!r}: {_missing_words(comp)}", path=f"geometry.components.{comp.name}",
+        raise GeometryError(f"component {comp.name!r}: {_missing_words(comp, document)}", path=f"geometry.components.{comp.name}",
                             code="E-CONTRACT") from None
     return meshloom
 
@@ -1938,7 +1947,7 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     """``build_mesh3d``; ``through_meshloom`` (tests only) sends a lone slab ``layers`` feature through
     meshloom instead of refusing it for the extrude route."""
     cx, comp, ho, info = _prepare(document, component, through_meshloom=through_meshloom)
-    need_meshloom(comp)
+    need_meshloom(comp, document)
     if cx is None:                                  # cylinders and spheres in a meshloom builder shape
         from . import geometry_builders3d as builders
         return builders.mesh(comp, ho, info)
