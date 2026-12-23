@@ -1231,6 +1231,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "orders −8.8e-5 and 8.1e-5"
 
+### [phase_field_ductile2d.md](../packages/galerkin/phase_field_ductile2d.md)
+
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D5; Check: ductile versus brittle failure of a double-edge-notched plate (plane strain, W/b = 6, b = 40 l, a crossed-triangle mesh, l/4 at the notch tips, graded; a quarter by symmetry, 25,908 triangles); limit load P_L = (2/√3)(1 + π/2) σ_y b; Criterion: before the gate: the same mesh without damage (Gc = 1e12 N/m) reaches P_L within 2 %, else D5 is not decidable; then: ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it; brittle branch (P_L > 1.5 brittle peak) peak within 5 % of the brittle engine's; AT1 and AT2; Measured: the precheck (perfectly plastic, σ_y = 100 MPa, 240 steps to 60 σ_y H/E′, 739 s): the reaction rises to 0.80 P_L at 7.5 σ_y H/E′, 0.845 at 13, 0.850 at 25, **0.855 P_L** at 60 (still rising by about 1e-5 of P_L per step); P_L is not reached within 2 %; **not decidable** (the precheck misses 2 % by 14.5 %); the branches were not run
+  - **Cause:** "A displacement finite-element collapse load below the exact limit load means that P_L does not apply to this geometry and these boundary conditions, that the mesh's collapse has not been reached at 60 σ_y H/E′, or that the engine or the set-up is wrong in a way the other gates do not see"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it"
+
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
 - **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16; Criterion: Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4]; Measured: AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06**; **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only

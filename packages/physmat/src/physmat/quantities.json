@@ -3141,6 +3141,7 @@
    "band": null,
    "places": ["api", "result"],
    "hint": false,
+   "qualifiers": {"role": ["initial"]},
    "description": {"en": "Plastic strain tensor of a small-strain elastoplastic material (total strain minus elastic strain).", "ko": "미소 변형 탄소성 재료의 소성 변형률 텐서(전체 변형률에서 탄성 변형률을 뺀 것)."}
   },
   "equivalent_plastic_strain": {
@@ -3153,7 +3154,7 @@
    "band": null,
    "places": ["api", "result"],
    "hint": false,
-   "qualifiers": {"statistic": ["maximum"]},
+   "qualifiers": {"role": ["initial"], "statistic": ["maximum"]},
    "description": {"en": "Accumulated equivalent plastic strain: the integral of sqrt(2/3 d eps_p : d eps_p) along the load path.", "ko": "누적 등가 소성 변형률: 하중 경로를 따른 sqrt(2/3 d eps_p : d eps_p)의 적분."}
   },
   "stretch": {

@@ -382,6 +382,20 @@ def _phase_field_fracture_2d():
         damage_tolerance=1e-4, energy_tolerance=1e-8, staggered_iteration_limit=50, relative_tolerance=1e-10)
 
 
+
+def _phase_field_ductile_2d():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.phase_field_ductile2d import solve_phase_field_ductile_2d
+    mesh = rectangle_mesh(1e-3, 1e-3, 4, 4)
+    return solve_phase_field_ductile_2d, dict(
+        mesh=mesh, youngs_modulus=2.1e11, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=1e-3,
+        yield_stress=2.5e8, isotropic_hardening_modulus=2.1e9,
+        prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): 1e-7}, load_factors=[1.0],
+        traction={"top": [0.0, 1e6]}, initial_damage=np.zeros(25), residual_stiffness=1e-6, damage_tolerance=1e-4,
+        energy_tolerance=1e-8, staggered_iteration_limit=50, relative_tolerance=1e-10,
+        initial_plastic_strain=np.zeros((32, 3, 3)), initial_equivalent_plastic_strain=np.zeros(32))
+
 def _cohesive_zone_2d():
     import numpy as np
     from galerkin.cohesive_zone2d import split_mesh_at_interface, solve_cohesive_zone_2d
@@ -2472,6 +2486,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.cohesive_zone2d:solve_cohesive_zone_2d": _cohesive_zone_2d,
                 # phase-field fracture 2D (2026-12-22): the load-path solver
                 "galerkin.phase_field_fracture2d:solve_phase_field_fracture_2d": _phase_field_fracture_2d,
+                "galerkin.phase_field_ductile2d:solve_phase_field_ductile_2d": _phase_field_ductile_2d,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,

@@ -536,6 +536,26 @@ class _Body:
     def total(self, u, d, s, load):
         return self.elastic(u, d, tangent=False)["energy"] + self.fracture_energy(d) - s * float(load @ u)
 
+    # the hooks of staggered_solve (a body with more state, such as plastic strains, overrides them)
+    def driving(self, state):
+        """The per-triangle density that (1 - d)^2 multiplies in E: the damage driving of the QP."""
+        return state["psi_p"]
+
+    def energy_at(self, state, d):
+        """The d-dependent bulk energy of the state's strains at the damage d (J/m)."""
+        return float(self.area @ (self.degradation(d) * state["psi_p"] + state["psi_m"]))
+
+    def strain_energy(self, state):
+        """The strain energy of a state (J/m)."""
+        return state["energy"]
+
+    def solve_displacement(self, u, d, s, load, fixed, values, rtol):
+        """Minimise E over u at fixed d (the displacement half-step of staggered_solve)."""
+        return _solve_u(self, u, d, s, load, fixed, values, rtol)
+
+    def commit(self, state):
+        """A converged load step's state is accepted (no state beyond u and d here)."""
+
 
 def _spd_solve(matrix, rhs):
     """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering."""
@@ -781,7 +801,7 @@ def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
         load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
 
 
-def _flush_step_warnings(notes):
+def _flush_step_warnings(notes, stacklevel=3):
     """One warning per kind for the steps collected in `notes` ({warning class: [(step, factor, text)]}): the first
     step's text, the others counted; ``warning.step_indices`` and ``warning.load_factors`` list them all."""
     for category, found in notes.items():
@@ -798,40 +818,23 @@ def _flush_step_warnings(notes):
         body = "; ".join(f"{part} (first at load factor {factor:g})" for factor, part in texts)
         warning = category(f"load factors {factors}: {body}")
         warning.step_indices, warning.load_factors = steps, factors
-        warnings.warn(warning, stacklevel=3)
+        warnings.warn(warning, stacklevel=stacklevel)
         found.clear()
 
 
-def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
-                                  length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
-                                  traction=None, prescribed_damage=None, initial_damage=None,
-                                  residual_stiffness=1e-6, damage_tolerance=1e-5, energy_tolerance=1e-8,
-                                  staggered_iteration_limit=2000, relative_tolerance=1e-10,
-                                  staggered_scheme="over-relaxed"):
-    """Quasi-static phase-field brittle fracture along load factors; returns ``PhaseFieldFracture2DResult``.
-
-    mesh: a ``galerkin.mesh.Mesh`` (P1). youngs_modulus (Pa, > 0), poisson_ratio (-1 < nu < 0.5) and
-    plane ("strain" or "stress") give the elasticity. critical_energy_release_rate Gc (N/m, > 0),
-    length_scale l (m, > 0), model "AT1" or "AT2", split "none", "volumetric-deviatoric" or "spectral" (the
-    last two in plane strain only). residual_stiffness k in [0, 1e-2]. prescribed_displacement
-    {(node or boundary_edges tag, component): m} and traction {tag: (2,) Pa} are multiplied by each load
-    factor (any finite sequence: loading, unloading). prescribed_damage {node or tag: value in [0, 1]} is held
-    from the start (e.g. an initial crack); initial_damage (N,) values in [0, 1] start the damage, which then
-    only grows (d_n >= d_(n-1), d <= 1). The mesh is refused when no triangle has a longest edge of at most
-    RESOLUTION_LIMIT * l; a step that leaves a damaged triangle (d >= 0.5 at a node) longer than that warns
-    (PhaseFieldResolutionWarning). The staggered loop of a step stops when the largest damage change is at
-    most damage_tolerance and the energy decrease of the iteration is at most energy_tolerance times the
-    energy scale; staggered_iteration_limit iterations, an active-set cycle or a KKT residual above
-    KKT_TOLERANCE raise PhaseFieldConvergenceError. relative_tolerance is the displacement Newton test.
-    staggered_scheme "over-relaxed" (the default) moves the damage past each alternate-minimisation update,
-    d <- clip(d_k + omega (d_hat - d_k)) within the bounds (omega from OVER_RELAXATION), and keeps the move only
-    when the energy after the next displacement solve is not above that of d_hat (within ENERGY_ROUNDING machine
-    epsilons of the energy terms); otherwise it returns to d_hat and halves omega - 1. "alternate" is plain
-    alternate minimisation. The stopping rule is the same for both, on the alternate-minimisation update. Where a
-    step is unstable (the crack runs and the energy drops at once), the two schemes may reach different branches.
-    """
+def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, poisson_ratio, plane,
+                    critical_energy_release_rate, length_scale, prescribed_displacement, load_factors, model, split,
+                    traction, prescribed_damage, initial_damage, residual_stiffness, damage_tolerance,
+                    energy_tolerance, staggered_iteration_limit, relative_tolerance, staggered_scheme,
+                    initial_displacement=None):
+    """The checks and the staggered loop of solve_phase_field_fracture_2d for a body made by
+    make_body(mesh, E, nu, plane, split, Gc, l, model, k) (``PhaseFieldBody`` or a subclass that overrides its
+    hooks); returns (body, u (2N,), d (N,), the last state, the history lists). caller names the public function in
+    the messages; stacklevel is that of the step warnings (the caller of the public function). initial_displacement
+    (N, 2), checked by the caller, is the first iterate of the displacement solves (zero if None); the work still
+    counts from zero."""
     if not isinstance(mesh, Mesh):
-        raise TypeError("solve_phase_field_fracture_2d takes a 2D galerkin.mesh.Mesh")
+        raise TypeError(f"{caller} takes a 2D galerkin.mesh.Mesh")
     e = _positive_scalar("youngs_modulus", youngs_modulus)
     refuse_text("poisson_ratio", poisson_ratio)
     if contains_live(poisson_ratio):
@@ -863,14 +866,14 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     held = _damage_field("prescribed_damage", prescribed_damage, mesh, per_node=False) or {}
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     _check_supports(mesh, fixed)
-    body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
+    body = make_body(mesh, e, nu, plane, split, gc, ell, model, k)
     size = float(np.ptp(mesh.nodes, axis=0).min())
     if ell > LENGTH_SCALE_WARNING * size:
         warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body's smaller extent ({size:g} m): "
                       "the damage band (about 2 to 4 l wide) does not fit across it, and a crack across that extent "
                       f"keeps about tanh(H / (2 l)) of Gc (AT2; {np.tanh(size / (2 * ell)):.3g} here); check the unit "
                       "(lengths are in m); a uniform state that does not localise is not affected", UserWarning,
-                      stacklevel=2)
+                      stacklevel=stacklevel - 1)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -885,7 +888,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     held_values = np.array([held[i] for i in held_nodes])
     d = np.zeros(nodes) if start is None else start.copy()
     d[held_nodes] = held_values
-    u = np.zeros(body.size)
+    u = np.zeros(body.size) if initial_displacement is None else np.asarray(initial_displacement, float).ravel().copy()
     work, prev_ext = 0.0, np.zeros(body.size)
     fixed_mask = np.zeros(body.size, dtype=bool)
     fixed_mask[fixed] = True
@@ -915,7 +918,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
             pending = None           # (d_hat, its energy, its margin) while d_k is an over-relaxed move
             try:
                 for it in range(1, int(staggered_iteration_limit) + 1):
-                    u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                    u_k, state = body.solve_displacement(u_k, d_k, s, load, fixed, values, rtol)
                     work_term = s * float(load @ u_k)
                     e_u = state["energy"] + body.fracture_energy(d_k) - work_term
                     scale = max(abs(e_u), 1e-300)
@@ -930,7 +933,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                             omega = 1 + (omega - 1) / 2
                             stats["rejected"] += 1
                             d_k = d_hat
-                            u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                            u_k, state = body.solve_displacement(u_k, d_k, s, load, fixed, values, rtol)
                             work_term = s * float(load @ u_k)
                             e_u = state["energy"] + body.fracture_energy(d_k) - work_term
                             scale = max(abs(e_u), 1e-300)
@@ -938,8 +941,8 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                     if e_prev is not None and e_u > e_prev + allowed:
                         raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
                                        f"{float(e_u)!r})")
-                    d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
-                    e_el = float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
+                    d_new = _solve_d(body, body.driving(state), d_k, lower, held_nodes, held_values)
+                    e_el = body.energy_at(state, d_new)
                     e_fr = body.fracture_energy(d_new)
                     e_d = e_el + e_fr - work_term
                     if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
@@ -978,15 +981,16 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                     displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
             # the converged displacement for the final damage
             try:
-                u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                u_k, state = body.solve_displacement(u_k, d_k, s, load, fixed, values, rtol)
             except _Failure as exc:
                 _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d)
                 raise PhaseFieldConvergenceError(
                     f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
                     load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
                     iterate_damage=d_k.copy()) from None
-            share = (k * float(body.area @ state["psi_p"]) / state["energy"]
-                     if s != 0 and load.any() and state["energy"] > 0 else 0.0)
+            strain_energy = body.strain_energy(state)
+            share = (k * float(body.area @ state["psi_p"]) / strain_energy
+                     if s != 0 and load.any() and strain_energy > 0 else 0.0)
             if share > SEPARATION_SHARE:
                 raise PhaseFieldConvergenceError(
                     f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
@@ -997,7 +1001,8 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
             if s != 0 and load.any():
                 _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state)
             u, d, s_done = u_k, d_k, float(s)
-            driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
+            body.commit(state)
+            driving = (1.0 - d[body.t].mean(axis=1)) * body.driving(state)
             top = float(driving.max()) if driving.size else 0.0
             tip_parts = []
             if top > 0:
@@ -1036,7 +1041,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
             history["u"].append(u.reshape(-1, 2).copy())
             history["d"].append(d.copy())
             history["r"].append(reaction.reshape(-1, 2))
-            history["el"].append(state["energy"])
+            history["el"].append(strain_energy)
             history["fr"].append(body.fracture_energy(d))
             history["w"].append(work)
             history["it"].append(it)
@@ -1044,7 +1049,46 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
             history["rej"].append(stats["rejected"] - rejected_before)
             history["res"].append(resolution)
     finally:
-        _flush_step_warnings(notes)
+        _flush_step_warnings(notes, stacklevel)
+    return body, u, d, state, history
+
+
+def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
+                                  length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
+                                  traction=None, prescribed_damage=None, initial_damage=None,
+                                  residual_stiffness=1e-6, damage_tolerance=1e-5, energy_tolerance=1e-8,
+                                  staggered_iteration_limit=2000, relative_tolerance=1e-10,
+                                  staggered_scheme="over-relaxed"):
+    """Quasi-static phase-field brittle fracture along load factors; returns ``PhaseFieldFracture2DResult``.
+
+    mesh: a ``galerkin.mesh.Mesh`` (P1). youngs_modulus (Pa, > 0), poisson_ratio (-1 < nu < 0.5) and
+    plane ("strain" or "stress") give the elasticity. critical_energy_release_rate Gc (N/m, > 0),
+    length_scale l (m, > 0), model "AT1" or "AT2", split "none", "volumetric-deviatoric" or "spectral" (the
+    last two in plane strain only). residual_stiffness k in [0, 1e-2]. prescribed_displacement
+    {(node or boundary_edges tag, component): m} and traction {tag: (2,) Pa} are multiplied by each load
+    factor (any finite sequence: loading, unloading). prescribed_damage {node or tag: value in [0, 1]} is held
+    from the start (e.g. an initial crack); initial_damage (N,) values in [0, 1] start the damage, which then
+    only grows (d_n >= d_(n-1), d <= 1). The mesh is refused when no triangle has a longest edge of at most
+    RESOLUTION_LIMIT * l; a step that leaves a damaged triangle (d >= 0.5 at a node) longer than that warns
+    (PhaseFieldResolutionWarning). The staggered loop of a step stops when the largest damage change is at
+    most damage_tolerance and the energy decrease of the iteration is at most energy_tolerance times the
+    energy scale; staggered_iteration_limit iterations, an active-set cycle or a KKT residual above
+    KKT_TOLERANCE raise PhaseFieldConvergenceError. relative_tolerance is the displacement Newton test.
+    staggered_scheme "over-relaxed" (the default) moves the damage past each alternate-minimisation update,
+    d <- clip(d_k + omega (d_hat - d_k)) within the bounds (omega from OVER_RELAXATION), and keeps the move only
+    when the energy after the next displacement solve is not above that of d_hat (within ENERGY_ROUNDING machine
+    epsilons of the energy terms); otherwise it returns to d_hat and halves omega - 1. "alternate" is plain
+    alternate minimisation. The stopping rule is the same for both, on the alternate-minimisation update. Where a
+    step is unstable (the crack runs and the energy drops at once), the two schemes may reach different branches.
+    """
+    body, u, d, state, history = staggered_solve(
+        mesh, make_body=_Body, caller="solve_phase_field_fracture_2d", stacklevel=4, youngs_modulus=youngs_modulus,
+        poisson_ratio=poisson_ratio, plane=plane, critical_energy_release_rate=critical_energy_release_rate,
+        length_scale=length_scale, prescribed_displacement=prescribed_displacement, load_factors=load_factors,
+        model=model, split=split, traction=traction, prescribed_damage=prescribed_damage,
+        initial_damage=initial_damage, residual_stiffness=residual_stiffness, damage_tolerance=damage_tolerance,
+        energy_tolerance=energy_tolerance, staggered_iteration_limit=staggered_iteration_limit,
+        relative_tolerance=relative_tolerance, staggered_scheme=staggered_scheme)
     stress = np.zeros((len(mesh.triangles), 2, 2))
     stress[:, 0, 0], stress[:, 1, 1] = state["stress"][:, 0], state["stress"][:, 1]
     stress[:, 0, 1] = stress[:, 1, 0] = state["stress"][:, 2]
@@ -1058,3 +1102,12 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         staggered_rejected_moves=np.array(history["rej"], dtype=int),
         resolution=np.array(history["res"]), plane=plane, model=model, split=split,
         staggered_scheme=staggered_scheme)
+
+
+# shared with galerkin.phase_field_ductile2d (public names outside __all__)
+PhaseFieldBody = _Body
+PhaseFieldFailure = _Failure
+solve_displacement = _solve_u
+spd_solve = _spd_solve
+positive_scalar = _positive_scalar
+flush_step_warnings = _flush_step_warnings
