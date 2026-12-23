@@ -1913,9 +1913,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** "The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1"
   - **Impact:** Natural frequencies of plates and shells: not established: "30 of 768 solves refused"
-- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space; Reference: same; Criterion: 1e-5; Result: **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space; Reference: same; Criterion: 1e-5; Result: **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains. Post hoc, since answers with an estimate above 1e-8 are solved again: 5.7e-7 in all 576, and the values of T1 within 9.9e-9
   - **Cause:** "by the plain solve, which was not changed"
-  - **Next action:** not documented
+  - **Next action:** "answers with an estimate above 1e-8 are solved again"
   - **Impact:** Natural frequencies of plates and shells: not established: "1.9e-5"
 
 ### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
