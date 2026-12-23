@@ -392,6 +392,10 @@ _BUILTIN_MANIFEST = {
     # 3D transient eddy currents: the flux density per tetrahedron at every instant
     "em.transient_eddy3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
+    # 3D steady moving conductors: the flux density and the current density sigma (E + v x B) per tetrahedron
+    "em.moving_conductor3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("magnetic_flux_density", "magnetic_flux_density", "T", "element"),
+                                        _out("current_density", "current_density", "A/m^2", "element")]},
     # plates and shells: the reaction forces at the mesh vertices (every engine path saves them)
     "mechanics_shell": {"field": "structure", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("reaction_force", "reaction_force", "N", "node")]},

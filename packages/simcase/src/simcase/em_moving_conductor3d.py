@@ -1,0 +1,734 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``em.moving_conductor3d``: steady motion of conductors through a static magnetic field on a ``3d`` component
+(format 0.3, headless).
+
+On the mesh of ``thermal.steady3d`` (``simcase.thermal3d``: the same routes, boundary names and selectors, as
+``em.eddy_current3d``) the kind runs ``galerkin.eddy_current3d.solve_eddy_current_3d`` at ``angular_frequency=0``
+with ``motion=``: conductors translate or rotate through the field of DC coils or of an applied uniform field, with
+the sources at rest, and J = sigma (E + v x B).
+
+- ``motion: {name: {"region": r, "translation": {"velocity": [vx, vy, vz]}}}`` or ``{"region": r, "rotation":
+  {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}``, 1 to 8 entries; a translating
+  body runs through the domain boundary with a constant cross-section, a rotating body is of revolution about its
+  axis (the engine checks both and refuses a sliding contact);
+- ``coils``: stranded solenoids as ``em.eddy_current3d``'s, each with a constant ``current``; or
+  ``applied_flux_density: [Bx, By, Bz]``, a uniform field imposed on the flux walls (A = B x (x - c) / 2, c the
+  component's bounding-box centre); one of the two;
+- ``flux_walls``: boundary names where n x A is given; every other outer face is natural (n x H = 0);
+- ``accept_peclet``: run although an element magnetic Peclet number exceeds 1 (default false: refused).
+
+The force and torque are the Lorentz part int J x B only: with mu_r != 1 in a moving body they are not the total
+(``W-MOVING-LORENTZ-ONLY``). The summary's ``motion`` block holds the engine's ``motion_info`` (the largest Peclet
+number, the flux-wall exits, the skin cells, the walls' image) whether or not a warning fired. See
+``docs/packages/simcase/em_moving_conductor3d.md``.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import warnings as _warnings
+from types import SimpleNamespace
+
+import numpy as np
+
+from . import em_magnetic3d as em3
+from . import thermal3d as t3
+from . import thermal3d_natural
+from .coils3d import check_coil, coil_current_densities, coil_slots
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+TYPE = "em.moving_conductor3d"
+RESULT_FORMAT = "em.moving_conductor3d-result-v1"
+FIELD_LAYOUT = "em-moving-conductor3d-p1-tet-v1"
+#: the most motion entries a document gives
+MAXIMUM_MOTIONS = 8
+#: the tag the kind gives the union of the flux walls on the solver mesh (one face set, in one order)
+WALL_TAG = "em.moving_conductor3d.flux_walls"
+ENTRY_KEYS = frozenset({"type", "motion", "coils", "applied_flux_density", "flux_walls", "accept_peclet"})
+LORENTZ_NOTE = "J × B; not the total force when μr ≠ 1"
+_REFUSED = {
+    "frequency": f"{TYPE} is steady; time-harmonic motion is not in this kind",
+    "conductors": f"{TYPE} takes no voltage-driven conductors (the engine refuses them at steady state); drive coils "
+                  "or give applied_flux_density",
+    "bh_model": f"{TYPE} is linear; a bh_model is not taken",
+    "remanent_flux_density": "the engine has no magnet input: a magnet is its equivalent current curl M, which this "
+                             "kind does not build",
+    "element_order": f"{TYPE} solves on linear tetrahedra (lowest-order Nedelec edges); element_order is not taken",
+    "prescribed_temperature": f"{TYPE} has no heat",
+    "electrical_conductivity": f"{TYPE} takes electrical_conductivity from materials.<m>",
+    "relative_permeability": f"{TYPE} takes relative_permeability from materials.<m>",
+}
+#: array name -> (registry quantity or None for a structural array, location, components)
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "relative_permeability": ("relative_permeability", "tetrahedron_centroids", None),
+    "electrical_conductivity": ("electrical_conductivity", "tetrahedron_centroids", None),
+    "magnetic_flux_density": ("magnetic_flux_density", "tetrahedron_centroids", ["x", "y", "z"]),
+    "magnetic_field": ("magnetic_field", "tetrahedron_centroids", ["x", "y", "z"]),
+    "current_density": ("current_density", "tetrahedron_centroids", ["x", "y", "z"]),
+    "velocity": ("velocity", "tetrahedron_centroids", ["x", "y", "z"]),
+    "joule_power_density": ("joule_power_density", "tetrahedron_centroids", None),
+    "magnetic_peclet_number": ("magnetic_peclet_number", "tetrahedron_centroids", None),
+}
+#: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
+WARNING_CODES = (("moving conductor: the element Peclet number", "W-MOVING-PECLET"),
+                 ("a moving conductor crosses a flux wall", "W-MOVING-FLUX-WALL-EXIT"),
+                 ("a moving conductor's skin layer", "W-MOVING-SKIN-CELLS"),
+                 ("a moving permeable body is close to the flux walls", "W-MOVING-WALL-IMAGE"))
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def all_slots():
+    """The physics slots of em.moving_conductor3d (``simcase.slots``), data only."""
+    p = "physics.*{" + TYPE + "}"
+    m = f"{p}.motion.*"
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": key, "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.motion", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           {"pattern": m, "kind": "structural", "forms": ["OBJECT"]},
+           {"pattern": f"{m}.region", "kind": "string", "required": True},
+           {"pattern": f"{m}.translation", "kind": "structural", "forms": ["OBJECT"]},
+           q(f"{m}.translation.velocity", "velocity", ("SL",), required=True),
+           {"pattern": f"{m}.rotation", "kind": "structural", "forms": ["OBJECT"]},
+           q(f"{m}.rotation.axis_point", "position", ("SL",), required=True),
+           q(f"{m}.rotation.axis_direction", "axis_direction", ("SL",), required=True),
+           q(f"{m}.rotation.angular_velocity", "angular_velocity", required=True),
+           *coil_slots(p, required=False),
+           q(f"{p}.applied_flux_density", "magnetic_flux_density", ("SL",)),
+           {"pattern": f"{p}.flux_walls", "kind": "structural", "forms": ["LIST"]},
+           {"pattern": f"{p}.flux_walls[]", "kind": "string"},
+           {"pattern": f"{p}.accept_peclet", "kind": "bool", "default": False,
+            "default_reason": "an element magnetic Peclet number above 1 is refused"}]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
+            for key, message in _REFUSED.items()]
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {TYPE: ["electrical_conductivity", "relative_permeability"]}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of 3d documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of 3d documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of 3d documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one steady solve"}]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{TYPE} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{TYPE} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _three(value, where, what):
+    """Three finite floats, or refused at ``where``."""
+    v = [float(x) for x in value]
+    if len(v) != 3 or not all(math.isfinite(x) for x in v):
+        _refuse(f"give {what} as three finite components [x, y, z]", where)
+    return v
+
+
+def _motions(p, path, plan, materials):
+    """``[(name, region, kind, values)]`` of the motion entries, checked."""
+    entries = p.get("motion") or {}
+    if not entries:
+        _refuse(f"{TYPE} moves at least one conductor: give a motion entry", f"{path}.motion", "E-KEY-MISSING")
+    if len(entries) > MAXIMUM_MOTIONS:
+        _refuse(f"at most {MAXIMUM_MOTIONS} motion entries", f"{path}.motion", "E-DOMAIN")
+    out, seen = [], {}
+    for mname, spec in entries.items():
+        where = f"{path}.motion.{mname}"
+        region = spec["region"]
+        if region not in plan.regions:
+            _refuse(f"no region of that name; the regions are {t3.plain(sorted(plan.regions))}", f"{where}.region",
+                    "E-SELECTION-UNKNOWN")
+        if region in seen:
+            _refuse(f"region {region} is also moved by motion.{seen[region]}: the two entries overlap; give each "
+                    "region one motion", f"{where}.region")
+        seen[region] = mname
+        mat = materials.get(plan.regions[region]) or {}
+        if not float(mat.get("electrical_conductivity", 0.0)) > 0:
+            _refuse(f"region {region} does not conduct (its material {plan.regions[region]} has no "
+                    "electrical_conductivity above 0): only conductors move", f"{where}.region")
+        given = [k for k in ("translation", "rotation") if k in spec]
+        if len(given) != 1:
+            _refuse("give one of translation and rotation" + (", not both" if given else ""),
+                    f"{where}.{given[1] if len(given) > 1 else 'translation'}",
+                    "E-CONTRACT" if given else "E-KEY-MISSING")
+        if given[0] == "translation":
+            v = _three(spec["translation"]["velocity"], f"{where}.translation.velocity", "the velocity")
+            out.append((mname, region, "translation", {"velocity": v}))
+        else:
+            r = spec["rotation"]
+            x0 = _three(r["axis_point"], f"{where}.rotation.axis_point", "the axis point")
+            axis = _three(r["axis_direction"], f"{where}.rotation.axis_direction", "the axis direction")
+            if not math.hypot(*axis) > 0:
+                _refuse("the axis direction has zero length", f"{where}.rotation.axis_direction", "E-DOMAIN")
+            w = float(r["angular_velocity"])
+            if not math.isfinite(w):
+                _refuse("must be finite", f"{where}.rotation.angular_velocity", "E-DOMAIN")
+            out.append((mname, region, "rotation", {"axis_point": x0, "axis_direction": axis,
+                                                    "angular_velocity": w}))
+    return out
+
+
+def validate(doc) -> None:
+    if doc.si is None:
+        _refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    extra = sorted(set(p) - ENTRY_KEYS)
+    if extra:
+        _refuse(f"{TYPE} does not take {extra[0]}; it takes {t3.plain(sorted(ENTRY_KEYS - {'type'}))}",
+                f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    if "element_size" not in (doc.si.get("mesh") or {}):
+        _refuse(f'required by {TYPE} (for example "5 mm")', "mesh.element_size", "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"{TYPE} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc, TYPE)
+    comp = doc.component
+    materials = doc.si["materials"]
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"region {region} names material {mname}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        m = materials[mname]
+        for key in ("remanent_flux_density", "bh_model"):
+            if key in m:
+                _refuse(f"{TYPE} does not take {key}: {_REFUSED[key]}", f"{where}.{key}")
+        mu = complex(m.get("relative_permeability", 1.0))
+        if mu.imag != 0:
+            _refuse(f"{TYPE} takes a real relative_permeability; a magnetic loss is not taken",
+                    f"{where}.relative_permeability")
+        if not mu.real > 0:
+            _refuse("must be positive", f"{where}.relative_permeability", "E-DOMAIN")
+        sigma = m.get("electrical_conductivity", 0.0)
+        if isinstance(sigma, dict):
+            _refuse(f"{TYPE} takes a constant electrical_conductivity; a model is not taken",
+                    f"{where}.electrical_conductivity")
+        if float(sigma) < 0:
+            _refuse("must not be negative", f"{where}.electrical_conductivity", "E-DOMAIN")
+    _motions(p, path, plan, materials)
+    coils = list((p.get("coils") or {}).items())
+    applied = p.get("applied_flux_density")
+    if coils and applied is not None:
+        _refuse("give coils or applied_flux_density, not both: the engine solves each source as its own excitation "
+                "and their forces do not add", f"{path}.applied_flux_density")
+    if not coils and applied is None:
+        _refuse(f"{TYPE} needs a source: give coils or applied_flux_density", f"{path}.coils", "E-KEY-MISSING")
+    for coil, spec in coils:
+        check_coil(f"{path}.coils.{coil}", spec)
+    walls = list(p.get("flux_walls") or [])
+    for k, key in enumerate(walls):
+        if key in walls[:k]:
+            _refuse(f"flux wall {key} is named twice; name each boundary once", f"{path}.flux_walls[{k}]")
+        em3._check_key(plan, comp, key, f"{path}.flux_walls", "Flux wall")
+    if applied is not None:
+        _three(applied, f"{path}.applied_flux_density", "the applied flux density")
+        if not walls:
+            _refuse("an applied field is imposed on the flux walls; give flux_walls", f"{path}.flux_walls",
+                    "E-KEY-MISSING")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {TYPE} is one steady solve, {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+# ----------------------------------------------------------------------------- solver inputs
+
+def _wall_faces(doc, mesh, built, keys, path):
+    """The union of the flux walls' faces, each once (its first row), in the order of their sorted node triples."""
+    rows = {}
+    for k, key in enumerate(keys):
+        faces = np.asarray(thermal3d_natural.selection_faces(doc, mesh, built, key), dtype=int).reshape(-1, 3)
+        if not len(faces):
+            _refuse("selects no mesh face", f"{path}.flux_walls[{k}]", "E-SELECTION-UNKNOWN")
+        for row, f in zip(faces.tolist(), np.sort(faces, axis=1).tolist()):
+            rows.setdefault(tuple(f), row)
+    return np.asarray([rows[f] for f in sorted(rows)], dtype=int).reshape(-1, 3)
+
+
+def _check_regions(doc, mesh):
+    """Refuse tetrahedra whose region the document does not name (never a silent zero conductivity)."""
+    plan = t3._plan(doc, TYPE)
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    known = np.array([n in plan.regions for n in names] + [False], dtype=bool)
+    ids = np.where((regions >= 0) & (regions < len(names)), regions, len(names))
+    bad = ~known[ids]
+    if bad.any():
+        found = sorted({int(r) for r in regions[bad].tolist()})
+        labels = [f"{r} ({names[r]})" if 0 <= r < len(names) else str(r) for r in found]
+        _refuse(f"{int(bad.sum())} tetrahedra have regions the document does not name: {', '.join(labels)}; the "
+                f"regions are {t3.plain(sorted(plan.regions))}. Every tetrahedron needs a region with a material",
+                f"geometry.components.{doc.component.name}")
+
+
+def _vertex_velocity(mesh, entries):
+    """(T, 4, 3) m/s at the vertices of every tetrahedron (0 at rest): v, or Omega a_hat x (x - x0)."""
+    vel = np.zeros((mesh.num_tets, 4, 3))
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)]
+    for _name, region, kind, values in entries:
+        mask = regions == names.index(region)
+        if kind == "translation":
+            vel[mask] = np.asarray(values["velocity"], dtype=float)
+        else:
+            axis = np.asarray(values["axis_direction"], dtype=float)
+            w = float(values["angular_velocity"]) * axis / np.linalg.norm(axis)
+            vel[mask] = np.cross(w, x[mask] - np.asarray(values["axis_point"], dtype=float))
+    return vel
+
+
+def solver_inputs(doc, mesh, built) -> SimpleNamespace:
+    """The engine's arguments for a validated document on its mesh: the solver mesh (the flux walls under one tag),
+    the per-tetrahedron conductivity and permeability, one stranded excitation (the coils at their currents) or the
+    applied field's wall potential, the galerkin ``Translation``/``Rotation`` entries and the vertex velocities."""
+    from galerkin.eddy_current3d import Rotation, StrandedCoil, Translation
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    _check_regions(doc, mesh)
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    regions = np.asarray(mesh.regions)
+    sigma = np.zeros(mesh.num_tets)
+    mur = np.ones(mesh.num_tets)
+    for i, r in enumerate(mesh.region_names):
+        m = materials[table[r]]
+        mur[regions == i] = complex(m.get("relative_permeability", 1.0)).real
+        sigma[regions == i] = float(m.get("electrical_conductivity", 0.0))
+    entries = _motions(p, path, t3._plan(doc, TYPE), materials)
+    densities, space = coil_current_densities(doc, mesh, sigma)
+    stranded = []
+    if densities:
+        coils = p.get("coils") or {}
+        total = sum(float(coils[c]["current"]) * densities[c] for c in densities)
+        stranded = [StrandedCoil(total, 0.0)]
+    keys = list(p.get("flux_walls") or [])
+    walls = _wall_faces(doc, mesh, built, keys, path) if keys else None
+    smesh = thermal3d_natural.tagged(mesh, {WALL_TAG: walls}) if keys else mesh
+    wall = None
+    centre = None
+    if p.get("applied_flux_density") is not None:
+        B0 = np.asarray([float(v) for v in p["applied_flux_density"]], dtype=float)
+        nodes = np.asarray(mesh.nodes, dtype=float)
+        centre = 0.5 * (nodes.min(axis=0) + nodes.max(axis=0))
+
+        def wall(P, B0=B0, c=centre):
+            return 0.5 * np.cross(B0, np.asarray(P, dtype=float) - c) + 0j
+    motion = [Translation(region, tuple(values["velocity"])) if kind == "translation" else
+              Rotation(region, tuple(values["axis_point"]), tuple(values["axis_direction"]),
+                       float(values["angular_velocity"]))
+              for _n, region, kind, values in entries]
+    return SimpleNamespace(mesh=smesh, flux_walls=[WALL_TAG] if keys else [], relative_permeability=mur,
+                           electrical_conductivity=sigma, stranded_coils=stranded, wall_vector_potential=wall,
+                           wall_centre=centre, motion=motion, entries=entries,
+                           accept_peclet=bool(p.get("accept_peclet", False)),
+                           space=space if smesh is mesh else None,
+                           vertex_velocity=_vertex_velocity(mesh, entries))
+
+
+def solve_engine(inputs):
+    """galerkin's ``EddyCurrent3DResult`` for ``solver_inputs`` (steady, with motion)."""
+    from galerkin.eddy_current3d import solve_eddy_current_3d
+    kw = {"angular_frequency": 0.0, "electrical_conductivity": inputs.electrical_conductivity,
+          "relative_permeability": inputs.relative_permeability, "flux_walls": inputs.flux_walls,
+          "stranded_coils": inputs.stranded_coils, "wall_vector_potential": inputs.wall_vector_potential,
+          "motion": inputs.motion, "accept_peclet": inputs.accept_peclet}
+    if inputs.space is not None:
+        kw["space"] = inputs.space
+    return solve_eddy_current_3d(inputs.mesh, **kw)
+
+
+def warning_code(text):
+    """The code of one engine warning: by its first words, else ``W-MOVING-ENGINE`` (the text is kept)."""
+    for prefix, code in WARNING_CODES:
+        if text.startswith(prefix):
+            return code
+    if text.startswith("motion[") and "relative permeability != 1" in text:
+        return "W-MOVING-LORENTZ-ONLY"
+    return "W-MOVING-ENGINE"
+
+
+# ----------------------------------------------------------------------------- running
+
+def _build(doc):
+    from .geometry_document import GeometryError
+    try:
+        return t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    mesh, route, built = _build(doc)
+    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def build_moving_conductor3d_mesh(document, component: str | None = None):
+    """The mesh ``em.moving_conductor3d`` solves a document's ``3d`` component on: ``build_thermal3d_mesh``'s."""
+    return t3.build_thermal3d_mesh(document, component)
+
+
+def solve_moving_conductor3d(doc, mesh, verbose=False):
+    """Solve an ``em.moving_conductor3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result for the
+    document, or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s, bit for bit, with no
+    mesh time."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    name, p = doc.sole_physics()
+    if p.get("type") != TYPE:
+        raise DocumentError(f"solve_moving_conductor3d solves {TYPE} documents, not {p.get('type')}",
+                            path=f"physics.{name}.type", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh, builder="build_moving_conductor3d_mesh")
+    return _solve(doc, mesh, route, built, 0.0, verbose)
+
+
+def _refusal_path(path, message, entries):
+    """Where an engine refusal belongs: the motion entry it names, accept_peclet for the Peclet refusal."""
+    if message.startswith("motion[") and "]" in message:
+        k = message[len("motion["):message.index("]")]
+        if k.isdigit() and int(k) < len(entries):
+            return f"{path}.motion.{entries[int(k)][0]}"
+    if message.startswith("moving conductor: the element Peclet number"):
+        return f"{path}.accept_peclet"
+    return path
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from physmat.units import Diagnostic
+    name, _p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    inputs = solver_inputs(doc, mesh, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    with _warnings.catch_warnings(record=True) as caught:
+        _warnings.simplefilter("always")
+        try:
+            solved = solve_engine(inputs)
+        except ValueError as exc:
+            where = _refusal_path(path, str(exc), inputs.entries)
+            raise DocumentError(f"{where}: the {TYPE} solve refused the document: {exc}", path=where,
+                                code="E-CONTRACT") from exc
+    notes = []
+    for w in caught:
+        text = str(w.message)
+        code = warning_code(text)
+        where = {"W-MOVING-PECLET": f"{path}.accept_peclet", "W-MOVING-FLUX-WALL-EXIT": f"{path}.flux_walls",
+                 "W-MOVING-SKIN-CELLS": "mesh.element_size", "W-MOVING-WALL-IMAGE": f"{path}.flux_walls"}.get(code, path)
+        if code == "W-MOVING-LORENTZ-ONLY":
+            k = text[len("motion["):text.index("]")]
+            if k.isdigit() and int(k) < len(inputs.entries):
+                where = f"{path}.motion.{inputs.entries[int(k)][0]}"
+        notes.append(Diagnostic(code, where, text))
+    doc.diagnostics.extend(notes)
+    result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
+                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, notes)
+    printed = [doc.summary(), *result.result_lines()]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- the result
+
+def _plain(value):
+    """A JSON-able copy of the engine's motion_info."""
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        return float(value)
+    return value
+
+
+class MovingConductor3DRunResult:
+    """An em.moving_conductor3d result in SI: ``solved`` is galerkin's ``EddyCurrent3DResult`` (one steady
+    excitation, column 0); per motion entry the Lorentz force and torque and the loss; the fields at the tetrahedra."""
+
+    field_layout = FIELD_LAYOUT
+    result_format = RESULT_FORMAT
+    physics_type = TYPE
+
+    def __init__(self, doc, mesh, inputs, solved, route, timings, built=None, warnings=()):
+        self.doc = doc
+        self.mesh = mesh
+        self.inputs = inputs
+        self.solved = solved
+        self.route = route
+        self.timings = timings
+        self.built = built
+        self.warnings = list(warnings)
+        self.log = []
+        self._cache = {}
+
+    @property
+    def motion_names(self) -> list:
+        return [e[0] for e in self.inputs.entries]
+
+    @property
+    def motion_info(self) -> dict:
+        """The engine's ``motion_info``, unchanged."""
+        return dict(self.solved.motion_info)
+
+    @property
+    def at_rest(self) -> bool:
+        """Every velocity is zero: the engine solved without motion (no motional current, so no force or loss)."""
+        return self.solved.lorentz_force is None
+
+    @property
+    def lorentz_force(self) -> np.ndarray:
+        """(entries, 3) N: int J x B over each moving body (not the total force when mu_r != 1); 0 at rest."""
+        if self.at_rest:
+            return np.zeros((len(self.inputs.entries), 3))
+        return np.real(np.asarray(self.solved.lorentz_force)[:, :, 0])
+
+    @property
+    def lorentz_torque(self) -> np.ndarray:
+        """(entries, 3) N m about the axis point (rotation) or the origin (translation); 0 at rest."""
+        if self.at_rest:
+            return np.zeros((len(self.inputs.entries), 3))
+        return np.real(np.asarray(self.solved.lorentz_torque)[:, :, 0])
+
+    @property
+    def body_loss(self) -> np.ndarray:
+        """(entries,) W: the loss in each moving body; 0 at rest."""
+        if self.at_rest:
+            return np.zeros(len(self.inputs.entries))
+        return np.real(np.asarray(self.solved.body_loss)[:, 0])
+
+    @property
+    def conductor_loss(self) -> float:
+        """W: the loss in every conductor."""
+        return float(np.real(np.asarray(self.solved.dissipated_power)[0]))
+
+    @property
+    def magnetic_flux_density(self) -> np.ndarray:
+        """(T, 3) T per tetrahedron."""
+        return np.ascontiguousarray(np.real(np.asarray(self.solved.magnetic_flux_density)[:, :, 0]))
+
+    def magnetic_field(self) -> np.ndarray:
+        from scipy.constants import mu_0
+        return self.magnetic_flux_density / (mu_0 * self.inputs.relative_permeability[:, None])
+
+    @property
+    def velocity(self) -> np.ndarray:
+        """(T, 3) m/s at the centroids (0 at rest)."""
+        return self.inputs.vertex_velocity.mean(axis=1)
+
+    @property
+    def current_density(self) -> np.ndarray:
+        """(T, 3) A/m^2: sigma (E + v x B) at the centroids (stranded coil currents not included)."""
+        if "J" not in self._cache:
+            from galerkin.eddy_current3d import electric_field_at_centroids
+            E = np.real(electric_field_at_centroids(self.solved)[:, :, 0])
+            sigma = self.inputs.electrical_conductivity
+            self._cache["J"] = sigma[:, None] * (E + np.cross(self.velocity, self.magnetic_flux_density))
+        return self._cache["J"]
+
+    @property
+    def joule_power_density(self) -> np.ndarray:
+        """(T,) W/m^3: |J|^2 / sigma at the centroids (0 where sigma = 0)."""
+        sigma = self.inputs.electrical_conductivity
+        J2 = np.einsum("td,td->t", self.current_density, self.current_density)
+        return np.divide(J2, sigma, out=np.zeros_like(J2), where=sigma > 0)
+
+    @property
+    def magnetic_peclet_number(self) -> np.ndarray:
+        """(T,) mu sigma |v| h / 2 per tetrahedron, h its extent along the fastest vertex's velocity (0 at rest)."""
+        from scipy.constants import mu_0
+        v = self.inputs.vertex_velocity
+        speed = np.linalg.norm(v, axis=2)
+        k = np.argmax(speed, axis=1)
+        idx = np.arange(len(k))
+        vmax = speed[idx, k]
+        direction = np.divide(v[idx, k], vmax[:, None], out=np.zeros((len(k), 3)), where=vmax[:, None] > 0)
+        x = np.asarray(self.mesh.nodes, dtype=float)[np.asarray(self.mesh.tets)]
+        proj = np.einsum("tkd,td->tk", x, direction)
+        h = proj.max(axis=1) - proj.min(axis=1)
+        mu = mu_0 * self.inputs.relative_permeability
+        return mu * self.inputs.electrical_conductivity * vmax * h / 2.0
+
+    def arrays(self) -> dict:
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "relative_permeability": np.asarray(self.inputs.relative_permeability, dtype=float),
+                "electrical_conductivity": np.asarray(self.inputs.electrical_conductivity, dtype=float),
+                "magnetic_flux_density": np.ascontiguousarray(self.magnetic_flux_density, dtype=float),
+                "magnetic_field": np.ascontiguousarray(self.magnetic_field(), dtype=float),
+                "current_density": np.ascontiguousarray(self.current_density, dtype=float),
+                "velocity": np.ascontiguousarray(self.velocity, dtype=float),
+                "joule_power_density": np.asarray(self.joule_power_density, dtype=float),
+                "magnetic_peclet_number": np.asarray(self.magnetic_peclet_number, dtype=float)}
+
+    def result_lines(self) -> list:
+        info = self.solved.motion_info
+        lines = [f"mesh: {self.mesh.num_nodes} nodes, {self.mesh.num_tets} tetrahedra, "
+                 f"{self.solved.space.num_edges} edges; steady ({info['formulation']})"]
+        for b, mname in enumerate(self.motion_names):
+            F, T = self.lorentz_force[b], self.lorentz_torque[b]
+            lines.append(f"{mname}: Lorentz force ({LORENTZ_NOTE}) [{F[0]:.8g}, {F[1]:.8g}, {F[2]:.8g}] N; "
+                         f"Lorentz torque ({LORENTZ_NOTE.replace('force', 'torque')}) [{T[0]:.8g}, {T[1]:.8g}, "
+                         f"{T[2]:.8g}] N m; loss {float(self.body_loss[b]):.8g} W")
+        if self.at_rest:
+            lines.append(f"conductor loss {self.conductor_loss:.8g} W; every velocity is zero: solved at rest")
+        else:
+            lines.append(f"conductor loss {self.conductor_loss:.8g} W; largest element Peclet number "
+                         f"{float(info['peclet_max']):.4g}; skin cells {float(info['skin_cells']):.4g}; flux-wall "
+                         f"exits {int(info['flux_wall_exits'])}; wall image {float(info['wall_image']):.4g}")
+        return lines
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
+                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        maps.pop("field_time_axes", None)
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        motions = {}
+        for b, (mname, region, kind, values) in enumerate(self.inputs.entries):
+            row = {"region": region, "kind": kind}
+            if kind == "translation":
+                row["velocity"] = ta(values["velocity"], "velocity")
+            else:
+                row.update({"axis_point": ta(values["axis_point"], "position"),
+                            "axis_direction": [float(v) for v in values["axis_direction"]],
+                            "angular_velocity": vo(values["angular_velocity"], "angular_velocity")})
+            row.update({"lorentz_force": ta(self.lorentz_force[b], "lorentz_force"),
+                        "lorentz_torque": ta(self.lorentz_torque[b], "lorentz_torque"),
+                        "lorentz_note": LORENTZ_NOTE,
+                        "loss": vo(float(self.body_loss[b]), "joule_power")})
+            motions[mname] = row
+        coils = p.get("coils") or {}
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+               **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **maps,
+               "mesh_route": self.route,
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                               "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "materials": results_common.material_summary(doc.si["materials"]),
+               "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                        "edges": int(self.solved.space.num_edges), "boundary_tags": sorted(self.mesh.tagged_faces)},
+               "study": {"type": "single"},
+               "flux_walls": list(p.get("flux_walls") or []),
+               "other_boundaries": "natural (n x H = 0)",
+               "sources": ({"coils": {c: {"type": s["type"], "turns": int(s["turns"]),
+                                          "current": vo(float(s["current"]), "current")} for c, s in coils.items()}}
+                           if coils else
+                           {"applied_flux_density": ta(p["applied_flux_density"], "magnetic_flux_density")}),
+               "motions": motions,
+               "conductor_loss": vo(self.conductor_loss, "joule_power"),
+               "motion": _plain(self.solved.motion_info),
+               "accept_peclet": bool(p.get("accept_peclet", False)),
+               "warnings": [d.code for d in self.warnings],
+               "save_fields": doc.si["results"]["save_fields"]}
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``, written as ``em.eddy_current3d`` writes
+        them."""
+        return em3._Magnetic3DResult.save(self, outdir)
+
+    def _array_items(self):
+        yield from self.arrays().items()
+
+
+def summary_text(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    where = f"physics.{name}"
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: 3D steady moving conductors, on a 3d component",
+           (f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+            f"{_authored(doc, 'mesh.element_size')}")]
+    for mname, spec in (p.get("motion") or {}).items():
+        if "translation" in spec:
+            text = f"translation, velocity {_authored(doc, f'{where}.motion.{mname}.translation.velocity')}"
+        else:
+            text = ("rotation, angular_velocity "
+                    f"{_authored(doc, f'{where}.motion.{mname}.rotation.angular_velocity')} about "
+                    f"{_authored(doc, f'{where}.motion.{mname}.rotation.axis_direction')} through "
+                    f"{_authored(doc, f'{where}.motion.{mname}.rotation.axis_point')}")
+        out.append(f"  motion {mname}: {spec['region']}, {text}")
+    coils = p.get("coils") or {}
+    if coils:
+        out.append("  coils " + "; ".join(f"{c}: {int(s['turns'])} turn(s), current "
+                                          f"{_authored(doc, f'{where}.coils.{c}.current')}" for c, s in coils.items()))
+    else:
+        out.append(f"  applied_flux_density {_authored(doc, f'{where}.applied_flux_density')}")
+    if p.get("flux_walls"):
+        out.append(f"  flux_walls {t3.plain(p['flux_walls'])}; other outer faces natural (n x H = 0)")
+    else:
+        out.append("  outer faces natural (n x H = 0)")
+    if p.get("accept_peclet"):
+        out.append("  accept_peclet: an element Peclet number above 1 is run with a warning")
+    out.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    return "\n".join(out)
+
+
+KIND = register(PhysicsKind(
+    name=TYPE, types=frozenset({TYPE}), precedence=96,
+    validate=validate, run=run, summary=summary_text, result_types=(MovingConductor3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a stage of em.moving_conductor3d; use run(document)",
+    slots=all_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+KINDS = (KIND,)

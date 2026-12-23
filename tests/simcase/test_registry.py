@@ -68,6 +68,7 @@ BUILTIN = {
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
+    "em.moving_conductor3d": {"em.moving_conductor3d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
 }
@@ -148,6 +149,7 @@ def test_stage_refusals_keep_their_messages():
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
         "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
         "compressible_flow2d": "{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
+        "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -162,7 +164,7 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
-        "compressible_flow2d"]
+        "em.moving_conductor3d", "compressible_flow2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -243,7 +245,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 83 until flow.richards2d
     # 84 until thermal.transient_buoyant2d
     # 85 until flow.compressible2d
-    assert len(listed) == 86
+    # 86 until em.moving_conductor3d
+    assert len(listed) == 87
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

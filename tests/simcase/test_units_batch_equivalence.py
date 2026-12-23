@@ -880,7 +880,8 @@ if (HARNESS / "compare.py").is_file():
     #: 188 until the 2D Richards one
     #: 189 until the two transient buoyant flow ones
     #: 191 until the compressible wedge one
-    PHASE3_CORPUS_SIZE = 192
+    #: 192 until the two moving-conductor ones
+    PHASE3_CORPUS_SIZE = 194
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
