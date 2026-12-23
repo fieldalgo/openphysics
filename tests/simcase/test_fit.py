@@ -1020,3 +1020,15 @@ def test_f31b_a_right_model_without_sigma_is_rarely_flagged():
 @pytest.mark.slow
 def test_f31b_a_right_model_without_sigma_is_rarely_flagged_in_400_draws():
     assert misfit_count(range(400)) <= 10
+
+
+# -- F35 a fit far better than its sigma: no false flag in 400 right fits ------------------------------------------
+
+@pytest.mark.slow
+def test_f35_a_right_sigma_is_flagged_too_good_at_most_once_in_400_draws():
+    flagged = 0
+    for seed in range(400):
+        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, SIGMA, T.size)
+        result = fit(exp_spec(y), model=decay)
+        flagged += result.goodness_of_fit["sigma_check"] is not None
+    assert flagged <= 1
