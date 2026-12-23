@@ -30,13 +30,15 @@ from .core.checks import positive_real, readonly_copy
 from .electrostatic_actuation import ActuationConvergenceError, PullInError
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["ElectrostaticActuation3DResult", "SoftSolidError", "PRESSURE_LIMIT", "RIPPLES_NOTE",
+__all__ = ["ElectrostaticActuation3DResult", "SoftSolidError", "PRESSURE_LIMIT", "RIPPLES_NOTE", "SYMMETRY_NOTE",
            "electrostatic_actuation_path_3d", "solve_electrostatic_actuation_3d"]
 
 #: the largest electric pressure eps V^2/(2 gap^2) over Young's modulus, in the narrowest gap of a state, that is taken
 PRESSURE_LIMIT = 1e-3
 RIPPLES_NOTE = ("surface ripples shorter than the solid is thick are not judged; at sharp edges, where the field is singular, "
                 "nothing rules them out")
+SYMMETRY_NOTE = ("stable within the symmetry of sliding_boundary only: motions that are not symmetric about those planes, such as tilting, are "
+                 "not judged and may lose their stability at a lower voltage; the whole structure shows them")
 _NEWTON_STEP = 1e-6                 # the last Newton step, relative: its error is of the order of its square
 _NEWTON_MAX = 15
 _STEP_MAX = 0.05
@@ -65,13 +67,14 @@ class ElectrostaticActuation3DResult(ResultSurface):
     an initial stress that is not in equilibrium by itself deforms the solid at V = 0 already, and every state contains that
     deformation. charge (S,) C on the solid; electric_force (S, 3) N on the solid, without the push against a plane of symmetry;
     travel (S,): the largest displacement of the solid's surface over ``gap`` (m), the smallest distance between it and the ground
-    in the given mesh; stable (S,) bool: no motion of the body has lost its stiffness at a fixed voltage (false also at the
-    pull-in and stability-limit states); lowest_stiffness_ratio (S,): the lowest eigenvalue of the stiffness relative to that of
+    in the given mesh; stable (S,) bool: no motion of the body as it is modelled has lost its stiffness at a fixed voltage
+    (false also at the pull-in and stability-limit states); for a model cut at planes of symmetry this means **stable within that symmetry**, and
+    symmetry_note says so (None without a sliding_boundary); lowest_stiffness_ratio (S,): the lowest eigenvalue of the stiffness relative to that of
     the solid without a voltage, zero where stability is lost; unstable_modes (S,) int: how many are negative;
     pressure_over_modulus (S,): the electric pressure in the narrowest gap of the state over Young's modulus; pull_in_index: the
     index of the voltage maximum or None; stability_limit_index: the index of the last state before stability is first lost, or None,
     equal to pull_in_index unless another motion, such as lateral buckling, gives way first. ripples_note says what is not
-    judged. For a model cut at planes of symmetry, charge and force are those of the part."""
+    judged. For such a model charge and force are those of the part."""
 
     mesh: QuadraticMesh3D
     electric_potential: np.ndarray
@@ -87,6 +90,7 @@ class ElectrostaticActuation3DResult(ResultSurface):
     pull_in_index: object
     stability_limit_index: object
     ripples_note: str = RIPPLES_NOTE
+    symmetry_note: object = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge": "C", "electric_force": "N", "travel": "1",
@@ -236,7 +240,12 @@ class _Curve:
                 if s > 0.0:
                     found[s].release()
             return function(found[s])
-        root = brentq(value, 0.0, ds, xtol=xtol, rtol=1e-14, maxiter=100)
+        try:
+            root = brentq(value, 0.0, ds, xtol=xtol, rtol=1e-14, maxiter=100)
+        except (ActuationConvergenceError, _model.KrylovStall):
+            raise
+        except (ValueError, RuntimeError) as exc:
+            raise ActuationConvergenceError(f"a point of the curve was not located: {exc}") from exc
         value(root)
         return state if found[root] is state else self.complete(found[root])
 
@@ -267,66 +276,91 @@ class _Trace:
 
     def __init__(self, curve):
         self.curve, self.states, self.pull_in, self.limit = curve, [curve.start], None, None
-        self.found = []
+        self.found, self.trouble = [], None
 
     def follow(self, *, stop_travel=None, stop_beta=None, targets=(), step=_STEP_MAX):
-        """Extend the curve to an end; returns why it stopped: travel, voltage, targets, pull-in, soft or failed."""
+        """Extend the curve to an end; returns why it stopped: travel, voltage, targets, pull-in, soft or failed. A step in which a
+        point cannot be located, as beside a branch on which the solid tilts, is taken back and halved."""
         curve, waiting, ds = self.curve, list(targets), step
         state = self.states[0]
-        curve.judge(state)
+        self._judged(state)
         while len(self.states) < _STATES_MAX:
             new = curve.advance(state, ds)
+            if new is not None:
+                before = list(waiting), len(self.found), len(self.states), self.pull_in, self.limit
+                try:
+                    end = self._step(state, ds, new, waiting, stop_travel, stop_beta, bool(targets))
+                except (ActuationConvergenceError, _model.KrylovStall) as exc:
+                    self.trouble = str(exc)
+                    waiting, found, states, self.pull_in, self.limit = before
+                    del self.found[found:], self.states[states:]
+                    new = None
             if new is None:
                 ds /= 2.0
                 if ds < _STEP_MIN:
                     return "failed"
                 continue
-            fold = None
-            if self.pull_in is None and new.tangent_b <= 0.0 < state.tangent_b:
-                fold = curve.between(state, ds, lambda s: s.tangent_b, _FOLD)
-            upper = fold or new
-            last = waiting[-1] if waiting else stop_beta
-            if self.limit is None:                                      # up to here the solid was stable
-                if last is not None and last <= upper.beta:             # what lies past the last voltage asked for does not matter
-                    upper, fold = self._at_voltage(state, ds, upper, last), None
-                if curve.soft(upper):
-                    return "soft"
-                lost = self._loss(state, ds, upper, fold is not None)
-                while waiting and waiting[0] <= (lost or upper).beta:
-                    target = waiting.pop(0)
-                    self.found.append(self._at_voltage(state, ds, upper, target))
-                    curve.judge(self.found[-1])
-                if lost is not None and lost is not fold:
-                    self._add(lost)
-                    self.limit = len(self.states) - 1
-                if targets and (self.limit is not None or fold is not None or not waiting):
-                    if fold is not None:
-                        self._fold(fold)
-                    return "targets" if not waiting else "pull-in"
-                if stop_beta is not None and upper.beta >= stop_beta:
-                    if lost is None:
-                        self._add(upper)
-                    return "voltage"
-            end = None
-            if stop_travel is not None and curve.model.travel(new.u) >= stop_travel:
-                end = curve.between(state, ds, lambda s: curve.model.travel(s.u) - stop_travel, 1e-12)
-                if self.limit is not None and curve.distance(state, end) < curve.distance(state, self.states[self.limit]):
-                    end = None                                          # the limit just past the end is kept as the last state
-            if fold is not None:
-                self._fold(fold)
-                if end is not None and curve.distance(state, end) < curve.distance(state, fold):
-                    end = fold
-            if stop_travel is not None and curve.model.travel(new.u) >= stop_travel:
-                if end is not None and end is not fold:
-                    self._add(end)
-                return "travel"
-            self._add(new)
+            if end is not None:
+                return end
             state.release()
             apart = curve.distance(state, new)
             new.bend = (new.tangent_u - state.tangent_u)/apart, (new.tangent_b - state.tangent_b)/apart
             state = new
             ds = min(step, 1.5*ds)
         return "failed"
+
+    def _judged(self, state):
+        try:
+            self.curve.judge(state)
+        except _model.KrylovStall as exc:
+            raise ActuationConvergenceError(f"no curve: {exc}") from exc
+
+    def _step(self, state, ds, new, waiting, stop_travel, stop_beta, asked):
+        """Take the step from ``state`` to ``new``: add its states, or return why the curve ends in it."""
+        curve = self.curve
+        fold = None
+        if self.pull_in is None and new.tangent_b <= 0.0 < state.tangent_b:
+            fold = curve.between(state, ds, lambda s: s.tangent_b, _FOLD)
+        upper = fold or new
+        last = waiting[-1] if waiting else stop_beta
+        if self.limit is None:                                      # up to here the solid was stable
+            if last is not None and last < upper.beta:              # what lies past the last voltage asked for does not matter
+                upper, fold = self._at_voltage(state, ds, upper, last), None
+            if curve.soft(upper):
+                return "soft"
+            lost = self._loss(state, ds, upper, fold is not None)
+            while waiting and (waiting[0] < lost.beta if lost is not None else waiting[0] <= upper.beta):
+                target = self._at_voltage(state, ds, upper, waiting[0])
+                if not (curve.judge(target) > 0 and target.tangent_b > 0):      # the limit itself, to rounding
+                    break
+                waiting.pop(0)
+                self.found.append(target)
+            if lost is not None and lost is not fold:
+                self._add(lost)
+                self.limit = len(self.states) - 1
+            if asked and (lost is not None or not waiting):
+                if fold is not None:
+                    self._fold(fold)
+                return "targets" if not waiting else "pull-in"
+            if stop_beta is not None and upper.beta >= stop_beta:
+                if lost is None:
+                    self._add(upper)
+                return "voltage"
+        end = None
+        if stop_travel is not None and curve.model.travel(new.u) >= stop_travel:
+            end = curve.between(state, ds, lambda s: curve.model.travel(s.u) - stop_travel, 1e-12)
+            if self.limit is not None and curve.distance(state, end) < curve.distance(state, self.states[self.limit]):
+                end = None                                          # the limit just past the end is kept as the last state
+        if fold is not None:
+            self._fold(fold)
+            if end is not None and curve.distance(state, end) < curve.distance(state, fold):
+                end = fold
+        if stop_travel is not None and curve.model.travel(new.u) >= stop_travel:
+            if end is not None and end is not fold:
+                self._add(end)
+            return "travel"
+        self._add(new)
+        return None
 
     def _add(self, state):
         self.curve.judge(state)
@@ -401,7 +435,8 @@ class _Trace:
             lowest_stiffness_ratio=readonly_copy(np.array([s.values[0] for s in states])),
             unstable_modes=readonly_copy(np.array([s.negative for s in states], dtype=int)),
             pressure_over_modulus=readonly_copy(np.array([m.pressure(s.u, b) for b, s in zip(beta, states)])),
-            pull_in_index=self.pull_in if whole else None, stability_limit_index=self.limit if whole else None)
+            pull_in_index=self.pull_in if whole else None, stability_limit_index=self.limit if whole else None,
+            symmetry_note=SYMMETRY_NOTE if m.slides else None)
 
 
 def _curve(mesh, keywords):
@@ -413,6 +448,11 @@ def _step(value):
     if isinstance(value, bool) or not np.isfinite(value) or not _STEP_MIN < value <= 0.2:
         raise ValueError(f"arc_step must lie in ({_STEP_MIN}, 0.2]")
     return float(value)
+
+
+def _why(trace):
+    found = "" if trace.trouble is None else f"; the last failure: {trace.trouble}"
+    return f"an element folds, or an iteration fails at the smallest step{found}; a smaller arc_step may help"
 
 
 def _too_soft(trace):
@@ -435,7 +475,7 @@ def solve_electrostatic_actuation_3d(mesh, *, youngs_modulus, poisson_ratio, gro
     faces count. electric_potential: the voltage of the solid (V), a number or an increasing sequence, >= 0.
     relative_permittivity: of the gap. initial_stress: a uniform symmetric 3 x 3 stress of the solid (Pa, tension positive) in the
     given mesh; where it does not balance on the free faces the solid deforms at V = 0 already. sliding_boundary: tags of gap walls in planes across an
-    axis, along which the gap's mesh slides: planes of symmetry, or the walls of a unit cell; the other walls stay in place.
+    axis, along which the gap's mesh slides: planes of symmetry, or the walls of a unit cell; the other walls stay in place. Motions without that symmetry are not judged (symmetry_note).
     arc_step: the largest step along the curve, in units of the gap.
 
     Returns an ElectrostaticActuation3DResult with one stable state per voltage. PullInError when a voltage is at or above the
@@ -462,7 +502,7 @@ def solve_electrostatic_actuation_3d(mesh, *, youngs_modulus, poisson_ratio, gro
                "another motion than the one the curve follows has lost its stiffness")
         raise PullInError(f"electric_potential {refused:.6g} V is above the limit {limit:.6g} V: {why}", path)
     raise ActuationConvergenceError(f"the curve stopped at {path.electric_potential[-1]:.6g} V, before electric_potential "
-                                    f"{refused:.6g} V (an element folds, or an iteration fails at the smallest step)", path)
+                                    f"{refused:.6g} V ({_why(trace)})", path)
 
 
 def electrostatic_actuation_path_3d(mesh, *, youngs_modulus, poisson_ratio, ground, prescribed_displacement, maximum_travel=0.6,
@@ -471,7 +511,8 @@ def electrostatic_actuation_path_3d(mesh, *, youngs_modulus, poisson_ratio, grou
     """The voltage-displacement curve from V = 0, through pull-in when there is one.
 
     The arguments are those of solve_electrostatic_actuation_3d, with these ends: maximum_travel, the largest surface
-    displacement over the smallest initial gap, in (0, 1); a limit found in the step that passes it is kept as the last state.
+    displacement over the smallest initial gap, in (0, 1); a limit found in the step that passes it is kept as the last state. Beams that
+    stretch can pull in beyond the default.
     electric_potential (V): a voltage at which the curve ends if it gets there before any limit (None: no such end).
 
     Returns an ElectrostaticActuation3DResult. ``pull_in_index`` is None when V has no maximum up to the end of the curve: that says
@@ -500,6 +541,5 @@ def electrostatic_actuation_path_3d(mesh, *, youngs_modulus, poisson_ratio, grou
                       "use stability_limit_electric_potential as the limit, not the pull-in voltage",
                       RuntimeWarning, stacklevel=2)
     if reason == "failed":
-        raise ActuationConvergenceError(f"the curve stopped at travel {result.travel[-1]:.4g} (an element folds, or an "
-                                        "iteration fails at the smallest step)", result)
+        raise ActuationConvergenceError(f"the curve stopped at travel {result.travel[-1]:.4g} ({_why(trace)})", result)
     return result
