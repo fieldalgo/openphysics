@@ -114,7 +114,7 @@ def engine(saved, tagged_edges, supports, load, plane, iterations) -> dict:
                             prescribed_displacement=fixed, traction={side: vector}, volume_fraction=0.4,
                             filter_radius=0.008, iteration_limit=iterations)
     return {k: getattr(r, k) for k in ("design_density", "filtered_density", "displacement", "compliance_per_depth",
-                                       "volume_fraction", "relative_update")}
+                                       "volume_fraction", "relative_update", "optimality_residual")}
 
 
 def test_c1_c2_run_command_line_and_engine_have_one_sha(example, tmp_path):

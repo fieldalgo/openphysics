@@ -83,11 +83,14 @@ plt.savefig("plate.png", dpi=150)                             # black: material,
 ```
 
 `fields.npz` holds the mesh, `design_density` and `filtered_density` (T,), `displacement` (N, 2) of the last design,
-`compliance_per_depth` and `volume_fraction` (n + 1,) and `relative_update` (n,). `summary.json` adds the settings, the
-iteration count, the `reason` and the initial and final compliance per depth. With a component `depth` it also gives the
+`compliance_per_depth` and `volume_fraction` (n + 1,), `relative_update` (n,) and `optimality_residual`
+(n + 1,). `summary.json` adds the settings, the iteration count, the `reason`, the initial and final compliance per depth
+and the final `optimality_residual`. With a component `depth` it also gives the
 totals `initial_compliance` and `compliance` in J.
 
-`converged` says only that the last update was small. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
+The reason `converged` says that the last update changed the design little, not that the design is the best one. The
+`optimality_residual` says how far the final design is from the conditions of a best design: 0 at an optimum, larger
+the further it is. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
 while the compliance has settled.
 
 ## Validation
