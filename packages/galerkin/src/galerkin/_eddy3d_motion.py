@@ -1,0 +1,224 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Conductor motion for the 3D eddy-current engine: the motion inputs, their checks and the motional matrix.
+
+Package-private. In a fixed (Eulerian) frame a conductor moving with velocity v carries
+J = sigma (E + v x B). The mesh does not move, so this holds only where the conductor's shape is invariant
+under the motion:
+
+- ``Translation(regions, velocity)``: a constant velocity (m/s). Every face between the moving body and the
+  rest of the mesh must be parallel to the velocity (|v_hat . n| <= 1e-9); faces on the domain boundary are
+  exempt (the body runs through the boundary).
+- ``Rotation(regions, axis_point, axis_direction, angular_velocity)``: v(x) = Omega a_hat x (x - x0) (rad/s),
+  for a body of revolution about that axis. A faceted surface of revolution has |v . n| of the order of the face
+  size times the speed, so a face is accepted when max over its vertices |v . n| <= h_F Omega, h_F the face's
+  longest side; a body that is not of revolution (a rotating box, an eccentric cylinder) has |v . n| of the
+  order of the speed on faces much smaller than the body and is refused.
+
+The motional matrix C_ij = int sigma (v x curl W_j) . W_i dV, with v linear on each tetrahedron (exact for both
+kinds), is integrated exactly: curl W_j is constant and int lam_k W_i dV = M_ka grad lam_b - M_kb grad lam_a,
+M_kl = V (1 + delta_kl) / 20, for W_i = lam_a grad lam_b - lam_b grad lam_a. C annihilates gradients
+(curl grad = 0). The element Peclet number is Pe_T = mu sigma |v|_T h_T / 2, |v|_T the largest vertex speed and
+h_T the tetrahedron's extent along that vertex's velocity.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import scipy.sparse as sp
+
+from .core.checks import real_array
+from .core.spaces import EdgeSpace3D
+from .core.tets import tet_gradients
+from ._magnetostatics3d_common import EDGE_HEADS as _J
+from ._magnetostatics3d_common import EDGE_TAILS as _I
+from ._magnetostatics3d_common import curls as _curls
+from ._magnetostatics3d_common import region_mask as _region_mask
+from .mesh3d import Mesh3D
+
+TRANSLATION_TOLERANCE = 1e-9
+
+_FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])      # face k is opposite vertex k
+
+
+@dataclass(frozen=True)
+class Translation:
+    """A conducting body moving at a constant velocity (m/s, shape (3,))."""
+    regions: object
+    velocity: object
+
+
+@dataclass(frozen=True)
+class Rotation:
+    """A conducting body of revolution rotating at ``angular_velocity`` (rad/s, right-handed about
+    ``axis_direction``) about the axis through ``axis_point``."""
+    regions: object
+    axis_point: object
+    axis_direction: object
+    angular_velocity: float
+
+
+@dataclass(frozen=True)
+class Motion:
+    """The checked motion of one mesh: per-tetrahedron vertex velocities and what was checked."""
+    moving: np.ndarray            # (T,) bool: tetrahedra of a moving body
+    body: np.ndarray              # (T,) int: index of the motion entry, -1 where at rest
+    vertex_velocity: np.ndarray   # (T, 4, 3) m/s, zero where at rest
+    interface_flux: list          # per entry: the largest |v . n| ratio found on its interface faces
+    is_zero: bool                 # every velocity is exactly zero: the motional assembly is skipped
+
+
+def _vector(value, name):
+    v = real_array(value, name)
+    if v.shape != (3,) or not np.all(np.isfinite(v)):
+        raise ValueError(f"{name} must be three finite numbers, got shape {v.shape}")
+    return v.astype(float)
+
+
+def _interface(mesh: Mesh3D, mask: np.ndarray):
+    """Faces between the tetrahedra of ``mask`` and the others (domain-boundary faces are not included):
+    (F, 3) node triples, wound with the outward normal of the masked side."""
+    inside = np.flatnonzero(mask)
+    if not len(inside):
+        return np.zeros((0, 3), dtype=int)
+    t = mesh.tets
+    own = t[inside][:, _FACES].reshape(-1, 3)                       # faces of the body, 4 per tetrahedron
+    opposite = t[inside].reshape(-1)                                # the vertex opposite each of them
+    key_own = np.sort(own, axis=1)
+    every = np.sort(t[:, _FACES].reshape(-1, 3), axis=1)
+    owner = np.repeat(np.arange(mesh.num_tets), 4)
+    # a face of the body is interior to the body if another body tetrahedron has it; on the interface if a
+    # tetrahedron outside the body has it; on the domain boundary otherwise.
+    n = mesh.num_nodes
+    k_every = (every[:, 0].astype(np.int64) * n + every[:, 1]) * n + every[:, 2]
+    k_own = (key_own[:, 0].astype(np.int64) * n + key_own[:, 1]) * n + key_own[:, 2]
+    outside_keys = np.unique(k_every[~mask[owner]])
+    hit = np.isin(k_own, outside_keys)
+    faces, apex = own[hit], opposite[hit]
+    p = mesh.nodes
+    normal = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    flip = np.einsum("fd,fd->f", normal, p[faces[:, 0]] - p[apex]) < 0     # make it point away from the apex
+    faces[flip] = faces[flip][:, [0, 2, 1]]
+    return faces
+
+
+def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
+    """Validate ``motion`` (a sequence of Translation / Rotation) against the mesh and the conductivity.
+
+    Raises TypeError or ValueError, naming the entry, for: an entry of another type; a region with zero
+    conductivity in it; regions of two entries that overlap; a non-finite velocity, axis point or angular
+    velocity; an axis of zero length; a shape that changes under the motion (an interface face beyond the
+    tolerances of the module docstring, naming the worst face's centroid and its |v . n| ratio).
+    """
+    if isinstance(motion, (Translation, Rotation)):
+        raise TypeError("motion must be a sequence of Translation / Rotation entries, not a single entry")
+    entries = list(motion)
+    T = mesh.num_tets
+    body = np.full(T, -1)
+    vel = np.zeros((T, 4, 3))
+    fluxes = []
+    p = mesh.nodes
+    for k, m in enumerate(entries):
+        if not isinstance(m, (Translation, Rotation)):
+            raise TypeError(f"motion[{k}] must be a Translation or a Rotation, got {type(m).__name__}")
+        mask = _region_mask(mesh, m.regions)
+        if not mask.any():
+            raise ValueError(f"motion[{k}] ({m.regions!r}) has no tetrahedra")
+        if np.any(sigma[mask] <= 0):
+            raise ValueError(f"motion[{k}] ({m.regions!r}) has tetrahedra with zero conductivity: only "
+                             "conductors move")
+        if np.any(body[mask] >= 0):
+            raise ValueError(f"motion[{k}] ({m.regions!r}) overlaps motion[{int(body[mask].max())}]")
+        body[mask] = k
+        x = p[mesh.tets[mask]]                                      # (n, 4, 3)
+        faces = _interface(mesh, mask)
+        if isinstance(m, Translation):
+            v = _vector(m.velocity, f"motion[{k}].velocity")
+            vel[mask] = v
+            speed = float(np.linalg.norm(v))
+            ratio = np.zeros(len(faces))
+            if speed > 0 and len(faces):
+                n = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+                n /= np.linalg.norm(n, axis=1)[:, None]
+                ratio = np.abs(n @ (v / speed))
+            limit = np.full(len(faces), TRANSLATION_TOLERANCE)
+        else:
+            x0 = _vector(m.axis_point, f"motion[{k}].axis_point")
+            axis = _vector(m.axis_direction, f"motion[{k}].axis_direction")
+            length = float(np.linalg.norm(axis))
+            if not length > 0:
+                raise ValueError(f"motion[{k}].axis_direction has zero length")
+            omega = float(real_array(m.angular_velocity, f"motion[{k}].angular_velocity"))
+            if not np.isfinite(omega):
+                raise ValueError(f"motion[{k}].angular_velocity must be finite")
+            w = omega * axis / length
+            vel[mask] = np.cross(w, x - x0)
+            ratio = np.zeros(len(faces))
+            limit = np.zeros(len(faces))
+            if omega != 0 and len(faces):
+                q = p[faces]                                        # (F, 3, 3)
+                n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+                n /= np.linalg.norm(n, axis=1)[:, None]
+                vn = np.abs(np.einsum("fkd,fd->fk", np.cross(w, q - x0), n)).max(axis=1)
+                h = np.max(np.linalg.norm(q - q[:, [1, 2, 0]], axis=2), axis=1)
+                ratio = vn / (abs(omega) * h)                       # accepted while <= 1
+                limit = np.ones(len(faces))
+        worst = int(np.argmax(ratio - limit)) if len(faces) else -1
+        if worst >= 0 and ratio[worst] > limit[worst]:
+            c = p[faces[worst]].mean(axis=0)
+            what = ("|v_hat . n|" if isinstance(m, Translation) else "max |v . n| / (Omega h_F)")
+            raise ValueError(f"motion[{k}] ({m.regions!r}): the body's shape changes under the motion: the face "
+                             f"at {np.array2string(c, precision=4)} has {what} = {ratio[worst]:.3g} > "
+                             f"{limit[worst]:.3g}. A translating body must have a constant cross-section along "
+                             "the velocity or end on the domain boundary; a rotating body must be a body of "
+                             "revolution about the axis")
+        fluxes.append(float(ratio.max(initial=0.0)))
+    moving = body >= 0
+    return Motion(moving, body, vel, fluxes, bool(not np.any(vel)))
+
+
+def motional_matrix(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion) -> sp.csr_array:
+    """C_ij = int sigma (v x curl W_j) . W_i dV over the moving tetrahedra (exact), (E, E), real."""
+    mesh = space.mesh
+    t = np.flatnonzero(motion.moving)
+    E = space.num_edges
+    if not len(t):
+        return sp.csr_array((E, E))
+    g, vol = tet_gradients(mesh)
+    g, vol = g[t], vol[t]
+    s = space.signs[t]
+    c = _curls(g, s)                                               # (n, 6, 3) curl W_j
+    v = motion.vertex_velocity[t]                                  # (n, 4, 3)
+    M = (vol / 20.0)[:, None, None] * (np.ones((4, 4)) + np.eye(4))   # (n, 4, 4)
+    # int lam_k W_i = M_k,tail grad lam_head - M_k,head grad lam_tail (times the edge sign): (n, 4, 6, 3)
+    Lw = (M[:, :, _I, None] * g[:, None, _J, :] - M[:, :, _J, None] * g[:, None, _I, :]) * s[:, None, :, None]
+    # (v_k x c_j) . Lw_ki summed over k
+    vxc = np.cross(v[:, :, None, :], c[:, None, :, :])             # (n, 4, 6, 3): v_k x c_j
+    local = sigma[t][:, None, None] * np.einsum("tkjd,tkid->tij", vxc, Lw)   # (n, 6 rows i, 6 cols j)
+    te = space.tet_edges[t]
+    rows = np.repeat(te, 6, axis=1).ravel()
+    cols = np.tile(te, (1, 6)).ravel()
+    out = sp.coo_array((local.ravel(), (rows, cols)), shape=(E, E)).tocsr()
+    out.sum_duplicates()
+    return out
+
+
+def peclet_numbers(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion) -> np.ndarray:
+    """Pe_T = mu sigma |v|_T h_T / 2 per tetrahedron (0 at rest); mu in H/m per tetrahedron."""
+    pe = np.zeros(mesh.num_tets)
+    t = np.flatnonzero(motion.moving)
+    if not len(t):
+        return pe
+    v = motion.vertex_velocity[t]
+    speed = np.linalg.norm(v, axis=2)
+    k = np.argmax(speed, axis=1)
+    vmax = speed[np.arange(len(t)), k]
+    ok = vmax > 0
+    direction = np.zeros((len(t), 3))
+    direction[ok] = v[np.arange(len(t)), k][ok] / vmax[ok, None]
+    x = mesh.nodes[mesh.tets[t]]                                   # (n, 4, 3)
+    proj = np.einsum("tkd,td->tk", x, direction)
+    h = proj.max(axis=1) - proj.min(axis=1)
+    pe[t] = mu[t] * sigma[t] * vmax * h / 2.0
+    return pe
