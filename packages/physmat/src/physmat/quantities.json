@@ -1496,8 +1496,20 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["api", "result"],
    "description": {"en": "Upper bound of every time step an adaptive or fixed time integration takes (an input bound, not a result statistic).", "ko": "적응 또는 고정 시간 적분이 쓰는 모든 시간 간격의 상한(결과 통계가 아니라 입력 상한)."}
+  },
+  "probe_cut_steps": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Number of adaptive time steps cut because their stage times did not resolve a time-dependent datum (output).", "ko": "단계 시각이 시간에 따른 자료를 풀어내지 못해 잘린 적응 시간 간격의 수(출력)."}
   },
   "breakpoint_times": {
    "dimension": {"T": 1},
