@@ -69,6 +69,15 @@ FIELDS = {
     "heat_rate_imbalance_per_depth": ("heat_rate_imbalance_per_depth", "domain", "time[1:]", None),
     "iteration_count": ("iteration_count", "domain", "time[1:]", None),
 }
+#: the region form's arrays: the nodal fields as above; per region (one column per region in mesh order, the
+#: summary's ``mesh.regions``) the stored, latent and sensible heat and the melted area
+REGION_FIELDS = {**{k: v for k, v in FIELDS.items() if k not in ("melted_length", "latent_heat_per_depth",
+                                                                   "sensible_heat_per_depth", "melted_area")},
+                 "triangle_regions": (None, "triangles", None, None),
+                 "region_stored_heat_per_depth": ("stored_heat_per_depth", "regions", "time", None),
+                 "latent_heat_per_depth": ("latent_heat_per_depth", "regions", "time", None),
+                 "sensible_heat_per_depth": ("sensible_heat_per_depth", "regions", "time", None),
+                 "melted_area": ("melted_area", "regions", "time", None)}
 BALANCE_EQUATION = ("heat_rate_imbalance_per_depth = sum(heat_storage_rate_per_depth) - sum(generated_heat_rate_per_depth "
                     "at the step end) - sum(reaction_heat_rate_per_depth) + sum(outward_prescribed_heat_rate_per_depth) "
                     "+ sum(outward_convective_heat_rate_per_depth)")
@@ -97,8 +106,9 @@ def _slots():
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           {"pattern": f"{p}.material", "kind": "ref", "required": True},
-           q("initial_temperature", "initial_temperature", required=True),
+           {"pattern": f"{p}.material", "kind": "ref"},
+           q("initial_temperature", "initial_temperature", ("QS", "AV", "OBJECT"), required=True),
+           q("initial_temperature.*", "initial_temperature"),
            obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature", ("QS", "AV", "TA")),
            obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
            obj("convection"), obj("convection.*"),
@@ -112,7 +122,8 @@ def _slots():
            refused("volumetric_heat_capacity", f"{PHYSICS} reads c per phase from materials.<m>.phase_change.solid "
                    "and .liquid; remove it here"),
 ]
-    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: []}},
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {PHYSICS: ["thermal_conductivity", "volumetric_heat_capacity"]}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
@@ -132,14 +143,19 @@ NOT_TAKEN = {"radiation": "galerkin's phase-change solve takes no radiation",
 
 
 def refuse_03(tree):
-    """Before the slots: radiation or natural convection on the entry, and a version 1 component with a material or
-    features (a region document), refused by name."""
+    """Before the slots: radiation or natural convection on the entry, and an axisymmetric component, refused by name.
+    A version 1 component with a background material or features is the region form (phase_change2d_regions)."""
     physics = tree.get("physics") if isinstance(tree, dict) else None
     for name, entry in (physics.items() if isinstance(physics, dict) else ()):
         if isinstance(entry, dict) and entry.get("type") == PHYSICS:
             for key, why in NOT_TAKEN.items():
                 if key in entry:
                     return (f"physics.{name}.{key}", f"{PHYSICS}: {why}")
+            initial = entry.get("initial_temperature")
+            if isinstance(initial, dict) and "type" in initial:
+                return (f"physics.{name}.initial_temperature",
+                        f"{PHYSICS} takes a uniform initial temperature, or one per region in a region document; an "
+                        f"{initial['type']!r} initial temperature is not taken")
     geometry = tree.get("geometry") if isinstance(tree, dict) else None
     components = geometry.get("components") if isinstance(geometry, dict) else None
     if not isinstance(components, dict):
@@ -150,11 +166,8 @@ def refuse_03(tree):
         at = f"geometry.components.{cname}"
         if comp.get("dimension") == "axisymmetric":
             return (f"{at}.dimension", f"{PHYSICS} is planar: galerkin's phase-change solve has no axisymmetric form")
-        if comp.get("features"):
-            return (f"{at}.features", ONE_MATERIAL)
-        background = comp.get("background")
-        if isinstance(background, dict) and "material" in background:
-            return (f"{at}.background.material", ONE_MATERIAL)
+        if comp.get("dimension") == "3d":
+            return (f"{at}.dimension", f"{PHYSICS} is planar: give one 2d component")
     return None
 
 
@@ -252,6 +265,9 @@ def boundary_samples(doc):
 
 
 def validate_phase_change(doc) -> None:
+    from .phase_change2d_regions import is_region_form, validate_regions
+    if is_region_form(doc.data):
+        return validate_regions(doc)
     if doc.si is None:
         _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
     doc.sole_physics()
@@ -261,6 +277,12 @@ def validate_phase_change(doc) -> None:
     extra = sorted(set(p) - ENTRY_KEYS)
     if extra:
         _refuse(f"{PHYSICS} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    if "material" not in p:
+        _refuse(f"{path}.material: the rectangle form names its one material here (a region document gives "
+                "background.material and feature materials instead)", f"{path}.material", "E-KEY-MISSING")
+    if isinstance(p["initial_temperature"], dict):
+        _refuse(f"{path}.initial_temperature: an initial temperature per region needs region geometry; the rectangle "
+                "form takes one value", f"{path}.initial_temperature")
     from .mechanics_shell import _rectangle
     _rectangle(doc, PHYSICS)
     _validate_record(doc, p["material"])
@@ -353,6 +375,9 @@ def solver_inputs(doc, mesh) -> dict:
 
 def run_phase_change(doc, verbose=True):
     from galerkin.phase_change import PhaseChangeConvergenceError, solve_phase_change_heat
+    from .phase_change2d_regions import is_region_form, run_regions
+    if is_region_form(doc.data):
+        return run_regions(doc, verbose)
     doc.validate()
     given, doc = doc, doc.copy()
     doc.validate()
@@ -579,6 +604,9 @@ class PhaseChangeRunResult:
 
 
 def summary_phase_change(doc) -> str:
+    from .phase_change2d_regions import is_region_form, summary_regions
+    if is_region_form(doc.data):
+        return summary_regions(doc)
     doc.validate()
     from .thermal import _authored
     name, p, path = _entry(doc)
@@ -609,9 +637,11 @@ def summary_phase_change(doc) -> str:
     return "\n".join(out)
 
 
+from .phase_change2d_regions import PhaseChangeRegionsRunResult  # noqa: E402  (the region form's result)
+
 KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset({PHYSICS}), precedence=71,
     validate=validate_phase_change, run=run_phase_change, summary=summary_phase_change,
-    result_types=(PhaseChangeRunResult,), fresh_output=True,
+    result_types=(PhaseChangeRunResult, PhaseChangeRegionsRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
     slots=_slots(), forms_03=frozenset({"rect", "v1"}), refuse_03=refuse_03))

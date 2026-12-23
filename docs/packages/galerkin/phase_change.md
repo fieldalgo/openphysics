@@ -9,7 +9,9 @@ New here? Start with the guided example: [First freezing calculation: ice growin
 - **What it does:** `galerkin.phase_change.solve_phase_change_heat` advances 2D transient heat conduction with solid–liquid phase change on a fixed P1 triangle mesh. Latent heat is absorbed at one melting temperature (isothermal) or released linearly across a mushy range between a solidus and a liquidus temperature. The unknown is the nodal volumetric enthalpy. Each backward-Euler step is solved by a semismooth Newton method.
 - **1D:** solve a 1D problem on a one-cell strip `rectangle_mesh(X, X/n, n, 1)` with its top and bottom edges left insulated. On that mesh the P1 system is the 1D one.
 - **Several materials:** `solve_phase_change_heat_regions` takes one material per mesh region, inert or melting, with
-  k(T) tables by phase; see [Several material regions](#several-material-regions).
+  k(T) tables by phase; see [Several material regions](#several-material-regions). The document kind
+  `thermal.phase_change2d` runs it from a version 1 region document
+  ([material regions](../simcase/thermal_phase_change2d.md#material-regions)).
 - **Limits:** planar only; constant boundary data and source; no radiation; no density change on melting (no flow, no shrinkage); no 3D. The initial state is given as temperatures, so a node exactly at an isothermal melting temperature starts solid.
 - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](#validation)).
 
@@ -161,7 +163,15 @@ one material per mesh region (`mesh.regions`, `mesh.region_names`). `regions` ma
   function u_r = ∫ k_r dT at the nodal temperatures. The normal flux is continuous at an interface in the weak
   sense, with no contact resistance.
 - **References.** A melting region's u and H start at its solidus. An inert region's start at the mean initial
-  temperature of its nodes, which keeps u small (this matters for rounding; see below).
+  temperature of its nodes, which keeps u small (this matters for rounding; see below). With a start by region
+  (next item) an inert region's reference is its own initial temperature.
+- **Start by region.** `initial_temperature` may also be a mapping `{region name: K}` with every region named. Each
+  node's unknown is then set directly to H̄_i = Σ_r w_i^r H_r(T_r) / w_i, each region at its own temperature, not
+  from one nodal temperature. So a shared node on an isothermal plateau keeps how much of it is melted, and the
+  total initial heat is each region's own. The result's temperature and liquid fraction at `time[0]` are the node
+  law's values for that H̄. At a shared node all regions then have one temperature, so the start moves some heat
+  between regions there; the total is kept. A region's value exactly at its own isothermal melting temperature is
+  refused, and every region touching a prescribed node must start at that node's value at `time[0]` (32 eps).
 - **k(T) tables.** Each is integrated exactly. In the mushy range k is linear in T between the solid value at the
   solidus and the liquid value at the liquidus, as with constants. A temperature outside a table is refused with the
   region and the temperature, at the step where it happens; it is not extrapolated.
