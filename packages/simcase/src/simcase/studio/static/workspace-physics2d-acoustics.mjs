@@ -31,7 +31,8 @@ export const STRINGS=Object.freeze({
   specific_heat_capacity:'Specific heat capacity',bulk_viscosity:'Bulk viscosity',isobaric_expansion_coefficient:'Isobaric expansion coefficient',
   porosity:'Porosity',airflow_resistivity:'Airflow resistivity',tortuosity:'Tortuosity',viscous_characteristic_length:'Viscous characteristic length',
   thermal_characteristic_length:'Thermal characteristic length',static_thermal_permeability:'Static thermal permeability',frame_mass_density:'Frame mass density',
-  material:'material {name}',mesh:'Element size',accepted:'acknowledged in the document: {codes}'}),
+  material:'material {name}',mesh:'Element size',accepted:'acknowledged in the document: {codes}',
+  plate:'Perforated plate',plate_read_only:'Perforated plates are shown here, not edited: the document\'s values run as written and Apply keeps them.'}),
  ko:Object.freeze({title:'경계층 손실이 있는 음향',kind:'음향(경계층 손실)',
   wall_model:'벽 모델',boundary_layer:'경계층을 벽 조건으로',resolved_read_only:'이 문서는 경계층을 풀어 냅니다(wall_model "resolved"). 화면은 읽기 전용으로 보이며, Python과 명령줄에서 실행합니다.',
   gas:'기체',temperature:'주변 온도',frequency:'주파수',frequency_values:'주파수(쉼표로 나눈 목록)',unit:'단위',
@@ -45,7 +46,8 @@ export const STRINGS=Object.freeze({
   specific_heat_capacity:'비열',bulk_viscosity:'체적 점성',isobaric_expansion_coefficient:'등압 팽창 계수',
   porosity:'공극률',airflow_resistivity:'흐름 저항률',tortuosity:'굴곡도',viscous_characteristic_length:'점성 특성 길이',
   thermal_characteristic_length:'열 특성 길이',static_thermal_permeability:'정적 열 투과도',frame_mass_density:'골격 밀도',
-  material:'재료 {name}',mesh:'요소 크기',accepted:'문서에서 확인함: {codes}'}),
+  material:'재료 {name}',mesh:'요소 크기',accepted:'문서에서 확인함: {codes}',
+  plate:'타공판',plate_read_only:'타공판은 여기서 보이기만 하고 고치지 않습니다. 문서의 값 그대로 실행되고, 적용해도 그대로 남습니다.'}),
 });
 export const W=STRINGS.en;
 const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -113,9 +115,13 @@ export function rows(doc){
  for(const [region,p] of Object.entries(e.porous_regions??{})){const m=regionMaterial(doc,region);
   const params=(POROUS[p.model]??[]).map(([k,kind,optional])=>({path:[k],root:['materials',m],label:W[k],quantity:k,...(kind?{kind}:{}),...(optional?{optional:true}:{})}));
   add(`porous.${region}`,`${W.porous}: ${region}`,`${W[p.model]??p.model}, ${words('material',{name:m})}`,params);}
+ for(const [name,p] of Object.entries(e.perforated_plates??{}))   // read-only: no fields, no form
+  add(`plate.${name}`,`${W.plate}: ${name}`,plateText(p),[]);
  add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,quantity:'element_size'}]);
  return out;
 }
+/** A perforated plate's row text: its holes, its thickness, its open area. */
+const plateText=p=>`⌀ ${shown(p.hole_diameter)}, t ${shown(p.plate_thickness)}, ${shown(p.open_area_ratio)} open`;
 export const treeRows=(doc,refusal=null)=>rows(doc).map(([key,label,text])=>[key,label,text+(refusal?.path&&rowOfPath(doc,refusal.path)===key&&key!=='type'?' ⚠':'')]);
 const rowFields=(doc,key)=>(rows(doc).find(r=>r[0]===key)??fail(`No row ${key}.`))[3];
 const holder=(out,f)=>{const {e}=entryOf(out);if(!f.root)return e;let h=out;for(const k of f.root){if(!isObject(h[k]))h[k]={};h=h[k];}return h;};
@@ -206,6 +212,7 @@ export function rowOfPath(doc,path){
   if(key==='transmission')return 'transmission';
   if(key==='absorption')return 'absorption';
   if(key==='porous_regions'&&tag&&have(`porous.${tag}`))return `porous.${tag}`;
+  if(key==='perforated_plates'&&tag&&have(`plate.${tag}`))return `plate.${tag}`;
  }
  return 'type';
 }
@@ -228,6 +235,8 @@ export function settingsOf(doc,selection,h){
  if(selection==='walls')return h.form('data-ac-walls',W.walls,h.input('walls',W.walls_list,(e.slip_walls??[]).join(', ')))+h.refusedAt('walls');
  if(selection==='transmission')return h.form('data-ac-transmission',W.transmission,h.input('from',W.from,e.transmission?.from??'')+h.input('to',W.to,e.transmission?.to??''))+h.refusedAt('transmission');
  if(selection==='absorption')return h.form('data-ac-absorption',W.absorption,h.input('at',W.at,e.absorption?.at??''))+acceptedNote(e.absorption,h)+h.refusedAt('absorption');
+ if(selection.startsWith('plate.')){const p=e.perforated_plates?.[selection.slice(6)];if(!p)return '';
+  return `<p class="note" data-ac-plate>${h.esc(W.plate_read_only)}</p><ul class="note">${Object.entries(p).map(([k,v])=>`<li>${h.esc(k)}: ${h.esc(shown(v))}</li>`).join('')}</ul>`+acceptedNote(p,h)+h.refusedAt(selection);}
  const row=rows(doc).find(r=>r[0]===selection);if(!row)return '';
  let html='';
  if(selection.startsWith('porous.')){const region=selection.slice(7),p=e.porous_regions[region];

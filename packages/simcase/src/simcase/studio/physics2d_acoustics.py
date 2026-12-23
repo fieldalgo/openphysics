@@ -14,8 +14,11 @@ is refused at the type row in named words: it stays Python and the command line.
 - Values per frequency: the dissipations and powers (W per metre of depth in 2d, W over the revolution in
   axisymmetric), both boundary-layer thicknesses, the transmission (with W-TRANSMISSION-END beside the loss), the
   absorption coefficient ("not defined here" where the kind gives null, with the cut-on frequency), each porous
-  region's effective density and bulk modulus.
-- The balance (S19): input = viscous + thermal + absorbed (+ porous), its closure; above CLOSURE_BOUND a warning.
+  region's effective density and bulk modulus, each perforated plate's dissipation, transfer impedance and hole
+  velocity with its linear-model limit.
+- The balance (S19): input = viscous + thermal + absorbed (+ porous) (+ perforated plates), its closure; above
+  CLOSURE_BOUND a warning. Perforated plates are shown read-only (their dissipation, transfer impedance and hole
+  velocity per frequency); the page does not edit them.
 - The history over frequency (S18): the transmission loss, the absorption coefficient, the porous dissipation.
 
 ``bound`` refuses, after meshing and before the solve, unknowns × frequencies above MAX_UNKNOWN_FREQUENCIES, and a
@@ -224,14 +227,20 @@ def _powers(row, axisymmetric):
     get = lambda k: _v(row.get(k + end))
     return {"input": get("acoustic_input_power"), "viscous": get("viscous_dissipation"),
             "thermal": get("thermal_dissipation"), "absorbed": get("impedance_absorbed_power"),
-            "porous": get("porous_dissipation") if ("porous_dissipation" + end) in row else None}
+            "porous": get("porous_dissipation") if ("porous_dissipation" + end) in row else None,
+            # perforated plates (shown read-only by the page): their interior-impedance dissipation, summed
+            "plates": sum(_v(p["interior_impedance_dissipation" + end]) for p in row["perforated_plates"].values())
+            if row.get("perforated_plates") else None}
 
 
 def _balance(row, axisymmetric):
     w = _powers(row, axisymmetric)
-    spent = w["viscous"] + w["thermal"] + w["absorbed"] + (w["porous"] or 0.0)
-    terms = max(abs(w["input"]), abs(w["viscous"]), abs(w["thermal"]), abs(w["absorbed"]), abs(w["porous"] or 0.0))
+    spent = w["viscous"] + w["thermal"] + w["absorbed"] + (w["porous"] or 0.0) + (w["plates"] or 0.0)
+    terms = max(abs(w["input"]), abs(w["viscous"]), abs(w["thermal"]), abs(w["absorbed"]), abs(w["porous"] or 0.0),
+                abs(w["plates"] or 0.0))
     ratio = abs(w["input"] - spent) / terms if terms > 0 else 0.0
+    if w["plates"] is None:
+        del w["plates"]              # without perforated plates the balance is the one registered
     return {"what": "power", "unit": "W" if axisymmetric else "W/m", **w, "ratio": ratio, "bound": CLOSURE_BOUND}
 
 
@@ -257,6 +266,12 @@ def _values(row, s, entry, axisymmetric, mesh_text, transmission_warning):
            [f"Absorbed at the impedances{words}", w["absorbed"], per]]
     if w["porous"] is not None:
         out.append([f"Porous dissipation{words}", w["porous"], per])
+    for plate, p in (row.get("perforated_plates") or {}).items():
+        end = "" if axisymmetric else "_per_depth"
+        out += [[f"Dissipation in the perforated plate {plate}{words}", _v(p["interior_impedance_dissipation" + end]), per],
+                [f"Transfer impedance of {plate}", _complex(p["interior_transfer_impedance"]), "Pa s/m"],
+                [f"Largest hole particle velocity in {plate}", _v(p["hole_particle_velocity"]), "m/s"],
+                [f"Linear-model limit of that velocity in {plate}", _v(p["hole_particle_velocity_limit"]), "m/s"]]
     out += [["Viscous boundary-layer thickness", row["viscous_boundary_layer_thickness"]["value"], "m"],
             ["Thermal boundary-layer thickness", row["thermal_boundary_layer_thickness"]["value"], "m"]]
     if "transmission_loss" in row:
