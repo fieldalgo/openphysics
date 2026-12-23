@@ -1572,14 +1572,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the residual projection before the correction stopped at rounding level (8.1e-16 to 9.1e-16) above the load's own measure (3.6e-16)"
   - **Next action:** "The acceptance target of that projection became the larger of the load's measure and `64 * 2**-52`."
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the held-out T1 toroid without flux walls, n = 24, fell back"
-- **Item** ([Derivatives (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#derivatives-jax-pytorch)): Check: Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15); Verdict: not decidable
-  - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
-  - **Next action:** not documented
-  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
 - **Item** ([Large permeabilities](../packages/galerkin/magnetostatics_3d.md#large-permeabilities)): Gate: every accepted answer within 1e-10 of the reference in B; Result: **registered, not met** at `mu_r` = 1e6: 1.01e-10 and 1.81e-10 in two of 7; at most 1.8e-11 up to 1e5
   - **Cause:** "The error grows as about 2e-16 times the ratio, the rounding of the load and of the flux density, so a smaller correction does not lower it."
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "every accepted answer within 1e-10 of the reference in B"
+- **Item** ([Derivatives (JAX, PyTorch)](../packages/galerkin/magnetostatics_3d.md#derivatives-jax-pytorch)): Check: Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5: not decidable (errors ≤ 1.7e-15); Verdict: not decidable
+  - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
 
 ### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
 
