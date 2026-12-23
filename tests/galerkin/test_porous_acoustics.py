@@ -421,11 +421,11 @@ def test_a_frame_that_a_wall_or_a_sheet_would_move():
 def test_the_resonance_of_a_frame():
     """20 mm of the materials B and C of Doutres and others (Acta Polytechnica 48(3), 2008), which ring near 200 and 1000 Hz on a
     vibrating wall."""
-    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=58.0, youngs_modulus=17e3, poisson_ratio=0.0) == pytest.approx(
+    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=58.0, frame_youngs_modulus=17e3, poisson_ratio=0.0) == pytest.approx(
         np.sqrt(17e3 / 58) / 0.08, rel=1e-12)
-    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3) == pytest.approx(989, abs=1)
-    good = dict(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3)
-    for change in ({"thickness": 0.0}, {"frame_mass_density": -1.0}, {"youngs_modulus": 0.0}, {"poisson_ratio": 0.5}, {"poisson_ratio": -1.0}, {"poisson_ratio": np.nan}):
+    assert frame_resonance_frequency(thickness=0.02, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3) == pytest.approx(989, abs=1)
+    good = dict(thickness=0.02, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3)
+    for change in ({"thickness": 0.0}, {"frame_mass_density": -1.0}, {"frame_youngs_modulus": 0.0}, {"poisson_ratio": 0.5}, {"poisson_ratio": -1.0}, {"poisson_ratio": np.nan}):
         with pytest.raises(ValueError, match=list(change)[0]):
             frame_resonance_frequency(**{**good, **change})
 

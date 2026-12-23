@@ -22,10 +22,8 @@ OPTIONAL = {"delany_bazley_miki": (),
 GAS_NEEDED = {"delany_bazley_miki": (),
               "johnson_champoux_allard": ("dynamic_viscosity", "thermal_conductivity", "specific_heat_capacity")}
 #: of a frame that moves, besides its bulk density; the last two within these bounds
-FRAME_PROPERTIES = ("youngs_modulus", "poisson_ratio", "mechanical_loss_factor")
+FRAME_PROPERTIES = ("frame_youngs_modulus", "poisson_ratio", "mechanical_loss_factor")
 FRAME_BOUNDS = {"poisson_ratio": 0.45, "mechanical_loss_factor": 1.0}
-#: Pa; above it a warning asks whether the modulus is that of the solid, not that of the dry foam or fibre
-LARGEST_FRAME_MODULUS = 1e8
 FRAMES, MOUNTINGS = ("rigid", "limp", "moving"), ("bonded", "sliding")
 PROPERTIES = NEEDED["johnson_champoux_allard"] + OPTIONAL["johnson_champoux_allard"]
 #: the largest distance of the pressure (or, at a prescribed pressure, rho c times the normal velocity) on the absorption
@@ -121,6 +119,8 @@ def validate(doc, p, path, regions, frequencies, own_temperature):
             if key in record:
                 _refuse(f"{material!r} is a porous material; the bulk density of its frame is frame_mass_density, and the "
                         f"{key} of the gas in its pores comes from {where}.gas", f"{at}.{key}")
+        if "youngs_modulus" in record:
+            _refuse(f"{material!r} is a porous material; the modulus of its dry frame is frame_youngs_modulus", f"{at}.youngs_modulus")
         for key in NEEDED[model]:
             if key not in record:
                 _refuse(f"the model {model} needs {key}", f"{at}.{key}", "E-PROPERTY-MISSING")
@@ -177,11 +177,6 @@ def _check_frame(doc, entry, region, record, at, where, solid):
                 _refuse("takes one constant value", f"{at}.{key}")
             if not math.isfinite(value) or (value <= 0 if most is None else not 0 <= value <= most):
                 _refuse("finite and above 0" if most is None else f"within 0 to {most:g}", f"{at}.{key}", "E-DOMAIN")
-    if frame == "moving":
-        value = record["youngs_modulus"]
-        if value > LARGEST_FRAME_MODULUS:
-            note(doc, "W-POROUS-RANGE", where, f"youngs_modulus of {at.split('.', 1)[1]!r}, {value:.3g} Pa, is that of a solid; a moving frame takes the modulus of the dry foam or "
-                 "fibre as a whole, usually 10^4 to 10^6 Pa", accepted(doc, where.rsplit(".", 2)[0], "porous_regions", region))
 
 
 def _check_range(doc, p, path, region, regions, frequencies):
@@ -273,7 +268,7 @@ def check_mesh(doc, p, regions, nodes, cells, cell_regions, region_names, freque
         k, wave = abs(2 * np.pi * f * np.sqrt(rho / bulk)), "the material"
         if region in moving(p):
             made = materials(doc, p, regions)[region]
-            k, wave = frame_wavenumber(made, f, **gas_of(doc, p, region)), f"the slowest wave in its moving frame (youngs_modulus {made.youngs_modulus:.4g} Pa)"
+            k, wave = frame_wavenumber(made, f, **gas_of(doc, p, region)), f"the slowest wave in its moving frame (frame_youngs_modulus {made.frame_youngs_modulus:.4g} Pa)"
         if k * step > limit * (1 + 1e-9):
             note(doc, "W-POROUS-MESH", "mesh.element_size", accept=accepted(doc, f"physics.{next(iter(doc.data['physics']))}", "porous_regions", region),
                  message=
