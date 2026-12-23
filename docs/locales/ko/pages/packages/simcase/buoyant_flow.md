@@ -90,10 +90,10 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-NON-BOUSSINESQ` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음(엔진의 경고) |
 | `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고) |
 | `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함(중력을 1% 기울여도 정지 상태); 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow.solve_buoyant_flow`를 풀고, 이어 `initial=` |
-| `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음(300 K 벽 사이 대략 1e-7 K부터): 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼); `prescribed_temperature`에서 |
+| `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음(300 K 벽 사이 대략 1e-7 K부터): 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼; 거친 메시에서는 낮춰 잡은 추정으로, 3 × 3에서 옆에서 데운 공기는 그 20배까지); `prescribed_temperature`에서 |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
 | `W-PRESCRIBED-FLOW` | 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못함(두 고체 사이의 덕트를 요소 하나가 가로지르면 3분의 1을 잃음); `mesh.element_size`를 줄이세요. 위치는 `physics.<n>.flow.prescribed_velocity.<이름>` |
-| `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
+| `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시. 엔진도 같은 수가 같은 한계를 넘으면 경고하며("energy balance"), 코드는 `mesh.element_size`에서 한 번만 냄 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고: 내용은 메시지에 있고 `physics.<n>`에서 냄; 실행은 성공함 |
 | `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 엔진의 마지막 반복값에서 지정 온도가 없는 유체 경계로 유체가 들어오면(`W-BACKFLOW-TEMPERATURE`의 규칙), 메시지가 그 경계를 가능성 높은 원인으로 알리고 걸음이나 반복을 늘리는 대신 그곳의 `prescribed_temperature`나 흐름 반전을 권함(열린 위쪽으로 들어오도록 뒤집은 관통 유동은 멈추고, 위쪽에 300 K를 주면 풀림). 결과는 쓰지 않음 |
