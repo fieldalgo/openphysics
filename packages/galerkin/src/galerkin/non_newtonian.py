@@ -568,6 +568,7 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
     problem.defect, problem.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+    problem.terms = scales[0], scales[1]
     return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
                for r, s in zip(parts, scales))
 

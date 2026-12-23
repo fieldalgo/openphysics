@@ -47,7 +47,8 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, wall_leaks
+from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, pressure_uncertain, solve_noting_pressure,
+                     wall_leaks)
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -726,7 +727,6 @@ def solve_reported(doc, quadratic, kwargs, tag_of):
     _name, p, path = _entry(doc)
     authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
     try:
-        from .flow2d import solve_noting_pressure
         with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
             return solve_noting_pressure(doc, path, solve, doc, quadratic, kwargs)
     except NavierStokesConvergenceError as exc:
@@ -984,7 +984,8 @@ class Flow3DRunResult:
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "edges": np.asarray(self.edges, dtype=np.int64),
                 "velocity": self.velocity, "pressure": self.pressure,
-                "pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                **({"pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                   if pressure_uncertain(self.doc) else {})}
 
     def field_specs(self) -> dict:
         comps = ["x", "y", "z"]
@@ -997,7 +998,8 @@ class Flow3DRunResult:
                 "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 3],
                              "components": comps},
                 "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]},
-                "pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                **({"pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                   if pressure_uncertain(self.doc) else {})}
 
     def summary(self) -> dict:
         vo = results_common.value_object
