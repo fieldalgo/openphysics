@@ -618,6 +618,13 @@
   - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
+### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
+
+- **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 보 4~9 %, 층 11~20 %; 판정: 층은 **등록, 미충족**
+  - **원인:** "잔물결 층은 메시의 모든 운동으로 구한 한계도 함께 찾느라 더 걸립니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "늘어난 실행 시간"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **항목** ([검증](../packages/galerkin/electrostatics_3d_open.md#검증)): Id: K7; 경우: 원판 a = 0.5(두께 0), R = 1, h = 0.1, 0.07, 0.05, 8 eps0 a 대비; 기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2, 4.96e-2, 3.50e-2; 차수 1.04 (0.07에서 0.05); 판정: h = 0.1: registered, not met; 감소·차수: 충족
@@ -1896,13 +1903,6 @@
   - **원인:** "머리글의 kinds 표에 두 종류가 더해짐(등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함)"
   - **다음 조치:** 문서에 없음
   - **영향:** 축대칭 전자기 문서(`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): 확립되지 않음: "등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: D4, g = H 층, 폭 4 g, 요소 8층 이상: 쓸 수 있는 한계/전압 최댓값; 등록 기준: 0.872 ± 0.01; 측정: 8층(절점 1099개)에서 0.851; 판정: **등록, 미충족**
-  - **원인:** "메시 위의 임계 운동은 요소만큼 짧고, 거기서는 전기장이 풀리지 않습니다."
-  - **다음 조치:** "요소 크기의 운동에 기대지 않는 한계"
-  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "쓸 수 있는 한계/전압 최댓값"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
