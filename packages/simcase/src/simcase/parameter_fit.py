@@ -920,6 +920,8 @@ class FitResult:
     identifiability: dict = field(default_factory=dict)
     #: dof, chi_square, reduced_chi_square and probability (sigma given) or residual_standard_deviation
     goodness_of_fit: dict | None = None
+    #: "with an estimate at a bound the interval is not a 95 % one" (the fit's level), or None
+    interval_warning: str | None = None
 
     @property
     def converged(self) -> bool:
@@ -932,7 +934,8 @@ class FitResult:
                 "strongly_correlated": self.strongly_correlated, "conditional_on": self.conditional_on,
                 "residuals": self.residuals, "cost": self.cost, "level": self.level, "sigma": self.sigma,
                 "dof": self.dof, "scale": self.scale, "quantile": self.quantile, "jacobian": self.jacobian,
-                "identifiability": self.identifiability, "goodness_of_fit": self.goodness_of_fit, "starts": self.starts, "evaluations": self.evaluations,
+                "identifiability": self.identifiability, "goodness_of_fit": self.goodness_of_fit,
+                "interval_warning": self.interval_warning, "starts": self.starts, "evaluations": self.evaluations,
                 "history": self.history, "timings": self.timings}
 
     def save(self, out) -> Path:
@@ -976,6 +979,8 @@ class FitResult:
             lines.append(f"  identifiability: singular value ratio {idf['ratio']:.3g} of the unit-column Jacobian, "
                          f"threshold {idf['threshold']:.3g} (max({idf['floor']:g}, {idf['factor']} x output noise / "
                          f"step))")
+        if self.interval_warning is not None:
+            lines.append(f"  {self.interval_warning}")
         if self.conditional_on:
             lines.append(f"  the others' covariance is conditional on {', '.join(self.conditional_on)} held at the "
                          "fitted value")
@@ -1073,11 +1078,16 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
         if status != "converged":
             message += "; no uncertainty is given for a fit that did not converge"
     out_params, residuals, document, cost = [], [], None, None
+    warning = None
+    if unc is not None:
+        at_bound = any(side != 0 for side in unc["side"])
+        if at_bound:
+            warning = f"with an estimate at a bound the interval is not a {settings['level'] * 100:g} % one"
     x = best["x"] if best is not None and failed is None else None
     for j, p in enumerate(parameters):
         entry = {"name": p.name, "path": p.path, "unit": p.unit, "value": None, "value_si": None, "text": None,
                  "standard_error": None, "standard_error_si": None, "interval": None, "interval_si": None,
-                 "at_bound": None, "conditional_on": [], "flags": []}
+                 "at_bound": None, "conditional_on": [], "interval_warning": None, "flags": []}
         if x is not None:
             si = p.si(float(x[j]))
             entry["value_si"] = float(si)
@@ -1100,6 +1110,7 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                         entry["interval_si"] = [float(si) - half, float(si) + half]
                         ends = sorted([entry["value"] - half * scale, entry["value"] + half * scale])
                         entry["interval"] = ends
+                        entry["interval_warning"] = warning
                         if 2 * half > p.range:
                             entry["flags"].append("not determined within the bounds")
                 for c in unc["strongly_correlated"]:
@@ -1131,4 +1142,4 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      None if unc is None else unc["quantile"], [] if unc is None else unc["conditional_on"],
                      dict(jac), starts, m.runs, m.history,
                      {"total_seconds": total, "run_seconds": m.run_seconds}, document,
-                     {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"])
+                     {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning)
