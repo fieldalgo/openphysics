@@ -21,11 +21,14 @@ from . import _pencil3d
 from ._public import refuse_text
 from .core.checks import positive_integer, real_array
 from .core.eigen import arpack_rng
+from .coupling.transfer3d import SourceIndex
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 #: cut-face nodes match within this fraction of the wheel's diameter
 MATCH = 1e-9
+#: a face touches the next sector when that is solid this part of the face's size in front of it
+AHEAD = 1e-3
 #: singular values of unit-sized constraint rows below this count as zero
 RANK = 1e-9
 #: a motion of unit size that strains nothing and moves no support by more than this is free
@@ -143,14 +146,16 @@ class Sector:
             return
         p = self.offsets[outer]
         middle, normal = p.mean(axis=1), np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-        normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-        distance, other = cKDTree(middle).query(middle @ self.turns[1].T)
-        meets = (distance <= self.tolerance) & (np.einsum("ni,ni->n", normal @ self.turns[1].T, normal[other]) < -0.999)
+        size = np.sqrt(np.linalg.norm(normal, axis=1, keepdims=True))
+        ahead = middle + AHEAD * normal / size
+        # The point just outside a face, seen from the sector before and from the one after. The meshes need not match.
+        solid = SourceIndex(Mesh3D(self.offsets[:self.linear.num_nodes], self.linear.tets.copy()))
+        meets = np.any([solid.locate(ahead @ turn).tet >= 0 for turn in (self.turns[1], self.turns[1].T)], axis=0)
         if np.any(meets):
-            open_faces = {tuple(face) for face in np.sort(outer[np.concatenate([np.flatnonzero(meets), other[meets]])], axis=1)}
+            open_faces = {tuple(face) for face in np.sort(outer[meets], axis=1)}
             tags = [tag for tag, tagged in self.linear.tagged_faces.items()
                     if any(tuple(face) in open_faces for face in np.sort(np.asarray(tagged)[:, :3], axis=1).tolist())]
-            warnings.warn(f"{int(meets.sum())} exterior face(s) outside cut_faces lie exactly on faces of the next sector (tags "
+            warnings.warn(f"{int(meets.sum())} exterior face(s) outside cut_faces touch the solid of a neighbouring sector (tags "
                           f"{', '.join(map(repr, tags))}) and stay open there, like a slit. If the sector was cut there, add them: cut_faces takes "
                           "a tuple of tags for each side", OpenCutWarning, stacklevel=5)
 

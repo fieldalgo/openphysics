@@ -32,6 +32,9 @@ NO_TRACTION = 1e-12
 #: relative difference on a cut above which the solve warns: in 18 development cases (a twisted cantilever, stress near its middle) all
 #: submodels within 5 % of a fine solution stayed below 0.27 and all with 50 % error or more exceeded 0.9
 CUT_WARNING = 0.3
+#: ... and when detail_faces is given: a forgotten cut listed there reached 0.29, and a hole five radii from the cut
+#: gives 0.18, or 0.21 on a coarse linear mesh
+DETAIL_WARNING = 0.25
 #: relative difference of a material constant of both models behind a cut that counts as another material
 OTHER_MATERIAL = 1e-3
 #: relative difference between the stored flux of a global heat result and that of its temperature on the given mesh
@@ -96,7 +99,7 @@ class CutHeat3D(ResultSurface):
                               "reaction_heat_rate": "W"})
 
 
-def _summary(cuts, name, nodes_outside, largest, inside):
+def _summary(cuts, name, nodes_outside, largest, inside, detail):
     differences = {tag: getattr(cut, name) for tag, cut in cuts.items()}
     known = {tag: value for tag, value in differences.items() if not np.isnan(value)}
     if known:
@@ -107,7 +110,10 @@ def _summary(cuts, name, nodes_outside, largest, inside):
     if nodes_outside:
         text += f" {nodes_outside} cut node(s) outside the global mesh took its nearest boundary value, up to {largest:.3g} m away."
     if inside:
-        text += f" Free faces inside the global body: {', '.join(map(repr, inside))}."
+        for tags, what in (([tag for tag in inside if tag not in detail], ""), ([tag for tag in inside if tag in detail],
+                                                                               ", declared as a detail that it lacks")):
+            if tags:
+                text += f" Free faces inside the global body{what}: {', '.join(map(repr, tags))}."
     return text
 
 
@@ -115,7 +121,7 @@ def _summary(cuts, name, nodes_outside, largest, inside):
 class SubmodelElasticity3DResult(ResultSurface):
     """The local solution ``local``, the comparison per cut face tag ``cuts`` and over all of them ``total``, and the cut nodes that
     lay outside the global mesh within the given limit: their number and largest distance. ``free_faces_inside`` names the local face tags
-    with free faces inside the global body that ``detail_faces`` does not list. ``global_result`` is the given one."""
+    with free faces inside the global body, ``detail_faces`` those that the caller declared as a detail. ``global_result`` is the given one."""
 
     local: Elasticity3DResult
     cuts: Mapping
@@ -123,6 +129,7 @@ class SubmodelElasticity3DResult(ResultSurface):
     nodes_outside: int
     largest_outside_distance: float
     free_faces_inside: tuple
+    detail_faces: tuple
     global_result: Elasticity3DResult = field(repr=False)
 
     BASIS = "3d"
@@ -130,7 +137,8 @@ class SubmodelElasticity3DResult(ResultSurface):
 
     def summary(self):
         """The largest relative traction difference on a cut, and what it cannot show."""
-        return _summary(self.cuts, "relative_traction_difference", self.nodes_outside, self.largest_outside_distance, self.free_faces_inside)
+        return _summary(self.cuts, "relative_traction_difference", self.nodes_outside, self.largest_outside_distance,
+                        self.free_faces_inside, self.detail_faces)
 
 
 @dataclass(frozen=True, eq=False)
@@ -143,20 +151,22 @@ class SubmodelSteadyHeat3DResult(ResultSurface):
     nodes_outside: int
     largest_outside_distance: float
     free_faces_inside: tuple
+    detail_faces: tuple
 
     BASIS = "3d"
     UNITS = MappingProxyType({"largest_outside_distance": "m"})
 
     def summary(self):
         """The largest relative heat flux difference on a cut, and what it cannot show."""
-        return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance, self.free_faces_inside)
+        return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance,
+                        self.free_faces_inside, self.detail_faces)
 
 
-def _warn(cuts, name, advice, more):
-    high = {tag: getattr(cut, name) for tag, cut in cuts.items() if getattr(cut, name) > CUT_WARNING}
+def _warn(cuts, name, advice, more, limit):
+    high = {tag: getattr(cut, name) for tag, cut in cuts.items() if getattr(cut, name) > limit}
     if high:
         listed = ", ".join(f"{tag!r} {value:.2g}" for tag, value in high.items())
-        warnings.warn(f"the {name.replace('_', ' ')} exceeds {CUT_WARNING:g} on: {listed}. The local result may be no better than the global "
+        warnings.warn(f"the {name.replace('_', ' ')} exceeds {limit:g} on: {listed}. The local result may be no better than the global "
                       f"one: refine the global mesh or move the cut away{advice}{more()}", SubmodelCutWarning, stacklevel=3)
 
 
@@ -201,6 +211,7 @@ class _Cut:
         if not isinstance(detail, (tuple, list)) or any(not isinstance(t, str) or t not in mesh.tagged_faces or t in tags for t in detail):
             raise ValueError("detail_faces must be exterior face tags of the local mesh that are not cut faces")
         self.mesh, self.linear, self.tags = mesh, _linear(mesh), tuple(tags)
+        self.detail = set(detail)
         #: tags that need no warning when they lie inside the global body
         self.known = {*tags, *detail, *(tag for data in loads.values() if isinstance(data, Mapping) for tag in data)}
         self.nodes = {tag: np.unique(mesh.tagged_faces[tag]) for tag in tags}
@@ -253,7 +264,7 @@ class _Cut:
         base, inside = self.source.mesh, []
         index = SourceIndex(base)
         for tag, faces in self.linear.tagged_faces.items():
-            if tag in self.known or not len(faces):
+            if tag in self.known - self.detail or not len(faces):
                 continue
             faces = np.asarray(faces)
             corners = self.linear.nodes[faces]
@@ -269,8 +280,9 @@ class _Cut:
             size = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) ** (1 / 3)
             if len(middle) and np.any(index.locate(middle + AHEAD * size[:, None] * normal).tet >= 0):
                 inside.append(tag)
-        if inside:
-            warnings.warn(f"local faces inside the global body are neither cut, loaded nor held: {', '.join(map(repr, inside))}. If the piece was cut "
+        silent = [tag for tag in inside if tag not in self.detail]
+        if silent:
+            warnings.warn(f"local faces inside the global body are neither cut, loaded nor held: {', '.join(map(repr, silent))}. If the piece was cut "
                           "out there, add them to cut_faces; if they belong to a detail that the global model lacks, name them in detail_faces",
                           SubmodelCutWarning, stacklevel=3)
         return tuple(inside)
@@ -284,6 +296,10 @@ class _Cut:
             tags = ", ".join(repr(tag) for i, tag in enumerate(self.tags) if np.any(differs & (self.of_tag == i)))
             warnings.warn(f"the {name} behind the cut differs from that of the global model by up to {change.max():.3g} (relative) on {tags}: "
                           "both models need the same material there", SubmodelCutWarning, stacklevel=3)
+
+    @property
+    def limit_of_difference(self):
+        return DETAIL_WARNING if self.detail else CUT_WARNING
 
     def jump_advice(self):
         """A hint for global meshes with a crack or an open joint: separate nodes at one position."""
@@ -360,7 +376,7 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
 
     A cut node outside the global mesh is refused unless it is within ``outside_distance_limit`` (m, default 0) of it; it then
     takes the displacement of the nearest boundary point. The result compares the tractions of both models on each cut;
-    a relative difference above 0.3 gives a ``SubmodelCutWarning``. So does another material behind a cut, and a local face inside the global
+    a relative difference above 0.3, or 0.25 with ``detail_faces``, gives a ``SubmodelCutWarning``. So does another material behind a cut, and a local face inside the global
     body that is neither cut, loaded nor held: name the faces of a detail that the global model lacks in ``detail_faces``.
 
     ``global_result`` must be free of thermal strain, which this local model does not have.
@@ -419,9 +435,9 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_traction_difference", "" if base is not global_mesh else
-          "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D", cut.jump_advice)
+          "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D", cut.jump_advice, cut.limit_of_difference)
     return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest,
-                                      inside, global_result)
+                                      inside, tuple(sorted(cut.detail)), global_result)
 
 
 def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result, thermal_conductivity,
@@ -488,8 +504,9 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
                          float(on_face[0][chosen].sum()), float(on_face[1][chosen].sum()), float(reaction[nodes].sum()))
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
-    _warn(cuts, "relative_heat_flux_difference", "", cut.jump_advice)
-    return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest, inside)
+    _warn(cuts, "relative_heat_flux_difference", "", cut.jump_advice, cut.limit_of_difference)
+    return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest, inside,
+                                      tuple(sorted(cut.detail)))
 
 
 @dataclass(frozen=True, eq=False)
