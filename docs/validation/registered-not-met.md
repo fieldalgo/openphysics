@@ -2305,6 +2305,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The straight facets bound both elements' order on the curved interface."
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D vibro-acoustics: not established: "**not met**: p order 1.53"
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): Change of the answers at the tests' size: nonzero modes; Threshold: relative ≤ 1e-9; Result: **registered, not met**: 2.6e-9. The cause is the error of the earlier answers: against eigenpairs polished with 40 digits they were off by up to 3.1e-9, the present ones by 5.4e-12
+  - **Cause:** "The cause is the error of the earlier answers"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D vibro-acoustics: not established: "nonzero modes; Threshold: relative ≤ 1e-9"
 
 ### [viscoelastic.md](../packages/galerkin/viscoelastic.md)
 

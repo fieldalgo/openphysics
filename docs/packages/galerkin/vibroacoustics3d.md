@@ -154,9 +154,12 @@ the tests, not asserted:
 (about 1 nm to 1 km), must agree within 1e-9: they do, for the forced response of V1(b) and for the modes of M1.
 Before this check the coupling blocks differed by a factor ω². The forced solve refused every problem tried of about
 30 µm and below, and some of 1 mm, as a resonance; the modes returned displacements that were off by 4e-4 at 1 µm.
-At the size of the tests, the change moved the forced responses by at most 1.8e-10 and the nonzero modes by at most
-2.6e-9. Against eigenpairs polished with 40 digits, the earlier modes were off by up to 3.1e-9, the present ones by
-5.4e-12.
+At the size of the tests, the change moved the forced responses by at most 1.8e-10.
+
+| Change of the answers at the tests' size | Threshold | Result |
+|---|---|---|
+| forced responses | relative ≤ 1e-9 | met: 1.8e-10 |
+| nonzero modes | relative ≤ 1e-9 | **registered, not met**: 2.6e-9. The cause is the error of the earlier answers: against eigenpairs polished with 40 digits they were off by up to 3.1e-9, the present ones by 5.4e-12 |
 
 **Near a resonance (post hoc, 2026-12-23).** V6's rod was solved on the same discrete system with 50 digits (mpmath).
 The frequency V6 uses is 8.8e-11 (relative) from the resonance at 2286.6137047899983 Hz. It is refused, as before.
@@ -164,8 +167,12 @@ The frequency V6 uses is 8.8e-11 (relative) from the resonance at 2286.613704789
   (1.6e-6 before). Answers are refused from about 1e-9 on (3e-8 before).
 - Balanced but without the second solve, answers within 5e-13 of the resonance would have been accepted with errors up
   to 2.1e-3. That is why the second solve was added.
-- Near 0 Hz, the earlier code returned displacements wrong by 120 % for the 1.5 m rod at 1e-4 Hz. That is now refused.
-  So is a free rod at 0.01 Hz, whose answer was right within 1.9e-4; at 0.02 Hz it is solved.
+- **Changed behavior near 0 Hz.** The earlier code returned displacements wrong by 120 % for the 1.5 m rod at 1e-4 Hz.
+  That is now refused. So is the rod without supports at 0.01 Hz, whose answer was right within 1.9e-4: a refusal is
+  preferred to a possibly wrong answer. At 0.02 Hz it is solved (right within 5.3e-5). The message names both causes,
+  a resonance or a motion without stiffness near 0 Hz, and what to do: change or raise the frequency, hold the solid,
+  or give a fluid face a pressure or an impedance. The displacement of this rod does not grow as F/(ω²m) towards 0 Hz,
+  because the enclosed fluid holds it: it stays at 4.5e-10 m for 1 Pa.
 - The check starts at 64 eps ‖A⁻¹‖₁ = 1e-4. Just below that, at 3e-4 Hz, the displacement is still off by 6.5e-2 and is
   returned, as before; at 0.01 Hz the error is 3.0e-5 (24 cells) and 5.1e-4 (96 cells).
 
