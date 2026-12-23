@@ -1236,13 +1236,20 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   the {limit_mb} MB limit is factored instead." With the diagonal preconditioner its last sentence ends "…is
   factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it." A capped referee's
   message says "factoring it would need more than the {limit_mb} MB limit", a failed one's "the check of its
-  factorization's memory failed ({reason}), so it was not factored".
+  factorization's memory failed ({reason}), so it was not factored". After a memory stop (section 15.4: the first
+  solve began the factorization and the memory limit stopped it, so the second solve iterates alone) `factor_check`
+  is `"memory_stop"`, `factor_mb` is the limit the factorization was stopped at (it needed more), and the message
+  says what happened: "The elastic system of {n} second-order unknowns was not solved: its factorization was
+  stopped at the {limit_mb} MB memory limit, and its iteration ({preconditioner} preconditioner) alone was not
+  accepted." followed by the advice above. It never compares the compact bound with the limit, which can lie
+  under it there.
 - **An iteration stopped for time.** Where the order 2 iteration stops because it cannot finish within the run's
   time (section 15.4) and the factorization is not allowed, the refusal is the same `unsolved`, its `params` adding,
   before `factor_check`, `stopped` `"time"`, `elapsed_s` and `at_least_s` (seconds to one decimal: the time the
   iteration ran, and a lower bound on its solve's whole time from its start) and `iterations`. The message: "The
   elastic system of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner)
-  would not finish within the run's time: after {k} iterations in {e} s it needed at least {b} s." followed by
+  would not finish within the run's time: after {k} iterations in {e} s it needed at least {b} s." (after a
+  memory stop, "its factorization was stopped at the {limit_mb} MB memory limit, and its iteration…") followed by
   the advice above, and, only where `factor_check` is absent or `"referee"` and the machine's physical memory holds
   `factor_mb`, " With a memory limit of at least {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it
   would be factored instead." Nothing changes in records or at order 1.
