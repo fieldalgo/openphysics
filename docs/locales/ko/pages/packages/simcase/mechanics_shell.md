@@ -57,7 +57,7 @@ roof.summary()["strain_energy"]
 | `temperature_change`, `temperature_gradient` | 둘 다, 층만 | 중립면의 K와 두께 방향 K/m, 균일 |
 | `supports` | 판, 필수 | `{변: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | 판, 층만 | `{변: "fixed" \| "normal" \| "tangential"}`: 면내 변위 |
-| `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
+| `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}`. 뒤의 둘은 `"closed": true`를 받음(아래) |
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
 | `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
@@ -70,11 +70,17 @@ roof.summary()["strain_energy"]
 모든 직사각형 문서와 같음). 적층의 재료는 그 층들입니다. `orthotropic`은 판과 쉘 형식이 위의 개수로 읽고, [3D 고체](mechanics_thermoelastic3d.md#직교이방성-재료)가
 물성마다 세 값으로 읽습니다. 다른 물리는 이름으로 거부합니다.
 
-**닫힌 원통이나 구면**은 양 끝이 `ymin` = −πR, `ymax` = πR이며, 거기서 이음매가 붙습니다. 직사각형의 길이는 모두 피코미터의
-정수배인데 πR은 그렇지 않으므로, ±πR에서 1 pm 안에 있는 끝은 ±πR로 봅니다. R = 1 m이면 `length_unit`이 m일 때
-±3.14159265359, mm일 때 ±3141.59265359로 적습니다. 자릿수를 덜 적으면 틈이 남아 갈라진 관으로 풀리므로, 둘레의
-1/1000보다 작은 틈은 거부하고 메시지에서 적을 수를 알려 줍니다. 이음매가 붙으면 요약에 `mesh.closed`가 `true`로 나오고, 아니면 이 키가 없습니다. 갈라진
-관을 풀려면 틈을 더 넓게 두십시오. 닫힌 곡면의 `bottom`이나 `top`에 준 `held`는 이음매 선을 고정합니다.
+**닫힌 원통이나 구면**은 `surface`에 `"closed": true`를 주고 `ymin`, `ymax`를 −πR, πR쯤으로 적습니다. 끝마다 πR의 1 %까지
+어긋나도 되며(R = 1 m이면 3.14로 충분함), 정확한 ±πR로 보고 이음매를 붙입니다.
+
+```json
+"geometry": {"length_unit": "m", "domain": {"xmin": 0, "xmax": 2, "ymin": -3.14, "ymax": 3.14}},
+"surface": {"type": "cylinder", "radius": "1 m", "closed": true}
+```
+
+`closed`가 없으면 두 끝이 피코미터 자리까지 ±πR이어야 합니다(±3.14159265359 m, ±3141.59265359 mm). 자릿수를 덜 적으면 틈이 남아
+갈라진 관으로 풀리므로, 둘레의 1/1000보다 작은 틈은 거부합니다. 갈라진 관을 풀려면 틈을 더 넓게 두십시오. 이음매가 붙으면
+요약에 `mesh.closed`가 `true`로 나오고, 아니면 이 키가 없습니다. 닫힌 곡면의 `bottom`이나 `top`에 준 `held`는 이음매 선을 고정합니다.
 
 풀이 전에 거부(오류 진단은 하나씩):
 - 단면: `thickness`, `youngs_modulus`, `poisson_ratio`와 함께 쓴 `layers`, 빈 `layers`; 단면 없음; 재료를 모르거나,
@@ -123,6 +129,9 @@ roof.summary()["strain_energy"]
 | 사후 | 온도 기울기가 있는 등방 단일 층 적층(mm)을 엔진 직접 호출과 비교(등방 층 경로에 넣은 오류가 잡히지 않은 뒤 더함: 등방 층을 쓰는 예제가 없었음) | SHA-256 같음 | 같음 |
 | R | 위의 거부(풀이 전), 격자 밖 점하중과 지지 없는 판 | 오류 하나씩, 그 코드와 경로 | 충족 |
 | S | `simcase fix`가 `"0.25mm"`를 `"0.25 mm"`로; `simcase explain`이 층, 곡면 반지름, 직교 이방 기록, 재료 축을 SI로 나열; 저장 배열이 결과와 같음 | | 충족 |
+| K1, K2 | `"closed": true`에 3.14, 3.1416, 3.142, 3.14159265359. 원통과 구면(원통은 [진동·좌굴 형식](mechanics_shell_modes.md)도). 정확한 둘레와, 그것으로 부른 엔진과 비교 | SHA-256 같음 | 같음 |
+| K3 | R = 1 nm, 1 mm, 1 km를 1 m와 비교 | ≤ 1e-9 | 충족 |
+| K5 | 평면의 `closed`, 1 % 넘게 어긋난 끝, 한쪽만 닫힌 끝, 거의 닫힌 `"closed": false` | 코드와 경로로 거부 | 충족 |
 | 사후, 이음매 | R = 1 nm부터 1 m까지 피코미터 자리로 적은 둘레를, 정확히 닫힌 원통으로 부른 엔진과 비교 | 붙음; 1e-9 | 충족 |
 
 2026-12-23 전에는 거의 닫힌 곡면을 아무 말 없이 갈라진 것으로 풀었습니다. 한쪽을 고정한 원통(R = 1 m, 길이 2 m, 두께 20 mm,

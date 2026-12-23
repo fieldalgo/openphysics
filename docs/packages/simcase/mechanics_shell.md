@@ -61,7 +61,7 @@ roof.summary()["strain_energy"]
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform |
 | `supports` | plate, required | `{side: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | plate, layers only | `{side: "fixed" \| "normal" \| "tangential"}`: the in-plane displacement |
-| `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}` |
+| `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}`; the last two take `"closed": true` (below) |
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
 | `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
@@ -75,12 +75,18 @@ whose material is on the physics entry); the materials of a laminate are its pli
 plate and shell types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
 of each; any other physics refuses it by name.
 
-**A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
-number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR is taken as ±πR: for R = 1 m write
-±3.14159265359 with `length_unit` m, or ±3141.59265359 with mm. Fewer digits would leave a gap and solve a slit
-tube, so a gap below 1/1000 of the circumference is refused, and the message gives the numbers to write. The summary's
-`mesh.closed` is `true` when the seam was joined, and absent otherwise. For a slit tube leave a wider gap. `held` on
-`bottom` or `top` of a closed surface holds the seam line.
+**A closed cylinder or sphere**: give the surface `"closed": true` and `ymin`, `ymax` about −πR and πR. Each may be off by
+1 % of πR (3.14 for R = 1 m will do) and is then taken as exact, and the seam is joined:
+
+```json
+"geometry": {"length_unit": "m", "domain": {"xmin": 0, "xmax": 2, "ymin": -3.14, "ymax": 3.14}},
+"surface": {"type": "cylinder", "radius": "1 m", "closed": true}
+```
+
+Without `closed`, the ends must be ±πR to the picometre (±3.14159265359 m, ±3141.59265359 mm). Fewer digits would leave a
+gap and solve a slit tube, so a gap below 1/1000 of the circumference is refused. For a slit tube leave a wider gap. The
+summary's `mesh.closed` is `true` when the seam was joined, and absent otherwise. `held` on `bottom` or `top` of a closed
+surface holds the seam line.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
@@ -134,6 +140,9 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
+| K1, K2 | `"closed": true` with 3.14, 3.1416, 3.142 and 3.14159265359, cylinder and sphere (the cylinder also in the [modes and buckling types](mechanics_shell_modes.md)), against the exact circumference and the engine on it | SHA-256 equal | equal |
+| K3 | R = 1 nm, 1 mm, 1 km against 1 m | ≤ 1e-9 | met |
+| K5 | `closed` on a plane, an end more than 1 % off, one closed end, `"closed": false` almost closed | refused, code and path | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
 
 Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
