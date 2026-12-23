@@ -44,6 +44,7 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
+  p2_note:'A quadratic (P2) field: exact at the vertices and edge midpoints, drawn linear on each triangle\'s four sub-triangles; the probe reads the same sub-triangle.',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -77,6 +78,7 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
+  p2_note:'2차(P2) 장: 꼭짓점과 변 중점에서 정확하며, 삼각형마다 네 작은 삼각형 위에서 선형으로 그립니다. 탐침도 같은 작은 삼각형을 읽습니다.',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -136,7 +138,9 @@ export function checkRecord(r,what='The record'){
  const m=r.mesh,n=m.node_count;
  if(!Number.isInteger(n)||f64(m.nodes).length!==2*n)fail(`${what}'s mesh nodes do not match its node count.`);
  const t=u32(m.triangles);if(t.length!==3*m.triangle_count)fail(`${what}'s triangles do not match their count.`);
- for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n;
+ for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n+(f.interpolation==='p2'?m.edge_count:0);
+  if(f.interpolation!==undefined&&!(f.interpolation==='p2'&&f.where==='nodes'&&Number.isInteger(m.edge_count)&&typeof m.edges==='string'&&u32(m.edges).length===2*m.edge_count))
+   fail(`${what}'s field ${f.name} is a P2 field at the nodes and edge midpoints of the mesh's edges, or has no interpolation.`);
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
  if(r.vector){const p=r.vector.interpolation,v=f32(r.vector.values),want=2*(p==='p0'?m.triangle_count:n+(p==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
@@ -292,12 +296,27 @@ export function fieldModel(record,name,{range='all'}={}){
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
 }
+/** S17: a P2 field at barycentric lam in triangle t, linear on the sub-triangle of the four (cut at the edge
+ * midpoints) that holds it, so it is exact at the six nodes; mids are the triangle's midpoint values' indices
+ * (edges a–b, b–c, c–a). */
+export function p2Mids(mesh,t){
+ const {tri,n,edgeIndex}=mesh,a=tri[3*t],b=tri[3*t+1],c=tri[3*t+2],mid=(i,j)=>n+edgeIndex.get(i<j?i*n+j:j*n+i);
+ return [mid(a,b),mid(b,c),mid(c,a)];
+}
+export function p2Value(v,tri,t,mids,[l1,l2,l3]){
+ const va=v[tri[3*t]],vb=v[tri[3*t+1]],vc=v[tri[3*t+2]],ab=v[mids[0]],bc=v[mids[1]],ca=v[mids[2]];
+ if(l1>=0.5)return va*(2*l1-1)+ab*(2*l2)+ca*(2*l3);
+ if(l2>=0.5)return vb*(2*l2-1)+ab*(2*l1)+bc*(2*l3);
+ if(l3>=0.5)return vc*(2*l3-1)+bc*(2*l2)+ca*(2*l1);
+ return ab*(1-2*l3)+bc*(1-2*l1)+ca*(1-2*l2);
+}
 /** A field's value at p: linear in a triangle for a nodal field, the triangle's value otherwise; null outside. */
 export function fieldAt(record,name,p,hit=null){
  const mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
  const f=fieldSpec(record,name),v=fieldValues(record,name);
  if(f.mask&&maskedTriangle(maskOf(record,f.mask),mesh.tri,h.t))return NaN;   // no value there (the probe says so)
  if(f.where==='triangles')return v[h.t];
+ if(f.interpolation==='p2')return p2Value(v,mesh.tri,h.t,p2Mids(mesh,h.t),h.lam);
  const {tri}=mesh;return h.lam[0]*v[tri[3*h.t]]+h.lam[1]*v[tri[3*h.t+1]]+h.lam[2]*v[tri[3*h.t+2]];
 }
 // -- the deformed shape (S10): a record's `deformation` {title, unit, values: x and y at each node} (a displacement at
@@ -673,8 +692,9 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
  if(model.absent)return 0;            // S14: a field given at the last step only is not drawn at another step
  const log=!!model.log,map=log?x=>Math.log10(Math.max(x,model.floor)):x=>x;   // a log field: by log10 of max(value, floor)
  const lo=model.flat?-1:map(min??model.min),hi=model.flat?1:map(max??model.max);   // flat: every value is the middle colour
- const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null;let painted=0;
+ const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null,p2=fieldSpec(record,name).interpolation==='p2';let painted=0;
  for(let t=0;t<nt;t++){
+  const mids=p2?p2Mids(mesh,t):null;
   const s=[0,1,2].map(k=>transform.toScreen([xy[2*tri[3*t+k]],xy[2*tri[3*t+k]+1]]));
   const x0=Math.max(0,Math.floor(Math.min(s[0][0],s[1][0],s[2][0]))),x1=Math.min(image.width-1,Math.ceil(Math.max(s[0][0],s[1][0],s[2][0])));
   const y0=Math.max(0,Math.floor(Math.min(s[0][1],s[1][1],s[2][1]))),y1=Math.min(image.height-1,Math.ceil(Math.max(s[0][1],s[1][1],s[2][1])));
@@ -685,7 +705,7 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
    if(l1<0||l2<0||l3<0)continue;
    if(maskedTriangle(mask,tri,t)){const o=4*(py*image.width+px);if(sample)sample[py*image.width+px]=NaN;
     image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}
-   const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
+   const value=p2?p2Value(v,tri,t,mids,[l1,l2,l3]):nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
    if(value!==value){const o=4*(py*image.width+px);image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}   // S16: no value
    const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi),o=4*(py*image.width+px);
