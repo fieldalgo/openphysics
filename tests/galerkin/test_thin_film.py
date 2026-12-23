@@ -600,6 +600,12 @@ def moving_plate(**changes):
 def test_g16_each_warning_on_one_side_of_its_limit(word, quiet, loud):
     assert not [m for m in messages(quiet) if word in m]
     assert len([m for m in messages(loud) if word in m]) == 1
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = loud()
+    code = next(w.message.code for w in caught if word in str(w.message))
+    assert code == "lowest_pressure" or code in (r[-1] if isinstance(r, tuple) else r).validity
+    assert all(w.filename == __file__ for w in caught)                                    # the warning points at the caller
 
 
 def test_a_travelling_gap_is_judged_by_its_own_slope():

@@ -211,7 +211,7 @@ def test_t3_squeezed_plate_against_blech():
 def test_t11_a_coarse_edge_layer_warns():
     coarse, _ = square_plate(1000.0, "0.015625 mm")
     assert any("edge layer" in m and "damping comes out low" in m for m in coarse.film_warnings)
-    assert any("edge layer" in m for m in coarse.summary()["film_warnings"])
+    assert ["edge_layer"] == [w["code"] for w in coarse.summary()["film_warnings"] if "edge layer" in w["message"]]
     assert not any("edge layer" in m for m in square_plate(100.0, "0.015625 mm")[0].film_warnings)
     fine, got = square_plate(1000.0, "0.03 mm", rim="0.00390625 mm")
     assert not any("edge layer" in m for m in fine.film_warnings)
@@ -347,7 +347,7 @@ def test_t6_engine_warnings_reach_the_result():
     steep = {"type": "linear", "gap": "20 um", "gradient": [0.31, 0]}
     with pytest.warns(tf.ThinFilmWarning, match="gap slope"):
         r = run(Document.from_dict(document(liquid(steep))), verbose=False)
-    assert any("gap slope" in m for m in r.summary()["film_warnings"]) and any("gap slope" in line for line in r.log)
+    assert ["gap_slope"] == [w["code"] for w in r.summary()["film_warnings"] if "gap slope" in w["message"]] and any("gap slope" in line for line in r.log)
 
 
 @pytest.mark.parametrize("entry, fluid", [(liquid(JOURNAL), {}), (gas(JOURNAL), AIR)])
@@ -385,7 +385,7 @@ def test_t13_either_direction_of_motion():
 @pytest.mark.parametrize("short, warned", [(0.0, False), (0.005, True), (0.02, False)])
 def test_t13_a_groove_that_nearly_closes_warns(short, warned):
     r = quiet(bearing(0, 2 * math.pi * (1 - short), 3.0, 1, 0.2, "reynolds", {"left": "0 Pa", "right": "0 Pa", "top": "0 Pa"}))
-    assert any("nearly closes" in m for m in r.film_warnings) == warned
+    assert any("nearly closes" in m for m in r.film_warnings) == warned == ("nearly_closed" in r.film_warning_codes)
 
 
 # ---- T8, T9 the examples ---------------------------------------------------------------------------------------
