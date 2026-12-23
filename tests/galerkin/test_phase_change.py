@@ -452,3 +452,38 @@ def test_an_ordinary_ice_block_melts_without_hitting_the_iteration_cap(n, steps,
     record_property("ice", {"melted_length": melted, "max_iterations": int(r.iteration_count.max())})
     assert int(r.iteration_count.max()) > 50                    # more than the old cap, and it converges
     assert 0.0485 <= melted <= 0.0488                           # the review's 0.04857-0.04869 m at four resolutions
+
+
+# ---- a step that meets the residual target but not the heat balance (review finding 2) ------------------------------
+
+def _slab(steps=1000, t_end=3e5, n=50):
+    """5 cm of ice between walls 10 K above and below melting, run toward the steady state."""
+    mesh = rectangle_mesh(0.05, 0.05 / n, n, 1)
+    times = np.linspace(0.0, t_end, steps + 1)
+    left = {float(t): (263.15 if i == 0 else 283.15) for i, t in enumerate(times)}
+    fixed = {int(i): (lambda t: left[float(t)]) for i in mesh.boundary["left"]}
+    fixed.update({int(i): 263.15 for i in mesh.boundary["right"]})
+    return solve_phase_change_heat(
+        mesh, thermal_conductivity={"solid": 2.22, "liquid": 0.56},
+        volumetric_heat_capacity={"solid": 1.93e6, "liquid": 4.2e6}, volumetric_latent_heat=3.06e8,
+        solidus_temperature=273.15, liquidus_temperature=273.15, time=times,
+        initial_temperature=np.full(mesh.num_nodes, 263.15), prescribed_temperature=fixed)
+
+
+def test_a_step_near_steady_state_iterates_until_its_heat_balance_holds():
+    """The step ending at 80,400 s started at a normalized residual of 6.2e-13, below the target, took no iteration and
+    then failed the solve's own balance check (-1.06e-9 against 1e-10). It now iterates until the balance holds."""
+    r = _slab()
+    S, F, Q = r.heat_storage_rate_per_depth, r.generated_heat_rate_per_depth[1:], r.reaction_heat_rate_per_depth
+    imbalance = np.abs(S.sum(1) - F.sum(1) - Q.sum(1))
+    bound = np.abs(S).sum(1) + np.abs(F).sum(1) + np.abs(Q).sum(1)
+    assert np.all(imbalance <= 1e-10 * bound)
+    assert int(r.iteration_count[267]) >= 1
+
+
+def test_a_balance_that_cannot_be_met_is_refused_in_its_own_words(monkeypatch):
+    monkeypatch.setattr(phase_change, "BALANCE_TOLERANCE", 0.0)
+    with pytest.raises(PhaseChangeConvergenceError) as err:
+        _slab(steps=4, t_end=1200.0)
+    text = str(err.value)
+    assert "heat balance" in text and "np.float64" not in text, text
