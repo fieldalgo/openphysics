@@ -141,7 +141,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 |---|---|
 | `frequencies[j].frequency` | Hz |
 | `frequencies[j].maximum_displacement_amplitude`, `.maximum_displacement_node` | 절점 가운데 가장 큰 \|u\| = √(Σ\|uᵢ\|²)와 그 절점 |
-| `frequencies[j].reaction_force_by_support` | 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
+| `frequencies[j].reaction_force_by_support` | `supports`, `prescribed_displacement` 순서. 두 지지가 공유하는 모서리의 같은 성분을 함께 잡으면 먼저 적은 쪽이 그 반력을 모두 가지며, 지지를 모두 더하면 전체 반력입니다. 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
 | `maximum_relative_residual` | 그 가운데 가장 큰 값 |
 
