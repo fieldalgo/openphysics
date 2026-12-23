@@ -641,8 +641,8 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [crack_growth.md](../packages/galerkin/crack_growth.md)
 
-- **Item** ([Validation](../packages/galerkin/crack_growth.md#validation)): Registered, not met: ΔK_ref = 1 in place of 1e6. In the cases without a warning the crack never starts, so ΔK_ref is not used and the answer is right. Counting only cracks that grow, which was decided after the result, it came in all 6741.
-  - **Cause:** "In the cases without a warning the crack never starts, so ΔK_ref is not used and the answer is right."
+- **Item** ([Validation](../packages/galerkin/crack_growth.md#validation)): Registered, not met: ΔK_ref = 1 in place of 1e6, and no warning in right inputs. In this sample the cracks without a warning never start, so ΔK_ref is not used and the answer is right. Counting only cracks that grow, which was decided after the result, it came in all 6741.
+  - **Cause:** "In this sample the cracks without a warning never start, so ΔK_ref is not used and the answer is right."
   - **Next action:** not documented
   - **Impact:** Fatigue crack growth life by the Paris law: not established: "ΔK_ref = 1 in place of 1e6"
 
