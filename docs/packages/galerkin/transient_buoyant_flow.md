@@ -119,6 +119,10 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   `heat_source_density` takes a callback (points (Q, 2), t). A callback in (x, y) where (x, y, t) is needed is
   refused with the argument named. Constants stay constant. `inward_heat_flux`, `convection` and the materials are
   constant in time. An enclosed fluid part's prescribed velocity is checked for zero net flux at every step.
+  A component with no prescribed temperature and no convection is accepted when it stores heat (rho_c > 0
+  somewhere): unlike the steady problem, the time step's heat mass fixes its level. An insulated air square
+  with a uniform source heats as 300 K + Q t / rho_c to 3.8e-12 K, and with an initial gradient keeps its
+  stored heat to 7.2e-14.
 
 ## Results
 
