@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from galerkin import _explicit_plasticity as xp
-from galerkin import finite_strain_plasticity3d as fs
+from galerkin import _finite_strain_j2 as fs
 
 E, NU, SY, H = 200e3, 0.3, 200.0, 0.05*200e3
 MU = E/(2*(1 + NU))
@@ -49,7 +49,7 @@ def test_p1_point_update_matches_the_implicit_engine():
         dev, eq = np.zeros((1, 3, 3)), np.zeros(1)
         ref = []
         for h in seq:
-            p, _, _, dev, eq, _, _ = fs._point_update(h[None], dev, eq, LAM, MU, SY, H, tangent=False)
+            p, _, _, dev, eq, _, _ = fs.point_update(h[None], dev, eq, LAM, MU, SY, H, tangent=False)
             ref.append((p, dev.copy(), eq.copy()))
         p_scale = max(np.max(np.abs(r[0])) for r in ref)
         d_scale = max(np.max(np.abs(r[1])) for r in ref)

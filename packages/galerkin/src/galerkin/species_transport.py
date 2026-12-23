@@ -598,7 +598,7 @@ class _Problem:
             self.edge_geometry[tag] = self._geometry(self._edges(tag, "boundary"))
         return self.edge_geometry[tag]
 
-    def _own_edge_geo(self, tag):
+    def own_edge_geo(self, tag):
         """The geometry of the edges ``tag`` owns (``tags``): each boundary edge is counted once."""
         self.tags()
         return self._own_geometry[tag]
@@ -685,8 +685,8 @@ class _Problem:
             return {}
         speeds = {}
         for tag in self.tags():
-            edges, pts, shape, wq, normal = self._own_edge_geo(tag)
-            u = self._boundary_velocity(edges, pts, shape, time)
+            edges, pts, shape, wq, normal = self.own_edge_geo(tag)
+            u = self.boundary_velocity(edges, pts, shape, time)
             speeds[tag] = (_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0))
         top = max((v[1] for v in speeds.values()), default=0.0)
         out = {}
@@ -832,13 +832,13 @@ class _Problem:
     def _advective_inflow(self, C, time):
         out = {}
         for tag in self.tags():
-            edges, pts, shape, wq, normal = self._own_edge_geo(tag)
-            un = _einsum("eqi,ei->eq", self._boundary_velocity(edges, pts, shape, time), normal)
+            edges, pts, shape, wq, normal = self.own_edge_geo(tag)
+            un = _einsum("eqi,ei->eq", self.boundary_velocity(edges, pts, shape, time), normal)
             cqe = _einsum("qa,sea->seq", shape, C[:, edges])
             out[tag] = -_einsum("eq,seq,eq->s", wq, cqe, un)
         return out
 
-    def _boundary_velocity(self, edges, pts, shape, time):
+    def boundary_velocity(self, edges, pts, shape, time):
         v = self.velocity
         if v.kind == "none":
             return np.zeros(pts.shape)
@@ -1162,8 +1162,8 @@ def _steady_anchored(problem):
     if problem.velocity.kind != "none":
         speeds = []
         for tag in problem.tags():
-            edges, pts, shape, wq, normal = problem._own_edge_geo(tag)
-            u = problem._boundary_velocity(edges, pts, shape, 0.0)
+            edges, pts, shape, wq, normal = problem.own_edge_geo(tag)
+            u = problem.boundary_velocity(edges, pts, shape, 0.0)
             speeds.append((_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0)))
         top = max((v[1] for v in speeds), default=0.0)
         if top > 0 and any(np.any(un > 1e-12 * top) for un, _ in speeds):
