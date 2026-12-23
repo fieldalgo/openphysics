@@ -37,7 +37,8 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "em_rotating_machine2d", "electrochemistry2d", "porous2d", "mechanics_frame",
                    "conjugate_heat2d", "conjugate_heat3d", "transient_flow", "semiconductor2d", "mechanics_contact2d",
                    "phase_change2d", "mechanics_explicit3d", "species_transport2d", "mechanics_fracture2d", "thin_film2d",
-                   "fsi2d", "participating_radiation2d", "acoustics_thermoviscous2d", "buoyant2d", "runner")
+                   "fsi2d", "participating_radiation2d", "acoustics_thermoviscous2d", "buoyant2d", "transient_buoyant2d",
+                   "runner")
 
 
 @dataclass(frozen=True)

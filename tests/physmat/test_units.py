@@ -956,10 +956,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
     # W-BUOYANT-ENGINE of thermal.buoyant2d (an engine warning without a code of its own): 129 and 53 until then.
-    assert len(codes) == 130
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
+    # W-INPUT-JUMP, W-HEAT-DEFECT, W-NEWTON-RESIDUAL, E-STEP-STOPPED, I-RUN-ESTIMATE and E-RUN-ESTIMATE of
+    # thermal.transient_buoyant2d (a jump of a time-dependent input; the heat defect and Newton's residual of a step;
+    # a step that did not converge; the run estimate and its bounds): 130, 52, 54 and 24 until then.
+    assert len(codes) == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 54
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 57
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
