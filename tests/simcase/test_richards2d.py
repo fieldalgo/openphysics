@@ -560,6 +560,123 @@ def test_k6_the_example_in_other_units(example_run, tmp_path):
     assert_notes(other)
 
 
+# The hydrology units, with exact factors written from their definitions (1 day = 86400 s, 1 cm = 1/100 m), not read
+# from the registry: cm of head, mm/day, cm/day and m/day of flux and conductivity, and day of time.
+DAY = Fraction(86400)
+CM = Fraction(1, 100)
+PER_DAY = {"mm/day": Fraction(1, 1000) / DAY, "cm/day": CM / DAY, "m/day": 1 / DAY}
+
+
+def converted(data, path):
+    """The exact and the double SI value of ``path`` of a document read without a solve."""
+    doc = Document.from_dict(copy.deepcopy(data))
+    node = doc.si
+    for key in path.split("."):
+        node = node[key]
+    return doc.exact(path), node
+
+
+def head_units_document():
+    data = region_document()
+    flow = data["physics"]["ground"]
+    flow["initial_pressure_head"] = "-50 cm"
+    flow["head_tolerance"] = "1e-5 cm"
+    flow["prescribed_pressure_head"] = {"pond": table("s", [0, 1800], "cm", [-100, -20.5])}
+    return data
+
+
+@pytest.mark.parametrize("path, want", [
+    ("physics.ground.initial_pressure_head", Fraction(-50) * CM),
+    ("physics.ground.head_tolerance", Fraction("1e-5") * CM),
+    ("physics.ground.prescribed_pressure_head.pond.values", [Fraction(-100) * CM, Fraction("-20.5") * CM]),
+])
+def test_k6_pressure_heads_in_cm_convert_exactly(path, want):
+    exact, si = converted(head_units_document(), path)
+    assert exact == want
+    assert si == ([float(w) for w in want] if isinstance(want, list) else float(want))
+
+
+@pytest.mark.parametrize("unit", sorted(PER_DAY))
+def test_k6_fluxes_and_conductivities_per_day_convert_exactly(unit):
+    data = region_document()
+    flow = data["physics"]["ground"]
+    flow["inward_volumetric_flux"] = {"inlet": table("s", [0, 1800], unit, [0.25, 3])}
+    flow["rainfall_rate"] = {"top": f"17.5 {unit}"}
+    data["materials"]["sand"]["soil_model"]["saturated_hydraulic_conductivity"] = f"796.608 {unit}"
+    data["materials"]["clay"]["soil_model"]["saturated_hydraulic_conductivity"] = f"0.1728 {unit}"
+    factor = PER_DAY[unit]
+    for path, number in (("physics.ground.inward_volumetric_flux.inlet.values", ["0.25", "3"]),
+                         ("physics.ground.rainfall_rate.top", "17.5"),
+                         ("materials.sand.soil_model.saturated_hydraulic_conductivity", "796.608"),
+                         ("materials.clay.soil_model.saturated_hydraulic_conductivity", "0.1728")):
+        exact, si = converted(data, path)
+        want = [Fraction(n) * factor for n in number] if isinstance(number, list) else Fraction(number) * factor
+        assert exact == want, (unit, path)
+        assert si == ([float(w) for w in want] if isinstance(want, list) else float(want)), (unit, path)
+
+
+def test_k6_study_and_table_times_in_days_convert_exactly():
+    data = region_document()
+    data["study"]["time"] = {"unit": "day", "values": [0, 0.0125, 0.025]}
+    data["physics"]["ground"]["prescribed_pressure_head"]["pond"]["time"] = {"unit": "day", "values": [0, 0.025]}
+    for path, want in (("study.time", [Fraction(0), Fraction("0.0125") * DAY, Fraction("0.025") * DAY]),
+                       ("physics.ground.prescribed_pressure_head.pond.time", [Fraction(0), Fraction("0.025") * DAY])):
+        exact, si = converted(data, path)
+        assert exact == want and si == [float(w) for w in want], path
+    assert converted(data, "study.time")[1] == [0.0, 1080.0, 2160.0]
+
+
+def _in_study_time(data, unit):
+    data["study"]["time"]["unit"] = unit
+    return "study.time.unit"
+
+
+def _in_rain(data, unit):
+    data["physics"]["flow"]["rainfall_rate"]["top"] = f"2 {unit}"
+    return "physics.flow.rainfall_rate.top"
+
+
+def _in_conductivity(data, unit):
+    data["physics"]["flow"]["soil_model"]["saturated_hydraulic_conductivity"] = f"2 {unit}"
+    return "physics.flow.soil_model.saturated_hydraulic_conductivity"
+
+
+def _in_flux(data, unit):
+    data["physics"]["flow"]["inward_volumetric_flux"] = {"left": f"2 {unit}"}
+    return "physics.flow.inward_volumetric_flux.left"
+
+
+@pytest.mark.parametrize("unit, place, written", [("d", _in_study_time, "write day"), ("mm/d", _in_rain, "write mm/day"),
+                                                  ("cm/d", _in_conductivity, "write cm/day"),
+                                                  ("m/d", _in_flux, "write m/day")])
+def test_k6_the_symbol_d_of_the_day_is_refused_by_name(unit, place, written):
+    """d is the deci prefix too, and each unit has one accepted spelling: d is refused, naming day."""
+    data = example()
+    where = place(data, unit)
+    with pytest.raises(DocumentError) as info:
+        Document.from_dict(data)
+    found = [d for d in info.value.diagnostics if d.path == where]
+    assert found and found[0].code == "E-UNIT-NOT-ACCEPTED" and written in found[0].message, found
+
+
+def test_k6_the_example_in_days_and_centimetres_equals_the_example_in_seconds_and_metres():
+    """Three steps of 0.05 day (4320 s); the rain 240 mm/day is 10 mm/h, K_s 7.96608 m/day is 9.22e-5 m/s, and the
+    tolerance 1e-4 cm is 1e-6 m: each the same exact value, so the same doubles and the same solve."""
+    seconds = short_example(3, rainfall_rate={"top": "10 mm/h"}, head_tolerance="1e-6 m")
+    seconds["study"]["time"] = {"unit": "s", "values": [0, 4320, 8640, 12960]}
+    days = short_example(3, rainfall_rate={"top": "240 mm/day"}, head_tolerance="1e-4 cm")
+    days["study"]["time"] = {"unit": "day", "values": [0, 0.05, 0.1, 0.15]}
+    days["physics"]["flow"]["soil_model"]["saturated_hydraulic_conductivity"] = "7.96608 m/day"
+    a, b = solved(seconds), solved(days)
+    for key in ("rainfall_rate", "head_tolerance"):
+        assert a.doc.si["physics"]["flow"][key] == b.doc.si["physics"]["flow"][key], key
+    assert a.doc.si["study"]["time"] == b.doc.si["study"]["time"] == [0.0, 4320.0, 8640.0, 12960.0]
+    assert (a.doc.si["physics"]["flow"]["soil_model"]["saturated_hydraulic_conductivity"]
+            == b.doc.si["physics"]["flow"]["soil_model"]["saturated_hydraulic_conductivity"] == 9.22e-5)
+    assert arrays_identical(a, b)
+    assert_notes(b)
+
+
 # ----------------------------------------------------------------------------- K7 (refusals)
 
 def edit(data, path, value=None, delete=False):
