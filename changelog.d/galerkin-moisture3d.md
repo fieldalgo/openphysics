@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **3D moisture diffusion and hygroscopic swelling** (`galerkin.moisture3d`). `solve_transient_moisture_3d` and `solve_steady_moisture_3d` solve Fick's law for the relative humidity, which is continuous where the concentration jumps between materials, with regions that take up no moisture; the mass balance closes to 1e-10 with a sudden exposure reported apart. `solve_hygrothermal_elasticity_3d` gives the stresses of the swelling, alone or with a temperature change, isotropic or anisotropic, on linear and ten-node tetrahedra. Criteria registered before the implementation: second order in space against one- and two-layer series (finest error 0.08 % or less), warpage of a swollen layer on copper to 0.009 %, the warpage history of a plate exposed on one face to 0.51 % (32 layers; 8 layers are 2.9 % off), scikit-fem weak forms to 2.3e-14, five injected faults caught. References in the new `refsol.moisture`. `physmat` registers `moisture_concentration`, `hygroscopic_expansion_coefficient`, `moisture_mass`, `exposure_mass` and `moisture_mass_rate`. [Page](docs/packages/galerkin/moisture3d.md).
+
+## 한국어
+
+- `galerkin`: **3D 수분 확산과 흡습 팽윤**(`galerkin.moisture3d`)을 더했습니다. `solve_transient_moisture_3d`와 `solve_steady_moisture_3d`는 상대 습도에 대한 Fick 법칙을 풉니다. 농도가 재료 사이에서 뛰어도 상대 습도는 연속이며, 수분을 흡수하지 않는 영역을 둘 수 있습니다. 갑작스런 노출은 따로 보고하고 질량 수지는 1e-10까지 닫힙니다. `solve_hygrothermal_elasticity_3d`는 팽윤 응력을 단독으로 또는 온도 변화와 함께, 등방·이방 재료와 선형·10절점 사면체에서 구합니다. 구현 전에 등록한 기준: 한 층과 두 층 급수에 대해 공간 2차(최종 오차 0.08 % 이하), 구리 위 팽윤 층의 휨 0.009 %, 한 면을 노출한 판의 휨 이력 0.51 %(32층. 8층은 2.9 %), scikit-fem 약형식 2.3e-14, 결함 다섯 모두 검출. 기준 해는 새 `refsol.moisture`에 있습니다. `physmat`에 `moisture_concentration`, `hygroscopic_expansion_coefficient`, `moisture_mass`, `exposure_mass`, `moisture_mass_rate`를 등록했습니다. [문서](packages/galerkin/moisture3d.md).

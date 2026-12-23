@@ -772,9 +772,10 @@ class ElasticEquilibrium:
     def _add_internal_magnitudes(self, force_scale, element_force):
         np.add.at(force_scale, self.mesh.tets, np.abs(element_force))
 
-    def fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
+    def fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None, swelling=None):
         """The result's fields, with ``_solver_path``: what this solve did (``solver_path``)."""
-        out = self._accepted_fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+        out = self._accepted_fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion,
+                                    swelling=swelling)
         out["_solver_path"] = self.solver_path()
         return out
 
@@ -788,20 +789,23 @@ class ElasticEquilibrium:
                                      "iterations": int(solver.iterations), "factorized": bool(solver.factorizations)})
         return MappingProxyType({"preconditioner": None, "iterations": 0, "factorized": solver is not None})
 
-    def _accepted_fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
+    def _accepted_fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None, swelling=None):
         solver = self.factor
         if not isinstance(solver, _spd_solve.RepeatedSolve):
-            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion,
+                                swelling=swelling)
         before = solver.iterated
         try:
-            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion,
+                                swelling=swelling)
         except ValueError:
             if solver.iterated == before:           # nothing here came from the iteration: the refusal stands
                 raise
         solver.use_direct()                         # a check failed on an iterated result: the direct solve decides
-        return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+        return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion,
+                            swelling=swelling)
 
-    def _fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
+    def _fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None, swelling=None):
         mesh = self.mesh
         rhs = self._load(thermal_strain)
         independent = self.prescribed.copy()
@@ -884,7 +888,7 @@ class ElasticEquilibrium:
         # large support translation can round away an entire thin layer's strain.
         section_u = displacement.copy() if self.translation is None else displacement
         section_u.flags.writeable = False
-        section = SectionField(self.section_space, section_u, temperature_delta, expansion)
+        section = SectionField(self.section_space, section_u, temperature_delta, expansion, swelling)
         if self.translation is not None:
             displacement = displacement + self.translation
             displacement.ravel()[self.held_copies] = self.held_values
