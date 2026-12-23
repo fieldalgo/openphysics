@@ -23,6 +23,7 @@
       "galerkin.electrostatic_actuation",
       "galerkin.electroquasistatic",
       "galerkin.electroquasistatic3d",
+      "galerkin.electrostatic_actuation3d",
       "galerkin.magnetostatics",
       "galerkin.eddy_current",
       "galerkin.stokes",

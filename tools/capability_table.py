@@ -206,6 +206,8 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Electroquasistatics: charge relaxation, lossy dielectrics", "준정전 해석: 전하 이완, 손실 유전체",
         ("electroquasistatic3d",), ("em.transient_electroquasistatic3d", "em.electroquasistatic3d"), "3D",
         "transient, frequency", "linear", S + "em_electroquasistatic3d.md#validation-2026-12-24"),
+    Row("em", "Electrostatic actuation and pull-in of a stiff 3D structure with an initial stress", "초기응력이 있는 단단한 3D 구조의 정전 구동과 풀인",
+        ("electrostatic_actuation3d", "_actuation3d"), (), "3D", "steady", "nonlinear", G + "electrostatic_actuation3d.md#validation"),
     Row("em", "Boundary-element (panel) electrostatics", "경계요소(패널) 정전기", ("panel_electrostatics",), (),
         "3D", "steady", "linear", G + "panel_electrostatics.md#validation"),
     Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"),
