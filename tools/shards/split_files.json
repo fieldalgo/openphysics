@@ -14,7 +14,7 @@
    "shares": [
     "fixture cavity_1e4"
    ],
-   "why": "none of its slow tests uses the cavity of the module fixture (cavity_1e4); the tests that do stay together"
+   "why": "none of its slow tests uses the cavity of the module fixture (cavity_1e4); the tests that do stay together cavity_1e4 is one solve that only the scaling checks b6 and one injection read; they are not listed and stay together with the rest, and the listed tests solve their own"
   },
   "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
    "split": false,
