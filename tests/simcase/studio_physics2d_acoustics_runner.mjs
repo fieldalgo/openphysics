@@ -43,6 +43,9 @@ if(a==='tables'){
   boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),
   bars:r.fields.map(f=>{const m=P.fieldModel(r,f.name,request.range?{range:request.range}:{});
    return {name:f.name,min:m.min,max:m.max,flat:m.flat,log:!!m.log,floor:m.floor??null,logNote:m.logNote??null,maskNote:m.maskNote??null,rangeNote:m.rangeNote??null};})};
+}else if(a==='tables_every'){
+ answer=Array.from({length:P.instantsOf(request.record)},(_,k)=>{const r=P.atInstant(request.record,k);
+  return {point:P.instantText(request.record,k),values:P.valueRows(r),balance:P.balanceText(r),boundary:P.boundaryTable(r)};});
 }else if(a==='strings'){
  answer=[P.STRINGS,C.STRINGS];
 }else if(a==='confirm'){
@@ -123,6 +126,14 @@ if(a==='tables'){
  const r=at();answer=request.points.map(p=>{const v=P.fieldAt(r,request.field,p);return v===null?null:Number.isNaN(v)?'nan':v;});
 }else if(a==='spectrum'){
  const r=at(),h=P.historyOf(r);answer={history:h,svg:V.spectrumSvg(h,{at:request.at??null})};
+}else if(a==='check_record'){
+ try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={ok:false,error:e.message};}
+}else if(a==='dropped'){
+ // a frequency without fields: its note, the pixels painted, the probe at the domain's centre, the kept-fields words
+ const r=at(),f=r.default_field,w=40,h=40,image={width:w,height:h,data:new Uint8ClampedArray(4*w*h)};
+ const d=P.meshOf(r).domain,tr=P.makeTransform(d,w,h,{margin:0}),c=[(d.xmin+d.xmax)/2,(d.ymin+d.ymax)/2];
+ answer={note:P.fieldModel(r,f).absentNote??null,painted:P.paintField(image,r,f,tr),probe:P.probeText(r,f,c),
+  kept:P.keptText(request.record),vector:r.vector??null};
 }else if(a==='paint'){
  const r=at(),w=request.width,h=request.height,image={width:w,height:h,data:new Uint8ClampedArray(4*w*h)},sample=new Float64Array(w*h).fill(Infinity);
  const tr=P.makeTransform(P.meshOf(r).domain,w,h,{margin:0});
