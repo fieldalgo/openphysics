@@ -71,6 +71,8 @@ lumped elements and
 | `capacitor` | `capacitance`, above 0; optional `electric_potential`, its voltage at the first time (0 V when absent) |
 | `voltage_source` | `electric_potential`, a drive as above |
 | `current_source` | `current`, a drive as above |
+| `diode` | `resistance` (conducting) below `blocking_resistance`; optional `electric_potential`, the forward threshold, one number (0 V when absent) |
+| `switch` | `resistance` (closed) below `blocking_resistance` (open); `time`, the instants at which it turns over; optional `closed`, its state before the first one (`false` when absent) |
 
 - `nodes` is [positive, negative]. A voltage is v(positive) − v(negative), and a current is positive when it flows through
   the element from the positive to the negative node. A source that supplies power therefore has a negative absorbed power.
@@ -82,6 +84,22 @@ lumped elements and
 - `windings` are stranded windings of a planar component, and need a circuit:
   `{name: {"sides": {region: {"turn_count": N, "direction": "+z" | "-z"}}, "nodes": [p, n]}}`. Windings may share a region.
 - Names of elements, coils, conductors and windings are all different.
+
+**Diodes and switches.** A switch with a freewheeling diode:
+
+```json
+"q": {"element": "switch", "nodes": ["a", "b"], "resistance": "10 mOhm", "blocking_resistance": "1e4 kOhm",
+      "closed": true, "time": {"unit": "ms", "values": [4]}},
+"d": {"element": "diode", "nodes": ["0", "b"], "resistance": "10 mOhm", "blocking_resistance": "1e4 kOhm",
+      "electric_potential": "0.7 V"}
+```
+
+- A diode conducts from its first node to its second. Keep `blocking_resistance` at 1e8 Ω (1e5 kOhm) or less: voltages lose digits above.
+- Every instant of a switch is one of `study.time`'s; the new state acts from the next step.
+- A switch that opens while the current of a winding or inductor has no other path is refused with
+  `E-INTERRUPTED-CURRENT` at the switch, during the solve. Give the current a path: a freewheeling diode, a resistance across the winding or a snubber.
+- `W-DIODE-CHATTER` names a diode that changes state in four steps in a row: its state follows the time step, not the circuit.
+- The [engine's page](../galerkin/circuit_eddy_current.md#diodes-and-switches) describes the model and what counts as interrupted.
 
 A node without a path to ground, a loop of voltage sources, a cut set of current sources and every wrong key are refused
 before meshing.
@@ -104,6 +122,10 @@ drive of every source is its voltage, `electric_potential`. More arrays, one col
 | `node_electric_potential` | every node |
 | `flux_linkage` | every coil and winding |
 | `stored_energy` | every inductor and capacitor |
+
+With diodes or switches there are also `element_conducting` (0 or 1; one column per diode and switch) and
+`numerical_dissipation`, the energy in J that a step supplies and that neither a loss nor the stored energies account for: check it where a
+switch opens. The summary gives its largest value with its time, and each element's `state_change_count`.
 
 `field_components` in `summary.json` names the columns. Its `circuit` block gives each element's values at the last
 instant and their largest magnitudes. Index 0 is the state before the sources act: only the capacitors have a voltage.
@@ -175,7 +197,21 @@ own tests, whose results were known:
 | C4 | a source and a resistor against the coil's own `electric_potential` and `resistance` | ≤ 1e-10 | 7.7e-15 |
 | C5 | the same document in F, kV, kOhm, nH and ms | ≤ 1e-12 | 0 |
 | C6 | sum of the absorbed powers | ≤ 1e-10 of the largest | 2.2e-14 |
-| R1 | 25 refusals, before meshing | code and path | all |
+| R1 | 23 refusals, before meshing | code and path | all |
+
+**With diodes and switches** (`tests/simcase/test_em_transient_eddy2d_switching.py`), registered before implementation
+(2026-12-23), the same two kernels; K1 to K3 use the engine tests' mesh, steps and thresholds, whose results were known:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| D3 | the document against the engine called with the test's own elements: a rectifier, a buck converter, a cut with a freewheeling diode | SHA-256 of every array identical | identical, all three |
+| D4 | the three circuit documents of D1 before and after diodes and switches were added; measured once | identical bytes | identical |
+| K1 | half-wave rectifier, 1,200 steps a period, threshold 0 and 0.7 V, against its closed form | ≤ 1e-4 of the largest current | 3.7e-5, 3.8e-5 |
+| K2 | full bridge, output voltage | ≤ 1e-6 of 10 V | 1.9e-9 |
+| K3 | the first ten periods of a buck converter, 40 steps a period, against the exact maps: current; output voltage | ≤ 1e-3 of the largest | 4.5e-4; 3.2e-4 |
+| X1 | a cut without a path; the same with a freewheeling diode | `E-INTERRUPTED-CURRENT` at the switch; solved | met |
+| X2 | a diode that alternates with the step | one `W-DIODE-CHATTER` at the diode, none in K1 to K3 | met |
+| R2 | 13 refusals, before meshing | code and path | all |
 
 The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
 It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a
@@ -185,7 +221,7 @@ document lists its times (the examples write them out).
 
 - On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh loses flux beside a large permeability: voltages and energy are too low, roughly by the share it
   names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
-- A circuit has no diodes and switches in a document yet; the engine has them. It reads no netlist. Studio does not run
+- Switches turn over at given instants only, not on a voltage or current. A circuit reads no netlist. Studio does not run
   a document with a circuit.
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
 - Studio runs a document with a `core_loss` block but does not show the core loss.

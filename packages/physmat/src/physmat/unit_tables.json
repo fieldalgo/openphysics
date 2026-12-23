@@ -4677,6 +4677,7 @@
   "normal_stress": "normal_stress",
   "normal_velocity": "normal_velocity",
   "nusselt_number": "nusselt_number",
+  "numerical_dissipation": "numerical_dissipation",
   "offset": "offset",
   "ogden_exponent": "ogden_exponent",
   "ogden_relative_weight": "ogden_relative_weight",

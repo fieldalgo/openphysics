@@ -409,6 +409,8 @@
   "W-MESH-CHANGE": {"severity": "warning", "en": "The result changed much between two meshes: the mesh is not shown to be right.", "ko": "두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음."},
   "W-SECTOR-ODD-CELLS": {"severity": "warning", "en": "A sector of a machine, or a gap between sectors, spans an odd number of cells: a symmetric machine then has a false torque.", "ko": "기계의 섹터나 섹터 사이 틈이 홀수 칸에 걸침: 대칭인 기계에도 가짜 토크가 생김."},
   "W-CURRENT-STEP": {"severity": "warning", "en": "A current step from rest under BDF2 started after one backward-Euler step: the voltage after the step undershoots.", "ko": "후진 Euler 한 걸음 뒤에 시작한 BDF2에서 정지 상태의 전류 계단: 계단 뒤 전압이 아래로 넘침."},
+  "E-INTERRUPTED-CURRENT": {"severity": "error", "en": "A switch opens while the current of a winding or inductor has no other path.", "ko": "권선이나 인덕터의 전류에 다른 길이 없는데 스위치가 열림."},
+  "W-DIODE-CHATTER": {"severity": "warning", "en": "A diode changes state in every time step, so its state follows the step and not the circuit.", "ko": "다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름."},
   "W-TRACE-LIMITED": {"severity": "warning", "en": "A particle or ray trace ended paths at one of its limits, left the range where its model holds, or took steps too coarse for its paths; the message says which.", "ko": "입자나 광선 추적이 한도에 걸려 경로를 끝냈거나 모델이 맞는 범위를 벗어났거나 경로에 비해 단계가 거침. 무엇인지 메시지가 밝힘."},
   "W-MOVING-PECLET": {"severity": "warning", "en": "A moving conductor runs with an element magnetic Peclet number above 1 (accept_peclet): the Galerkin solution may oscillate or be wrong in some quantities.", "ko": "움직이는 도체가 1을 넘는 요소 자기 Péclet 수로 풀림(accept_peclet): Galerkin 해가 진동하거나 일부 양이 틀릴 수 있음.", "raised_by": ["simcase.em_moving_conductor3d"]},
   "W-MOVING-FLUX-WALL-EXIT": {"severity": "warning", "en": "A moving conductor leaves the domain through a flux wall: a thin layer forms there; leave those faces natural.", "ko": "움직이는 도체가 자속 벽으로 도메인을 나감: 거기에 얇은 층이 생기므로 그 면은 자연 조건으로 두어야 함.", "raised_by": ["simcase.em_moving_conductor3d"]},
@@ -481,6 +483,7 @@
   "element_current": {"dimension": {"I": 1}, "unit": "A", "menu": ["A"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Current through an element of a circuit, positive from its positive to its negative node (output).", "ko": "회로 소자를 지나는 전류. 양의 절점에서 음의 절점으로 흐를 때 양수(출력)."}},
   "element_electric_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Voltage of an element of a circuit, positive node minus negative node (output).", "ko": "회로 소자의 전압. 양의 절점 전위에서 음의 절점 전위를 뺀 값(출력)."}},
   "element_electric_power": {"dimension": {"M": 1, "L": 2, "T": -3}, "unit": "W", "menu": ["W"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Power an element of a circuit absorbs; negative for a source that supplies (output).", "ko": "회로 소자가 흡수하는 전력. 공급하는 전원은 음수(출력)."}},
+  "numerical_dissipation": {"dimension": {"M": 1, "L": 2, "T": -2}, "unit": "J", "menu": ["J"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Energy a time step of a coupled circuit supplies that neither a loss nor the stored energies account for (output).", "ko": "결합 회로의 시간 단계에서 공급되었으나 손실에도 저장 에너지에도 잡히지 않은 에너지(출력)."}},
   "node_electric_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Potential of a node of a circuit against its ground (output).", "ko": "접지에 대한 회로 절점의 전위(출력)."}},
   "electrode_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["mV", "V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed"]}, "description": {"en": "Potential of an electrode: of an equipotential conductor set, the prescribed voltage or, for a floating electrode, the solved one (output); of an electrochemical electrode, the applied potential V_e (input).", "ko": "전극의 전위: 등전위 도체 집합이면 지정 전압 또는 부유 전극의 푼 전위(출력), 전기화학 전극이면 가한 전위 V_e(입력)."}},
   "concentration": {"dimension": {"N": 1, "L": -3}, "unit": "mol/m^3", "menu": ["mol/m^3", "mmol/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["initial", "prescribed", "reference", "bulk"], "statistic": ["minimum", "maximum"]}, "description": {"en": "Amount-of-substance concentration of a dissolved species.", "ko": "용존 화학종의 물질량 농도."}},
@@ -2323,7 +2326,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Resistance of a diode that blocks or of an open switch.", "ko": "차단 상태인 다이오드나 열린 스위치의 저항."}
   },
   "conductance_per_depth": {
