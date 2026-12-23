@@ -511,7 +511,11 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
  const current=status.find(s=>s.current);
- if(!current)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));
+ // the line says the current model has no result only when no run of it is listed at all: a finished study run
+ // below would otherwise read as nothing having been made (stage 8, the structural walk)
+ const studyFamilies=['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep'];
+ const currentStudy=records.some(r=>studyFamilies.includes(cadResultFamily(r.result))&&runStatus(r,doc,settings).current);
+ if(!current){if(!currentStudy)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));}
  else{
   const rows=resultRows(current.record),w=x=>`${Number(x.toPrecision(6))} W`;
   const table=(caption,head,body,keys=null)=>{const t=el('table',{},el('caption',{},caption));const h=el('tr');for(const x of head)h.append(el('th',{},x));t.append(h);

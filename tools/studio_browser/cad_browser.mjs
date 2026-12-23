@@ -515,6 +515,30 @@ try {
       && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas, sb);
   }
 
+  // ---- RN: Results says "No result of the current model yet." only when no run of the current model is listed ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const tension = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension;
+    const rn = await tab.evaluate(async (record) => {
+      const M = await import('/workspace-assets/workspace-cad-materials.mjs');
+      const host = document.createElement('div'); document.body.append(host);
+      const mount = doc => { host.replaceChildren(); M.mountPhysicsPanels(host, doc, null, {word: en => en, apply: () => {}, ops: null, state: {}, records: [record], settings: record.settings}); };
+      mount(record.document);
+      const current = {none: !!host.querySelector('#cad-results-none'), runs: host.querySelectorAll('#cad-results details[data-run]').length};
+      // a changed model: the study run is an earlier model's, so the line comes back
+      mount({...record.document, name: record.document.name, commands: record.document.commands.map(c => c.op === 'extrude' ? {...c, depth: (c.depth ?? 1) * 2} : c)});
+      const changed = {none: host.querySelector('#cad-results-none')?.textContent ?? null};
+      host.remove();
+      return {current, changed};
+    }, tension);
+    await tab.close();
+    check('RN Results says there is no result of the current model only when no run of it is listed',
+      rn.current.none === false && rn.current.runs === 1 && rn.changed.none === 'No result of the current model yet.', rn);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');
