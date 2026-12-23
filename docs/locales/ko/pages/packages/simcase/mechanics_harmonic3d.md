@@ -52,6 +52,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`)를 인정함 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중 진폭, `mechanics.elasticity3d`와 같고 모두 같은 위상; 적어도 하나 필요 |
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
@@ -128,7 +129,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 ## 한계
 
 - **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 공진이 높게 나옵니다(예제의 첫
-  고유진동수는 이 메시에서 559 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz). 공진을 믿기 전에 두께 방향으로
+  고유진동수는 이 메시에서 559 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz). 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). 공진을 믿기 전에 두께 방향으로
   메시를 줄이십시오.
 - 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
 - Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.

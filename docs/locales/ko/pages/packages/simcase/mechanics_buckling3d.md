@@ -50,6 +50,7 @@ result.summary()["modes"]          # [{"index": 1, "load_factor": {"value": ...,
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio` | `mechanics.elasticity3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`과 `W-P2-THIN-PLATE`)를 인정함 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같음; 적어도 하나 필요 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 양의 하중 배수 몇 개, 1부터 100까지의 정수 |
 | `physics.<name>.stress_free_temperature`와 열 키 `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | [열 예응력](#열-예응력), `mechanics.thermoelastic3d`와 같음; 함께 줍니다 |

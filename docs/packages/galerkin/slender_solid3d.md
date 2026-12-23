@@ -1,0 +1,100 @@
+# Slender and thin 3D solids: when tetrahedra are too few or too long
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/slender_solid3d.md)
+
+[galerkin overview](overview.md)
+
+A bar or a plate modelled as a 3D solid bends, and tetrahedra can be far too stiff for that without any sign in the
+result. `slender_solids` says, from the mesh and the supports alone, which solids are at risk, and the structural solvers
+warn with it.
+
+```python
+from galerkin.mesh3d import box_mesh
+from galerkin.slender_solid3d import slender_solids
+
+mesh = box_mesh(0.12, 0.018, 0.012, 24, 4, 3)
+clamp = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
+for solid in slender_solids(mesh, prescribed_displacement=clamp):
+    print("xyz"[solid.axis], solid.elements_across, "elements across; use at most", solid.advised_extent, "m")
+```
+
+These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` (four-node tetrahedra) or
+`CoarseThinPlateWarning` (ten-node) for the worst solid, at the line that called them: `solve_elasticity_3d`,
+`solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
+`solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; and `solve_linear_buckling_3d`
+and `solve_prestressed_modes_3d` through the static solve of their prestress. A warning changes no result. Silence a solve you have checked with
+`warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
+its solves in `with slender_solids_reported():`.
+
+The 3D structure documents of simcase turn the same result into the warnings
+[`W-P1-LOCKING` and `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending).
+
+## What is reported
+
+`slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the
+solvers take them, and returns a list of `SlenderSolid3D`, worst first. Along each of x, y and z, for each solid (tetrahedra
+joined by shared nodes):
+
+| Quantity | Meaning |
+|---|---|
+| `thickness` t | the solid's extent along `axis` |
+| `reach` S | the largest distance, in the plane normal to `axis`, from a node to the nearest node whose displacement along `axis` is prescribed; 0 for a solid held over its base |
+| `element_extent` l | the median over its tetrahedra of their largest extent along x, y or z |
+| `elements_across` | t / l |
+| `plate_ratio` | l² / (t S) |
+| `advised_extent` | an element size at which the solid is not reported: t / 8, or √(t S) for ten-node tetrahedra |
+
+A solid is reported when S ≥ 2 t and
+
+- **four-node tetrahedra:** fewer than 6 elements lie across the thickness. The error follows t / l and hardly the
+  slenderness: [table](../simcase/mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending);
+- **ten-node tetrahedra:** l² / (t S) exceeds 1, and the solid is at least 2 l wide in both other directions.
+
+Ten-node plates one element thick, uniform load, deflection error against 27-node hexahedra. At one value of l² / (t S) it
+is the same for S from 10 to 200 thicknesses:
+
+| l² / (t S) | Simply supported | Clamped |
+|---|---|---|
+| 6.25 | −52 to −57 % | −66 to −73 % |
+| 3.1 | −22 to −24 % | −32 to −37 % |
+| 1.56 | −8 to −10 % | −13 to −18 % |
+| 0.78 | −2 to −3 % | −4 to −6 % |
+| 0.39 | −1 % | −2 to −4 % |
+
+The thresholds were chosen from these tables. On plates not used for them (2:1, simply supported, Poisson ratio 0, S of 30 and
+80 thicknesses, against Navier's series) a ratio of 2.5 gave −8 %, reported, and 0.5 gave −1 %, not reported.
+
+## How far each model goes
+
+Error against beam and thin-plate theory, one element through the thickness, by length over thickness. The bar is clamped at
+one end with 40 elements along it; the plate is simply supported, 8 × 8 elements on a quarter for the solids and 16 × 16 on the
+whole plate for the shell. "Refused" means that the solver stopped with an error.
+
+| Bar | 100 | 200 | 300 | 500 | 1000 |
+|---|---|---|---|---|---|
+| Deflection, four-node tetrahedra | **−91 %** | **−97 %** | **−98 %** | **−99 %** | **−100 %** |
+| Deflection, ten-node tetrahedra | −0.55 % | −0.56 % | −0.56 % | −0.56 % | −0.57 % |
+| First frequency, four-node tetrahedra | **+211 %** | **+458 %** | **+696 %** | **+1190 %** | **+2450 %** |
+| First frequency, ten-node tetrahedra | +0.33 % | refused | refused | refused | refused |
+
+| Plate | 100 | 200 | 300 | 500 | 1000 |
+|---|---|---|---|---|---|
+| Deflection, ten-node tetrahedra | −2.7 % | −7.6 % | **−14 %** | **−30 %** | **−60 %** |
+| First frequency, ten-node tetrahedra | +1.5 % | +4.6 % | **+9.0 %** | refused | refused |
+| Deflection, [shell](shell.md) | +0.57 % | +0.53 % | +0.53 % | +0.52 % | +0.52 % |
+| First frequency, [shell](shell.md) | 0.00 % | +0.03 % | +0.04 % | +0.04 % | +0.04 % |
+
+For a plate or a curved panel use the [shell](shell.md) or the [plate](mindlin_plate.md); for bars, a
+[frame](frame3d.md). For a solid that must stay 3D, use ten-node tetrahedra (`QuadraticMesh3D`) or
+[hexahedra](hexahedra.md).
+
+## What it misses
+
+- **The load is not looked at.** A bar in pure tension or compression is reported although it is solved well.
+- A wide cantilever on ten-node tetrahedra bends one way only and is reported too: at 8 elements along it, l² / (t S) of 3.1
+  went with an error of −4 %.
+- Only the outer box of each solid is read. A thin part of a thick solid, a tube, a shell, an L-shape and a solid that is thin
+  along another direction than x, y or z are not reported.
+- A solid shorter than 2 thicknesses is not reported, although a coarse mesh of it is inaccurate too: a cube pushed
+  sideways deflects 33 % too little on 2 four-node elements.
+- Bonded interfaces that join solids of separate nodes are not seen: each side is read alone, with its own supports.
