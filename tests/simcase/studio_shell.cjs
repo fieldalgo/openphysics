@@ -116,6 +116,13 @@ test('laminate documents: a named laminate, failure output or the ply-discount s
  assert.equal(M.entryOf(example('plate_angle_ply_clamped')).e.type,'mechanics.plate2d');
 });
 
+test('a shell whose held sides have values is refused by name, not shown as free',()=>{
+ const doc=example('shell_scordelis_lo_roof'),e=Object.values(doc.physics)[0],side=Object.keys(e.held)[0];
+ assert.equal(M.entryOf(doc).e.type,'mechanics.shell3d');
+ e.held[side]={ux:'0.1 mm'};
+ assert.throws(()=>M.entryOf(doc),new RegExp(`values on held sides yet: held.${side} of this document has them`));
+});
+
 test('the record helpers: fields, components and the A1 facet are the record\'s own',()=>{
  const shell=read(FIXTURES,'shell-shell-roof-run-record.json'),plate=read(FIXTURES,'shell-plate-three-ply-run-record.json');
  assert.deepEqual(M.fieldsOf(shell).map(f=>f.name),['displacement','rotation','applied_force','reaction_force','membrane_force_per_width','moment_per_width','shear_force_per_width']);
