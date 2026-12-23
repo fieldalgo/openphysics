@@ -881,7 +881,6 @@ if (HARNESS / "compare.py").is_file():
     #: 189 until the two transient buoyant flow ones
     #: 191 until the compressible wedge one
     #: 192 until the two moving-conductor ones
-    #: 185 until those pieces were joined with the species examples
     #: 194 until the two laminate damage ones
     #: 196 until the four liquid-metal ones
     #: 145 until the two conjugate heat ones, 147 until the two transient flow ones,
@@ -904,7 +903,7 @@ if (HARNESS / "compare.py").is_file():
     #: 200 until the state-space model of heat conduction
     #: 200 until the two state-space models
     #: 202 until the large-displacement frame one
-    PHASE3_CORPUS_SIZE = 210
+    PHASE3_CORPUS_SIZE = 215
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
