@@ -424,6 +424,23 @@ def duct_of(mesh, prescribed, axisymmetric):
     return None
 
 
+def wall_leaks(rates, flows) -> list:
+    """``[(name, flow rate, share)]`` of the names whose prescribed velocity has no net flow (absent from ``flows``, the
+    ``prescribed_flow`` of a result) but whose solved flow rate is more than ``FLOW_RATE_LIMIT`` of the largest
+    prescribed one: a wall whose corner points move with an inlet written before it. ``rates`` holds the names of
+    ``prescribed_velocity`` only."""
+    largest = max((abs(f["requested"]) for f in flows.values()), default=0.0)
+    return [(name, rate, abs(rate) / largest) for name, rate in rates.items()
+            if name not in flows and largest > 0.0 and abs(rate) > FLOW_RATE_LIMIT * largest]
+
+
+def leak_text(name, rate, share) -> str:
+    """The words of ``W-PRESCRIBED-FLOW`` for a leak of ``wall_leaks``."""
+    return (f"{rate} flow out through {name!r} ({100 * share:.3g} % of the largest prescribed flow rate; negative: in), "
+            "although its prescribed velocity has no net flow: the points it shares with a boundary written before it "
+            f"move with that boundary. Write {name!r} first in prescribed_velocity")
+
+
 def _refuse_missing_edges(doc, mesh):
     _name, p, path = common.entry(doc)
     for key in BOUNDARY_KEYS:
@@ -604,10 +621,16 @@ class FlowRunResult:
 
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
-        ``FLOW_RATE_LIMIT``; nothing is refused."""
+        ``FLOW_RATE_LIMIT``, and at a name without a prescribed flow that leaks (``wall_leaks``); nothing is refused."""
         path = common.entry(self.doc)[2]
         unit = "m^3/s" if self.axisymmetric else "m^2/s"
-        for tag, message in flow_rate_messages(self.prescribed_flow(), unit).items():
+        flows = self.prescribed_flow()
+        rates = self.solved.volumetric_flow_rate if self.axisymmetric else self.solved.volumetric_flow_rate_per_depth
+        prescribed = {tag: float(rates[tag]) for tag in document_velocities(self.doc)}
+        for tag, rate, share in wall_leaks(prescribed, flows):
+            self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
+                       leak_text(tag, f"{rate:.6g} {unit}", share))
+        for tag, message in flow_rate_messages(flows, unit).items():
             self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}", message)
 
     def _warn(self, code, path, message):
