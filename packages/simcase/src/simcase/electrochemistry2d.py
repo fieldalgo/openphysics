@@ -527,15 +527,64 @@ def _refuse_after_meshing(doc, mesh):
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
 
 
-def _stopped(doc, path, exc):
+#: a start overpotential above this (V) is named in a stop refusal: the engine's Newton did not start from it in the
+#: cells tried (0.5 V and more did not converge; 3 V and more ended in a singular factorisation)
+START_OVERPOTENTIAL_NAMED = 0.3
+
+
+def _far_starts(kwargs) -> dict:
+    """``{porous region: start overpotential (V)}`` above START_OVERPOTENTIAL_NAMED. The engine starts the solid
+    potential at 0 V away from the fixed collector nodes and the electrolyte at the first bulk potential (else 0 V),
+    so a porous electrode starts at eta = 0 - phi_start - U."""
+    bulk = next(iter((kwargs.get("bulk") or {}).values()), None)
+    try:
+        phi = float(getattr(bulk, "electric_potential", None) or 0.0)
+    except (TypeError, ValueError):       # a potential that varies along the bulk: no single start to name
+        return {}
+    out = {}
+    for region, pe in (kwargs.get("porous_regions") or {}).items():
+        rx = getattr(pe, "reaction", None)
+        if rx is None:
+            continue
+        eta = -phi - float(rx.equilibrium_potential or 0.0)
+        if abs(eta) > START_OVERPOTENTIAL_NAMED:
+            out[region] = eta
+    return out
+
+
+def _next_step(kwargs) -> str:
+    far = _far_starts(kwargs)
+    if not far:
+        return ("Next step: run it with the electrode potentials nearer equilibrium (or smaller exchange current "
+                "densities), where the Butler-Volmer kinetics are less steep, and approach the wanted value over "
+                "several runs")
+    named = ", ".join(f"{r} {eta:.4g} V" for r, eta in far.items())
+    return (f"The engine starts each porous electrode's solid potential at 0 V away from its collector, so the start "
+            f"overpotential is far from the solution ({named}). Next step: give each such porous electrode an "
+            "equilibrium potential of 0 V and lower its collector potential (prescribed_electrode_potential) by the "
+            "same amount; for an electrode whose solid touches no other, the overpotentials, currents and "
+            "concentrations do not change, and its electrode potential is then measured from its equilibrium "
+            "potential")
+
+
+def _stopped(doc, path, exc, kwargs=None):
     """``E-SOLVE-STOPPED``: the engine's Newton did not converge; its words are kept. The engine does not name the
-    step of a transient run that failed, so neither does the refusal."""
+    step of a transient run that failed, so neither does the refusal. A porous electrode whose start overpotential is
+    large is named, with the shift that keeps the solution and starts near it."""
     times = doc.si["study"].get("time") if isinstance(doc.si["study"], dict) else None
     when = (" at one of the study times (the engine does not say which)" if times is not None else "")
-    _refuse(f"{path}: the solve did not converge{when}; no result is returned. The engine: {exc}. Next step: run it "
-            "with the electrode potentials nearer equilibrium (or smaller exchange current densities), where the "
-            "Butler-Volmer kinetics are less steep, and approach the wanted value over several runs", path,
-            "E-SOLVE-STOPPED")
+    _refuse(f"{path}: the solve did not converge{when}; no result is returned. The engine: {exc}. "
+            f"{_next_step(kwargs or {})}", path, "E-SOLVE-STOPPED")
+
+
+def _singular(doc, path, exc, kwargs):
+    """``E-SOLVE-STOPPED``: the factorisation of the Newton matrix (scipy's splu) found it exactly singular, which the
+    engine raises as a bare RuntimeError; seen at a start far from the solution (an equilibrium potential of 3 V or
+    more), where the same document from a nearer start converges."""
+    times = doc.si["study"].get("time") if isinstance(doc.si["study"], dict) else None
+    when = (" at one of the study times (the engine does not say which)" if times is not None else "")
+    _refuse(f"{path}: the solve stopped{when}: the Newton matrix is singular to the factorisation ({exc}); no result "
+            f"is returned. {_next_step(kwargs)}", path, "E-SOLVE-STOPPED")
 
 
 def run(doc, verbose=True):
@@ -551,7 +600,11 @@ def run(doc, verbose=True):
     except ValueError as exc:
         common.solver_refusal(exc, path)
     except ec.ElectrochemistryConvergenceError as exc:
-        _stopped(doc, path, exc)
+        _stopped(doc, path, exc, kwargs)
+    except RuntimeError as exc:
+        if str(exc) != "Factor is exactly singular":
+            raise
+        _singular(doc, path, exc, kwargs)
     timings = {"mesh": mesh_seconds, "solve": time.perf_counter() - start}
     cls = Electrochemistry2DTransientRunResult if isinstance(solved, ec.TransientCurrentDistributionResult) \
         else Electrochemistry2DRunResult
