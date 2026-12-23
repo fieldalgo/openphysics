@@ -59,8 +59,9 @@ def strip(n=400, steps=800, *, unit_set="si", t_end=T_END):
         geometry = {"length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": X, "ymin": 0, "ymax": X / n}}
         wall = {"unit": "K", "values": [TI] + [TW] * steps}
         temps = {"melting_temperature": f"{TM!r} K"}, f"{TI!r} K"
-        props = ({"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "1.5 J/(m^3 K)"},
-                 {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": "1 J/(m^3 K)"}, "10 J/m^3")
+        known = {"accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}
+        props = ({"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": {"value": "1.5 J/(m^3 K)", **known}},
+                 {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", **known}}, "10 J/m^3")
         study = {"unit": "s", "values": times}
     else:
         geometry = {"length_unit": "mm", "depth": None,
