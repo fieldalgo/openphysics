@@ -29,8 +29,11 @@ and members, read and built by the same code, so the same block gives the same n
   only fixed-axis moments in planar models are supported, and **semi-tangential moments are not in this version**.
 - **The material stays linear elastic.** No yield is modelled, whatever the stress. The summary reports the
   largest fibre stress at the section points. If a member's material gives `yield_stress`, `W-YIELD-EXCEEDED`
-  names the first state where the largest fibre stress exceeds it: the computed path past that state is not
-  physical for that material (it would have yielded).
+  names the first state where a stress exceeds it, and the member most over its yield stress at that state, with
+  its stress and the other members over yield there: the computed path past that state is not physical for that
+  material (it would have yielded). A beam is checked at its section points; a truss bar, which carries the axial
+  force only, with |N/A|; a beam whose section has no section points with |N/A| too, a lower bound that leaves the
+  bending out (the warning says so).
 - **Not in this kind:** **no end releases** (`released` on a member is refused at the member), no **member loads**
   (line loads, point loads inside members), no **springs**, no **prescribed** displacements, no **gravity** and no
   **temperature** loads. Each is refused by name (`E-KEY-UNKNOWN`, in the kind's words), and the linear

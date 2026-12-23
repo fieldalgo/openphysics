@@ -647,11 +647,18 @@ def _diagnostics(doc, result, path):
             "loaded node)")))
     y = result.yield_exceeded()
     if y is not None:
+        point = "" if y["section_point"] is None else f", section point {y['section_point']}"
+        kind = {"section points": "fibre stress", "axial (truss bar)": "axial stress |N/A| (a truss bar)",
+                "axial only (no section points)": "axial stress |N/A| (its section has no section points, so the "
+                                                  "bending stress is left out: a lower bound)"}[y["basis"]]
+        others = [n for n in y["members_over"] if n != y["member"]]
+        also = f"; also over yield there: {', '.join(others)}" if others else ""
         doc.diagnostics.append(Diagnostic("W-YIELD-EXCEEDED", f"materials.{y['material']}.yield_stress", (
-            f"the largest fibre stress {y['stress']:.6g} Pa exceeds yield_stress {y['yield_stress']:.6g} Pa of "
-            f"material {y['material']} first at state {y['state']} (load factor {y['load_factor']:.12g}), member "
-            f"{y['member']} at node {y['node']}, section point {y['section_point']}; {TYPE} keeps the material "
-            "linear elastic, so the result past this state is not physical for that material")))
+            f"a stress exceeds yield_stress first at state {y['state']} (load factor {y['load_factor']:.12g}): "
+            f"the largest there, against its yield_stress, is the {kind} {y['stress']:.6g} Pa of member "
+            f"{y['member']} at node {y['node']}{point}, over yield_stress {y['yield_stress']:.6g} Pa of material "
+            f"{y['material']}{also}; {TYPE} keeps the material linear elastic, so the result past this state is not "
+            "physical for that material")))
 
 
 # ----------------------------------------------------------------------------- the result
@@ -786,35 +793,59 @@ class FrameLargeRunResult:
         return {"member": m.member_names[m.element_member[i]], "node": m.node_names[node], "section_point": point,
                 "element": i, "end": end}
 
+    def _member_stress(self, i):
+        """``(|σ| (S,), (end, section point or None) per state, basis)`` of galerkin member i: the largest |σ| over
+        both ends and the section points of a beam with points ("section points"); |N/A| at both ends of a truss bar,
+        which carries the axial force only ("axial (truss bar)"), and of a beam without points, a lower bound that
+        leaves the bending out ("axial only (no section points)")."""
+        member = self.model.members[i]
+        ends = np.asarray(self.solved.end_forces, dtype=float)[:, i, :]
+        sec = member.section
+        pts = np.asarray(sec.section_points, dtype=float).reshape(-1, 2)
+        truss = getattr(member, "kind", "beam") == "truss"
+        if truss or not len(pts):
+            sigma = np.abs(ends[:, [0, 6]]) / sec.cross_section_area
+            end = np.argmax(sigma, axis=1)
+            return (sigma[np.arange(len(end)), end], [(("start", "end")[e], None) for e in end],
+                    "axial (truss bar)" if truss else "axial only (no section points)")
+        iy, iz = sec.second_moment_of_area
+        sigma = np.stack([np.abs(ends[:, base][:, None] / sec.cross_section_area
+                                 + ends[:, base + 4][:, None] * pts[None, :, 1] / iy
+                                 - ends[:, base + 5][:, None] * pts[None, :, 0] / iz) for base in (0, 6)], axis=1)
+        flat = sigma.reshape(len(sigma), -1)
+        k = np.argmax(flat, axis=1)
+        return (flat[np.arange(len(k)), k], [(("start", "end")[j // len(pts)], int(j % len(pts))) for j in k],
+                "section points")
+
     def yield_exceeded(self):
-        """The first state where |σ| at some section point of a member exceeds its material's ``yield_stress``."""
+        """The first state where |σ| of a member exceeds its material's ``yield_stress``, with the member most over
+        its yield stress at that state (the largest |σ| / yield_stress): |σ| at the section points of a beam, |N/A|
+        of a truss bar and, as a lower bound, of a beam without section points (``_member_stress``)."""
         m, s = self.model, self.solved
         materials = self.doc.si["materials"]
         block = mf._block(self.doc)
-        ends = np.asarray(s.end_forces, dtype=float)
-        first = None
-        for i, member in enumerate(m.members):
+        rows = []
+        for i in range(len(m.members)):
             mname = m.member_names[m.element_member[i]]
             mat = block["members"][mname]["material"]
             limit = (materials.get(mat) or {}).get("yield_stress")
-            sec = member.section
-            pts = np.asarray(sec.section_points, dtype=float).reshape(-1, 2)
-            if limit is None or not len(pts):
-                continue
-            iy, iz = sec.second_moment_of_area
-            for end, base in (("start", 0), ("end", 6)):
-                sigma = np.abs(ends[:, i, base][:, None] / sec.cross_section_area
-                               + ends[:, i, base + 4][:, None] * pts[None, :, 1] / iy
-                               - ends[:, i, base + 5][:, None] * pts[None, :, 0] / iz)
-                over = np.flatnonzero((sigma > float(limit)).any(axis=1))
-                if len(over) and (first is None or over[0] < first["state"]):
-                    st = int(over[0])
-                    k = int(np.argmax(sigma[st]))
-                    node = member.start if end == "start" else member.end
-                    first = {"state": st, "load_factor": float(s.load_factor[st]), "stress": float(sigma[st, k]),
-                             "yield_stress": float(limit), "material": mat, "member": mname,
-                             "node": m.node_names[node], "section_point": k}
-        return first
+            if limit is not None:
+                rows.append((i, mname, mat, float(limit), *self._member_stress(i)))
+        if not rows:
+            return None
+        ratio = np.stack([sigma / limit for _i, _m, _mat, limit, sigma, _w, _b in rows], axis=1)     # (S, rows)
+        over = np.flatnonzero((ratio > 1.0).any(axis=1))
+        if not len(over):
+            return None
+        st = int(over[0])
+        i, mname, mat, limit, sigma, where, basis = rows[int(np.argmax(ratio[st]))]
+        end, point = where[st]
+        member = m.members[i]
+        node = member.start if end == "start" else member.end
+        return {"state": st, "load_factor": float(s.load_factor[st]), "stress": float(sigma[st]),
+                "yield_stress": limit, "material": mat, "member": mname, "node": m.node_names[node],
+                "section_point": point, "basis": basis,
+                "members_over": sorted({rows[j][1] for j in np.flatnonzero(ratio[st] > 1.0)})}
 
     # -- arrays
 
