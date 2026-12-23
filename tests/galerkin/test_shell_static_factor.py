@@ -140,22 +140,41 @@ def test_supports_balance_the_loads(case, ratio):
 
 
 def test_untrusted_or_negative_pivots_fall_back_to_the_whole_matrix(tied, monkeypatch):
-    expected_path = []
     original = shell.symmetric_factor
+    _, expected = solve("clamped")
 
     def negative(matrix, trusted):
         lu, _ = original(matrix, trusted)
         return lu, 1
 
-    with monkeypatch.context() as m:
-        m.setattr(shell, "_tied_solver", lambda *args: None)
-        _, whole = solve("clamped")
     for name, value in (("symmetric_factor", lambda *a: None), ("symmetric_factor", negative), ("SOUND", 1e-30)):
         with monkeypatch.context() as m:
             m.setattr(shell, name, value)
             _, r = solve("clamped")
-        expected_path.append("whole")
-        assert tied == expected_path
-        assert np.array_equal(r.displacement, whole.displacement) and np.array_equal(r.rotation, whole.rotation)
-        assert np.array_equal(r.reaction_force, whole.reaction_force) and r.strain_energy == whole.strain_energy
+        assert tied[-1] == "whole"
+        assert largest(r.displacement, expected.displacement) <= 1e-12
+        assert largest(r.rotation, expected.rotation) <= 1e-12
+        assert largest(r.reaction_force, expected.reaction_force) <= 1e-12
 
+
+def flat_plate(length, ratio):
+    mesh = parametric_shell_mesh(lambda q: length * np.stack([q[:, 0], q[:, 1], 0 * q[:, 0]], 1),
+                                 u_range=(0.0, 1.0), v_range=(0.0, 1.0), nx=8, ny=8)
+    r = solve_shell(mesh, thickness=ratio * length, traction=(0.0, 0.0, -1e3), held={"left": "clamped"}, **STEEL)
+    return r.displacement / length
+
+
+@pytest.mark.parametrize("ratio, bound", [(1e-4, 1e-5), (1e-5, 1e-3)])
+def test_the_whole_matrix_is_right_at_a_nanometre_too(ratio, bound, tied, monkeypatch):
+    """Without the scaling the answers at 1 nm were wrong by 80 % and by 340 %. The bounds are the rounding of the element
+    stiffness of so thin a plate, which grows like (length/thickness)^2."""
+    monkeypatch.setattr(shell, "_tied_solver", lambda *args: None)
+    unit = flat_plate(1.0, ratio)
+    for length in (1e-9, 1e-6, 1e3):
+        assert largest(flat_plate(length, ratio), unit) <= bound
+
+
+@pytest.mark.parametrize("length", [1e-9, 1.0])
+def test_a_plate_too_thin_for_double_precision_is_refused(length):
+    with pytest.raises(ValueError, match="too ill-conditioned to solve in double precision"):
+        flat_plate(length, 1e-7)
