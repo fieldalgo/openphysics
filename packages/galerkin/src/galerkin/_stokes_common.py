@@ -306,7 +306,7 @@ class Stokes:
         if gauge:
             flux = self.boundary_flux(u)
             scale = self.boundary_flux(u, absolute=True)
-            if abs(flux) > 1e-12 * max(scale, np.finfo(float).tiny):
+            if abs(flux) > 1e-12 * max(scale, np.finfo(float).tiny) and abs(flux) > self.rounding_flux(u):
                 raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
                                  f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go")
         A, B = (self.A if matrix is None else matrix), self.B
@@ -353,6 +353,16 @@ class Stokes:
         if absolute:
             un = np.abs(un)
         return float(np.einsum("s,bs,b->", _EDGE_WEIGHTS, un, length))
+
+    def rounding_flux(self, u):
+        """A flux that rounded coordinates alone can make: along a wall that slides along itself, int |u . n| is itself
+        rounding and no scale for the net flux. A coordinate off by eps |x| turns its edge and lets eps |u| |x|
+        through; the edges' errors do not add up in one direction, so their squares are summed. Tangential data reach
+        0.6 of eps times that root on meshes of 6 to 40 cells per side; the factor is 4."""
+        dofs, _values, pts, _length, _normal = self._edge_basis(self.exterior)
+        speed = np.hypot(u[dofs], u[dofs + self.n2]).max(axis=1)
+        reach = np.linalg.norm(self.mesh.nodes[self.exterior], axis=2).max(axis=1)
+        return 4 * np.finfo(float).eps * float(np.linalg.norm(speed * reach * self._edge_measure(pts).max(axis=1)))
 
     def wall_shear(self, u, edges, listed=None):
         """The shear the fluid exerts on the wall, (-sigma n) . t, at each edge midpoint, t the unit tangent of
