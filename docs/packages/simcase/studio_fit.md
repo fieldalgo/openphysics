@@ -64,7 +64,10 @@ another document type is `E-CONTRACT` at `physics`.
   fixed (not determined, or at a bound: within one standard error of it), each other parameter's entry carries the
   fit's `conditional on <names>`, shown beside the interval it qualifies. Beside an interval the page also shows,
   verbatim, the fit's `interval_warning` ("with an estimate at a bound the interval is not a 95 % one") and the flags
-  `interval reaches the lower bound` and `interval reaches the upper bound` when the record carries them.
+  `interval reaches the lower bound` and `interval reaches the upper bound` when the record carries them. When a
+  parameter's flags say it ended at a bound, every other interval carries "<name> ended at its bound; the other
+  intervals hold only if that bound is right." (in the fit's study of such cases the intervals covered the truth in
+  82.5 % of draws, not 95 %).
 - **Goodness of fit** as the fit gives it (`goodness_of_fit`): with σ given, χ², its degrees of freedom, the reduced
   χ² and the probability; without σ, the residual standard deviation. When the fit's report says "the residuals are
   larger than sigma explains; the intervals assume that the model is right", the page shows that sentence. The page
