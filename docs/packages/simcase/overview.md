@@ -995,6 +995,7 @@ script / CLI  ->  runs the document      simcase.run
 | 3D magnetostatics and eddy-current documents | [Contract](em_magnetic3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_magnetic3d.md) |
 | 3D transient eddy-current documents | [Contract](em_transient_eddy3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_transient_eddy3d.md) |
 | Porous-media documents | [Contract](porous2d.md) | [한국어](../../locales/ko/pages/packages/simcase/porous2d.md) |
+| Mesh check of heat and elasticity rectangles | [Contract](mesh_check.md) | [한국어](../../locales/ko/pages/packages/simcase/mesh_check.md) |
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Laminate and failure documents | [Contract](mechanics_laminate.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_laminate.md) |
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
