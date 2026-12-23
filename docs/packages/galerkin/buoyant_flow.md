@@ -51,9 +51,20 @@ result.relative_energy_balance, result.continuation, result.warnings
   residual, converged) and `result.continuation_requested` the limit asked for.
 - **Failure.** When no path converges at full gravity, `BuoyantFlowConvergenceError` is raised: its message and its
   `fraction`, `residual` and `path` say how far gravity got. No result is returned.
-- **Pressure.** When the velocity is prescribed on the whole fluid boundary, one pressure node is held during the
-  solve and the result is shifted to zero mean (the same solution as a mean-value constraint, with a much sparser
-  factorization).
+- **Separate fluid parts.** The fluid sub-mesh may fall into several parts that share no edge (two air gaps with a
+  glass pane between them). Each part gets its own flow block in the one Newton system; the temperature stays one
+  field on the whole mesh. `result.fluid_parts` lists the parts in the order of their first fluid triangle: each
+  has its `regions`, its `nodes` (indices into `fluid_mesh`) and `enclosed`. `velocity` and `pressure` stay arrays
+  on the whole `fluid_mesh`. Every part's momentum and continuity rows are judged against their own scale, so a
+  slow part does not hide behind a fast one. When continuation fails, the error also names the part with the
+  largest residual. Rayleigh estimates, Peclet numbers and warnings stay per fluid region. Parts that share only a
+  vertex are refused, and the error names the point: join them by an edge or put a solid between them.
+- **Pressure.** In a part whose velocity is prescribed on its whole boundary (`enclosed`), the pressure is fixed
+  only up to a constant. One of the part's own pressure nodes is held during the solve, and the result is shifted
+  to zero mean over that part (the same solution as a mean-value constraint, with a much sparser factorization).
+  So the pressure's zero is set separately in each enclosed part: pressures in two enclosed gaps cannot be compared
+  with each other, only differences within a gap mean anything. In a part with an open boundary (a traction or an
+  edge with no condition), the boundary fixes the pressure, and it is not shifted. One solve can mix both kinds.
 - **Results.** `heat` is `galerkin.conjugate_heat.solve_conjugate_heat` called with the converged velocity, so its
   heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
   coupled solution to the Newton tolerance (`temperature_agreement`). `relative_energy_balance` is |heat in −
@@ -110,6 +121,41 @@ Notes:
 - **Departures.** The Ra 1e6 ladder is 1/16, 1/32, 1/64: 1/64 took 277 s and 1/128 would exceed the registered 10
   minutes. B2's order is not informative (nodal exactness); the post hoc L2 row is reported, not judged.
 
+### Separate fluid parts
+
+`tests/galerkin/test_buoyant_flow_parts.py` and `tests/galerkin/test_crosscheck_skfem_buoyant_flow_parts.py`
+hold the checks for separate fluid parts. They were registered before the code (2026-12-22, with an amendment the
+same day). The case is double glazing: `rectangle_mesh(24/11, 1, 24, 8)` in three bands by triangle centroid, gap 1
+(x < 1), the pane (k 5, rho_c 0) and gap 2 (x > 13/11), each gap's corners split. The hot wall is at x = 0 (T 1)
+and the cold wall at x = 24/11 (T 0); top and bottom are insulated; Ra is per gap width. Measured on Linux,
+2026-12-22.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| P1 | one connected fluid: the cavity at Ra 1e4 (16 × 16, none and SUPG), with a solid layer, and at Ra 1e6 (32 × 32) | arrays and continuation record bit-identical to before the change | equal (SHA-256 of u, p, T, four cases); the test recomputes through the per-part builder: equal |
+| P2 | glazing with every pane dof held at T 0.5, against each gap solved alone; Ra 1e4 and 1e5, none and SUPG | max\|difference\| / range ≤ 1e-10 for u, p, T | ≤ 6.1e-12 |
+| P3 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the case: the glazing at Ra 1e4 | ≤ 1e-9 | u 1.2e-10, p 6.5e-11, T 2.3e-11 |
+| P4 | heat through the three layers, Ra 1e4 | balance ≤ 1e-10; hot = cold within it; the pane's heat (its region's balance) within 1e-10 of the hot wall's | balance 9.2e-14, hot = cold to that; pane −9.6e-5: registered, not met (see below) |
+| P5 | gap 2's top edge open (zero traction), against each gap alone | ≤ 1e-10; gap 1's mean pressure ≤ 1e-12 of its range | ≤ 2.0e-11; 2.3e-17; gap 2 not shifted |
+| P6 | triangles in reverse order, region names reordered | ≤ 1e-10; the same parts | ≤ 3.3e-15; same |
+| A2 | P2 with gap 2's beta 1e-7 (Ra 1e5 and 1e1) | each gap ≤ 1e-10 of its own range | ≤ 3.2e-11 |
+| A1, A4 | two parts touching at one point; Newton cut short at Ra 1e5 | refused with the point; the error names the part | as required |
+| Injections | (a) only the first part's pressure node held; (b) the second part not shifted to zero mean; (c) the parts' dof maps swapped; (d) one zero mean over both parts; (e) one residual scale for all parts (reported only) | (a)–(d) each caught by P2–P6 | (a) not caught: registered, not met (see below); (b) P3 p 0.32; (c) P3 u 2.8e-2; (d) P3 p 0.38; (e) not caught (gap 2 3.2e-11 either way) |
+
+Notes:
+
+- **P4, registered, not met.** The pane's heat differs from the hot wall's by 9.6e-5 of it. The difference is gap
+  1's advective rows, int u · grad T = −int T div u over the gap (8.5e-5 W/m). The Taylor–Hood velocity is
+  divergence-free against P1 functions only (4e-16 here), and the gap's P2 temperature is not P1. Gap 2's rows are
+  the opposite by the case's point symmetry, so the whole balance still closes. P3's scikit-fem solution of the
+  same discretization agrees with this one to 1.2e-10, so it has the same difference. Post hoc, the pane's heat
+  equals the hot wall's less gap 1's advective rows to 1e-10. The amendment's section integral of −k dT/dx across
+  the pane (x = 1 + 1/22) differs from the hot wall's heat by 4.8e-3: the error of the P2 gradient on a line. It is
+  reported; no threshold was registered.
+- **Injection (a), registered, not met.** With the second part's pressure node not held, its constant pressure is
+  free and the Jacobian singular. SuperLU still factors it (a rounding-level pivot), and the zero-mean shift then
+  removes the constant, so no field changes: P3's misfit stays at the honest run's.
+
 ## Limits
 
 - **Steady and laminar.** At high Ra the flow can be unsteady (for the air square cavity, past about 1e8) or have
@@ -124,5 +170,7 @@ Notes:
   that for Ra 1e6 (5.7e-2, 7.1e-3, 8.9e-4); it falls at order 4 in L2. Compare it with the flow you expect.
 - **Cost.** Direct sparse factorizations of the coupled system: the side-heated cavity at Ra 1e6 takes about 5
   minutes on 1/64 (about 8,200 triangles, 52,900 unknowns), and 1/128 would take far longer.
+- **Separate parts.** Fluid parts that share a vertex but no edge are refused. Each enclosed part's pressure has
+  its own zero (its mean); nothing relates the pressure levels of two enclosed parts.
 - **SUPG.** tau is lagged (not differentiated), so with SUPG Newton is not quadratic near convergence; it still
   converges to the tolerance.
