@@ -85,6 +85,7 @@ component is refused by name.
 | `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives all four constants; a missing one is `E-PROPERTY-MISSING`, for
@@ -532,7 +533,8 @@ XS1–XS3 have no flux, so their values did not change.
 
 ## Limitations
 
-- P1 (linear) tetrahedra are stiff in bending and lock in thin layers. TS5 still misses the
+- P1 (linear) tetrahedra are stiff in bending and lock in thin layers, which the run reports as
+  `W-P1-LOCKING` when it [sees it in the stress](../galerkin/stress_recovery.md#in-documents). TS5 still misses the
   strip curvature by 3 % with three to four elements through each layer. Check bending-dominated
   results by mesh refinement, or with `element_order: 2`, which misses it by 1.23 % on the coarsest mesh
   (TQ8). A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as

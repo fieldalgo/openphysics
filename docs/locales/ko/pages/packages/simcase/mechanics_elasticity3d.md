@@ -46,7 +46,8 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-1차 사면체는 굽힘에서 지나치게 뻣뻣하고, 실행은 경고하지 않습니다. 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
+1차 사면체는 굽힘에서 지나치게 뻣뻣합니다. 오차가 10 % 안팎을 넘으면 실행이 `W-P1-LOCKING`으로 알립니다
+([무엇을 보고 무엇을 놓치는지](../galerkin/stress_recovery.md#문서에서)). 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
 끝 처짐은 높이에 요소 4개면 보 이론보다 17.3 %, 8개면 5.2 %, 10개면 3.5 % 작습니다. 결과가 더 바뀌지 않을 때까지 메시를
 세분하세요. 이 종류에는 2차 요소가 없습니다. [`mechanics.plasticity3d`](mechanics_plasticity3d.md)에 `element_order` 2와
 도달하지 않을 항복 응력을 주면 선형 해가 나오고, 높이에 요소 2개로도 보 이론과 0.2 % 안에서 맞습니다.
@@ -71,6 +72,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 쓰이는 재료마다 E와 ν를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no Young's modulus;
@@ -193,7 +195,8 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
 ## 한계
 
 - **선형 사면체는 굽힘에 뻣뻣합니다.** ME7의 외팔보는 0.5, 0.25, 0.125 mm에서 Euler–Bernoulli 끝 처짐과
-  45 %, 17 %, 5.2 % 차이가 납니다. 굽힘이 주된 결과는 메시를 세분해 확인합니다.
+  45 %, 17 %, 5.2 % 차이가 납니다. 실행이 `W-P1-LOCKING`으로 알리지만
+  [놓칠 때도 있으므로](../galerkin/stress_recovery.md#한계) 굽힘이 주된 결과는 메시를 세분해 확인합니다.
 - **가는 외팔보에 견인력을 주면 백스톱의 여유가 약 6배로, `mechanics.thermoelastic3d`의 약 100배보다 작습니다.**
   척도는 가장 큰 가한 절점력으로 등록했습니다. 그러면 지지된 띠의 자유 잔차가 1e-8 선보다 79–200배 위였습니다
   (ME8의 중단 조건). 굽힘에서는 내부 힘이 가한 절점력보다 약 길이 / 두께배 크기 때문입니다. 측정 뒤 척도를
