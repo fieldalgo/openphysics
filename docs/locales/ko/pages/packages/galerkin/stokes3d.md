@@ -57,6 +57,9 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   나눠야 합니다(검증 참고).
 - 전 경계 지정에서 순유량이 0이 아닌 경우
 - 직접 풀이에서 미지수 300,000개 초과, `"minres"`에서 250,000개 초과, `"minres-amg"`에서 1,071,949개 초과
+- 운동량과 연속 식을 각각 자기 항 크기의 `1e-10`까지 만족하지 못한 직접 풀이. 점성을 메시 크기로 나눈 값이 약
+  `1e14 Pa s/m` 이상일 때 생깁니다. 2026-12-23 전에는 여기서 틀린 속도를 오류 없이 돌려줬습니다.
+  [이런 유동을 푸는 법](stokes.md#한계)
 - 5,000회 뒤에도 진짜 잔차가 `10 relative_tolerance`보다 큰 MINRES, (0, 1) 밖의 `relative_tolerance`
 - 연결되지 않은 메시, 외부가 아니거나 빈 태그, 모든 성분이 `None`인 태그
 - 0 이하 점도, 물리량에 준 문자열(TypeError)

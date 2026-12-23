@@ -65,7 +65,7 @@ disconnected mesh.
 integrands with element-constant `mu`; a callback force is sampled at its points), traction
 loads by 5-point Gauss on each edge. The saddle-point system `[[A, B^T], [B, 0]]` (with the mean
 constraint when needed) is solved by sparse LU followed by two steps of iterative refinement,
-with a normalised residual check (`1e-10`).
+with a normalised residual check (`1e-10`), for momentum and continuity each against its own terms.
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the
@@ -181,6 +181,12 @@ These diagnoses were made after results and do not replace the judgement:
 - Steady creeping flow only: no inertia (Navier–Stokes), no time dependence, no free surface.
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
+- Viscosity over size: the system is factored without scaling, so mass conservation is lost to rounding when
+  the viscosity over the mesh size is large. On a 12×12 closed cavity the velocity was `1.7e-9` off at
+  `1e12 Pa s/m`, `3e-6` at `1e13` and by 55 times the lid speed at `1e15` (the Earth's mantle: `1e21 Pa s` over 1000 km). Until
+  2026-12-23 such answers were returned without an error; they are now refused with a `ValueError`. Water, air
+  and oils are far from this range. To solve such a flow, divide the viscosity, the density, the tractions and the body
+  forces by one number: the velocity stays the same and the pressure is divided by it.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
 - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered
   injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty
