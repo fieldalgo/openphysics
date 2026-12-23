@@ -52,7 +52,8 @@ its own, so lines that cross are not followed.
 component of 1. At such a speed a force that is fixed in the rotating frame, such as an
 unbalance, is in resonance. For a rotor that is axisymmetric, or bends equally in both
 planes, this is the forward synchronous whirl. A rotor with unequal bending stiffness
-is unstable between the critical speeds of its two planes.
+is unstable between the critical speeds of its two planes. If fewer critical speeds exist than asked for, or
+none, as for a blade that can only flap, the call raises a `ValueError`.
 
 ### Fixed-frame frequencies
 
@@ -73,8 +74,11 @@ sweep needs one static solution. Part of the gyroscopic effect comes from this s
 shaft, ∫σ₀ over the section supplies half of the polar inertia term.
 
 The modes are found by inverting K + K_σ − K_c in a real first-order form (ARPACK). At real ω the
-number of negative eigenvalues of the dynamic stiffness changes by one at each mode; this
-balance is checked just below the highest returned frequency, and the search is repeated if a mode is missing. Critical speeds solve
+number of negative eigenvalues of the dynamic stiffness changes by one at each mode, down or up by the mode's
+sign; this balance is checked just below the highest returned frequency, and the search is repeated if it does not
+close. Below the first critical speed all signs are equal and the check proves that no mode is missing. Above it, two
+missing modes of opposite sign would cancel, and unstable modes are never counted, so it finds most losses but
+proves nothing; ask for a few more modes than you need there. Critical speeds solve
 (K + K_σ(loads)) φ = Ω²(K_c − K_σ) φ, both per unit speed.
 
 ## Validation
@@ -95,6 +99,7 @@ frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py` and
 | Mesh convergence, 1, 2, 4 cells across | observed order | shaft ≥ 3.3, blade ≥ 2.0 | ≥ 3; ≥ 1.8 |
 | Free two-material block: virial of the centrifugal stress; small turn about the spin axis at zero force; translation at ω = Ω; P1 and P2 | exact on any mesh | ≤ 3e-15; ≤ 2e-13; ≤ 2e-13 | 1e-9; 1e-9; 1e-8 |
 | Rest, reversed spin, turned mesh and axis; length 1e-9 to 1e3 m, force unit 1e-9 to 1e3 | the same solid | ≤ 9e-12 | 1e-8 |
+| Small bar of section b × 1.2b, the eight lowest modes at 0.5, 1.3 and 3 times the first critical speed and inside the unstable range | dense solution of the whole spectrum | 3e-12 in ω; none missing | ≤ 1e-7 |
 | K_σ, K_c or C left out, C reversed | the first or the blade criterion | all seen | must fail |
 
 ### Against CalculiX
@@ -122,7 +127,7 @@ modes, a few hertz, do not, because they feel the static strain.
 
 ### Reading the checks
 
-The free block and the last two rows of the first table check the assembly, not its accuracy. Reversing C leaves every frequency
+The free block and the last three rows of the first table check the assembly, not its accuracy. Reversing C leaves every frequency
 unchanged and only swaps the whirl senses, so the tests check those as well.
 
 Two test conditions were changed after the first results; the criteria were not. The block first turned about an arbitrary
