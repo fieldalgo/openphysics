@@ -99,14 +99,17 @@ s["continuation"]                        # Newton이 거친 중력 단계
 - 경계마다 들어오는 열(`inward_heat_rate_per_depth`), `relative_energy_balance`, `temperature_agreement`;
 - 유체 영역마다 `rayleigh_number`: 엔진의 추정 g beta dT L³ / (nu alpha). dT는 영역의 온도 범위, L은 g 방향의 크기입니다
   (g가 수직이면 높이이며 공기층의 폭이 아님);
-- `nusselt_number_by_part`: 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 닫힌 부분마다 장치를 지나는
-  열을 그 부분을 가로지르는 전도 k ΔT H / w로 나눈 값(ΔT는 두 옆면 사이, w는 폭, H는 높이);
+- `nusselt_number_by_part`: g를 가로질러 뜨거운 지정 온도 벽과 찬 지정 온도 벽 사이에 직렬로 놓인 층에 대해, 높이 전체를
+  차지하는 닫힌 부분마다 장치를 지나는 열을 그 부분을 가로지르는 전도 k ΔT H / w로 나눈 값입니다(e는 g를 가로지르는 방향,
+  w는 e 방향의 폭, H는 g 방향의 높이, ΔT는 e 방향 두 옆면 사이). 그 배치일 때만 계산합니다: 뜨거운 벽과 찬 벽이 영역의
+  g를 가로지르는 두 옆면이어야 합니다. 높이 전체의 층이 아닌 부분, 열린 부분, 아래에서 데운 유체는 빼고
+  `nusselt_number_note`가 이유를 알립니다;
 - `fluid_parts`(영역, 유동 절점, 닫힘), `continuation`(시도한 모든 중력 단계), `material_values`;
 - `pressure_note`. 닫힌 부분마다 압력은 그 부분에서 평균 0, 즉 저마다의 0이므로 닫힌 두 부분의 압력 수준은 비교할 수
   없습니다. 열린 경계가 있는 부분은 옮기지 않습니다. T_ref에서의 정수압 rho g · x는 들어 있지 않습니다.
 
 벽이 모두 한 온도이거나 온도 차가 없는 유체 영역에는 유동이 없습니다. 그때 요약은 최대 속력 0(반올림 수준), 그 영역의
-Rayleigh 추정 0, 층이면 Nusselt 수 1을 보입니다.
+Rayleigh 추정 0을 보이고, Nusselt 수는 없습니다(열이 지나지 않음; `nusselt_number_note`가 알림).
 
 ## 검증
 
