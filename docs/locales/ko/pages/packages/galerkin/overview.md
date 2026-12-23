@@ -110,6 +110,7 @@
 | 닫힌 표면 메시만으로 푸는 무한 공간의 3D 외부 음향: 방사와 평면파 산란, 표면과 바깥 점의 음압, 원거리 진폭, 방사 파워(P1 갈레르킨 경계요소, 밀집 행렬) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d`(`ClosedSurface3D`, `PlaneWave`) | [계약과 검증](acoustics3d_boundary.md) | |
 | 벽의 점성·열 손실이 있는 기체 속 시간 조화 소리, 평면 또는 축대칭: 선형화한 Navier–Stokes·연속·에너지 식, 또는 경계층 벽 조건을 둔 Helmholtz 식 | `galerkin.thermoviscous_acoustics.solve_thermoviscous_acoustics`, `solve_boundary_layer_acoustics` | [계약과 검증](thermoviscous_acoustics.md) | |
 | 3D·평면·축대칭 음향 솔버의 메시 영역에 등가 유체로 넣는 다공성 흡음재: Delany–Bazley–Miki, Johnson–Champoux–Allard, Lafarge, 무른 골격 | `galerkin.porous_acoustics.JohnsonChampouxAllard`, `DelanyBazleyMiki` | [계약과 검증](porous_acoustics.md) | |
+| 평면·축대칭 음압 솔버의 두 영역 사이에 놓는 타공판과 미세 타공판, 또는 임피던스가 주어진 얇은 층. 구멍 끝의 마찰과 질량 포함 | `galerkin.perforated_plates.PerforatedPlate` | [계약과 검증](perforated_plates.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 셀마다 8 또는 27절점인 육면체 메시: 정상 열, 등방성 선형 탄성, 열응력, 고유진동수, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d`, `solve_thermoelasticity_hex_3d`, `solve_structural_modes_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
