@@ -266,6 +266,7 @@ REFUSALS = [
     (document(liquid(cavitation="none")), f"{P}.cavitation_pressure", "no meaning"),
     (document(liquid(cavitation="reynolds", prescribed_film_fraction={"left": 0.5})), f"{P}.prescribed_film_fraction", "mass-conserving"),
     (document(liquid(prescribed_film_fraction={"left": 0.5}, prescribed_pressure={"right": "0 Pa"})), f"{P}.prescribed_film_fraction.left", "sealed"),
+    (document(liquid(prescribed_film_fraction={"left": 0.5}, prescribed_pressure={"left": "1 Pa"})), f"{P}.prescribed_film_fraction.left", "is full"),
     (document(liquid(prescribed_pressure={"left": "-1 Pa"})), f"{P}.prescribed_pressure.left", "below"),
     (document(liquid(prescribed_pressure={"side": "0 Pa"})), f"{P}.prescribed_pressure.side", "side"),
     (document(squeeze(vented_boundaries=["left", "left"])), f"{P}.vented_boundaries[1]", "twice"),

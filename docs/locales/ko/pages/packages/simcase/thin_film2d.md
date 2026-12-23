@@ -35,7 +35,7 @@ r.summary()["film_friction_force"]
 | `wall_velocity` | liquid, gas | `{"lower": [x, y], "upper": [x, y]}`; 빠진 벽은 정지. 간격은 공간에 고정됩니다 |
 | `cavitation` | liquid | `"mass-conserving"`(기본값), `"reynolds"`, `"none"` |
 | `cavitation_pressure` | liquid | `"none"`이 아니면 필수. `prescribed_pressure`와 같은 기준 |
-| `prescribed_film_fraction` | liquid | `{경계: 0–1}`, 벽이 끌고 들어오는 기름이 찬 정도; `"mass-conserving"`에서만 |
+| `prescribed_film_fraction` | liquid | `{경계: 0–1}`, 벽이 끌고 들어오는 기름이 찬 정도; `"mass-conserving"`에서만 쓰며, 압력이 `cavitation_pressure`보다 높은 경계에서는 1만 됩니다 |
 | `absolute_pressure` | gas, squeeze | 주위 압력; 필수 |
 | `slip_model` | gas, squeeze | `"none"`(기본값), `"first-order"`, `"veijola"` |
 | `mean_free_path`, `accommodation_coefficient` | gas, squeeze | 미끄럼 모델과 함께; 둘째는 `"first-order"`에서만 |

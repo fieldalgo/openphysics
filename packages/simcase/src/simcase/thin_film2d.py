@@ -272,6 +272,10 @@ def _check_values(p, path):
             if float(value) < float(p["cavitation_pressure"]):
                 _refuse(f"{path}.prescribed_pressure.{tag}: it lies below the cavitation_pressure", f"{path}.prescribed_pressure.{tag}",
                         "E-DOMAIN")
+        for tag, value in (p.get("prescribed_film_fraction") or {}).items():
+            if float(value) < 1.0 and float(p["prescribed_pressure"].get(tag, "-inf")) > float(p["cavitation_pressure"]):
+                _refuse(f"{path}.prescribed_film_fraction.{tag}: the pressure there is above the cavitation_pressure, so the film is full",
+                        f"{path}.prescribed_film_fraction.{tag}")
     if p["film"] == "squeeze":
         for key in ("displacement", "frequency"):
             if not float(p[key]) > 0:
