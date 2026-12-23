@@ -31,7 +31,8 @@ from galerkin.stokes import solve_stokes
 
 When the velocity is prescribed on the whole boundary, the pressure is fixed by a zero mean
 (`int p = 0`, one Lagrange multiplier) and the prescribed velocity must carry zero net flux.
-Otherwise any natural boundary fixes the pressure.
+Otherwise any natural boundary fixes the pressure. The multiplier and the mean are solved exactly,
+outside the sparse LU, because their dense row and column would make its factors several times larger.
 
 **What counts as zero.** A net flux `F` is refused when it is larger than both of these:
 
