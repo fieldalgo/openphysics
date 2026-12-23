@@ -406,26 +406,31 @@ def _natural_edges(system):
 
 def _refuse_backflow(system, x):
     """Amendment A5: a natural boundary (a traction tag, or an exterior edge with no condition, which is
-    stress-free) with u . n < 0 at a vertex of one of its edges is refused by name."""
+    stress-free) with u . n < 0 at a vertex or at a point of the 5-point Gauss rule of one of its edges (the P2
+    trace) is refused by name."""
     flow = system.flow
     u = x[:2 * system.n2]
+    n2 = system.n2
     speed = max(float(np.max(np.abs(u))), np.finfo(float).tiny)
     nodes = flow.mesh.nodes
     for tag, edges in _natural_edges(system):
         d = nodes[edges[:, 1]] - nodes[edges[:, 0]]
         normal = np.column_stack([d[:, 1], -d[:, 0]]) / np.hypot(d[:, 0], d[:, 1])[:, None]
-        for k in (0, 1):
-            v = edges[:, k]
-            un = u[v] * normal[:, 0] + u[v + system.n2] * normal[:, 1]
-            if np.any(un < -BACKFLOW_TOLERANCE * speed):
-                worst = int(np.argmin(un))
-                where = (f"tag {tag!r}" if tag is not None else
-                         f"the exterior edge {edges[worst].tolist()} (in no boundary tag)")
-                kind = "traction" if tag in flow.traction else "stress-free boundary (no condition):"
-                raise ValueError(f"{kind} {where} has backflow (u . n = {float(un[worst]):.3e} m/s < 0 at "
-                                 f"the vertex {nodes[v[worst]].tolist()}): the conformation has no inflow condition "
-                                 "there, so the problem is not well posed; prescribe the velocity and the inflow "
-                                 "conformation on that boundary, or move it downstream")
+        mid = np.array([flow.space.edge_dof[(min(a, b), max(a, b))] for a, b in edges.tolist()])
+        values = [np.stack([u[v], u[v + n2]], 1) for v in (edges[:, 0], edges[:, 1], mid)]
+        trace = np.concatenate([np.stack(values[:2], 1), _inputs.edge_trace(*values)], axis=1)   # (E, 7, 2)
+        s = np.concatenate([[0.0, 1.0], _inputs.edge_trace_points()])
+        un = np.einsum("bsc,bc->bs", trace, normal)
+        if np.any(un < -BACKFLOW_TOLERANCE * speed):
+            e, k = np.unravel_index(int(np.argmin(un)), un.shape)
+            point = nodes[edges[e, 0]] + s[k] * d[e]
+            where = (f"tag {tag!r}" if tag is not None else
+                     f"the exterior edge {edges[e].tolist()} (in no boundary tag)")
+            kind = "traction" if tag in flow.traction else "stress-free boundary (no condition):"
+            raise ValueError(f"{kind} {where} has backflow (u . n = {float(un[e, k]):.3e} m/s < 0 at "
+                             f"{point.tolist()}): the conformation has no inflow condition there, so the problem is "
+                             "not well posed; prescribe the velocity and the inflow conformation on that boundary, or "
+                             "move it downstream")
 
 
 def _solve(mesh, *, model, solvent_viscosity, mass_density, prescribed_velocity=None, traction=None,
