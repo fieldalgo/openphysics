@@ -14,6 +14,7 @@ See docs/packages/galerkin/thermoviscous_acoustics.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 
@@ -28,7 +29,7 @@ from ._thermoviscous2d import tag_mapping as _tag_mapping
 from ._thermoviscous2d import warn as _warn
 from .core.checks import finite_scalar, readonly_copy
 from .mesh import Mesh
-from .porous_acoustics import region_fluids as _region_fluids
+from .porous_acoustics import GAS_TOLERANCE, PorousMaterialWarning, region_fluids as _region_fluids
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
            "BoundaryLayerAcousticResult", "ThermoviscousResolutionWarning", "ThermoviscousResult",
@@ -329,6 +330,17 @@ def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sou
                readonly_copy(temperature), *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t, *resolution)
 
 
+def _check_pore_gas(porous_regions, gas):
+    """Warn where a material was made with another gas than the solver's, which fills the pores too."""
+    for name, material in porous_regions.items():
+        for key, value in (("dynamic_viscosity", gas.eta), ("thermal_conductivity", gas.k), ("specific_heat_capacity", gas.cp),
+                           ("ambient_temperature", gas.t0)):
+            own = getattr(material, key, value)
+            if abs(own / value - 1) > GAS_TOLERANCE:
+                warnings.warn(f"porous_regions[{name!r}] was made with {key}={own:.6g} and the solve has {value:.6g}: the pores hold the "
+                              "same gas", PorousMaterialWarning, stacklevel=3)
+
+
 def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_sound, dynamic_viscosity,
                                    thermal_conductivity, specific_heat_capacity, ambient_temperature,
                                    isobaric_expansion_coefficient=None, outward_normal_velocity=None,
@@ -363,7 +375,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     if porous_regions is not None:
         refuse_tagged_text("porous_regions", porous_regions)
         porous = _region_fluids(porous_regions, mesh.regions, mesh.region_names, boundary.longest_edge_of,
-                                gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2)
+                                gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2, 3)
+        _check_pore_gas(porous_regions, gas)
         for cells, _rho, _bulk in porous.values():
             boundary.back_with(cells)
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
