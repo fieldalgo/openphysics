@@ -2851,6 +2851,10 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   The engine has no carriers in an insulator. The insulator nodes are therefore drawn grey on every field but ψ,
   with "insulator: no carriers" under the map; the probe there reads "no value", and the range leaves them out.
   The kind gives no current density, so there are no arrows.
+
+  The quasi-Fermi potentials are measured against the thermal voltage kT/q and R against n_i / (τn + τp) of the
+  semiconductor: where no current flows (the MOS capacitor at every gate voltage) they are zero up to round-off, and
+  the page draws them in one colour with "zero to round-off" under the map.
 - **Contacts.** One row per contact at the shown point, every number from the run's summary:
   - type and boundary;
   - voltage;
