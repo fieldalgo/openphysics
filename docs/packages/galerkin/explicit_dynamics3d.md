@@ -161,6 +161,24 @@ The arrays are read-only. Units are SI throughout; text quantities and JAX or Py
 strains, `strain_energy` and `energy_balance_error` can look wrong while the motion is right; the forces,
 displacements and velocities are not affected. Judge the energy at strains of about 1e-4 or more.
 
+**EnergyBalanceWarning.** A run whose largest `|energy_balance_error|` over its steps is above
+`ENERGY_BALANCE_LEVEL = 1e-3` of its energy scale ends with an `EnergyBalanceWarning`. The scale is the largest
+`K + W + E_c + |W_ext| + |W_s|` over the steps. The warning names the error, its time and the ratio.
+- It is judged at every step, so an error that cancels by the end is still named; a step redone after a rollback
+  does not count.
+- A run whose whole energy scale is below the strain energy of a uniform strain of 1e-7 over the mesh
+  (`ENERGY_BALANCE_FLOOR_STRAIN`) is not judged: its energies are rounding, and a body at rest has an error the size
+  of its scale.
+- The document kind uses the same level for its `W-EXPLICIT-ENERGY-BALANCE`, judged at its outputs, and does not
+  repeat the engine's warning.
+- Runs of the tests that warn (largest ratio), the limit left as it is:
+  - the page's examples: the first 2.6e-3, contact 1.5e-3, plasticity 1.7e-3;
+  - C5e 1.5e-3, C10 2.6e-3, K1 1.6e-3, K10 and the short bar rebound 1.5e-3, the contact step-cap tests 1.1e-3 and
+    9.4e-3, the large vibration 1.6e-2, P12 3.6e-3;
+  - pairs: D3 1.0e-3, D7t 2.2e-3, D9-c 2.8e-3, D14 and the search-skin test 1.0e-3, a refused starting penetration
+    2.4e-2;
+  - runs above the stable step on purpose: C5b (561) and K7 (1.0).
+
 ## Validation
 
 The criteria were registered before the code; an amendment, written before the judged runs, changed the
@@ -1111,8 +1129,8 @@ Post hoc, after the first review:
 - **Pairs dropped at a rim.** Without rim hysteresis (above), a pair whose node slides off the other face's
   footprint while penetrated is dropped and may be found again penetrated: two cubes meeting at 2 % of the bar speed
   keep a balance error of 2.9 % of their kinetic energy at the step of the run, 6.0 % on 2 cells (D15). The
-  off-centre spinning cubes of D3 keep 1.3e-3 and 8.8e-4 of theirs on 2 and 4 cells (over three transits). The energy
-  balance of pair runs is not checked by a warning: read `energy_balance_error`.
+  off-centre spinning cubes of D3 keep 1.3e-3 and 8.8e-4 of theirs on 2 and 4 cells (over three transits). Such runs
+  end with an `EnergyBalanceWarning` (D15 at 4 cells: 2.9 % of K0).
 - **Spheres smaller than the faces.** A sphere whose radius is below twice the largest edge of its contact faces is
   checked against the faces as well as the nodes: the closest point of each triangle to the centre, frictionless.
   It then cannot enter between the nodes. Its force is not accurate on such a mesh: a 0.1 m cube with 0.05 m cells,
