@@ -223,7 +223,7 @@ def validate(doc) -> None:
     times = study_times_03(doc)
     if len(times) > MAXIMUM_TIMES:
         _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
-    from galerkin.core.checks import uniform_step
+    from galerkin.kernels import uniform_step
     try:
         uniform_step(np.asarray(times, dtype=float))
     except ValueError as error:

@@ -62,7 +62,7 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))[free][:, free]
-    elastic = buckling3d._stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
+    elastic = buckling3d.elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     geometric = _pencil3d.static_geometric_stiffness(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,

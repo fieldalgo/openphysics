@@ -82,7 +82,7 @@ class LinearBuckling3DResult(ResultSurface):
     UNITS = MappingProxyType({"load_factor": "1", "buckling_displacement": "1", "relative_residual": "1"})
 
 
-def _prestress(mesh, *, youngs_modulus, poisson_ratio, prestress_displacement, traction, body_force_density,
+def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displacement, traction, body_force_density,
                temperature, stress_free_temperature, linear_expansion_coefficient):
     """(sigma0 at the quadrature points (T, Q, 3, 3), the static solution)."""
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
@@ -115,7 +115,7 @@ def _prestress(mesh, *, youngs_modulus, poisson_ratio, prestress_displacement, t
     return sigma, static
 
 
-def _geometric_stiffness(mesh, sigma):
+def geometric_stiffness(mesh, sigma):
     """K_sigma (3N, 3N): the same scalar block int grad(N_a) . sigma0 grad(N_b) dV on each component."""
     if isinstance(mesh, Mesh3D):
         gradients, volumes = _elasticity3d.element_geometry(mesh)
@@ -132,7 +132,7 @@ def _geometric_stiffness(mesh, sigma):
     return sparse.kron(s, sparse.identity(3, format="csr"), format="csr")
 
 
-def _stiffness(mesh, youngs_modulus, poisson_ratio):
+def elastic_stiffness(mesh, youngs_modulus, poisson_ratio):
     if isinstance(mesh, Mesh3D):
         gradients, volumes = _elasticity3d.element_geometry(mesh)
         _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
@@ -219,7 +219,7 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     free = np.setdiff1d(np.arange(3 * mesh.num_nodes), np.fromiter(fixed, dtype=int))
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
-    sigma, _static = _prestress(
+    sigma, _static = prestress_state(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
         traction=traction, body_force_density=body_force_density, temperature=temperature,
@@ -228,8 +228,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
         raise ValueError("the prestress is not finite")
     if not np.any(sigma):
         raise ValueError("the prestress is zero: there is no buckling load")
-    stiffness = _stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
-    ksigma = _geometric_stiffness(mesh, sigma)[free][:, free]
+    stiffness = elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
+    ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     try:
         theta, vectors = _largest_theta(-ksigma, stiffness, count)
     except _NoPositive as exc:

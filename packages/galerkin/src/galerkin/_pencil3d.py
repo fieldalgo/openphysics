@@ -51,10 +51,10 @@ def static_geometric_stiffness(mesh, **loads):
         if loads["stress_free_temperature"] is not None or loads["linear_expansion_coefficient"] is not None:
             raise ValueError("stress_free_temperature and linear_expansion_coefficient need a temperature")
         return None
-    sigma, _ = buckling3d._prestress(mesh, **loads)
+    sigma, _ = buckling3d.prestress_state(mesh, **loads)
     if not np.isfinite(sigma).all():
         raise ValueError("the static stress is not finite")
-    return buckling3d._geometric_stiffness(mesh, sigma)
+    return buckling3d.geometric_stiffness(mesh, sigma)
 
 
 class Singular(ValueError):

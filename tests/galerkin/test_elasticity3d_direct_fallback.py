@@ -35,8 +35,8 @@ REFUSAL = "direct_fallback is off, so nothing was factored$"
 @pytest.fixture
 def factored(monkeypatch):
     """The unknown counts of every factorization built during the test."""
-    built, factor = [], e3._factor
-    monkeypatch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    built, factor = [], e3.factor_operator
+    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
     return built
 
 
@@ -56,7 +56,7 @@ def test_d1_at_the_threshold_the_argument_changes_nothing(factored):
 
 def test_d2_a_far_reaching_body_is_iterated_and_meets_the_gates(factored):
     mesh, support, build = cantilever(0.036, 36)
-    assert abs(reach_of(mesh, support) - 3.6) < 1e-12 and reach_of(mesh, support) > e3._REACH_LIMIT
+    assert abs(reach_of(mesh, support) - 3.6) < 1e-12 and reach_of(mesh, support) > e3.REACH_LIMIT
     default = build()
     assert factored == [13_068] and not isinstance(default.factor, spd.RepeatedSolve)
     system = without_fallback(mesh, support, body_force_density=(0.0, 0.0, -7.8e4))
