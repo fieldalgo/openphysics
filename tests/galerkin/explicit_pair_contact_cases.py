@@ -198,7 +198,7 @@ def free_balls(n=4, friction=0.0, end_transits=3.0, outputs=61):
                 warnings=[(w.category.__name__, str(w.message)) for w in caught])
 
 
-def table_slide(hold=True, outputs=321, end=0.85):
+def table_slide(hold=False, outputs=321, end=0.85):
     """D16 (amendment 3, held out): a 0.05 m block (4 x 4 x 4 cells) resting on a 0.2 x 0.1 x 0.05 m table (8 x 4 x 2
     cells, its bottom held), under gravity 9.81 m/s^2 ramped in over 5 axial transits of the block, slides
     frictionless at 0.2 m/s toward the table's edge (x = 0.2 m) from 0.1 m before it; pair (block z0, table z1).
@@ -218,7 +218,7 @@ def table_slide(hold=True, outputs=321, end=0.85):
     v0[ob:, 0] = 0.2
     ramp = 5*0.05/np.sqrt(e/rho)
     gravity = lambda points, t: np.array([0.0, 0.0, -rho*g*min(t/ramp, 1.0)])     # N/m^3
-    pcm.RIM_HOLD = hold
+    saved, pcm.RIM_HOLD = pcm.RIM_HOLD, hold
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -227,7 +227,7 @@ def table_slide(hold=True, outputs=321, end=0.85):
                                               prescribed_displacement=held, body_force_density=gravity,
                                               contact={("b_z0", "t_z1"): ed.SurfacePair3D()})
     finally:
-        pcm.RIM_HOLD = True
+        pcm.RIM_HOLD = saved
     mass = lumped_mass(mesh, rho)[ob:]
     m = float(mass.sum())
     support = r.contact_force[:, ob:, 2].sum(axis=1)
@@ -248,6 +248,110 @@ def table_slide(hold=True, outputs=321, end=0.85):
                 last_force_t=float(r.time[last]), fall_rel=fall/(-g) - 1,
                 energy=float(np.max(np.abs(r.energy_balance_error)))/work,
                 warnings=[(w.category.__name__, str(w.message)[:120]) for w in caught])
+
+
+# -- D17: a block tipping off a table's edge (post hoc, after the review of the rim hold) --------------------------
+
+TIP = dict(e=1e7, nu=0.3, rho=1000.0, g=9.81, edge=0.2, top=0.05, times=(0.040, 0.080, 0.120, 0.140))
+#: D17a (the review's case) and D17b (held out): block size (m), cells and sliding speed (m/s)
+TIP_CASES = {"a": dict(size=(0.05, 0.05, 0.05), cells=(4, 4, 4), speed=0.2),
+             "b": dict(size=(0.10, 0.05, 0.05), cells=(8, 4, 4), speed=0.5)}
+
+
+def rigid_tilt(length, height, speed, times, dt=1e-6, omega_c=1e4):
+    """The tilt (deg, nose down) of a rigid length x height block at the given times: planar, its centre over the edge
+    at t = 0, flat on the table and sliding at speed, frictionless on the fixed edge (TIP edge, top). The edge
+    against the bottom face and the rear bottom corner against the table top by a stiff penalty (omega_c, 5 % of
+    critical damping); RK4 at dt."""
+    g, edge, top = TIP["g"], TIP["edge"], TIP["top"]
+    m, inertia = length*height, length*height*(length**2 + height**2)/12.0     # per unit density and depth
+    k = m*omega_c**2
+    c = 0.1*np.sqrt(k*m)
+    half_l, half_h = length/2, height/2
+
+    def rhs(y):
+        x, z, th, vx, vz, w = y
+        ex, ez = np.array([np.cos(th), -np.sin(th)]), np.array([np.sin(th), np.cos(th)])    # body axes
+        # a point at r from the centre moves at v + w (r_z, -r_x); a force F there has the torque F_x r_z - F_z r_x
+        force, torque = np.zeros(2), 0.0
+        r = np.array([edge - x, top - z])                                  # the edge, from the centre
+        if abs(r @ ex) <= half_l and r @ ez + half_h > 0:                  # the edge inside the block
+            speed_n = (np.array([vx, vz]) + w*np.array([r[1], -r[0]])) @ ez
+            f = max(k*(r @ ez + half_h) - c*speed_n, 0.0)*ez
+            force += f
+            torque += f[0]*r[1] - f[1]*r[0]
+        r = -half_l*ex - half_h*ez                                         # the rear bottom corner
+        if x + r[0] < edge and z + r[1] < top:
+            f = max(k*(top - z - r[1]) - c*(vz - w*r[0]), 0.0)
+            force[1] += f
+            torque -= f*r[0]
+        return np.array([vx, vz, w, force[0]/m, force[1]/m - g, torque/inertia])
+
+    y, t, out = np.array([edge, top + half_h - m*g/k, 0.0, speed, 0.0, 0.0]), 0.0, []
+    for target in times:
+        while t < target - 1e-15:
+            h = min(dt, target - t)
+            k1 = rhs(y)
+            k2 = rhs(y + 0.5*h*k1)
+            k3 = rhs(y + 0.5*h*k2)
+            k4 = rhs(y + h*k3)
+            y, t = y + h/6*(k1 + 2*k2 + 2*k3 + k4), t + h
+        out.append(float(np.degrees(y[2])))
+    return out
+
+
+def rigid_fit_tilt(reference, current):
+    """The rotation (deg) about y, nose down positive, of the best rigid fit (Kabsch) of current to reference (n, 3)."""
+    a, b = reference - reference.mean(axis=0), current - current.mean(axis=0)
+    u, _, vt = np.linalg.svd(a.T @ b)
+    rot = vt.T @ np.diag([1.0, 1.0, np.sign(np.linalg.det(vt.T @ u.T))]) @ u.T
+    return float(np.degrees(np.arctan2(-rot[2, 0], rot[0, 0])))
+
+
+def tipping(case, cell, hold=False):
+    """D17: TIP_CASES[case] on D16's table (0.2 x 0.1 x 0.05 m at cell size cell, its bottom held), frictionless,
+    gravity ramped in over 5 axial transits of the block, from x = 0.05 m. Measured: the tilt at TIP's times after the
+    block's centre of mass passes the edge (1 ms outputs, interpolated), against rigid_tilt; gate
+    |theta - theta_rigid| <= max(0.1 theta_rigid, 0.5 deg) at every time."""
+    import warnings
+    from galerkin import _pair_contact as pcm
+    p, e, rho, g = TIP_CASES[case], TIP["e"], TIP["rho"], TIP["g"]
+    length, width, height = p["size"]
+    table = box_mesh(0.2, 0.1, 0.05, *(int(round(s/cell)) for s in (0.2, 0.1, 0.05)))
+    block = box_mesh(length, width, height, *p["cells"])
+    mesh, (_, ob) = join((table, (0, 0, 0), "t"), (block, (0.05, 0.05 - width/2, TIP["top"] + 1e-5), "b"))
+    x = mesh.nodes
+    held = {(int(k), c): 0.0 for k in np.flatnonzero(np.isclose(x[:, 2], 0.0)) for c in range(3)}
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[ob:, 0] = p["speed"]
+    ramp = 5*max(length, height)/np.sqrt(e/rho)
+    gravity = lambda points, t: np.array([0.0, 0.0, -rho*g*min(t/ramp, 1.0)])     # N/m^3
+    end = (TIP["edge"] - (0.05 + length/2))/p["speed"] + 0.16
+    saved, pcm.RIM_HOLD = pcm.RIM_HOLD, hold
+    start = _time.perf_counter()
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=e, poisson_ratio=TIP["nu"], mass_density=rho,
+                                              time=np.arange(0.0, end + 5e-4, 1e-3), initial_velocity=v0,
+                                              prescribed_displacement=held, body_force_density=gravity,
+                                              contact={("b_z0", "t_z1"): ed.SurfacePair3D()})
+    finally:
+        pcm.RIM_HOLD = saved
+    seconds = _time.perf_counter() - start
+    mass = lumped_mass(mesh, rho)[ob:]
+    current = x[ob:][None] + r.displacement[:, ob:]
+    com = (mass[None, :, None]*current).sum(axis=1)/mass.sum()
+    k = int(np.flatnonzero(com[:, 0] >= TIP["edge"])[0])
+    crossing = float(np.interp(TIP["edge"], com[k - 1:k + 1, 0], r.time[k - 1:k + 1]))
+    angles = np.array([rigid_fit_tilt(x[ob:], c) for c in current])
+    theta = [float(np.interp(crossing + dt, r.time, angles)) for dt in TIP["times"]]
+    rigid = rigid_tilt(length, height, p["speed"], TIP["times"])
+    within = [abs(a - b) <= max(0.1*b, 0.5) for a, b in zip(theta, rigid)]
+    return dict(case=case, cell=cell, hold=hold, steps=r.step_count, seconds=seconds, crossing=crossing, theta=theta,
+                theta_rigid=rigid, within=within, gate=all(within),
+                energy=float(np.max(np.abs(r.energy_balance_error))/np.max(np.abs(r.external_work))),
+                warnings=[(w.category.__name__, str(w.message)[:160]) for w in caught])
 
 
 # -- D4: the contact patch test with unlike meshes ----------------------------------------------------------------

@@ -408,8 +408,9 @@ def _warn_coarse_patches(peaks, touch, pairs):
 
 
 class PairReleaseWarning(UserWarning):
-    """Pairs held past the rim of their master face (rim hysteresis) and released past RELEASE reference lengths while
-    still penetrated: their spring energy is booked in the energy balance and its total named here."""
+    """Pairs held past the rim of their master face (rim hysteresis, off by default: _pair_contact.RIM_HOLD) and
+    released past RELEASE reference lengths while still penetrated: their spring energy is booked in the energy balance
+    and its total named here."""
 
 
 class PlasticLockingWarning(UserWarning):

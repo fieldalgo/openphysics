@@ -304,11 +304,19 @@ def test_the_first_minimum_gap_leaves_out_rejected_pairs():
     assert abs(r.minimum_gap[0] - 1e-4) <= 1e-12
 
 
-def test_a_pressed_block_sliding_off_the_rim_is_released_with_its_energy_booked():
-    # amendment 3 (2026-12-23), rim hysteresis: a block pressed onto a plate (a body force of 2e4 m/s^2) slides off
-    # the plate's edge at 10 m/s; its pairs are held past the rim and released past RELEASE while still penetrated,
-    # with their spring energy booked in the balance and named once
+def test_the_rim_hold_is_off_by_default():
+    # review of 2026-12-23: with the hold a body sliding off an edge did not tip over (D17 on the page)
+    from galerkin import _pair_contact
+    assert _pair_contact.RIM_HOLD is False
+
+
+def test_a_pressed_block_sliding_off_the_rim_is_released_with_its_energy_booked(monkeypatch):
+    # amendment 3 (2026-12-23), rim hysteresis, switched on (off by default): a block pressed onto a plate (a body
+    # force of 2e4 m/s^2) slides off the plate's edge at 10 m/s; its pairs are held past the rim and released past
+    # RELEASE while still penetrated, with their spring energy booked in the balance and named once
     import warnings
+    from galerkin import _pair_contact
+    monkeypatch.setattr(_pair_contact, "RIM_HOLD", True)
     plate = box_mesh(0.08, 0.04, 0.01, 8, 4, 1)
     block = box_mesh(0.02, 0.02, 0.02, 2, 2, 2)
     mesh, (_, ob) = cases.join((plate, (0, 0, 0), "p"), (block, (0.05, 0.01, 0.01 + 1e-6), "b"))

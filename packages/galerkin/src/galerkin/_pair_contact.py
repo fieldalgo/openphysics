@@ -52,8 +52,10 @@ INITIAL_DEPTH = 1e-3
 #: rim hysteresis (amendment 3): a formed pair whose node goes off its master face's footprint keeps the face-plane
 #: distance while penetrated and within RELEASE reference lengths of that face from the footprint
 RELEASE = 1.0
-#: the hysteresis is on (False: the rule before amendment 3, for comparisons)
-RIM_HOLD = True
+#: the hysteresis is off (the default since the review of 2026-12-23: a body sliding off an edge no longer tipped
+#: over, because the nodes past the edge that press down as it turns were held one master cell too far). True
+#: switches it on for comparisons; it is not an option of the solver
+RIM_HOLD = False
 #: a node off the rim's footprint by at most this share of the master triangle's shortest edge still pairs, so
 #: that nodes placed on the rim of a matching face do not switch on and off with rounding-size lateral motion
 RIM_TOLERANCE = 1e-3

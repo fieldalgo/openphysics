@@ -870,10 +870,13 @@ are those of the judged runs.
   The second amendment registered the rule and its tolerance and asked for runs at 1e-4 and 1e-2 of the reference
   length: D3 (with and without friction), D5 and D1 at 40 cells gave the same numbers to every printed digit as
   at 1e-3.
-- **Rim hysteresis** (amendment 3, after D15). A pair formed at the step before keeps the plane distance of its
-  master face when its node goes off the footprint, while it stays penetrated and within RELEASE = 1 reference length
-  of that face from the footprint. Past that it is released: the spring energy it then carries is booked in the
-  balance, and the run ends with a `PairReleaseWarning` naming the total.
+- **No rim hysteresis.** Amendment 3 (after D15) held a pair formed at the step before at the plane distance of its
+  master face when its node went off the footprint, while it stayed penetrated and within RELEASE = 1 reference
+  length of that face, and released it past that with its spring energy booked (`PairReleaseWarning`). A review
+  found that a body sliding off an edge then no longer tips over: the nodes past the edge that press down as the
+  block starts to turn are formed, penetrated and within one reference length, so they are held, and the table
+  reaches one master cell too far (D17 below). The hold is off: `_pair_contact.RIM_HOLD = False`, a module switch
+  kept for comparisons, not an option of the solver.
 - **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
   within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
   Beyond 0.5 of it the run stops by name.
@@ -1002,6 +1005,33 @@ by the half-space approach of the centre planes):
   "no force once the footprints overlap by at most RELEASE", forces of up to 1.9 N remain while the block pivots on
   the edge (not met; 2.2 N without the hysteresis); read as "no force once the footprints are apart by more than
   RELEASE", it is met (the last force at 0.757 s, as the trailing edge clears the table's edge).
+- These D15 and D16 numbers under amendment 3 are with the hold on. With the default (hold off), D16 gives a support
+  force of +0.22 % of m g, 2.2 N while the block pivots on the edge, free fall to 5e-12 and a balance of 3.9e-5 of the
+  work of gravity; D15 is the "without the hysteresis" line above.
+
+**D17, a block tipping off a table's edge (post hoc, after the review of the hold).** Registered before its runs,
+with D17a the review's case (its tolerance set knowing the review's numbers) and D17b held out. D16's table
+(0.2 x 0.1 x 0.05 m, frictionless, gravity ramped in) at 25 and 12.5 mm cells; D17a a 50 mm cube (4 x 4 x 4 cells)
+at 0.2 m/s, D17b a 100 x 50 x 50 mm block (8 x 4 x 4 cells) at 0.5 m/s. Measured: the tilt (the rotation of the
+best rigid fit of the block's nodes) 40, 80, 120 and 140 ms after its centre of mass passes the edge, against a
+rigid block on a fixed frictionless edge (planar dynamics, stiff penalty, RK4). Gate:
+|theta - theta_rigid| <= max(0.1 theta_rigid, 0.5 deg) at all four times on both tables.
+
+| case | rigid (deg) | default, 25 / 12.5 mm cells | hold on, 25 / 12.5 mm cells |
+|---|---|---|---|
+| D17a, 40 ms | 2.62 | 2.42 / 2.40 | 0.29 / 0.23 |
+| D17a, 80 ms | 16.14 | 14.85 / 14.83 | 0.85 / 1.97 |
+| D17a, 120 ms | 40.29 | 38.71 / 37.75 | 2.17 / 17.88 |
+| D17a, 140 ms | 53.43 | 52.32 / 50.53 | 3.36 / 30.66 |
+| D17b, 40 ms | 2.38 | 2.48 / 2.51 | 0.13 / 1.02 |
+| D17b, 80 ms | 12.67 | 12.61 / 12.61 | 3.58 / 9.47 |
+| D17b, 120 ms | 27.83 | 27.64 / 27.59 | 16.69 / 26.42 |
+| D17b, 140 ms | 35.67 | 35.49 / 35.41 | 24.70 / 38.85 |
+
+- The default meets the gate in both cases on both tables; the hold fails it in both. The rigid reference matches
+  the review's independent one (2.6, 16.1, 40.2, 53.4 deg for D17a).
+- Energy balance with the default: <= 2.5e-4 of the work of gravity. With the hold on, 2 to 13 pairs are released
+  (`PairReleaseWarning`), and D17b on the fine table reaches 4.1e-3.
 
 **D13, measured.**
 - Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
@@ -1075,6 +1105,11 @@ Post hoc, after the first review:
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
+- **Pairs dropped at a rim.** Without rim hysteresis (off, above), a pair whose node slides off the other face's
+  footprint while penetrated is dropped and may be found again penetrated: two cubes meeting at 2 % of the bar speed
+  keep a balance error of 2.9 % of their kinetic energy at the step of the run, 6.0 % on 2 cells (D15). A review
+  measured 0.29 J of about 1 J on a coarse offset impact (2 cells, inputs not on this page). The energy balance of
+  pair runs is not checked by a warning: read `energy_balance_error`.
 - **Spheres smaller than the faces.** A sphere whose radius is below twice the largest edge of its contact faces is
   checked against the faces as well as the nodes: the closest point of each triangle to the centre, frictionless.
   It then cannot enter between the nodes. Its force is not accurate on such a mesh: a 0.1 m cube with 0.05 m cells,
