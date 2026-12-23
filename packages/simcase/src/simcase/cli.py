@@ -248,9 +248,9 @@ def _run(args, doc) -> int:
 
 
 #: warnings a kind raises after its mesh or its solve (the document's own warnings are checked before)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-P2-THIN-PLATE", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-PRESTRESS-UNSTABLE",
-                           "W-PRESTRESS-SUPPORT-RELEASED",
-                           "W-LARGE-STATIC-DEFORMATION", "W-SKIN-DEPTH", "W-PERIODIC-STATE"})
+LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-P2-THIN-PLATE", "W-CELL-MEAN-STRESS", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED",
+                           "W-PRESTRESS-UNSTABLE",
+                           "W-PRESTRESS-SUPPORT-RELEASED", "W-LARGE-STATIC-DEFORMATION", "W-SKIN-DEPTH", "W-PERIODIC-STATE"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
