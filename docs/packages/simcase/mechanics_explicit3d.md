@@ -236,5 +236,6 @@ Injected faults, each run against its registered check:
 - **The estimate is at the reference state.** With an initial displacement, or as the body deforms, the engine's
   estimate moves. The step count then exceeds the prediction (the step never increases).
 - **Contact force per contact entry** is not given: the engine returns the nodal sum over every pair.
-- **Studio:** headless only; Studio refuses the type with its coded headless refusal.
+- **Studio:** the 3D run takes the kind up to Studio's bound of 200,000,000 element-steps ([Studio 3D, explicit
+  dynamics](studio_3d.md#explicit-dynamics)); a longer run goes through Python or the command line.
 - **No study loops** over these documents.

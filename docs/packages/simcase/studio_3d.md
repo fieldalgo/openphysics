@@ -142,9 +142,9 @@ the server.
   [conjugate heat](#conjugate-heat).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -950,6 +950,90 @@ with a notice that Undo answers.
   values table and the cut with its arrows; the probe answers at the point.
 - **Projects.** The record is a version 2 session; the Studio of the previous release refuses such a file in its own
   words. Compare takes a pair of one kind (flow rates, dissipation, largest pressure).
+- **Words.** The screen words join the English and Korean tables (the same keys); the screen shows the English ones.
+
+### Explicit dynamics
+
+The 3D run also takes `mechanics.explicit_dynamics3d`. It meshes as `thermal.steady3d` (Mesh 1 is shared and reused);
+the solve runs in a child process that **Cancel** ends, through
+`simcase.mechanics_explicit3d.solve_explicit_dynamics3d` on the kept mesh. The keys, the engine's checks and its
+limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
+
+- **Cost before the run.** The cost is the kind's own estimate, `explicit_dynamics3d_cost`: the stable step, the
+  step (and whether the engine's contact step cap set it), the predicted steps and element-steps, and a time at the kind's stated rate. When the server keeps the
+  component's mesh, the check's run part gives it, and the Study page shows it before Run; otherwise Run gives it
+  after the mesh step and before the solve child starts. The kind's refusals come first, in its words (a fixed step
+  above the estimate, `maximum_element_steps`, the stored outputs, a contact node that starts inside its surface).
+  Then Studio's bound: Studio runs at most **200,000,000 element-steps** (Studio's choice; about 5 min at the kind's
+  rate). A larger run is refused before any solve child (`E-EXPLICIT-COST` at `study.time`) with its count, an end
+  time and an element size that would fit, and that the document runs as it is with Python (`simcase.run`) or the
+  command line up to its own `maximum_element_steps`.
+- **Output times.** Every answer is of one output time: `time` is its index, 0 to S − 1, the last when it is not
+  given; any other value is refused as "time: the index of an output time, 0 to S − 1". An output that lies between
+  two steps (linear in time) says so (`interpolated`), on the surface, the cut, the probe and in a CSV's header.
+- **Fields.** |u| (the default), u_x, u_y, u_z (m), |v|, v_x, v_y, v_z (m/s) and, with contact, the contact force
+  magnitude per node (N). The surface is drawn deformed at scale 1 unless another scale is chosen, and any other
+  scale is named on the picture. The kind has no stress field, and the page says so.
+- **Histories.** Every output time, from the kind's `history.csv`: the energies (K, W, W_ext, D, E_c, D_f, W_s),
+  the energy balance error with its scale and ratio, and with contact the total contact force and the smallest gap.
+  The contact-force graph notes that the sampled force on unstructured faces chatters at the penalty frequency, so
+  the values give the impulse, the change of the body's momentum over the run.
+- **Run maxima.** The largest |u| and |v|, the energy check and the contact peaks come from the kind's summary and
+  histories, which keep every output time, never from the instants a record keeps.
+- **Record.** `mechanics-explicit-dynamics3d-run-v1` gives `time` (`{values, unit}`, every output time) and `steps`,
+  one entry per kept instant: its index, time, whether it is interpolated, u per surface node and, with contact, the
+  contact force magnitude per surface node; the top level is the last output time. A record keeps at most 101
+  instants and at most 16 MiB of their encoded arrays (12 bytes per surface node and instant for u, 16 with the
+  contact force; 16 and 21.3 bytes in base64): fewer are kept, evenly by index with the first and the last, and the
+  page says "M of S times kept". Another instant comes from a run the server holds.
+- **Exports.** `history.csv` (the kind's bytes), `cut.csv` and `surface.csv` at an output time, `probe.csv` (u and
+  v at the point over every output time) and `run.json`.
+- **Warnings.** `W-EXPLICIT-ENERGY-BALANCE` is shown on the Study row and `W-PENETRATION` on the contact rows,
+  exactly when the kind raises them, each with its acknowledgement when `accept` gives one. In a contact run the
+  energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. A line says that the absence of these
+  warnings is not accuracy: they check the energy balance and the penetration only.
+- **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
+  the kind's words, with the time reached and the element.
+- **Held runs.** A finished run counts against the server's 512 MiB of held stepped runs; the oldest is freed
+  first.
+- **Identity with the engine.** The arrays of the solve child (time, interpolated, u, v, the contact force) equal
+  `simcase.run`'s bit for bit, and the CLI's `fields.npz` within 1e-9 of their scale.
+
+Checks: `tests/simcase/test_studio_explicit_dynamics3d.py` (identity on the two shipped examples and a moving plane at
+μ = 0.3 with a sphere and a velocity table, the cost and the bound before any child, the time axis and the 64 KiB
+cap case, answers at a time, the warnings, Cancel, a stopped run, the held-run cap, the refusals, the record
+fixture), `studio_model3d_explicit.cjs` (the screen) and `tools/studio_browser/model3d_explicit_browser.mjs` (a local
+browser check).
+
+Measured on the development machine (Linux x86_64, one OpenBLAS thread): the shipped bar (1,944 tetrahedra, 2,280
+steps under the contact step cap, 121 outputs) 5.2 s through the route, the mesh step included; the bar at 6.25 mm over 0.11 ms in 151 outputs
+(111,696 tetrahedra, 184,298,400 element-steps, just under the bound) 124 s from Run to the drawn result in the
+browser, against the kind's rough 4.3 min, its record keeping 88 of 151 times.
+
+Registered, not met (2026-12-23): a slider redraw within 100 ms at the record's 16 MiB cap. On that bar at
+1440 × 900 the median over 20 moves is 143 ms (128 to 328 ms, one at 13 ms). The cap is unchanged. How the time
+splits between decoding the kept instant and rebuilding the view's surface is not yet measured; that split is the
+next action.
+
+#### On the screen (explicit dynamics)
+
+The heat page also has **Add Explicit dynamics**: it replaces the model's physics entry (Undo answers the notice)
+with an initial velocity of 0 in each region and no contact, and a time-dependent study of 21 output times over
+1 ms unless the document has one. The tree marks the kind's row "nothing would move" until a velocity, a motion, a
+load or a moving contact surface is given.
+
+- **Tree.** The material (E, ν ≤ 0.45, ρ) and model, the supports, the prescribed displacements and velocities with
+  their drives, the initial values by region, the tractions and the body force with their factor drives, the
+  damping, the contact entries (a plane or a sphere, μ, a moving surface), κ with the step, the safety factor, the
+  contact step limit β and `maximum_element_steps`, and the Study with its output times. A row the check refuses is marked.
+- **Drives.** Written as text: `2 mm` (a constant), `sine 1 mm, 100 Hz, 0.5 rad` (amplitude, frequency, phase) or
+  `table 0 s = 0 m/s; 5 ms = -1 m/s` (time = value pairs, one unit each); a factor drive has no unit.
+- **Run page.** The slider runs over every output time, the last first, with its words (the time, its place, and
+  whether it is interpolated) in `aria-valuetext`; a **Colour by** menu, the deformation scale, the warnings, the
+  values table and the history graphs; the probe answers at the shown time or over every output time.
+- **Projects.** The record is a version 2 session; the Studio of the previous release refuses such a file in its own
+  words. Compare takes two runs of this kind (largest |u| and |v|, the final kinetic energy, the energy ratio, the
+  steps, the impulse).
 - **Words.** The screen words join the English and Korean tables (the same keys); the screen shows the English ones.
 
 ## Cylinders and spheres
