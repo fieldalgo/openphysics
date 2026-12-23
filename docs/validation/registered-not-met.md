@@ -2291,6 +2291,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
   - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
 
+### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
+
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
+  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
+  - **Cause:** "shorter than 2 thicknesses"
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Units and thin domains](../packages/galerkin/stokes.md#units-and-thin-domains)): Check (registered 2026-12-23): Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends; Criterion: velocity error at most `1e-15 r + 1e-12`, or refused; Measured: `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit)
