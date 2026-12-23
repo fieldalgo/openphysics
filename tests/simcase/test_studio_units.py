@@ -66,7 +66,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
             # periodic unit cells likewise (simcase.homogenization)
             "mechanics.homogenization2d", "mechanics.homogenization3d",
-            "thermal.homogenization2d", "thermal.homogenization3d"}
+            "thermal.homogenization2d", "thermal.homogenization3d",
+            "mechanics.topology2d"}
 
 
 @pytest.fixture

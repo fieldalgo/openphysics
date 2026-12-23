@@ -80,6 +80,7 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.topology2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
@@ -258,7 +259,8 @@ ROWS: tuple[Row, ...] = (
         ("mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"),
         "3D beams", "steady, modal", "linear", S + "frame3d.md#validation"),
     Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
-        ("topology_optimization",), (), "2D", "steady", "linear state", G + "topology_optimization.md#validation"),
+        ("topology_optimization",), ("mechanics.topology2d",), "2D", "steady", "linear state",
+        S + "mechanics_topology2d.md#validation"),
     Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
         ("topology_optimization3d",), ("mechanics.topology3d",), "3D", "steady", "linear state",
         S + "mechanics_topology3d.md#validation"),
