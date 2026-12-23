@@ -42,7 +42,29 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
-           "run_points", "RunPointsError"]
+           "run_points", "RunPointsError",
+           "limit_blas_threads"]
+
+
+#: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
+_BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
+_OPENMP_THREADS = "OMP_NUM_THREADS"
+
+
+def limit_blas_threads() -> bool:
+    """One BLAS thread for this process and the ones it starts; call it before NumPy is imported.
+
+    The ``simcase`` and Studio commands call it. When other work keeps the processors busy, the BLAS threads of
+    a sparse direct solve wait for each other at every small matrix product, and the solve can take many times
+    as long. When the environment already has one of the thread variables, OpenMP's included and whatever its
+    value, nothing changes and the result is False. OpenMP's own is never set: other programs read it too.
+    ``import simcase`` does not call this.
+    """
+    import os
+    if any(name in os.environ for name in (*_BLAS_THREADS, _OPENMP_THREADS)):
+        return False
+    os.environ.update(dict.fromkeys(_BLAS_THREADS, "1"))
+    return True
 
 
 _loading = False
@@ -142,7 +164,7 @@ def _import_runner() -> None:
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .points import RunPointsError, run_points
     names = dict(locals())
-    globals().update({k: names[k] for k in __all__ if k != "__version__"})
+    globals().update({k: names[k] for k in __all__ if k not in ("__version__", "limit_blas_threads")})
 
 
 def __getattr__(name: str):
