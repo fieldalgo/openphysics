@@ -95,6 +95,7 @@ class Row:
     time: str                    # steady, transient, modal, frequency (comma separated)
     linearity: str               # linear, nonlinear, or "linear; nonlinear <what>"
     validation: str              # repository path with an optional #anchor
+    request: str = ""            # a key of a document that asks for it on another row's types, such as results.fatigue
 
 
 AREAS = {
@@ -269,7 +270,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
         "2D", "steady", "linear", G + "fracture2d.md#validation"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
-        "post-processing", "—", "—", G + "fatigue.md#validation"),
+        "post-processing", "—", "—", S + "fatigue_life.md#validation", request="results.fatigue"),
     Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
         ("mechanics.plate2d", "mechanics.shell3d"), "2D plate, 3D shell", "steady", "linear",
         S + "mechanics_shell.md#validation"),
@@ -384,6 +385,11 @@ def public_modules() -> set[str]:
     return {p.stem for p in GALERKIN.glob("*.py") if not p.name.startswith("_")}
 
 
+def requests() -> set[str]:
+    """The shared keys of a simcase document, by their slot patterns."""
+    return {slot["pattern"] for slot in importlib.import_module("simcase.slots").shared_slots()}
+
+
 def studio_cell(row: Row, studio: set[str]) -> str:
     if not row.documents:
         return "no"
@@ -425,6 +431,9 @@ def check(rows=ROWS) -> list[str]:
     for index, row in enumerate(rows):
         if row.area not in AREAS:
             problems.append(f"{where(index, rows, lines)}: unknown area {row.area!r}; use one of {', '.join(AREAS)}")
+        if row.request and row.request not in requests():
+            problems.append(f"{where(index, rows, lines)} names the document key {row.request}, which simcase's slot "
+                            "table does not hold; correct or remove it")
         for t in row.documents:
             if t not in types:
                 problems.append(f"{where(index, rows, lines)} names document type {t}, which simcase.registry "
@@ -506,7 +515,8 @@ def render(language: str, rows=ROWS) -> str:
         engine = ", ".join(f"`{m}`" for m in row.engine)
         if any(m.startswith("_") for m in row.engine):
             engine += f" ({translate('private', language)})"
-        documents = ", ".join(f"`{t}`" for t in row.documents) or translate("Python only", language)
+        asked = row.documents or ((row.request,) if row.request else ())
+        documents = ", ".join(f"`{t}`" for t in asked) or translate("Python only", language)
         target = link(row.validation, language, page_dir, cache)
         cells = (name, translate(row.dimension, language), translate(row.time, language),
                  linearity(row.linearity, language), engine, documents,
@@ -577,8 +587,8 @@ def summary(rows=ROWS) -> dict[str, int]:
     return {
         "rows": len(rows),
         "document types": len(types),
-        "rows with a JSON document": sum(1 for r in rows if r.documents),
-        "rows in Python only": sum(1 for r in rows if not r.documents),
+        "rows with a JSON document": sum(1 for r in rows if r.documents or r.request),
+        "rows in Python only": sum(1 for r in rows if not (r.documents or r.request)),
         "document types Studio runs": len(set(types) & studio),
         "rows Studio runs fully": sum(1 for r in rows if studio_cell(r, studio) == "yes"),
     }

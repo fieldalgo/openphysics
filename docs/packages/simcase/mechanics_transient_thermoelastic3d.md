@@ -155,6 +155,7 @@ series integrated term by term), and x0 carries F = −∫σ_xx dA. The errors e
 - One-way coupling: no thermoelastic heat (the Studio CAD route's coupled loop has it), no temperature-dependent
   constants, small strain.
 - Linear tetrahedra only; bending-dominated parts lock as in [the static kind](mechanics_thermoelastic3d.md#limitations).
+- The [fatigue life](fatigue_life.md) of the stored thermal cycle is on request (`results.fatigue`).
 - No loads besides the thermal strain; supports hold zero displacement only.
 - The quasi-static solid neglects inertia: valid while the heat time scale is long against the structure's lowest
   period.

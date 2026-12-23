@@ -52,6 +52,13 @@ def test_a_type_in_two_rows_and_an_unknown_type_are_reported():
                for p in problems)
 
 
+def test_a_request_that_no_document_key_holds_is_reported():
+    i = _index(lambda r: r.request == "results.fatigue")
+    assert "`results.fatigue`" in table.render("en") and table.ROWS[i].documents == ()
+    problem, = table.check(_with(i, request="results.no_such"))
+    assert "names the document key results.no_such, which simcase's slot table does not hold" in problem
+
+
 def test_an_unclassified_or_missing_galerkin_module_is_reported():
     i = _index(lambda r: r.engine == ("weak_form",))
     problems = table.check(_with(i, engine=("weak_form_missing",)))

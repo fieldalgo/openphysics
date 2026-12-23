@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import thermal3d as t3, thermal3d_natural
+from . import fatigue_life, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -949,7 +949,8 @@ class _SolidResult:
                               metadata_json=results_common.metadata_json(summary))
                 for key, value in arrays.items():
                     a = np.asarray(value)
-                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                    if a.dtype.kind in "iuf" and not np.isfinite(a).all() and key not in getattr(
+                            self, "unbounded_arrays", ()):
                         raise ValueError(f"mechanics raw array {key} must be finite")
                 owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
             owned.write("summary.json", lambda f: f.write(encoded))
@@ -1722,7 +1723,8 @@ def _slots_mechanics3d():
         if row["pattern"] == "materials.*":
             row["reads"] = {**row["reads"], MODES: list(MODES_KEYS),
                             BUCKLING: list(BUCKLING_KEYS + BUCKLING_THERMAL_MATERIAL_KEYS),
-                            HARMONIC: list(HARMONIC_KEYS), TRANSIENT: list(TRANSIENT_KEYS),
+                            HARMONIC: list(HARMONIC_KEYS),
+                            TRANSIENT: list(TRANSIENT_KEYS + fatigue_life.MATERIAL_KEYS),
                             VIBRO: list(dict.fromkeys(SOLID_KEYS + FLUID_KEYS))}
     return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + _slots_buckling()
                  + _slots_harmonic() + _slots_transient() + _slots_vibro() + overrides)
@@ -2810,6 +2812,7 @@ TRANSIENT_FIELDS = {
     "reaction_force": ("reaction_force", "times_nodes", ["x", "y", "z"]),
     "stress": ("stress", "times_tetrahedra", list(_T)),
     **{key: (key, "times", None) for key in TRANSIENT_ENERGIES},
+    **{key: (quantity, location, None) for key, (quantity, location) in fatigue_life.FIELDS.items()},
     "prescribed_node_ids": (None, "prescribed_dofs", None),
     "prescribed_components": (None, "prescribed_dofs", None),
 }
@@ -2917,6 +2920,7 @@ def validate_transient3d(doc) -> None:
     transient_times(doc)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TRANSIENT} is headless; plots=true is not supported", "results.plots")
+    fatigue_life.validate(doc, plan)
 
 
 def transient_inputs(doc, mesh, fixed):
@@ -2939,6 +2943,7 @@ def _check_transient_size(doc, mesh):
         _refuse(f"study.time: {s} times on this mesh hold {values:,} values in the displacement, velocity, "
                 f"acceleration, force and stress arrays, above {MAXIMUM_TRANSIENT_VALUES:,}; give fewer study times or "
                 "a coarser mesh", "study.time", "E-DOMAIN")
+    fatigue_life.check_size(doc, mesh, s)
 
 
 def run_transient3d(doc, verbose=True):
@@ -3007,9 +3012,12 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                   axes)
+    result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
     amplitude = result.maximum_displacement_magnitude
     printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "
                f"largest |u| {float(np.max(amplitude)):.6g} m at {float(history.time[int(np.argmax(amplitude))]):.12g} s"]
+    if result.fatigue is not None:
+        printed.append(result.fatigue.line())
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -3020,7 +3028,11 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
 
 class Transient3DRunResult:
     """The result of a ``mechanics.transient3d`` run: the mesh, the response at every study time
-    (``StructuralTransient3DResult``) and the route."""
+    (``StructuralTransient3DResult``) and the route. ``fatigue`` is the ``fatigue_life.FatigueLife`` a document with
+    ``results.fatigue`` asks for, else None."""
+
+    unbounded_arrays = tuple(fatigue_life.FIELDS)
+    fatigue = None
 
     result_format = RESULT_FORMAT_TRANSIENT
     field_layout = FIELD_LAYOUT_TRANSIENT
@@ -3074,6 +3086,8 @@ class Transient3DRunResult:
             out[key] = np.asarray(getattr(h, key), dtype=float)
         out["prescribed_node_ids"] = np.array([n for n, _ in dofs], dtype=np.int64)
         out["prescribed_components"] = np.array([c for _, c in dofs], dtype=np.int64)
+        if self.fatigue is not None:
+            out.update(self.fatigue.arrays())
         return out
 
     def summary(self) -> dict:
@@ -3120,6 +3134,8 @@ class Transient3DRunResult:
                                                for key, force in self.reaction_force_by_support().items()}
         for key in TRANSIENT_ENERGIES:
             result[key] = ta(np.asarray(getattr(h, key), dtype=float).tolist(), key)
+        if self.fatigue is not None:
+            result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(h.time, dtype=float))
         results_common.dumps_summary(result)
         return result
 
@@ -3142,6 +3158,7 @@ def summary_transient3d(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}",
         f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (constant from the first time on); "
         f"{damping}; other exterior faces free",
+        *fatigue_life.summary_lines(doc),
         f"  result: {RESULT_FORMAT_TRANSIENT}; layout: {FIELD_LAYOUT_TRANSIENT}"])
 
 

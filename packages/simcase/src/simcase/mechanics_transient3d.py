@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import fatigue_life, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -43,7 +43,8 @@ FIELDS = {**{k: v for k, v in tt3.FIELDS.items() if k not in ("prescribed_node_i
           "von_mises_stress": ("von_mises_stress", "tetrahedra", "time", None),
           "reaction_force": ("reaction_force", "nodes", "time", ["x", "y", "z"]),
           "prescribed_node_ids": (None, "prescribed_dofs", None, None),
-          "prescribed_components": (None, "prescribed_dofs", None, None)}
+          "prescribed_components": (None, "prescribed_dofs", None, None),
+          **{k: (quantity, location, None, None) for k, (quantity, location) in fatigue_life.FIELDS.items()}}
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -80,7 +81,7 @@ def _slots():
             refused("gravitational_acceleration", not_yet), refused("force", not_yet)]
     out += [refused(key, f"{PHYSICS} takes it from materials.<m>") for key in SOLID_MATERIAL_KEYS]
     out.append({"pattern": "materials.*", "kind": "override", "library": "none",
-                "reads": {PHYSICS: list(HEAT_MATERIAL_KEYS + SOLID_MATERIAL_KEYS)}})
+                "reads": {PHYSICS: list(HEAT_MATERIAL_KEYS + SOLID_MATERIAL_KEYS + fatigue_life.MATERIAL_KEYS)}})
     return tuple(out)
 
 
@@ -106,6 +107,8 @@ def heat_document(doc):
     entry = {k: v for k, v in entry.items() if k not in MECHANICAL_KEYS}
     entry["type"] = tt3.PHYSICS
     data["physics"] = {name: entry}
+    if isinstance(data.get("results"), dict):
+        data["results"] = {k: v for k, v in data["results"].items() if k != "fatigue"}
     data["materials"] = {m: {k: v for k, v in spec.items() if k in HEAT_MATERIAL_KEYS} if isinstance(spec, dict)
                          else spec for m, spec in (data.get("materials") or {}).items()}
     return Document.from_dict(data)
@@ -143,6 +146,7 @@ def validate_transient_thermoelastic3d(doc) -> None:
     for boundary in p["supports"]:
         m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
     m3.support_notes(doc, plan, comp, list(p["supports"]), path)
+    fatigue_life.validate(doc, plan)
 
 
 # ----------------------------------------------------------------------------- running
@@ -193,6 +197,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     m3.check_size(mesh)
     check_output_size(doc, mesh)
+    fatigue_life.check_size(doc, mesh, len(doc.si["study"]["time"]))
     fixed, supports, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
     mech = m3.mechanics_inputs(doc, mesh, fixed)
@@ -240,6 +245,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
                             code="E-CONTRACT") from exc
     t_solid = time.perf_counter() - t0
     result = TransientThermoelastic3DRunResult(doc, heat, solids, supports, axes, t_solid)
+    result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), result.stress)
     vm = result.von_mises_stress
     k, t = np.unravel_index(int(np.argmax(vm)), vm.shape)
     printed = [doc.summary(),
@@ -247,6 +253,8 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
                f"{temperatures.min():.6g} K to {temperatures.max():.6g} K",
                f"largest von Mises stress {float(vm[k, t]):.6g} Pa at t = {float(heat.time[k]):.6g} s, "
                f"tetrahedron {int(t)}"]
+    if result.fatigue is not None:
+        printed.append(result.fatigue.line())
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -261,8 +269,10 @@ class TransientThermoelastic3DRunResult:
     """The result of a ``mechanics.transient_thermoelastic3d`` run: ``heat`` (the ``thermal.transient3d`` result of
     the heat stage) and ``solids`` (one galerkin ``Elasticity3DResult`` per study time). The node and tetrahedron
     arrays carry the time first: ``displacement`` (S, N, 3), ``stress`` and ``strain`` (S, T, 3, 3),
-    ``von_mises_stress`` (S, T), ``reaction_force`` (S, N, 3)."""
+    ``von_mises_stress`` (S, T), ``reaction_force`` (S, N, 3). ``fatigue`` is the ``fatigue_life.FatigueLife`` a
+    document with ``results.fatigue`` asks for, else None."""
 
+    unbounded_arrays = tuple(fatigue_life.FIELDS)
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -281,6 +291,7 @@ class TransientThermoelastic3DRunResult:
         self.stress = np.stack([np.asarray(s.stress, dtype=float) for s in solids])
         self.reaction_force = np.stack([np.asarray(s.reaction_force, dtype=float) for s in solids])
         self.von_mises_stress = np.stack([m3.von_mises(s) for s in self.stress])
+        self.fatigue = None
         self.log = []
 
     @property
@@ -318,6 +329,8 @@ class TransientThermoelastic3DRunResult:
                     "von_mises_stress": self.von_mises_stress, "reaction_force": self.reaction_force,
                     "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
                     "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)})
+        if self.fatigue is not None:
+            out.update(self.fatigue.arrays())
         return out
 
     def summary(self) -> dict:
@@ -366,6 +379,8 @@ class TransientThermoelastic3DRunResult:
         residual = np.stack([np.abs(np.asarray(s.residual_force))[free].max(initial=0.0) for s in self.solids])
         result["maximum_residual_force"] = ta(residual.tolist(), "maximum_residual_force")
         result["mechanical_reaction_sign"] = m3.REACTION_SIGN
+        if self.fatigue is not None:
+            result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(self.time))
         results_common.dumps_summary(result)
         return result
 
@@ -383,6 +398,7 @@ def summary_transient_thermoelastic3d(doc) -> str:
     name, p = next(iter(doc.si["physics"].items()))
     lines = text.split("\n")
     lines[-1] = f"  supports {t3.plain(f'{k} {v}' for k, v in p['supports'].items())}"
+    lines += fatigue_life.summary_lines(doc)
     lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
     return "\n".join(lines)
 
