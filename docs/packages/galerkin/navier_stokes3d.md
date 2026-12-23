@@ -46,10 +46,12 @@ backflow stabilization, so an outlet with inflow through it may not converge.
 ## Results
 
 `NavierStokes3DResult` has the fields of `Stokes3DResult` (`velocity`, `edges`, `pressure`,
-`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`) and two more:
+`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`) and three more:
 
 - `newton_residuals`: the normalized residuals after every nonlinear step, Picard steps first, then Newton.
 - `iteration_count`: the number of those steps.
+- `linear_iterations`: with `solver="gmres"`, the GMRES iteration count of every linear solve in order, the Stokes
+  start (when there is one) first; `None` with `"direct"`.
 
 ## Solver
 

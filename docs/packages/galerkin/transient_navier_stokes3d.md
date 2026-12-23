@@ -66,6 +66,8 @@ As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../
   velocity linear in `x`, `u = (a + b x, -b y/2, -b z/2)`.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
+- `linear_iterations`: with `solver="gmres"`, the GMRES iteration count of every linear solve in order over all
+  steps; `None` with `"direct"`.
 
 Arrays are read-only.
 
