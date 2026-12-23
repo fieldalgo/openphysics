@@ -981,9 +981,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then.
     # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 129 and 53
     # until then.
-    assert len(codes) == 148
+    # W-PERFORATED-PLATE-RANGE and W-PERFORATED-PLATE-LEVEL of perforated plates in acoustic documents: 148 and 68 until then.
+    assert len(codes) == 150
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 68
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 70
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 28
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1395,9 +1396,10 @@ POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth":
                       "sound_absorption_coefficient": "1"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
-                    "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE}
+                    "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
 PLATE_HOLE_OUTPUT_ONLY = {"interior_impedance_dissipation": "W", "interior_impedance_dissipation_per_depth": "W/m",
-                          "interior_transfer_impedance": "Pa s/m"}
+                          "interior_transfer_impedance": "Pa s/m", "hole_particle_velocity": "m/s",
+                          "hole_particle_velocity_limit": "m/s"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2603,12 +2605,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("porosity").places == ("material", "document", "api", "result")
     for name in POROUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    # galerkin.perforated_plates adds six parameters (api) and interior impedances two results: 772 and 1027 until then.
+    # galerkin.perforated_plates adds six parameters and interior impedances three results: 781 and 1036 until then.
+    # simcase's perforated_plates adds the spacing of the holes and two velocities, and takes the plate's own
+    # parameters in documents, whose summary echoes them: 781 and 1036 until then.
     for name in PLATE_HOLE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == {"perforation_constant": ("api",), "hole_spacing": ("document", "result")}.get(
+            name, ("document", "api", "result")), name
     for name in PLATE_HOLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 781 and len(names) == 1036
+    assert len(units._ENTRIES) == 784 and len(names) == 1039
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

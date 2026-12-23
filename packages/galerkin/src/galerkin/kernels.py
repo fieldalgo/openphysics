@@ -33,7 +33,8 @@ matrices these assembly functions place, for galerkin's own modules.
   (all three from the package-private ``galerkin._heat_kernels`` since L2 commit 6, so
   that the clean public heat modules hold no removed name); and the region table
   look-up ``region_property`` (``galerkin.materials``);
-- acoustics: ``ThermoviscousBoundary``, the boundary edges of a planar or (r, z) mesh by
+- acoustics: ``cut_along_interfaces(mesh, tags, name)``, a planar mesh cut along interior edges and the two sides of
+  each tag (``galerkin._interior_interfaces2d``); ``ThermoviscousBoundary``, the boundary edges of a planar or (r, z) mesh by
   condition, with their normals, measures, element heights and wall clearances, as
   ``galerkin.thermoviscous_acoustics`` sorts them (``galerkin._thermoviscous2d``);
 - quadratic triangles: ``p2_space(mesh)``, the numbering of the P2 unknowns that the 2D
@@ -99,6 +100,7 @@ from .mode_overlap import (centroid_field, confinement_factor, coupling_efficien
 from .pml import radial_pml_coeffs
 from .materials import region_property
 from .solver import solve_dirichlet
+from ._interior_interfaces2d import cut as cut_along_interfaces
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary

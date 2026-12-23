@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _perforated_plates as plates
 from . import _porous_absorbers as porous
 from . import em_axisymmetric as common
 from . import results_common
@@ -92,7 +93,7 @@ def thermoviscous_slots():
     for key in WALL_LISTS:
         out += [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"]},
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
-    out += porous.slots(p, own_temperature=False)
+    out += porous.slots(p, own_temperature=False) + plates.slots(p)
     out += [obj("transmission"), {"pattern": f"{p}.transmission.from", "kind": "string", "required": True},
             {"pattern": f"{p}.transmission.to", "kind": "string", "required": True}]
     refused = {
@@ -152,6 +153,9 @@ def validate(doc) -> None:
     porous.validate(doc, p, path, _region_materials(h), common.frequencies(p), own_temperature=False)
     porous.validate_absorption(p, path, CONDITIONS[:2])
     _check_boundaries(doc, h, p, path, name)
+    if p.get("perforated_plates"):
+        plates.validate(doc, h, p, path, _gas(doc), common.frequencies(p))
+        plates.check_pores(doc, p, path, h)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}} (list the frequencies in '
                 "physics.<name>.frequency)", "study.type")
@@ -275,10 +279,12 @@ def _check_boundaries(doc, h, p, path, name):
 
 # ----------------------------------------------------------------------------- mesh and its checks
 
-def _kernel(mesh, p, axisymmetric):
+def _kernel(mesh, p, axisymmetric, sides=None):
+    """The boundary of ``mesh``; ``sides`` {plate: its two sides} of a mesh cut along perforated plates."""
     from galerkin.kernels import ThermoviscousBoundary
     return ThermoviscousBoundary(mesh, axisymmetric, {key: p.get(key) or {} for key in CONDITIONS},
-                                 tuple(p.get("slip_walls") or ()), tuple(p.get("adiabatic_walls") or ()))
+                                 tuple(p.get("slip_walls") or ()), tuple(p.get("adiabatic_walls") or ()),
+                                 sides)
 
 
 def _held(doc):
@@ -334,10 +340,10 @@ def _split_corners(mesh, p, axisymmetric):
     return (out, count) if count else (mesh, 0)
 
 
-def _check_layers(doc, mesh, p, path, axisymmetric):
+def _check_layers(doc, mesh, p, path, axisymmetric, sides=None):
     """The checks between meshing and solving: the size, and the walls against the boundary layers."""
     f = common.frequencies(p)
-    b = _kernel(mesh, p, axisymmetric)
+    b = _kernel(mesh, p, axisymmetric, sides)
     if p.get("porous_regions"):
         names, held = list(mesh.region_names), _held(doc)
         b.back_with(np.flatnonzero(porous.named(mesh.regions, names, p["porous_regions"])))
@@ -383,7 +389,9 @@ def thermoviscous2d_mesh(doc):
     split = 0
     if p["wall_model"] == "resolved":
         mesh, split = _split_corners(mesh, p, axisymmetric)
-    _check_layers(doc, mesh, p, path, axisymmetric)
+    mesh, cut, sides = plates.tagged(mesh, p, path)
+    plates.check_width(doc, mesh, p, path, axisymmetric)
+    _check_layers(doc, cut, p, path, axisymmetric, sides)
     return mesh, split, region_materials, seconds
 
 
@@ -416,6 +424,8 @@ def solver_arguments(doc, mesh):
         out.pop("bulk_viscosity", None)
         if p.get("porous_regions"):
             out["porous_regions"] = porous.materials(doc, p, _held(doc))
+        if p.get("perforated_plates"):
+            out["interior_impedances"] = plates.plates(p, _gas(doc))
         return {**out, "outward_normal_velocity": velocity}
     if velocity:
         b = _kernel(mesh, p, axisymmetric)
@@ -479,10 +489,13 @@ def run(doc, verbose=True):
             engine_warnings.append((f, str(w.message)))
             if issubclass(w.category, engine.ThermoviscousResolutionWarning):   # validate has noted a cold gas itself
                 _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
+    if p.get("perforated_plates"):
+        mesh = solved[0].mesh                                               # cut open along the plates: both sides are saved
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     _check_ends(doc, result, path)
     result.absorption()
+    plates.check_levels(doc, p, path, _gas(doc), result.frequency, result.hole_velocities())
     _check_transmission(doc, result, path)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -539,9 +552,17 @@ class ThermoviscousRunResult:
         end = "" if self.axisymmetric else "_per_depth"
         return np.array([getattr(s, name + end) for s in self.solved])
 
+    def kernel(self):
+        """``galerkin.kernels.ThermoviscousBoundary`` of the mesh of the results."""
+        return _kernel(self.mesh, self.entry, self.axisymmetric, plates.sides_of(self.mesh, self.entry))
+
+    def hole_velocities(self) -> dict:
+        """{perforated plate: (largest peak velocity in a hole, the limit of the linear model)}, (F,) each in m/s."""
+        return plates.levels(self.kernel(), self.entry, _gas(self.doc), self.frequency, self.solved) if self.entry.get("perforated_plates") else {}
+
     def boundary_means(self) -> dict:
         """{boundary: (mean p, mean outward v_n, (F,) complex each)} of the driven and impedance boundaries."""
-        b = _kernel(self.mesh, self.entry, self.axisymmetric)
+        b = self.kernel()
         flow = "acoustic_volume_velocity" + ("" if self.axisymmetric else "_per_depth")
         p = self.acoustic_pressure
         if self.resolved:                                                    # the linear pressure at the midpoints too
@@ -564,7 +585,7 @@ class ThermoviscousRunResult:
         means, g = self.boundary_means(), _gas(self.doc)
         (p1, v1), (p2, v2) = means[ends["from"]], means[ends["to"]]
         zc = g["mass_density"] * g["speed_of_sound"]
-        b = _kernel(self.mesh, self.entry, self.axisymmetric)
+        b = self.kernel()
         area = {end: float(b.measure[next(v for (_k, n), v in b.groups.items() if n == ends[end])].sum()) for end in ends}
         incident = area["from"] * np.abs((p1 - zc * v1) / 2) ** 2 / (2 * zc)
         coefficient = self._absorbed(b, ends["to"]) / incident
@@ -607,7 +628,7 @@ class ThermoviscousRunResult:
             return None
         if self._absorption is None:
             at, g = self.entry["absorption"]["at"], _gas(self.doc)
-            b, path = _kernel(self.mesh, self.entry, self.axisymmetric), common.entry(self.doc)[2]
+            b, path = self.kernel(), common.entry(self.doc)[2]
             index = next(v for (_key, name), v in b.groups.items() if name == at)
             q = b.p[np.unique(b.edges[index])]
             ends = q[[np.lexsort(q.T)[0], np.lexsort(q.T)[-1]]]
@@ -664,11 +685,15 @@ class ThermoviscousRunResult:
                                         "impedance_absorbed_power")]
         sent, taken = self.transmission(), self.absorption()
         lost = self.power("porous_dissipation") if self.entry.get("porous_regions") else None
+        holes = self.hole_velocities()
+        name = "interior_impedance_dissipation" + ("" if self.axisymmetric else "_per_depth")
         for j, f in enumerate(self.frequency):
             lines.append(f"{f:.12g} Hz: input {rows[0][j]:.6g} {unit} = viscous {rows[1][j]:.6g} + thermal {rows[2][j]:.6g} "
                          f"+ absorbed {rows[3][j]:.6g}" + ("" if lost is None else f" + porous {lost[j]:.6g}")
+                         + (f" + plates {sum(getattr(self.solved[j], name).values()):.6g}" if holes else "")
                          + ("" if taken is None or taken[0][j] is None else f"; absorption coefficient {taken[0][j]:.6g}")
                          + ("" if sent is None else f"; transmission loss {sent[2][j]:.6g} dB"))
+            lines += [f"  holes of {tag}: up to {v[j]:.3g} m/s (peak), linear up to {limit[j]:.3g} m/s" for tag, (v, limit) in holes.items()]
         lines += [f"warning at {f:.6g} Hz: {message}" for f, message in self.engine_warnings]
         return lines
 
@@ -699,12 +724,28 @@ class ThermoviscousRunResult:
                 out[key]["components"] = components
         return out
 
+    def _plate_row(self, j, solved, holes, depth) -> dict:
+        vo, power, out = results_common.value_object, "interior_impedance_dissipation", {}
+        for tag, (velocity, limit) in holes.items():
+            row = out[tag] = {"interior_transfer_impedance": results_common.complex_value(
+                solved.interior_transfer_impedance[tag], "interior_transfer_impedance")}
+            if self.axisymmetric:
+                row[power] = vo(float(getattr(solved, power)[tag]), power)
+            else:
+                value = float(getattr(solved, power + "_per_depth")[tag])
+                row[power + "_per_depth"] = vo(value, power + "_per_depth")
+                if depth is not None:
+                    row[power] = vo(value * depth, power)
+            row["hole_particle_velocity"] = vo(float(velocity[j]), "hole_particle_velocity")
+            row["hole_particle_velocity_limit"] = vo(float(limit[j]), "hole_particle_velocity_limit")
+        return out
+
     def summary(self) -> dict:
         from .thermal_regions import depth_03
         vo, cv = results_common.value_object, results_common.complex_value
         doc, p = self.doc, self.entry
         depth = None if self.axisymmetric else depth_03(doc)
-        means, sent, taken = self.boundary_means(), self.transmission(), self.absorption()
+        means, sent, taken, holes = self.boundary_means(), self.transmission(), self.absorption(), self.hole_velocities()
         powers = ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power")
         powers += ("porous_dissipation",) if p.get("porous_regions") else ()
         rows = []
@@ -718,6 +759,8 @@ class ThermoviscousRunResult:
                     row[power + "_per_depth"] = vo(value, power + "_per_depth")
                     if depth is not None:
                         row[power] = vo(value * depth, power)
+            if holes:
+                row["perforated_plates"] = self._plate_row(j, s, holes, depth)
             row.update({key: vo(getattr(s, key), key) for key in ("viscous_boundary_layer_thickness",
                                                                   "thermal_boundary_layer_thickness")})
             if self.resolved:
@@ -768,6 +811,8 @@ class ThermoviscousRunResult:
             out["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
         if p.get("porous_regions"):
             out["porous_regions"] = porous.summary(doc, p, _held(doc), self.frequency)
+        if holes:
+            out["perforated_plates"] = plates.summary(p)
         results_common.dumps_summary(out)
         return out
 
@@ -803,6 +848,8 @@ def summary_text(doc) -> str:
         lines.append(f"  transmission from {p['transmission']['from']} to {p['transmission']['to']}")
     if p.get("porous_regions"):
         lines.append("  porous absorbers in region(s) " + ", ".join(sorted(p["porous_regions"])))
+    if p.get("perforated_plates"):
+        lines.append("  perforated plates on " + ", ".join(sorted(p["perforated_plates"])))
     lines += ["  other boundaries: rigid, no-slip, isothermal walls",
               f"  element_size {common.shown(doc, 'mesh.element_size')}",
               f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUTS[p['wall_model']]}"]
