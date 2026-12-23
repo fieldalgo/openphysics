@@ -8,7 +8,8 @@
 스칼라입니다. 두 온도 입력은 유한한 비음수입니다.
 `linear_expansion_coefficient`(1/K), `youngs_modulus`(Pa),
 `poisson_ratio`는 각각 스칼라 또는 재료 영역 이름별 매핑입니다.
-팽창계수는 부호를 가질 수 있습니다.
+팽창계수는 부호를 가질 수 있습니다. 이방성 고체에는 두 탄성 상수 대신 `elasticity_tensor`를,
+팽창에는 여섯 성분을 줄 수 있습니다([이방성 고체](anisotropic_elasticity3d.md)).
 
 사면체의 P1 평균 온도는 네 절점 온도의 산술평균입니다. 단위 텐서에
 α(mean(T) − Tref)를 곱해 요소 자유팽창 변형률을 구합니다. 탄성 솔버는 전체
