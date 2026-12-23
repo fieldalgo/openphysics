@@ -90,6 +90,11 @@ export const STOKES3D_KIND='flow.stokes3d';
 export const NAVIER_STOKES3D_RECORD='flow-navier-stokes3d-run-v1';
 export const NAVIER_STOKES3D_KIND='flow.navier_stokes3d';
 const FLOW_FIELDS=Object.freeze(['speed','velocity_x','velocity_y','velocity_z','pressure']);
+// moisture diffusion and swelling stress
+export const MOISTURE_RECORD='moisture-transient3d-run-v1';
+export const MOISTURE_KIND='moisture.transient3d';
+export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
+export const HYGROTHERMAL_KIND='mechanics.hygrothermal3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -129,7 +134,10 @@ const KIND_TABLE=Object.freeze([
  // moving conductors: |B|, |J|, the Joule power density, |v| and the magnetic Péclet number per surface triangle
  {kind:MOVING_KIND,record:MOVING_RECORD,version:2,fields:['magnetic_flux_density_magnitude','current_density_magnitude','joule_power_density','speed','magnetic_peclet_number'],heat:false},
  // X1: u and |u| per surface node at the last output time; the kept instants are in steps
- {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false}]);
+ {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false},
+ // every kept stored time's fields, per surface node and per surface triangle
+ {kind:MOISTURE_KIND,record:MOISTURE_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
+ {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;

@@ -98,7 +98,7 @@ test('K2 (R2): values outside the form are refused in named words',()=>{
 test('K5: version 2 digests; a Studio before this change refuses the friction record and reads the model records',async()=>{
  const records={friction:'model3d-friction-run-record.json',mooney_rivlin:'model3d-mooney-rivlin-run-record.json',ogden:'model3d-ogden-run-record.json'};
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:CONTACT_KIND,record:FRICTION_RECORD,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:CONTACT_KIND,record:FRICTION_RECORD,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
   .replace(/^ \{kind:HYPER_KIND,(.*)\},$/m,' {kind:HYPER_KIND,$1}]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
