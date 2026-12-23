@@ -496,3 +496,24 @@ def test_the_listing_hands_over_a_closed_solid_exactly_where_its_replay_does(wor
     assert ("hand_over" in solid) == handed
     if handed:
         assert all(name in alone["params"]["message"] for name in solid["checks"])
+
+
+#: The keys of a repair entry's `repaired` for every method but `apex` (section 5.1): the apex keys are written in an
+#: `apex` entry only, so that every repair accepted before keeps its reply and record bytes.
+REPAIRED_KEYS = ["rebuilt", "refused", "sewn", "healed", "moved_vertices", "grown_vertices", "grown_edges",
+                 "largest_gap_mm", "patched", "planar_patches", "collapsed_edges", "removed_slivers"]
+
+
+@pytest.mark.parametrize("make, gap, method", [
+    (lambda box: inset_top(box, 0.05), 0.11, "extend"),
+    (lambda box: inset_lifted_top(box, 0.05, 0.02), 0.12, "kernel"),
+], ids=["extend", "kernel"])
+def test_a_repair_of_another_method_keeps_its_entry_keys(worker, make, gap, method):
+    """Section 5.1, method `apex` (a cone's apex rows set to its apex): `apex_rows` and `largest_apex_move_mm` appear in
+    an `apex` entry only. A gap closed exactly (`extend`) and one the kernel sews (`kernel`) keep the twelve keys of
+    `repaired` as before (the worker writes object keys sorted)."""
+    box = (DATA / "box_mm.step").read_text(encoding="utf-8")
+    _, rep = sewn_entry(replayed(worker, make(box), {"gap_mm": gap}))
+    assert rep["method"] == method
+    assert list(rep["repaired"]) == sorted(REPAIRED_KEYS)
+    assert list(rep) == sorted(["id", "nothing", "method", "tolerance_excused", "largest_tolerance_mm", "repaired"])
