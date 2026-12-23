@@ -58,6 +58,10 @@ r.reaction_force[0], r.reaction_moment[0]
     corner without a correction. A nodal `moment` is *semitangential*: its work is M·θ. A moment with a fixed axis, or one
     that follows the section, has another critical value: a shaft on simple supports buckles at 4.911 E I/L here,
     and at 2π E I/L under Greenhill's torque.
+  - **Releases.** The axis of a hinge turns with its node, and so does the rail of a sliding end (`ux`). The moment and the
+    force that pass a released end about and along the other axes therefore enter K_G as ½ M·(θ × Φ) and s F·(θ × x̂), with Φ
+    the turn of the hinge and s the slide. Two rotations released at one end act as one rotation vector, a
+    constant-velocity joint. Under a torque a Cardan joint has another critical load.
   - That torsional factor is **repeated**: under a uniform axial force every torsional shape of a member has the
     same λ, one per free twist unknown. On a section whose torsional load is the lower one (thin-walled open
     sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
@@ -65,13 +69,19 @@ r.reaction_force[0], r.reaction_moment[0]
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
     - warping stiffness: torsional and lateral–torsional buckling of open sections such as I-sections is
-      underestimated, and so is that of a beam whose clamp keeps the section from warping. The load found is then the lower,
-      safe one: by 4.0 % for a narrow cantilever with L/h = 10 and h/b = 5 (M-S1), more for a shorter beam or an open section;
+      underestimated, and so is that of a beam whose clamp keeps the section from warping. This alone makes the load found
+      lower: by 4.0 % for a narrow cantilever with L/h = 10 and h/b = 5 (M-S1), more for a shorter beam or an open section. It is
+      on the safe side only for loads on the axis and sections with two axes of symmetry;
     - a shear centre off the centroid, and the extra terms of sections with one axis of symmetry or none (channels, tees,
       angles): **the true load can be lower**;
-    - the height of a load: every load acts on the member's axis. **A load on the top flange buckles the beam earlier**;
+    - the height of a load: every load acts on the member's axis. **A load on the top flange buckles the beam earlier**: for a
+      mid-span force on an IPE300 of 6 to 12 m the factor is 12 to 15 % too high. To model such a load, put it on the free end
+      of a short, stiff member from the axis to the flange (M-T1);
     - the deflection before buckling, P-Δ and large rotation, which `solve_frame_3d_nonlinear` covers (see
       [Geometrically nonlinear statics](#geometrically-nonlinear-statics)).
+**A flat arch or shallow frame snaps through at a lower load** than
+      its factor says. A strip bent about its weak axis, or a round bar, also gets a finite factor although it does not
+      buckle sideways: its moment is of the order of π E I/L, which turns the ends by radians. Read it as large deflection.
 
 ## Cross-sections
 
@@ -605,6 +615,12 @@ Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
 | M-C1 | pure compression: the new terms are not formed, so load factors keep every bit | equal |
 | M-C2 | the terms against second differences of the energy with exact rotations, 20 random elements | ≤ 1e-6 |
 | M-C3, M-C4 | the frame turned, members reversed, loads times 1e∓6; a load inside a member against one on a node | ≤ 1e-9 |
+| M-H1 | one hinge (`rz`, `rx`) in a straight strip (three cases) and in a portal (two), against an independent geometrically exact beam | ≤ 6.2e-5 (gate 1e-3); without the term 79 to 105 % too high in the strips |
+| M-H2 | the same with a soft member 1 mm long in place of the hinge | ≤ 9.6e-4 (gate 2e-3) |
+| M-H3 | a sliding end (`ux`) in three angle frames, against the independent beam with a member soft along its axis | ≤ 7.2e-4 (gate 2e-3); without the term 1.67 to 4 times too high |
+| M-H4 | 20 random frames with one to three released axes: members reversed, nodes renumbered, the frame turned, the hinge on the other member | ≤ 4.2e-11 (gate 1e-8) |
+| M-H5 | the release term against second differences of the work with exact rotations | 5.0e-12 (gate 1e-6) |
+| M-T1 | IPE300 of 6 and 12 m, mid-span force on the top flange by a stiff short member, against a Ritz solution without warping | 1.4e-3 (gate 1e-2) |
 | M-S1 | cantilever L/h = 10, h/b = 5, against [`buckling3d`](buckling3d.md) (P2, extrapolated) | 2 %: **4.0 %: registered, not met** |
 | M-S1, post hoc | the same solid, its clamped end free to warp (3 × 9 × 36 cells) | 0.26 % |
 | M-I1 | injected faults seen by M-L1, M-L2 or M-L5 at 10 times their gates | shear terms left out and rotations per member: seen; **sign of the moments: registered, not met** (these cases do not depend on it; M-L3 is off by 0.9 and M-L6 by 33 %) |
