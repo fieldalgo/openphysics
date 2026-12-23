@@ -116,6 +116,19 @@ def test_g5_a_finite_peak_is_never_called_unlimited(most):
     assert settled and max(settled) < 0.15
 
 
+@pytest.mark.parametrize("size", [1.2, 0.8, 0.5, None], ids=["bar 1.2", "bar 0.8", "bar 0.5", "inclusion"])
+def test_g5_a_bounded_field_at_a_border_is_never_called_unlimited(size):
+    """A clamped end without a Poisson ratio, and an inclusion of the same material: no line is listed."""
+    if size is None:
+        d = documents.elastic([documents.box("i", (-2, 2), (-2, 2), (1, 4), "soft")], 1.2, documents.ROLLERS, documents.PULL)
+        d["materials"]["soft"] = copy.deepcopy(d["materials"]["steel"])
+    else:
+        d = documents.elastic([], size, {"x0": "fixed"}, {"x1": ["0 Pa", "0 Pa", "-1 MPa"]}, domain=(0, 10, -1, 1, 0, 2))
+        d["materials"]["steel"]["poisson_ratio"] = 0.0
+    e = entry(solved(d))
+    assert e["listed_lines"] == [] and peak(e)["rule"] == "elsewhere"
+
+
 def test_the_exact_fields_of_the_cases_solve_their_equations():
     """By central differences: Navier's equations, and the free wall and the peak of the cavity."""
     def residual(u, p, nu, h=1e-3):
