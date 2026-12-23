@@ -2749,7 +2749,7 @@ async function applyOpenedProject(read,fileName){
  openingModel=true;
  try{
   if(!leaveMultiphysics())return;
-  multiView.discard();m3View.close();
+  multiView.discard();onlyPage(null);m3View.close();
   resetProject({name:read.name,nameFrom:nameSource(read.name,fileName),models:read.models});
   if(ws)completeLoad({input:ws.session.input,saved:true,session:ws.session,source:'file',label:fileName,page:null,opener:$('open-session'),context:loadContext()});
   else clearWorkspace();
