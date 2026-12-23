@@ -281,7 +281,11 @@ allocation past it raises `MemoryError` and the run is refused the same way. mac
 the solve (1.1 to 2.4 times its resident growth), which is why neither can hold the limit itself. Before
 the backstop applies the child makes one threaded matrix product, because scipy's OpenBLAS exits the
 process when it cannot allocate its thread buffers later; a child that still ends that way (exit code 1
-with OpenBLAS's allocation message) is refused with `mechanism` and `peak_mb` null.
+with OpenBLAS's allocation message) is refused with `mechanism` and `peak_mb` null. A child that ends with any other
+exception is refused with `CAD_HEAT` "The study worker did not finish: …" and the last exception line of its
+error output, file paths cut to their last part; `params` `{reason: worker_failed, error}`, and `galerkin`
+`{installed, required}` when the error is a name or module the installed galerkin lacks (one older than this
+simcase), which the words then name, asking to reinstall them together.
 
 **Whether an order 2 system is factored.** An order 2 elastic system whose iteration is not accepted is
 factored only where the factorization's memory fits the limit (version 16 section 15.4). Its bound is the
