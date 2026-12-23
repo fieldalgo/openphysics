@@ -7,6 +7,8 @@
 // the principal stresses, the displacement and the load temperature) drawn on the deformed shape.
 // The deformation scale is Studio's (section 14, Q5): automatic unless the user gives one, never stored.
 import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {colourBar,resultHead} from './workspace-cad-result-view.mjs';
+import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
@@ -192,7 +194,7 @@ const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressT
  * Mount the results of one structural record in `host`. state keeps, per record run ID, the map shown
  * and the deformation scale the user gave (state.map, state.scale). word(en, ko) gives the page's language.
  */
-export function mountStructureResults(host,record,state,{word}){
+export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
@@ -242,13 +244,13 @@ export function mountStructureResults(host,record,state,{word}){
   const choose=el('select',{id:`cad-structure-map-${key}`,'aria-label':word('Map','지도')});
   choose.add(new Option(word('No map','지도 없음'),''));
   for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
-  // von Mises is the default map (section 14, Q5); 'No map' stays a choice
-  choose.value=state.map[key]??maps[0].key;
+  // von Mises is the default map (section 14, Q5); 'No map' stays a choice. Stage 8 (item 9): the map is drawn in
+  // the centre Graphics view, and only the run that holds that view shows its choice
+  choose.value=ownsCentre('structure',key)?(state.map[key]||maps[0].key):'';
   const scale=el('input',{type:'number',step:'any',min:'0',id:`cad-structure-scale-${key}`,value:String(state.scale[key]??auto),
    'aria-label':word('Deformation scale','변형 배율')});
   const autoButton=el('button',{type:'button'},word('Automatic','자동'));
   const scaleNote=el('span',{className:'cad-structure-scale'});
-  const legend=el('p',{className:'cad-structure-legend'}),view=el('div',{className:'cad-structure-map'});
   // version 14: a coupled thermo-elastic record's structure at each saved time, t_end first shown
   const series=structureTimes(record);state.time??={};
   const time=series?el('input',{type:'range',min:'0',max:String(series.count-1),step:'1',id:`cad-structure-time-${key}`,
@@ -270,38 +272,52 @@ export function mountStructureResults(host,record,state,{word}){
   const hidden=state.hidden[key];
   const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
-   state.map[key]=k;words();
-   timeWords();
+   words();timeWords();
+   const host=document.getElementById('canvas');
+   if(!host||!k||!ownsCentre('structure',key))return;
+   state.map[key]=k;
+   const legend=el('p',{className:'cad-structure-legend'}),view=el('div',{className:'cad-structure-map'});
+   const name=maps.find(m=>m.key===k),mapName=name?word(name.en,name.ko):k;
+   const s=shownScale(),scaleWords=s===0?word('undeformed','변형 없음'):s===1?word('true scale','실제 크기'):`× ${s.toLocaleString(word('en-US','ko-KR'))}`;
+   const head=resultHead({stale,title:`${title} · ${mapName} · ${scaleWords}`,word,pick:t=>word(t.en,t.ko),
+    onModel:()=>{releaseCentre('structure',key);render();}});
    const {shown,partial}=shownBodies(record,hidden);
    const index=time?time.valueAsNumber:null;
-   const sub=partial&&k&&shown.length?bodyFieldSurface(record,shown):null;
-   const surface=!k||(partial&&!sub)?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index);
-   if(!surface){view.replaceChildren();if(k&&partial)cadText(legend,NO_BODY_TEXT);else legend.textContent='';dropMapViewer(state.viewers,key);return;}
+   const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
+   const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index);
+   if(!surface){dropMapViewer(state.viewers,key);if(partial)cadText(legend,NO_BODY_TEXT);
+    host.replaceChildren(head,legend,...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
    const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-structure-map-canvas';
     return {canvas,viewer:new TemperatureView3D(canvas,{})};});
+   if(!ownsCentre('structure',key)||state.map[key]!==k)return;      // another result took the view while loading
    canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
-   if(canvas.parentElement!==view)view.replaceChildren(canvas);
-   viewer.load(surface);
+   view.replaceChildren(canvas);
    const unit=surface.temperature_min.unit;
    const whole=partial?structureSurface(record,k,shownScale(),index):null;
    const tail=whole?partialScaleText(shown,rangeText(whole.temperature_min,whole.temperature_max,unit).replace(' — ','–')):{en:'',ko:''};
    cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}${tail.en}`,
     ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
    legend.dataset.unit=unit;
+   host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word}),
+    legend,...choice?[choice]:[],view);
+   viewer.load(surface);
   };
-  choose.onchange=()=>show(choose.value);
+  choose.onchange=()=>{
+   const k=choose.value;
+   if(k){state.map[key]=k;claimCentre({kind:'structure',key,map:k});}else{releaseCentre('structure',key);dropMapViewer(state.viewers,key);}
+   render();
+  };
   scale.onchange=()=>{if(Number.isFinite(scale.valueAsNumber)&&scale.valueAsNumber>=0)state.scale[key]=scale.valueAsNumber;show(choose.value);};
   autoButton.onclick=()=>{delete state.scale[key];scale.value=String(auto);show(choose.value);};
   if(time)time.oninput=()=>{state.time[key]=time.valueAsNumber;show(choose.value);};
   words();
   box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote),
-   ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[],...choice?[choice]:[],legend,view);
+   ...time?[el('p',{className:'cad-structure-time'},el('label',{},word('Time ','시각 '),time),' ',timeLabel)]:[]);
   timeWords();
   // a closed run (a <details> host) draws its map when first opened
-  const start=()=>{if(choose.value&&!view.firstChild)show(choose.value);};
-  if(host.tagName==='DETAILS'&&!host.open)host.addEventListener('toggle',()=>{if(host.open)start();});else start();
+  if(!choose.value)dropMapViewer(state.viewers,key);else show(choose.value);
  }
  host.append(box);
  return box;
