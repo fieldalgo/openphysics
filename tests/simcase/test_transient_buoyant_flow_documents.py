@@ -461,6 +461,33 @@ def test_u7_a_warning_of_several_chunks_counts_its_steps_from_the_start_of_the_r
         "heat balance: at time step 9 (t = 0.9 s) the heat"
 
 
+def test_u7_a_warning_of_several_chunks_is_one_warning_naming_its_step_ranges(monkeypatch):
+    """Chunks of steps 1-3, 4-6 and 7-12 (fields at 0, 0.3, 0.6, 1.2 s); a heat-balance warning given by the first
+    and the last chunk, a Newton warning with different figures by the first two; each is one warning of its code
+    and path, without the chunks' step numbers, naming the steps of the chunks that gave it."""
+    from galerkin import transient_buoyant_flow as engine
+    original = engine.solve_transient_buoyant_flow
+    given = {0.0: ("heat balance: at time step 2 (t = 0.2 s) the heat misses 0.002",
+                   "Newton's residual: at time step 1 (t = 0.1 s) the rows leave 0.004"),
+             0.3: ("Newton's residual: at time step 3 (t = 0.6 s) the rows leave 0.005",),
+             0.6: ("heat balance: at time step 2 (t = 0.8 s) the heat misses 0.002",)}
+
+    def warned(*args, **kwargs):
+        out = original(*args, **kwargs)
+        texts = given[round(float(kwargs["time"][0]), 10)]
+        object.__setattr__(out, "warnings", tuple(out.warnings) + texts)
+        return out
+    monkeypatch.setattr(engine, "solve_transient_buoyant_flow", warned)
+    result = run(small(outputs=(0, 3, 6, STEPS)))
+    found = [(d.code, d.path, d.message) for d in result.warnings if d.code.startswith("W-")]
+    assert found == [("W-HEAT-DEFECT", "study.time", "heat balance: the heat misses 0.002 (in time steps 1–3 and 7–12)"),
+                     ("W-NEWTON-RESIDUAL", "study.time", "Newton's residual: the rows leave 0.005 (in time steps 1–6; "
+                                                         "the figures are those of time steps 4–6)")], found
+    assert result.summary()["warnings"] == ["W-HEAT-DEFECT", "W-NEWTON-RESIDUAL"]
+    assert kind.step_ranges([(4, 4)]) == "time step 4"
+    assert kind.step_ranges([(1, 2), (5, 6), (9, 10)]) == "time steps 1–2, 5–6 and 9–10"
+
+
 # ---------------------------------------------------------------------------------------------- U8 tables
 
 RAMP = [round(T_REF + 5.0 * k / STEPS, 10) for k in range(STEPS + 1)]
