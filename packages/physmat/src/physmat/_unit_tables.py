@@ -331,6 +331,8 @@ def build(src: dict) -> dict:
                  "dimension": dim_sorted(e["dimension"], order), "factor": e["factor"], "angle": e.get("angle", 0)}
         if "offset" in e:
             entry["offset"] = e["offset"]
+        if "note" in e:
+            entry["note"] = e["note"]
         refuse(sym, entry)
     known = dict(symbols)                                  # accepted symbols and SI-prefixed refusals
     for base in sorted(src["prefixable"]):

@@ -183,6 +183,9 @@ waveform (iGSE). Laws and coefficients are those of [`em.eddy_current2d`](em_edd
 - Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. `W-PERIODIC-STATE` warns about a
   difference of the ends above 1e-3, a flux density more than 5e-3 away from the period before (the drives repeat, but the field has not settled), a loss that
   changed by more than 1e-2, and a run without a whole period before the window. Start-up currents can decay slowly: run more periods and compare.
+- `W-LAMINATION-THICK` ([sheets against the skin depth](em_eddy_current2d.md#core-loss)) comes after the solve here: the flux density of the last period
+  is split into harmonics, and each is weighed with its own skin depth. It is raised when the classical part is too large by more than that of a sine at one skin
+  depth, 0.16 %.
 - The total is `core_loss_per_depth` (W/m) on a planar component, with `core_loss` (W) when it has a depth, and `core_loss` (W, full
   revolution) on an axisymmetric one.
 

@@ -222,8 +222,8 @@ but refused, each with its code and reading:
 | `degC` inside a compound (`W/(m degC)`, `ppm/degC`, `1/degC`, `degC/m`) | `E-DEGC-NOT-ABSOLUTE` | fix: the same number with `K` (`"12 ppm/K"`) |
 | `degC` inside a run-together or `a/b c` form (`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | the readings with `K` (`J/(kg K)`), and "write K"; never a fix |
 | case look-alikes of menu compounds (`MW/(m K)` for `mW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
-| a compound of an input menu with one factor in another common prefix (`p n u m k M G`, and `c` on the metre; kelvin factors excepted): `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3"; the same value in a menu unit as a suggestion |
-| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
+| a compound of an input menu with one factor in another common prefix (`p n u m k M G`, and `c` on the metre; kelvin factors excepted): `MW/m^3`, `mW/(m^2 K)`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3"; the same value in a menu unit as a suggestion |
+| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`, `W/kg`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
 | powers without `^` (`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | the unit `1` | `E-UNIT-NOT-ACCEPTED` | a dimensionless value is a bare number |
 | run-together and `a/b c` forms (`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | every reading (`W/mK`: W/(m K), or watt per millikelvin); never a fix |

@@ -170,7 +170,8 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread);
 
 ## Limitations
 
-- One way at a constant conductivity: the engine's σ(T) iteration is not offered on documents.
+- One way at a constant conductivity: the engine's σ(T) iteration is not offered on documents. Nothing melts: check the maximum temperature against the
+  melting points; the log and `summary.json` say so.
 - Stranded solenoids about z-parallel axes only, all in phase; no solid conductors driven between terminals, no
   applied wall fields, no complex or phase-shifted currents.
 - The winding resistance and hysteresis losses are not heat sources. Steady heat only.
