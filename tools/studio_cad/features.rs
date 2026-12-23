@@ -1994,12 +1994,10 @@ impl Features {
         };
         reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
         for (k, b) in out.iter_mut().enumerate() {
-            for (face, covered) in plc::covered(&meeting, k) {
+            for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
-                    let exposed = (tables[k][n].area_mm2 - covered).max(0.);
-                    // A covered face reads 0; rounding of the two exact integrals is clipped.
-                    let exposed = if exposed <= 1e-9 * tables[k][n].area_mm2 { 0. } else { exposed };
-                    b["face_table"][n]["exposed_area_mm2"] = json!(exposed);
+                    // A face a region's construction covers whole reads 0; rounding of the two integrals is clipped.
+                    b["face_table"][n]["exposed_area_mm2"] = json!(plc::exposed(tables[k][n].area_mm2, covered, whole));
                 }
             }
         }

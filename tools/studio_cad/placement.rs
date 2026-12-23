@@ -507,12 +507,9 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
     reply["prescribed_temperature"] = Value::Object(prescribed);
     reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
     for (k, b) in out.iter_mut().enumerate() {
-        for (face, covered) in plc::covered(&meeting, k) {
+        for (face, covered, whole) in plc::covered(&meeting, k) {
             if let Some(n) = tables[k].iter().position(|f| f.0 == face) {
-                let area = tables[k][n].2;
-                let exposed = (area - covered).max(0.);
-                let exposed = if exposed <= 1e-9 * area { 0. } else { exposed };
-                b["face_table"][n]["exposed_area_mm2"] = json!(exposed);
+                b["face_table"][n]["exposed_area_mm2"] = json!(plc::exposed(tables[k][n].2, covered, whole));
             }
         }
     }
