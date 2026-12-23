@@ -566,26 +566,26 @@ class _TwoPhase(_ns_common.NavierStokes):
         return u, free
 
     def factor(self, matrix):
-        """The LU of the saddle-point system on the free dofs (pressure pinned at node 0 in a closed domain)."""
+        """The factors of the saddle-point system on the free dofs (pressure pinned at node 0 in a closed domain), kept
+        for ``step_pressure_errors``."""
         _u, free = self.held_velocity()
         rows = np.arange(self.n1)[1:] if self.closed else np.arange(self.n1)
         bp = self.B[rows]
-        system = sp.bmat([[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]], format="csc")
-        return system, splu(system), free, rows
+        self.factors.clear()
+        self.factors.append(_saddle_point.Factored(matrix[free][:, free], bp[:, free], None, self.aspect))
+        return free, rows
 
     def correct(self, factored, u, pressure, coefficient, load, history):
-        """One Newton correction with a given factorization: solve J [du; dp] = -R(u, p) on the free dofs."""
-        system, lu, free, rows = factored
+        """One Newton correction with the factors of ``factor``: solve J [du; dp] = -R(u, p) on the free dofs. It is not
+        judged by itself: the last ones are at the rounding, and the step's residual decides."""
+        free, rows = factored
         C = self.oseen(u)
         momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
-        b = -np.concatenate([momentum[free], (self.B @ u)[rows]])
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - system @ x)
+        du, dp, _ = self.factors[-1].solve(-momentum[free], -(self.B @ u)[rows], accept=False)
         u = u.copy()
-        u[free] += x[:len(free)]
+        u[free] += du
         p = pressure.copy()
-        p[rows] += x[len(free):]
+        p[rows] += dp
         if self.closed:
             p -= (self.mean @ p)/self.mean.sum()
         return u, p
