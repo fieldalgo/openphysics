@@ -817,6 +817,10 @@ impl Sampler {
     /// than the curve tolerance, until none is; the longest first in each pass.
     fn refine(&mut self) -> Result<(), Unsampled> {
         loop {
+            // the request's time is up: the sampling stops here and the request is refused for time ([`build`])
+            if past_deadline() {
+                return Err(Unsampled(0, 0, Some(OUT_OF_TIME), None));
+            }
             let mut todo: Vec<(f64, u32, u32)> = Vec::new();
             for (a, b) in self.segments() {
                 let (pa, pb) = (self.p(a), self.p(b));
@@ -1838,6 +1842,10 @@ pub fn build(
         tries += 1;
         let out = build_with(ids, bodies, name, sizing, relay, &pre);
         longest.set(longest.get().max(at.elapsed()));
+        // a sampling stopped for time: the request is refused for time, whatever samplings came before
+        if let Ok(Err(Unsampled(_, _, Some(OUT_OF_TIME), _))) = &out {
+            return Err(out_of_time());
+        }
         if timing {
             let answer = match &out {
                 Ok(Ok(_)) => "sampled".to_string(),
@@ -1970,8 +1978,29 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
 /// that left of the request's (always where no limit is known). Begun without the time for it, the request would end
 /// in the server's timeout; [`build`] refuses it by name instead ([`out_of_time`]).
 fn time_for_another(took: std::time::Duration) -> bool {
-    enough_for_another(took, DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now())))
+    enough_for_another(took, time_left())
 }
+
+/// What is left of the request's time for sampling: up to the server's limit less [`AFTER_SAMPLING`] (`None`: no
+/// limit known).
+fn time_left() -> Option<std::time::Duration> {
+    DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now()).saturating_sub(AFTER_SAMPLING))
+}
+
+/// Whether the request's time for sampling is up ([`time_left`] nothing): a sampling then stops between its
+/// refinement passes and the request is refused for time ([`out_of_time`]) rather than stopped by the server, so a
+/// size of `--h-list` that runs out keeps the answers of the sizes before it.
+fn past_deadline() -> bool {
+    time_left().is_some_and(|left| left.is_zero())
+}
+
+/// What the sampling leaves of the request's limit for the rest of the request and its reply (as `defeature`'s
+/// `AFTER_REMOVAL`).
+const AFTER_SAMPLING: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The cause a sampling stopped for time gives inside the worker ([`Sampler::refine`]); [`build`] turns it into
+/// [`out_of_time`], so it never reaches a reply.
+const OUT_OF_TIME: &str = "out_of_time";
 
 /// The refusal of a request whose next sampling ([`build`]) has not the time for it left: `CAD_WORKER`, reason
 /// `timeout`, as when the server stops the worker at the request's limit, with `during` `sampling`. Never an answer
