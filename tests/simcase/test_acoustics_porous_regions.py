@@ -607,3 +607,25 @@ def test_the_coefficient_counts_every_loss_beyond_the_boundary():
     open_end = coefficients(solve(empty(**{f"{SOUND}.slip_walls": ["right", "left"],
                                            f"{SOUND}.specific_acoustic_impedance": {"top": f"{ZC} Pa s/m"}})))[0]["value"]
     assert walls == pytest.approx(0.131, abs=1e-3) and abs(slip) <= 1e-9 and open_end == pytest.approx(1, abs=1e-9)
+
+
+# ---- review 2026-12-23: accept on absorption and on a porous region ------------------------------------------
+
+def test_accept_on_absorption_and_on_a_porous_region_acknowledges_their_warnings(tmp_path):
+    """The run's warnings on `absorption` and on a porous region had no accept, so --strict could never pass them.
+    Each object takes `accept` {code: reason} as other objects do; --strict passes once both are acknowledged."""
+    from simcase.cli import main
+    tree = tube(**{f"{SOUND}.frequency": "18 kHz"})
+    plain = solve(tree)
+    late = {d.code: d.path for d in plain.doc.diagnostics if d.severity == "warning"}
+    assert {"W-ABSORPTION-PLANE-WAVE", "W-POROUS-MESH"} <= set(late)
+    accepted = edited(tree, {f"{SOUND}.absorption.accept": {"W-ABSORPTION-PLANE-WAVE": "above the cut-on on purpose"},
+                             f"{P3}.accept": {"W-POROUS-MESH": "a coarse check of the route"}})
+    result = solve(accepted)
+    reasons = {d.code: d.acknowledged for d in result.doc.diagnostics if d.severity == "warning"}
+    assert reasons["W-ABSORPTION-PLANE-WAVE"] == "above the cut-on on purpose"
+    assert reasons["W-POROUS-MESH"] == "a coarse check of the route"
+    for name, data, code in (("plain", tree, 3), ("accepted", accepted, 0)):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert main(["run", "--strict", str(path), "--out", str(tmp_path / f"{name}_out")]) == code, name
