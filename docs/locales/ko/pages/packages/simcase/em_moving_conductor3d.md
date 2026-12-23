@@ -73,6 +73,8 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
   `W-MOVING-FLUX-WALL-EXIT`가 붙습니다: 그 면은 자연 조건으로 두세요.
 - 표피층이 두 셀보다 적으면 `mesh.element_size`에 `W-MOVING-SKIN-CELLS`, 받은 Péclet 수가 1을 넘으면 `accept_peclet`에
   `W-MOVING-PECLET`이 붙습니다.
+- 절점을 공유하지 않고 다른 경계면 위에 놓인 경계면(공통 면에 몸마다 제 절점을 둔 메시로, 엔진은 n × H = 0인 틈으로
+  봄)은 물리 항목에 엔진의 개수·영역·상자와 함께 `W-MOVING-COINCIDENT-FACES`를 답니다.
 - 엔진 경고는 첫 단어로 코드에 대응합니다. 다른 문장의 경고는 물리 항목에 엔진 문장 그대로 `W-MOVING-ENGINE`이 되고,
   결과는 남습니다.
 
