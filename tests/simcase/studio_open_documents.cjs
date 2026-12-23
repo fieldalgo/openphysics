@@ -16,7 +16,7 @@ test('the page of every shipped example takes it',async()=>{
  const {writeModel3dSession,readModel3dSession}=await import(STATIC+'workspace-model3d-session.mjs');
  const shell=await import(STATIC+'workspace-shell.mjs'),magnetics=await import(STATIC+'workspace-magnetics2d.mjs'),tracing=await import(STATIC+'workspace-tracing.mjs');
  const flow=await import(STATIC+'workspace-physics2d.mjs');
- flow.registerAdapter((await import(STATIC+'workspace-physics2d-flow.mjs')).FLOW_ADAPTER);     // as the page does
+ await import(STATIC+'workspace-physics2d-view.mjs');     // the page registers its adapters, all of them
  const entries={'plates-shells':shell.entryOf,'transient-magnetics':magnetics.entryOf,physics2d:flow.entryOf,tracing:tracing.entryOf},count={};
  assert.ok(names.length>=89);
  for(const name of names){
