@@ -345,13 +345,15 @@ pub fn replay_commands(
     Ok(())
 }
 
-fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<Value, Error> {
-    replay_keyed(doc, request, export, Vec::new())
+fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Option<&str>) -> Result<Value, Error> {
+    replay_keyed(doc, request, export, Vec::new(), survey)
 }
 
 /// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
-/// defeature's result cache.
-fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>) -> Result<Value, Error> {
+/// defeature's result cache. With `survey`, the defeature survey of that body follows the reply
+/// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without.
+fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step_keys: Vec<String>, survey: Option<&str>) -> Result<Value, Error> {
+    let unknown = |body: &str| Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.").with_params(json!({"body": body}));
     // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
     require(!doc.name.is_empty(), "Invalid CAD name")?;
     let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
@@ -406,6 +408,9 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
         return step::export(&name, &[]);
     }
     if doc.commands.is_empty() {
+        if let Some(body) = survey {
+            return Err(unknown(body));
+        }
         let mut reply = header;
         reply["stage"] = json!("empty");
         return Ok(reply);
@@ -420,8 +425,13 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
         return step::export(&name, &model.export_bodies());
     }
     if !model.has_solid() {
+        if let Some(body) = survey {
+            return Err(unknown(body));
+        }
         return Ok(sketches.reply(header));
     }
+    // the survey's body and face names, before the build takes the model (it runs after the reply)
+    let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
     let reply = model.build(&sketches, &conditions, pending, request)?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
@@ -442,6 +452,11 @@ fn replay_keyed(doc: Document, request: Option<plc::Request>, export: bool, step
             "CAD boundary reference does not resolve to one face",
         )
     })?;
+    let mut reply = reply;
+    if let (Some(body), Some(input)) = (survey, surveyed) {
+        let (solid, names) = input?;
+        reply["defeature_survey"] = defeature::survey(body, &solid.body, &|f| names[f].clone())?;
+    }
     Ok(reply)
 }
 /// The largest request: a document of 131 072 bytes without its files' text, and the text of up
@@ -537,7 +552,7 @@ fn main() {
                 // Version 13 section 9: an assembly is not exported as STEP; nothing is written.
                 document::Kind::Assembly => Err(Error::new("CAD_EXPORT", "/kind", "An assembly cannot be exported as STEP.")
                     .with_params(json!({"reason": "assembly"}))),
-                document::Kind::Part => replay(doc, None, true),
+                document::Kind::Part => replay(doc, None, true, None),
             });
         step::commit_cache(started.elapsed());
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
@@ -566,7 +581,22 @@ fn main() {
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
-    let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
+    // --defeature-survey=<body> (cad_document_v16.md section 5.2): taken out before the other options.
+    let mut survey: Option<String> = None;
+    let mut others = Vec::new();
+    for arg in std::env::args().skip(1) {
+        match arg.strip_prefix("--defeature-survey=") {
+            Some(body) => survey = Some(body.to_string()),
+            None => others.push(arg),
+        }
+    }
+    let survey_form = match &survey {
+        Some(b) if b.is_empty() || b.len() > 64 || !b.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)) => {
+            Err(Error::new("CAD_WORKER", "", "--defeature-survey names a body by its ID"))
+        }
+        _ => Ok(()),
+    };
+    let result = survey_form.and_then(|()| plc::Request::parse(others)).and_then(|request| {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys)| {
             // the server's limit on this request, which bounds the defeature's search (defeature.rs)
             let base = if request.is_some() { 30.0 } else { 20.0 };
@@ -579,7 +609,7 @@ fn main() {
         }).and_then(|(doc, keys)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             document::Kind::Assembly => placement::replay(doc, request),
-            document::Kind::Part => replay_keyed(doc, request, false, keys),
+            document::Kind::Part => replay_keyed(doc, request, false, keys, survey.as_deref()),
         })
     });
     step::commit_cache(started.elapsed());
