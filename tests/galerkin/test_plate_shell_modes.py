@@ -262,3 +262,19 @@ def test_live_values_are_refused(library, make):
     value = getattr(pytest.importorskip(library), make)(1.0)
     with pytest.raises(TypeError, match="JAX or PyTorch"):
         solve_plate_modes(rectangle_mesh(1, 1, 2, 2), thickness=0.1, supports=SIMPLE, **{**ONE, "youngs_modulus": value})
+
+
+def test_the_symmetric_factor_gives_the_default_factors_frequencies(monkeypatch):
+    """A shell's constrained stiffness is positive definite too: the symmetric factor fills less, and the frequencies
+    agree with those of SciPy's default LU to a hundredth of the accuracy U1 registers."""
+    from scipy.sparse.linalg import splu
+    filled, found = [], []
+    for factor in (pencil.spd_splu, splu):
+        def noted(matrix, factor=factor):
+            lu = factor(matrix)
+            filled.append(lu.nnz)
+            return lu
+        monkeypatch.setattr(pencil, "spd_splu", noted)
+        found.append(solve_shell_modes(eighth_cylinder(10, 14, 2.0), thickness=0.05, held=EIGHTH, mode_count=3, **ONE).frequency)
+    assert np.max(np.abs(found[0] / found[1] - 1)) <= 1e-11
+    assert filled[0] < filled[1]

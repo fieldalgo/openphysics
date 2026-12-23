@@ -35,13 +35,13 @@ import time
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 from scipy.special import roots_jacobi
 
 from . import _spd_solve
 from .adaptive import Assessment, adaptive_loop
 from .core.checks import positive_real
 from .core.materials import is_per_region
+from .core.solve import spd_splu
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
@@ -425,7 +425,7 @@ def _solve(mesh, k, source, prescribed, preconditioner):
         T[fixed] = values
         if len(free):
             Kff = sp.csc_array(K[free][:, free])
-            T[free] = splu(Kff).solve(f[free] - K[free][:, fixed] @ values)
+            T[free] = spd_splu(Kff).solve(f[free] - K[free][:, fixed] @ values)
     return T, grads, volume, q2
 
 
