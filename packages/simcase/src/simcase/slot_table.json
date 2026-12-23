@@ -2889,6 +2889,7 @@
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "results.crack_growth.final_crack_length", "quantity": "crack_length", "required": true},
 {"forms": ["SL", "TA"], "kind": "quantity", "pattern": "results.crack_growth.load_factor", "quantity": "load_factor", "required": true},
 {"kind": "bool", "pattern": "results.crack_growth.periodic", "required": true},
+{"forms": ["BD", "AV"], "kind": "quantity", "pattern": "results.crack_growth.surface_growth_ratio", "quantity": "surface_growth_ratio"},
 {"forms": ["LIST"], "kind": "structural", "pattern": "results.derived"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "results.derived[]"},
 {"kind": "string", "pattern": "results.derived[].component"},

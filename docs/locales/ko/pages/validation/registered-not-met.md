@@ -1959,6 +1959,13 @@
 
 ## simcase
 
+### [crack_life.md](../packages/simcase/crack_life.md)
+
+- **항목** ([표면 균열의 검증](../packages/simcase/crack_life.md#표면-균열의-검증)): 검사: S3; 경우: 같음, 등록한 대로 Heun 방법만; 문턱: 같음; 측정: **등록, 미충족**: c 1.0과 2.3 %, 수명 0.85와 2.0 %
+  - **원인:** 문서에 없음
+  - **다음 조치:** "푼 K로 경로를 다시 적분하는 것은 Heun 방법만으로 S3의 문턱을 넘은 뒤, S4를 돌리기 전에 더했습니다."
+  - **영향:** 상자 안 균열의 피로 수명 (`results.crack_growth`): 확립되지 않음: "같음, 등록한 대로 Heun 방법만"
+
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
 - **항목** ([검증](../packages/simcase/electrochemistry2d.md#검증)): 검사: T3; 사례: Cottrell(농도 계단), dt ∝ h²; 기준: 고운 수준에서 T에서 ≤ 1e-3, T와 T/4에서 차수 ≥ 1.8; 측정: **처음 고른 수준(h = 0.02, 0.01 mm)에서 1.19e-3: registered, not met**; 차수 2.13, 2.09. 사후로 h = 0.005 mm: 3.0e-4, 차수 1.99, 2.00
