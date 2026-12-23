@@ -212,18 +212,21 @@ class FlowStress:
         e, s = self.e, self.s
         out = np.empty_like(q)
         for i in range(len(q)):
-            gamma_at = (e[e > ep[i]] - ep[i])/_SQ23          # multipliers at the breakpoints ahead
-            g_at = q[i] - 2*mu[i]*gamma_at - _SQ23*s[e > ep[i]]
+            ahead = np.flatnonzero(e > ep[i])                 # the breakpoints ahead, by index
+            gamma_at = (e[ahead] - ep[i])/_SQ23               # multipliers at those breakpoints
+            g_at = q[i] - 2*mu[i]*gamma_at - _SQ23*s[ahead]
             hit = np.flatnonzero(g_at <= 0)
-            if hit.size:
-                j = hit[0]
-                lo = 0.0 if j == 0 else gamma_at[j - 1]
+            # the segment of the root by its index, and the flow stress at its start: from ep inside the segment
+            # of ep, or from the breakpoint itself. The breakpoint's strain recomputed as ep + sqrt(2/3) dgamma
+            # can round below it and pick the slope of the segment before (a steep one misses the yield surface)
+            first = hit[0] if hit.size else len(ahead)
+            if first == 0:
+                lo, segment, sig0 = 0.0, (ahead[0] - 1 if ahead.size else len(e) - 1), float(self.value(ep[i:i + 1])[0])
             else:
-                lo = gamma_at[-1] if gamma_at.size else 0.0
-            # on the segment starting at lo the flow stress is linear: sigma_f(e0) + H (sqrt(2/3)(dgamma - lo))
-            e0 = ep[i] + _SQ23*lo
-            slope = float(self.slope_at(np.array([e0]))[0])
-            sig0 = float(self.value(np.array([e0]))[0])
+                knot = ahead[first - 1]
+                lo, segment, sig0 = gamma_at[first - 1], knot, s[knot]
+            slope = self.slope[segment] if segment < len(self.slope) else 0.0
+            # on that segment the flow stress is linear: sig0 + H sqrt(2/3)(dgamma - lo)
             g_lo = q[i] - 2*mu[i]*lo - _SQ23*sig0
             out[i] = lo + g_lo/(2*mu[i] + 2.0/3.0*slope)
         return out
