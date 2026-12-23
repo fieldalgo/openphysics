@@ -220,7 +220,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            # em.moving_conductor3d (its engine's warnings) and the 3D coil kinds
                            "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS", "W-MOVING-LORENTZ-ONLY",
                            "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE", "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION",
-                           "W-MOVING-BODIES"})
+                           "W-MOVING-BODIES", "W-MOVING-RESOLUTION"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
