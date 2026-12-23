@@ -924,7 +924,13 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
 - `mesh`에 `"element_order": 2`와 모서리 절점의 수 `"quadratic_nodes"`가 더해집니다;
 - `mesh` 뒤의 `solver`는 탄성 풀이가 한 일을 적습니다. `{"preconditioner", "iterations", "factorized"}`, 곧 반복의
   전처리(`"diagonal"`이나 `"amg"`, 아무것도 반복하지 않았으면 `null`), 풀이의 오른쪽 항들에 걸친 반복 수, 분해가 계를
-  풀었는지(galerkin 탄성 결과의 `solver_path`)입니다. 1차 기록에는 `solver`가 없습니다;
+  풀었는지(galerkin 탄성 결과의 `solver_path`)입니다. 실행의 첫 풀이가 메모리 한도에서 멈추고 분해를 막은 채 구조를 다시 풀었을
+  때만 `memory_stop`이 더해집니다. 값은 `{"limit_mb", "peak_mb", "mechanism"}`, 곧 그 첫 시도가 준 메모리 거부의 필드(`limit_mb`는
+  스터디의 메모리 한도, `peak_mb`는 멈춘 풀이의 상주 최대값이나 `null`, `mechanism`은 `"rss_watchdog"`,
+  `"footprint_watchdog"`, `"working_set_watchdog"`, `"rlimit_as"`, `"job_object"` 또는 `null`)이며, 그때 `factorized`는
+  `false`이고 `preconditioner`는 두 번째 풀이의 것입니다. 두 번째 풀이는 가져오기와 메시를 다시 쓰고 실행의 남은 시간 안에서
+  돕니다. 남은 시간이 너무 적으면 다시 풀지 않고, 첫 거부가 까닭을 말하는 문장과 함께 답이 됩니다. 두 번째 풀이의
+  거부(`unsolved` 같은)는 실행의 답입니다. 이 키가 없으면 모든 기록은 전과 같습니다. 1차 기록에는 `solver`가 없습니다;
 - `values`는 1차와 같이 정의되며, 10절점 메시의 모든 절점에 걸칩니다:
   - `reactions_n`: 지지마다 그 면의 모든 꼭짓점과 모서리 절점의 잡힌 성분에 걸친 반력의 합. 각 성분은 1차처럼 그것을
     잡는 문서 순서의 첫 지지에 셉니다. 합은 전체 반력입니다;
