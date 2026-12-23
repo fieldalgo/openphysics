@@ -24,13 +24,13 @@ export const STRINGS=Object.freeze({
   // the limit
   limit:'Usable voltage limit',limit_volts:'{volts} V',limit_missing:'Not found',
   reason_pull_in:'Pull-in: the voltage has its maximum there.',
-  reason_other:'Another motion of the solid, such as surface ripples, gives way before the voltage maximum.',
+  reason_other:'Another motion of the solid, such as a tilt or surface ripples, gives way before the voltage maximum.',
   maximum_unsafe:'The voltage maximum, {volts} V, is not a safe limit: the usable limit is {ratio} of it.',
   maximum_missing:'The curve ended before the voltage maximum.',
   ended_travel:'The solid was stable up to {volts} V, where the curve ended at its largest travel ({travel} of the gap). Its limit lies higher; raise the largest travel to find it.',
   ended_solver:'The solid was stable up to {volts} V (travel {travel}), where the solver stopped. Its limit is not known.',
   stopped_after:'The solver could not follow the curve past travel {travel}; the limit was found before that.',
-  mesh_lead:'This mesh can put the limit too high, on the unsafe side. In detail:',ripples_lead:'How short ripples were judged:',solver_lead:'The solver\'s message:',
+  mesh_lead:'This mesh can put the limit too high, on the unsafe side. In detail:',ripples_lead:'How short ripples were judged:',symmetry_lead:'The model is cut at planes of symmetry:',solver_lead:'The solver\'s message:',
   // the curve
   legend_solid:'solid line: stable',legend_dashed:'dashed line: not stable',legend_limit:'usable limit',legend_maximum:'voltage maximum',
   legend_requested:'requested voltage',legend_no_stable_equilibrium:'requested voltage without a stable state (on the voltage axis)',
@@ -62,13 +62,13 @@ export const STRINGS=Object.freeze({
   shape_note:'모양, 지지, 접지 전극은 문서에 있는 그대로입니다. 문서에서 고치세요.',
   limit:'쓸 수 있는 전압 한계',limit_volts:'{volts} V',limit_missing:'찾지 못함',
   reason_pull_in:'풀인: 여기에서 전압이 최대입니다.',
-  reason_other:'전압이 최대가 되기 전에 표면 잔물결 같은 고체의 다른 움직임이 먼저 무너집니다.',
+  reason_other:'전압이 최대가 되기 전에 기움이나 표면 잔물결 같은 고체의 다른 움직임이 먼저 무너집니다.',
   maximum_unsafe:'전압 최댓값 {volts} V는 안전한 한계가 아닙니다. 쓸 수 있는 한계는 그 {ratio}배입니다.',
   maximum_missing:'전압이 최대가 되기 전에 곡선이 끝났습니다.',
   ended_travel:'고체는 {volts} V까지 안정했고, 거기에서 곡선이 최대 이동(간극의 {travel}배)에 닿아 끝났습니다. 한계는 더 높습니다. 찾으려면 최대 이동을 늘리세요.',
   ended_solver:'고체는 {volts} V(이동 {travel})까지 안정했고, 거기에서 풀이가 멈췄습니다. 한계는 알 수 없습니다.',
   stopped_after:'풀이는 이동 {travel} 뒤로 곡선을 따라가지 못했습니다. 한계는 그 전에 찾았습니다.',
-  mesh_lead:'이 메시에서는 한계가 실제보다 높게, 곧 위험한 쪽으로 나올 수 있습니다. 자세한 문장(영어):',ripples_lead:'짧은 잔물결을 어떻게 판정했는지(영어):',solver_lead:'풀이의 문장(영어):',
+  mesh_lead:'이 메시에서는 한계가 실제보다 높게, 곧 위험한 쪽으로 나올 수 있습니다. 자세한 문장(영어):',ripples_lead:'짧은 잔물결을 어떻게 판정했는지(영어):',symmetry_lead:'모형이 대칭면에서 잘려 있습니다. 그 대칭이 없는 움직임(기움 등)은 판정하지 않습니다(영어):',solver_lead:'풀이의 문장(영어):',
   legend_solid:'실선: 안정',legend_dashed:'점선: 안정하지 않음',legend_limit:'쓸 수 있는 한계',legend_maximum:'전압 최댓값',
   legend_requested:'요청 전압',legend_no_stable_equilibrium:'안정한 상태가 없는 요청 전압(전압 축 위)',
   legend_beyond_the_end_of_the_curve:'곡선의 끝보다 높아 상태를 알 수 없는 요청 전압(전압 축 위)',
@@ -278,11 +278,11 @@ export function checkRecord(r,what='The record'){
 export function limitOf(record){
  const st=record.actuation.stability,top=st.voltage_maximum.value,reason=st.usable_limit.reason;
  return {volts:st.usable_limit.electric_potential.value,reason,unsafe:reason!==null&&reason!=='pull_in'?top:null,ratio:st.usable_limit_over_voltage_maximum,
-  end:{volts:st.curve_end.electric_potential.value,travel:st.curve_end.travel,reason:st.curve_end.reason,detail:st.curve_end.detail},mesh:st.mesh_note,ripples:st.ripples_note};
+  end:{volts:st.curve_end.electric_potential.value,travel:st.curve_end.travel,reason:st.curve_end.reason,detail:st.curve_end.detail},mesh:st.mesh_note,ripples:st.ripples_note,symmetry:st.symmetry_note??null};
 }
 /** The block at the top: the usable limit or why there is none, the voltage maximum as no safe limit, the mesh's caveat. */
 export function limitHtml(record){
- const l=limitOf(record),found=l.volts!==null,careful=!found||l.reason!=='pull_in'||!!l.mesh,end={volts:shown(l.end.volts),travel:shown(l.end.travel)};
+ const l=limitOf(record),found=l.volts!==null,careful=!found||l.reason!=='pull_in'||!!l.mesh||!!l.symmetry,end={volts:shown(l.end.volts),travel:shown(l.end.travel)};
  let html=`<section class="p2d-limit${careful?' p2d-attention':''}" data-p2d-limit="${found?esc(l.reason):'none'}">${say('h3','limit')}`+
   (found?`<p class="p2d-limit-value" data-p2d-limit-value>${esc(fill(W.limit_volts,{volts:shown(l.volts)}))}</p>`:say('p','limit_missing',{},' class="p2d-limit-value" data-p2d-limit-value'));
  if(found){
@@ -292,6 +292,7 @@ export function limitHtml(record){
  }else html+=say('p',l.end.reason==='solver_stopped'?'ended_solver':'ended_travel',end,' data-p2d-reason');
  if(l.end.detail)html+=quoted('solver_lead',l.end.detail);
  if(l.mesh)html+=quoted('mesh_lead',l.mesh,' data-p2d-mesh-note');
+ if(l.symmetry)html+=quoted('symmetry_lead',l.symmetry,' data-p2d-symmetry-note');
  return html+quoted('ripples_lead',l.ripples)+'</section>';
 }
 /** The signs on the drawing. A requested voltage off the curve says what the table says: no stable state, or not known. */
