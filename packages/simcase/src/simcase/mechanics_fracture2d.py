@@ -58,6 +58,15 @@ CRACK_TOLERANCE = 1e-9
 REACTION_SIGN = ("reaction_force_per_depth: force a prescribed displacement exerts on the body, positive along each "
                  "axis; a (node, component) that two names hold counts for the first name in prescribed_displacement")
 ADVICE = "raise staggered_iteration_limit or lower the load step"
+#: the advice when the step stopped inside a subproblem (an active-set cycle or sweep limit, a KKT residual, the
+#: displacement Newton limit or an energy rise) rather than at the staggered iteration limit
+SOLVER_ADVICE = ("the solver failed inside the step, not at staggered_iteration_limit, so raising that limit does "
+                 "not help; report the document with this message")
+
+
+def stop_advice(reason):
+    """ADVICE when the step reached the staggered iteration limit, SOLVER_ADVICE otherwise."""
+    return ADVICE if "staggered iterations" in reason else SOLVER_ADVICE
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y"]),
     "triangles": (None, "triangle_connectivity", None, None),
@@ -505,7 +514,7 @@ def solve(doc, mesh, region_materials):
     except PhaseFieldConvergenceError as exc:
         k = int(exc.step_index)
         factors = kwargs["load_factors"]
-        reason = f"step {k}: {exc}; {ADVICE}"
+        reason = f"step {k}: {exc}; {stop_advice(str(exc))}"
         if k == 0:
             _refuse(f"{path}.load_factors: the path stopped at its first load factor ({reason}); nothing converged, so "
                     "nothing is kept", f"{path}.load_factors", "E-PATH-STOPPED")
