@@ -491,8 +491,8 @@ def _resolution_after(doc, solid, caught=()):
     from physmat.units import Diagnostic
     _name, _p, path = _entry(doc)
     steps = [k for k, r in enumerate(np.asarray(solid.resolution, dtype=float)) if r > RESOLUTION_LIMIT]
-    tip = sorted({int(w.message.step_index) for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)
-                  and "driving force" in str(w.message) and hasattr(w.message, "step_index")})
+    tip = sorted({int(k) for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)
+                  and "driving force" in str(w.message) for k in getattr(w.message, "step_indices", ())})
     parts = []
     if steps:
         worst = float(np.max(solid.resolution))
@@ -513,7 +513,8 @@ def _engine_warnings(doc, caught):
     from physmat.units import Diagnostic
     _name, _p, path = _entry(doc)
     seen = set()
-    jumps = sorted({int(w.message.step_index) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)})
+    jumps = sorted({int(k) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)
+                    for k in w.message.step_indices})
     if jumps:
         first = next(str(w.message) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning))
         doc.diagnostics.append(Diagnostic("W-LOAD-STEP", f"{path}.load_factors", (

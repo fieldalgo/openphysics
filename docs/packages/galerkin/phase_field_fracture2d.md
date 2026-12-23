@@ -109,14 +109,15 @@ node (h_e the longest edge).
   least half the largest (`DRIVING_SHARE`) is longer than l/2: a crack would start in a coarse region, which
   carries a larger load before any damage reaches 0.5 (in an independent 3D check of a notched strip, AT1: 0.601
   of the reference load with l/4 at the tip, 0.685 with l, 0.804 with 2 l). The second warns at the first loaded
-  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere. A step warns
-  once, naming both. The warning carries `step_index` and `load_factor`.
+  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere. A run warns
+  once, after its last step (also when it stops), listing the load factors and each different condition with the
+  first factor it appeared at; `step_indices` and `load_factors` on the warning list the steps.
 - `PhaseFieldLoadStepWarning` after a step in which the crack grew by more than 2 l (`JUMP_LENGTH`; the increase of
   the fracture energy over Gc, from the damage relaxed at zero load for the first step) while the load factor rose
   by more than 10 % of its size (`JUMP_LOAD`): the crack path and its length then depend on the load step (an
   independent check: one step to 4 or 16 times a load spread the crack to y = 0.32 and 0.63 mm, fracture energy
   3.71 and 4.19 J/m against 3.24 J/m in small steps). A crack that runs at a small load increase past the peak is
-  not warned; it is the unstable growth of the body. It carries `step_index` and `load_factor`.
+  not warned; it is the unstable growth of the body. Once per run, with `step_indices` and `load_factors`.
 - `PhaseFieldConvergenceError` when a converged step under a traction has separated: the residual stiffness
   carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
   alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
@@ -131,11 +132,12 @@ node (h_e the longest edge).
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
   The converged steps before it are kept in the error.
 - `PhaseFieldConvergenceError` also when a piece is cut off: the nodes with d ≥ 0.99 (`PIECE_DAMAGE`) cut the
-  body into pieces, and a piece with no prescribed displacement component, under a traction, whose band (the
-  broken triangles that touch it and those joined to them through broken nodes) carries more than
-  `SEPARATION_SHARE` of the energy of the piece and its band in the residual stiffness, k Σ ψ⁺, has separated even
-  when another load stores more energy elsewhere (the body-wide share above then misses it). With k = 0 such a piece
-  always stops. A piece with any prescribed component counts as held.
+  body into pieces, and a piece under a traction whose prescribed components do not hold all its rigid motions (a
+  piece held only in y along a symmetry line still slides in x), and whose band (the broken triangles that touch it
+  and those joined to them through broken nodes) carries more than `SEPARATION_SHARE` of the energy of the piece and
+  its band in the residual stiffness, k Σ ψ⁺, has separated, even when another load stores more energy elsewhere
+  (the body-wide share above then misses it). With k = 0 such a piece always stops, also when its displacement
+  solve fails first, and the message names the piece.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
