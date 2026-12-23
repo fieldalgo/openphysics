@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 6b structural results in Studio (cad_document_v11.md section 10), from a record alone. The
 // records here are written by hand in the shape section 10 gives, for a two-element surface whose
-// values are known; they test Studio's reading, not a solve (track C's example records are read by
-// track A's reader).
+// values are known; they test Studio's reading, not a solve (the server's example records are read by
+// Studio's reader).
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
 let T;

@@ -10,7 +10,7 @@ floor. The ball in its cup at curve tolerance 0.01 still samples its spherical c
 trapezoids); it is expected to be refused as a sliver, before any solve, with its ratio below the
 floor. The cone in its seat was refused the same way until cones were sampled on the lattice
 (cad_document_v8.md section 7); it now meshes and is held to the same floor as the other models. On a worker before the sampling fix
-(track B, e59116d and earlier) the cylinder and the shaft at h 2 and 0.01 were refused here as
+(e59116d and earlier) the cylinder and the shaft at h 2 and 0.01 were refused here as
 slivers (8.8e-18 and 8.3e-18), so this test fails there. It needs the CAD worker, the
 compiled mesher and a worker that samples curved faces; without them it is skipped, not passed.
 """

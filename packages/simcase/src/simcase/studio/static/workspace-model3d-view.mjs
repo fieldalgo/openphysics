@@ -89,7 +89,7 @@ export function createModel3dView(ctx){
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
- // version 13: the assembly operations of track A (workspace-cad-assembly.mjs)
+ // version 13: the assembly operations (workspace-cad-assembly.mjs)
  const cadPanel=createCadPanel({ops:treeOperations(cadFeatures),physics:cadPhysics,assembly:cadAssembly}),cadDrafts=new Map();
  let contactsHistory=null;        // stage 7c: the history whose contact flags cadContacts holds
  let cadResult=null,cadMessage='',cadCode=null,cadRefused=null;      // cadRefused: {code, params, path, doc} of the last refusal (doc: the refused edit's document)

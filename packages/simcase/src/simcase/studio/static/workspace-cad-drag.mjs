@@ -195,7 +195,7 @@ export function cadPull5({document:doc,reply,word,ops},picked,event=null,viewer=
  if(copy)throw new Error(word(copy.en,copy.ko));
  if(offsetDrag(doc,picked.names?.[0],!!event?.altKey))return offsetPull({document:doc,word,ops},picked.names[0],viewer?displayNormal(viewer,picked):null);
  // the display face carries its reference as its first name, as the condition editor reads it
- // a display face names its reference first; the protocol 4 pick (body k, owners[t]) replaces this with track C
+ // a display face names its reference first; the protocol 4 pick (body k, owners[t]) replaces this on the server
  const reference=picked.names?.[0]??null;
  let target;
  try{target=faceDragTarget(doc,reference);}

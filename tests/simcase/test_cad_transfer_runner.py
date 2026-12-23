@@ -1138,7 +1138,7 @@ tr6b.documents = lambda: [tr6b_document()]
 @contextlib.contextmanager
 def zero_transfer_depth(role):
     """A context in which section 9.4's limit reads a depth bound of 0 for body3's curved faces on the mesh whose
-    first part is ``role``, through track C's test hook (contract version 15 section 13, TR7 and TR6b):
+    first part is ``role``, through the server's test hook (contract version 15 section 13, TR7 and TR6b):
     ``cad_mesh.TRANSFER_DEPTH_HOOK``, None by default and used by no route, a callable
     ``hook(mesh_role, {tag: bound_mm}) -> {tag: bound_mm}`` called once per mesh where the limit's per-face depth
     bounds are computed, in the parent process. mesh_role is the mesh's first part (electric, heat,

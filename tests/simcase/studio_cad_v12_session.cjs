@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 6c session files: a model3d session keeps sweep run records (cad-sweep-v1) beside the other
 // runs, and writing then reading it gives back the document and every record exactly. The sweep record
-// is built as track A's summary test builds it: the contract's example document and track C's electric
+// is built as the summary test builds it: the contract's example document and the server's electric
 // record as each finished point (tests/simcase/cad_study_records.json), read by isCadSweepRecord.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
