@@ -200,6 +200,83 @@ def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
         assert np.all(np.diff(c) <= c_scale[1:] + c_scale[:-1]), k                  # C_kk does not increase
 
 
+# ---- S6: the short diode without recombination ------------------------------------------------------------
+
+def test_s6_the_short_diode_follows_kw_coth_kw():
+    """Symmetric 1e23, ni 1e18, mu 0.1 for both carriers, 100 um sides, 0.4 V, no SRH; the 1 um either side of
+    the junction is meshed at 1 nm. After de-embedding R_s = sum l / (e mu N), Re Y / Re Y(0) follows
+    Re[kW coth kW] with k = sqrt(-i omega / D) and W the side minus half the depletion width."""
+    n_doping, ni, mu, side, volts, height = 1e23, 1e18, 0.1, 100e-6, 0.4, 1e-8
+    diffusivity = mu * VT
+    mesh = layered_rectangle_mesh([side - 1e-6, side, side + 1e-6, 2 * side], height, [400, 1000, 1000, 400], 1,
+                                  region_names=["pc", "pj", "nj", "nc"])
+    built_in = 2 * VT * np.arcsinh(n_doping / (2 * ni))
+    width = side - np.sqrt(2 * 11.7 * epsilon_0 * (built_in - volts) / e * (2 / n_doping)) / 2
+    x = np.array([0.1, 1.0, 10.0])
+    omega = x * diffusivity / width ** 2
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity=11.7, temperature=T, electron_mobility=mu, hole_mobility=mu,
+        intrinsic_carrier_concentration=ni, donor_concentration=lambda xs, ys: np.where(xs > side, n_doping, 0.0),
+        acceptor_concentration=lambda xs, ys: np.where(xs <= side, n_doping, 0.0),
+        ohmic_contacts={"left": volts, "right": 0.0}, frequencies=list(omega / (2 * np.pi)),
+        small_signal_contacts=["left"])
+    ss = sweep[0].small_signal
+    series = 2 * width / (e * mu * n_doping * height)
+    g0 = 1 / (1 / ss.quasi_static_conductance_per_depth[0, 0] - series)
+    closed_g0 = 2 * e * diffusivity * ni ** 2 * np.exp(volts / VT) / (n_doping * VT * width) * height
+    assert abs(g0 / closed_g0 - 1) <= 1e-2
+    y = 1 / (1 / ss.admittance_per_depth[:, 0, 0] - series)
+    kw = np.sqrt(-1j * omega / diffusivity) * width
+    closed = closed_g0 * kw / np.tanh(kw)
+    assert np.all(np.abs(y.real / g0 / (kw / np.tanh(kw)).real - 1) <= 5e-3)
+    measured, expected = y.imag / omega, closed.imag / omega
+    for a, b in ((0, 1), (1, 2)):
+        assert abs((measured[a] - measured[b]) / (expected[a] - expected[b]) - 1) <= 1e-2
+
+
+# ---- S7: the long diode with a layer without recombination ------------------------------------------------
+
+def test_s7_the_long_diode_follows_the_layered_closed_form():
+    """G3's layout with far layers of 10 L, 0.3 V. Each side: a mid layer without SRH of length d (to the depletion
+    edge), then a recombining layer, y_0 = k (y_far + k tanh kd) / (k + y_far tanh kd), y_far = q coth(q W_far)."""
+    n_doping, ni, mu, tau, height, volts = 1e23, 1e18, 0.1, 1e-6, 1e-6, 0.3
+    diffusivity = mu * VT
+    far, middle = 10 * np.sqrt(diffusivity * tau), 0.2e-6
+    mesh = layered_rectangle_mesh([far, far + middle, far + 2 * middle, 2 * far + 2 * middle], height,
+                                  [300, 100, 100, 300], 1, region_names=["p_far", "p_mid", "n_mid", "n_far"])
+    omega = np.array([0.1, 1.0, 10.0]) / tau
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity=11.7, temperature=T, intrinsic_carrier_concentration=ni,
+        electron_mobility=mu, hole_mobility=mu,
+        donor_concentration={"p_far": 0.0, "p_mid": 0.0, "n_mid": n_doping, "n_far": n_doping},
+        acceptor_concentration={"p_far": n_doping, "p_mid": n_doping, "n_mid": 0.0, "n_far": 0.0},
+        electron_lifetime={"p_far": tau, "n_far": tau}, hole_lifetime={"p_far": tau, "n_far": tau},
+        ohmic_contacts={"left": volts, "right": 0.0}, frequencies=list(omega / (2 * np.pi)),
+        small_signal_contacts=["left"])
+    ss = sweep[0].small_signal
+    built_in = 2 * VT * np.arcsinh(n_doping / (2 * ni))
+    d = middle - np.sqrt(2 * 11.7 * epsilon_0 * (built_in - volts) / e * (2 / n_doping)) / 2
+
+    def layered(w):
+        q = np.sqrt((1 - 1j * w * tau) / (diffusivity * tau))
+        y_far = q / np.tanh(q * far)
+        if w == 0:
+            return y_far / (1 + y_far * d)
+        kk = np.sqrt(-1j * w / diffusivity)
+        return kk * (y_far + kk * np.tanh(kk * d)) / (kk + y_far * np.tanh(kk * d))
+
+    prefactor = 2 * e * diffusivity * ni ** 2 / n_doping / VT * np.exp(volts / VT) * height
+    series = 2 * (far + d) / (e * mu * n_doping * height)
+    g0 = 1 / (1 / ss.quasi_static_conductance_per_depth[0, 0] - series)
+    assert abs(g0 / (prefactor * layered(0.0).real) - 1) <= 1e-2
+    y = 1 / (1 / ss.admittance_per_depth[:, 0, 0] - series)
+    ratio = np.array([layered(w) for w in omega]) / layered(0.0)
+    assert np.all(np.abs(y.real / g0 / ratio.real - 1) <= 5e-3)
+    measured, expected = y.imag / omega, (prefactor * layered(0.0) * ratio).imag / omega
+    for a, b in ((0, 1), (1, 2)):
+        assert abs((measured[a] - measured[b]) / (expected[a] - expected[b]) - 1) <= 1e-2
+
+
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
 
 @pytest.mark.slow
