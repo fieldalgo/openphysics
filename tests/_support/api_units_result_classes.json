@@ -152,6 +152,8 @@
     {"module": "galerkin.homogenization", "class": "ElasticityHomogenization3DResult", "reason": "returned by homogenize_elasticity on a Mesh3D"},
     {"module": "galerkin.homogenization", "class": "ThermalExpansionHomogenizationResult", "reason": "returned by homogenize_thermal_expansion"},
     {"module": "galerkin.fracture", "class": "CrackTipResult", "reason": "returned by crack_tip_integrals"},
+    {"module": "galerkin.fracture3d", "class": "CrackFrontResult", "reason": "returned by crack_front_integrals"},
+    {"module": "galerkin.crack_growth", "class": "CrackGrowthLife", "reason": "returned by crack_growth_life"},
     {"module": "galerkin.adaptive", "class": "AdaptiveSteadyHeatResult", "reason": "returned by solve_steady_heat_adaptive"},
     {"module": "galerkin.adaptive", "class": "AdaptiveIteration", "reason": "one record per solve in AdaptiveSteadyHeatResult.history"},
     {"module": "galerkin.adaptive3d", "class": "AdaptiveSteadyHeat3DResult", "reason": "returned by solve_steady_heat_adaptive_3d"},
