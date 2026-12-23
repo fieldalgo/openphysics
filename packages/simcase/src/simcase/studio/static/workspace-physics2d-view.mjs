@@ -30,7 +30,7 @@ registerAdapter(SEMICONDUCTOR_ADAPTER);
 registerAdapter(TOPOLOGY_ADAPTER);
 registerAdapter(HOMOGENIZATION_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4;
+const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4,LONG_MS=15*60*1000;
 
 const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86'];
 /** A transient history: each series against time, a shared axis, a legend; the shown instant marked. */
@@ -152,7 +152,7 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  const job=running={model,doc,id:null,stop:false},before=leaving;let cancelled=false;job.left=new Promise(r=>{job.ended=r;});render();
+  const job=running={model,doc,id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.left=new Promise(r=>{job.ended=r;});render();
   const elsewhere=()=>job.model!==model,lateSay=()=>{if(!running){say(W.run_elsewhere);render();}};
   try{
    await before;                                   // the server runs one at a time: the run left behind ends first
@@ -161,11 +161,12 @@ export function createPhysics2dView(ctx){
    if(job.stop){                                   // cancelled, or left behind, before the server had named the run
     if(elsewhere())await stopOnServer(job).catch(()=>{});else await stopOnServer(job);
     job.ended();}
-   const url=`/api/physics2d/runs/${encodeURIComponent(job.id)}`;let status,silent=0;
+   const url=`/api/physics2d/runs/${encodeURIComponent(job.id)}`;let status,silent=0,told=false;
    for(;;){
     try{status=await ctx.get(url);silent=0;}
     catch(e){if(!(e instanceof TypeError))throw e;if(++silent>MAX_SILENT_POLLS)throw new Error(W.no_answer);}
     if(silent===0&&status.status!=='running')break;
+    if(!told&&Date.now()-job.since>LONG_MS){told=true;if(running===job){say(W.still_running);render();}}
     await new Promise(r=>setTimeout(r,silent?SILENT_MS:POLL_MS));
    }
    cancelled=status.status==='cancelled';
