@@ -364,10 +364,9 @@ worker thread에서 돌므로 긴 형상 계산이 event loop를 막지 않습�
 제출 commit과 달라질 수 있는 실제 landed main SHA를 기록합니다.
 
 Main 검증은 workflow/ref 고정 concurrency key,
-`cancel-in-progress: false`, `queue: max`를 사용합니다.
-Non-main/PR은 `queue: single`로 오래된 실행을 대체·취소합니다.
-Main pending 한도는100이며 대기열 진입 순서는 commit 순서·무한 보존·
-용량 예약·배포 보장이 아닙니다. Green PR과 green landed main을 구분합니다.
+`cancel-in-progress: false`, `queue: single`을 사용합니다. 돌고 있는 main 실행은 취소되지 않고,
+기다리는 실행 중에는 가장 새것만 남습니다([대기열](../../development.md#ci가-돌리는-것)).
+다른 ref에서는 새 실행이 이전 실행을 취소합니다. Green PR과 green landed main을 구분합니다.
 해당 green main commit에서만 release하며 검증은 패키지를 게시하지 않습니다.
 
 Linux 전체 과학 수용과 Linux·macOS·Windows 설치 배포 검증은 별도 요구입니다.
