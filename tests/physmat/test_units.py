@@ -964,9 +964,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 133 and 57 until then.
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
-    assert len(codes) == 137
+    # W-MOVING-PECLET, W-MOVING-FLUX-WALL-EXIT, W-MOVING-SKIN-CELLS, W-MOVING-LORENTZ-ONLY, W-MOVING-WALL-IMAGE and
+    # W-MOVING-ENGINE of em.moving_conductor3d (the moving-conductor engine's warnings): 137 and 61 until then.
+    assert len(codes) == 143
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 67
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1536,6 +1538,11 @@ STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
 TRANSIENT_EDDY3D_MENUS = {"backward_euler_step_count": ("1",)}
 #: the outputs of simcase's em.transient_eddy3d documents: the sources' work and the relative energy balance
 TRANSIENT_EDDY3D_OUTPUT_ONLY = {"source_work": "J", "relative_energy_balance": "1"}
+#: the registry additions of simcase's em.moving_conductor3d documents: the rotation axis (document) and the torque of
+#: the Lorentz force (result, a vector about a point)
+MOVING_CONDUCTOR3D_MENUS = {"axis_direction": ("1",), "lorentz_torque": ("N mm", "N m")}
+#: the outputs of simcase's em.moving_conductor3d documents: the Lorentz force and the element magnetic Peclet number
+MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1783,7 +1790,8 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
+              MOVING_CONDUCTOR3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1809,7 +1817,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **MOVING_CONDUCTOR3D_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1830,7 +1838,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2289,8 +2298,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # documents (document places; angular_velocity takes deg/s too) and adds torque and induced_voltage (results):
     # 496 and 656 until then.
     assert units.quantity("rotor_angle").places == ("document", "api", "result")
-    for name in ("arc_angle", "angular_velocity", "radius"):
+    for name in ("arc_angle", "radius"):
         assert units.quantity(name).places == ("document", "api"), name
+    # em.moving_conductor3d's summary repeats a rotation's angular velocity: it is a result too
+    assert units.quantity("angular_velocity").places == ("document", "api", "result")
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
@@ -2524,7 +2535,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
     # breakpoint_times; api): 743 and 995 until then.
     assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
-    assert len(units._ENTRIES) == 745 and len(names) == 997
+    # simcase's em.moving_conductor3d documents add axis_direction (document), lorentz_force, lorentz_torque and
+    # magnetic_peclet_number (results): 745 and 997 until then.
+    assert units.quantity("axis_direction").places == ("document",)
+    for name in ("lorentz_force", "lorentz_torque", "magnetic_peclet_number"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 749 and len(names) == 1001
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
