@@ -13,7 +13,7 @@ import pytest
 import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
 
-from galerkin import _curl_iterate, box_mesh, magnetostatics3d as ms
+from galerkin import Mesh3D, _curl_iterate, box_mesh, magnetostatics3d as ms
 from galerkin.core.tets import tet_gradients
 from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d
 from magnetostatics3d_cases import solenoid_winding_field
@@ -86,6 +86,40 @@ def test_a_direct_solve_lost_to_rounding_is_refused(tree):
     advice = 'relative_permeability or take tree="bfs"$' if tree == "dfs" else "relative_permeability$"
     with pytest.raises(ValueError, match=r"span a factor of 1e\+1[24], and its correction was .*" + advice):
         solve_magnetostatics_3d(**problem(1e12 if tree == "dfs" else 1e14), tree=tree)
+
+
+def thin_gap():
+    """An iron core with a gap of 0.2 mm in thin layers, where the energies of the two trees were 3e-10 apart."""
+    mesh = box_mesh(SIDE, SIDE, SIDE, 8, 8, 8)
+    height = np.array([0, 1.63, 3.27, 4.9, 5, 5.1, 6.73, 8.37, 10])*1e-3
+    nodes = mesh.nodes.copy()
+    nodes[:, 2] = height[np.rint(nodes[:, 2]/SIDE*8).astype(int)]
+    mesh = Mesh3D(nodes, mesh.tets, tagged_faces=mesh.tagged_faces)
+    centre = mesh.nodes[mesh.tets].mean(axis=1)/SIDE - 0.5
+    core = (np.abs(centre[:, :2]) < 0.2).all(axis=1) & (np.abs(centre[:, 2]) > 0.01) & (np.abs(centre[:, 2]) < 0.4)
+    axis = np.array([0.5*SIDE, 0.5*SIDE, 0.0])
+    return {"mesh": mesh, "relative_permeability": np.where(core, 1e5, 1.0), "flux_walls": WALLS,
+            "current_density": curl_current_density(mesh, lambda x: solenoid_winding_field(
+                x - axis, n=1000.0, a_c=2.4e-3, b_c=3.4e-3))}
+
+
+@pytest.mark.parametrize("library", ["numpy", "jax", "torch"])
+def test_the_energy_is_that_of_the_flux_density(library):
+    """The energies of the two trees agree as the exact ones do; from the assembled matrix they were 3e-10 apart."""
+    data, lift = thin_gap(), np.asarray
+    if library != "numpy":
+        module = pytest.importorskip(library)
+        if library == "jax":
+            module.config.update("jax_enable_x64", True)
+        lift = module.numpy.asarray if library == "jax" else module.as_tensor
+    permeability = data.pop("relative_permeability")
+    data["relative_permeability"] = lift(permeability)
+    one, other = (float(solve_magnetostatics_3d(**data, tree=tree).magnetic_energy) for tree in ("bfs", "dfs"))
+    assert one == pytest.approx(other, rel=1e-13, abs=0)
+    if library == "numpy":
+        L = ms.inductance_matrix_3d(data["mesh"], current_densities=[data["current_density"]], currents=[2.0],
+                                    relative_permeability=permeability, flux_walls=WALLS, tree="dfs")[1]
+        assert L[0, 0] == pytest.approx(2*one/4, rel=1e-13, abs=0)
 
 
 def test_usual_permeabilities_are_not_corrected(monkeypatch):

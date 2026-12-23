@@ -124,8 +124,11 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
     a = xp.stack(potentials, axis=1)
     b = xp.stack(loads, axis=1)
     B = xp.sum(a[te][:, :, None, :] * curls[:, :, :, None], axis=1)                 # (T, 3, k)
-    Ka = xp.stack([K.matvec(a[:, k]) for k in range(columns)], axis=1)
-    energy = 0.5 * xp.sum(a * Ka, axis=0)
+    if common.rounding_dominates(base.reluctivity):                                    # from B, as in the NumPy solve
+        energy = 0.5 * xp.sum((nu*lift(xp, vol))[:, None]*xp.sum(B*B, axis=1), axis=0)
+    else:
+        Ka = xp.stack([K.matvec(a[:, k]) for k in range(columns)], axis=1)
+        energy = 0.5 * xp.sum(a * Ka, axis=0)
     work = xp.sum(b * a, axis=0)
     extra = dict(remanent_flux_density=base.remanent_flux_density, reluctivity=nu, current_density=current_density,
                  magnet_load=base.magnet_load, solver_info=base.solver_info)
