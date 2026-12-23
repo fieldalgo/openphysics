@@ -79,6 +79,7 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.response_spectrum3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -224,8 +225,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
     Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
         ("mechanics.transient3d",), "3D", "transient", "linear", S + "mechanics_transient3d.md#validation"),
-    Row("structures", "Response spectrum analysis", "응답 스펙트럼 해석", ("response_spectrum3d",), (),
-        "3D", "modal", "linear", G + "response_spectrum3d.md#validation"),
+    Row("structures", "Response spectrum analysis", "응답 스펙트럼 해석", ("response_spectrum3d",),
+        ("mechanics.response_spectrum3d",), "3D", "modal", "linear", S + "mechanics_response_spectrum3d.md#validation"),
     Row("structures", "Assembly modes from reduced parts (Craig–Bampton)", "축소한 부품을 결합한 모드(Craig–Bampton)",
         ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",), (),

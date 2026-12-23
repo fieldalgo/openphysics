@@ -1,0 +1,563 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""Modal response of a supported ``3d`` component to a base excitation (format 0.3): the kind
+``structural_dynamics3d``.
+
+``mechanics.response_spectrum3d`` calls ``galerkin.response_spectrum3d.solve_response_spectrum_3d``: the peak response
+to a design spectrum along one base direction, the modal peaks combined by SRSS or CQC, with an optional missing-mass
+correction at the zero-period acceleration.
+
+Geometry, mesh routes, supports, materials (``youngs_modulus``, ``poisson_ratio``, ``mass_density``) and the size bound
+are those of ``mechanics.modes3d``. Every supported component moves with the base. The engine's arrays are saved
+unchanged: a run and the direct engine call on the same mesh agree bit for bit.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+import numpy as np
+
+from . import mechanics3d as m3, thermal3d as t3
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+KIND_NAME = "structural_dynamics3d"
+SPECTRUM = "mechanics.response_spectrum3d"
+RESULT_FORMAT_SPECTRUM = "mechanics.response_spectrum3d-result-v1"
+FIELD_LAYOUT_SPECTRUM = "response-spectrum3d-p1-node-tet-regions-v1"
+MATERIAL_KEYS = m3.MODES_KEYS
+COMBINATIONS = ("srss", "cqc")
+#: the doubles the per-mode arrays may hold: about 400 MB at 8 bytes each
+MAXIMUM_MODAL_VALUES = 50_000_000
+#: a response spectrum whose modes carry less than this share of the total mass, with no zero-period acceleration to
+#: correct for the rest, is reported (W-MODES-INCOMPLETE)
+MASS_SHARE = 0.90
+MODES_INCOMPLETE = "W-MODES-INCOMPLETE"
+AXES = ("x", "y", "z")
+_XYZ = list(AXES)
+_T = list(m3._T)
+#: the arrays both types save for the mesh: name -> (registry quantity or None, location, components)
+MESH_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", _XYZ),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+#: the engine's arrays of a response spectrum: saved name -> (the engine's name, registry quantity, location,
+#: components). The saved names are registry names, so a frequency is ``frequency`` as in mechanics.modes3d, and the
+#: engine's ``residual_`` arrays, the response of the mass the modes leave out, are ``missing_mass_`` (a residual
+#: stress is something else)
+SPECTRUM_FIELDS = {
+    "frequency": ("natural_frequency", "frequency", "modes", None),
+    "participation_factor": ("participation_factor", "participation_factor", "modes", None),
+    "effective_mass": ("effective_mass", "effective_mass", "modes", None),
+    "effective_mass_ratio": ("effective_mass_ratio", "effective_mass_ratio", "modes", None),
+    "cumulative_effective_mass_ratio": ("cumulative_effective_mass_ratio", "cumulative_effective_mass_ratio", "modes",
+                                        None),
+    "spectral_acceleration": ("spectral_acceleration", "spectral_acceleration", "modes", None),
+    "modal_coordinate": ("modal_coordinate", "modal_coordinate", "modes", None),
+    "modal_displacement": ("modal_displacement", "modal_displacement", "modes_nodes", _XYZ),
+    "modal_stress": ("modal_stress", "modal_stress", "modes_tetrahedra", _T),
+    "modal_reaction_force": ("modal_reaction_force", "modal_reaction_force", "modes_nodes", _XYZ),
+    "modal_base_shear": ("modal_base_shear", "modal_base_shear", "modes", _XYZ),
+    "displacement": ("displacement", "displacement", "nodes", _XYZ),
+    "stress": ("stress", "stress", "tetrahedra", [f"stress_{c}" for c in _T]),
+    "reaction_force": ("reaction_force", "reaction_force", "nodes", _XYZ),
+    "base_shear": ("base_shear", "base_shear", "global", _XYZ),
+}
+#: and those of the missing-mass correction, saved with a zero-period acceleration only
+MISSING_MASS_FIELDS = {
+    "missing_mass_displacement": ("residual_displacement", "missing_mass_displacement", "nodes", _XYZ),
+    "missing_mass_stress": ("residual_stress", "missing_mass_stress", "tetrahedra", [f"stress_{c}" for c in _T]),
+    "missing_mass_reaction_force": ("residual_reaction_force", "missing_mass_reaction_force", "nodes", _XYZ),
+    "missing_mass_base_shear": ("residual_base_shear", "missing_mass_base_shear", "global", _XYZ),
+}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+def _type(doc):
+    return next(iter(doc.si["physics"].values())).get("type") if doc.si is not None else None
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _rows(kind, extra, refused_extra):
+    """The physics rows of ``kind``: the shared keys, ``extra`` rows and the refusals."""
+    p = "physics.*{" + kind + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **more):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **more}
+
+    def obj(key, **more):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **more}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
+           q("mode_count", "mode_count", ("BC",), required=True),
+           q("excitation_direction", "excitation_direction", ("SL",), required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"}]
+    out += extra(p, q, obj, refused)
+    base = f"{kind} shakes the supports; it takes no load on the body"
+    shared = {key: base for key in ("traction", "gauge_pressure", "body_force_density", "force",
+                                    "gravitational_acceleration", "prescribed_displacement")}
+    shared["plane"] = f"{kind} solves the 3d body; plane is a 2D key"
+    shared["element_order"] = f"{kind} solves on four-node (P1) tetrahedra only"
+    out += [refused(key, message) for key, message in {**shared, **refused_extra}.items()]
+    out.append(refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the "
+                       "pressure above the surroundings)", "E-ABSOLUTE-AS-LOAD"))
+    out += [refused(key, f"{kind} takes it from materials.<m>") for key in MATERIAL_KEYS]
+    out += [refused(key, f"{kind} has no heat") for key in ("stress_free_temperature", "prescribed_temperature",
+                                                           "inward_heat_flux", "convection", "heat_source_density",
+                                                           "linear_expansion_coefficient")]
+    return out
+
+
+def _slots_spectrum():
+    def extra(p, q, obj, refused):
+        d = "design_spectrum"
+        return [obj(d, required=True),
+                q(f"{d}.modal_damping_ratio", "modal_damping_ratio", ("BD", "AV"), required=True),
+                q(f"{d}.frequency", "frequency", ("TA",)), q(f"{d}.period", "period", ("TA",)),
+                q(f"{d}.spectral_acceleration", "spectral_acceleration", ("TA",)),
+                q(f"{d}.spectral_displacement", "spectral_displacement", ("TA",)),
+                {"pattern": f"{p}.combination", "kind": "enum", "values": list(COMBINATIONS), "required": True},
+                q("zero_period_acceleration", "zero_period_acceleration", default=None,
+                  default_reason="absent: no missing-mass correction")]
+    inside = f"{SPECTRUM} reads the spectrum from design_spectrum: write design_spectrum."
+    rayleigh = (f"{SPECTRUM} takes every mode at the spectrum's own damping; give design_spectrum.modal_damping_ratio")
+    return _rows(SPECTRUM, extra, {
+        **{key: inside + key for key in ("frequency", "period", "spectral_acceleration", "spectral_displacement",
+                                         "modal_damping_ratio")},
+        "mass_proportional_damping_coefficient": rayleigh, "stiffness_proportional_damping_coefficient": rayleigh,
+        "base_acceleration_spectral_density": f"{SPECTRUM} takes a design spectrum of peak responses, not a power "
+                                              "spectral density"})
+
+
+def _overrides(reads):
+    results = {"save_fields": True, "plots": False}
+    return [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of mechanics documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one study"}]
+
+
+def _slots():
+    return tuple(_slots_spectrum() + _overrides({SPECTRUM: list(MATERIAL_KEYS)}))
+
+
+TYPES = (SPECTRUM,)
+
+
+def _refuse_03(tree):
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
+    kind = entry.get("type") if isinstance(entry, dict) and entry.get("type") in TYPES else SPECTRUM
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{kind} takes a version 1 geometry block with exactly one component, of dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension", f"{kind} takes a 3d component")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+def _validate_common(doc, kind):
+    if doc.si is None:
+        _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    if "element_size" not in (doc.si.get("mesh") or {}):
+        _refuse(f'mesh.element_size: required by {kind} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    m3.check_materials(doc, plan, MATERIAL_KEYS, kind)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for boundary in p["supports"]:
+        m3._check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    count = p["mode_count"]
+    if not 1 <= count <= m3.MAXIMUM_MODES:
+        _refuse(f"{path}.mode_count: give 1 to {m3.MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
+    where = f"{path}.excitation_direction"
+    direction = m3._vector3(p["excitation_direction"], where, "excitation_direction")
+    if not math.hypot(*direction) > 0:
+        _refuse(f"{where}: the direction is zero; give a vector such as [0, 0, 1]", where, "E-DOMAIN")
+    m3.support_notes(doc, plan, comp, list(p["supports"]), path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study.type: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+    return p, path
+
+
+def _breakpoints(values, where, what):
+    """At least two positive, strictly increasing abscissae."""
+    if len(values) < 2:
+        _refuse(f"{where}: give at least two breakpoints", where, "E-DOMAIN")
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        _refuse(f"{where}: every {what} is finite and above 0", where, "E-DOMAIN")
+    if any(b <= a for a, b in zip(values, values[1:])):
+        _refuse(f"{where}: the breakpoints must increase strictly", where, "E-DOMAIN")
+
+
+def _ordinates(values, count, where, abscissa):
+    if len(values) != count:
+        _refuse(f"{where}: {len(values)} values for {count} breakpoints of {abscissa}; give one per breakpoint", where,
+                "E-VALUE-FORM")
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        _refuse(f"{where}: every value is finite and above 0", where, "E-DOMAIN")
+
+
+def _one_of(spec, where, pair):
+    given = [key for key in pair if spec.get(key) is not None]
+    if len(given) != 1:
+        _refuse(f"{where}: give exactly one of {pair[0]} and {pair[1]}" + (" (both are given)" if given else ""), where,
+                "E-CONTRACT" if given else "E-KEY-MISSING")
+    return given[0]
+
+
+def validate_response_spectrum3d(doc) -> None:
+    p, path = _validate_common(doc, SPECTRUM)
+    where = f"{path}.design_spectrum"
+    spec = p["design_spectrum"]
+    if not 0 < float(spec["modal_damping_ratio"]) < 1:
+        _refuse(f"{where}.modal_damping_ratio: a damping ratio lies between 0 and 1, both excluded",
+                f"{where}.modal_damping_ratio", "E-DOMAIN")
+    abscissa = _one_of(spec, where, ("frequency", "period"))
+    ordinate = _one_of(spec, where, ("spectral_acceleration", "spectral_displacement"))
+    _breakpoints(spec[abscissa], f"{where}.{abscissa}", abscissa)
+    _ordinates(spec[ordinate], len(spec[abscissa]), f"{where}.{ordinate}", abscissa)
+    a0 = p.get("zero_period_acceleration")
+    if a0 is not None and not (math.isfinite(a0) and a0 >= 0):
+        _refuse(f"{path}.zero_period_acceleration: at least 0", f"{path}.zero_period_acceleration", "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- solver inputs
+
+def _solid_inputs(doc, mesh, fixed):
+    """The keyword arguments both engines share: materials by region, supports, direction and mode count."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    return {**m3.modes_inputs(doc, mesh, fixed), "excitation_direction": [float(v) for v in p["excitation_direction"]]}
+
+
+def spectrum_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.response_spectrum3d.solve_response_spectrum_3d``."""
+    from galerkin.response_spectrum3d import DesignSpectrum
+    _name, p = next(iter(doc.si["physics"].items()))
+    spec = p["design_spectrum"]
+    arrays = {key: [float(v) for v in spec[key]] for key in ("frequency", "period", "spectral_acceleration",
+                                                            "spectral_displacement") if spec.get(key) is not None}
+    a0 = p.get("zero_period_acceleration")
+    return {**_solid_inputs(doc, mesh, fixed),
+            "spectrum": DesignSpectrum(modal_damping_ratio=float(spec["modal_damping_ratio"]), **arrays),
+            "combination": p["combination"], "zero_period_acceleration": None if a0 is None else float(a0)}
+
+
+def _check_modal_size(doc, mesh, per_mode):
+    name, p = next(iter(doc.si["physics"].items()))
+    count = int(p["mode_count"])
+    if count * per_mode > MAXIMUM_MODAL_VALUES:
+        where = f"physics.{name}.mode_count"
+        _refuse(f"{where}: {count} modes on this mesh hold {count * per_mode:,} values in the modal arrays, above "
+                f"{MAXIMUM_MODAL_VALUES:,}; ask fewer modes or use a larger mesh.element_size", where, "E-DOMAIN")
+
+
+def _prepared(doc, mesh, route, built):
+    """The checks before a solve, shared by ``run`` and the ``check_`` helpers: ``(fixed, supports, axes)``."""
+    m3.check_size(mesh, m3._modes_bound())
+    nodes, tets = int(mesh.num_nodes), int(mesh.num_tets)
+    # response spectrum: modal displacement, reaction and stress; random vibration: shapes and stress
+    _check_modal_size(doc, mesh, 6 * nodes + 9 * tets if _type(doc) == SPECTRUM else 3 * nodes + 9 * tets)
+    fixed, supports, axes = m3.support_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route)
+    m3._check_mode_count(doc, mesh, fixed)
+    return fixed, supports, axes
+
+
+def _engine_refusal(path, exc, what):
+    text = str(exc)
+    if "lies outside the spectrum breakpoints" in text:
+        where = f"{path}.design_spectrum"
+        _refuse(f"{where}: {text}", where, "E-DOMAIN")
+    if "nonfinite" in text or "not finite" in text or "floating-point range" in text:
+        _refuse(f"{path}: the {what} is not finite; check the materials and the excitation", path, "E-DOMAIN")
+    raise DocumentError(f"{path}: the {what} failed: {text}", path=path, code="E-CONTRACT") from exc
+
+
+def _warn_incomplete(doc, message):
+    """``W-MODES-INCOMPLETE`` at ``physics.<name>.mode_count``, acknowledged by the entry's ``accept``."""
+    from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
+    name = next(iter(doc.si["physics"]))
+    found = Diagnostic(MODES_INCOMPLETE, f"physics.{name}.mode_count", message)
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(MODES_INCOMPLETE)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+# ----------------------------------------------------------------------------- running
+
+def _run(solve):
+    def run(doc, verbose=True):
+        doc.validate()
+        doc = doc.copy()
+        doc.validate()
+        t0 = time.perf_counter()
+        from .geometry_document import GeometryError
+        try:
+            mesh, route, built = t3.build(doc)
+        except GeometryError as exc:
+            raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+        return solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+    return run
+
+
+def solve_response_spectrum3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.response_spectrum3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or
+    its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = m3._accepted(doc, mesh, "solve_response_spectrum3d", SPECTRUM)
+    return _solve_spectrum(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_response_spectrum3d(document, mesh) -> None:
+    """Refuse a ``mechanics.response_spectrum3d`` document on a mesh as ``run`` refuses it before the solve. A mode
+    outside the spectrum's breakpoints is known only after the eigenvalue solve, so ``run`` alone refuses it."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_response_spectrum3d", SPECTRUM)
+    _prepared(doc, mesh, route, built)
+
+
+def _finish(doc, result, lines, verbose):
+    printed = [doc.summary(), *lines]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.response_spectrum3d import solve_response_spectrum_3d
+    name, _p = doc.sole_physics()
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    fixed, supports, axes = _prepared(doc, mesh, route, built)
+    kwargs = spectrum_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        response = solve_response_spectrum_3d(mesh, **kwargs)
+    except ValueError as exc:
+        _engine_refusal(path, exc, "response spectrum solve")
+    t_solve = time.perf_counter() - t0
+    share = float(response.cumulative_effective_mass_ratio[-1])
+    if share < MASS_SHARE and response.zero_period_acceleration is None:
+        _warn_incomplete(doc, f"the {len(response.natural_frequency)} modes carry {100 * share:.1f} % of the total mass "
+                              f"along the excitation, below {100 * MASS_SHARE:.0f} %, and no zero_period_acceleration "
+                              "corrects for the rest; the peaks can be too small. Ask more modes or give "
+                              "zero_period_acceleration")
+    result = ResponseSpectrum3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
+                                         built, axes)
+    rows = [f"  {i + 1}: {f:.10g} Hz, effective mass {100 * r:.3f} %, Sa {sa:.6g} m/s^2"
+            for i, (f, r, sa) in enumerate(zip(response.natural_frequency, response.effective_mass_ratio,
+                                               response.spectral_acceleration))]
+    peak = ", ".join(f"{axis} {v:.6g} m" for axis, (v, _n) in result.peak_displacement_by_axis().items())
+    return _finish(doc, result, ["modes:", *rows, f"mass carried by the modes {100 * share:.3f} %",
+                                 f"largest combined displacement (relative to the base): {peak}"], verbose)
+
+
+# ----------------------------------------------------------------------------- results
+
+class _ModalResult:
+    """What the two results share: the mesh and support arrays, the engine's arrays and the summary's common part.
+    ``response`` is the engine's result; the saved names, and the engine's own, are attributes of this result."""
+
+    save = m3._SolidResult.save
+
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None):
+        self.doc, self.mesh, self.response, self.route = doc, mesh, response, route
+        self.supports, self.axes, self.timings, self.built = supports, axes, timings, built
+        self.log = []
+
+    def __getattr__(self, name):
+        response = self.__dict__.get("response")
+        if response is None or name.startswith("_"):
+            raise AttributeError(name)
+        spec = self.engine_fields().get(name)
+        return getattr(response, spec[0] if spec else name)
+
+    def engine_fields(self) -> dict:
+        raise NotImplementedError
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
+        for key, spec in self.engine_fields().items():
+            out[key] = np.asarray(getattr(self.response, spec[0]))
+        out["prescribed_node_ids"] = np.array([n for n, _ in dofs], dtype=np.int64)
+        out["prescribed_components"] = np.array([c for _, c in dofs], dtype=np.int64)
+        return out
+
+    def _common_summary(self, kind):
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        table_of = {**MESH_FIELDS, **{k: spec[1:] for k, spec in self.engine_fields().items()}}
+        fields = {k: {"quantity": table_of[k][0], "location": table_of[k][1], "shape": list(a.shape),
+                      "components": table_of[k][2]} for k, a in self.arrays().items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        r = self.response
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": kind,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {g: {"material": table[g], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, g in enumerate(self.mesh.region_names)},
+                  "materials": results_common.material_summary(doc.si["materials"]),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"},
+                  "supports": dict(p["supports"]), "mode_count": int(p["mode_count"]),
+                  "excitation_direction": ta(p["excitation_direction"], "excitation_direction")}
+        result["total_mass"] = vo(r.total_mass, "effective_mass")
+        result["all_mode_effective_mass"] = vo(r.all_mode_effective_mass, "effective_mass")
+        return result, p
+
+
+class ResponseSpectrum3DRunResult(_ModalResult):
+    """The result of a ``mechanics.response_spectrum3d`` run: the mesh, galerkin's ``ResponseSpectrum3DResult``
+    (``response``; its arrays are also attributes of this result) and the route."""
+
+    result_format = RESULT_FORMAT_SPECTRUM
+    field_layout = FIELD_LAYOUT_SPECTRUM
+
+    def engine_fields(self) -> dict:
+        corrected = self.response.zero_period_acceleration is not None
+        return {**SPECTRUM_FIELDS, **(MISSING_MASS_FIELDS if corrected else {})}
+
+    def peak_displacement_by_axis(self) -> dict:
+        """``{axis: (m, node)}``: the largest combined displacement of each component. The three do not happen
+        together, so no norm is formed."""
+        u = np.asarray(self.response.displacement)
+        return {axis: (float(u[:, c].max()), int(u[:, c].argmax())) for c, axis in enumerate(AXES)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        result, p = self._common_summary(SPECTRUM)
+        r = self.response
+        spec = p["design_spectrum"]
+        result["design_spectrum"] = {
+            "modal_damping_ratio": vo(spec["modal_damping_ratio"], "modal_damping_ratio"),
+            **{key: ta(spec[key], key) for key in ("frequency", "period", "spectral_acceleration",
+                                                   "spectral_displacement") if spec.get(key) is not None}}
+        result["combination"] = r.combination
+        result["zero_period_acceleration"] = (None if r.zero_period_acceleration is None
+                                              else vo(r.zero_period_acceleration, "zero_period_acceleration"))
+        result["missing_mass"] = vo(r.missing_mass, "effective_mass")
+        result["modes"] = [
+            {"index": i + 1, "frequency": vo(r.natural_frequency[i], "frequency"),
+             "participation_factor": vo(r.participation_factor[i], "participation_factor"),
+             "effective_mass": vo(r.effective_mass[i], "effective_mass"),
+             "effective_mass_ratio": vo(r.effective_mass_ratio[i], "effective_mass_ratio"),
+             "cumulative_effective_mass_ratio": vo(r.cumulative_effective_mass_ratio[i],
+                                                   "cumulative_effective_mass_ratio"),
+             "spectral_acceleration": vo(r.spectral_acceleration[i], "spectral_acceleration")}
+            for i in range(len(r.natural_frequency))]
+        result["peak_displacement_by_axis"] = {
+            axis: {"value": vo(v, "displacement"), "node": n,
+                   "position": ta(np.asarray(self.mesh.nodes)[n], "position")}
+            for axis, (v, n) in self.peak_displacement_by_axis().items()}
+        result["base_shear"] = ta(r.base_shear, "base_shear")
+        results_common.dumps_summary(result)
+        return result
+
+
+# ----------------------------------------------------------------------------- summaries
+
+def _summary_head(doc, kind, what):
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    return [f'{doc.si["name"]} (openphysics 0.3)',
+            f"  physics {name}: {what} of a supported 3d component, from its lowest {p['mode_count']} mode(s)",
+            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+            f"{_authored(doc, 'mesh.element_size')}",
+            f"  supports {dict(p['supports'])}, moving together along {[float(v) for v in p['excitation_direction']]}; "
+            "other exterior faces free"], p
+
+
+def summary_response_spectrum3d(doc) -> str:
+    doc.validate()
+    out, p = _summary_head(doc, SPECTRUM, "the peak response to a design spectrum")
+    spec = p["design_spectrum"]
+    abscissa = "frequency" if spec.get("frequency") is not None else "period"
+    ordinate = "spectral_acceleration" if spec.get("spectral_acceleration") is not None else "spectral_displacement"
+    x, unit = spec[abscissa], "Hz" if abscissa == "frequency" else "s"
+    a0 = p.get("zero_period_acceleration")
+    out += [f"  design spectrum: {ordinate} at {len(x)} breakpoints of {abscissa} from {x[0]:.6g} to {x[-1]:.6g} "
+            f"{unit}, damping ratio {float(spec['modal_damping_ratio']):.6g}, log-log between them",
+            f"  modal peaks combined by {p['combination'].upper()}; "
+            + ("no missing-mass correction" if a0 is None else f"missing mass at {a0:.6g} m/s^2"),
+            f"  result: {RESULT_FORMAT_SPECTRUM}; layout: {FIELD_LAYOUT_SPECTRUM}"]
+    return "\n".join(out)
+
+
+# ============================================================================= the kind
+
+def _by_type(functions):
+    def pick(doc, *args, **kwargs):
+        return functions.get(_type(doc), functions[SPECTRUM])(doc, *args, **kwargs)
+    return pick
+
+
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=65,
+    validate=_by_type({SPECTRUM: validate_response_spectrum3d}),
+    run=_by_type({SPECTRUM: _run(_solve_spectrum)}),
+    summary=_by_type({SPECTRUM: summary_response_spectrum3d}),
+    result_types=(ResponseSpectrum3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+KINDS = (KIND,)
