@@ -1316,8 +1316,8 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 대기열은 그대로입니다. `validate.yml`은 여전히 Ubuntu에서만 작업기를 빌드하고 CAD 사례를
 돌립니다. 두 워크플로 모두 작업기 바로 뒤에 작업기의 Rust 단위 시험(`build.py --test`)을 빌드해
 돌립니다. `validate.yml`에서는 캐시 키가 같은 소스를 덮으므로 작업기를 다시 빌드할 때만 돌립니다. 그때는
-고정된 SolidCraft checkout과 그 빌드를 `tools/studio_cad/build.py`를 키로 하는 둘째 캐시에서 다시 쓰므로, 그 파일이 바뀌지
-않았으면 작업기 자신의 소스만 컴파일합니다.
+고정된 SolidCraft checkout과 그 빌드를, `tools/studio_cad/build.py`가 부르는 cargo 명령(리비전, 잠금 파일, 인자, 도구 판)을
+키로 하는 둘째 캐시에서 다시 쓰므로, 그 명령이 바뀌지 않았으면 작업기 자신의 소스만 컴파일합니다.
 
 ## 결과 읽기
 

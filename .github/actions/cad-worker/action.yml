@@ -13,16 +13,24 @@ runs:
         path: ${{ runner.temp }}/cad-worker
         key: cad-worker-3-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
     # The pinned SolidCraft checkout with its cargo target folder. Compiling it took 11.6 of the
-    # 12.0 min of a rebuild (run 51257181418), and it changes only with build.py (its
-    # revision, flags and toolchain), while the worker's own sources change often. The whole checkout is
+    # 12.0 min of a rebuild (run 51257181418), and it changes only with the cargo command of build.py
+    # (revision, lockfile, flags and toolchain; tools/studio_cad/solidcraft_key.py), while the rest of build.py and the worker's own
+    # sources change often: 800 MB in the cache for each such command. The whole checkout is
     # kept, so its files keep the modification times cargo compares; build.py still refuses a checkout
     # that is not clean at the pinned revision, and cargo rebuilds whatever it finds out of date.
+    - name: Name the SolidCraft build this checkout needs
+      id: needed
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        key=$(python3 tools/studio_cad/solidcraft_key.py tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft")
+        echo "key=$key" | tee -a "$GITHUB_OUTPUT"
     - id: solidcraft
       if: steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: ${{ runner.temp }}/solidcraft
-        key: solidcraft-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/build.py') }}
+        key: solidcraft-${{ runner.os }}-rust1.99.1-${{ steps.needed.outputs.key }}
     - name: Install the Rust toolchain the worker build pins
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
