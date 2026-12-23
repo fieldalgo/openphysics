@@ -10,24 +10,28 @@ import warnings
 import numpy as np
 import pytest
 
+from galerkin import _maxwell3d_pml
 from galerkin.core.spaces import EdgeSpace3D
 from galerkin.maxwell3d import AbsorbingLayerWarning, PMLBox, solve_time_harmonic_electric_field_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.radiation3d import solve_edge_current_3d
 
+from magnetostatics3d_cases import gmsh_command, run_geo
 from radiation3d_cases import C0, DIPOLE, FREQUENCY, segment_currents
 
 HALF, DEPTH = 0.2, 0.3
 EIGHT_CELLS = 15.6929                                              # W, measured with 8 cells through the layer
 
 
-def dipole(cells, sides=("x0", "x1", "y0", "y1", "z0", "z1")):
-    """The solve with ``cells`` through the layer on ``sides``; the other sides end at the inner box."""
+def dipole(cells, sides=("x0", "x1", "y0", "y1", "z0", "z1"), steps=None):
+    """The solve with ``cells`` through the layer on ``sides``; the other sides end at the inner box. ``steps``: where the
+    cells end, as parts of the layer's depth (even without it)."""
+    steps = np.arange(1, cells + 1)/cells if steps is None else np.asarray(steps)
     inner = np.linspace(-HALF, HALF, 5)
     lines = []
     for axis in "xyz":
-        below = [-HALF - DEPTH*(1 - np.arange(cells)/cells)] if axis + "0" in sides else []
-        above = [HALF + DEPTH*np.arange(1, cells + 1)/cells] if axis + "1" in sides else []
+        below = [-HALF - DEPTH*steps[::-1]] if axis + "0" in sides else []
+        above = [HALF + DEPTH*steps] if axis + "1" in sides else []
         lines.append(np.concatenate([*below, inner, *above]))
     counts = [len(line) - 1 for line in lines]
     mesh = box_mesh(*map(float, counts), *counts)
@@ -71,3 +75,32 @@ def test_six_cells_are_silent():
         warnings.simplefilter("error", AbsorbingLayerWarning)
         dipole(6, sides=("x1",))
         guide(6, order=1)
+
+
+def test_a_graded_layer_counts_by_its_largest_cell():
+    with pytest.warns(AbsorbingLayerWarning, match="about 2 cells through its thickness on side 'x1'"):
+        dipole(6, sides=("x1",), steps=(0.1, 0.2, 0.3, 0.4, 0.5, 1.0))
+
+
+@pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
+def test_an_unstructured_layer_is_counted_in_cells_of_the_size_asked_for():
+    """A Gmsh box of 0.1 m cells: a layer of 0.3 m is reported, one of 0.7 m is not. Its edges, where tetrahedra pass the
+    planes of the inner box, do not keep a side from being judged."""
+    def judge(depth):
+        half, outer = 0.2, 0.2 + depth
+        raw = run_geo(f"""SetFactory("OpenCASCADE");
+Box(1) = {{{-outer},{-outer},{-outer},{2*outer},{2*outer},{2*outer}}};
+Box(2) = {{{-half},{-half},{-half},{2*half},{2*half},{2*half}}};
+BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }}
+Physical Volume("air") = {{Volume{{:}}}};
+""", 0.1)
+        mesh = Mesh3D(raw.nodes, raw.tets)
+        sides = ("x0", "x1", "y0", "y1", "z0", "z1")
+        box = PMLBox(lower_corner_position=(-half,)*3, upper_corner_position=(half,)*3,
+                     pml_thickness={s: depth for s in sides}, pml_absorption_rate={s: 1e10 for s in sides})
+        _maxwell3d_pml.warn_thin_layer(_maxwell3d_pml.Layer(mesh, box, np.ones(mesh.num_tets)), mesh, stacklevel=2)
+    with pytest.warns(AbsorbingLayerWarning, match=r"about (2\.\d|3|3\.\d) cells"):
+        judge(0.3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AbsorbingLayerWarning)
+        judge(0.7)
