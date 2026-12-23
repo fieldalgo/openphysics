@@ -18,7 +18,7 @@ electrode, when named). A boundary no name holds is insulated (zero normal D), r
 
 Shared nodes: a node that two names hold (a corner where two electrodes meet) takes the potential of the
 name written first in the document; the later conductor leaves it out. The summary counts those nodes
-(``corner_nodes_taken_from``).
+(``corner_nodes_taken_from``), and ``W-POTENTIAL-JUMP`` warns where the two potentials differ.
 
 Not taken here (galerkin-only, refused by name): free charge, element_order, an open boundary, a
 capacitance matrix. galerkin's own refusals after meshing are ``E-CONTRACT`` at the physics entry in its
@@ -197,6 +197,22 @@ def solver_arguments(doc, mesh, region_materials):
     return kwargs, taken
 
 
+def _flag_potential_jump(doc, mesh):
+    """``W-POTENTIAL-JUMP`` where two names at different potentials share a node. On the symmetry axis the charge
+    around a common point is finite (its area shrinks with the radius), so a node there does not count."""
+    _name, p, path = common.entry(doc)
+    volts = {tag: float(v) for tag, v in p[KEY].items()}
+    off_axis = np.ones(len(mesh.nodes), dtype=bool)
+    if doc.component.dimension == "axisymmetric":
+        off_axis = np.asarray(mesh.nodes)[:, 0] > 0
+    held = {}
+    for tag, v in volts.items():
+        nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int))
+        held[tag] = (nodes[off_axis[nodes]].tolist(), v)
+    common.warn_potential_jump(doc, f"{path}.{KEY}", common.meeting_potentials(held), volts, "charge",
+                               "their charges, the stored energy and the largest field")
+
+
 def _refuse_after_meshing(doc, mesh, conductors=None):
     _name, p, path = common.entry(doc)
     for tag in p[KEY]:
@@ -226,6 +242,7 @@ def run(doc, verbose=True):
         solved = solve_electrostatics(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    _flag_potential_jump(doc, mesh)
     result = Electrostatics2DRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]

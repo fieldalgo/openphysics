@@ -62,6 +62,11 @@ name written first**; the later conductor leaves it out (galerkin refuses conduc
 node). The summary's `corner_nodes_taken_from` counts these nodes per name. A name left with no node
 of its own is refused. Two names that share mesh faces are refused unless they give the same potential.
 
+**`W-POTENTIAL-JUMP`** (as in [2D](em_electrostatics2d.md)): two names at different potentials whose faces share an
+edge have charges that grow without bound as the elements shrink; so do the stored energy and the largest |E|. The `capacitance_matrix` holds its conductors 1 V apart whatever potentials are written, so conductors of the
+matrix that share an edge, with each other or with the ground, get the warning at `capacitance_matrix`. A common
+vertex alone leaves the charge finite and gives none.
+
 ## Not taken in documents
 
 These keys are refused by name (`E-CONTRACT`); use galerkin directly for them:

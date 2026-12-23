@@ -135,6 +135,9 @@ layer.summary()["relative_species_balance"]
   그 시간 단계에 해가 여럿일 수 있어, 경고에 시간 단계를 줄이라는 말이 붙습니다. 그때 엔진도 `UserWarning`을 냅니다.
   physics 블록이 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인하지 않으면
   `simcase run --strict`는 3으로 끝납니다(결과는 기록됨).
+- **맞닿은 전위.** 두 경계가 전위를 다른 값으로 고정하고(`prescribed_electric_potential`, `bulk`의 전위, 집전체 둘) 절점을 함께
+  가지면 `W-POTENTIAL-JUMP`를 더합니다. 그곳의 전류 밀도가 κ V/(θ r)이므로 각 경계의 전류는 요소를 반으로 줄일 때마다
+  (κ V/θ) ln 2만큼 커지며, 메시의 값입니다. 절연 틈을 두거나 모서리에서 떨어진 경계의 전류를 쓰세요.
 - **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.
 - **풀이:** Newton 반복 수와 마지막 상대 잔차, 그리고 전류 행 묶음마다 `rounding_floor_excess`(엔진의 값: 1보다 크면 절대
   수준 항의 반올림 바닥이 그 행의 크기를 정했으며, 그때 실행 기록에 출력합니다). 그 바닥이 행 자신의 크기의 1e6배를 넘으면

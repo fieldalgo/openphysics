@@ -97,6 +97,7 @@ export const KOREAN=Object.freeze({
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
+ "W-POTENTIAL-JUMP":"전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐.",
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-PRESCRIBED-INFLOW":"경계로 실려 들어온 화학종의 양이 지정한 농도의 양과 다름.",
  "W-PRESTRESS-SUPPORT-RELEASED":"초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄.",
