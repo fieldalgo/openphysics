@@ -1324,21 +1324,26 @@ element that cannot be made valid returns its whole face, with its rim, to strai
 a face that shares that rim, planar or not, then has straight edges along it. The mesh key names the mesher's mesh;
 the record's nodes are the nodes after moving.
 
-The record of a run with the key lists every face that has an edge whose middle node is not at its exact point:
+The record of a run with the key lists, in `mesh.straight_faces`, every face that has an edge whose middle node
+is not at its exact point:
 
 ```json
 "straight_faces": [{"face": "body3/hole4/sketch3/wall", "kept": "straight", "reason": "fold", "triangles": 12}]
 ```
 
 - `face` the face's tag as in the PLC; `kept` `"straight"` (the whole face) or `"partly"`; `reason` `"fold"` (an
-  element would fold), `"no_point"` (an edge of the face has `null` in `edge_points`), `"eased"` (edge nodes moved
-  only part of the way, with `"partly"`, allowed only on a face that carries no condition) or `"rim"` (a
+  element would fold), `"no_point"` (an edge of the face has `null` in `edge_points`), `"eased"` (reserved for edge nodes
+  moved only part of the way, with `"partly"`, on a face that carries no condition; this version does not give it)
+  or `"rim"` (a
   neighbour's rim went straight, with `"partly"`, also on a planar face); `triangles` the number of the face's skin
   triangles that have such an edge (with `"straight"`, all of them). The list is in PLC tag order and empty when every
   middle node is at its exact point. A record of a study without the key has no `straight_faces`.
-- A face in the list that carries a condition is refused rather than solved, with `CAD_ELEMENT_SHAPE` (provisional
-  name), `params` `{"faces"}` holding its entries of the list, and a suggested mesh size or curve tolerance where
-  one can be computed; the message and the warnings at a number follow in a later revision.
+- A face in the list that carries a condition is refused rather than solved, whatever its `kept` or `reason`
+  (a loaded face of which only the rim went straight too), with `CAD_ELEMENT_SHAPE` (provisional name), `params`
+  `{"faces", "curve_tolerance_mm"}`: `faces` its entries of the list, `curve_tolerance_mm` a curve tolerance to run
+  with, a quarter of the largest chord gap on the faces that went straight (twice as many pieces round each
+  circle); without `curve_tolerance_mm` when a face has the reason `"no_point"`. The message and the warnings at a
+  number follow in a later revision.
 
 ### 17.4 The record's nodes
 
@@ -1346,8 +1351,12 @@ A record of a run with the key gives, besides the fields of section 15.5:
 
 - `nodes_m` (N, 3): the vertices after moving; the skin's are byte for byte the mesher's.
 - `quadratic_edges` (E, 2): as in section 15.5, in the same order.
-- `edge_nodes_m` (E, 3): the middle node of every edge, in the order of `quadratic_edges`, inner edges included
+- `field.edge_nodes_m` (E, 3): the middle node of every edge, in the order of `quadratic_edges`, inner edges included
   (they move too), so that no reader takes an edge's middle as its midpoint. Only in records of a run with the key.
 - `mesh.moved` `{"rings", "vertices", "edge_nodes", "least_jacobian"}`: the layers of elements around the round
   faces in which nodes moved (0 to 3), the inner vertices and edge nodes moved, and the least Jacobian left, as a
-  ratio to the straight element's.
+  ratio to the straight element's: the least of each element's 20 Bernstein coefficients, a proven lower bound,
+  always above 0. Where one ring does not make every element valid, the bad elements are stiffened tenfold and the
+  nodes moved once more.
+- The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
+  record.
