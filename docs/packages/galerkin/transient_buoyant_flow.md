@@ -90,10 +90,14 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   resolved to about 100 eps T0 / dT per step (a 1e-3 K ramp at 310 K agrees with the same run at 0 K to 1.1e-8 in T
   and 7.6e-9 in u), and a velocity to about 100 eps U. The same run shifted by 300 K gives the same u and T − 300 K
   to 2.2e-15 and 3.7e-15 on 4 × 4 (walls at ±10 K, and convection only). A step that stalls with every residual at the
-  rounding level of its terms says so in its error. When the heat rows' floor exceeds 1e6 times their own scale
+  rounding level of its terms says so in its error. As in the steady engine, the floor accepts only a stalled
+  iteration and never ends a falling one: a step converges when its residual in the rows' own scale reaches
+  `newton_tolerance`, and stops at rounding (`stopped_at_rounding`, per step) when the floored one is there and the
+  own one has stalled or the step has no solve left. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
+  the run at 0 K; it was 4.9e-5 while the floor could end a falling step. When the heat rows' floor exceeds 1e6 times their own scale
   (from about 1e-7 K at 300 K, judged at the default tolerance) and the inputs hold a temperature difference, the
   result warns ("rounding limits the resolution", as the steady engine), at the step where the excess is
-  largest: at Ra 1e5 on 4 × 4, 1e-8 K at 300 K is warned (the velocity 5.2e-4 off the same run at 0 K), while
+  largest: at Ra 1e5 on 4 × 4, 1e-8 K at 300 K is warned (the velocity 1.0e-5 off the same run at 0 K; 5.2e-4 while the floor could end a falling iteration), while
   that run, 1e-4 K at 300 K and an isothermal start stay quiet. The T1a, T2, T3b(i) and T8 runs are
   bit-identical with and without the floors.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
