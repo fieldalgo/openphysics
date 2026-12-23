@@ -141,6 +141,13 @@ time axis (state 0 is the initial state).
   below zero (below −1e-3 times the largest initial concentration), the time step may have several solutions, and the
   warning adds: take smaller steps. The engine then also raises a `UserWarning`. `simcase run --strict` then exits 3 (the results are
   written) unless the physics block acknowledges it with `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}`.
+- **Nodes of two boundaries.** Where two boundaries fix a potential or a species' concentration at different values and
+  share a node, **the node keeps the value set last**: `bulk`, then `prescribed_concentration`, then
+  `prescribed_electric_potential`, each in the order written. This is the reverse of
+  [`em.electrostatics2d`](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides).
+  `corner_nodes_taken_from` counts these nodes, `{field: {boundary: {the boundary whose value it holds: nodes}}}`,
+  with a level per species under `concentration`. It is empty when there are none. The currents and rates at the node
+  are shared between the boundaries by edge length, whichever value it holds.
 - **Potentials that meet.** `W-POTENTIAL-JUMP` is added where two boundaries fix the potential at different values
   (`prescribed_electric_potential`, a `bulk` potential, or two current collectors) and share a node. The current
   density there goes as κ V/(θ r), so the current through each grows by (κ V/θ) ln 2 at every halving of the element
