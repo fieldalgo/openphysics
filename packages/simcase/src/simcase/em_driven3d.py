@@ -54,6 +54,11 @@ _PORT_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 # level and is outside the limit. Peak memory depends on the mesh's shape and the BLAS build, so the limit
 # is a guard, not a guarantee.
 MAXIMUM_UNKNOWNS = {1: 27_000, 2: 83_000}
+#: C of ``mesh_error_estimate`` per element order: chosen, not derived. On 80 hollow guides the measured phase error over
+#: the estimate without C had the median 0.0046 (order 1) and 2.1e-4 (order 2), the largest 0.030 and 3.5e-4
+PHASE_ERROR = {1: 0.02, 2: 3e-4}
+#: the estimated error of the scattering parameters above which the mesh is reported (W-WAVELENGTH-MESH)
+PHASE_ERROR_LIMIT = 0.05
 _CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
@@ -268,6 +273,63 @@ def check_size(mesh, kwargs) -> int:
     return count
 
 
+def mesh_error_estimate(mesh, kwargs) -> tuple:
+    """``(E, region, elements per wavelength there, mean element size)``: the phase error of a wave that crosses the guide once, from the
+    mesh alone, and the region with the largest part of it.
+
+    A wave of wavenumber k on tetrahedra of size h is off by a fraction C (k h)^(2p) of k^2, so its phase along a length
+    dl is off by C (k h)^(2p) k^2 dl / (2 beta), beta the TE10 constant of the region. The length is the region's volume
+    over the port's area, shortened to the decay length where the material is lossy. ``PHASE_ERROR`` is C."""
+    from scipy.constants import speed_of_light
+    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)[:, :4]
+    regions, names, volume = np.asarray(mesh.regions), list(mesh.region_names), np.asarray(mesh.volumes())
+    order, k0 = int(kwargs["element_order"]), 2.0 * np.pi * float(kwargs["frequency"]) / speed_of_light
+    area = side = 0.0
+    for tag in kwargs["port_faces"]:
+        corner = nodes[np.asarray(mesh.tagged_faces[tag], dtype=int)]
+        here = 0.5 * float(np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1).sum())
+        if here > area:
+            area, side = here, float(np.ptp(corner.reshape(-1, 3), axis=0).max())
+    size = np.mean([np.linalg.norm(nodes[tets[:, i]] - nodes[tets[:, j]], axis=1) for i in range(4) for j in range(i)],
+                   axis=0)
+    given = kwargs["relative_permittivity"]
+    parts = {}
+    for i, name in enumerate(names):
+        mine = regions == i
+        if not mine.any():
+            continue
+        eps = complex(given[name] if isinstance(given, dict) else given)
+        k = k0 * np.sqrt(eps.real)
+        beta = np.sqrt(eps * k0 ** 2 - (np.pi / side) ** 2 + 0j)
+        decay = 2.0 * abs(beta.imag) * float(volume[mine].sum()) / area
+        share = -np.expm1(-decay) / decay if decay > 0 else 1.0
+        part = float(np.sum(volume[mine] * (k * size[mine]) ** (2 * order))) / area
+        parts[name] = (PHASE_ERROR[order] * k * k * part * share / (2.0 * max(abs(beta), 1e-3 * k0)),
+                       2.0 * np.pi / (k * float(np.average(size[mine], weights=volume[mine]))))
+    worst = max(parts, key=lambda name: parts[name][0])
+    return sum(v[0] for v in parts.values()), worst, parts[worst][1], float(np.average(size, weights=volume))
+
+
+def warn_wavelength(doc, mesh, kwargs) -> None:
+    """``W-WAVELENGTH-MESH`` when ``mesh_error_estimate`` is above ``PHASE_ERROR_LIMIT``."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    error, region, count, mean = mesh_error_estimate(mesh, kwargs)
+    if error <= PHASE_ERROR_LIMIT:
+        return
+    order, size = int(kwargs["element_order"]), float(doc.si["mesh"]["element_size"])
+    needed = min(size, mean) * (0.8 * PHASE_ERROR_LIMIT / error) ** (1.0 / (2 * order))
+    path = "mesh.element_size"
+    found = Diagnostic("W-WAVELENGTH-MESH", path, (
+        f"the elements are too long for the wavelength: region {region!r} has {count:.2g} per wavelength in its material, "
+        f"and the scattering parameters may be off by about {min(error, 1.0):.2g} or more at element_order {order}. The "
+        f"element_size is {size:.3g} m; try {needed:.2g} m or less, which aims below {PHASE_ERROR_LIMIT:g}, and compare"
+        + ("" if order == 2 else ", and element_order 2 needs far fewer elements")))
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    reason = (accepts.get(path) or {}).get(found.code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
 def _geometry_refusal(exc, doc, tags):
     """A solver ValueError about a face, as the kind refusal E-CONTRACT naming the boundary name it concerns."""
     _name, _p, path = entry(doc)
@@ -335,6 +397,7 @@ def _solve(doc, mesh, route, built, start, verbose):
         matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _geometry_refusal(exc, doc, tags)
+    warn_wavelength(doc, solve_mesh, kwargs)
     fields = []
     if doc.si["results"]["save_fields"]:
         for tag in kwargs["port_faces"]:
