@@ -222,7 +222,9 @@ result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} a
   quadrature points at the solution (a constant gives (value, value)). `heat` holds the heat rows with k (and the
   SUPG strong form) frozen at the converged temperature, solved once more for T, so its heat rates and identities
   are as in `galerkin.conjugate_heat` and `temperature_agreement` is again the Newton tolerance. The Rayleigh
-  estimate and the turbulence and at-rest warnings take each law at the region's area-mean temperature.
+  estimate and the turbulence and at-rest warnings take each law at the region's area-mean temperature. With a law,
+  the non-Boussinesq warning (beta · max|T − T_ref| > 0.1) adds that the density is still constant (Boussinesq)
+  except in the buoyancy, so the large-ΔT density effect is not modelled.
 - **Cost.** Each Newton iteration assembles the viscous and conduction matrices at the current temperature and two
   more blocks: on the side-heated cavity with constant laws (the same iterations) 1.29 times the constant-property
   time at 16 × 16 and 1.09 times at 32 × 32 (single thread; the estimate was 1.2 times).
@@ -328,7 +330,7 @@ reaction. Meshes are `rectangle_mesh` n × n with the corners split. Measured on
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | V1 | the laws alone: (a) `SutherlandLaw` against its closed form, 200–1000 K, and its slope against central differences; (b) the air constants against the C564 viscosity table at its 65 points 200–1000 K; (c) refusals | (a) 1e-14 and 1e-7; (b) 2e-3; (c) outside the range and at or below 0 K refused | (a) 0 and 6.2e-11; (b) 6.6e-4 at 780 K; (c) as required |
-| V2 | ε 0.6, Sutherland, Ra 1e4, none: (a) J d against central differences in 20 random directions, 8 × 8; (b) the order of the last three Newton residuals, 8 × 8 and 16 × 16 | (a) 1e-6; (b) ≥ 1.8; with SUPG reported | (a) 1.5e-10; (b) 2.06 and 2.05; SUPG 1.38 and 1.17; the C564 table law 1.93 (reported) |
+| V2 | ε 0.6, Sutherland, Ra 1e4, none: (a) J d against central differences in 20 random directions, 8 × 8; (b) the order of the last three Newton residuals, 8 × 8 and 16 × 16 | (a) 1e-6; (b) ≥ 1.8; with SUPG reported | (a) 1.8e-10 per row group (the form chosen post hoc, see the notes); (b) 2.06 and 2.05; SUPG 1.38 and 1.17; the C564 table law 1.93 (reported) |
 | V3 | manufactured: T = 1.5 + 0.4 sin(πx) cos(πy/2), u = curl ψ, p = cos(πx) sin(πy); Sutherland mu (0.7, 1, 0.4) and k (0.5, 1, 0.9); fluid only and with a solid layer y < 1/4 (k the same law); h = 1/8, 1/16, 1/32, none and SUPG | L2 order of the last pair: u, T ≥ 2.8; p ≥ 1.8; H1 ≥ 1.8 (default: 1/8, 1/16 with u, T ≥ 2.6, p ≥ 1.6) | u 3.01 (layer 3.02), T 3.00, p 2.03 (2.09), H1 1.99–2.00, both stabilizations; default pair u 3.04, T 2.99, p 2.24 |
 | V4 | regression: scalar inputs on the four cases of P1; constant laws (derivative 0) on the cavity (none, SUPG) and the layer at 1 to 2 K | scalars: SHA-256 of the arrays and the continuation record equal to before; laws: 1e-12 | equal (6d38a9ac…, 1ea21285…, b9841ac5…, 36ade90c…); laws ≤ 1.8e-14 of the range, Q_hot ≤ 1.1e-14 |
 | V4b | Ra 1e5, ε 0.2 at 300 K (240–360 K), 32 × 32, none: mu from physmat's C564 air table (`TemperatureLaw.from_table`, eleven breakpoints inside the range), k from Pr 0.71, against the air Sutherland law | converged (1e-10) within 30 iterations per step, with no more continuation than the Sutherland run; mean Nu within 2e-3 | the same 9 steps (4 iterations each, last residuals 2.0e-5, 3.0e-8, 9.8e-14); Nu 4.50404 against 4.50494 (−2.0e-4) |
@@ -337,15 +339,16 @@ reaction. Meshes are `rectangle_mesh` n × n with the corners split. Measured on
 | V12 | scikit-fem 12.0.2, the same discretization (mu, k at the points of the same rule, full Newton), written and stored before this engine computed the case: ε 0.6, Ra 1e4, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | u 4.5e-15, p 4.4e-14, T 1.1e-11 |
 | V13 | a prescribed temperature outside a law's range or at 0 K; `prandtl_number` ≤ 0 or with a fluid conductivity; a law refusing an iterate; a step outside the range after 30 halvings | ValueError before the solve naming the tag and the law; ValueError naming `prandtl_number`; `BuoyantFlowConvergenceError` with the refusal as cause; the same naming the law and the temperature | as required; the warnings take the laws at the region's mean temperature |
 | V15 | cost | default additions ≤ 60 s, each ≤ 30 s | 41 tests in 25 s (largest 1.6 s); slow, 9 tests in 401 s: the V3 ladder 15 s, V4 at Ra 1e6 33 s, V4b 69 s, V14 282 s |
-| Injections | (a) exponent 3/2 → 1/2; (b) S in °C, or 273.15 added to T; (c) k held at k(T_ref); (d) dmu/dT out of the Jacobian; (e) dk/dT out; (j) the Laplacian form mu grad u : grad v; (k) mu and k on the cell mean temperature; (q) the table law's derivative taken as 0 | each caught by its check | (a) V1b (0.73) and V3 (order 0); (b) V1b and V11c; (c) V3 (u order 0.20); (d) V2b (order 1.04) and V2a per row group (5.1e-2), not by V2a over all rows at once (see below); (e) V2a (1.8e-2) and V2b (1.01); (j) V3 (u order 0.20); (k) V3 (u 2.15, T 1.98); (q) V2b on the table law (1.03 against 1.93), not by V4b's convergence |
+| Injections | (a) exponent 3/2 → 1/2; (b) S in °C, or 273.15 added to T; (c) k held at k(T_ref); (d) dmu/dT out of the Jacobian; (e) dk/dT out; (j) the Laplacian form mu grad u : grad v; (k) mu and k on the cell mean temperature; (q) the table law's derivative taken as 0 | each caught by its check | (a) V1b (0.73) and V3 (order 0); (b) V1b and V11c; (c) V3 (u order 0.20); (d) V2b (order 1.04) and V2a per row group (5.1e-2; the form chosen post hoc), not by V2a over all rows at once (see below); (e) V2a (1.8e-2) and V2b (1.01); (j) V3 (u order 0.20); (k) V3 (u 2.15, T 1.98); (q) V2b on the table law (1.03 against 1.93), not by V4b's convergence |
 
 Notes:
 
 - **V2a and injection (d), registered, not met.** As first written the check took |J d − difference| over the
   largest |J d| of all rows at once. In these SI units the heat rows are about 1e6 times the momentum rows, so with
   dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6. Post hoc the misfit is taken per group of rows (momentum,
-  continuity, heat): the honest Jacobian gives 1.5e-10 either way, the injection 5.1e-2 per group. V2b catches the
-  injection as registered (order 1.04).
+  continuity, heat): the honest Jacobian gives 1.8e-10 either way, the injection 5.1e-2 per group, so (d) is now
+  caught by V2a in this form, post hoc. The per-group form is the test that runs; the all-rows value is reported. V2b
+  catches the injection as registered (order 1.04).
 - **Post hoc choices.** V1a's difference step is 1e-5 T: the first, 1e-3 T, had a truncation error of its own
   (1.4e-7) above the threshold. The manufactured temperature has T_max/T_min = 1.9/1.5 ≈ 1.27, not the 1.7 written
   next to it when the case was registered; the formula was used as written.
@@ -374,6 +377,12 @@ Notes:
   Speeds are magnitudes; the constant-property field is point-symmetric, so its extremum also lies at the mirrored
   place. At ε 0.6 and Ra 1e6 the Boussinesq form with Sutherland laws gives 8.557, against 8.6866 for the
   variable-density benchmark (T2): for a gas at that ΔT the density effect is missing, not the property effect.
+  What it means for a user: at ε 0.6 the Sutherland laws here give a mean Nu 1.49 % below the benchmark
+  (8.557 against 8.6866), which is about the share of Nu that comes from the variable density; this level does not
+  model it yet. Without the laws the error is of the same order with the other sign: the constant-property engine
+  gives 8.822 at 1/32, 1.56 % above T2, and with constant properties the variable density alone moves Nu from the
+  Boussinesq 8.8252 to T1's 8.85978 (+0.39 %; 8.82175 at 1/32 here, +0.43 %). So for a gas at ε 0.6 expect an error
+  of about 1.5 % in Nu from either model; the laws remove the property error, not the density error.
 
 ## Limits
 
