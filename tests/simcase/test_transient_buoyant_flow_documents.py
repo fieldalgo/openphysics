@@ -736,6 +736,20 @@ def test_kind_a_stopped_step_names_the_side_where_fluid_enters_without_a_tempera
     assert "smaller step" in str(error)
 
 
+def test_kind_a_step_failing_early_advises_a_ramp_or_a_shorter_first_step():
+    # the glazing warm-up with its left pane at 293.15 K from the start (no ramp) and steps of 40 s: step 1 does
+    # not converge (10 solves; the same start runs at steps of 3 s). The error says what helps so early
+    tree = copy.deepcopy(examples.EXAMPLES["transient_buoyant_glazing_warmup"])
+    tree["physics"]["convection"]["prescribed_temperature"]["left"] = "293.15 K"
+    tree["study"]["time"] = {"unit": "s", "values": [0.0, 40.0, 80.0, 120.0]}
+    tree["results"]["output_times"] = {"unit": "s", "values": [0.0, 120.0]}
+    error = refusal(tree)
+    assert error.code == "E-STEP-STOPPED" and error.step == 1, str(error)
+    text = str(error)
+    assert "ramp the prescribed temperature" in text and "shorter first step" in text, text
+    assert "transient_buoyant_glazing_warmup" in text
+
+
 # ---------------------------------------------------------------------------------------------- a sealed box
 
 #: the wall flux into the sealed cavity, W/m^2

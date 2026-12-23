@@ -102,7 +102,9 @@ reason. The instants reached before it and the series up to the last converged s
 reason), and `simcase run` saves them and exits 2. When fluid enters, at the last level computed, through a border of
 the fluid without a prescribed temperature (the rule of `W-BACKFLOW-TEMPERATURE`), the message names that border as
 the likely cause and advises a `prescribed_temperature` there or a reversed flow; otherwise it advises a smaller
-step.
+step. A step up to the third also gets the advice to ramp the prescribed temperature over the first
+steps (as the glazing warm-up example does) or to take a shorter step: the glazing warm-up with its pane at
+293.15 K from the start stops in step 1 with steps of 40 s and runs with steps of 3 s.
 
 ## Diagnostics and errors
 

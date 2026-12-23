@@ -664,6 +664,11 @@ def _finish(doc, prep, verbose):
     return result
 
 
+#: a failed step up to this index gets the advice of a shorter first step or a ramp (a choice, not measured: the
+#: first backward Euler step and the first two BDF2 steps)
+EARLY_STEPS = 3
+
+
 def _stopped(doc, prep, exc, estimate, seconds):
     collected = getattr(exc, "collected", None)
     step, at_time = int(exc.step), float(exc.time)
@@ -680,10 +685,14 @@ def _stopped(doc, prep, exc, estimate, seconds):
             f" and the series up to t = {prep.times[collected.steps_done]:.6g} s) are kept with this error "
             "(error.partial; simcase run saves them, marked incomplete)" if partial is not None and partial.instants
             else "; no output instant was reached before it")
+    early = (f" A step this early (step {step} of {len(prep.times) - 1}) can fail because the run starts at once from "
+             "rest across the full temperature difference: ramp the prescribed temperature over the first steps (a "
+             "tagged array, as the transient_buoyant_glazing_warmup example does), or take a shorter first step (the "
+             "study's steps are uniform, so this shortens every step)" if step <= EARLY_STEPS else "")
     error = StepStoppedError(
         f"study.time: time step {step} (t = {at_time:.6g} s) did not converge ({reason}){kept}. "
         + (f"In the document: {advice}" if advice else "In the document: take a smaller step (more study times "
-           "over the same span)"), path="study.time", code="E-STEP-STOPPED")
+           "over the same span)") + (f".{early}" if early else ""), path="study.time", code="E-STEP-STOPPED")
     error.partial, error.step, error.time = partial, step, at_time
     raise error from exc
 
