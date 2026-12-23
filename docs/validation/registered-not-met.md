@@ -2630,6 +2630,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells with large deflection, through buckling: not established: "Plate: C1 [90]₂₀"
 
+### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
+
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
+  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
+  - **Cause:** "shorter than 2 thicknesses"
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.
@@ -2648,17 +2659,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
   - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
-
-### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
-
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
-  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
-  - **Cause:** "shorter than 2 thicknesses"
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
 
 ### [stokes.md](../packages/galerkin/stokes.md)
 
@@ -3689,6 +3689,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
+### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_connections3d.md#validation)): - **Registered, not met.** With the shank glued to the bottom of a hole 5/16 in deep in the iron, at 6, 4 and 3 mm: the adjustment is 23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46 and 49 % softer than the nearer published value (limit 25 %).
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
@@ -4323,3 +4330,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
   - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
   - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
+
+### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_connections3d.md#validation)): - **Registered, not met.** With the shank glued to the bottom of a hole 5/16 in deep in the iron, at 6, 4 and 3 mm: the adjustment is 23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46 and 49 % softer than the nearer published value (limit 25 %).
+  - **Cause:** "The glued end pulls on a disc of the shank's size; the cone formula has the load enter over 1.5 bolt diameters."
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "With the shank glued to the bottom of a hole 5/16 in deep in the iron"
