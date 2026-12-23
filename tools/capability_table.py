@@ -356,6 +356,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Transient Navier-Stokes flow", "과도 Navier-Stokes 유동", ("transient_navier_stokes3d",),
         ("flow.transient_navier_stokes3d",), "3D", "transient", "nonlinear",
         S + "transient_flow.md#validation"),
+    Row("fluids", "Liquid-metal duct flow in a magnetic field", "자기장 속 액체금속의 관로 유동", ("mhd_duct",), (),
+        "2D", "steady", "linear", G + "mhd_duct.md#validation"),
     Row("fluids", "Non-Newtonian flow", "비뉴턴 유동", ("non_newtonian",), (),
         "2D", "steady", "nonlinear", G + "non_newtonian.md#validation"),
     Row("fluids", "Turbulence (RANS, Spalart-Allmaras) (experimental)", "난류(RANS, Spalart-Allmaras)(실험적)",
