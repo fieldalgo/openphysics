@@ -118,7 +118,8 @@ def test_i_ramp_constant_before_the_start_starts_at_rest():
     left = np.nonzero(np.isclose(nodes[:, 0], 0.0))[0]
     assert np.allclose(u[-1, left, 1], 0.01 * 0.25, rtol=1e-12)
 
-def test_a_small_load_moves_the_solid():
+@pytest.mark.parametrize("spectral_radius", [None, 1.0, 0.0])
+def test_a_small_load_moves_the_solid(spectral_radius):
     """A cantilever loaded suddenly by 1e-4 of its weight and by loads down to 1e-20 of that: the same motion per load.
 
     The load was below the rounding level at which Newton stops, so the solve accepted its start and the solid
@@ -127,7 +128,8 @@ def test_a_small_load_moves_the_solid():
         r = solve_st_venant_kirchhoff_dynamic_2d(
             rectangle_mesh(1.0, 0.1, 10, 2), youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
             time=np.linspace(0, 2e-2, 9), prescribed_displacement={"left": (0.0, 0.0)},
-            body_force_density=(0.0, -7850 * 9.81 * 1e-4 * scale))
+            body_force_density=(0.0, -7850 * 9.81 * 1e-4 * scale),
+            **({} if spectral_radius is None else {"spectral_radius": spectral_radius}))
         return np.asarray(r.displacement) / scale, np.asarray(r.strain_energy) / scale ** 2
 
     (u, energy), largest = motion(1.0), 0.0

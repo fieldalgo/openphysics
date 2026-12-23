@@ -637,7 +637,7 @@ class _Newmark:
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+            if largest <= _DYNAMIC_TOL * forces or (_it and largest <= rounding):       # as in trial
                 break
             Je = solid.jacobian(xm[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()

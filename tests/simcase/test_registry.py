@@ -53,19 +53,19 @@ BUILTIN = {
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
+    "tracing3d": {"em.charged_particles3d", "flow.particles3d", "em.rays3d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
-    "tracing3d": {"em.charged_particles3d", "flow.particles3d", "em.rays3d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
-    "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
-    "mechanics_contact2d": {"mechanics.contact2d"},
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
+    "mechanics_contact2d": {"mechanics.contact2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -146,15 +146,13 @@ def test_stage_refusals_keep_their_messages():
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
         "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
         "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
-        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d",
-        "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
-        "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
-        "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
-        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "tracing3d", "homogenization", "topology2d", "thermoelectric3d",
-        "mechanics.explicit_dynamics3d", "mechanics_contact2d", "moisture3d",
-        "cohesive2d",
-        "em.electrostatic_actuation2d"]
+        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d", "em.electrostatics3d",
+        "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
+        "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
+        "porous2d", "frame3d", "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
+        "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d",
+        "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d",
+        "mechanics.explicit_dynamics3d", "mechanics_contact2d"]
 
 
 @pytest.mark.parametrize("types, kind", [

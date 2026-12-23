@@ -8,13 +8,19 @@
 등방 선형 탄성 재료 하나입니다. 문서로는 [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
+
+mesh = rectangle_mesh(1e-3, 1e-3, 31, 31)                    # 한 변 1 mm의 강철 정사각형, 위로 당김
+x, y = mesh.nodes.T
+notch_nodes = np.flatnonzero((x < 0.5e-3) & (np.abs(y - 0.5e-3) < 17e-6))   # 왼쪽 절반의 요소 한 줄
 
 result = solve_phase_field_fracture_2d(
     mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
-    critical_energy_release_rate=2.7e3, length_scale=15e-6, model="AT2", split="spectral",
-    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 20e-6, ("top", 1): 0.0},
-    load_factors=[k / 2000 for k in range(1, 2001)],
+    critical_energy_release_rate=2.7e3, length_scale=100e-6, model="AT2", split="spectral",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 8e-6},
+    load_factors=[0.2, 0.4, 0.6, 0.65, 0.7],
     prescribed_damage={n: 1.0 for n in notch_nodes})        # 초기 균열: 부서진 요소 한 줄
 result.damage_history               # (K, N) 하중 계수마다 절점 손상
 result.reaction_force_per_depth_history   # (K, N, 2) 지정 성분의 반력, N/m
