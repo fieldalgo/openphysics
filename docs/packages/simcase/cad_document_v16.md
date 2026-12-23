@@ -1058,6 +1058,12 @@ with its implementation; the worker does not implement it yet.
   `current`; heat: `fixed_temperature`, `heat_flux`, `convection`; structure: `fixed`, `displacement`,
   `symmetry`, `pressure`, `force`), on the steady heat route and every study run, at element order 1 and 2. The
   message says what to do: take the face out of the condition, or mesh with a smaller size.
+- **An assembly's file texts.** The 128 KiB of a document without its texts leaves out every part definition's
+  file text, as a part document's own, and the 10 MiB of version 7 section 3 holds for all of them together; the
+  server's time limit counts them all, and so does the limit the worker gives its own steps (section 5.2), so both
+  stop a request at the same time. Readers before this counted a part definition's text in the 128 KiB, so an
+  assembly whose part imported a file of more than about 128 KiB was refused `CAD_SIZE`, and checked 10 MiB per part
+  definition.
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
