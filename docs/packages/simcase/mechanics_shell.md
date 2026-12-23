@@ -71,8 +71,8 @@ roof.summary()["strain_energy"]
 The surfaces map the parameters (u along x, v along y, both lengths) to space: a plane (u, v, 0); a cylinder about x,
 (u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
 (R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
-whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
-two types only; any other physics refuses it by name.
+whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by the
+plate and shell types only; any other physics refuses it by name.
 
 **A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
 number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR is taken as ±πR: for R = 1 m write
@@ -146,7 +146,8 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
 - Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
-  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity, no ply stresses.
+  rotations, no non-uniform (callable) loads, no geometric nonlinearity, no ply
+  stresses. Natural frequencies and linear buckling are [their own types](mechanics_shell_modes.md).
 - One section for the whole plate or shell.
 - A plate's grid has all its cell diagonals in one direction, so on a coarse mesh a mirrored load does not give exactly the
   mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear

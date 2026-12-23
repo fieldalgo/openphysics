@@ -2210,7 +2210,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.plate_shell_buckling adds reversed_load_factor (a result) and the api place of membrane_force_per_width:
     # 606 and 792 until then.
     assert units.quantity("reversed_load_factor").places == ("result",)
-    assert units.quantity("membrane_force_per_width").places == ("api", "result")
+    # (simcase's mechanics.plate_buckling2d documents add the document place of the latter)
+    assert units.quantity("membrane_force_per_width").places == ("document", "api", "result")
     assert len(units._ENTRIES) == 614 and len(names) == 805
 
 
