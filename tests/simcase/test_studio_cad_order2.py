@@ -338,3 +338,58 @@ def test_the_summary_echoes_a_written_element_order_first_in_python_and_studio(t
     assert [[n for n, _ in s] for s in js] == [[n for n, _ in s] for s in
                                                (base, cad_sweep.record_summary(written[1]), cad_sweep.record_summary(written[2]))]
     assert js[1][0] == ["element_order", 1] and js[2][0] == ["element_order", 2]
+
+
+def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_ones(native, order, tmp_path):
+    """Section 15.5 in Studio's reader (workspace-cad-heat-record.mjs): a session holding order 1, order 2 and
+    thermo-structural order 2 records is written and opened again with its records unchanged; an order 2 record
+    with the field of order 1, an unknown key or a wrong edge table is refused, as is order 1 with order 2's keys."""
+    import subprocess
+    force = 1000.0
+    # element_order is a version 16 key: the documents Studio keeps are version 16
+    structural = dict(document(AXIAL + [dict(id="bc84", kind="force", fx=force, fy=0, fz=0, faces=[RIGHT])], dict(kind="structural")), version=16)
+    records = {"order1": run(dict(structural, studies=[{k: v for k, v in s.items() if k != "element_order"}
+                                                      for s in structural["studies"]]))["record"],
+               "order2": run(structural)["record"],
+               "thermo2": run(dict(document([dict(id="bc85", kind="fixed_temperature", kelvin=350.0, faces=[LEFT]), *AXIAL],
+                                            dict(kind="thermo_structural", reference_kelvin=300)), version=16))["record"]}
+    assert all(r is not None for r in records.values()), records
+    nodes = len(base64.b64decode(records["order2"]["field"]["nodes_m"])) // 24
+    assert records["order2"]["mesh"]["element_order"] == 2 and "solver" in records["order2"]
+    broken = {}
+    # the field of order 1 under order 2's keys: the displacement holds the vertices only
+    b = copy.deepcopy(records["order2"])
+    b["field"]["displacement_m"] = base64.b64encode(base64.b64decode(b["field"]["displacement_m"])[:nodes * 24]).decode()
+    broken["vertices only"] = b
+    b = copy.deepcopy(records["order2"]); b["field"]["extra"] = ""; broken["unknown field key"] = b
+    b = copy.deepcopy(records["order2"]); b["extra"] = 1; broken["unknown top key"] = b
+    b = copy.deepcopy(records["order2"]); del b["solver"]; broken["no solver"] = b
+    b = copy.deepcopy(records["order2"]); b["solver"]["preconditioner"] = "ilu"; broken["unknown preconditioner"] = b
+    b = copy.deepcopy(records["order2"]); del b["field"]["quadratic_edges"]; broken["no edge table"] = b
+    b = copy.deepcopy(records["order2"])
+    edges = np.frombuffer(base64.b64decode(b["field"]["quadratic_edges"]), dtype="<u4").copy(); edges[0] = nodes
+    b["field"]["quadratic_edges"] = base64.b64encode(edges.tobytes()).decode(); broken["edge outside the mesh"] = b
+    b = copy.deepcopy(records["order2"]); b["mesh"]["quadratic_nodes"] += 1; broken["edge count"] = b
+    b = copy.deepcopy(records["order1"]); b["mesh"]["element_order"] = 2; broken["order 1 with an order"] = b
+    source = tmp_path / "records.json"
+    source.write_text(json.dumps({"good": records, "broken": broken}))
+    static = Path(cad_study.__file__).parent / "static"
+    script = (f"Promise.all([import({json.dumps((static / 'workspace-cad-heat-record.mjs').as_uri())}),"
+              f"import({json.dumps((static / 'workspace-model3d-session.mjs').as_uri())})]).then(([R,S])=>{{"
+              f"const x=JSON.parse(require('fs').readFileSync({json.dumps(str(source))},'utf8'));"
+              "const good=Object.values(x.good),doc=x.good.order2.document;"
+              "const text=S.writeModel3dSession(doc,null,good);"
+              "const back=S.readModel3dSession(JSON.parse(text));"
+              "const again=S.writeModel3dSession(back.document,null,back.runs);"
+              "console.log(JSON.stringify({good:Object.fromEntries(Object.entries(x.good).map(([k,r])=>[k,R.isCadStructuralRecord(r)])),"
+              "broken:Object.fromEntries(Object.entries(x.broken).map(([k,r])=>[k,R.isCadStructuralRecord(r)])),"
+              "same:JSON.stringify(back.runs)===JSON.stringify(good),again:again===text}));})")
+    try:
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        pytest.skip("Node.js required")
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["good"] == {"order1": True, "order2": True, "thermo2": True}
+    assert got["broken"] == {k: False for k in broken}
+    assert got["same"] and got["again"]

@@ -2813,6 +2813,73 @@ try {
       result);
   }
 
+  // ---- O2: a session with order 1 and order 2 structural runs saved, opened again, viewed and saved again ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const doc = {...fixture.base, studies: [{id: 'study15', name: 'Plate', kind: 'structural', element_order: 2},
+      {id: 'study16', name: 'Plate linear', kind: 'structural'}]};
+    const watch = t => { t.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); t.on('pageerror', e => errors.push(String(e))); };
+    const save = async t => {
+      const done = t.waitForEvent('download', {timeout: 60000}).catch(() => null);
+      await t.click('#file-menu-button'); await t.click('#menu-export'); await t.click('#menu-export-session');
+      const asked = await t.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+      if (asked) await t.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+      const d = await done; return d ? readFile(await d.path(), 'utf8') : null;
+    };
+    const runs = t => t.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}); watch(tab);
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'o2.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    const opened = await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false);
+    // order 2, order 1, then order 2 again (two runs of one study to compare)
+    for (const [id, n] of [['study15', 1], ['study16', 2], ['study15', 3]]) {
+      await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(600);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      for (let i = 0; i < 1200 && (await runs(tab)) < n; i++) await tab.waitForTimeout(250);
+      await tab.waitForTimeout(800);
+    }
+    const o2 = {opened, ran: await runs(tab), message: await tab.evaluate(() => document.getElementById('file-status')?.textContent ?? '')};
+    const first = await save(tab);
+    await tab.close();
+    o2.saved = !!first;
+    const firstRuns = first ? JSON.parse(first).runs : [];
+    o2.orders = firstRuns.map(r => r.mesh?.element_order ?? 1);
+    o2.solver = firstRuns.map(r => Object.hasOwn(r, 'solver'));
+    if (first) {
+      const again = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}); watch(again);
+      await again.goto(base + '/workspace?fresh=1&lang=en'); await again.waitForTimeout(800);
+      await again.setInputFiles('#session-file', {name: 'o2-saved.json', mimeType: 'application/json', buffer: Buffer.from(first)});
+      await again.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {});
+      await again.waitForTimeout(1500);
+      o2.reopened = await again.evaluate(async () => {
+        const ds = [...document.querySelectorAll('#cad-results details[data-run]')];
+        for (const d of ds) d.open = true;
+        await new Promise(r => setTimeout(r, 1500));
+        const third = ds[2];
+        // the second order 2 run against the first: a difference over the same mesh
+        const pick = third?.querySelector('.cad-compare select');
+        if (pick) { pick.value = pick.options[1]?.value ?? ''; pick.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 500)); }
+        return {runs: ds.length, order: ds.map(d => d.querySelector('.cad-structure-order')?.textContent ?? null),
+          maps: ds.map(d => !!d.querySelector('canvas.cad-structure-map-canvas')),
+          compareRows: third ? third.querySelectorAll('.cad-compare table tr').length - 1 : 0,
+          compareRefusal: third?.querySelector('.cad-compare-refusal')?.textContent ?? null};
+      });
+      // the reproduction bundle of the first order 2 run
+      const bundle = again.locator('#cad-results details[data-run] >> nth=0').locator('button.cad-export-go[data-export="bundle"]');
+      const [zip] = await Promise.all([again.waitForEvent('download', {timeout: 120000}).catch(() => null), bundle.click().catch(() => {})]);
+      o2.bundle = zip ? zip.suggestedFilename() : null;
+      const second = await save(again);
+      await again.close();
+      o2.same = !!second && JSON.stringify(JSON.parse(second).runs) === JSON.stringify(firstRuns);
+    }
+    check('O2 order 1 and order 2 structural runs: the session is saved, opened again with its runs shown and compared, bundled, and saved again unchanged',
+      o2.opened && o2.ran === 3 && o2.saved && JSON.stringify(o2.orders) === '[2,1,2]' && JSON.stringify(o2.solver) === '[true,false,true]'
+      && o2.reopened?.runs === 3 && /^Solved at second order/.test(o2.reopened.order[0] ?? '') && o2.reopened.order[1] === null
+      && o2.reopened.maps.every(Boolean) && o2.reopened.compareRows > 0 && o2.reopened.compareRefusal === null
+      && /\.zip$/.test(o2.bundle ?? '') && o2.same, o2);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
