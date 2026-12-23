@@ -71,6 +71,10 @@ QUICK_SWEEPS = 8
 NEWTON_LIMIT = 50
 #: relative energy increase between staggered half-steps that is an internal error
 ENERGY_INCREASE = 1e-12
+#: the energy-rise checks also allow this many machine epsilons of the absolute energy terms: the gradient term
+#: l d.K.d of a nearly uniform damage is a sum of large cancelling products (rounding of about 1e-11 J/m at l = 1 m
+#: on a 4 mm body, against 1e-12 of the energy)
+ENERGY_CHECK_ROUNDING = 16
 _C_W = {"AT1": 8.0 / 3.0, "AT2": 2.0}
 _EPS = np.finfo(float).eps
 
@@ -406,6 +410,7 @@ class _Body:
         self.rows, self.cols = rows, cols
         lap = np.einsum("t,tid,tjd->tij", self.area, grad, grad)
         self.laplacian = sp.csr_matrix((lap.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
+        self.laplacian_abs = abs(self.laplacian)
         self.mass_hat = (np.ones((3, 3)) + np.eye(3)) / 12.0                           # M_e / area
         mass = self.area[:, None, None] * self.mass_hat
         self.mass = sp.csr_matrix((mass.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
@@ -429,6 +434,15 @@ class _Body:
         else:
             local = float(self.lumped @ d) / self.ell
         return self.gc / self.cw * (local + grad_term)
+
+    def rounding(self, state, d, work_term):
+        """The rounding scale of E at (u, d): ENERGY_CHECK_ROUNDING machine epsilons of its absolute terms."""
+        a = np.abs(d)
+        local = float(a @ (self.mass @ a)) if self.model == "AT2" else float(self.lumped @ a)
+        terms = (float(self.area @ (self.degradation(d) * np.abs(state["psi_p"]) + np.abs(state["psi_m"])))
+                 + self.gc / self.cw * (local / self.ell + self.ell * float(a @ (self.laplacian_abs @ a)))
+                 + abs(work_term))
+        return ENERGY_CHECK_ROUNDING * _EPS * terms
 
     def elastic(self, u, d, *, tangent):
         out = energy_density(self.strain(u), **self.material, tangent=tangent)
@@ -689,13 +703,15 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                 work_term = s * float(load @ u_k)
                 e_u = state["energy"] + body.fracture_energy(d_k) - work_term
                 scale = max(abs(e_u), 1e-300)
-                if e_prev is not None and e_u > e_prev + ENERGY_INCREASE * scale:
-                    raise _Failure(f"the energy rose in the displacement half-step ({e_prev!r} to {e_u!r})")
+                allowed = max(ENERGY_INCREASE * scale, body.rounding(state, d_k, work_term))
+                if e_prev is not None and e_u > e_prev + allowed:
+                    raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
+                                   f"{float(e_u)!r})")
                 d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
                 e_d = (float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
                        + body.fracture_energy(d_new) - work_term)
-                if e_d > e_u + ENERGY_INCREASE * scale:
-                    raise _Failure(f"the energy rose in the damage half-step ({e_u!r} to {e_d!r})")
+                if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
+                    raise _Failure(f"the energy rose in the damage half-step ({float(e_u)!r} to {float(e_d)!r})")
                 change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
                 decrease = (e_prev if e_prev is not None else e_u) - e_d
                 d_k = d_new
