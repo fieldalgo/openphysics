@@ -97,7 +97,7 @@ def read(doc: dict) -> Document:
         d.validate()
     except DocumentError as exc:
         raise Refused(400, str(exc), code=getattr(exc, "code", None), path=getattr(exc, "path", None)) from exc
-    if kind == EDDY and "circuit" in next(iter(d.si["physics"].values())):
+    if "circuit" in next(iter(d.si["physics"].values())):
         raise Refused(400, "Transient magnetics does not run a document with a circuit yet. Run it with simcase.",
                       code="E-CONTRACT", path=f"physics.{next(iter(d.si['physics']))}.circuit")
     if kind == STATIC:
