@@ -33,7 +33,8 @@ backflow stabilization, so an outlet with inflow through it may not converge.
 ## Results
 
 `NavierStokesResult` has the fields of `StokesResult` (`velocity`, `edges`, `pressure`,
-`volumetric_flow_rate_per_depth`, `wall_shear_stress`, `viscous_dissipation_per_depth`) and two more:
+`volumetric_flow_rate_per_depth`, `wall_shear_stress`, `viscous_dissipation_per_depth`, `pressure_error_estimate`, here of the
+nonlinear system: [error of the pressure](stokes.md#error-of-the-pressure)) and two more:
 
 - `newton_residuals`: the normalized residuals after every nonlinear step, Picard steps first, then Newton.
 - `iteration_count`: the number of those steps.

@@ -1110,9 +1110,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # and 51 until then.
     # W-CONCENTRATION-JUMP of species.transport2d and electrochemistry.tertiary2d (two concentrations that meet without
     # a gap): 123 and 52 until then.
-    assert len(codes) == 253
+    # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 154 and 77 until then.
+    assert len(codes) == 254
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 161
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 162
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1869,7 +1870,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"volumetric_flow_rate_per_depth": "m^2/s",
-                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N", "pressure_error_estimate": "Pa"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
@@ -3010,7 +3011,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                        "curve_electric_force_per_depth": "N/m", "electric_force_per_depth": "N/m", "unbiased_frequency": "Hz"}.items():
         assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
     assert units.quantity("modal_electric_potential").unit == "V"
-    assert len(units._ENTRIES) == 845 and len(names) == 1110
+    # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
+    assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 846 and len(names) == 1112
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -122,6 +122,7 @@ export const KOREAN=Object.freeze({
  "W-POTENTIAL-JUMP":"전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐.",
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-PRESCRIBED-INFLOW":"경계로 실려 들어온 화학종의 양이 지정한 농도의 양과 다름.",
+ "W-PRESSURE-UNCERTAIN":"유동의 압력이나 그 압력에서 얻은 힘이 반올림 때문에 믿을 만하지 않음. 몹시 얇은 채널이나 크게 다른 점도가 있을 때 생김.",
  "W-PRESTRESS-SUPPORT-RELEASED":"초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄.",
  "W-PRESTRESS-UNSTABLE":"초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님.",
  "W-RADIATION-ENGINE":"복사 해석기의 그 밖의 경고.",
