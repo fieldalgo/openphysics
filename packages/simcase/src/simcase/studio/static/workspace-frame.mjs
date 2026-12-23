@@ -1,7 +1,10 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// 3D frames: the documents it edits (mechanics.frame3d, mechanics.frame_modes3d, mechanics.frame_buckling3d), the
-// records it draws (studio-frame-run-v1, written by frame_runs.py) and its words.
+// 3D frames: the documents it edits (mechanics.frame3d, mechanics.frame_modes3d, mechanics.frame_buckling3d and the
+// load paths of mechanics.frame_large_displacement3d), the records it draws (studio-frame-run-v1, written by
+// frame_runs.py) and its words. A load path's record is drawn as a load-displacement chart (λ against one displacement
+// component of one node, in the document's length unit: the record's SI value over length_unit.metres), the shape at a
+// chosen state (x + s u, members straight between galerkin nodes), its critical points, warnings and stop.
 //
 // No second set of rules: the fields come from the form description the server builds from the slot table
 // (GET /api/form/{type}); the page checks only that a field is filled and the structure of what it adds or removes
@@ -12,7 +15,8 @@
 
 export const RECORD='studio-frame-run-v1';
 export const STATIC='mechanics.frame3d',MODES='mechanics.frame_modes3d',BUCKLING='mechanics.frame_buckling3d';
-export const TYPES=Object.freeze([STATIC,MODES,BUCKLING]);
+export const LARGE='mechanics.frame_large_displacement3d';
+export const TYPES=Object.freeze([STATIC,MODES,BUCKLING,LARGE]);
 export const BLOCK=['geometry','frame'];
 export const COMPONENTS=Object.freeze(['ux','uy','uz','rx','ry','rz']);
 export const RELEASABLE=Object.freeze(['ux','rx','ry','rz']);
@@ -63,7 +67,33 @@ export const STRINGS=Object.freeze({
   row_release:'{end}: {component} released',row_spring:'spring {component} {value}',
   row_point_force:'point force at {at} m: {value}, {axes}',row_point_moment:'point moment at {at} m: {value}, {axes}',
   row_segment:'line load from {from} m to {to} m: {start} to {end}, {axes}',row_line:'line load over the member: {value}, {axes}',
-  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes'}),
+  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes',
+  kind_path:'Load path',path:'Path',arc_norm:'in the engine\'s scaled displacement norm (rotations × mean member length)',
+  set_control:'Control',stop_displacement:'Stop at a displacement',nodal_only:'This kind takes nodal loads only.',
+  chart:'Load-displacement path',chart_x:'{component} at {node} ({unit})',chart_node:'Node',chart_component:'Component',
+  full_load:'full load (λ = 1)',limit_label:'limit λ = {value}',bifurcation_label:'bifurcation λ = {value}',
+  arc_only:'critical points are placed under arc length only',critical_search:'critical points: {search}',
+  first_yield:'first yield',stopped_mark:'stopped',step:'State',
+  state_text:'state {k} of {last}: λ = {lambda}, {component} = {u} {unit}',
+  step_row:'State {k} of {last}: λ = {lambda}; {component} at {node} = {u} {unit}; largest |u| = {max} {unit} at node {at}; σ max = {sigma}',
+  critical_after:'a critical point lies after this state: {kind}, λ = {lambda}',
+  shape:'Shape at the state',true_scale:'true displacement (× 1)',shape_scale:'displacement × {scale}',
+  straight:'Members are drawn straight between galerkin nodes; the shape between them is not computed.',
+  scale_positive:'The scale is a number above 0.',
+  critical_table:'Critical points',col_kind:'kind',col_after:'after state',col_refined:'refined',col_largest:'largest |u|',col_node:'node',
+  kind_limit:'limit',kind_bifurcation:'bifurcation',notes:'Notes',fibre:'Largest fibre stress',
+  fibre_row:'{value} at state {state} (λ = {lambda}), member {member}, node {node} (member {end}), section point {point}',
+  fibre_na:'not available: no section points in {members}',
+  path_table:'Path',control:'Control',states:'States',last_lambda:'Last load factor',full_reached:'Full load reached',
+  max_last:'Largest |u| at the last state',yes:'yes',no:'no',control_load:'load',control_arc_length:'arc length',
+  warnings:'Warnings',warnings_none:'No warnings.',
+  stopped_line1:'The path stopped at λ = {lambda} (state {state}).',stopped_line2:'It was going to: {target}',
+  stopped_line3:'Reason: {reason}',run_stopped:'Run {n} stopped: {states} states kept.',
+  target_load_factor:'λ = {value}',target_stop_load_factor:'stop_load_factor {value}',
+  target_stop_displacement:'{component} = {value} {unit} at node {node}',target_max_steps:'max_steps {value}',
+  elapsed:'{seconds} s elapsed',elapsed_estimate:'{seconds} s elapsed; estimated {estimate} (measured on one machine; a path near limit points takes more iterations)',
+  path_estimate:'{members} galerkin members, up to {states} states; solving takes {time} (estimated from runs on one machine; a path near limit points takes more iterations).',
+  no_live:'While the path runs, only the elapsed time is shown; Cancel keeps nothing.'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -92,7 +122,33 @@ export const STRINGS=Object.freeze({
   row_release:'{end}: {component} 해제',row_spring:'스프링 {component} {value}',
   row_point_force:'{at} m의 집중 힘: {value}, {axes}',row_point_moment:'{at} m의 집중 모멘트: {value}, {axes}',
   row_segment:'{from} m에서 {to} m까지 선하중: {start}에서 {end}, {axes}',row_line:'부재 전체 선하중: {value}, {axes}',
-  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축'}),
+  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축',
+  kind_path:'하중 경로',path:'경로',arc_norm:'엔진의 척도 변위 노름 기준(회전 × 평균 부재 길이)',
+  set_control:'제어',stop_displacement:'변위에서 멈춤',nodal_only:'이 종류는 절점 하중만 받습니다.',
+  chart:'하중-변위 경로',chart_x:'{node}의 {component} ({unit})',chart_node:'절점',chart_component:'성분',
+  full_load:'전체 하중(λ = 1)',limit_label:'극한 λ = {value}',bifurcation_label:'분기 λ = {value}',
+  arc_only:'임계점은 호장법에서만 위치를 정합니다',critical_search:'임계점: {search}',
+  first_yield:'첫 항복',stopped_mark:'멈춤',step:'상태',
+  state_text:'상태 {k} / {last}: λ = {lambda}, {component} = {u} {unit}',
+  step_row:'상태 {k} / {last}: λ = {lambda}; {node}의 {component} = {u} {unit}; 가장 큰 |u| = {max} {unit}(절점 {at}); σ 최대 = {sigma}',
+  critical_after:'이 상태 다음에 임계점이 있습니다: {kind}, λ = {lambda}',
+  shape:'상태의 모양',true_scale:'실제 변위(× 1)',shape_scale:'변위 × {scale}',
+  straight:'부재는 galerkin 절점 사이를 곧게 그립니다. 그 사이의 모양은 계산하지 않습니다.',
+  scale_positive:'배율은 0보다 큰 수입니다.',
+  critical_table:'임계점',col_kind:'종류',col_after:'앞 상태',col_refined:'정밀화',col_largest:'가장 큰 |u|',col_node:'절점',
+  kind_limit:'극한',kind_bifurcation:'분기',notes:'알림',fibre:'가장 큰 섬유 응력',
+  fibre_row:'{value}: 상태 {state}(λ = {lambda}), 부재 {member}, 절점 {node}(부재 {end}), 단면점 {point}',
+  fibre_na:'없음: 단면점이 없는 부재 {members}',
+  path_table:'경로',control:'제어',states:'상태 수',last_lambda:'마지막 하중 계수',full_reached:'전체 하중 도달',
+  max_last:'마지막 상태의 가장 큰 |u|',yes:'예',no:'아니요',control_load:'하중',control_arc_length:'호장',
+  warnings:'경고',warnings_none:'경고가 없습니다.',
+  stopped_line1:'경로가 λ = {lambda}(상태 {state})에서 멈췄습니다.',stopped_line2:'가려던 곳: {target}',
+  stopped_line3:'이유: {reason}',run_stopped:'실행 {n} 멈춤: 상태 {states}개를 남겼습니다.',
+  target_load_factor:'λ = {value}',target_stop_load_factor:'stop_load_factor {value}',
+  target_stop_displacement:'절점 {node}의 {component} = {value} {unit}',target_max_steps:'max_steps {value}',
+  elapsed:'{seconds}초 지남',elapsed_estimate:'{seconds}초 지남; 어림 {estimate}(한 기계에서 잼; 극한점 가까운 경로는 반복이 더 듭니다)',
+  path_estimate:'galerkin 부재 {members}개, 상태 최대 {states}개. 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림; 극한점 가까운 경로는 반복이 더 듭니다).',
+  no_live:'경로를 푸는 동안에는 지난 시간만 보입니다. 취소하면 아무것도 남지 않습니다.'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -130,7 +186,7 @@ export function entryOf(doc){
  return {name,e,path:['physics',name]};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
-export const kindWords=kind=>words({[STATIC]:'kind_static',[MODES]:'kind_modes',[BUCKLING]:'kind_buckling'}[kind]??kind);
+export const kindWords=kind=>words({[STATIC]:'kind_static',[MODES]:'kind_modes',[BUCKLING]:'kind_buckling',[LARGE]:'kind_path'}[kind]??kind);
 export const blockOf=doc=>{const b=doc?.geometry?.frame;if(!isObject(b))fail('A frame document has a geometry.frame block.');return b;};
 
 // -- paths: a list of keys and indices; the reader writes them as "a.b[0].c" (a key with a dot as ["a.b"])
@@ -220,6 +276,13 @@ export function edit(doc,op){
    if(!Object.keys(getAt(out,[...entry,'springs',op.node])??{}).length)out=setAt(out,[...entry,'springs',op.node],undefined);
    if(!Object.keys(getAt(out,[...entry,'springs'])??{}).length)out=setAt(out,[...entry,'springs'],undefined);return out;}
   case 'hold':return setAt(doc,[...entry,'held',filled(op.node,'the node')],[...filled(op.components,'the held components')]);
+  case 'path_control':{   // a load path's control: the other mode's key removed, the chosen one's empty key added
+   if(!['load','arc_length'].includes(op.control))fail(`Unknown control ${JSON.stringify(op.control)}.`);
+   const P=[...entry,'path'],other=op.control==='load'?'arc_length':'load_factors',own=op.control==='load'?'load_factors':'arc_length';
+   let out=setAt(doc,[...P,'control'],op.control);
+   if(getAt(out,[...P,other])!==undefined)out=setAt(out,[...P,other],undefined);
+   if(getAt(out,[...P,own])===undefined)out=setAt(out,[...P,own],op.control==='load'?[]:{});
+   return out;}
   case 'release':{const at=[...BLOCK,'members',filled(op.member,'the member'),'released',filled(op.end,'the end')];
    const now=getAt(doc,at)??[];if(now.includes(op.component))fail(`${op.component} is already released at the ${op.end} of ${op.member}.`);
    return setAt(doc,at,[...now,filled(op.component,'the component')]);}
@@ -267,7 +330,9 @@ export function applyConverted(doc,items,answers){
 }
 
 // -- the fields the page shows, by tree group (layout only: which document paths go where)
-export const GROUPS=Object.freeze(['document','nodes','sections','members','supports','loads','study','units']);
+export const GROUPS=Object.freeze(['document','nodes','sections','members','supports','loads','path','study','units']);
+/** The tree groups a document shows: the path row for a load path only, no loads row for modes. */
+export const groupsOf=doc=>GROUPS.filter(g=>(g!=='loads'||kindOf(doc)!==MODES)&&(g!=='path'||kindOf(doc)===LARGE));
 /** The concrete document paths a tree group shows, in order. */
 export function fieldPaths(doc,group){
  const b=blockOf(doc),{e,path:E}=entryOf(doc),out=[];
@@ -281,6 +346,11 @@ export function fieldPaths(doc,group){
   if(e.gravitational_acceleration!==undefined)out.push([...E,'gravitational_acceleration']);}
  else if(group==='study'){out.push([...BLOCK,'length_unit']);if(b.subdivision_count!==undefined)out.push([...BLOCK,'subdivision_count']);
   for(const k of ['mode_count','station_count','torsional_buckling'])if(e[k]!==undefined)out.push([...E,k]);}
+ else if(group==='path'&&e.type===LARGE){const P=[...E,'path'],p=isObject(e.path)?e.path:{};
+  if(p.control!==undefined)out.push([...P,'control']);
+  if(p.load_factors!==undefined)out.push(isObject(p.load_factors)&&'values' in p.load_factors?[...P,'load_factors','values']:[...P,'load_factors']);
+  if(isObject(p.arc_length))for(const [k,v] of Object.entries(p.arc_length)){if(k==='stop_displacement'&&isObject(v))each([...P,'arc_length',k],v);else out.push([...P,'arc_length',k]);}
+  if(e.critical_points!==undefined)out.push([...E,'critical_points']);}
  return out;
 }
 /** The objects a group shows a heading for: a refusal of a whole object, or of a key it lacks, is shown there. */
@@ -292,6 +362,11 @@ export function anchorPaths(doc,group){
  if(group==='supports')return [[...E,'held'],[...E,'springs'],...Object.keys(e.springs??{}).map(n=>[...E,'springs',n]),[...E,'prescribed'],...Object.keys(e.prescribed??{}).map(n=>[...E,'prescribed',n])];
  if(group==='loads')return [[...E,'nodal_loads'],...(e.nodal_loads??[]).map((_,i)=>[...E,'nodal_loads',i]),[...E,'member_loads'],...(e.member_loads??[]).map((_,i)=>[...E,'member_loads',i])];
  if(group==='study')return [E,BLOCK];
+ if(group==='path'&&e.type===LARGE){const P=[...E,'path'],p=isObject(e.path)?e.path:{},out=[P];
+  if(p.load_factors!==undefined)out.push([...P,'load_factors']);
+  if(p.arc_length!==undefined)out.push([...P,'arc_length']);
+  if(isObject(p.arc_length?.stop_displacement))out.push([...P,'arc_length','stop_displacement']);
+  return out;}
  return [];
 }
 /** Every path the page shows a field or a heading for (as text). */
@@ -316,6 +391,8 @@ export function fieldForRefusal(path,shownPaths){
 const B64=globalThis.Buffer?(s=>new Uint8Array(globalThis.Buffer.from(s,'base64'))):(s=>{const t=atob(s),n=t.length,out=new Uint8Array(n);for(let i=0;i<n;i++)out[i]=t.charCodeAt(i);return out;});
 export function fromB64(s,Type){const bytes=B64(s);return new Type(bytes.buffer,bytes.byteOffset,bytes.byteLength/Type.BYTES_PER_ELEMENT);}
 export const isRecord=r=>isObject(r)&&r.result===RECORD&&TYPES.includes(r.kind);
+/** True for a load path that stopped: its record keeps the converged states with the stop. */
+export const isStopped=r=>isObject(r)&&r.status==='stopped';
 /** A record's arrays as typed arrays (flat, row-major, with their shapes). */
 export function decodeModel(model){
  const nodes=fromB64(model.nodes,Float64Array),ends=fromB64(model.member_ends,Int32Array),axes=fromB64(model.axes,Float64Array);
@@ -340,6 +417,13 @@ function decodeRecord(record){
  if(record.modes){
   const m=record.modes;out.modes={name:m.factor_name,count:m.count,factor:fromB64(m.factor,Float64Array)};
   for(const [k,v] of Object.entries(m))if(!['factor_name','count','factor'].includes(k))out.modes[k]=fromB64(v,k.endsWith('displacement')||k.endsWith('rotation')?Float32Array:Float64Array);
+ }
+ if(record.path){
+  const p=record.path;
+  out.path={count:p.state_count,lambda:fromB64(p.load_factor,Float64Array),u:fromB64(p.displacement.values,Float64Array),
+   sigma:p.maximum_normal_stress?fromB64(p.maximum_normal_stress,Float64Array):null,
+   critical:{count:p.critical_count,lambda:fromB64(p.critical_point_load_factor,Float64Array),kind:p.critical_point_kind,u:fromB64(p.critical_point_displacement.values,Float64Array)}};
+  out.lengthUnit=record.length_unit;out.warnings=record.warnings??[];out.stopped=isStopped(record);
  }
  return out;
 }
@@ -536,6 +620,8 @@ function tagged(t){return {values:t.values??t.value,unit:t.unit};}
 /** Reactions and spring forces per node: [{node, what, texts[3], at}] from the summary's tagged arrays. */
 export function nodeRows(record){
  const out=[];
+ if(record.kind===LARGE){for(const [node,r] of Object.entries(record.values.reactions?.nodes??{}))for(const what of ['force','moment']){const t=tagged(r[what]);
+  out.push({table:'reactions',node,what,unit:t.unit,texts:t.values.map(x=>shown(x)),at:['values','reactions','nodes',node,what]});}return out;}
  for(const [table,key] of [['reactions','reactions'],['springs','springs']])for(const [node,r] of Object.entries(record.values[key]??{}))
   for(const what of ['force','moment']){const t=tagged(r[what]);out.push({table,node,what,unit:t.unit,texts:t.values.map(x=>shown(x)),at:['values',key,node,what]});}
  return out;
@@ -591,4 +677,181 @@ export function scalesOf(dec){
   for(const s of L.segments)q=Math.max(q,norm(s.start),norm(s.end));for(const l of L.lines)q=Math.max(q,norm(l.value));
   out.force=autoScale(f,extent);out.moment=autoScale(m,extent);out.line=autoScale(q,extent);}
  return out;
+}
+
+// -- load paths (mechanics.frame_large_displacement3d): the chart, the states, the shape, the stop and the warnings
+export const PATH_COMPONENTS=Object.freeze(['ux','uy','uz']);
+/** the chart's size and margins (the 2D shell's history chart layout, copied: 360 × 170 and its margins) */
+export const CHART=Object.freeze({width:360,height:190,left:44,right:10,top:12,bottom:52});
+/** the keys of the state chooser and their moves (PageUp and PageDown by ten states) */
+export const STEP_KEYS=Object.freeze({ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-10,PageUp:10});
+const metresOf=dec=>dec.lengthUnit?.metres??1;
+/** a displacement component as the page names it: ux -> u_x */
+export const componentName=c=>`u_${String(c).slice(1)}`;
+const unitOf=dec=>dec.lengthUnit?.name??'m';
+/** u (metres, record SI) of node a, component c (0 ux, 1 uy, 2 uz) at state k */
+export const pathU=(dec,k,a,c)=>{const N=dec.model.nodes.length/3;return dec.path.u[(k*N+a)*3+c];};
+/** the displacement (metres) of node a, component c at critical point j */
+export const criticalU=(dec,j,a,c)=>{const N=dec.model.nodes.length/3;return dec.path.critical.u[(j*N+a)*3+c];};
+const allNames=record=>record.values?.frame?.node_names??record.model.node_names;
+/** The node and component the chart starts with: stop_displacement's when the document gives one; else the
+ * document node with the largest |u| at the last state, and its component of largest |u| there. */
+export function pathDefaults(record){
+ const dec=decode(record),stop=entryOfDoc(record.document)?.path?.arc_length?.stop_displacement;
+ if(isObject(stop)&&dec.model.nodeNames.includes(stop.node)&&PATH_COMPONENTS.includes(stop.component))return {node:stop.node,component:stop.component};
+ const last=dec.path.count-1;let best=0,size=-1;
+ for(let a=0;a<dec.model.docNodes;a++){const m=Math.hypot(pathU(dec,last,a,0),pathU(dec,last,a,1),pathU(dec,last,a,2));if(m>size){size=m;best=a;}}
+ let c=0;for(let q=1;q<3;q++)if(Math.abs(pathU(dec,last,best,q))>Math.abs(pathU(dec,last,best,c)))c=q;
+ return {node:dec.model.nodeNames[best],component:PATH_COMPONENTS[c]};
+}
+const firstSentence=text=>String(text).split(/[:;](?:\s|$)|\.(?:\s|$)/)[0];
+/** The state a W-YIELD-EXCEEDED warning names ("first at state k"), or null. */
+export const yieldState=w=>{const m=/first at state (\d+) /.exec(w?.message??'');return m?Number(m[1]):null;};
+/** The member a W-YIELD-EXCEEDED warning names ("of member m at node"), or null. */
+export const yieldMember=w=>{const m=/ of member (\S+) at node /.exec(w?.message??'');return m?m[1]:null;};
+/** The step (from state a to a + 1) a path warning names: W-CRITICAL-POINT-PASSED and W-PATH-JUMP at
+ * path.load_factors[i] (the step to that load factor: from state i to i + 1), W-CRITICAL-POINT-UNPLACED "after
+ * state k" (the arc step from state k); null for any other warning. */
+export function warningStep(w){
+ if(w.code==='W-CRITICAL-POINT-PASSED'){const m=/\.path\.load_factors(?:\.values)?\[(\d+)\]$/.exec(w.path??'');return m?Number(m[1]):null;}
+ if(w.code==='W-CRITICAL-POINT-UNPLACED'){const m=/ point after state (\d+) /.exec(w.message??'');return m?Number(m[1]):null;}
+ return null;
+}
+/** The chart's number of a length in the document's unit: the record's SI value over length_unit.metres. */
+export const shownLength=(dec,metres)=>metres/metresOf(dec);
+/**
+ * The load-displacement chart of a load path: λ (y, through 0) against component `component` of document node `node`
+ * (x, in the document's length unit), every converged state in path order, the critical points at their own
+ * displacement, λ = 1 (a line when in range, else a tick at the edge), the first-yield state, the stop, the steps the
+ * path warnings name and the marker of state `state`. Every number is kept; the SVG writes positions to 0.01 px.
+ */
+export function pathChart(record,{node,component,state=null}={}){
+ const dec=decode(record),C=CHART,S=dec.path.count,a=dec.model.nodeNames.indexOf(node),c=PATH_COMPONENTS.indexOf(component);
+ if(a<0)fail(`No document node ${JSON.stringify(node)}.`);if(c<0)fail(`No component ${JSON.stringify(component)}.`);
+ const xs=Array.from({length:S},(_,k)=>shownLength(dec,pathU(dec,k,a,c))),ys=Array.from(dec.path.lambda);
+ const crit=[];for(let j=0;j<dec.path.critical.count;j++)crit.push({index:j,kind:dec.path.critical.kind[j],lambda:dec.path.critical.lambda[j],u:shownLength(dec,criticalU(dec,j,a,c))});
+ const allX=[...xs,...crit.map(p=>p.u)],allY=[...ys,...crit.map(p=>p.lambda),0];
+ const x0=Math.min(...allX),x1=Math.max(...allX),lo=Math.min(...allY),hi=Math.max(...allY);
+ const px=u=>C.left+(C.width-C.left-C.right)*(x1>x0?(u-x0)/(x1-x0):0.5),py=v=>C.top+(C.height-C.top-C.bottom)*(hi>lo?(hi-v)/(hi-lo):0.5);
+ const points=xs.map((u,k)=>({k,u,lambda:ys[k],x:px(u),y:py(ys[k])}));
+ const v=record.values??{},warnings=record.warnings??[],unit=unitOf(dec);
+ const above=warnings.find(w=>w.code==='W-LOAD-ABOVE-LIMIT');
+ const full={inRange:lo<=1&&1<=hi,y:lo<=1&&1<=hi?py(1):(1>hi?C.top:C.height-C.bottom),label:words('full_load'),warning:above?firstSentence(above.message):null,message:above?.message??null};
+ const critical=crit.map(p=>({...p,x:px(p.u),y:py(p.lambda),glyph:p.kind==='bifurcation'?'diamond':'circle',label:words(p.kind==='bifurcation'?'bifurcation_label':'limit_label',{value:shown(p.lambda)}),after:v.critical_points?.[p.index]?.after_step??null}));
+ const search=v.critical_point_search;
+ const note=search==='not placed under load control'?words('arc_only'):search==='not searched'?words('critical_search',{search}):null;
+ const ys0=warnings.find(w=>w.code==='W-YIELD-EXCEEDED'),yk=ys0?yieldState(ys0):null;
+ const steps=warnings.map(w=>({w,a:warningStep(w)})).filter(o=>o.a!==null&&o.a+1<S).map(({w,a:k})=>({code:w.code,message:w.message,path:w.path,from:k,to:k+1,x0:points[k].x,y0:points[k].y,x1:points[k+1].x,y1:points[k+1].y}));
+ const chart={width:C.width,height:C.height,left:C.left,right:C.right,top:C.top,bottom:C.bottom,x0,x1,lo,hi,node,component,unit,points,critical,full,note,
+  firstYield:yk!==null&&yk<S?{state:yk,x:points[yk].x,y:points[yk].y,label:words('first_yield')}:null,
+  stopped:dec.stopped?{state:S-1,x:points[S-1].x,y:points[S-1].y,label:words('stopped_mark')}:null,steps,
+  xTitle:words('chart_x',{component:componentName(component),node,unit}),yTitle:'λ',
+  xTicks:[x0,x1].map(t=>({value:t,text:shown(t),x:px(t)})),yTicks:[...new Set([hi,lo,0])].map(t=>({value:t,text:shown(t),y:py(t)})),
+  marker:state===null?null:{state,x:points[state].x}};
+ return chart;
+}
+const f2=v=>Number(v).toFixed(2);
+/** The chart as SVG (role img; its label names the path's first and last state). */
+export function pathSvg(chart){
+ const C=chart,bottom=C.height-C.bottom,right=C.width-C.right,last=C.points.at(-1);
+ const label=`${words('chart')}: ${C.xTitle} from ${shown(C.points[0].u)} to ${shown(last.u)}, λ from ${shown(C.points[0].lambda)} to ${shown(last.lambda)}`;
+ let out=`<svg class="frame-path-chart" viewBox="0 0 ${C.width} ${C.height}" role="img" aria-label="${escAttr(label)}" data-frame-path-chart style="width:100%;max-width:${2*C.width}px;height:auto">`;
+ out+=`<rect x="${C.left}" y="${C.top}" width="${right-C.left}" height="${bottom-C.top}" fill="none" stroke="#c8ccd2"/>`;
+ if(C.lo<=0&&0<=C.hi)out+=`<line x1="${C.left}" x2="${right}" y1="${f2(C.yTicks.find(t=>t.value===0).y)}" y2="${f2(C.yTicks.find(t=>t.value===0).y)}" stroke="#c8ccd2"/>`;
+ const fullText=C.full.warning?`${C.full.label}: ${C.full.warning}`:C.full.label;
+ if(C.full.inRange)out+=`<line data-frame-full-load x1="${C.left}" x2="${right}" y1="${f2(C.full.y)}" y2="${f2(C.full.y)}" stroke="#9a6700" stroke-dasharray="5 3"/><text data-frame-full-load-label x="${right-2}" y="${f2(C.full.y-3)}" font-size="9" text-anchor="end">${escText(fullText)}</text>`;
+ else out+=`<line data-frame-full-load-edge x1="${right}" x2="${right+6}" y1="${f2(C.full.y)}" y2="${f2(C.full.y)}" stroke="#9a6700"/><text data-frame-full-load-label x="${right-2}" y="${f2(C.full.y+(C.full.y===C.top?-3:12))}" font-size="9" text-anchor="end">${escText(fullText)}</text>`;
+ out+=`<polyline data-frame-path-line fill="none" stroke="#0969da" stroke-width="1.5" points="${C.points.map(p=>`${f2(p.x)},${f2(p.y)}`).join(' ')}"/>`;
+ for(const s of C.steps)out+=`<line data-frame-step-warning="${escAttr(s.code)}" data-from="${s.from}" x1="${f2(s.x0)}" y1="${f2(s.y0)}" x2="${f2(s.x1)}" y2="${f2(s.y1)}" stroke="#d1242f" stroke-width="4" stroke-opacity="0.6"><title>${escText(`${s.code}: ${s.message}`)}</title></line>`;
+ for(const p of C.critical){
+  out+=p.glyph==='circle'?`<circle data-frame-critical="${p.index}" data-kind="${escAttr(p.kind)}" cx="${f2(p.x)}" cy="${f2(p.y)}" r="4" fill="#d1242f"/>`
+   :`<path data-frame-critical="${p.index}" data-kind="${escAttr(p.kind)}" d="M${f2(p.x)},${f2(p.y-5)} L${f2(p.x+5)},${f2(p.y)} L${f2(p.x)},${f2(p.y+5)} L${f2(p.x-5)},${f2(p.y)} Z" fill="none" stroke="#8250df" stroke-width="1.5"/>`;
+  out+=`<text data-frame-critical-label="${p.index}" x="${f2(p.x+6)}" y="${f2(p.y-6)}" font-size="9">${escText(p.label)}</text>`;
+ }
+ if(C.firstYield)out+=`<circle data-frame-first-yield cx="${f2(C.firstYield.x)}" cy="${f2(C.firstYield.y)}" r="7" fill="none" stroke="#9a6700" stroke-width="1.5"/><text x="${f2(C.firstYield.x+8)}" y="${f2(C.firstYield.y+12)}" font-size="9">${escText(C.firstYield.label)}</text>`;
+ if(C.stopped){const {x,y}=C.stopped;out+=`<path data-frame-stopped-mark d="M${f2(x-5)},${f2(y-5)} L${f2(x+5)},${f2(y+5)} M${f2(x-5)},${f2(y+5)} L${f2(x+5)},${f2(y-5)}" stroke="#d1242f" stroke-width="2"/>`;}
+ if(C.marker)out+=`<line data-frame-state-at="${C.marker.state}" x1="${f2(C.marker.x)}" x2="${f2(C.marker.x)}" y1="${C.top}" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`;
+ for(const t of C.yTicks)out+=`<text data-frame-tick="y" x="2" y="${f2(t.y+4)}" font-size="10">${escText(t.text)}</text>`;
+ for(const [i,t] of C.xTicks.entries())out+=`<text data-frame-tick="x" x="${f2(t.x)}" y="${bottom+12}" font-size="10" text-anchor="${i?'end':'start'}">${escText(t.text)}</text>`;
+ out+=`<text data-frame-axis="x" x="${f2((C.left+right)/2)}" y="${bottom+26}" font-size="10" text-anchor="middle">${escText(C.xTitle)}</text>`;
+ out+=`<text data-frame-axis="y" x="${C.left-4}" y="${C.top+8}" font-size="10" text-anchor="end">${escText(C.yTitle)}</text>`;
+ if(C.note)out+=`<text data-frame-critical-note x="${C.left}" y="${C.height-6}" font-size="9">${escText(C.note)}</text>`;
+ return out+'</svg>';
+}
+const escText=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+const escAttr=s=>escText(s).replace(/"/g,'&quot;');
+/** The state nearest to a point of the chart (screen distance in the chart's own units). */
+export function nearestState(chart,x,y){let best=0,gap=Infinity;for(const p of chart.points){const d=(p.x-x)**2+(p.y-y)**2;if(d<gap){gap=d;best=p.k;}}return best;}
+/** The state a key moves to from k (Home 0, End the last, the arrows one, PageUp and PageDown ten), or null. */
+export function stepKey(k,key,count){
+ if(key==='Home')return 0;if(key==='End')return count-1;
+ if(!(key in STEP_KEYS))return null;return Math.max(0,Math.min(count-1,k+STEP_KEYS[key]));
+}
+/** The facts of state k, as the chooser's aria-valuetext, the step row and the marker give them. */
+export function stateFacts(record,k,{node,component}){
+ const dec=decode(record),S=dec.path.count,a=dec.model.nodeNames.indexOf(node),c=PATH_COMPONENTS.indexOf(component),N=dec.model.nodes.length/3,unit=unitOf(dec);
+ let best=0,size=-1;for(let b=0;b<N;b++){const m=Math.hypot(pathU(dec,k,b,0),pathU(dec,k,b,1),pathU(dec,k,b,2));if(m>size){size=m;best=b;}}
+ const lambda=dec.path.lambda[k],u=shownLength(dec,pathU(dec,k,a,c)),max=shownLength(dec,size),at=allNames(record)[best];
+ const sigma=dec.path.sigma?dec.path.sigma[k]:null;
+ const after=(record.values?.critical_points??[]).map((p,j)=>({...p,j})).filter(p=>p.after_step===k);
+ const out={state:k,last:S-1,lambda,u,max,at,sigma,unit,component,node,critical:after.map(p=>({index:p.j,kind:p.kind,lambda:p.load_factor.value}))};
+ out.valuetext=words('state_text',{k,last:S-1,lambda:shown(lambda),component:componentName(component),u:shown(u),unit});
+ out.row=words('step_row',{k,last:S-1,lambda:shown(lambda),component:componentName(component),node,u:shown(u),unit,max:shown(max),at,sigma:sigma===null?words('not_available'):shownUnit(sigma,'Pa')})+
+  after.map(p=>'; '+words('critical_after',{kind:words(p.kind==='bifurcation'?'kind_bifurcation':'kind_limit'),lambda:shown(p.load_factor.value)})).join('');
+ return out;
+}
+/** The shape at state k: every galerkin node at x + s u_k (members drawn straight between their nodes). */
+export function pathShape(record,k,scale=1){
+ const dec=decode(record),N=dec.model.nodes.length/3,out=new Float64Array(3*N);
+ for(let a=0;a<N;a++)for(let c=0;c<3;c++)out[3*a+c]=dec.model.nodes[3*a+c]+scale*pathU(dec,k,a,c);
+ return out;
+}
+/** The shape's segments: per galerkin member its two nodes of pathShape (pairs of points, flat). */
+export function shapeSegments(record,shape){
+ const dec=decode(record),m=dec.model.memberOf.length,out=new Float64Array(6*m);
+ for(let i=0;i<m;i++){const a=3*dec.model.connectivity[2*i],b=3*dec.model.connectivity[2*i+1];for(let q=0;q<3;q++){out[6*i+q]=shape[a+q];out[6*i+3+q]=shape[b+q];}}
+ return out;
+}
+/** The shape's scale before any is typed: 1, the true displacement (no automatic scale for a load path). */
+export const defaultShapeScale=record=>1;
+export const shapeScaleWords=scale=>scale===1?words('true_scale'):words('shape_scale',{scale:shown(scale)});
+/** The three lines of a stopped path's banner, from the summary's stopped (the engine's reason verbatim). */
+export function stoppedLines(record){
+ if(!isStopped(record))return [];
+ const dec=decode(record),st=record.values.stopped,t=st.target??{},unit=unitOf(dec);
+ const target=t.condition==='stop_displacement'?words('target_stop_displacement',{component:componentName(t.component),value:shown(shownLength(dec,t.value)),unit,node:t.node})
+  :t.condition==='stop_load_factor'?words('target_stop_load_factor',{value:shown(t.value)})
+  :t.condition==='max_steps'?words('target_max_steps',{value:t.value}):words('target_load_factor',{value:shown(t.value)});
+ return [words('stopped_line1',{lambda:shown(st.at_load_factor.value),state:dec.path.count-1}),words('stopped_line2',{target}),words('stopped_line3',{reason:st.reason})];
+}
+/** Every warning of a record with where the page shows it: the field or heading its path names (fieldForRefusal on
+ * the document's shown paths; null is the document row), its tree row, and for W-YIELD-EXCEEDED the member too. */
+export function warningPlaces(record,doc=record.document){
+ const shownNow=shownPaths(doc);
+ return (record.warnings??[]).map((w,i)=>{
+  const field=fieldForRefusal(w.path,shownNow),groups=[field===null?'document':groupOfPath(doc,parsePath(w.path))];
+  const member=w.code==='W-YIELD-EXCEEDED'?yieldMember(w):null,memberPath=member!==null?pathText([...BLOCK,'members',member]):null;
+  if(memberPath&&shownNow.includes(memberPath))groups.push('members');
+  return {index:i,code:w.code,path:w.path,message:w.message,field,member:memberPath&&shownNow.includes(memberPath)?memberPath:null,groups};
+ });
+}
+/** The warning count of each tree row. */
+export function warningCounts(record,doc=record.document){
+ const out={};for(const p of warningPlaces(record,doc))for(const g of p.groups)out[g]=(out[g]??0)+1;return out;
+}
+/** The tables of a load path: its critical points, notes (the page's language), largest fibre stress and the path. */
+export function pathTables(record,{node,component}){
+ const dec=decode(record),v=record.values,unit=unitOf(dec),a=dec.model.nodeNames.indexOf(node),c=PATH_COMPONENTS.indexOf(component);
+ const critical=(v.critical_points??[]).map((p,j)=>({index:j+1,kind:words(p.kind==='bifurcation'?'kind_bifurcation':'kind_limit'),lambda:shown(p.load_factor.value),after:String(p.after_step),
+  refined:words(p.refined?'yes':'no'),largest:`${shown(shownLength(dec,p.largest_displacement.value))} ${unit}`,node:p.largest_displacement.node,
+  u:`${shown(shownLength(dec,criticalU(dec,j,a,c)))} ${unit}`}));
+ const lang=language()==='ko'?'ko':'en',notes=(v.notes??[]).map(n=>n[lang]??n.en);
+ const f=v.largest_fibre_stress;
+ const fibre=isObject(f)?words('fibre_row',{value:shownUnit(f.value,f.unit),state:f.state,lambda:shown(f.load_factor.value),member:f.member,node:f.node,end:words(f.end),point:f.section_point})
+  :words('fibre_na',{members:(v.largest_fibre_stress_not_available??[]).join(', ')});
+ const m=v.maximum_displacement;
+ const path=[[words('control'),words(v.control==='load'?'control_load':'control_arc_length')],[words('states'),String(v.state_count)],
+  [words('last_lambda'),shown(v.last_load_factor.value)],[words('full_reached'),words(v.full_load_reached?'yes':'no')],
+  [words('max_last'),`${shown(shownLength(dec,m.value))} ${unit} (${m.at.node})`]];
+ return {critical,notes,fibre,path};
 }
