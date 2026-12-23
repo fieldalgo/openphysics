@@ -1,0 +1,832 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``bolts``, ``joints`` and ``connections`` of the 3D solid kinds (``mechanics3d``).
+
+- ``bolts`` ({name: {"between": [region, region], "axial_force" | "adjustment"}}) cut a bolt along the plane two of its
+  regions share and tighten it there. A bolt given by its ``axial_force`` is tightened in a solve without loads and
+  locked at the adjustment it needed for the solve with them.
+- ``joints`` ({name: {"between": [region, region]}}) report the force and the largest normal stress across the plane two
+  regions share. They change no bit of the solution: regions that touch are bonded, and there is no contact.
+- ``connections`` hold ``links`` (rigid or distributing, from outer faces to a point), ``springs`` between their points or
+  to ground and, in ``mechanics.modes3d``, ``point_masses`` on them.
+
+A document with bolts or connections is solved by ``galerkin.structural_connections3d``; docs/packages/simcase/
+mechanics_connections3d.md holds the contract.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from galerkin.mesh3d import OUTWARD_FACES
+
+from . import anisotropic3d, mesh3d_hexahedra, thermal3d as t3, thermal3d_natural
+from .diagnostics import DocumentError, acknowledge
+from .split_regions import split_regions
+
+#: the keys that need ``galerkin.structural_connections3d``
+KEYS = ("bolts", "connections")
+LINK_TYPES = ("rigid", "distributing")
+POINT_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+GROUND = "ground"
+STIFFNESSES = ("translational_spring_stiffness", "rotational_spring_stiffness")
+#: a spring on a distributing link fills (3 n)^2 entries for its n face nodes: 9 million here
+MAXIMUM_SPREAD_NODES = 1000
+#: a joint's normal stress above this part of the body's largest stress component is tension, below it is rounding
+TENSION_TOLERANCE = 1e-9
+#: a plane: the largest distance of its nodes from it, by the size of the face, and 1 - cos of its triangles' normals
+PLANE_TOLERANCE = 1e-8
+OPENS = "W-JOINT-OPENS"
+PUSHES = "W-BOLT-PUSHES"
+UNCHECKED = "I-JOINT-UNCHECKED"
+NO_ORDER = ("the order in which bolts are tightened makes no difference here: the problem is linear and every bolt ends "
+            "at its axial_force; leave the key out")
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+def uses(p) -> bool:
+    """Whether a physics entry has bolts or connections."""
+    return any(p.get(key) for key in KEYS)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def slots(p, static) -> list:
+    """The rows of the physics pattern ``p``: every key when ``static``, else ``connections`` without loads."""
+    def row(key, kind, **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, **extra}
+
+    def obj(key, **extra):
+        return row(key, "structural", forms=["OBJECT"], **extra)
+
+    def names(key, item, **extra):
+        return [row(key, "structural", forms=["LIST"], required=True), row(f"{key}[]", item, **extra)]
+
+    def q(key, quantity, *forms, **extra):
+        return row(key, "quantity", quantity=quantity, forms=list(forms), **extra)
+
+    def refused(key, message, code="E-CONTRACT"):
+        return row(key, "refused", code=code, message=message)
+
+    link, spring, mass = "connections.links.*", "connections.springs.*", "connections.point_masses"
+    out = [obj("connections"), obj("connections.links"), obj(link),
+           row(f"{link}.type", "enum", values=list(LINK_TYPES), required=True),
+           *names(f"{link}.boundaries", "string"),
+           q(f"{link}.position", "position", "SL", "TA", required=True),
+           row(f"{link}.held", "structural", forms=["LIST"]),
+           row(f"{link}.held[]", "enum", values=list(POINT_COMPONENTS)),
+           refused(f"{link}.prescribed_displacement", "a link's point does not take a given motion; held lists the "
+                   "components that stay at zero"),
+           obj("connections.springs"), obj(spring), *names(f"{spring}.between", "string"),
+           *(q(f"{spring}.{name}", name, "SL") for name in STIFFNESSES),
+           q(f"{spring}.position", "position", "SL", "TA"),
+           refused(f"{spring}.axes", "a spring acts along x, y and z; other axes are not taken"),
+           refused("connections.bonded_interfaces", "regions that touch are bonded already; joints report the force "
+                   "between two of them")]
+    if static:
+        out += [q(f"{link}.force", "force", "SL", "TA"), q(f"{link}.moment", "moment", "SL", "TA"),
+                refused(mass, "a static solve has no inertia; point_masses belong to mechanics.modes3d. Give a weight as "
+                        "the force of its link"),
+                obj("bolts"), obj("bolts.*"), *names("bolts.*.between", "string"),
+                q("bolts.*.axial_force", "axial_force", "QS", "AV"), q("bolts.*.adjustment", "adjustment", "QS", "AV"),
+                *(refused(key, NO_ORDER) for key in ("bolts.*.order", "bolts.*.tightening_sequence", "tightening_sequence")),
+                obj("joints"), obj("joints.*"), *names("joints.*.between", "string")]
+    else:
+        no_load = "natural frequencies are those of the unloaded structure; a load's effect on them is not solved"
+        out += [obj(mass), obj(f"{mass}.*"), q(f"{mass}.*.mass", "mass", "QS", "AV", required=True),
+                q(f"{mass}.*.rotational_inertia", "rotational_inertia", "TA"),
+                refused(f"{link}.force", no_load), refused(f"{link}.moment", no_load),
+                refused("bolts", "a bolt's preload does not change the frequencies here (no stress stiffening), and "
+                        "regions that touch are bonded already, which is a tightened bolt; leave bolts out",
+                        "E-KEY-UNKNOWN"),
+                refused("joints", "a joint reports the force of a static solve; use mechanics.elasticity3d",
+                        "E-KEY-UNKNOWN")]
+    return out
+
+
+# ----------------------------------------------------------------------------- validation
+
+def link_boundaries(p) -> list:
+    """The boundary names of all links, in document order."""
+    links = (p.get("connections") or {}).get("links") or {}
+    return [name for link in links.values() for name in link["boundaries"]]
+
+
+def holds(p) -> bool:
+    """Whether a connection holds something against ground: a held component or a spring to ground."""
+    given = p.get("connections") or {}
+    return (any(link.get("held") for link in (given.get("links") or {}).values())
+            or any(GROUND in spring["between"] for spring in (given.get("springs") or {}).values()))
+
+
+def _three(value, path, name):
+    if len(value) != 3:
+        _refuse(f"{name} is a global [x, y, z] vector of three entries", path, "E-VALUE-FORM")
+
+
+def _check_pair(pair, where, plan, comp, taken, label):
+    if len(pair) != 2 or pair[0] == pair[1]:
+        _refuse("give two different regions: [region, region]", where, "E-VALUE-FORM" if len(pair) != 2 else "E-CONTRACT")
+    for i, region in enumerate(pair):
+        if region not in plan.regions:
+            hint = (" (layers of one material are one region; to separate them, give the material twice under two names, "
+                    "or use box features)" if any(f.type == "layers" for f in comp.features) else "")
+            _refuse(f"no region of that name; expected one of {t3.plain(sorted(plan.regions))}{hint}", f"{where}[{i}]",
+                    "E-SELECTION-UNKNOWN")
+    other = taken.setdefault(frozenset(pair), label)
+    if other != label:
+        _refuse(f"{other} lies between the same two regions; one entry holds their whole interface", where)
+
+
+def validate(doc, plan, comp, p, path, check_name) -> None:
+    """Every refusal that needs no mesh. ``check_name`` is ``mechanics3d._check_name``."""
+    if mesh3d_hexahedra.wanted(doc.si) and (uses(p) or p.get("joints")):
+        given = t3.plain(key for key in ("bolts", "joints", "connections") if p.get(key))
+        _refuse(f"a document with {given} is solved on tetrahedra; leave out mesh.element_type", "mesh.element_type")
+    if p.get("element_order") == 2 and uses(p):
+        given = t3.plain(key for key in KEYS if p.get(key))
+        _refuse(f"{path}.element_order: a document with {given} is solved on linear tetrahedra; leave out element_order",
+                f"{path}.element_order")
+    materials = doc.si["materials"]
+    for region, name in plan.regions.items() if uses(p) else ():
+        if anisotropic3d.RECORD in materials.get(name, {}):
+            _refuse(f"region {region!r} is orthotropic; a document with {t3.plain(k for k in KEYS if p.get(k))} takes "
+                    "youngs_modulus and poisson_ratio only", f"materials.{name}.{anisotropic3d.RECORD}")
+    taken = {}
+    for name, bolt in (p.get("bolts") or {}).items():
+        where = f"{path}.bolts.{name}"
+        _check_pair(bolt["between"], f"{where}.between", plan, comp, taken, f"bolt {name}")
+        given = [key for key in ("axial_force", "adjustment") if bolt.get(key) is not None]
+        if len(given) != 1:
+            _refuse("give axial_force (to tighten the bolt) or adjustment (to lock it where an earlier run left it)"
+                    + (", not both" if given else ""), where)
+        if given == ["axial_force"] and bolt["axial_force"] < 0:
+            _refuse("a bolt is tightened in tension: axial_force must not be negative", f"{where}.axial_force", "E-DOMAIN")
+    for name, joint in (p.get("joints") or {}).items():
+        _check_pair(joint["between"], f"{path}.joints.{name}.between", plan, comp, taken, f"joint {name}")
+    _validate_connections(p.get("connections") or {}, plan, comp, f"{path}.connections", check_name)
+    if p.get("bolts") and not p.get("joints"):
+        from physmat.units import Diagnostic
+        found = Diagnostic(UNCHECKED, f"{path}.bolts", "no joints are given: the run reports no force between the parts "
+                           "these bolts clamp, and warns only about faces across a bolt that lead from its head to its nut")
+        if not any(d.code == found.code for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
+def _validate_connections(given, plan, comp, path, check_name):
+    from galerkin.structural_connections3d import PointMass
+    links = given.get("links") or {}
+    if given and not links:
+        _refuse("springs and point_masses act on the points of links; give at least one link", f"{path}.links",
+                "E-KEY-MISSING")
+    for name, link in links.items():
+        where = f"{path}.links.{name}"
+        if name == GROUND:
+            _refuse("ground is the fixed end of a spring; give the link another name", where)
+        if not link["boundaries"]:
+            _refuse("give at least one outer face", f"{where}.boundaries", "E-VALUE-FORM")
+        for i, boundary in enumerate(link["boundaries"]):
+            check_name(plan, comp, boundary, f"{where}.boundaries[{i}]", "A link")
+        for key in ("position", "force", "moment"):
+            if link.get(key) is not None:
+                _three(link[key], f"{where}.{key}", key)
+        held = link.get("held")
+        if held is not None:
+            if link["type"] == "distributing":
+                _refuse("the point of a distributing link follows its faces and cannot be held; use a spring to ground "
+                        "or a rigid link", f"{where}.held")
+            if len(set(held)) != len(held):
+                _refuse("names a component twice", f"{where}.held")
+            loads = [*(link.get("force") or (0, 0, 0)), *(link.get("moment") or (0, 0, 0))]
+            for component in held:
+                i = POINT_COMPONENTS.index(component)
+                if loads[i] != 0:
+                    key = "force" if i < 3 else "moment"
+                    _refuse(f"loads the {'xyz'[i % 3]} component, which held keeps at zero ({component}): the load would "
+                            "go into the hold and change nothing", f"{where}.{key}")
+    for name, spring in (given.get("springs") or {}).items():
+        where, ends = f"{path}.springs.{name}", spring["between"]
+        if len(ends) != 2:
+            _refuse('a spring joins two links, or a link and "ground"', f"{where}.between", "E-VALUE-FORM")
+        for i, end in enumerate(ends):
+            if end != GROUND and end not in links:
+                _refuse(f'no link of that name; expected one of {t3.plain(sorted(links))}, or "ground"',
+                        f"{where}.between[{i}]", "E-SELECTION-UNKNOWN")
+        if ends[0] == ends[1]:
+            _refuse('a spring joins two different links, or a link and "ground"', f"{where}.between")
+        for key in STIFFNESSES:
+            if spring.get(key) is not None:
+                _three(spring[key], f"{where}.{key}", key)
+        if not any(value > 0 for key in STIFFNESSES for value in spring.get(key) or ()):
+            _refuse(f"give {' or '.join(STIFFNESSES)} with a positive entry", where)
+        if spring.get("position") is not None:
+            _three(spring["position"], f"{where}.position", "position")
+    for name, body in (given.get("point_masses") or {}).items():
+        where = f"{path}.point_masses.{name}"
+        if name not in links:
+            _refuse(f"no link of that name; expected one of {t3.plain(sorted(links))}", where, "E-SELECTION-UNKNOWN")
+        try:
+            PointMass(mass=body["mass"], rotational_inertia=body.get("rotational_inertia"))
+        except ValueError as exc:
+            _refuse(str(exc), f"{where}.rotational_inertia", "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- the model on a mesh
+
+@dataclass
+class Model:
+    """A document's connections on a mesh. ``mesh`` is what the engine solves on: the bonded mesh, or its split copy with
+    two nodes at every node of a bolt section. ``fixed`` and ``by_key`` are the supports in its numbers."""
+
+    mesh: object
+    split: object
+    fixed: dict
+    by_key: dict
+    traction: dict | None
+    bolts: dict = field(default_factory=dict)          # name: (tag, tag), the side a support holds along the axis last
+    kwargs: dict = field(default_factory=dict)         # links, prescribed_points, springs, point_masses
+    loads: dict = field(default_factory=dict)          # force, moment
+    touched: np.ndarray = None                         # the nodes on which a connection acts
+
+    def sections(self, p, adjustments=None):
+        """The pretension sections: as the document gives them, or locked at ``adjustments`` ({name: m})."""
+        from galerkin.structural_connections3d import PretensionSection
+        out = {}
+        for name, tags in self.bolts.items():
+            bolt = p["bolts"][name]
+            if adjustments is not None:
+                out[name] = PretensionSection(tags, adjustment=adjustments[name])
+            elif bolt.get("axial_force") is not None:
+                out[name] = PretensionSection(tags, axial_force=float(bolt["axial_force"]))
+            else:
+                out[name] = PretensionSection(tags, adjustment=float(bolt["adjustment"]))
+        return out
+
+
+def side_tags(name, pair):
+    """The solve mesh's tags of the two sides of a bolt's section."""
+    return tuple(f"bolt:{name}:{region}" for region in pair)
+
+
+def _plane_normal(mesh, faces):
+    """The unit normal of the plane the triangles lie in, or None."""
+    x = np.asarray(mesh.nodes, dtype=float)[faces]
+    cross = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
+    total = cross.sum(axis=0)
+    size = np.linalg.norm(total)
+    if not size > 0.5 * np.linalg.norm(cross, axis=1).sum():
+        return None
+    normal = total / size
+    points = x.reshape(-1, 3) - x[0, 0]
+    flat = np.max(np.abs(points @ normal)) <= PLANE_TOLERANCE * np.max(np.abs(points))
+    turned = cross @ normal / np.linalg.norm(cross, axis=1)
+    return normal if flat and np.min(turned) > 1 - PLANE_TOLERANCE else None
+
+
+def _split(p, mesh, path):
+    """``(split, bolts, normals)``: the mesh with two sides at every bolt section, their tags and the planes' normals."""
+    bolts = {name: side_tags(name, bolt["between"]) for name, bolt in (p.get("bolts") or {}).items()}
+    if not bolts:
+        return None, {}, {}
+    pairs = {name: tuple(p["bolts"][name]["between"]) for name in bolts}
+    try:
+        split = split_regions(mesh, {pairs[name]: tags for name, tags in bolts.items()})
+    except ValueError:
+        for name, tags in bolts.items():                       # name the bolt whose regions do not meet
+            try:
+                split_regions(mesh, {pairs[name]: tags})
+            except ValueError as exc:
+                raise DocumentError(f"{exc}; a bolt needs two regions that touch in a face",
+                                    path=f"{path}.bolts.{name}.between", code="E-CONTRACT") from exc
+        raise
+    normals, names, regions = {}, list(split.mesh.region_names), np.asarray(split.mesh.regions)
+    for name, tags in bolts.items():
+        at, pair = f"{path}.bolts.{name}.between", pairs[name]
+        first, second = (split.mesh.tagged_faces[tag] for tag in tags)
+        normals[name] = _plane_normal(split.mesh, first)
+        if normals[name] is None:
+            _refuse(f"{pair[0]} and {pair[1]} do not meet in one plane; a bolt is tightened across a plane", at)
+        common = np.intersect1d(first, second)
+        if common.size:
+            beside = np.unique(regions[np.isin(split.mesh.tets, common).any(axis=1)])
+            third = t3.plain([names[r] for r in beside if names[r] not in pair] or [pair[0]])
+            _refuse(f"{third} is bonded to both {pair[0]} and {pair[1]} at the edge of this section, so the bolt cannot be "
+                    "tightened there. Leave a gap around the bolt at its section.", at)
+    return split, bolts, normals
+
+
+def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size) -> Model:
+    """The connections of ``doc`` on ``mesh``, every refusal that needs the mesh made. ``axes`` is {support: held
+    components}; ``traction`` and ``load_mesh`` are ``mechanics3d._load_inputs``' result (None and ``mesh`` without
+    loads); ``check_size(mesh, limit)`` refuses a mesh the engine cannot take."""
+    from galerkin.structural_connections3d import DistributingLink, PointMass, PointSpring, RigidLink
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    split, bolts, normals = _split(p, mesh, path)
+    solve_mesh = load_mesh
+    renumber = np.asarray if split is None else split.faces
+    tagged = {tag: renumber(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    if split is not None:
+        tagged.update({tag: split.mesh.tagged_faces[tag] for pair in bolts.values() for tag in pair})
+        solve_mesh = split.mesh
+    check_size(solve_mesh, size_limit)
+
+    # one owner per node: a bolt section or a rigid link
+    owner = {}
+
+    def claim(nodes, label, at):
+        other = next((owner[n] for n in nodes if n in owner), None)
+        if other is not None:
+            _refuse(f"{label} and {other} share nodes; each needs its own", at)
+        owner.update(dict.fromkeys(nodes, label))
+
+    touched = []
+    for key, pair in bolts.items():
+        nodes = np.unique(np.concatenate([tagged[tag].ravel() for tag in pair])).tolist()
+        claim(nodes, f"bolt {key}", f"{path}.bolts.{key}.between")
+        touched += nodes
+
+    fixed, by_key = _supports(doc, mesh, built, split, axes)
+    fixed, by_key, bolts = _free_doubles(solve_mesh, tagged, bolts, normals, fixed, by_key, path)
+
+    given = p.get("connections") or {}
+    springs = given.get("springs") or {}
+    sprung = {end for spring in springs.values() for end in spring["between"]}
+    faces_of, held, force, moment = {}, {}, {}, {}
+    for key, link in (given.get("links") or {}).items():
+        where = f"{path}.connections.links.{key}"
+        chosen = []
+        for i, boundary in enumerate(link["boundaries"]):
+            faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+            if not len(faces):
+                _refuse("selects no mesh face", f"{where}.boundaries[{i}]", "E-SELECTION-UNKNOWN")
+            chosen.append(renumber(faces))
+        faces_of[key] = np.concatenate(chosen)
+        nodes = np.unique(faces_of[key])
+        rigid = link["type"] == "rigid"
+        if rigid:
+            claim(nodes.tolist(), f"rigid link {key}", f"{where}.boundaries")
+            clash = next((s for s, pairs in by_key.items() for n, _c in pairs if owner.get(n) == f"rigid link {key}"), None)
+            if clash is not None:
+                _refuse(f"support {clash!r} holds nodes of this rigid link, which move with its point; use held on the "
+                        "link, a face that does not touch the support, or a distributing link", f"{where}.boundaries")
+        elif any(owner.get(n, "").startswith("bolt") for n in nodes.tolist()):
+            label = next(owner[n] for n in nodes.tolist() if owner.get(n, "").startswith("bolt"))
+            _refuse(f"shares nodes with the section of {label}; choose a face away from it", f"{where}.boundaries")
+        elif key in sprung and len(nodes) > MAXIMUM_SPREAD_NODES:
+            _refuse(f"the faces hold {len(nodes):,} nodes; a distributing link with a spring takes at most "
+                    f"{MAXIMUM_SPREAD_NODES:,}, because the spring couples each of them with every other. Use a rigid link, "
+                    "a smaller face or a larger mesh.element_size", f"{where}.boundaries", "E-MESH-COUNT")
+        touched += nodes.tolist()
+        held.update({(key, component): 0.0 for component in link.get("held") or ()})
+        for load, out in (("force", force), ("moment", moment)):
+            if link.get(load) is not None:
+                out[key] = [float(v) for v in link[load]]
+
+    def ends(spring):
+        """The engine's order: a link first, None for ground."""
+        first, second = spring["between"]
+        return (second, None) if first == GROUND else (first, None if second == GROUND else second)
+
+    records = {}
+    for key, spring in springs.items():
+        first, second = ends(spring)
+        records[key] = PointSpring(first, second, position=spring.get("position"), **{
+            q: [float(v) for v in spring.get(q) or (0.0, 0.0, 0.0)] for q in STIFFNESSES})
+    masses = {key: PointMass(mass=float(body["mass"]), rotational_inertia=body.get("rotational_inertia"))
+              for key, body in (given.get("point_masses") or {}).items()}
+    tagged, names, traction = _shared_tags(tagged, faces_of, traction or {})
+    links = {key: (RigidLink if link["type"] == "rigid" else DistributingLink)(
+        names[key], position=[float(v) for v in link["position"]]) for key, link in (given.get("links") or {}).items()}
+    if tagged.keys() != solve_mesh.tagged_faces.keys():
+        solve_mesh = copy.copy(solve_mesh)
+        solve_mesh.tagged_faces = tagged
+        solve_mesh.boundary = {tag: np.unique(faces) for tag, faces in tagged.items()}
+    kwargs = {"links": links or None, "prescribed_points": held or None, "springs": records or None}
+    if masses:
+        kwargs["point_masses"] = masses
+    return Model(solve_mesh, split, fixed, by_key, traction or None, bolts, kwargs,
+                 {"force": force or None, "moment": moment or None}, np.unique(np.array(touched, dtype=np.int64)))
+
+
+def _shared_tags(tagged, faces_of, traction):
+    """``(tags, {link: its tags}, traction)``: the face tags cut so that every link's faces are whole tags. galerkin tags an
+    exterior face once, and a face can belong to a link, to another link and to a load."""
+    links = list(faces_of)
+    keys = {name: thermal3d_natural.face_keys(faces) for name, faces in faces_of.items()}
+    out, names, loads = {}, {name: [] for name in links}, {}
+    for tag, faces in tagged.items():
+        member = [tuple(i for i, name in enumerate(links) if face in keys[name])
+                  for face in map(tuple, np.sort(faces, axis=1).tolist())]
+        groups = list(dict.fromkeys(member))
+        for group in groups:
+            part = tag if len(groups) == 1 else "|".join([tag, *(f"link:{links[i]}" for i in group)])
+            out[part] = faces[[m == group for m in member]]
+            for i in group:
+                names[links[i]].append(part)
+            if tag in traction:
+                loads[part] = traction[tag]
+    return out, {name: tuple(parts) for name, parts in names.items()}, loads
+
+
+def _supports(doc, mesh, built, split, axes):
+    """The held (node, component) pairs on the solve mesh, {pair: 0.0} and {support: pairs}, first support first."""
+    owned, by_key = {}, {}
+    for key, components in axes.items():
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        nodes = np.unique(faces if split is None else split.faces(faces)).tolist()
+        by_key[key] = [(n, c) for n in nodes for c in components if (n, c) not in owned]
+        owned.update(dict.fromkeys(by_key[key], key))
+    return dict.fromkeys(sorted(owned), 0.0), by_key
+
+
+def _free_doubles(mesh, tagged, bolts, normals, fixed, by_key, path):
+    """Hold each tied displacement once. Across the axis the two sides of a bolt section move together, so a support that
+    reaches both is given to the second. Along the axis they move apart by the adjustment: a support may hold one side,
+    which the engine wants second."""
+    x, drop, turned = np.asarray(mesh.nodes), set(), {}
+    for name, pair in bolts.items():
+        # the two copies of a node have its very coordinates
+        sides = [nodes[np.lexsort(x[nodes].T)].tolist() for nodes in (np.unique(tagged[tag]) for tag in pair)]
+        along = [c for c in range(3) if abs(normals[name][c]) >= 1e-14]
+        held = [{(n, c) for n in side for c in along if (n, c) in fixed} for side in sides]
+        if all(held):
+            holder = next(key for key, pairs in by_key.items() if held[0].intersection(pairs))
+            _refuse(f"support {holder!r} holds both sides of the section of bolt {name} along its axis, so the bolt "
+                    "cannot be tightened there; put the section away from the support", f"{path}.bolts.{name}.between")
+        turned[name] = pair[::-1] if held[0] else pair
+        drop |= {(a, c) for a, b in zip(*sides) for c in range(3)
+                 if c not in along and (a, c) in fixed and (b, c) in fixed}
+    return ({k: v for k, v in fixed.items() if k not in drop},
+            {key: [pair for pair in pairs if pair not in drop] for key, pairs in by_key.items()}, turned)
+
+
+# ----------------------------------------------------------------------------- solving
+
+def engine_refusal(exc, path, p, nonfinite) -> DocumentError:
+    """The refusal of ``galerkin.structural_connections3d`` as a document's."""
+    text = str(exc)
+    if "unconstrained rigid-body modes" in text:
+        advice = (" While a bolt is tightened, a part that only the bolt holds can slide along it: such a part needs a "
+                  "support, or a joint that keeps it on its neighbour." if any(
+                      bolt.get("axial_force") is not None for bolt in (p.get("bolts") or {}).values()) else "")
+        return DocumentError(f"{path}.supports: {text}.{advice}", path=f"{path}.supports", code="E-CONTRACT")
+    if "nonfinite" in text or "floating-point range" in text:
+        return DocumentError(nonfinite, path=path, code="E-DOMAIN")
+    if "mode_count must not exceed" in text:
+        return DocumentError(f"{path}.{text}", path=f"{path}.mode_count", code="E-DOMAIN")
+    return DocumentError(f"{path}: the solve with connections failed: {text}", path=path, code="E-CONTRACT")
+
+
+def solve_static(doc, model, inputs, nonfinite):
+    """``(tightened, loaded)``: the solve without loads that tightens the bolts (None when no bolt gives an axial force)
+    and the one with the loads. Without loads a tightened document is solved once and both are that solution."""
+    from galerkin.structural_connections3d import solve_connected_elasticity_3d
+    name, p = next(iter(doc.si["physics"].items()))
+    common = {"youngs_modulus": inputs["youngs_modulus"], "poisson_ratio": inputs["poisson_ratio"],
+              "prescribed_displacement": model.fixed, **model.kwargs}
+    loads = {"traction": model.traction, "body_force_density": inputs["body_force_density"], **model.loads}
+    loaded = any(np.any(np.asarray(v, dtype=float)) for given in (loads["traction"], loads["force"], loads["moment"])
+                 for v in (given or {}).values()) or np.any(np.asarray(loads["body_force_density"] or 0.0, dtype=float))
+    tighten = any(bolt.get("axial_force") is not None for bolt in (p.get("bolts") or {}).values())
+    try:
+        first = None
+        if tighten:
+            first = solve_connected_elasticity_3d(model.mesh, pretension_sections=model.sections(p), **common)
+            if not loaded:
+                return first, first
+        locked = None if first is None else {key: state.adjustment for key, state in first.pretension_sections.items()}
+        return first, solve_connected_elasticity_3d(
+            model.mesh, pretension_sections=model.sections(p, locked) or None, **common, **loads)
+    except ValueError as exc:
+        raise engine_refusal(exc, f"physics.{name}", p, nonfinite) from exc
+
+
+# ----------------------------------------------------------------------------- results
+
+def interface(mesh, pair, at):
+    """``(faces, first, second, normal)`` of the plane two regions share: its triangles, the tetrahedron on each side of
+    them and the unit normal out of the first region."""
+    tets, size = np.asarray(mesh.tets, dtype=np.int64), int(mesh.num_nodes)
+    names, regions, sides = list(mesh.region_names), np.asarray(mesh.regions), []
+    for region in pair:
+        mine = np.flatnonzero(regions == names.index(region))
+        slots = tets[mine][:, OUTWARD_FACES].reshape(-1, 3)
+        low, middle, high = np.sort(slots, axis=1).T
+        sides.append(((low*size + middle)*size + high, slots, np.repeat(mine, 4)))
+    _, a, b = np.intersect1d(sides[0][0], sides[1][0], return_indices=True)
+    # the faces inside a region occur twice there and never in the other one
+    if not len(a):
+        _refuse(f"regions {pair[0]} and {pair[1]} share no face; a joint needs two regions that touch in a face", at)
+    faces = sides[0][1][a]
+    normal = _plane_normal(mesh, faces)
+    if normal is None:
+        _refuse(f"{pair[0]} and {pair[1]} do not meet in one plane; a joint needs a plane", at)
+    return faces, sides[0][2][a], sides[1][2][b], normal
+
+
+def check_joints(p, mesh, path) -> None:
+    """Refuse a joint whose regions do not meet in one plane of the mesh."""
+    for name, joint in (p.get("joints") or {}).items():
+        interface(mesh, joint["between"], f"{path}.joints.{name}.between")
+
+
+def support_faces(doc, mesh, built, axes, model) -> list:
+    """``[(faces, held components)]`` of the supports, in the numbers of the solved mesh."""
+    renumber = np.asarray if model is None or model.split is None else model.split.faces
+    return [(renumber(thermal3d_natural.selection_faces(doc, mesh, built, key)), components)
+            for key, components in axes.items()]
+
+
+def _normal_stress(stress, first, second, normal):
+    """Pa: at each triangle of a plane, the larger normal stress of the tetrahedra on its two sides."""
+    return np.max([np.einsum("i,tij,j->t", normal, stress[side], normal) for side in (first, second)], axis=0)
+
+
+def _areas(corners):
+    return np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / 2
+
+
+def _tension(mesh, faces, first, second, normal, solid, tightened) -> dict:
+    """What the stress says of a plane: ``maximum_normal_stress``, ``tensile_area_fraction`` (tension on either side) and
+    ``opens``; and of the bolts alone ``tightened_tensile_area_fraction`` with ``opened_area_fraction``, the part in
+    tension under the loads that was not in tension before them (both None without a ``tightened`` solution)."""
+    def pulled(solution):
+        stress = np.asarray(solution.stress, dtype=float)
+        values = _normal_stress(stress, first, second, normal)
+        return values, values > TENSION_TOLERANCE * float(np.abs(stress).max(initial=0.0))
+    area = _areas(np.asarray(mesh.nodes, dtype=float)[faces])
+    values, tensile = pulled(solid)
+    before = None if tightened is None else pulled(tightened)[1]
+
+    def part(chosen):
+        return float(area[chosen].sum() / area.sum())
+    return {"maximum_normal_stress": float(values.max()), "tensile_area_fraction": part(tensile),
+            "opens": bool(tensile.any()),
+            "tightened_tensile_area_fraction": None if before is None else part(before),
+            "opened_area_fraction": None if before is None else part(tensile & ~before)}
+
+
+def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None) -> dict:
+    """Per joint ``normal_force`` (N, of the second region on the first, positive in tension) and what ``_tension`` gives.
+
+    The force on a region is what its tetrahedra carry at the nodes of the plane less the loads on them. A support along
+    the normal (``held``, of ``support_faces``) adds a force nothing else gives, so the force is taken from the region that
+    has none there. It is None where both have one, or where a link (``touched``) or a third region acts on the plane."""
+    if not p.get("joints"):
+        return {}
+    x = np.asarray(mesh.nodes, dtype=float)
+    tets, stress = np.asarray(mesh.tets, dtype=np.int64), np.asarray(solid.stress, dtype=float)
+    regions, body, out = np.asarray(mesh.regions), p.get("body_force_density"), {}
+
+    def force_on(mine, plane, normal):
+        """The force that the tetrahedra ``mine`` pass through the plane, along ``normal``; None at a support."""
+        owned = {tuple(f) for f in np.sort(tets[mine][:, OUTWARD_FACES].reshape(-1, 3), axis=1).tolist()}
+
+        def reached(faces):
+            faces = np.asarray(faces)
+            faces = faces[plane[faces].any(axis=1)]
+            return faces[np.array([tuple(sorted(f)) in owned for f in faces.tolist()], dtype=bool)]
+        if any(abs(normal[c]) >= 1e-14 for faces, components in held if len(reached(faces)) for c in components):
+            return None
+        corners = x[tets[mine]]
+        edges = corners[:, 1:] - corners[:, :1]
+        volume = np.abs(np.linalg.det(edges)) / 6
+        gradient = np.linalg.inv(edges).transpose(0, 2, 1)
+        gradient = np.concatenate([-gradient.sum(axis=1, keepdims=True), gradient], axis=1)
+        carried = np.einsum("tij,taj,t->tai", stress[mine], gradient, volume) @ normal
+        if body is not None:
+            carried -= (volume * (np.asarray(body, dtype=float) @ normal) / 4)[:, None]
+        force = float(carried[plane[tets[mine]]].sum())
+        for tag, load in (traction or {}).items():
+            loaded = reached(mesh.tagged_faces[tag])
+            force -= float((_areas(x[loaded]) / 3 @ plane[loaded].sum(axis=1)) * (np.asarray(load, dtype=float) @ normal))
+        return force
+
+    for name, joint in p["joints"].items():
+        faces, first, second, normal = interface(mesh, joint["between"], None)
+        plane = np.zeros(len(x), dtype=bool)
+        plane[faces] = True
+        ids = [list(mesh.region_names).index(region) for region in joint["between"]]
+        near = plane[tets].any(axis=1)
+        force = None
+        if not (near & ~np.isin(regions, ids)).any() and not plane[np.asarray(touched, dtype=np.int64)].any():
+            force = force_on(np.flatnonzero(near & (regions == ids[0])), plane, normal)
+            if force is None:
+                force = force_on(np.flatnonzero(near & (regions == ids[1])), plane, -normal)
+        out[name] = {"normal_force": force, **_tension(mesh, faces, first, second, normal, solid, tightened)}
+    return out
+
+
+def _region_faces(mesh) -> dict:
+    """{(i, j): (faces, tetrahedra of i, tetrahedra of j)} of every two regions that touch, i < j."""
+    tets, size = np.asarray(mesh.tets, dtype=np.int64), int(mesh.num_nodes)
+    regions = np.asarray(mesh.regions)
+    faces = tets[:, OUTWARD_FACES].reshape(-1, 3)
+    low, middle, high = np.sort(faces, axis=1).T
+    key, owner = (low*size + middle)*size + high, np.repeat(np.arange(len(tets)), 4)
+    order = np.argsort(key, kind="stable")
+    twice = np.flatnonzero(key[order][1:] == key[order][:-1])
+    a, b = order[twice], order[twice + 1]
+    apart = regions[owner[a]] != regions[owner[b]]
+    a, b = a[apart], b[apart]
+    swap = regions[owner[a]] > regions[owner[b]]
+    a, b = np.where(swap, b, a), np.where(swap, a, b)
+    pairs = np.stack([regions[owner[a]], regions[owner[b]]], axis=1)
+    return {tuple(pair): (faces[a[mine]], owner[a[mine]], owner[b[mine]])
+            for pair in np.unique(pairs, axis=0).tolist() for mine in [(pairs == pair).all(axis=1)]}
+
+
+def clamped_states(p, model, solid, tightened) -> list:
+    """The faces that bolts clamp and no joint names, as ``{"bolt", "between", **_tension}``.
+
+    They are the faces across a bolt's axis on the way from the parts bonded to one end of its shank (a head, a nut, a
+    threaded part) to those bonded to the other. A part that hangs on that way by one face only, like a welded lug, is
+    not clamped. A face that the tightened bolt pulls on the whole is a part of the bolt itself."""
+    if not p.get("bolts"):
+        return []
+    mesh, out = model.mesh, {}
+    names, x = list(mesh.region_names), np.asarray(mesh.nodes, dtype=float)
+    touching = _region_faces(mesh)
+    named = {frozenset(joint["between"]) for joint in (p.get("joints") or {}).values()}
+    shanks = {names.index(region) for bolt in p["bolts"].values() for region in bolt["between"]}
+    for bolt, tags in model.bolts.items():
+        normal = _plane_normal(mesh, mesh.tagged_faces[tags[0]])
+        mine = {names.index(region) for region in p["bolts"][bolt]["between"]}
+        ends = {i for pair in touching for i in pair if mine & set(pair)} - shanks
+        across = {}
+        for pair, (faces, first, second) in touching.items():
+            corners = x[faces]
+            cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            flat = np.abs(cross @ normal) > (1 - PLANE_TOLERANCE) * np.linalg.norm(cross, axis=1)
+            if not shanks & set(pair) and flat.any():
+                across[pair] = faces[flat], first[flat], second[flat]
+        while True:                                            # drop what hangs on by one face, or by none
+            counts = [i for pair in across for i in pair]
+            loose = {i for i in counts if counts.count(i) == 1} - ends
+            if not loose:
+                break
+            across = {pair: value for pair, value in across.items() if not loose & set(pair)}
+        for pair, (faces, first, second) in across.items():
+            between = frozenset(names[i] for i in pair)
+            if between in named or between in out:
+                continue
+            if tightened is not None:
+                stress = np.asarray(tightened.stress, dtype=float)
+                mean = np.mean([np.einsum("i,tij,j->t", normal, stress[side], normal) for side in (first, second)], axis=0)
+                if mean @ _areas(x[faces]) > 0:
+                    continue
+            out[between] = {"bolt": bolt, "between": [names[i] for i in pair],
+                            **_tension(mesh, faces, first, second, normal, solid, tightened)}
+    return list(out.values())
+
+
+def pushing(p, solid) -> dict:
+    """{bolt: N} of the bolts that push under the loads, which a real bolt cannot."""
+    if not p.get("bolts"):
+        return {}
+    forces = {name: float(state.axial_force) for name, state in solid.pretension_sections.items()}
+    applied = np.abs(np.asarray(solid.applied_force, dtype=float)).sum() + sum(
+        np.abs(np.asarray(point.applied_force)).sum() for point in solid.points.values())
+    floor = TENSION_TOLERANCE * max(applied, *map(abs, forces.values()))
+    return {name: force for name, force in forces.items() if force < -floor}
+
+
+def _cause(state, has_bolts, loaded) -> str:
+    """Whether the bolts or the loads pull a plane apart, and what that means for the bolt force."""
+    parts = "real parts would separate there, and the bolts would take more of the load than given here"
+    alone = ("Bonded parts are pulled where they reach past the zone that the bolt presses; real ones lift off "
+             "there. The bolt force stays nearly right while the loads are small against it; its change under them does not")
+    if not has_bolts:
+        return "The two parts are solved as bonded; real ones would separate there"
+    before, opened = state["tightened_tensile_area_fraction"], state["opened_area_fraction"]
+    if before is None:
+        return ("Every bolt gives its adjustment, so this run cannot tell the bolts' part from the loads'; with axial_force "
+                f"it can. If the loads cause it, {parts}")
+    if not loaded or not opened:
+        return f"Tightening causes it, not the loads ({100*before:.3g} % before them). {alone}"
+    if not before:
+        return f"The loads cause it: {parts}"
+    return f"Tightening pulls {100*before:.3g} %. {alone}. The loads open another {100*opened:.3g} %: {parts}"
+
+
+def warn(doc, path, joints, clamped, pushed, loaded) -> None:
+    """``W-JOINT-OPENS`` once per joint, or face that a bolt clamps, with tension anywhere, and ``W-BOLT-PUSHES`` once per
+    bolt that pushes."""
+    from physmat.units import Diagnostic
+    name = path.split(".", 1)[1]
+    accepted = (doc.data.get("physics") or {}).get(name, {}).get("accept") or {}
+    has_bolts = bool(doc.si["physics"][name].get("bolts"))
+
+    def add(code, at, message):
+        found = Diagnostic(code, at, message)
+        doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+
+    def opens(at, subject, state, force=None):
+        if state["opens"]:
+            add(OPENS, at, f"{subject} is in tension over {100*state['tensile_area_fraction']:.3g} % of its area (largest "
+                f"normal stress {state['maximum_normal_stress']:.4g} Pa"
+                + ("" if force is None else f"; total normal force {force:.4g} N")
+                + f"). {_cause(state, has_bolts, loaded)}")
+    for key, state in joints.items():
+        opens(f"{path}.joints.{key}", "the joint", state, state["normal_force"])
+    for state in clamped:
+        opens(f"{path}.bolts.{state['bolt']}", f"the face between {' and '.join(state['between'])}, which this bolt clamps "
+              "and no joint names,", state)
+    for key, force in pushed.items():
+        add(PUSHES, f"{path}.bolts.{key}", f"the bolt pushes with {-force:.4g} N. A real bolt cannot push: it would be "
+            "loose, and the parts would carry this force themselves")
+
+
+def external_force(p, solid) -> np.ndarray:
+    """N: applied nodal, support and link forces and those of the springs to ground, which add up to zero."""
+    total = np.asarray(solid.applied_force).sum(axis=0) + np.asarray(solid.reaction_force).sum(axis=0)
+    for point in solid.points.values():
+        total = total + point.applied_force + point.reaction_force
+    for name, spring in ((p.get("connections") or {}).get("springs") or {}).items():
+        if GROUND in spring["between"]:
+            total = total + solid.springs[name].force
+    return total
+
+
+def summary_entries(p, tightened, solid, joints) -> dict:
+    """The summary's ``bolts``, ``joints`` and ``connections``, each when the document has it."""
+    from . import results_common
+    vo, ta = results_common.value_object, results_common.tagged_array
+    out = {}
+    if p.get("bolts"):
+        out["bolts"] = {}
+        for name, bolt in p["bolts"].items():
+            state = solid.pretension_sections[name]
+            before = None if tightened is None else float(tightened.pretension_sections[name].axial_force)
+            out["bolts"][name] = {
+                "between": list(bolt["between"]),
+                "tightened_axial_force": None if before is None else vo(before, "axial_force"),
+                "adjustment": vo(float(state.adjustment), "adjustment"),
+                "axial_force": vo(float(state.axial_force), "axial_force"),
+                "axial_force_change": None if before is None else vo(float(state.axial_force) - before, "axial_force")}
+    if p.get("joints"):
+        out["joints"] = {name: {"between": list(p["joints"][name]["between"]),
+                                "normal_force": None if state["normal_force"] is None
+                                else vo(state["normal_force"], "normal_force"),
+                                "maximum_normal_stress": vo(state["maximum_normal_stress"], "normal_stress"),
+                                "tensile_area_fraction": state["tensile_area_fraction"],
+                                "tightened_tensile_area_fraction": state["tightened_tensile_area_fraction"],
+                                "opened_area_fraction": state["opened_area_fraction"], "opens": state["opens"]}
+                         for name, state in joints.items()}
+    if p.get("connections"):
+        out["connections"] = echo(p)
+        for name, entry in out["connections"]["links"].items():
+            point = solid.points[name]
+            entry.update({"displacement": ta(point.displacement, "displacement"), "rotation": ta(point.rotation, "rotation"),
+                          "force": ta(point.force, "force"), "moment": ta(point.moment, "moment"),
+                          "reaction_force": ta(point.reaction_force, "reaction_force"),
+                          "reaction_moment": ta(point.reaction_moment, "moment")})
+        for name, entry in out["connections"].get("springs", {}).items():
+            # the engine's first point is a link; a document may give ground first
+            sign = -1.0 if entry["between"][0] == GROUND else 1.0
+            entry.update({"force": ta(sign * solid.springs[name].force + 0.0, "force"),
+                          "moment": ta(sign * solid.springs[name].moment + 0.0, "moment")})
+    return out
+
+
+def echo(p) -> dict:
+    """The connections of a document as a result's summary names them."""
+    from . import results_common
+    given = p["connections"]
+    out = {"links": {name: {"type": link["type"], "boundaries": list(link["boundaries"]),
+                            "position": results_common.tagged_array(link["position"], "position"),
+                            "held": list(link.get("held") or [])} for name, link in given["links"].items()}}
+    if given.get("springs"):
+        out["springs"] = {name: {"between": list(spring["between"])} for name, spring in given["springs"].items()}
+    if given.get("point_masses"):
+        out["point_masses"] = {name: {"mass": results_common.value_object(float(body["mass"]), "mass")}
+                               for name, body in given["point_masses"].items()}
+    return out
+
+
+def text_lines(doc) -> list:
+    """The lines a document's text summary adds."""
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    where, out = f"physics.{name}", []
+    for key, bolt in (p.get("bolts") or {}).items():
+        given = "axial_force" if bolt.get("axial_force") is not None else "adjustment"
+        out.append(f"  bolt {key} between {' and '.join(bolt['between'])}: {given} "
+                   f"{_authored(doc, f'{where}.bolts.{key}.{given}')}")
+    for key, joint in (p.get("joints") or {}).items():
+        out.append(f"  joint {key} between {' and '.join(joint['between'])} (bonded; no contact)")
+    given = p.get("connections") or {}
+    for key, link in (given.get("links") or {}).items():
+        held = f", holds {' '.join(link['held'])}" if link.get("held") else ""
+        out.append(f"  {link['type']} link {key} on {', '.join(link['boundaries'])}{held}")
+    out += [f"  spring {key} between {' and '.join(s['between'])}" for key, s in (given.get("springs") or {}).items()]
+    out += [f"  point mass on {key}: {_authored(doc, f'{where}.connections.point_masses.{key}.mass')}"
+            for key in given.get("point_masses") or {}]
+    return out

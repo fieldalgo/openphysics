@@ -33,7 +33,8 @@ import warnings
 
 import numpy as np
 
-from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mesh3d_hexahedra, mesh3d_locking, thermal3d as t3, thermal3d_natural
+from . import (_small_strain, _stiff_cells, anisotropic3d, fatigue_life, mechanics_connections3d as connected, mesh3d_hexahedra,
+               mesh3d_locking, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1177,6 +1178,8 @@ class _SolidResult(_Cells):
         solid_reaction = np.asarray(self.solid.reaction_force)
         free = np.ones((len(self.node_coordinates), 3), dtype=bool)
         free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
+        if getattr(self, "model", None) is not None:             # there residual_force is what the connections carry
+            free[self.model.touched] = False
         residual = np.asarray(self.solid.residual_force)
         result["reaction_force"] = ta(solid_reaction.sum(axis=0), "reaction_force")
         result["force_imbalance"] = ta((np.asarray(self.solid.applied_force) + solid_reaction).sum(axis=0),
@@ -1482,6 +1485,8 @@ _ELASTIC_BOUNDARY_KEYS = (("supports", "A support"), ("traction", "A load"), ("g
 ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
     "node_coordinates", "tetrahedra", "tetrahedron_regions", "displacement", "strain", "stress", "von_mises_stress",
     "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
+#: with bolts or connections only
+ELASTIC_FIELDS["bond_force"] = ("bond_force", "nodes", ["x", "y", "z"])
 
 
 #: what a thin plate on long ten-node tetrahedra is better solved as (``W-P2-THIN-PLATE``)
@@ -1489,6 +1494,15 @@ THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
 #: what a bent body of boxes and slab layers is better solved on (``mesh3d_hexahedra.fits``)
 ON_HEXAHEDRA = ('hexahedra (mesh.element_type "hexahedron", element_order 2; one cell across the thickness is enough for '
                 "displacements, frequencies and corner_stress, the stress saved as cell means needs six)")
+
+
+def _unlocked(doc):
+    """What a static document on linear tetrahedra is better solved with, as ``_stiff_cells.note`` names it."""
+    if connected.uses(doc.sole_physics()[1]):
+        return "ten-node tetrahedra in Python (galerkin's solve_connected_elasticity_3d on a QuadraticMesh3D)"
+    if mesh3d_hexahedra.fits(doc.component):
+        return ON_HEXAHEDRA
+    return "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached"
 
 
 def _slots_elastic():
@@ -1517,7 +1531,9 @@ def _slots_elastic():
            refused("prescribed_displacement", component_support_refusal(ELASTIC)),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
                    "give the weight as body_force_density (such as [\"0 N/m^3\", \"0 N/m^3\", \"-77000 N/m^3\"])"),
-           refused("force", "point loads are not supported; give a traction on a boundary"),
+           refused("force", "point loads are not supported; give a traction on a boundary, or a force on a link "
+                   "(connections.links)"),
+           *connected.slots(p, static=True),
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{ELASTIC} solves the 3d body; plane is a 2D key")]
@@ -1608,7 +1624,8 @@ def validate_elasticity3d(doc) -> None:
     comp = doc.component
     check_materials(doc, plan, ELASTIC_KEYS, ELASTIC)
     anisotropic3d.check_axes(doc, plan, path, expansion=False)
-    if not p.get("supports"):
+    connected.validate(doc, plan, comp, p, path, _check_name)
+    if not p.get("supports") and not connected.holds(p):
         _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
                 "E-KEY-MISSING")
     for key, need in _ELASTIC_BOUNDARY_KEYS:
@@ -1623,7 +1640,7 @@ def validate_elasticity3d(doc) -> None:
                     "entry", f"{path}.gauge_pressure.{boundary}")
     if p.get("body_force_density") is not None:
         _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
-    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
+    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}] + connected.link_boundaries(p)
     support_notes(doc, plan, comp, named, path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {ELASTIC} supports only {{"type": "single"}}', "study.type")
@@ -1788,33 +1805,59 @@ def elasticity3d_supports(document, mesh) -> dict:
 def check_elasticity3d(document, mesh) -> None:
     """Refuse a ``mechanics.elasticity3d`` document on a mesh as ``run`` refuses it before the solve: a mesh
     over the size bound (``E-MESH-COUNT``), everything ``elasticity3d_supports`` refuses, supports that leave
-    a body free to move or turn, and the load rules on the mesh. Nothing is solved."""
+    a body free to move or turn, and the load rules on the mesh. Nothing is solved. With ``connections``, or while a
+    bolt is tightened, only the solver counts the free motions: such a refusal comes from ``run``."""
     doc, mesh, route, built = _accepted(document, mesh, "check_elasticity3d", ELASTIC)
     check_size(mesh)
     fixed, _by_key, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, axes)
+    _check_held(doc, mesh, fixed, route)
+    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
+    _connect(doc, mesh, built, axes, traction, load_mesh)
+
+
+def _check_held(doc, mesh, fixed, route):
+    """``check_rigid_motions``, unless connections may hold what the supports do not: the engine counts those."""
+    if not doc.sole_physics()[1].get("connections"):
+        check_rigid_motions(doc, mesh, fixed, route)
+
+
+def _connect(doc, mesh, built, axes, traction=None, load_mesh=None):
+    """The ``mechanics_connections3d.Model`` of a document with bolts or connections, else None. The joints are checked."""
+    connected.check_joints(doc.sole_physics()[1], mesh, f"physics.{doc.sole_physics()[0]}")
+    if not connected.uses(doc.sole_physics()[1]):
+        return None
+    return connected.model(doc, mesh, built, axes, traction, mesh if load_mesh is None else load_mesh,
+                           _modes_bound(), check_size)
 
 
 @mesh3d_locking.reported
 def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     """``direct``: whether the solve may factorise, None for the kind's own rule."""
     from galerkin.elasticity3d import solve_elasticity_3d
-    name, _p = doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     check_size(mesh, comp=doc.component)
     fixed, supports, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
+    _check_held(doc, mesh, fixed, route)
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
+    model = _connect(doc, mesh, built, axes, traction, load_mesh)
     kwargs = elastic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
+    tightened, solve_mesh, tied = None, mesh, fixed
     try:
-        solid = solve_elasticity_3d(load_mesh, traction=traction or None,
-                                    direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
+        if model is None:
+            solid = solve_elasticity_3d(load_mesh, traction=traction or None,
+                                        direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
+        else:
+            tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
+            supports, solve_mesh = model.by_key, model.mesh
+            tied = [*model.fixed, *((n, c) for n in model.touched.tolist() for c in range(3))]
+    except DocumentError:
+        raise
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
             _refuse_unsolved(mesh, exc)
@@ -1830,19 +1873,26 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     if not finite:
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
-    _check_solved(name, solid, fixed, _load_scale(mesh, solid))
-    _stiff_cells.note(doc, mesh, solid, kwargs, "mesh.element_size",
-                      ON_HEXAHEDRA if mesh3d_hexahedra.fits(doc.component) else
-                      "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
-    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
-    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
+    _check_solved(name, solid, tied, _load_scale(solve_mesh, solid))
+    _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size", _unlocked(doc))
+    _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
+    # the second solve of the deformed body knows no bolts or links
+    checked = {} if model is not None else _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs,
+                                                                         direct_fallback=direct_fallback(mesh))
+    held = connected.support_faces(doc, mesh, built, axes, model) if p.get("joints") else []
+    joints = connected.joint_states(p, load_mesh, solid, held, traction) if model is None else (
+        connected.joint_states(p, solve_mesh, solid, held, model.traction, model.touched, tightened))
+    clamped = [] if model is None else connected.clamped_states(p, model, solid, tightened)
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve, **checked}, built,
-                                   axes)
+                                   axes, model, tightened, joints)
+    connected.warn(doc, f"physics.{name}", joints, clamped, {} if model is None else connected.pushing(p, solid),
+                   loaded=tightened is not solid)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
-               *rounding_lines(rounding_summary([solid])), *_small_strain.note_time(checked)]
+               *result.connection_lines(),
+               *rounding_lines(rounding_summary([solid])), *(_small_strain.note_time(checked) if checked else [])]
     t3._finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve_elastic(d, m, route, b, 0.0, False, direct))
     result.summary()
     return result
@@ -1850,7 +1900,12 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
 
 class Elasticity3DRunResult(_SolidResult):
     """The result of a ``mechanics.elasticity3d`` run: the mesh (``galerkin.Mesh3D``, metres; without the load
-    tags), the elastic solution (``Elasticity3DResult``) and the route."""
+    tags), the elastic solution (``Elasticity3DResult``) and the route.
+
+    With bolts or connections ``solid`` is a ``ConnectedElasticity3DResult`` under the loads and ``tightened``
+    the one of the bolts alone (None when no bolt gives an ``axial_force``). With bolts ``mesh`` holds a node on
+    each side of their sections; ``bonded_mesh`` is the mesh as it was generated. ``joints`` is
+    ``mechanics_connections3d.joint_states``."""
 
     result_format = RESULT_FORMAT_ELASTIC
     field_layout = FIELD_LAYOUT_ELASTIC
@@ -1859,10 +1914,14 @@ class Elasticity3DRunResult(_SolidResult):
 
     fields = ELASTIC_FIELDS
 
-    def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None, model=None, tightened=None,
+                 joints=None):
         self.doc = doc
-        self.mesh = mesh
+        self.bonded_mesh = mesh
+        self.model, self.tightened = model, tightened
+        self.mesh = mesh if model is None or model.split is None else model.split.mesh
         self.solid = solid
+        self.joints = joints or {}
         self.route = route
         self.supports = supports
         self.axes = axes
@@ -1878,7 +1937,24 @@ class Elasticity3DRunResult(_SolidResult):
         density = np.einsum("tij,tij->t", np.asarray(self.solid.stress), np.asarray(self.solid.strain))
         return 0.5 * float(np.dot(vol, density))
 
+    def reaction_force_by_support(self) -> dict:
+        if self.model is None or self.model.split is None:
+            return super().reaction_force_by_support()
+        faces = {key: thermal3d_natural.selection_faces(self.doc, self.bonded_mesh, self.built, key) for key in self.axes}
+        return support_forces(self.bonded_mesh.nodes, faces, self.axes,
+                              self.model.split.gather(np.asarray(self.solid.reaction_force).T).T)
+
+    def connection_lines(self) -> list:
+        """What a run prints about its bolts and joints."""
+        bolts = {} if self.model is None else self.solid.pretension_sections
+        return [f"bolt {key}: adjustment {state.adjustment:.12g} m, axial_force {state.axial_force:.12g} N"
+                for key, state in bolts.items()] + [
+                f"joint {key}: maximum_normal_stress {state['maximum_normal_stress']:.12g} Pa"
+                + ("" if state["normal_force"] is None else f", normal_force {state['normal_force']:.12g} N")
+                + (" (opens)" if state["opens"] else "") for key, state in self.joints.items()]
+
     def arrays(self) -> dict:
+        more = {} if self.model is None else {"bond_force": np.asarray(self.solid.bond_force, dtype=float)}
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                 **self.cell_arrays(),
@@ -1888,7 +1964,7 @@ class Elasticity3DRunResult(_SolidResult):
                 "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
                 "applied_force": np.asarray(self.solid.applied_force, dtype=float),
                 "reaction_force": np.asarray(self.solid.reaction_force, dtype=float),
-                "residual_force": np.asarray(self.solid.residual_force, dtype=float),
+                "residual_force": np.asarray(self.solid.residual_force, dtype=float), **more,
                 "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
                 "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
 
@@ -1917,9 +1993,9 @@ class Elasticity3DRunResult(_SolidResult):
                   "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
                   "mesh": {"nodes": int(self.mesh.num_nodes), self.cells: self.cell_count(),
-                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                           "boundary_tags": sorted(self.bonded_mesh.tagged_faces)},
                   "study": {"type": "single"}}
-        result["supports"] = dict(p["supports"])
+        result["supports"] = dict(p.get("supports") or {})
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
         result["traction"] = {t: ta(v, "traction") for t, v in (p.get("traction") or {}).items()}
@@ -1932,6 +2008,9 @@ class Elasticity3DRunResult(_SolidResult):
         result["strain_energy"] = vo(self.strain_energy, "strain_energy")
         if self.mesh_check is not None:
             result["mesh_check"] = self.mesh_check.summary()
+        if self.model is not None:
+            result["force_imbalance"] = ta(connected.external_force(p, self.solid), "force_imbalance")
+        result.update(connected.summary_entries(p, self.tightened, self.solid, self.joints))
         results_common.dumps_summary(result)
         return result
 
@@ -1960,6 +2039,7 @@ def summary_elasticity3d(doc) -> str:
     out.append("  no body_force_density" if body is None
                else f"  body_force_density {_authored(doc, where + '.body_force_density')}")
     out += anisotropic3d.text_lines(doc)
+    out += connected.text_lines(doc)
     out.append(f"  result: {RESULT_FORMAT_ELASTIC}; layout: {field_layout_text(doc, 'elasticity3d', FIELD_LAYOUT_ELASTIC)}")
     return "\n".join(out)
 
@@ -2001,6 +2081,7 @@ def _slots_modes():
            {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
             "required": True},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+           *connected.slots(p, static=False),
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{MODES} solves the 3d body; plane is a 2D key"),
@@ -2053,7 +2134,10 @@ def validate_modes3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MODES_KEYS, MODES)
-    held = check_supports(plan, comp, p, path, MODES)
+    connected.validate(doc, plan, comp, p, path, _check_name)
+    held = [] if connected.holds(p) and not p.get("supports") and not p.get("prescribed_displacement") else (
+        check_supports(plan, comp, p, path, MODES))
+    held = held + connected.link_boundaries(p)
     count = p["mode_count"]
     if count < 1:            # as em.cavity3d refuses a mode count the search cannot give
         _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
@@ -2094,7 +2178,7 @@ def _held_components(doc, mesh, route, built, quadratic):
     """``displacement_inputs`` on the vertices, with the rigid motions checked there; with ``quadratic`` then on every
     ten-node dof of the supports' faces."""
     held = displacement_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, held[0], route)
+    _check_held(doc, mesh, held[0], route)
     return held if quadratic is None else displacement_inputs(doc, mesh, built, quadratic)
 
 
@@ -2134,28 +2218,38 @@ def check_modes3d(document, mesh) -> None:
     bound, the supports, a free motion, and a mode count above the free displacement components."""
     doc, mesh, route, built = _accepted(document, mesh, "check_modes3d", MODES)
     quadratic = quadratic_space(doc, mesh)
-    fixed = _held_components(doc, mesh, route, built, quadratic)[0]
+    fixed, _by_key, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
+    _connect(doc, mesh, built, axes)
 
 
 @mesh3d_locking.reported
 def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_modes3d import solve_structural_modes_3d
-    name, _p = doc.sole_physics()
+    name, p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic = quadratic_space(doc, mesh)
     fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
-    if quadratic is not None:                    # linear tetrahedra are judged by the modes themselves
+    model = _connect(doc, mesh, built, axes)
+    if quadratic is not None:
         mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
+    elif model is not None:                      # without connections linear tetrahedra are judged by the modes themselves
+        mesh3d_locking.warn(doc, mesh, fixed)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"physics.{name}: the eigen solve is not finite; check youngs_modulus and mass_density")
     try:
-        modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
+        if model is None:
+            modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
+        else:
+            from galerkin.structural_connections3d import solve_connected_modes_3d
+            modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
+        if model is not None:
+            raise connected.engine_refusal(exc, f"physics.{name}", p, nonfinite) from exc
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the eigen solve failed: {exc}", path=f"physics.{name}",
@@ -2278,6 +2372,8 @@ class Modes3DRunResult(_Cells):
         result["maximum_relative_residual"] = float(np.max(self.modes.relative_residual))
         result["mass_total"] = {"value": self.mass_total, "unit": "kg"}
         result["close_pairs"] = self.close_pairs()
+        if p.get("connections"):
+            result["connections"] = connected.echo(p)
         results_common.dumps_summary(result)
         return result
 
@@ -2294,6 +2390,7 @@ def summary_modes3d(doc) -> str:
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
         f"  {supports_words(p)}; other exterior faces free",
+        *connected.text_lines(doc),
         *(["  element_order 2 (ten-node tetrahedra)"]
           if p.get("element_order") == 2 and not mesh3d_hexahedra.wanted(doc.si) else []),
         f"  result: {RESULT_FORMAT_MODES}; layout: "

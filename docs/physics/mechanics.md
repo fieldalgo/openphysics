@@ -98,6 +98,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   lossless response at a list of frequencies, admittance and impedance of a driven electrode
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
+- [Bolts, joints, links and springs of a 3D component](../packages/simcase/mechanics_connections3d.md):
+  bolt preload and how it changes under load, a warning where a joint opens, rigid and distributing links, springs, point masses
 - [J2 plasticity of a 3D component along a load path (`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
   one `3d` component, per-material E, ν, yield stress and linear hardening, supports and prescribed displacements, loading, unloading and reversal
 - [Finite-strain J2 plasticity of a 3D component (`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md):
