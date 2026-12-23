@@ -224,7 +224,42 @@ def graded(name, size="1 mm"):
 def grading_warnings(data):
     doc = Document.from_dict(copy.deepcopy(data))
     doc.validate()
-    return [(d.severity, d.path) for d in doc.diagnostics if d.code == "W-MESH-GRADING-UNUSED"]
+    return [(d.severity, d.path) for d in doc.diagnostics if d.code == "W-MESH-INPUT-UNUSED"]
+
+
+def sizes_on_what_is_not_meshed():
+    """(document, the path of the size, what it is given to)"""
+    post = example("flow_channel_post")
+    post["geometry"]["components"]["channel"]["features"][0]["element_size"] = "0.05 mm"
+    piles = example("porous_sheet_pile_seepage")
+    piles["geometry"]["components"]["ground"]["features"][1]["element_size"] = "0.05 m"
+    layers = example("transient_plate")
+    (name, comp), = layers["geometry"]["components"].items()
+    assert comp["background"]["material"] is None
+    comp["background"]["element_size"] = "1 mm"
+    return {"a void feature": (post, "geometry.components.channel.features[0].element_size"),
+            "a segment": (piles, "geometry.components.ground.features[1].element_size"),
+            "a void background, 3D": (layers, f"geometry.components.{name}.background.element_size")}
+
+
+@pytest.mark.parametrize("what", ["a void feature", "a segment", "a void background, 3D"])
+def test_an_element_size_on_what_is_not_meshed_is_said_and_taken(what):
+    data, path = sizes_on_what_is_not_meshed()[what]
+    assert grading_warnings(data) == [("warning", path)]
+    (key,) = [k for k in ("features", "background") if f".{k}" in path]
+    (comp,) = data["geometry"]["components"].values()
+    holder = comp[key] if key == "background" else comp[key][int(path.split("[")[1][0])]
+    holder["element_size"] = {"value": holder["element_size"], "accept": {"W-MESH-INPUT-UNUSED": "the void was a region before"}}
+    said = [d for d in Document.from_dict(copy.deepcopy(data)).diagnostics if d.code == "W-MESH-INPUT-UNUSED"]
+    assert [d.acknowledged for d in said] == ["the void was a region before"]
+    del holder["element_size"]
+    assert grading_warnings(data) == []
+
+
+def test_the_size_of_a_void_is_not_counted_in_the_mesh_estimate():
+    data = example("flow_channel_post")
+    data["geometry"]["components"]["channel"]["features"][0]["element_size"] = "1 um"      # counted, 2.3 million triangles
+    assert len(grading_warnings(data)) == 1
 
 
 @pytest.mark.parametrize("types", REGION_TYPES)

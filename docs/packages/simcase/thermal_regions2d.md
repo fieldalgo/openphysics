@@ -152,7 +152,7 @@ fan's or free convection's value: it decides the answer far more than k does.
   at most 33 degrees); `element_count_limit` (default 600000) refuses a mesh whose
   estimated element count is larger (`E-MESH-ESTIMATE`). `subdivision_count` is
   refused, and `grading`, which only `em.modes2d` reads, is not used and gives the warning
-  `W-MESH-GRADING-UNUSED`. A version 1 block may add `mesh.controls`
+  `W-MESH-INPUT-UNUSED`. A version 1 block may add `mesh.controls`
   (`element_size`, `refinement_distance`, `circle_segment_count` on its selections).
 - `study` `{"type": "single"}`; `results.plots` must be false. `results.mesh_check` (steady heat, not axisymmetric) solves
   the document again on a finer mesh: [Is the mesh fine enough?](mesh_check.md).
