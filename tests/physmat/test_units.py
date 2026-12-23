@@ -1596,6 +1596,9 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
                   # simcase's mechanics.cohesive2d documents: the weights of the load and control patterns
                   "load_pattern_weight": ("1",),
+                  # simcase's mechanics.cohesive3d documents: the front in strips across the width
+                  "strip_count": ("1",), "delaminated_length_increase": L_MENU,
+                  "delaminated_area_increase": ("m^2",), "front_spread": L_MENU, "strip_edges": L_MENU,
                   "softening_zone_element_count": ("1",)}
 
 
@@ -2305,7 +2308,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                        "curve_electric_force_per_depth": "N/m", "electric_force_per_depth": "N/m", "unbiased_frequency": "Hz"}.items():
         assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
     assert units.quantity("modal_electric_potential").unit == "V"
-    assert len(units._ENTRIES) == 645 and len(names) == 895
+    # simcase's mechanics.cohesive3d documents add the front's five names: 645 and 895 until then.
+    assert units.quantity("strip_count").places == ("document",)
+    for name in ("delaminated_length_increase", "delaminated_area_increase", "front_spread", "strip_edges"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 650 and len(names) == 900
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
