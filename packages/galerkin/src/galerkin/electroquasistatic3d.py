@@ -168,7 +168,8 @@ def solve_transient_electroquasistatic_3d(mesh: Mesh3D, *, time, relative_permit
     conductors take their values at time[0] at once: free charge keeps its place and only the polarization
     follows, which is the state at index 0. For a later jump, end the run there and start another from the last
     potential. time_integration: "sdirk2" (two stages, second order, L-stable) or "backward_euler"; the step
-    may vary, and each run of equal steps is factorized once.
+    may vary, and each run of equal steps is factorized once. "sdirk2" can reverse the sign of a relaxing charge when
+    the step is longer than 2.4 relaxation times eps/sigma; a RuntimeWarning says so when a material is affected.
     """
     _refuse_text(time=time, relative_permittivity=relative_permittivity,
                  electrical_conductivity=electrical_conductivity, conductors=conductors, ground=ground,
