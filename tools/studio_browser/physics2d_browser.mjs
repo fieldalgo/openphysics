@@ -238,8 +238,8 @@ async function chooser(browser) {
       tabbed.push(reached.at(-1)[0]); await page.keyboard.press('Tab');
     }
     const icons = new Set(m.cards.map(c => c.icon)).size;
-    const ok = m.cards.length === 8 && m.cards.every(c => c.iconBottom < m.height && c.titleBottom < m.height && c.width >= 200 && c.description) &&
-      m.scroll <= 0 && JSON.stringify(tabbed) === JSON.stringify(reading) && icons === 8;
+    const ok = m.cards.length === 9 && m.cards.every(c => c.iconBottom < m.height && c.titleBottom < m.height && c.width >= 200 && c.description) &&
+      m.scroll <= 0 && JSON.stringify(tabbed) === JSON.stringify(reading) && icons === 9;
     record(`C7 ${lang} ${w}x${h}`, ok, {cards: m.cards.map(c => [c.id, c.width, c.iconBottom, c.titleBottom, c.description]), scroll: m.scroll, tabbed, reading, icons,
       korean: lang === 'ko' ? m.cards.map(c => c.title) : undefined});
     record(`C7 ${lang} ${w}x${h} every title reachable in the visible pane`, reached.every(x => x[5]), {reached});

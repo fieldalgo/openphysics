@@ -500,9 +500,10 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-/* seven cards: two rows of four at >= 1200 px, a 56 px icon band, so both rows' titles show without scrolling at
+/* nine cards: two rows of five at >= 1260 px (four in a row from 1200 px), a 56 px icon band, so both rows' titles show without scrolling at
    1280 x 800 and 1440 x 900 (C7); each card's description is short (workspace-applications.mjs) */
 @media (min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.cards button[data-template]::before{height:56px;font-size:40px;margin-bottom:10px}}
+@media (min-width:1260px){.cards{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 14px}.cards button[data-template]{padding:0 14px 16px}.cards button[data-template]::before{height:48px;margin:0 -14px 10px}}
 @media (min-width:1400px){.cards{max-width:1240px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
