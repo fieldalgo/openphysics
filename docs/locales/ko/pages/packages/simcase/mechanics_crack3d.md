@@ -94,7 +94,7 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 ## 한계
 
 - 단순한 상자 안의 평면 균열 하나, 등방 선형 탄성 재료 하나만 다룹니다. 모서리 균열, 구멍, 필렛, 균열면의 접촉은 없습니다(겹치면 경고합니다).
-- [피로 수명](crack_life.md)은 폭 전체 균열과 상자 안에 묻힌 원형 균열에서만 요청하면 구합니다(`results.crack_growth`). 다른 균열은 여러 실행의 K를 [`galerkin.crack_growth`](../galerkin/crack_growth.md)에 넣습니다.
+- [피로 수명](crack_life.md)은 폭 전체 균열, 상자 안에 묻힌 원형 균열, 표면 균열에서 요청하면 구합니다(`results.crack_growth`). 다른 균열은 여러 실행의 K를 [`galerkin.crack_growth`](../galerkin/crack_growth.md)에 넣습니다.
 - 독립 코드와 비교하지 않았습니다. macOS와 Windows에서 돌리지 않았습니다.
 
 ```sh
