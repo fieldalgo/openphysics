@@ -163,6 +163,14 @@ print(json.dumps({k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest
 """
 
 
+def test_k4_the_run_states_its_final_optimality_residual(cantilever):
+    """Registered 2026-12-23: the summary's and the log's residual is the engine's last one, bit for bit."""
+    engine = float(cantilever.optimization.optimality_residual[-1])
+    stated = cantilever.summary()["optimality_residual"]
+    assert stated["value"] == engine > 0 and "optimum" in stated["meaning"]
+    assert any(f"optimality residual {engine:.3g} (0 at an optimum)" in line for line in cantilever.log)
+
+
 def test_t4_bit_identical_in_one_process_and_in_a_fresh_one(cantilever):
     again = run(Document.from_dict(t1()), verbose=False)
     fresh = subprocess.run([sys.executable, "-c", FRESH], input=json.dumps(t1()), capture_output=True, text=True,

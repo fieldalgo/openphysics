@@ -142,6 +142,12 @@ def parameters(p) -> dict:
     return out
 
 
+#: ``summary.json``'s sentence on the optimality residual, for a reader who does not know the term
+OPTIMALITY_RESIDUAL_MEANING = (
+    "How far the final design is from an optimum: 0 where no small shift of material lowers the compliance any further, "
+    "and larger the more such a shift still would.")
+
+
 def check_step(v, path) -> None:
     """Refuse a move limit at or below the tolerance: the first update would already stop as converged."""
     move, tolerance = v["move_limit"], v["relative_tolerance"]
@@ -297,7 +303,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                  built, axes)
     c = np.asarray(opt.compliance)
     printed = [doc.summary(), f"{opt.iteration_count} update(s), {opt.reason}; compliance {c[0]:.12g} J at the start, "
-               f"{c[-1]:.12g} J at the end; volume fraction {float(np.asarray(opt.volume_fraction)[-1]):.12g}"]
+               f"{c[-1]:.12g} J at the end; volume fraction {float(np.asarray(opt.volume_fraction)[-1]):.12g}; "
+               f"optimality residual {result.optimality_residual:.3g} (0 at an optimum)"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -350,6 +357,11 @@ class Topology3DRunResult:
     @property
     def reason(self) -> str:
         return str(self.optimization.reason)
+
+    @property
+    def optimality_residual(self) -> float:
+        """The final design's relative first-order optimality residual (1): 0 at an optimum."""
+        return float(np.asarray(self.optimization.optimality_residual)[-1])
 
     @property
     def maximum_displacement(self) -> float:
@@ -412,6 +424,7 @@ class Topology3DRunResult:
                   "final_volume_fraction": float(np.asarray(self.volume_fraction)[-1]),
                   "last_relative_update": (float(np.asarray(self.relative_update)[-1])
                                            if len(np.asarray(self.relative_update)) else None),
+                  "optimality_residual": {"value": self.optimality_residual, "meaning": OPTIMALITY_RESIDUAL_MEANING},
                   "maximum_displacement": vo(self.maximum_displacement, "maximum_displacement")}
         results_common.dumps_summary(result)
         return result
