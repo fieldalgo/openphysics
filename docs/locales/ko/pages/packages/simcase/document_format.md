@@ -263,6 +263,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-POTENTIAL-JUMP` | 전위가 다른 두 도체가 틈 없이 맞닿은 `em.transient_electroquasistatic2d`, `em.electroquasistatic2d`, `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` 결과. 모서리 가까이의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값입니다. `admittance_matrix`에서는 적은 전위와 상관없이([준정전](em_electroquasistatic2d.md#경고)) |
 | `W-CHARGE-REVERSAL`, `W-QUASISTATIC` | 걸음이 너무 길어 이완하는 전하의 부호를 풀이가 뒤집은 `em.transient_electroquasistatic2d`(또는 `3d`) 결과, `study.time`에서. 빠진 유도나 파동 전파가 영향을 주는 주파수와 크기의 `em.electroquasistatic2d`(또는 `3d`) 결과, `physics.<이름>.frequency`에서([준정전](em_electroquasistatic2d.md#경고)) |
 | `W-POTENTIAL-JUMP` | 전위가 다른 두 경계가 틈 없이 맞닿은 `em.electrostatics2d`, `em.electrostatics3d`, `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` 결과. 모서리의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값임. 적은 전위와 상관없이 도체를 1 V 차이로 두는 `capacitance_matrix`에도 붙음([정전기](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)) |
+| `W-CONCENTRATION-OVERSHOOT` | 반응도 지정 플럭스도 없는 화학종이 지정 농도, bulk 농도, 초기 농도의 범위를 그 폭의 5 %보다 많이 벗어난 `species.transport2d` 결과. 농도가 빨리 변하는 곳의 메시가 너무 거침([화학종 수송](species_transport2d.md#결과)) |
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
