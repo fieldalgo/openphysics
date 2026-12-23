@@ -731,23 +731,24 @@ def test_s15_one_ac_solve_costs_at_most_1_5_complex_factorisations(monkeypatch):
     assert ratio <= 1.5
 
 
-# ---- S5: the depletion capacitance and its order ---------------------------------------------------------
+# ---- S5r: the depletion capacitance and its order, reduced ----------------------------------------------
 
 @pytest.mark.slow
-def test_s5_the_depletion_capacitance_converges_to_the_closed_form():
-    """G2's strip (1e23 m^-3, 4 um), reverse 0, 1, 5 and 20 V, h = 5, 2.5 and 1.25 nm: C(0) against
-    sqrt(e eps N / (4 (V_bi + V_R - 2 V_T))) within 1e-3 on the finest mesh, observed order at least 1.8. Slow (about 26 minutes)."""
+def test_s5r_the_depletion_capacitance_converges_to_the_closed_form():
+    """S5 reduced (post hoc, for the time limit): G2's strip, reverse 0, 1 and 5 V, h = 10, 5 and 2.5 nm, the
+    same gate (within 1e-3 on the finest mesh, observed order at least 1.8). The registered S5 (to 20 V, h down to
+    1.25 nm, 26 minutes) is studies/semiconductor_small_signal_s5.py. Slow (about 3 minutes)."""
     n_doping, ni, length, height = 1e23, 1e16, 4e-6, 1e-8
-    reverses = (0.0, 1.0, 5.0, 20.0)
+    reverses = (0.0, 1.0, 5.0)
     errors = []
-    for divisions in (800, 1600, 3200):
+    for divisions in (400, 800, 1600):
         _, sweep = pn_strip(n_doping, ni, length=length, divisions=divisions, height=height,
-                            ohmic_contacts={"left": [-r for r in reverses], "right": 0.0}, bias_step=0.5,
+                            ohmic_contacts={"left": [-r for r in reverses], "right": 0.0}, bias_step=1.0,
                             frequency=[1e3])
         errors.append([r_.small_signal.quasi_static_capacitance_per_depth[0, 0]
                        / depletion_capacitance(n_doping, ni, r, height) - 1 for r, r_ in zip(reverses, sweep)])
     errors = np.abs(np.array(errors))
     order = np.log2(errors[1] / errors[2])
-    print("S5 errors per level (rows) and reverse bias (columns):", errors.tolist(), "order", order.tolist())
+    print("S5r errors per level (rows) and reverse bias (columns):", errors.tolist(), "order", order.tolist())
     assert np.all(errors[2] <= 1e-3)
     assert np.all(order >= 1.8)
