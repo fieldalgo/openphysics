@@ -31,7 +31,7 @@
 | 정상 열전도 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive` | Python만 | 아니요 | [문서](packages/galerkin/adaptive2d.md#검증) |
 | 정상 열전도 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive3d.md#검증) |
 | 영역 전도도 축소기저 스윕 | 2D | 정상 | 선형 | `reduced_basis` | Python만 | 아니요 | [문서](packages/galerkin/reduced_basis.md#검증) |
-| 주기 단위 셀: 유효 전도도와 강성 | 2D, 3D | 정상 | 선형 | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | 아니요 | [문서](packages/simcase/homogenization.md#검증) |
+| 주기 단위 셀: 유효 전도도와 강성 | 2D, 3D | 정상 | 선형 | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | 일부 | [문서](packages/simcase/homogenization.md#검증) |
 | **전기 전도와 줄 가열** | | | | | | | |
 | 정상 전기 전도 | 2D | 정상 | 선형 | `electric` | `electric.steady2d` | 아니요 | [문서](packages/galerkin/electric_steady2d.md#검증과-한계) |
 | 정상 줄 가열 | 2D | 정상 | 선형; 비선형 σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | 예 | [문서](packages/galerkin/temperature_joule_heating.md) |
@@ -105,7 +105,7 @@
 | 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_modes.md#검증) |
 | 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_buckling.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 아니요 | [문서](packages/simcase/frame3d.md#검증) |
-| 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | `mechanics.topology2d` | 아니요 | [문서](packages/simcase/mechanics_topology2d.md#검증) |
+| 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | `mechanics.topology2d` | 예 | [문서](packages/simcase/mechanics_topology2d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
 | 양해법 동역학(유한 변형률) | 3D | 과도 | 비선형 | `explicit_dynamics3d` | Python만 | 아니요 | [문서](packages/galerkin/explicit_dynamics3d.md#검증) |
 | 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | `mechanics.poroelasticity2d` | 아니요 | [문서](packages/simcase/porous2d.md#검증) |

@@ -19,7 +19,7 @@ export const COUPLED_TEMPLATES=Object.freeze([
 export const VIEW_TEMPLATES=Object.freeze([
  Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Run eddy-current or machine examples, then step through their fields in time or angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'}),
  Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Edit a plate\'s or shell\'s plies, edges and loads, then read deflection and forces.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'}),
- Object.freeze({id:'physics2d',title:'2D physics',status:'Steady flow on a 2D mesh',available:true,description:'Open a 2D flow example or document, edit its values, run it, and read its fields and flows.',scope:'Stokes or Navier–Stokes · planar or axisymmetric · arrows, streamlines, boundary forces'})
+ Object.freeze({id:'physics2d',title:'2D physics',status:'Flow, topology and periodic cells · 2D',available:true,description:'Open a flow, topology or periodic-cell document, edit its values, run it, read its fields.',scope:'Stokes or Navier–Stokes flow · minimum-compliance topology · effective stiffness or conductivity of a cell'})
 ]);
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
@@ -224,7 +224,7 @@ export const CHOOSER_NOTES=Object.freeze([
  'Heated silicon waveguide: a multiphysics model of steady heat and optical modes on one mesh. Add or remove physics and couplings, check them before running, and run every physics in solve order. File › Save keeps the model with its runs, their names and pins, and the without-heater results.',
  'Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.',
  'Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.',
- '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; Cancel ends a run.'
+ '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces; minimum-compliance topology optimization; the effective stiffness or conductivity of a periodic cell. Cancel ends a run.'
 ]);
 export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dimensions you entered and runs you completed are kept, and Undo takes the choice back between the optical, steady heat and Joule heating models. The heated silicon waveguide has its own Undo for its edits: to leave it, choose another model here.';
 // The restore box waits until the stored records have been read: the latest record and the
