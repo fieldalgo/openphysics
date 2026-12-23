@@ -1128,9 +1128,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONCENTRATION-JUMP of species.transport2d and electrochemistry.tertiary2d (two concentrations that meet without
     # a gap): 123 and 52 until then.
     # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 154 and 77 until then.
-    assert len(codes) == 270
+    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95 until
+    # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
+    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE of their core loss: 97 until
+    # then.
+    assert len(codes) == 272
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 175
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 177
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1511,7 +1515,8 @@ APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
                    "flux_density_exponent": ("1",)}
-CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1"}
+CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1",
+                         "core_loss": "W", "core_loss_per_depth": "W/m"}      # the totals of simcase's core_loss block
 # The registry addition of nonlinear magnetostatics: the B-H model inputs, the secant inductances and the
 # coenergies, flux linkages and Newton records (output only).
 NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initial_relative_permeability": ("1",),
@@ -2772,9 +2777,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert "api" in units.quantity("maximum_path_length").places
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
-    # 771 until then.
+    # 771 until then. simcase's em.eddy_current2d documents read it.
     applied = units.quantity("applied_magnetic_flux_density")
-    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("api",), ("vector",), True)
+    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("document", "api"), ("vector",), True)
     # galerkin.core_loss adds core_loss_density, hysteresis_loss_density and excess_loss_density (api, result; reference_
     # role), classical_loss_density and periodicity_gap (results), frequency_exponent and flux_density_exponent (api) and
     # the reference_ role of magnetic_flux_density: 590 and 772 until then.
@@ -3114,7 +3119,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and an api place for load_factor: 645 and 895 until then.
     assert units.quantity("load_factor").places == ("api", "result")
     assert units.quantity("fracture_toughness").places == ("api",)
-    assert len(units._ENTRIES) == 869 and len(names) == 1159
+    # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
+    # loss-law coefficients: 656 and 906 until then.
+    for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
+        assert "document" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 871 and len(names) == 1161
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

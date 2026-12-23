@@ -38,6 +38,7 @@ In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.
 | `physics.<n>.coils` | axisymmetric only: `{name: {"region": r, "turn_count": N, "current": I}}` or `"electric_potential": V` with `"resistance": R` (required then), a stranded coil |
 | `physics.<n>.prescribed_magnetic_vector_potential` | `{boundary: Wb/m}`, flux walls; required on a planar component (the return path), optional on an axisymmetric one (A_phi = 0 on the axis) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
+| `physics.<n>.core_loss` | optional: the loss law of each core region and the `period`; see [Core loss](#core-loss) |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced, at most 20,001 instants |
 
 A drive is a constant (acting from the first step), `{"waveform": "sine", "amplitude", "frequency", "phase"}`
@@ -55,6 +56,27 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
 (axisymmetric) per conductor or coil and instant, and the Joule power and magnetic energy per instant (per metre of
 depth on a planar component). `summary.json` gives per conductor or coil the current and the drive at the last
 instant and their largest magnitudes, the loss and energy at the last instant and the largest loss.
+
+## Core loss
+
+The optional `core_loss` block gives the magnetic loss of core regions over the **last** `period` of the run, for any periodic
+waveform (iGSE). Laws and coefficients are those of [`em.eddy_current2d`](em_eddy_current2d.md#core-loss); this type also needs the period:
+
+```json
+"core_loss": {"regions": {"core": {"law": "steinmetz", ...}}, "period": "20 ms"}
+```
+
+- The period is a whole number of time steps, at least 2, and holds a whole number of cycles of every sine drive; anything else is refused.
+- Every sine drive needs at least 20 steps per cycle; fewer are refused. At 20 the loss of a settled sine was within 0.6 % of
+  `em.eddy_current2d`, at 100 within 0.03 %. The corners of a table drive are not checked: put them on time steps.
+- The loss is that of a settled periodic field. `summary.json` gives the window used (`start`, `end`, `steps`), the largest difference
+  between its two ends as a part of the range of B, and the change of the loss from the period before.
+- Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. A difference above 1e-3, a loss that changed by more than 1e-2, or a run without a
+  whole period before the window is warned about with `W-PERIODIC-STATE`. Start-up currents can decay slowly: run more periods and compare.
+- The total is `core_loss_per_depth` (W/m) on a planar component, with `core_loss` (W) when it has a depth, and `core_loss` (W, full
+  revolution) on an axisymmetric one.
+
+A document without the block gives the same bytes as before.
 
 ## Validation
 
@@ -80,4 +102,5 @@ document lists its times (the examples write them out).
 - On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh loses flux beside a large permeability: voltages and energy are too low, roughly by the share it
   names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
+- Studio runs a document with a `core_loss` block but does not show the core loss.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).

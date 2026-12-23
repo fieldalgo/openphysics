@@ -97,7 +97,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [렌즈와 분포 매질 속 기하광학 광선](../packages/galerkin/ray_tracing.md);
 문서로: [3D 입자·광선 추적 문서(`em.rays3d`)](../packages/simcase/tracing3d.md)
 
-- [2D 와전류: 긴 도체의 직렬 임피던스 행렬, 표피·근접 효과](../packages/galerkin/eddy_current.md)
+- [2D 와전류: 긴 도체의 직렬 임피던스 행렬, 표피·근접 효과](../packages/galerkin/eddy_current.md); 문서로: [주파수에서의 2D 와전류(`em.eddy_current2d`)](../packages/simcase/em_eddy_current2d.md)
 
 - [축대칭 와전류: 도체 판·원통 위 코일 임피던스](../packages/galerkin/eddy_current_axisymmetric.md)
 

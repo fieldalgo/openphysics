@@ -37,6 +37,7 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 | `physics.<n>.coils` | 축대칭만: `{이름: {"region": r, "turn_count": N, "current": I}}` 또는 `"electric_potential": V`와 `"resistance": R`(그때 필수), 권선 코일 |
 | `physics.<n>.prescribed_magnetic_vector_potential` | `{경계: Wb/m}`, 자속 벽; 평면 구성 요소에서 필수(귀환 경로), 축대칭에서는 선택(축에서 A_phi = 0) |
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
+| `physics.<n>.core_loss` | 선택: 철심 영역마다의 손실 법칙과 `period`. [철손](#철손)을 보십시오 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격, 최대 20,001개 시각 |
 
 구동은 상수(첫 단계부터 작용), `{"waveform": "sine", "amplitude", "frequency", "phase"}`(진폭 · sin(2πft + 위상),
@@ -52,6 +53,27 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 `current_density`, 도체나 코일과 시각마다 `current`와 `electric_field`(평면) 또는 `electric_potential`(축대칭),
 시각마다 줄 손실과 자기 에너지(평면에서는 깊이 1 m당)가 있습니다. `summary.json`은 도체나 코일마다 마지막 시각의
 전류와 구동 값, 그 최대 크기, 마지막 시각의 손실과 에너지, 최대 손실을 줍니다.
+
+## 철손
+
+선택 블록 `core_loss`는 실행의 **마지막** `period` 동안 철심 영역의 자기 손실을 냅니다. 주기 파형이면 모두 됩니다(iGSE). 법칙과 계수는
+[`em.eddy_current2d`](em_eddy_current2d.md#철손)와 같고, 이 종류에서는 주기도 적습니다:
+
+```json
+"core_loss": {"regions": {"core": {"law": "steinmetz", ...}}, "period": "20 ms"}
+```
+
+- 주기는 시간 간격의 정수배(2 이상)이고, 모든 사인 구동의 주기가 그 안에 정수 번 들어가야 합니다. 아니면 거부합니다.
+- 사인 구동마다 한 주기에 적어도 20걸음이 필요하고, 적으면 거부합니다. 정착한 사인의 손실은 20걸음에서 `em.eddy_current2d`와 0.6 %,
+  100걸음에서 0.03 % 안으로 맞았습니다. 표 구동의 꺾임점은 검사하지 않으니 시간 걸음 위에 두십시오.
+- 이 손실은 정착한 주기 장의 값입니다. `summary.json`은 쓴 구간(`start`, `end`, `steps`), 구간 양 끝의 자속 밀도 차이를 범위로 나눈
+  최댓값, 앞 주기에서 손실이 바뀐 정도를 적습니다.
+- 양 끝이 1e-2보다 많이 다르면 거부합니다. 일정한 자속 밀도도 철손이 없으므로 거부합니다. 차이가 1e-3을 넘거나, 손실이 1e-2 넘게 바뀌었거나, 구간 앞에 온전한 주기가 없으면
+  `W-PERIODIC-STATE`로 경고합니다. 켤 때의 전류는 천천히 줄 수 있으니 주기를 늘려 비교하십시오.
+- 합계는 평면 구성 요소에서 `core_loss_per_depth`(W/m)이고 깊이가 있으면 `core_loss`(W)도 냅니다. 축대칭에서는 `core_loss`(W, 한 바퀴
+  전체)입니다.
+
+블록이 없는 문서의 결과는 전과 바이트까지 같습니다.
 
 ## 검증
 
@@ -76,4 +98,5 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 - 축대칭 구성 요소에서 `W-AXISYMMETRIC-FLUX`는 메시가 투자율이 큰 재료 옆에서 자속을 잃는다는 뜻입니다. 전압과 에너지가 대략 경고가 말하는 몫만큼
   작습니다([까닭과 크기](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)).
 - 선형 재료만(B-H 곡선 없음), P1 삼각형, 정지 상태에서 시작, 균일한 시간 간격.
+- Studio는 `core_loss` 블록이 있는 문서도 실행하지만 철손은 보여 주지 않습니다.
 - Studio는 모양이 아니라 값을 고칩니다. 장은 보존 시각에서만 남깁니다(시계열은 모든 시각).

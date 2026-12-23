@@ -27,6 +27,7 @@ Python 전기 API는 영역 전도도와 명시적 Neumann gauge를 지원합니
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md): 구간마다 Picard로 σ(T), 전압 창, 헤드리스
 - [3D 구성 요소의 열전 냉각기와 발전 소자(`thermoelectric.steady3d`, `thermoelectric.transient3d`)](../packages/simcase/thermoelectric3d.md): 제베크·펠티에·톰슨 효과, 단자 전류, 외부 저항, 계단 전류, 헤드리스
 - [3D 구성 요소의 유도 가열(`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md): 다발 솔레노이드 코일, 3D 와전류 손실을 열원으로, 한 방향, 헤드리스
+- [회전체의 유도 가열(`em.induction_heating_axisymmetric`)](../packages/simcase/em_induction_heating_axisymmetric.md): 동축 코일 또는 균일한 축방향 자기장, 한 방향, 헤드리스
 
 
 ## Python 계약과 수식

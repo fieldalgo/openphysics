@@ -1,0 +1,32 @@
+{
+  "openphysics": "0.3",
+  "name": "Copper rod heated inside a long solenoid, axisymmetric",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "slice": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 3, "ymin": 0, "ymax": 0.5},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "winding", "type": "rect", "x": 1.5, "y": 0, "w": 0.5, "h": 0.5, "material": "air"},
+          {"name": "rod", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 0.5, "material": "copper", "element_size": "0.0625 mm"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {"electrical_conductivity": "5.8e7 S/m", "thermal_conductivity": "50 W/(m K)"},
+    "air": {"thermal_conductivity": "0.5 W/(m K)"}
+  },
+  "physics": {
+    "heat": {
+      "type": "em.induction_heating_axisymmetric",
+      "frequency": "17469.2 Hz",
+      "coils": {"solenoid": {"region": "winding", "turn_count": 1, "current": "10 A"}},
+      "prescribed_temperature": {"right": "300 K"}
+    }
+  },
+  "mesh": {"element_size": "0.125 mm"}
+}

@@ -2980,6 +2980,13 @@
   - **다음 조치:** "시험은 첫 걸음부터 확인합니다(post hoc)."
   - **영향:** 3D 준정전 문서(`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`): 확립되지 않음: "0번에서도 한 전위"
 
+### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
+
+- **항목** ([검증](../packages/simcase/em_eddy_current2d.md#검증)): A5, 같은 δ/a에서 반지름 1 µm와 1 m 도선을 1 mm와 1e-9까지 비교: 등록, 미충족. R′a²가 최대 9e-4 다릅니다. 이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다. 이 결과를 본 뒤 더한 검사: 두 크기 모두 Bessel 식과의 차이가 P1의 5e-3 안이고(4.6e-3, 3.7e-3), 메시가 같은 1/512배와 1024배에서는 1e-9까지 맞습니다.
+  - **원인:** "이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 주파수에서의 2D 와전류(`em.eddy_current2d`): 확립되지 않음: "같은 δ/a에서 반지름 1 µm와 1 m 도선을 1 mm와 1e-9까지 비교"
+
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: M10, 새 빠른 시험; 등록 기준: ≤ 6 s; 측정: 10.5 s; 판정: **등록, 미충족**
@@ -3020,6 +3027,13 @@
   - **원인:** "예제의 축 위 점이 원점"
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정상 상태 움직이는 도체(`em.moving_conductor3d`): 확립되지 않음: "J1 축 위 점을 mm에서 바꾸지 않음"
+
+### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
+
+- **항목** ([검증](../packages/simcase/em_induction_heating_axisymmetric.md#검증)): A5, 같은 δ/a에서 반지름 1 µm와 1 m 막대를 1 mm와 1e-9까지 비교: 등록, 미충족. 손실과 온도 상승이 최대 1.1e-3 다릅니다. 이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다. 이 결과를 본 뒤 더한 검사: 두 크기 모두 닫힌 식과의 차이가 P3의 1.2e-2 안이고(최대 7.8e-3), 메시가 같은 1/64배와 1024배에서는 1e-9까지 맞습니다.
+  - **원인:** "이 크기에서는 메셔의 반올림 때문에 메시가 달라집니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 회전체의 유도 가열(`em.induction_heating_axisymmetric`): 확립되지 않음: "같은 δ/a에서 반지름 1 µm와 1 m 막대를 1 mm와 1e-9까지 비교"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
