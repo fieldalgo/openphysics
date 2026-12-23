@@ -883,7 +883,7 @@ if (HARNESS / "compare.py").is_file():
     #: 192 until the two moving-conductor ones
     #: 185 until those pieces were joined with the species examples
     #: 194 until the two laminate damage ones
-    PHASE3_CORPUS_SIZE = 198
+    PHASE3_CORPUS_SIZE = 199
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
