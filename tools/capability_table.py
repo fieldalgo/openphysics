@@ -80,7 +80,6 @@ STUDIO_NAMED_NOT_RUN = {
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "mechanics.frame_large_displacement3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "acoustics.thermoviscous2d": "server.py refuses it as a headless kind (Python and the CLI only)",

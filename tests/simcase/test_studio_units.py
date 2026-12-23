@@ -58,7 +58,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d", "em.transient_eddy3d",
             "electrochemistry.secondary2d", "electrochemistry.tertiary2d",
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
-            # the large-displacement frame kind is a document for the command line and the API (Studio later)
+            # the frames page checks the large-displacement frame kind through /api/frame/check, outside this round trip
             "mechanics.frame_large_displacement3d",
             "thermal.conjugate2d", "thermal.conjugate3d", "thermal.buoyant2d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Studio's 3D frames: ``POST /api/frame/check``, ``POST /api/frame/run`` and ``/api/frame/runs/...``.
 
-One route runs the three frame document types (``mechanics.frame3d``, ``mechanics.frame_modes3d`` and
-``mechanics.frame_buckling3d``) through the public simcase API (``Document`` and ``run``); the page renders its fields
-from ``GET /api/form/{type}`` (``form_api``).
+One route runs the four frame document types (``mechanics.frame3d``, ``mechanics.frame_modes3d``,
+``mechanics.frame_buckling3d`` and the load paths of ``mechanics.frame_large_displacement3d``) through the public
+simcase API (``Document`` and ``run``); the page renders its fields from ``GET /api/form/{type}`` (``form_api``).
 
 - The check answers the reader's verdict (code, path and message), the counts (document and galerkin members, nodes),
   the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
@@ -17,8 +17,15 @@ from ``GET /api/form/{type}`` (``form_api``).
   measured over its limit: through the page 21,900 members took a median 57.0 s (two runs). A record of
   ``RECORD_BYTES`` holds about 30,000 members (2.1 kB each), so time binds. A larger document is refused in Studio's
   words before solving, with what still runs it; the kind's own bound is 200,000.
+- A load path is bounded before it is solved: at most ``N_RUN`` galerkin members; at most ``PATH_BOUND``
+  member-states, M times the most states the path can have (``max_states``: ``max_steps`` + 1 by arc length, the load
+  factors + 1 under load control); an estimate (``PATH_ESTIMATE``) of at most ``PATH_SECONDS`` (post hoc); and a record
+  of at most ``RECORD_BYTES`` (``path_record_bytes``). The bound and the estimate were measured on one machine (see
+  their comments).
 - A run solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps the record. At most one run
-  runs; finished runs are kept up to ``HELD_BYTES`` of records, the oldest freed first (the newest always kept).
+  runs; finished runs are kept up to ``HELD_BYTES`` of records, the oldest freed first (the newest always kept). A load
+  path that stops (``E-PATH-STOPPED``, whose error carries the converged part) is a ``stopped`` run: its record keeps
+  the converged states, with ``status: "stopped"`` and the error.
 
 The record ``studio-frame-run-v1`` holds the document and its SHA-256, the summary's values, and, as little-endian
 base64: the galerkin nodes (float64, m) and members (int32 ends, document member, part k of n), each document member's
@@ -26,7 +33,11 @@ local axes (float64, rows x̂ ŷ ẑ); for a static run (and a buckling run's pr
 array the page shows or draws, float64: ``position``, ``station_displacement``, ``station_rotation`` and the six section
 forces, with the nodal displacement, rotation, reactions, applied loads and spring forces; for modes and buckling the
 factors (float64) and the shape vectors (float32, drawn only). ``result_sha256`` is the SHA-256 of every full-precision
-result array.
+result array. A load path's record holds the summary's values, ``path`` (the load factor of each state, the nodal
+displacement of each state, the largest normal stress of each state when the sections have section points, and the
+critical points' load factors, kinds and nodal displacements, all from the kind's own arrays), ``length_unit`` (the
+document's length unit and its size in metres, from ``physmat.units``) and ``warnings`` (the run's ``W-`` diagnostics,
+code, path and message); rotations, frames and end forces are kept by their digest only.
 """
 from __future__ import annotations
 
@@ -56,7 +67,8 @@ TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-frame-run-v1"
 STATIC, MODES, BUCKLING = "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"
-TYPES = (STATIC, MODES, BUCKLING)
+LARGE = "mechanics.frame_large_displacement3d"
+TYPES = (STATIC, MODES, BUCKLING, LARGE)
 BLOCK = "geometry.frame"
 #: Studio's run bound in galerkin members: chosen after the F9 measurement (see the module docstring)
 N_RUN = 21_000
@@ -64,6 +76,8 @@ RECORD_BYTES = 64_000_000
 HELD_BYTES = 256_000_000
 MAX_DONE, MAX_FAILED = 8, 4
 RUN_PREFIX = "frame-"
+#: the code of a load path that stopped with its converged part (``error.partial``)
+STOPPED_CODE = "E-PATH-STOPPED"
 BUSY = "A frame run is running; wait for it to finish or cancel it."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 CANCELLED = "The run was cancelled; nothing was solved to the end and no result was kept."
@@ -76,6 +90,25 @@ STATION = ("position", "station_displacement", "station_rotation", "normal_force
            "bending_moment")
 NODAL = ("displacement", "rotation", "reaction_force", "reaction_moment", "applied_force", "applied_moment",
          "spring_force", "spring_moment")
+#: a load path's bound in member-states (galerkin members times the most states of the path), by the registered rule:
+#: the largest count measured under 60 s through the route on one thread (space grids, 4 parts per member): 16,968
+#: (168 members by arc length, 101 states, 54.2 s; 56.4 s through the page, four runs)
+PATH_BOUND = 16_968
+#: a load path's estimate: seconds a * (M / 8330) ** b per Newton iteration of M galerkin members, and the mean
+#: Newton iterations per state, fitted to the same runs (one thread, one machine)
+PATH_ESTIMATE = (252.8, 2.016, 4.24)
+#: post hoc, after the measurement: a path whose estimate is over this many seconds is refused too. Each converged
+#: state factors the whole tangent densely (time grows with about M², memory with M² and the states), so the
+#: member-state bound alone admitted a measured path over 60 s (480 members, 26 states, 12,480 member-states, 85.3 s;
+#: its estimate 88 s), and a few states of thousands of members (4,224 members were killed for memory in one step)
+PATH_SECONDS = 60.0
+#: the engine's max_steps when the document gives none
+DEFAULT_MAX_STEPS = 100
+#: the summary values a load path's record keeps
+PATH_VALUES = ("engine", "frame", "control", "complete", "stopped", "state_count", "last_load_factor",
+               "full_load_reached", "maximum_displacement", "critical_points", "critical_point_search",
+               "largest_fibre_stress", "largest_fibre_stress_not_available", "load_above_limit",
+               "bifurcation_below_full_load", "path_jumps", "notes", "reactions", "field_units")
 SHAPES = {MODES: ("frequency", ("mode_displacement", "mode_rotation"), ("modal_mass", "torsion_energy_fraction")),
           BUCKLING: ("load_factor", ("buckling_displacement", "buckling_rotation"), ("torsion_energy_fraction",))}
 
@@ -104,10 +137,14 @@ def kind_of(doc) -> str | None:
     return entry.get("type") if isinstance(entry, dict) else None
 
 
-def estimate(kind, count) -> float | None:
-    """Estimated solve seconds of ``count`` galerkin members (one thread, the machine the fit was measured on)."""
+def estimate(kind, count, states=None) -> float | None:
+    """Estimated solve seconds of ``count`` galerkin members (one thread, the machine the fit was measured on); a load
+    path's of at most ``states`` states."""
     if kind not in TYPES or not count:
         return None
+    if kind == LARGE:
+        a, b, iterations = PATH_ESTIMATE
+        return float(a * (count / 8330) ** b * (states or 1) * iterations)
     seconds = sum(a * (count / 8330) ** b for k, (a, b) in ESTIMATE.items()
                   if k == kind or (kind == BUCKLING))
     return float(seconds)
@@ -129,6 +166,61 @@ def read(doc: dict) -> Document:
 
 #: what still runs a frame over Studio's bound: measured with ``python -m simcase run`` on one thread
 LARGER_RUN = "a static frame of 34,510 galerkin members ran there in about 2 minutes on one thread"
+
+
+def max_states(document) -> int:
+    """The most states a read load-path document can have: ``max_steps`` + 1 by arc length (the engine's default
+    100 when none is given), and the load factors + 1 under load control (the undeformed state is the first)."""
+    spec = next(iter(document.si["physics"].values()))["path"]
+    if spec["control"] == "load":
+        value = spec["load_factors"]
+        return len(value["values"] if isinstance(value, dict) else value) + 1
+    return int((spec.get("arc_length") or {}).get("max_steps", DEFAULT_MAX_STEPS)) + 1
+
+
+def path_record_bytes(nodes, members, states) -> int:
+    """A load path's record size in bytes before the solve: the displacement of every state (base64 float64, 32 bytes
+    per node and state), the drawn model (about 32 bytes per node and 40 per galerkin member) and 200 kB for the
+    document, the values and the rest (an estimate; the record is measured again when it is written)."""
+    return int(32 * states * nodes + 32 * nodes + 40 * members + 200_000)
+
+
+def path_refusal(document, model) -> Refused | None:
+    """A load path over Studio's bound (``PATH_BOUND`` member-states, or a record over ``RECORD_BYTES``), refused at
+    the path's step count (or its load factors) before solving, in Studio's words."""
+    states, count = max_states(document), len(model.members)
+    name = next(iter(document.si["physics"]))
+    spec = document.si["physics"][name]["path"]
+    where = (f"physics.{name}.path.load_factors" if spec["control"] == "load" else
+             f"physics.{name}.path.arc_length.max_steps")
+    what = "load factors" if spec["control"] == "load" else "max_steps"
+    still = ("The same document runs from Python (simcase.run) or the command line (python -m simcase run "
+             "<document>).")
+    if count * states > PATH_BOUND:
+        return Refused(400, f"the path has {count} galerkin members and up to {states} states ({count * states} "
+                            f"member-states); Studio runs a load path of at most {PATH_BOUND} member-states (measured "
+                            f"to take about a minute here). {still} Or give fewer {what} or fewer parts per member.",
+                       code="E-DOMAIN", path=where)
+    seconds = estimate(LARGE, count, states)
+    if seconds > PATH_SECONDS:
+        return Refused(400, f"the path has {count} galerkin members and up to {states} states, estimated at {seconds:.0f} s "
+                            f"here; Studio runs a load path estimated at {PATH_SECONDS:.0f} s or less (each state factors the "
+                            f"whole tangent, so time grows with about the square of the members). {still} Or give fewer "
+                            f"{what} or fewer parts per member.", code="E-DOMAIN", path=where)
+    size = path_record_bytes(len(model.nodes), count, states)
+    if size > RECORD_BYTES:
+        return Refused(400, f"the path's record would hold about {size} bytes ({states} states of {len(model.nodes)} "
+                            f"nodes); Studio keeps at most {RECORD_BYTES}. {still} Or give fewer {what}.",
+                       code="E-DOMAIN", path=where)
+    return None
+
+
+def run_refusal(document, model) -> Refused | None:
+    """Studio's bound of a read document: its galerkin members, then a load path's member-states and record."""
+    over = size_refusal(len(model.members))
+    if over is None and kind_of(document.data) == LARGE:
+        over = path_refusal(document, model)
+    return over
 
 
 def size_refusal(count) -> Refused | None:
@@ -234,15 +326,22 @@ def check(doc: dict) -> dict:
     count = len(model.members)
     info = [{"code": d.code, "path": d.path, "message": d.message} for d in document.diagnostics
             if str(d.code).startswith("I-")]
-    over = size_refusal(count)
+    over = run_refusal(document, model)
     drawn = drawn_model(model, document)
-    return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
-            "run_bound": N_RUN,
-            "nodes": int(len(model.nodes)), "document_nodes": int(model.doc_nodes), "information": info,
-            "one_part_members": one_part_members(doc, model), "estimated_seconds": estimate(kind_of(doc), count),
-            "runnable": over is None, "run_refusal": None if over is None else
-            {"detail": over.message, "code": over.code, "path": over.path}, "model": drawn,
-            "loads": drawn_loads(document, model)}
+    kind = kind_of(doc)
+    states = max_states(document) if kind == LARGE else None
+    out = {"ok": True, "kind": kind, "members": len(model.member_names), "galerkin_members": count,
+           "run_bound": N_RUN,
+           "nodes": int(len(model.nodes)), "document_nodes": int(model.doc_nodes), "information": info,
+           "one_part_members": one_part_members(doc, model), "estimated_seconds": estimate(kind, count, states),
+           "runnable": over is None, "run_refusal": None if over is None else
+           {"detail": over.message, "code": over.code, "path": over.path}, "model": drawn,
+           "loads": drawn_loads(document, model)}
+    if kind == LARGE:
+        out.update({"max_states": states, "member_states": count * states, "path_bound": PATH_BOUND,
+                    "record_bytes_estimate": path_record_bytes(len(model.nodes), count, states),
+                    "record_bytes_bound": RECORD_BYTES})
+    return out
 
 
 # ----------------------------------------------------------------------------- the record
@@ -259,9 +358,48 @@ def _values(result) -> dict:
     return {k: s[k] for k in keep if k in s}
 
 
+def warnings_of(result) -> list[dict]:
+    """The run's warnings (``W-`` diagnostics of its own copy of the document), in the order the kind gave them."""
+    return [{"code": d.code, "path": d.path, "message": d.message} for d in result.doc.diagnostics
+            if str(d.code).startswith("W-")]
+
+
+def length_unit(document) -> dict:
+    """The document's length unit and its size in metres (``physmat.units``): the page divides SI lengths by it."""
+    from physmat import units
+    name = document.data["geometry"]["frame"].get("length_unit", "m")
+    return {"name": name, "metres": float(units.convert(f"1 {name}", "length").value)}
+
+
+def path_body(result) -> dict:
+    """A load path's record body: the summary's values, the path arrays from the kind's own ``arrays()``, the length
+    unit, the warnings, the drawn model and loads, and the SHA-256 of every array."""
+    a = result.arrays()
+    m = result.model
+    s = result.summary()
+    parts = np.array([m.element_part[i] for i in range(len(m.members))], dtype=np.int64).reshape(-1, 2)
+    path = {"state_count": int(a["load_factor"].shape[0]), "critical_count": int(a["critical_point_load_factor"].shape[0]),
+            "load_factor": b64(a["load_factor"], "f8"),
+            "displacement": {"shape": list(a["displacement"].shape), "values": b64(a["displacement"], "f8")},
+            "critical_point_load_factor": b64(a["critical_point_load_factor"], "f8"),
+            "critical_point_kind": [str(k) for k in a["critical_point_kind"]],
+            "critical_point_displacement": {"shape": list(a["critical_point_displacement"].shape),
+                                            "values": b64(a["critical_point_displacement"], "f8")}}
+    if "maximum_normal_stress" in a:
+        path["maximum_normal_stress"] = b64(a["maximum_normal_stress"], "f8")
+    return {"kind": LARGE, "values": {k: s[k] for k in PATH_VALUES if k in s}, "result_sha256": digests(result),
+            "loads": drawn_loads(result.doc, m),
+            "model": {**drawn_model(m, result.doc), "connectivity": b64(a["member_connectivity"], "i4"),
+                      "member_of_element": b64(a["member_of_element"], "i4"), "element_part": b64(parts, "i4"),
+                      "galerkin_members": int(len(m.members))},
+            "path": path, "length_unit": length_unit(result.doc), "warnings": warnings_of(result)}
+
+
 def record_body(result) -> dict:
     """The run's arrays and values (the parent adds the run id and the document)."""
     kind = result.physics_type
+    if kind == LARGE:
+        return path_body(result)
     a = result.arrays()
     m = result.model
     parts = np.array([m.element_part[i] for i in range(len(m.members))], dtype=np.int64).reshape(-1, 2)
@@ -324,7 +462,7 @@ def child(doc, conn) -> None:
         start = time.monotonic()
         document = read(doc)
         model = model_of(document)
-        over = size_refusal(len(model.members))
+        over = run_refusal(document, model)
         if over is not None:
             conn.send(("refused", {"detail": over.message, "code": over.code, "path": over.path}))
             return
@@ -334,8 +472,14 @@ def child(doc, conn) -> None:
     except Refused as exc:
         conn.send(("refused", {"detail": exc.message, "code": exc.code, "path": exc.path}))
     except DocumentError as exc:
-        conn.send(("refused", {"detail": str(exc), "code": getattr(exc, "code", None),
-                               "path": getattr(exc, "path", None)}))
+        error = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
+        partial = getattr(exc, "partial", None)
+        if partial is not None and error["code"] == STOPPED_CODE:
+            # a load path that stopped: its converged part is the record, the refusal goes with it
+            body = {**record_body(partial), "status": "stopped", "error": error}
+            conn.send(("stopped", {"body": body, "seconds": time.monotonic() - start}))
+        else:
+            conn.send(("refused", error))
     except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept, the traceback logged
         conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
                               "path": None, "type": type(exc).__name__, "message": str(exc)[:500],
@@ -345,6 +489,10 @@ def child(doc, conn) -> None:
 
 
 # ----------------------------------------------------------------------------- runs
+
+#: the run states that hold a record: a finished run, and a load path that stopped with its converged part
+KEPT = ("done", "stopped")
+
 
 class Run:
     def __init__(self, run_id, doc):
@@ -383,12 +531,12 @@ class FrameRuns:
         return {"run": run_id, "status": "running"}
 
     def _prune(self) -> None:
-        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
-                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+        for wanted, limit in ((lambda r: r.status in KEPT, MAX_DONE),
+                              (lambda r: r.status not in ("running", *KEPT), MAX_FAILED)):
             finished = [k for k, r in self.runs.items() if wanted(r)]
             for k in finished[:-limit] if len(finished) > limit else []:
                 del self.runs[k]
-        done = [r for r in self.runs.values() if r.status == "done"]
+        done = [r for r in self.runs.values() if r.status in KEPT]
         total = sum(r.nbytes for r in done)
         for r in done[:-1]:                      # the oldest first; the newest is always kept
             if total <= HELD_BYTES:
@@ -414,12 +562,14 @@ class FrameRuns:
                 with self.lock:
                     if run.status != "running":          # cancelled meanwhile: nothing is kept
                         return
-                    if kind == "done":
+                    if kind in ("done", "stopped"):
                         try:
                             run.record = record_of(run.id, run.doc, body["body"], body["seconds"], keep_size=True)
                             run.text = run.record.pop("_text").encode("utf-8")      # sent as it is, once made
                             run.nbytes = len(run.text)
-                            run.seconds, run.status = body["seconds"], "done"
+                            run.seconds, run.status = body["seconds"], kind
+                            if kind == "stopped":
+                                run.error = body["body"]["error"]
                             self._prune()
                         except Refused as exc:
                             run.status, run.error = "failed", {"detail": exc.message, "code": exc.code,
@@ -461,13 +611,13 @@ class FrameRuns:
             out["galerkin_members"] = run.members
         if run.error:
             out["error"] = run.error
-        if run.status == "done":
+        if run.status in KEPT:
             out["seconds"] = run.seconds
         return out
 
     def record(self, run_id) -> dict:
         run = self.get(run_id)
-        if run.status != "done":
+        if run.status not in KEPT:
             raise Refused(409, f"run {run_id} is {run.status}; its record exists once it is done")
         return run.record
 
