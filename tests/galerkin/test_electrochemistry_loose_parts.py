@@ -95,7 +95,28 @@ def test_a_derivative_that_vanishes_at_the_start_does_not_count_as_loose(monkeyp
             initial_concentration={"Fe3": 0.0, "Fe2": 0.0})
 
 
-def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch):
+IRON = [Species(name="Fe3", charge_number=3, diffusion_coefficient=6e-10), Species(name="Fe2", charge_number=2, diffusion_coefficient=7e-10)]
+
+
+def iron(order_fe2=0.0):
+    return ElectrodeReaction(exchange_current_density=1.0, electrode_potential=0.1, electrons=1, stoichiometry={"Fe3": 1, "Fe2": -1},
+                             cathodic_orders={"Fe3": 1.0}, anodic_orders={"Fe2": order_fe2} if order_fe2 else {},
+                             reference_concentration={"Fe3": 1.0, "Fe2": 1.0})
+
+
+def test_a_species_without_a_value_is_refused_beside_one_with_a_value():
+    """The balance of Fe2 depends on the potential and on Fe3, but no equation depends on the level of Fe2 itself."""
+    mesh = squares((1, 1), lambda i, j: True)
+    kw = dict(species=IRON, temperature=300.0, transport="supporting-electrolyte", electrical_conductivity=1.0, bulk={},
+              prescribed_electric_potential={"far": 0.0}, initial_concentration={"Fe3": 1.0, "Fe2": 1.0})
+    with pytest.raises(ValueError, match="nothing sets the concentration of Fe2 in the separate part"):
+        solve_tertiary_current_distribution(mesh, **kw, electrodes={"held": iron()}, prescribed_concentration={"far": {"Fe3": 1.0}})
+    found = solve_tertiary_current_distribution(mesh, **kw, electrodes={"held": iron()}, prescribed_concentration={"far": {"Fe3": 1.0, "Fe2": 1.0}})
+    assert np.all(np.isfinite(found.concentration["Fe2"]))
+
+
+@pytest.mark.parametrize("supporting", [False, True])
+def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch, supporting):
     """Random boundary data on random squares; the state for the rank is not a special one."""
     class Captured(Exception):
         pass
@@ -129,9 +150,18 @@ def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch):
         time = None if rng.random() < 0.7 else [0.0, 1.0]
 
         def call():
-            solve_tertiary_current_distribution(mesh, **SALT, bulk=bulk, electrodes=electrodes, time=time,
-                                                initial_concentration={"Cu": 80.0, "SO4": 80.0},
-                                                prescribed_electric_potential={t: 0.0 for t, k in kind.items() if k == "potential"})
+            potential = {t: 0.0 for t, k in kind.items() if k == "potential"}
+            if not supporting:
+                solve_tertiary_current_distribution(mesh, **SALT, bulk=bulk, electrodes=electrodes, time=time,
+                                                    initial_concentration={"Cu": 80.0, "SO4": 80.0}, prescribed_electric_potential=potential)
+                return
+            walls = {t: {s: 1.0 for s, on in (("Fe3", k != "bulk"), ("Fe2", k == "bulk without potential")) if on}
+                     for t, k in kind.items() if k in ("bulk without potential", "wall")}
+            solve_tertiary_current_distribution(
+                mesh, species=IRON, temperature=300.0, transport="supporting-electrolyte", electrical_conductivity=1.0, bulk={}, time=time,
+                electrodes={t: iron(1.0 if k == "electrode" else 0.0) for t, k in kind.items() if k in ("electrode", "order 0")},
+                prescribed_concentration=walls, initial_concentration={"Fe3": 0.8, "Fe2": 0.8},
+                prescribed_electric_potential=potential | {t: 0.0 for t, k in kind.items() if k == "bulk"})
         verdicts = []
         for method in (check, lambda *_args: None):
             monkeypatch.setattr(ec._Solver, "refuse_undetermined_parts", method)
