@@ -808,11 +808,21 @@ function structureValues(v,d,bodies,thermo,strains=false){
  * thermoelastic heat and the fields and surface per saved time with `saved_s`.
  */
 /** The record's `solver` at order 2 (section 15.5): {preconditioner, iterations, factorized}, or null when the
- * server's solve reported no path. Nothing was iterated when the preconditioner is null. */
+ * server's solve reported no path. Nothing was iterated when the preconditioner is null. `memory_stop`
+ * {limit_mb, peak_mb, mechanism} follows when the first solve was stopped at the memory limit and the structure was
+ * solved again without factoring (section 15.4); `factorized` is then false. */
+const MEMORY_STOP_MECHANISMS=[null,'rss_watchdog','footprint_watchdog','working_set_watchdog','rlimit_as','job_object'];
+function memoryStop(x){
+ return exactly(x,['limit_mb','peak_mb','mechanism'])&&finite(x.limit_mb)&&x.limit_mb>0
+  &&(x.peak_mb===null||(finite(x.peak_mb)&&x.peak_mb>=0))&&MEMORY_STOP_MECHANISMS.includes(x.mechanism);
+}
 function solverPath(x){
  if(x===null)return true;
- return exactly(x,['preconditioner','iterations','factorized'])&&[null,'diagonal','amg'].includes(x.preconditioner)
-  &&Number.isSafeInteger(x.iterations)&&x.iterations>=0&&typeof x.factorized==='boolean'&&(x.preconditioner!==null||x.iterations===0);
+ const stop=isObject(x)&&Object.hasOwn(x,'memory_stop');
+ return exactly(x,['preconditioner','iterations','factorized',...(stop?['memory_stop']:[])])
+  &&[null,'diagonal','amg'].includes(x.preconditioner)
+  &&Number.isSafeInteger(x.iterations)&&x.iterations>=0&&typeof x.factorized==='boolean'&&(x.preconditioner!==null||x.iterations===0)
+  &&(!stop||(memoryStop(x.memory_stop)&&x.factorized===false));
 }
 
 export function isCadStructuralRecord(r){

@@ -1557,22 +1557,35 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         child_start = time.perf_counter()
         # the solve child runs under the study memory limit (cad_memory): a factorization that outgrows it is
         # stopped and answered with CAD_RESULT_LIMIT memory
-        proc = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(), stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
-        try:
-            stdout, stderr = proc.communicate(json.dumps([meshed["volume"], inputs, plan.child()]).encode(),
-                                              timeout=TIME_LIMIT_S)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.communicate()
-            raise
-        if proc.returncode:
-            failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
-            if failure is not None:
-                return failure
-            raise subprocess.CalledProcessError(proc.returncode, proc.args, stdout, stderr)
-        solved = json.loads(stdout)
+        def attempt(given, timeout):
+            proc = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+            try:
+                stdout, stderr = proc.communicate(json.dumps([meshed["volume"], given, plan.child()]).encode(),
+                                                  timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+            if proc.returncode:
+                failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
+                if failure is not None:
+                    return failure
+                raise subprocess.CalledProcessError(proc.returncode, proc.args, stdout, stderr)
+            return json.loads(stdout)
+        solved = attempt(inputs, TIME_LIMIT_S)
+        from . import cad_structure_p2
+        if cad_structure_p2.retry_after_memory_stop(solved, inputs):
+            # cad_document_v16.md section 15.4: an order 2 factorization stopped at the memory limit; the same mesh
+            # and inputs are solved once more with the iteration alone, in the time that remains
+            remaining = TIME_LIMIT_S - (time.perf_counter() - child_start)
+            if remaining < cad_structure_p2.RETRY_MIN_S:
+                solved.pop("measured", None)
+                return cad_structure_p2.without_retry(solved, remaining)
+            first = solved
+            solved = cad_structure_p2.with_memory_stop(
+                attempt(dict(inputs, **{cad_structure_p2.RETRY_KEY: True}), remaining), first)
         child = solved.pop("measured", None)
         if "refused" in solved:
             solved.pop("reuse", None)
