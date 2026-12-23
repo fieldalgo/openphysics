@@ -158,10 +158,12 @@ stitch가 열어 두는 틈은 5.1절에 있음), 셸을 열린 채로 두는
 실패가 SmBrep의 틈 시험 #0에서 #3("Bad Gap")과 공차 시험 #5, #6, #59, #82뿐이고(클래스와 번호로 맞추며, 레코드는 유효하고
 면은 그대로), 커널의 틈 수리가 `repair`의 가장 큰 `gap_mm`(1 mm)까지 물었을 때 가장 큰 틈을 보증하는 닫힌 솔리드는,
 열린 솔리드처럼 그 바디의 다음 명령인 `repair`에 넘깁니다. 가져오기는 그 바디에 대한 제 `invalid` 거부를 간직합니다:
-`repair`의 결과가 커널의 검사 전체를 통과하면 모델이 이어지고, 통과하지 못하면 응답은 가져오기의 경로에서 가져오기 자신의
-`invalid`이며 `repair`가 없을 때와 같습니다. 완화하는 시험은 없고, `repair`가 없으면 아무것도 바뀌지 않습니다. 목록은 그런
-솔리드에 `"hand_over": "tolerance"`, `checks`(검사가 알린 실패 시험의 이름), 그리고 `repairable_at_mm`처럼 그 가장 큰 틈을
-다음 1e-6 mm로 올린 `hand_over_gap_mm`를 줍니다. 커널의 수리가 틈 단계만 한 `repair`는 5.1절이 정한 대로 면 이력을 줍니다.
+`repair`의 결과가 커널의 검사 전체를 통과하면 모델이 이어지고, `repair`가 `invalid`로 거부되면(결과가 그 검사를 통과하지
+못함) 응답은 가져오기의 경로에서 가져오기 자신의 `invalid`이며 `repair`가 없을 때와 같습니다. `repair`의 다른 거부
+(`unsupported`, `history`, `display`, `kernel`)는 그 경로에서 제 거부입니다. 완화하는 시험은 없고, `repair`가 없으면
+아무것도 바뀌지 않습니다. 목록은 그런 솔리드에 위의 키들 뒤에 `"hand_over": "tolerance"`, `checks`(커널의 검사가 알린 실패
+시험 이름의 목록. `invalid` 거부의 `checks`가 담는 갈래가 아님), 그리고 `hand_over_gap_mm`(수: `repairable_at_mm`처럼 그 가장
+큰 틈을 다음 1e-6 mm로 올린 값)를 줍니다. 다른 솔리드에서는 세 키가 `null`이 아니라 아예 없습니다. 커널의 수리가 틈 단계만 한 `repair`는 5.1절이 정한 대로 면 이력을 줍니다.
 NIST FTC-11(AP242 2판)에서 잰 것: 틈 0.0025에서 0.00375 mm, `hand_over_gap_mm` 0.001876. 0.01, 0.004, 0.002 mm의 `repair`는
 받아들여지고 그 42면은 저마다 순서대로 제 STEP 면입니다(면 7은 여전히 토러스). `hand_over_gap_mm`보다 작은 0.0015 mm에서는
 응답이 가져오기 자신의 `invalid`입니다.
@@ -334,7 +336,9 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
 
 ### 4.9 커널의 엄격한 검사만 통과하지 못하는 솔리드(`accept`, 초안)
 
-**상태: 초안이며 만들지 않음.** 온전하고 닫힌 채 읽히는 솔리드 가운데 일부는, 해석에 쓸 모양을 바꾸지 않는 시험에서만 커널의
+**상태: 초안이며 키의 문법만 만들었음.** 두 읽기가 `accept`를 받고 다른 값을 거부하며, Studio의 가져오기가 그것을 씁니다.
+목록의 `acceptable`, 재생의 `accepted`, 기록의 `accepted_bodies`는 이 버전에서 만들지 않았으므로, 이 절이 받아들일 솔리드도
+아직 `invalid`로 거부됩니다. 온전하고 닫힌 채 읽히는 솔리드 가운데 일부는, 해석에 쓸 모양을 바꾸지 않는 시험에서만 커널의
 유효성 검사를 통과하지 못합니다: 모서리가 모서리 끝점에 꼭 닿지 않거나, 원뿔의 꼭짓점이 축에서 아주 조금 벗어나거나, 곡선이 거의
 뾰족하게 꺾이는 경우입니다. 오늘 그런 솔리드는 거부됩니다(`CAD_IMPORT` `invalid`). 문서는 가져오기 키로 그런 솔리드를 명시적으로
 받아들일 수 있습니다. 그 키 없이는 아무것도 받아들이지 않으며, 그 문서의 모든 결과가 그렇다고 말합니다.
@@ -759,8 +763,10 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 얇은 간극이나 두 부품 사이의 막처럼 일부러 둔 틈도 똑같이 거부합니다. 박막 요소와 간극 요소는 이 판의 범위
 밖입니다.
 
-모든 새 거부는 형상을 담은 부품(또는 부품 정의)의 `/commands/<i>`에서 `params.reason`과 함께 오며, 버전 7의
-형상 거부처럼 모델을 편집할 수 있는 채로 둡니다. Studio는 각각을 그 코드와 `params`로 말합니다.
+명령의 모든 새 거부는 형상을 담은 부품(또는 부품 정의)의 `/commands/<i>`에서 `params.reason`과 함께 오며, 버전 7의
+형상 거부처럼 모델을 편집할 수 있는 채로 둡니다. Studio는 각각을 그 코드와 `params`로 말합니다. 명령의 거부가 아닌 갈래가
+둘 있습니다: 결함 제거 조사(5.2절)의 거부인 `/defeature_survey`에서 `params` `{"body"}`와 함께 오는 `CAD_ID_UNKNOWN`과 경로 없는
+`CAD_DEFEATURE` `kernel`, 그리고 `params`에 `reason`이 없는 `CAD_ELEMENT_SHAPE`(17.3절)입니다.
 
 ## 10. 작업기 프로토콜 11
 
@@ -788,7 +794,7 @@ MiB당 3초, 한도가 더 긴 `--plc` 재생에도 이 값)이고 단위는 초
 
 **면 기하(초안).** Studio의 면 목록은 각 면의 곡면을 보이는데, 부품 응답의 면 표는 그것을 종류와 중심으로만 줍니다.
 조립체 응답의 행은 이미 `geometry`를 가집니다(버전 13 9절). 재생은 선택 `--face-geometry`(서버의 재생 요청 키
-`"face_geometry": true`, 서버가 넘김)를 받으며, 그러면 부품이나 조립체 응답에서 평면, 원기둥, 원뿔, 구의 면 표 행이 바디의
+`"face_geometry": true`가 그것을 넘기기로 함. 서버는 아직 그 키를 받지 않으며 그것을 담은 요청을 거부함)를 받으며, 그러면 부품이나 조립체 응답에서 평면, 원기둥, 원뿔, 구의 면 표 행이 바디의
 좌표로 `geometry`를 가집니다. 평면은 `{"point_mm", "normal"}`(면의 바깥 단위 법선), 원기둥은
 `{"axis_point_mm", "axis", "radius_mm"}`, 원뿔은 `{"axis_point_mm", "axis", "half_angle_deg"}`(축의 점은 버전 13처럼
 꼭대기), 구는 `{"center_mm", "radius_mm"}`이며, 다른 면의 행에는 `geometry`가 없습니다. 조립체 행은 버전 13이 주는
@@ -1079,7 +1085,7 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   시간과, 시작부터 센 풀이 전체 시간의 하한), `iterations`를 더합니다. 메시지(영어 원문): "The elastic system of {n}
   second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) would not finish within the
   run's time: after {k} iterations in {e} s it needed at least {b} s." 뒤에 위의 권고가 오고, `factor_check`가 없거나
-  `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만 " With a memory limit of at least {factor_mb} MB (the
+  `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만(서버가 메모리를 읽을 수 없으면, Windows처럼, 담지 않는 것으로 봄) " With a memory limit of at least {factor_mb} MB (the
   server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead."가 붙습니다. 기록과 1차에서는 바뀌는 것이
   없습니다.
 - 추정 경로는 2차의 수(`element_order`, `quadratic_nodes`, `unknowns`, `limits.unknowns`)로 답하며, 그때
