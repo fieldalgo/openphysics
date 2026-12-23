@@ -12,6 +12,7 @@ export const KOREAN=Object.freeze({
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
  "W-CELL-MEAN-STRESS":"굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
+ "W-CRACK-GROWTH-SCALE":"균열 진전 수명의 응력 확대 계수와 재료 상수가 같은 단위라기에는 너무 동떨어졌거나, 한 주기에 균열이 길이의 10분의 1 넘게 자람.",
  "W-DATUM-FAR":"상수를 기준 온도에서 멀리 떨어진 곳에서 씀.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
