@@ -63,7 +63,9 @@ Svanberg's method of moving asymptotes instead:
 - asymptotes start 0.2 from x, then move apart by 1.2 where a variable keeps its direction and together by
   0.7 where it reverses;
 - `move_limit` bounds each step;
-- the multiplier makes the filtered volume equal the target, as for OC.
+- the multiplier makes the filtered volume equal the target, as for OC;
+- the objective gradient goes in over its largest entry at the first design, because the method adds an absolute
+  regularization (1e-5) to it. The design therefore does not depend on the units, the load or the size of the part.
 
 Every update also records the optimality residual: the largest violation of the first-order (KKT)
 conditions of minimum compliance under the volume equality and 0 ≤ x ≤ 1, over max |dC/dx|.
@@ -193,17 +195,36 @@ references are:
 | id | what | threshold | measured | verdict |
 |---|---|---|---|---|
 | M1 | Svanberg's cantilever with galerkin's MMA | f within 5e-4 of 1.340; x within 1e-3 of NLopt; constraint ≤ 1e-8 | f = 1.339956; x 3.1e-6; g = 0 | met |
-| M2 | The convex bar (Q3's setup, p = 1) with MMA | within 1e-2 of C* on 20 × 5 × 5 and 40 × 10 × 10, finer no worse; above C_LB; converged; vs NLopt C ≤ 1e-3, profile ≤ 2e-2 | 6.8e-6 and 4.5e-6; held; 144 and 32 updates; 1.2e-6, 3.4e-4 | met |
-| M3 | Q6 cantilever 24 × 8 × 4 with MMA, cap 600 | converged; volume ≤ 1e-6; rise ≤ 1e-3; KKT ≤ 5e-3; C ≤ 1,102.66 J (1 + 1e-3) | 282 updates; 6.7e-16; 8.9e-7; 6.5e-4; 1,092.82 J | met |
+| M2 | The convex bar (Q3's setup, p = 1) with MMA | within 1e-2 of C* on 20 × 5 × 5 and 40 × 10 × 10, finer no worse; above C_LB; converged; vs NLopt C ≤ 1e-3, profile ≤ 2e-2 | 1.6e-5 and 4.6e-6; held; 57 and 35 updates; 1.1e-5, 2.0e-3 | met |
+| M3 | Q6 cantilever 24 × 8 × 4 with MMA, cap 600 | converged; volume ≤ 1e-6; rise ≤ 1e-3; KKT ≤ 5e-3; C ≤ 1,102.66 J (1 + 1e-3) | 285 updates; 6.7e-16; 3.0e-5; 3.8e-3; 1,092.82 J | met |
 | M4 | The same on 48 × 16 × 8, cap 600 | converged by the design change; with `optimality_tolerance=5e-3`, stops `optimal`; volume, rise | not converged (smallest change 0.021, KKT 1.9e-3 at 600); `optimal` after 98 updates (1,214.79 J); held | **design-change part registered, not met**; the rest met |
 | M5 | M3's design against M4's `optimal` design (r = 0.15 m) | compliance ≤ 5e-2; density ≤ 0.10 | +1.12e-1; 0.077 | **compliance part registered, not met**; density met |
-| M6 | r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement | each rule converges; compliance ≤ 5e-2; density ≤ 0.10 | converged by the design change at 334 and 785 updates, and `optimal` at 202 and 596; fine/coarse − 1 = +1.26e-1 (both rules); density 0.392 and 0.391 | convergence met; **compliance and density parts registered, not met** |
+| M6 | r = 0.3 m, both meshes, cap 1,500, also with `optimality_tolerance=5e-3`; a lab measurement | each rule converges; compliance ≤ 5e-2; density ≤ 0.10 | converged by the design change at 344 and 783 updates, and `optimal` at 216 and 593; fine/coarse − 1 = +1.26e-1 (both rules); density 0.392 and 0.391 | convergence met; **compliance and density parts registered, not met** |
 | M7 | M3 against NLopt on the nonconvex Q6 (informative) | compliance within 3e-2 | 1.02e-2 (1,092.82 against 1,081.81 J) | met |
 | M8 | `method="oc"` against the default and the previous loop, 3D and 2D | bit-identical | identical | met |
-| M9 | The KKT residual: small at the convex bar optimum, large at the start, equal to an independent re-implementation | ≤ 5e-3; ≥ 0.5; 1e-12 | bar 20 × 5 × 5 3.0e-3, 40 × 10 × 10 8.8e-3; start 0.84; equal | **registered, not met on the 40 × 10 × 10 bar**; the rest met |
+| M9 | The KKT residual: small at the convex bar optimum, large at the start, equal to an independent re-implementation | ≤ 5e-3; ≥ 0.5; 1e-12 | bar at M2's stop (design change ≤ 1e-3) 20 × 5 × 5 1.46e-2, 40 × 10 × 10 1.88e-2; start 0.84; equal | **registered, not met on both bars**; the rest met. With the stop at 3e-4, the 20 × 5 × 5 bar reaches 4.1e-3 after 346 updates |
 | M10 | MMA twice in one process | bit-identical | identical | met |
 | M11 | Refusals: other methods, text, tolerance ≤ 0 | refused by name | refused | met |
-| M12 | One MMA update against one OC update on 48 × 16 × 8, same process | median ratio ≤ 1.3 | 0.98 | met |
+| M12 | One MMA update against one OC update on 48 × 16 × 8, same process | median ratio ≤ 1.3 | 1.10 | met |
+
+**Units (fourth registration, 2026-12-23).** The regularization used to be added to dC/dx in joules. Where the gradient
+is smaller than 1e-5 J, it decided the update: a 2 × 1 × 0.5 mm cantilever under 1 MPa, or the same in metres under
+1 Pa, came back after one update as `converged` with the uniform start as its design. Now the same 8 × 4 × 2 cantilever
+from 1 µm to 1 km and from 1 Pa to 1 MPa gives the same design within 1.5e-11 (registered ≤ 1e-9). `method="oc"` never
+had this dependence and is bit-identical to before.
+
+The rows above were measured again with this change. Before it:
+
+| id | before | now |
+|---|---|---|
+| M2 | 6.8e-6 and 4.5e-6; 144 and 32 updates; vs NLopt 1.2e-6, 3.4e-4 | 1.6e-5 and 4.6e-6; 57 and 35; 1.1e-5, 2.0e-3 |
+| M3 | 282 updates, largest rise 8.9e-7, KKT 6.5e-4, 1,092.82 J | 285, 3.0e-5, 3.8e-3, 1,092.82 J |
+| M6 | 334 and 785 updates; `optimal` at 202 and 596 | 344 and 783; `optimal` at 216 and 593; the ratio and the densities unchanged |
+| M9, bars | 3.0e-3 (threshold held) and 8.8e-3 | 1.46e-2 and 1.88e-2 |
+
+M9's threshold on the 20 × 5 × 5 bar held before only by the path taken: with the earlier code, the load times 1.001
+ended at 7.0e-3 and the load times 1.1 at 2.4e-2. Now the load does not change the end value. A stricter stop, 3e-4
+instead of 1e-3, brings it to 4.1e-3, and 1e-4 to 3.7e-4 (2,481 updates). The threshold is unchanged.
 
 The R6 gap is mesh dependence, not the optimizer. Converged, the fine designs of MMA, OC and NLopt agree in
 compliance: MMA 1,213.84 J, OC 1,215.40 J, and NLopt 1,214.19 J, a post hoc reference measured after the
@@ -224,8 +245,9 @@ Fault injections, each caught:
 - **G5**, OC routed through MMA: caught by M8.
 
 `tests/galerkin/test_topology_optimization_mma.py` runs M1–M3 and M8–M12, with the 40 × 10 × 10 bar and M4
-and M5 marked slow. `test_crosscheck_nlopt_topology_mma.py` reads the stored NLopt values. The generator
-is `tests/galerkin/reference_values/nlopt/generate_mma_references.py`.
+and M5 marked slow. It asserts M9's bar with the stop at 3e-4, and the units check.
+`test_crosscheck_nlopt_topology_mma.py` reads the stored NLopt values. The generator is
+`tests/galerkin/reference_values/nlopt/generate_mma_references.py`.
 
 ## Limitations
 
