@@ -207,6 +207,8 @@ def slender_solids_reported(found=None):
 
     ``found``, a list, is given what the solvers would have warned of, one ``SlenderSolid3D`` a solid and the worst of a
     solve first. A solver knows supports that a caller may not, such as those that links and springs make."""
+    if found is not None and not isinstance(found, list):
+        raise TypeError(f"found must be a list to fill, or None, not {type(found).__name__}")
     token = _REPORTED.set(True if found is None else found)
     try:
         yield
