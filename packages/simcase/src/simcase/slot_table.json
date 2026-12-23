@@ -1094,6 +1094,7 @@
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{em.transient_eddy2d}.prescribed_magnetic_vector_potential.*", "physics_kind": "em.transient_eddy2d", "quantity": "prescribed_magnetic_vector_potential"},
 {"default": "bdf2", "default_reason": "second-order backward differences (one backward Euler step first)", "kind": "enum", "pattern": "physics.*{em.transient_eddy2d}.time_integration", "physics_kind": "em.transient_eddy2d", "values": ["bdf2", "backward_euler"]},
 {"kind": "enum", "pattern": "physics.*{em.transient_eddy2d}.type", "physics_kind": "em.transient_eddy2d", "required": true, "values": ["em.transient_eddy2d"]},
+{"kind": "accept", "pattern": "physics.*{em.transient_eddy3d}.accept", "physics_kind": "em.transient_eddy3d"},
 {"default": 1, "default_reason": "BDF2 after one backward Euler step (2 for a current step from rest)", "forms": ["BC"], "kind": "quantity", "pattern": "physics.*{em.transient_eddy3d}.backward_euler_steps", "physics_kind": "em.transient_eddy3d", "quantity": "backward_euler_step_count"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "em.transient_eddy3d takes bh_model from materials.<m>", "pattern": "physics.*{em.transient_eddy3d}.bh_model", "physics_kind": "em.transient_eddy3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{em.transient_eddy3d}.coils", "physics_kind": "em.transient_eddy3d"},
