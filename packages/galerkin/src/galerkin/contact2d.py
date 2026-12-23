@@ -1907,19 +1907,9 @@ class _FiniteStrain2D:
         um = u[self.body(pr["mi"])].reshape(-1, 2)
         return xs, (self.systems[pr["mi"]]["p"] - X0) + (um - b0)
 
-    def increments(self, u, ubar, pk, shift, shift_bar):
-        """Displacements of the slave and master nodes since the datum, minus the slave body's mean (the rows of D
-        and M both sum to the weight, so the slip is unchanged and a common translation does not round it)."""
-        pr = self.pairs[pk]
-        dxs = (u - ubar)[self.body(pr["si"])].reshape(-1, 2)
-        common = dxs.mean(axis=0)
-        if pr["mi"] is None:
-            delta = (np.asarray(shift, float) - shift_bar) - common
-            return dxs - common, np.broadcast_to(delta, pr["rigid"].nodes.shape)
-        return dxs - common, (u - ubar)[self.body(pr["mi"])].reshape(-1, 2) - common
-
     def local(self, u, pk, shift, e_idx, m_idx):
-        """Slave and master segment ends of the pairs (e_idx, m_idx) relative to each pair's first slave node,
+        """Slave and master segment ends of the pairs (e_idx, m_idx) relative to each pair's first slave node (of u:
+        the current positions, or of the slip datum),
         formed as (reference difference) + (displacement difference): nearby points then subtract exactly, so a
         gap keeps the precision of the displacements and the mesh size rather than of the body's extent."""
         pr = self.pairs[pk]
@@ -1980,13 +1970,9 @@ class _FiniteStrain2D:
             pieces.append((e_idx, m_idx, xs, mpoints))
             if not len(e_idx):
                 continue
-            dX = dY = None
-            if self.frictional:
-                dxs, dym = self.increments(u, ubar, pk, shift[pk], shift_bar[pk])
-                dX = dxs[pr["edges"][e_idx]]
-                dY = (np.stack([dym[:-1], dym[1:]], axis=1)[m_idx] if rigid else dym[pr["medges"][m_idx]])
-            seg = _geo2.segment_pairs(X, Y, pr["sign"][e_idx], rigid=rigid, order=2 if level == 2 else 1, dx=dX,
-                                      dy=dY)
+            datum = self.local(ubar, pk, shift_bar[pk], e_idx, m_idx) if self.frictional else None
+            seg = _geo2.segment_pairs(X, Y, pr["sign"][e_idx], rigid=rigid, order=2 if level == 2 else 1,
+                                      datum=datum)
             rows = start + pr["row"][pr["edges"][e_idx]]                         # (P, 2)
             dofs = (so + 2 * pr["edges"][e_idx][:, :, None] + np.arange(2)).reshape(len(e_idx), 4)
             if not rigid:
@@ -2517,9 +2503,11 @@ def solve_finite_strain_frictional_contact_2d(steps, *, plane="strain", friction
     As solve_finite_strain_contact_2d, with tangential multipliers on the slave nodes and the active, stick and
     slip sets, the complementarity functions and the tie rule of solve_large_sliding_frictional_contact_2d. The
     weighted slip increment of a slave node is t_j . (sum_k D_jk dx_k - sum_l M_jl dy_l), dx and dy the slave and
-    master motion since the previous step's converged state (the reference configuration for the first step), D
-    and M of the current geometry and t_j the unit tangent of the length-weighted average of the current slave
-    edge normals at the node; a common translation causes no slip. The friction force is the work of the traction
+    master motion since the previous step's converged state (the reference configuration for the first step)
+    measured in the frame that turns with each slave edge, dx_k = (x_k - x_1) - R_e (xbar_k - xbar_1) and
+    dy_l = (y_l - x_1) - R_e (ybar_l - xbar_1) with R_e the edge's rotation since then, D and M of the current
+    geometry and t_j the unit tangent of the length-weighted average of the current slave edge normals at the
+    node; a superposed rigid motion (translation and rotation) of all bodies causes no slip. The friction force is the work of the traction
     on the material points, lam_T t_j . (D dx - M dy) (not the derivative of the slip), so the system is
     unsymmetric. friction_coefficient: a scalar >= 0 or one value per pair. Returns a
     FiniteStrainFrictionalContact2DResult.
