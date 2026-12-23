@@ -98,6 +98,24 @@ def test_q_invariants_on_every_mesh(name, limit, volume):
     assert len(shapes) <= len(KUHN)
 
 
+def test_two_regions_layered_patch_and_source():
+    # k = 1 | 4 with T prescribed on x = 0 and 1: piecewise linear, flux continuous. A source per region balances.
+    mesh = box_mesh(1.0, 1.0, 1.0, 4, 2, 2)
+    mesh.regions = (mesh.nodes[mesh.tets].mean(axis=1)[:, 0] > 0.5).astype(int)
+    mesh.region_names = ["a", "b"]
+    exact = lambda p: np.where(p[:, 0] <= 0.5, p[:, 0], 0.5 + (p[:, 0] - 0.5) / 4.0)
+    k = {"a": 1.0, "b": 4.0}
+    result = solve_steady_heat_adaptive_3d(mesh, thermal_conductivity=k, iteration_limit=1,
+                                           prescribed_temperature={"x0": exact, "x1": exact})
+    assert result.relative_error_estimate <= 1e-10
+    assert np.max(np.abs(result.temperature - exact(result.mesh.nodes))) <= 1e-12
+    heated = [solve_steady_heat_adaptive_3d(mesh, thermal_conductivity=k, prescribed_temperature={"x0": 0.0},
+                                            heat_source_density=source, iteration_limit=3)
+              for source in ({"a": 2.0, "b": 5.0}, lambda p: np.where(p[:, 0] < 0.5, 2.0, 5.0))]
+    assert len(heated[0].history) == 3 and heated[0].mesh.regions is not None
+    assert np.allclose(heated[0].temperature, heated[1].temperature, rtol=1e-12, atol=0)
+
+
 def test_q_each_bisection_halves_its_parent():
     state = adaptive3d._Bisection(box_mesh(1.0, 1.0, 1.0, 1, 1, 1))
     tets_before = state.tets.copy()
