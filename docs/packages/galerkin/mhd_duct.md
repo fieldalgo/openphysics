@@ -4,7 +4,7 @@
 
 `galerkin.mhd_duct` solves the steady, laminar, fully developed flow of an electrically conducting liquid along a
 straight duct in a transverse magnetic field: the velocity along the duct and the electric potential in its section.
-The walls are insulating, thin and conducting, or perfectly conducting.
+The walls are insulating, thin and conducting, solid and meshed, or perfectly conducting.
 
 > **The magnetic field is the given one.** The model holds for a low magnetic Reynolds number, where the currents in the
 > liquid do not change the field. It assumes that the flow is laminar and no longer changes along the duct; it does not
@@ -32,9 +32,20 @@ flow.pressure_drop(length=2.0), flow.friction_factor(), flow.current_density
 | wall_sheet_conductance | `{tag: S}`: wall conductivity times wall thickness. The wall carries current along itself and round a corner into the next thin wall. 0 insulates |
 | floating_electrodes | Groups of tags; each group is one perfect conductor that no net current enters |
 | prescribed_electric_potential | `{tag: V}`: perfect conductors joined to a source, as in an electromagnetic pump |
-| velocity_symmetry | Tags where the velocity has zero normal derivative. The electric condition of the plane is separate: none where the field crosses it, `prescribed_electric_potential` 0 where the field lies along it |
+| velocity_symmetry | Tags where the velocity has zero normal derivative. The electric condition of the plane is separate: none where the field crosses it, `prescribed_electric_potential` 0 where the field lies along it. Flow rate, currents and powers, given or returned, are those of the modelled section; the Hartmann number is that of the full one, mirrored across these sides, and the hydraulic diameter leaves them out of the wetted perimeter |
+| solid_regions | Names of mesh regions that are solid walls: no velocity, their own `electrical_conductivity`. A `dynamic_viscosity` table may leave them out. The electric conditions then apply to the outside of the solid |
 
 An exterior edge without an entry is an insulating wall without slip.
+
+**Thin or solid wall?** `wall_sheet_conductance` treats a wall as a sheet, which is exact as its thickness t goes to zero.
+In a square duct at Ha 20 whose Hartmann walls have c = 0.1, the flow rate with solid walls is 1.8 % higher at t = 0.2 of the
+half width, 0.5 % at 0.1 and 0.12 % at 0.05; at Ha 100 it is 5.0 %, 1.4 % and 0.4 %. Mesh a wall that is thicker, or that two ducts
+share. With `solid_regions` the flow rate, mean velocity, hydraulic diameter and Hartmann number are those of the liquid,
+`joule_power_per_depth` is the liquid's and `wall_joule_power_per_depth` that of all walls, thin and solid. The layer counts name
+an interface `"interface with <region>"` and follow field lines through the liquid only.
+
+**Very good conductors.** The balances hold at any conductance (tried up to c = 1e14). Above c of about 1e4 the velocity is within
+2e-5 (Ha 20) and 5e-7 (Ha 1,000) of that with a perfect conductor; `floating_electrodes` says the same without a number to choose.
 
 `reaction_current_per_depth` is positive into the liquid; `wall_sheet_current_density` is positive counterclockwise. The
 friction factor is **Darcy's**, `2 D_h (-dp/dz)/(rho U²)` with `D_h` four times the area over the wetted perimeter; Fanning's
@@ -100,8 +111,26 @@ Chebyshev collocation, and finite differences for four different walls. `c` is t
 A7's order of the velocity was first measured on 40 × 40 fixed points, fewer than the cells of the finest mesh, and read
 2.67 and 2.65, below the limit of 2.8. The numbers in the table integrate the error over every triangle.
 
-Twelve injected faults fail at least one gate, among them reversed signs in Ohm's law, in the force, and in both together
-(only A15 sees that one), a wall that leaks instead of conducting along itself, and mT read as T.
+Conducting walls, registered separately before their code (W1 to W4 and W11 belong to the 2D and 3D solvers):
+
+| Gate | Case | Measured | Limit |
+| --- | --- | --- | --- |
+| W5 | c = 1e-8 against no wall; c = 1e8 against floating conductors, Ha 20 | 1.8e-7; 1.7e-8 of the largest velocity | 1e-6 |
+| W6 | Circular pipe with a thin wall, c = 0, 0.1, 1, Ha 20: flow rate with 128 sides; order | 6.7e-4, 5.7e-4, 4.8e-4; 2.01 to 2.05 | 2e-3; 1.8 |
+| W7 | Solid Hartmann walls, t = 0.2, 0.1, 0.05 of the half width, against the exact series | ≤ 1.1e-6 | 1e-4 |
+| W8 | Solid walls approach the thin wall as t falls: order in t | 1.93, 1.98 | 1.8 |
+| W9 | Net current with the walls; the wall's own current against the current that enters it | ≤ 1.2e-14; ≤ 1.4e-14 | 1e-9 |
+| W10 | Power balance with the walls | ≤ 4.5e-16 | 1e-8 |
+| W12 | Every earlier result without solid regions | identical to the last bit | 1e-12 |
+
+In the pipe the polygon's missing area is the largest error. Where a thin wall ends beside an insulating side the current has a
+weak singularity: with c = 0.1 at Ha 20 the wall's current in the last edge is off by 3.2e-4, 5.4e-5 and 8.9e-6 of its maximum on
+40 × 40, 80 × 80 and 160 × 160 cells (order 2.5 to 2.6), against an order of 3.9 to 4.0 in the middle of the wall. The flow rate keeps its
+fourth order.
+
+Twelve injected faults of the first registration and five of this one fail at least one gate, among them
+reversed signs in Ohm's law, in the force, and in both together (only A15 sees that one), a wall that leaks instead of
+conducting along itself, mT read as T, and a solid region that moves or has the liquid's conductivity.
 
 The default tests repeat the cases up to about 10 s each; the refined meshes above Ha 500 (about 25 s each) were run once
 by the study's script.
@@ -114,10 +143,10 @@ Measured with one thread on Linux: the helper mesh at Ha 15,000 has 8.0e4 unknow
 ## Limits
 
 - No entry length, no field that changes along the duct, no bends: the benchmark cases B of Smolentsev et al. (2015), a pipe
-  and a duct that leave a magnet, are not covered. They need a 3D solve with thin walls and an iterative solver; the
-  [2D and 3D solvers](mhd.md) have neither.
+  and a duct that leave a magnet, are not covered. They need a 3D solve with thin walls and an iterative solver;
+  the [3D solver](mhd.md) has the walls, but only direct solves.
 - No turbulence: instability of the side jets starts at moderate Reynolds numbers, and nothing here warns of it.
 - No heat, buoyancy, time dependence or induced field.
-- Walls are sheets: a thick wall or a contact resistance between wall and liquid is not modelled.
+- No contact resistance between a wall and the liquid.
 - Straight-sided triangles: a round pipe is a polygon.
 - NumPy values only, no derivatives.

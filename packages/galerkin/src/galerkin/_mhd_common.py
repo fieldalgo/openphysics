@@ -11,20 +11,27 @@ with the potential's trace linear on each face. J and phi are eliminated cell by
 Since (J x B) . v = -J . (v x B), the force puts + (J, v x B) = G' J on the left of the momentum equation, the
 negative transpose of the term in Ohm's law. **The charge equation is multiplied by -1**, which makes the electric part
 symmetric and positive semidefinite in the velocity and the trace together.
+
+A thin conducting wall of sheet conductance S takes the current J . n up and carries it along itself:
+int S grad_s psi . grad_s psi' = int J . n psi' for a surface potential psi that is quadratic and continuous over all
+walls, round corners too. J . n is linear on a face, so the trace there is the L2 projection of psi on linear functions.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
+import warnings
 
 import numpy as np
-from scipy.sparse import block_array, coo_array, csr_array
+from scipy.sparse import block_array, coo_array, csr_array, diags_array, eye_array
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_product_rule
 
-__all__ = ["Electrode", "FaceTable", "FlowSystem", "MhdConvergenceError", "PotentialTrace", "SpanwiseField",
-           "face_table", "power_imbalance", "read_electrodes", "solve_coupled"]
+__all__ = ["Electrode", "FaceTable", "FlowSystem", "MhdConvergenceError", "MhdWallWarning", "PotentialTrace",
+           "SpanwiseField", "Wall", "WallSurface", "face_table", "power_imbalance", "read_electrodes", "read_walls",
+           "solve_coupled", "wall_scale", "warn_walls"]
 
 PICARD_STEPS = 5
 PICARD_UPDATE = 1e-2
@@ -32,6 +39,11 @@ NEWTON_STEPS = 25
 TOLERANCE = 1e-12
 STAGNATION = (5, 0.9)
 REFINEMENT_STEPS = 2
+#: S/(sigma L), L the body's extent, above which a wall between electrodes loses its charge balance to rounding: it
+#: passes 1e-9 of the largest face current at about 1e10, and the solve fails at 1e12
+MAX_JOINING_RATIO = 1e8
+#: S/(sigma L) below which a thin wall insulates: its equation would be lost in rounding
+MIN_WALL_RATIO = 1e-10
 
 
 class MhdConvergenceError(RuntimeError):
@@ -41,6 +53,14 @@ class MhdConvergenceError(RuntimeError):
         super().__init__(reason)
         self.reason = reason
         self.history = tuple(float(r) for r in history)
+
+
+class MhdWallWarning(UserWarning):
+    """A thin wall that joins electrodes conducts so well that rounding spoils its balance; ``tag`` names it."""
+
+    def __init__(self, message, tag=None):
+        super().__init__(message)
+        self.tag = tag
 
 
 # -- faces and electrodes -----------------------------------------------------------------------------------------
@@ -110,6 +130,44 @@ def read_electrodes(prescribed, floating, faces_of):
     return out
 
 
+@dataclass(frozen=True)
+class Wall:
+    """A thin conducting wall: its ``tag``, ``faces`` and sheet conductance in S, wall conductivity times thickness."""
+
+    tag: str
+    faces: np.ndarray
+    conductance: float
+
+
+def wall_scale(nodes, cells, conductivity):
+    """S, the largest conductivity times the extent of the body: a wall's sheet conductance is compared with it."""
+    return float(np.max(conductivity))*float(np.max(np.ptp(nodes[np.unique(cells)], axis=0)))
+
+
+def read_walls(conductance, electrodes, faces_of, scale):
+    """The walls of {tag: sheet conductance}; one of 0, or below MIN_WALL_RATIO ``scale``, insulates and is left out."""
+    name = "wall_sheet_conductance"
+    refuse_text(name, conductance)
+    if conductance is not None and not isinstance(conductance, Mapping):
+        raise ValueError(f"{name} must map boundary tags to sheet conductances in S")
+    owner = {face: electrode.label for electrode in electrodes for face in electrode.faces.tolist()}
+    out = []
+    for tag, value in (conductance or {}).items():
+        refuse_live(value, name)
+        value = finite_scalar(value, f"{name}[{tag!r}]")
+        if value < 0:
+            raise ValueError(f"{name}[{tag!r}] must be >= 0")
+        faces = np.unique(faces_of(tag, name))
+        for face in faces.tolist():
+            if face in owner:
+                raise ValueError(f"{name}: {tag!r} shares a face with {owner[face]!r}, which has another electrical "
+                                 "condition")
+            owner[face] = tag
+        if value > 0 and value >= MIN_WALL_RATIO*scale:
+            out.append(Wall(tag, faces, value))
+    return out
+
+
 # -- the electric part --------------------------------------------------------------------------------------------
 
 def _matrix(values, rows, columns, shape):
@@ -126,16 +184,129 @@ def _face_rule(d):
     return np.column_stack([(1-s)/2, (1+s)/2]), w/2
 
 
+def _surface_shapes(points):
+    """(Q, n) quadratic shape functions, vertices first, at barycentric (Q, d) points of an edge or a triangle."""
+    pairs = ((0, 1),) if points.shape[1] == 2 else ((0, 1), (1, 2), (2, 0))
+    return np.column_stack([points*(2*points-1), *(4*points[:, i]*points[:, j] for i, j in pairs)])
+
+
+def _surface_slopes(points):
+    """(Q, n, d) derivatives of ``_surface_shapes`` with respect to the barycentric coordinates."""
+    count, d = points.shape
+    pairs = ((0, 1),) if d == 2 else ((0, 1), (1, 2), (2, 0))
+    out = np.zeros((count, d+len(pairs), d))
+    for i in range(d):
+        out[:, i, i] = 4*points[:, i]-1
+    for k, (i, j) in enumerate(pairs):
+        out[:, d+k, i], out[:, d+k, j] = 4*points[:, j], 4*points[:, i]
+    return out
+
+
+def _sampled(value, points):
+    """(n,) V of a number or a callback at (n, d) points."""
+    if not callable(value):
+        return np.full(len(points), float(value))
+    out = real_array(value(points.copy()), "prescribed_electric_potential callback")
+    if out.shape != (len(points),):
+        raise ValueError("a prescribed_electric_potential callback must give one value per point (n, d)")
+    return out
+
+
+class WallSurface:
+    """The quadratic, continuous surface potential of the thin walls.
+
+    ``faces`` (W,), ``dofs`` (W, n) surface unknowns of each face, its vertices then its edge midpoints, ``points``
+    (S, d) their places, ``stiffness`` (S, S) int S grad_s psi . grad_s psi', ``projection`` (d, n) from the surface
+    unknowns of a face to the trace unknowns of its sorted vertices.
+    """
+
+    def __init__(self, nodes, table, walls):
+        self.walls = walls
+        self.faces = np.concatenate([wall.faces for wall in walls])
+        self.conductance = np.concatenate([np.full(len(wall.faces), wall.conductance) for wall in walls])
+        corners = table.vertices[self.faces]
+        d = corners.shape[1]
+        self.vertices, places = np.unique(corners, return_inverse=True)
+        places = places.reshape(corners.shape)
+        pairs = [(0, 1)] if d == 2 else [(0, 1), (1, 2), (2, 0)]
+        ends = np.sort(np.stack([corners[:, pair] for pair in pairs], axis=1), axis=2)
+        self.edges, middle = np.unique(ends.reshape(-1, 2), axis=0, return_inverse=True)
+        self.dofs = np.column_stack([places, len(self.vertices)+middle.reshape(len(corners), -1)])
+        self.points = np.concatenate([nodes[self.vertices], nodes[self.edges].mean(axis=1)])
+        self.size = len(self.points)
+        rule, weights = _face_rule(d)
+        moments = np.einsum("q,qa,qn->an", weights, rule, _surface_shapes(rule))
+        self.projection = np.linalg.solve((1+np.eye(d))/(d*(d+1)), moments)
+        x = nodes[corners]
+        spans = x[:, 1:]-x[:, :1]                                                       # (W, d-1, d)
+        gram = np.einsum("wai,wbi->wab", spans, spans)
+        inner = np.einsum("wab,wbi->wai", np.linalg.inv(gram), spans)
+        self.gradients = np.concatenate([-inner.sum(axis=1, keepdims=True), inner], axis=1)     # of the barycentrics
+        self.area = np.sqrt(np.linalg.det(gram))/(d-1)
+        slopes = np.einsum("qna,wai->wqni", _surface_slopes(rule), self.gradients)
+        self._weights, self._slopes = self.area[:, None]*weights, slopes
+        local = np.einsum("w,wq,wqni,wqmi->wnm", self.conductance, self._weights, slopes, slopes, optimize=True)
+        self.stiffness = _matrix(local, self.dofs, self.dofs, (self.size, self.size))
+        links = _matrix(np.ones((len(corners), 1, self.dofs.shape[1])), self.dofs[:, :1], self.dofs, (self.size,)*2)
+        self.patch = connected_components(links, directed=False)[1]   # (S,) the connected wall of each unknown
+        self._middle = np.einsum("na,wai->wni", _surface_slopes(np.full((1, d), 1/d))[0], self.gradients)
+
+    def spread(self, trace_size, d):
+        """(trace unknowns, surface unknowns) the trace on the wall faces."""
+        rows = d*self.faces[:, None]+np.arange(d)
+        return _matrix(np.broadcast_to(self.projection, (len(self.faces), *self.projection.shape)), rows, self.dofs,
+                       (trace_size, self.size))
+
+    def _differences(self, potential):
+        local = potential[self.dofs]
+        return local-local[:, :1]                              # a constant carries no current, not even by rounding
+
+    def joule(self, potential):
+        slope = np.einsum("wqni,wn->wqi", self._slopes, self._differences(potential))
+        return float(np.sum(self.conductance[:, None]*self._weights*np.sum(slope**2, axis=-1)))
+
+    def current(self, potential):
+        """(W, d) A/m the sheet current at the middle of each face, which is its mean."""
+        return -self.conductance[:, None]*np.einsum("wni,wn->wi", self._middle, self._differences(potential))
+
+    def on(self, vertices, edges):
+        """The surface unknowns at the given nodes and at the midpoints of the given (sorted) node pairs."""
+        found = np.flatnonzero(np.isin(self.vertices, vertices))
+        if not len(edges):
+            return found
+        base = int(max(self.edges.max(), edges.max()))+1
+        middle = np.isin(self.edges@[base, 1], edges@[base, 1])
+        return np.concatenate([found, len(self.vertices)+np.flatnonzero(middle)])
+
+    def load(self, source):
+        """int source psi' for a ``source``(tag, points (n, d)) in A/m^2 into the walls, for the tests."""
+        d = self.points.shape[1]
+        rule, _ = _face_rule(d)
+        corners = self.points[self.dofs[:, :d]]
+        place = np.einsum("qa,wai->wqi", rule, corners)
+        out = np.zeros(self.size)
+        start = 0
+        for wall in self.walls:
+            part = slice(start, start+len(wall.faces))
+            start = part.stop
+            value = source(wall.tag, place[part].reshape(-1, d)).reshape(place[part].shape[:2])
+            local = np.einsum("wq,wq,qn->wn", self._weights[part], value, _surface_shapes(rule))
+            np.add.at(out, self.dofs[part], local)
+        return out
+
+
 class PotentialTrace:
     """The current in the cells and the potential's trace on the faces: a field out of the plane in 2D, any in 3D.
 
     ``cross`` (T, Q, d, d) turns a velocity into u x B; ``basis`` (Q, n) are the velocity's shape functions,
     ``barycentric`` (Q, d+1) and ``weights`` (T, Q) the rule, ``dofs`` (T, n, d) the velocity unknowns.
     The matrices ``uu`` and ``ut`` are the force on the velocity rows, ``tu`` and ``tt`` the charge equation times -1.
+    With ``walls`` the unknowns of the solve are the trace followed by the surface potential, and the trace on the
+    walls' faces, held at zero there, follows from it (``physical``).
     """
 
     def __init__(self, nodes, cells, gradients, measure, faces, *, conductivity, cross, basis, barycentric, weights,
-                 dofs, size, electrodes, source=None):
+                 dofs, size, electrodes, walls=(), source=None, wall_source=None):
         d = cells.shape[1]-1
         self.dimension, self.cells, self.faces, self.measure = d, cells, faces, measure
         self.size, self.trace_size = size, d*len(faces.vertices)
@@ -181,26 +352,110 @@ class PotentialTrace:
         self.load_u = -np.bincount(self.dofs.ravel(), np.einsum("tij,ti->tj", self.emf, push).ravel(), size)
         self.load_t = np.bincount(self.trace_dofs.ravel(), np.einsum("tij,ti->tj", self.jump, push).ravel(),
                                   self.trace_size)
+        self.surface = WallSurface(nodes, faces, walls) if walls else None
+        self.wall_load = np.zeros(self.trace_size)      # an impressed current into the walls, for the tests
+        self.shared = self._rims()
+        if self.surface is not None:
+            self._add_walls(wall_source)
         self._conditions()
+
+    def _add_walls(self, wall_source):
+        """Append the surface unknowns to the charge equation.
+
+        They are the potential itself on a wall that joins several electrodes, one of them floating. On any other
+        connected wall they are the potential at one reference point and the deviations from it: the stiffness of a good
+        conductor then acts on the small deviations only, and the wall's own level is as well conditioned as a trace.
+        """
+        surface = self.surface
+        self.reference = np.full(surface.size, -1)
+        scale = wall_scale(self.nodes, self.cells, self.conductivity)
+        start, ratios = 0, []
+        for wall in surface.walls:
+            dofs = surface.dofs[start:start+len(wall.faces)]
+            ratios.append((wall.tag, dofs, wall.conductance/scale))
+            start += len(wall.faces)
+        self.strained = {}
+        for patch in range(surface.patch.max()+1):
+            members = np.flatnonzero(surface.patch == patch)
+            touching = [(e, np.intersect1d(t-self.trace_size, members)) for e, t in zip(self.electrodes, self.shared)]
+            touching = [(e, t) for e, t in touching if len(t)]
+            if len(touching) > 1 and any(e.potential is None for e, _ in touching):
+                self.strained.update({tag: ratio for tag, dofs, ratio in ratios
+                                      if ratio > MAX_JOINING_RATIO and np.any(np.isin(dofs, members))})
+                continue
+            self.reference[members] = touching[0][1][0] if touching else members[0]
+        moved = np.flatnonzero((self.reference >= 0) & (self.reference != np.arange(surface.size)))
+        self._levels = np.unique(self.reference[self.reference >= 0])
+        change = (eye_array(surface.size)+coo_array((np.ones(len(moved)), (moved, self.reference[moved])),
+                                                    shape=(surface.size,)*2)).tocsr()
+        keep = np.ones(surface.size)
+        keep[self._levels] = 0.0                                     # a constant potential needs no current, exactly
+        stiffness = diags_array(keep)@surface.stiffness@diags_array(keep)
+        self._spread, self._change = surface.spread(self.trace_size, self.dimension), change
+        spread = self._spread@change
+        self.ut = block_array([[self.ut, self.ut@spread]], format="csr")
+        self.tu = self.ut.T.tocsr()
+        self.tt = block_array([[self.tt, self.tt@spread], [spread.T@self.tt, spread.T@self.tt@spread+stiffness]],
+                              format="csr")
+        pushed = np.zeros(surface.size) if wall_source is None else surface.load(wall_source)
+        self.wall_load = np.concatenate([np.zeros(self.trace_size), pushed])
+        self.load_t = np.concatenate([self.load_t, spread.T@self.load_t+change.T@pushed])
+
+    def _deviation(self, trace):
+        """The surface potential less the level of each connected wall."""
+        out = trace[self.trace_size:].copy()
+        out[self._levels] = 0.0
+        return out
+
+    def values(self, trace):
+        """The potential's trace on every face, the walls' included, and the surface potential after it."""
+        if self.surface is None:
+            return trace
+        surface = self._change@trace[self.trace_size:]
+        return np.concatenate([trace[:self.trace_size]+self._spread@surface, surface])
+
+    def physical(self, trace):
+        """The trace unknowns of every face from the unknowns of the solve."""
+        return self.values(trace)[:self.trace_size]
 
     def face_dofs(self, faces):
         return (self.dimension*faces[:, None]+np.arange(self.dimension)).ravel()
 
     def _conditions(self):
-        index = np.zeros(self.trace_size, dtype=int)
-        self.given = np.zeros(self.trace_size)
-        grounded, groups = False, []
-        for electrode in self.electrodes:
+        surface = self.surface
+        size = self.trace_size+(0 if surface is None else surface.size)
+        index = np.zeros(size, dtype=int)
+        self.given = np.zeros(size)
+        first = 0
+        if surface is not None:                         # the trace of these faces comes from the surface potential
+            index[self.face_dofs(surface.faces)] = -1
+            first = self.trace_size
+        grounded, groups, levels = False, [], []
+        for electrode, touched in zip(self.electrodes, self.shared):
             dofs = self.face_dofs(electrode.faces)
+            # each point by its own wall: an electrode may touch several, with and without a level
+            level = np.zeros(0, dtype=int)
+            if len(touched):
+                level = self.reference[touched-self.trace_size]
+                level = np.where(level >= 0, self.trace_size+level, touched)
             if electrode.potential is None:
-                groups.append(dofs)
+                index[touched[level != touched]] = -1         # no deviation from the level along the electrode's rim
+                groups.append(np.concatenate([dofs, np.unique(level)]))
                 continue
             value = electrode.potential
+            if len(touched):
+                index[touched] = -1
+                self.given[touched] = _sampled(value, surface.points[touched-self.trace_size])
+                index[level] = -1
+                levels.append((touched, level))
             if callable(value):
                 value = self._project(value, electrode.faces)
             index[dofs], self.given[dofs], grounded = -1, value, True
+        for touched, level in levels:                   # deviations from the level, which is itself given
+            moved = touched != level
+            self.given[touched[moved]] -= self.given[level[moved]]
         if not grounded:                                # only differences of the potential matter: hold one unknown
-            index[groups.pop(0) if groups else 0] = -1
+            index[groups.pop(0) if groups else first] = -1
         for dofs in groups:
             index[dofs[1:]] = -2
         free = index == 0
@@ -208,6 +463,30 @@ class PotentialTrace:
         for dofs in groups:
             index[dofs] = index[dofs[0]]
         self.index, self.grounded = index, grounded
+
+    def _rims(self):
+        """The surface unknowns on each electrode's rim, as unknowns of the solve; one wall point has one potential."""
+        out = []
+        for electrode in self.electrodes:
+            if self.surface is None:
+                out.append(np.zeros(0, dtype=int))
+                continue
+            corners = self.faces.vertices[electrode.faces]
+            edges = np.zeros((0, 2), dtype=int)
+            if self.dimension == 3:
+                edges = np.unique(np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [0, 2]]]), axis=0)
+            found = self.trace_size+self.surface.on(np.unique(corners), edges)
+            for other, touched in zip(self.electrodes, out):
+                both = np.intersect1d(found, touched)
+                if not len(both):
+                    continue
+                place = self.surface.points[both-self.trace_size]
+                if (electrode.potential is None or other.potential is None
+                        or np.any(_sampled(electrode.potential, place) != _sampled(other.potential, place))):
+                    raise ValueError(f"a thin wall joins the electrodes {other.label!r} and {electrode.label!r} at one "
+                                     "point, where they have different or floating potentials")
+            out.append(found)
+        return out
 
     def _project(self, value, faces):
         """The trace unknowns of a callback: its L2 projection on each face.
@@ -219,16 +498,14 @@ class PotentialTrace:
         points, weights = _face_rule(d)                                              # (Q, d) barycentric, sum 1
         corners = self.nodes[self.faces.vertices[faces]]
         places = np.einsum("qa,fac->fqc", points, corners)
-        sampled = real_array(value(places.reshape(-1, d).copy()), "prescribed_electric_potential callback")
-        if sampled.shape != (places.shape[0]*places.shape[1],):
-            raise ValueError("a prescribed_electric_potential callback must give one value per point (n, d)")
+        sampled = _sampled(value, places.reshape(-1, d))
         moments = np.einsum("q,qa,fq->fa", weights, points, sampled.reshape(places.shape[:2]))
         mass = (1+np.eye(d))/(d*(d+1))
         return np.linalg.solve(mass, moments.T).T.ravel()
 
     def _drive(self, u, trace):
         return (np.einsum("tij,tj->ti", self.emf, u[self.dofs])+self.source
-                - np.einsum("tij,tj->ti", self.jump, trace[self.trace_dofs]))
+                - np.einsum("tij,tj->ti", self.jump, self.physical(trace)[self.trace_dofs]))
 
     def current(self, u, trace):
         """(T, d+1, d) current density at the cells' vertices, A/m^2."""
@@ -258,15 +535,38 @@ class PotentialTrace:
         net = float(np.max(abs(self.outward(current).sum(axis=(1, 2)))))
         return net/scale if scale > 0 else 0.0
 
+    def wall_joule(self, trace):
+        """W, the Joule power of the thin walls."""
+        return 0.0 if self.surface is None else self.surface.joule(self._deviation(trace))
+
+    def wall_currents(self, trace):
+        """{tag: (F, d) A/m} the sheet current of every thin wall, in the order of its faces in ``surface.walls``."""
+        if self.surface is None:
+            return {}
+        current, start, out = self.surface.current(self._deviation(trace)), 0, {}
+        for wall in self.surface.walls:
+            out[wall.tag] = current[start:start+len(wall.faces)]
+            start += len(wall.faces)
+        return out
+
+    def supply(self, current, trace):
+        """The current that must be fed in at each trace unknown and point of the walls: zero but at the electrodes and
+        their rims."""
+        flux = np.bincount(self.trace_dofs.ravel(), self.outward(current).ravel(), self.trace_size)
+        if self.surface is None:
+            return -flux
+        fed = self.surface.stiffness@self._deviation(trace)-self._spread.T@flux
+        return np.concatenate([-flux, fed])-self.wall_load
+
     def electrode_currents(self, current, trace):
         """{label: current into the fluid} and the power that the prescribed potentials supply."""
-        flux = np.bincount(self.trace_dofs.ravel(), self.outward(current).ravel(), self.trace_size)
+        supply, values = self.supply(current, trace), self.values(trace)
         currents, power = {}, 0.0
-        for electrode in self.electrodes:
-            dofs = self.face_dofs(electrode.faces)
-            currents[electrode.label] = float(-flux[dofs].sum())
+        for electrode, touched in zip(self.electrodes, self.shared):
+            dofs = np.concatenate([self.face_dofs(electrode.faces), touched])
+            currents[electrode.label] = float(supply[dofs].sum())
             if electrode.potential is not None:
-                power -= float(flux[dofs]@trace[dofs])
+                power += float(supply[dofs]@values[dofs])
         return currents, power
 
 
@@ -274,11 +574,15 @@ class SpanwiseField:
     """2D with the field in the plane: the current flows out of the plane, J = sigma (E + (u x B)_z), with one number E.
 
     ``cross`` (T, Q, 2) turns a velocity into (u x B)_z. ``electric_field`` is E in V/m, or None for no net current.
+    ``wall`` in S m is the walls' sheet conductance times their length in the plane: a thin wall carries S E.
+    ``sheets`` {tag: S} are their conductances.
     """
 
     trace_size = 1
 
-    def __init__(self, *, conductivity, cross, basis, weights, dofs, size, electric_field):
+    def __init__(self, *, conductivity, cross, basis, weights, dofs, size, electric_field, wall=0.0,
+                 sheets=None):
+        self.wall, self.sheets = wall, sheets or {}
         self.dofs, self.size = dofs.reshape(len(dofs), -1), size
         self.measure, self.weights = weights, weights*conductivity[:, None]
         self.conductivity = conductivity
@@ -287,7 +591,7 @@ class SpanwiseField:
                           self.dofs, self.dofs, (size, size))
         column = np.bincount(self.dofs.ravel(), np.einsum("tq,tqi->ti", self.weights, self.emf).ravel(), size)
         self.ut, self.tu = csr_array(column[:, None]), csr_array(column[None])
-        self.tt = csr_array([[float(self.weights.sum())]])
+        self.tt = csr_array([[float(self.weights.sum())+wall]])
         self.load_u, self.load_t = np.zeros(size), np.zeros(1)
         self.given = np.array([0.0 if electric_field is None else electric_field])
         self.index = np.array([0 if electric_field is None else -1])
@@ -301,9 +605,12 @@ class SpanwiseField:
                                 where=self.conductivity > 0)
         return float(np.sum(self.measure*resistivity[:, None]*current**2))
 
-    def net(self, current):
-        """A, the current through the whole plane."""
-        return float(np.sum(self.measure*current))
+    def wall_joule(self, trace):
+        return self.wall*float(trace[0])**2
+
+    def net(self, current, trace):
+        """A, the current through the whole plane, that of the walls included."""
+        return float(np.sum(self.measure*current))+self.wall*float(trace[0])
 
 
 # -- the coupled solve --------------------------------------------------------------------------------------------
@@ -428,6 +735,16 @@ class _Coupled:
         u[free] = x[:a]
         gauge = float(x[b]) if f.enclosed else 0.0
         return u, x[a:b], gauge, self.reduce@x[b+int(f.enclosed):]+given
+
+
+def warn_walls(electric, *, stacklevel):
+    """Warn of the walls whose conductance is too large for the potentials they join."""
+    for tag, ratio in getattr(electric, "strained", {}).items():
+        warnings.warn(MhdWallWarning(
+            f"the thin wall {tag!r} joins electrodes, one of them floating, with a conductance ratio S/(sigma L) of "
+            f"{ratio:.1e}, above {MAX_JOINING_RATIO:.0e}: rounding spoils its current; make the wall and "
+            "the electrodes one group of floating_electrodes, which a wall this good equals", tag),
+            stacklevel=stacklevel+1)
 
 
 def power_imbalance(flow, electric, u, p, trace, joule, supplied):
