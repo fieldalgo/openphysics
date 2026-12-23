@@ -46,6 +46,9 @@ state.displacement                                    # (2, N + E, 2) m
   eigenvalue. They are counted, not searched for: the solid's interior by a symmetric factorization, its surface by all
   eigenvalues of the dense condensed stiffness (`unstable_modes`). The state where stability is first lost is located to
   1e-6 of the gap.
+- **Force:** `reaction_force_per_depth` is the force of the supports on the solid, so the total electric force is minus it.
+  It comes from the equilibrium of the discrete equations, not from a sum of nodal forces at the surface. For the
+  column it equals ½εV²w/(g − d)² to 1e-9.
 
 **What is refused.** No unconverged or unstable state is returned as an answer:
 
