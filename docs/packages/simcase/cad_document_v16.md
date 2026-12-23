@@ -375,6 +375,52 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
   if version 16 is released without it. Studio does not read or write the key yet; since the listing shows the converted reading before an
   import converts, Studio writing the key ships in the same release.
 
+### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
+
+**Status: draft, not built.** Some solids that read whole and closed fail the kernel's validity check only on
+tests that do not change their shape for analysis: an edge that does not quite meet its corner, a cone whose
+apex is a hair off its axis, a curve with an almost sharp bend. Today such a solid is refused (`CAD_IMPORT`
+`invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every
+result of that document says so.
+
+- **Which tests.** A test is named by its class, number and label, as the kernel's check prints them: within one
+  class the same number names different tests in different tables, so the number alone does not decide. This
+  version lets through only the tests seen on the public files the stage was measured on:
+
+  | Test (class, number, label) | In words |
+  |---|---|
+  | SmBrep #0 "Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol" | an edge does not quite reach its first corner |
+  | SmBrep #1 "Bad Gap: Vertex/Face gap across Edgeuse start larger than tol" | a corner lies slightly off a face, at an edge's start |
+  | SmBrep #2 "Bad Gap: Edge/Vertex gap across Edgeuse end larger than tol" | an edge does not quite reach its last corner |
+  | SmBrep #3 "Bad Gap: Vertex/Face gap across Edgeuse end larger than tol" | a corner lies slightly off a face, at an edge's end |
+  | SmFace #12 "Face->Vertex: Every Face->Vertex must classify back to the face" | a corner of a face lies just outside it |
+  | SmFace #36 "Face Near missing Seam: Face Surface Seam has suspicious Edge near seam" | an edge runs close to where a round surface closes on itself |
+  | SmSurface #5 "Bad Surf Pole Approximation: Surface is close to singular at boundary - should be tightened to exactly singular" | a surface almost, but not exactly, closes to a point (a cone's tip) |
+  | SmSurfOfRevolution #10 "Dist U: Bad GenCurve eval does not map to Surface eval within dScaledZero" | a turned surface's profile does not quite match the surface |
+  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature" | a curve on a face bends almost to a point |
+  | SmBSplineCurve #14, the same label for a 3D curve | an edge's curve bends almost to a point |
+  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints" | a curve repeats one of its control points |
+
+  A solid that also fails any other test is refused `invalid` as before, with or without the key.
+- **Closed, with a volume that can be trusted.** The solid must be closed (every edge used by two faces), and its
+  volume must be one the kernel can be believed about: the kernel's volume and the volume of its display mesh (the
+  signed volume of the mesh's closed triangles) differ by at most A × c, A the mesh's area and c the chord
+  tolerance it was made with, since every triangle lies within c of the surface. The check is for a solid whose own
+  reported volume cannot be trusted: one whose faces are slightly off can pass every kernel test while its volume
+  reads wrong. The tolerance c of this check and its measured margin on the public files are to be stated here.
+- **Listing.** Each solid that meets both gives `acceptable`:
+  `{"tests", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`, `tests` a list of `{"class", "number", "label", "count"}` in the order above, the two volumes and
+  the bound A × c; any other solid gives `null`. Studio shows the tests in words before the user imports.
+- **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
+  value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
+  imported as read; a solid that is not is refused as without the key. The key is part of the document, so it is
+  in every mesh key and every record of a run that uses the body, as the document holds it.
+- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
+  whose document holds the key gains `accepted_bodies`: a list of `{"body", "tests"}`. Studio shows the warning
+  beside the run's results. A record of a run without the key is unchanged.
+- **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
+  solid fails as read.
+
 ## 5. Clean-up features (stage 8c)
 
 Each feature below edits one body of the part (`body`, `CAD_ID_UNKNOWN` at `/commands/<i>/body`

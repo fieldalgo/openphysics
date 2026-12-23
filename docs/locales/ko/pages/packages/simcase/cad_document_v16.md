@@ -338,6 +338,49 @@ IGES 파일과 일부 STEP 파일은 원기둥, 원뿔, 평평한 끝면을 축 
   읽기도 그렇게 하기로 하므로, 버전 16이 이 키 없이 릴리스되면 변경 하나로 다음 판으로 옮깁니다. Studio는 아직 이 키를 읽거나 쓰지 않습니다.
   목록이 가져오기가 바꾸기 전에 바꾼 읽기를 보이므로, 키를 쓰는 Studio는 같은 릴리스에 나갑니다.
 
+### 4.9 커널의 엄격한 검사만 통과하지 못하는 솔리드(`accept`, 초안)
+
+**상태: 초안이며 만들지 않음.** 온전하고 닫힌 채 읽히는 솔리드 가운데 일부는, 해석에 쓸 모양을 바꾸지 않는 시험에서만 커널의
+유효성 검사를 통과하지 못합니다: 모서리가 모서리 끝점에 꼭 닿지 않거나, 원뿔의 꼭짓점이 축에서 아주 조금 벗어나거나, 곡선이 거의
+뾰족하게 꺾이는 경우입니다. 오늘 그런 솔리드는 거부됩니다(`CAD_IMPORT` `invalid`). 문서는 가져오기 키로 그런 솔리드를 명시적으로
+받아들일 수 있습니다. 그 키 없이는 아무것도 받아들이지 않으며, 그 문서의 모든 결과가 그렇다고 말합니다.
+
+- **어느 시험.** 시험은 커널 검사가 찍는 대로 클래스, 번호, 이름표로 부릅니다. 한 클래스 안에서 같은 번호가 표마다 다른 시험을
+  가리키므로 번호만으로는 정해지지 않습니다. 이 버전은 이 단계를 잰 공개 파일에서 본 시험만 통과시킵니다:
+
+  | 시험(클래스, 번호, 이름표) | 말로 |
+  |---|---|
+  | SmBrep #0 "Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol" | 모서리가 첫 끝점에 꼭 닿지 않음 |
+  | SmBrep #1 "Bad Gap: Vertex/Face gap across Edgeuse start larger than tol" | 모서리 시작의 끝점이 면에서 조금 벗어남 |
+  | SmBrep #2 "Bad Gap: Edge/Vertex gap across Edgeuse end larger than tol" | 모서리가 마지막 끝점에 꼭 닿지 않음 |
+  | SmBrep #3 "Bad Gap: Vertex/Face gap across Edgeuse end larger than tol" | 모서리 끝의 끝점이 면에서 조금 벗어남 |
+  | SmFace #12 "Face->Vertex: Every Face->Vertex must classify back to the face" | 면의 끝점이 면 바로 바깥에 있음 |
+  | SmFace #36 "Face Near missing Seam: Face Surface Seam has suspicious Edge near seam" | 모서리가 둥근 곡면이 스스로 닫히는 곳 가까이를 지남 |
+  | SmSurface #5 "Bad Surf Pole Approximation: Surface is close to singular at boundary - should be tightened to exactly singular" | 곡면이 한 점으로 거의, 그러나 꼭은 아니게 닫힘(원뿔의 끝) |
+  | SmSurfOfRevolution #10 "Dist U: Bad GenCurve eval does not map to Surface eval within dScaledZero" | 회전 곡면의 단면 곡선이 곡면과 꼭 맞지 않음 |
+  | SmBSplineCurve #13 "Bad CurveCusp: 2D BSplineCurve Warning: Extremely small radius of curvature" | 면 위의 곡선이 거의 한 점으로 꺾임 |
+  | SmBSplineCurve #14, 3D 곡선의 같은 이름표 | 모서리의 곡선이 거의 한 점으로 꺾임 |
+  | SmBSplineCurve #15 "Bad Repeated CPts: BSplineCurve has Internal Coincident ControlPoints" | 곡선이 조정점 하나를 되풀이함 |
+
+  다른 시험도 통과하지 못하는 솔리드는 키가 있든 없든 전처럼 `invalid`로 거부합니다.
+- **닫혀 있고, 믿을 수 있는 부피.** 솔리드는 닫혀 있어야 하고(모든 모서리를 두 면이 씀), 그 부피는 커널을 믿을 수 있는 것이어야
+  합니다. 커널의 부피와 표시 메시의 부피(메시의 닫힌 삼각형들의 부호 있는 부피)가 A × c 이하로 달라야 합니다. A는 메시의 넓이,
+  c는 메시를 만든 현 허용오차이며, 모든 삼각형이 곡면에서 c 안에 있기 때문입니다. 이 검사는 스스로 알리는 부피를 믿을 수 없는
+  솔리드를 위한 것입니다. 면이 조금 벗어난 솔리드는 커널의 모든 시험을 통과하면서도 부피가 틀리게 읽힐 수 있습니다. 이 검사의
+  허용오차 c와 공개 파일에서 잰 여유는 여기에 적을 것입니다.
+- **목록.** 두 조건을 모두 만족하는 솔리드는 `acceptable` `{"tests", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`를
+  줍니다. `tests`는 위 순서의 `{"class", "number", "label", "count"}` 목록, 두 부피, 그리고 한계 A × c입니다. 다른 솔리드는
+  `null`입니다. Studio는 사용자가 가져오기 전에 시험을 말로 보여 줍니다.
+- **받아들이기.** `import`는 `surfaces` 뒤, `name` 앞에 `"accept": "kernel_check"`를 둘 수 있습니다. 다른 값은
+  `/commands/<i>/accept`에서 `CAD_SCHEMA`로 거부합니다. 이 키가 있으면 목록이 받아들일 수 있다고 한 솔리드는 읽힌 대로
+  가져오고, 그렇지 않은 솔리드는 키가 없을 때처럼 거부합니다. 키는 문서의 일부이므로, 그 바디를 쓰는 실행의 모든 메시 키와
+  기록에 문서가 담은 대로 들어갑니다.
+- **모든 결과가 말함.** 재생 응답은 그런 바디에 `accepted`(그 `tests`)를 주고, 문서가 이 키를 가진 실행의 모든 기록에는
+  `accepted_bodies`, 곧 `{"body", "tests"}`의 목록이 더해집니다. Studio는 실행 결과 곁에 경고를 보여 줍니다. 키가 없는
+  실행의 기록은 바뀌지 않습니다.
+- **수리 먼저.** 가져오기 뒤에 여전히 `repair`(5.1절)를 둘 수 있습니다. 이 키는 파일의 솔리드가 읽힌 그대로 통과하지 못하는
+  것만 받아들입니다.
+
 ## 5. 해석용 정리 형상(8c단계)
 
 아래 각 형상은 부품의 바디 하나(`body`, 없으면 `/commands/<i>/body`에서 `CAD_ID_UNKNOWN`)를 제자리에서 고칩니다.
