@@ -938,3 +938,31 @@ def test_a_concentration_tag_meeting_the_bulk_at_a_corner_balances(monkeypatch):
     s = result.summary()
     assert s["relative_charge_balance"]["value"] <= 1e-9, s["inward_current_per_depth"]
     assert s["relative_species_balance"]["O"]["value"] <= 1e-9, s["inward_species_rate_per_depth"]
+
+
+# --------------------------------------------------------------------------- a solve that does not converge
+
+@pytest.mark.parametrize("potential, density, words", [
+    ("10 V", "1e6 A/m^2", "Newton did not reach 1e-10 in 50 iterations"),
+    ("30 V", "1e8 A/m^2", "line search found no decrease of the residual"),
+])
+def test_a_solve_that_does_not_converge_is_refused_in_the_engines_words(potential, density, words):
+    """Registered 2026-12-23 (Studio's electrochemistry page): the engine's convergence error reaches the caller as
+    E-SOLVE-STOPPED at the physics entry, not as a raw RuntimeError."""
+    import json
+    from pathlib import Path
+
+    from simcase import Document, DocumentError, run
+    doc = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" /
+                      "electrochemistry_secondary_cell.json").read_text(encoding="utf-8"))
+    name = next(iter(doc["physics"]))
+    electrode = doc["physics"][name]["electrodes"]["left"]
+    electrode.update(electrode_potential=potential, exchange_current_density=density)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(doc), verbose=False)
+    assert caught.value.code == "E-SOLVE-STOPPED" and caught.value.path == f"physics.{name}"
+    assert str(caught.value).startswith("the solve did not converge; no result is returned. The engine: ")
+    assert words in str(caught.value)
+    assert str(caught.value).endswith("Next step: run it with the electrode potentials nearer equilibrium (or smaller "
+                                      "exchange current densities), where the Butler-Volmer kinetics are less steep, "
+                                      "and approach the wanted value over several runs")
