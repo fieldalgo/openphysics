@@ -38,7 +38,7 @@ from . import _transient_flow as _flow
 from ._buoyant_flow_common import CoupledSystem, flow_warnings, refuse_two_conditions, vector2
 from ._conjugate_heat_common import exterior_mask, local_edges, source_values, tag_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import STOP_ROUNDING, rounding_stop
+from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .buoyant_flow import BuoyantFlowResult
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -976,9 +976,15 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
     history, own = [norm], [system.own_norm]     # own: the residuals in the rows' own scale (no rounding floor)
 
     def stop():
-        """rounding_stop after a solve: the floor accepts a stalled iteration only, never a falling one."""
+        """rounding_stop after a solve: the floor accepts a stalled iteration at the rounding of its terms only (the
+        floor's test, and the residual within STOP_NOISE eps of its terms), never a falling one."""
         own.append(system.own_norm)
-        return rounding_stop(own, tolerance, norm <= tolerance, last=len(history) - 1 >= NEWTON_STEPS)
+        at_rounding = norm <= tolerance and system.rounding_multiple <= STOP_NOISE
+        done = rounding_stop(own, tolerance, at_rounding, last=len(history) - 1 >= NEWTON_STEPS)
+        if done == STOP_ROUNDING:                 # the largest over the steps, for the resolution warning
+            system.stop_rounding_multiple = max(getattr(system, "stop_rounding_multiple", 0.0),
+                                                system.rounding_multiple)
+        return done
     for _ in range(NEWTON_STEPS):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
