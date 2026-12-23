@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""rectangle_mesh, layered_rectangle_mesh and annulus_mesh with diagonals="alternating".
+"""rectangle_mesh, layered_rectangle_mesh, annulus_mesh and box_mesh with diagonals="alternating".
 
 The default meshes are those of before the keyword (the cells' corners written out here), the alternating ones hold
 the same nodes and tags, are their own mirror image for even counts, and give symmetric answers. The sizes of the
@@ -11,6 +11,8 @@ import pytest
 
 from galerkin.elasticity import solve_elasticity
 from galerkin.mesh import annulus_mesh, layered_annulus_mesh, layered_rectangle_mesh, rectangle_mesh
+from galerkin.mesh3d import box_mesh
+from galerkin.structural_modes3d import solve_structural_modes_3d
 
 PLANAR = {
     "rectangle": lambda d, nx=6, ny=4: rectangle_mesh(3.0, 2.0, nx, ny, d),
@@ -97,3 +99,34 @@ def test_a_symmetric_block_gives_a_symmetric_answer():
     u = r.displacement.reshape(9, 9, 2)
     assert abs(u[..., 0] + u[:, ::-1, 0]).max() <= 1e-12 * abs(u).max()
     assert abs(u[..., 1] - u[:, ::-1, 1]).max() <= 1e-12 * abs(u).max()
+
+
+# -- box_mesh -----------------------------------------------------------------------------------------------
+
+def test_box_meshes():
+    one, two = (box_mesh(3.0, 2.0, 1.0, 4, 2, 2, d) for d in ("uniform", "alternating"))
+    # the default: every tetrahedron runs from its cube's low corner to its high corner
+    steps = np.stack(np.unravel_index(one.tets, (5, 3, 3)), axis=-1).sum(axis=2)
+    assert np.all(steps.max(axis=1) - steps.min(axis=1) == 3)
+    assert np.array_equal(box_mesh(3.0, 2.0, 1.0, 4, 2, 2).tets, one.tets)
+    assert np.array_equal(one.nodes, two.nodes) and one.tets.shape == two.tets.shape
+    for tag in one.boundary:
+        assert np.array_equal(one.boundary[tag], two.boundary[tag])
+        assert len(one.tagged_faces[tag]) == len(two.tagged_faces[tag])
+    two.check()
+    p = two.nodes[two.tets]
+    volume = np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+    assert abs(volume).sum() == pytest.approx(6.0, rel=1e-13)
+    for axis, about in ((0, 1.5), (1, 1.0), (2, 0.5)):
+        assert mirrored(two, two.tets, axis, about) and not mirrored(one, one.tets, axis, about)
+    for bad in ("one_direction", True, None):
+        with pytest.raises(ValueError, match="diagonals must be 'uniform' or 'alternating'"):
+            box_mesh(1.0, 1.0, 1.0, 1, 1, 1, bad)
+
+
+def test_a_square_beam_has_one_bending_frequency():
+    mesh = box_mesh(1.0, 0.1, 0.1, 8, 2, 2, "alternating")
+    clamp = {(int(i), c): 0.0 for i in mesh.boundary["x0"] for c in range(3)}
+    f = solve_structural_modes_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0,
+                                  prescribed_displacement=clamp, mode_count=2).frequency
+    assert abs(f[1] / f[0] - 1) <= 1e-8

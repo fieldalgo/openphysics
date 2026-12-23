@@ -215,7 +215,7 @@
     {"name": "r_outer", "category": "mesher, pending", "source": "seed; D12", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},
     {"name": "n_r", "category": "mesher, pending", "source": "seed; D12", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},
     {"name": "n_theta", "category": "mesher, pending", "source": "seed; D12", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},
-    {"name": "diagonals", "category": "enum", "source": "galerkin polar meshes", "scope": ["galerkin.mesh"], "note": "'uniform' or 'alternating': how disk_mesh and layered_annulus_mesh cut each quadrilateral", "reviewer_note": "A choice of triangulation of the same grid, not a quantity; one of two strings."},
+    {"name": "diagonals", "category": "enum", "source": "galerkin structured meshes", "scope": ["galerkin.mesh", "galerkin.mesh3d"], "note": "'uniform' or 'alternating': how the structured meshes cut each quadrilateral or cube", "reviewer_note": "A choice of triangulation of the same grid, not a quantity; one of two strings."},
     {"name": "lx", "category": "mesher, pending", "source": "D12; M2 1.9", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},
     {"name": "ly", "category": "mesher, pending", "source": "D12; M2 1.9", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},
     {"name": "lz", "category": "mesher, pending", "source": "D12; M2 1.9", "scope": ["galerkin.mesh", "galerkin.mesh3d", "galerkin.hexahedra"]},

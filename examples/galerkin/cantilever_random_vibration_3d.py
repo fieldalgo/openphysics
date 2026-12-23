@@ -11,7 +11,8 @@ G = 9.80665  # m/s^2 per g
 
 def cantilever_random_vibration(*, refinement=4, mode_count=6):
     """Return the mesh and the response to a vertical base PSD with 2 % damping in every mode."""
-    mesh = box_mesh(0.12, 0.018, 0.012, 8 * refinement, refinement, refinement)
+    mesh = box_mesh(0.12, 0.018, 0.012, 8 * refinement, refinement, refinement,
+                    diagonals="alternating")  # mirror-symmetric: lateral modes take no vertical load
     clamp = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
     # 20-80 Hz rising 3 dB/octave, 0.04 g^2/Hz to 350 Hz, falling 3 dB/octave to 2000 Hz.
     frequency = np.array([20.0, 80.0, 350.0, 2000.0])

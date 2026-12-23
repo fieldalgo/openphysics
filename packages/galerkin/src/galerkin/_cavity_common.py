@@ -26,7 +26,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live, positive_integer, positive_real
 from .core.spaces import edge_ids
-from .mesh3d import Mesh3D, box_mesh, tag_faces_by_node_sets
+from .mesh3d import Mesh3D, box_mesh
 
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
 
@@ -45,16 +45,7 @@ def cavity_mesh(lengths, cells):
     restore coordinate-reflection symmetry across the box. No refinement or
     spectral information enters the mesh construction.
     """
-    base = box_mesh(*lengths, *cells)
-    shape = tuple(n + 1 for n in cells)
-    grid = np.stack(np.unravel_index(base.tets, shape), axis=-1)
-    lower = grid.min(axis=1)[:, None, :]
-    local = grid - lower
-    reflected = lower + np.where(lower % 2, 1 - local, local)
-    tets = (reflected[:, :, 0] * shape[1] + reflected[:, :, 1]) * shape[2] + reflected[:, :, 2]
-    mesh = Mesh3D(base.nodes, tets, base.boundary, base.regions, base.region_names)
-    mesh.tagged_faces = tag_faces_by_node_sets(mesh, base.boundary)   # diagonals moved
-    return mesh
+    return box_mesh(*lengths, *cells, "alternating")
 
 
 def face_edge_ids(space, faces):
