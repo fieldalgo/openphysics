@@ -177,8 +177,11 @@ region name ([multimaterial](../galerkin/multimaterial.md)).
 
 A circle that no later shape overlaps (including one lying wholly inside it) and
 no other boundary touches keeps its nodes on the exact circle. Any other circle
-is meshed as a 128-sided polygon like the other shapes, so neighbouring regions
-share one boundary.
+is meshed as a polygon like the other shapes, so neighbouring regions share one
+boundary: 128 sides, or more where a smaller size h acts on it (its own, that of a shape
+that meets it, of the background or `mesh.grading`), so that its sides are at most h / 2. On a
+polygon coarser than the mesh the flux or stress at the corners would grow with every
+refinement.
 
 **Meshing near small angles.** A circle that touches or crosses another
 boundary, or a sharp polygon corner, makes an input angle below 60 degrees,
@@ -557,7 +560,8 @@ For documents from others, give `max_input_vertices` too.
 - a later shape can cut an earlier one into many parts, each with its own
   loops: two crossing combs of 255 points each give 32,776;
 - a circle that another boundary touches or crosses, or that a later shape
-  overlaps, is a 128-gon;
+  overlaps, is a 128-gon, or has ceil(πr / h) sides per quarter for the smallest size h that
+  acts on it, if that is more;
 - an isolated circle, meshed as an exact meshine `Circle`, counts
   max(16, int(4πr / `mesh.element_size`)) with the **global** `mesh.element_size`,
   even when it sets its own `element_size`, and counts again as the hole of the
