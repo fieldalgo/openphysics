@@ -118,6 +118,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Two-dimensional steady natural convection (Boussinesq)](../packages/galerkin/buoyant_flow.md) (laminar; flow and heat solved together in fluid and solid regions)
+- [Two-dimensional transient natural convection (Boussinesq)](../packages/galerkin/transient_buoyant_flow.md) (laminar; BDF2 in time, restarts that continue BDF2)
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md)
 - [Steady three-dimensional fluid–structure interaction](../packages/galerkin/fsi3d.md) (a hyperelastic solid in a laminar flow; steady only)
