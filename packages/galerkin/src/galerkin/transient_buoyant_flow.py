@@ -233,8 +233,12 @@ class _TransientCoupled(CoupledSystem):
         self.mass_t = self._matrix(np.einsum("t,tq,qi,qj->tij", self.rho_c, self.w, self.phi, self.phi))
         self.points = _p2.affine_geometry(self.mesh)[4]
         self.coefficient, self.history_t = None, None
+        self.abs_mass_t = abs(self.mass_t)
+        self.velocity_scale = 0.0
         for part in self.parts:
             part.history = None
+            ones = np.ones(2 * part.flow.n2)
+            part.row_sizes = (abs(part.flow.A) @ ones, abs(part.flow.M) @ ones, abs(part.flow.B) @ ones)
 
     def heat_parts(self, u, temperature, time_term=None):
         """The steady engine's heat pieces, the last of them kept for the step's heat rates."""
@@ -254,6 +258,24 @@ class _TransientCoupled(CoupledSystem):
 
     def heat_time_term(self, anchor):
         return None if self.coefficient is None else (self.coefficient, self.history_t, anchor)
+
+    def heat_time_absolute(self, term):
+        """|M_T| (|h| + c |anchor|): the history and the anchor's time term at the absolute temperature level (their
+        difference is what the right-hand side holds)."""
+        c, h, anchor = term
+        return self.abs_mass_t @ (np.abs(h) + c * abs(anchor))
+
+    def velocity_floor(self, part):
+        """(momentum, continuity) row sizes at the velocity scale U of the run (``velocity_scale``): the largest
+        free row of (|A| + c |M|) U 1 and of |B| U 1. A velocity at the rounding of U is not measured against its own
+        rounding (a flow that has decayed to 1e-161 m/s, a state at rest after a solve)."""
+        U = self.velocity_scale
+        if not U:
+            return 0.0, 0.0
+        a, m, b = part.row_sizes
+        rows = a if self.coefficient is None else a + self.coefficient * m
+        return (float(np.max(rows[part.free_u])) * U if len(part.free_u) else 0.0,
+                float(np.max(b[part.free_p])) * U if len(part.free_p) else 0.0)
 
     def set_step(self, coefficient, history_u, history_t):
         """The step coefficient c and the histories (velocity unknowns, temperature) with D_t x = c x - h."""
@@ -285,14 +307,11 @@ class _TransientCoupled(CoupledSystem):
         return 0.5 * sum(float(u[self.velocity_slice(part)] @ (part.flow.M @ u[self.velocity_slice(part)]))
                          for part in self.parts)
 
-    def anchor(self):
-        return float(np.mean(list(self.fixed_t.values()))) if self.fixed_t else 0.0
-
     def heat_rates(self, u, temperature):
-        """The step's heat rates (W/m): storage, its gross value (half the sum of |storage| over the dofs),
-        generated, the residual per dof, outward prescribed, outward convective and the advective sum
-        int rho_c u . grad T."""
-        anchor = self.anchor()
+        """The step's heat rates (W/m): storage, the gross values of storage and of the outward convective heat (half
+        the sums of their |per dof|), generated, the residual per dof, outward prescribed, outward convective and the
+        advective sum int rho_c u . grad T."""
+        anchor = self.anchor
         last = getattr(self, "last_heat", None)
         if last is not None and last[0] is u and last[1] is temperature and last[2] is not None \
                 and last[2][2] == anchor:
@@ -307,8 +326,10 @@ class _TransientCoupled(CoupledSystem):
         advective = float(np.einsum("t,tq,tqc,tqc->", self.rho_c, self.w, u_q, grad_t))
         stored = self.mass_t @ (self.coefficient * temperature - self.history_t)
         storage, gross = float(np.sum(stored)), float(np.sum(np.abs(stored))) / 2
-        convective = float(np.sum(self.H @ temperature - self.Bc))
-        return storage, gross, float(np.sum(self.F)), residual, float(np.sum(self.G)), convective, advective
+        per_dof = self.H @ temperature - self.Bc
+        convective, gross_convective = float(np.sum(per_dof)), float(np.sum(np.abs(per_dof))) / 2
+        return (storage, (gross, gross_convective), float(np.sum(self.F)), residual, float(np.sum(self.G)), convective,
+                advective)
 
 
 def _arity(value, count):
@@ -427,7 +448,10 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         group of rows (each fluid part's momentum rows, its continuity rows, and the free temperature rows) has
         max|r| divided by the largest row scale of that group, the scale being the sum of the absolute values of
         the row's terms (|A| |x| + |b|) at the current iterate; the normalized residual is the largest of these
-        ratios, as in galerkin.buoyant_flow.
+        ratios, as in galerkin.buoyant_flow. A scale is never below 100 eps / newton_tolerance (at most 1) times the
+        same terms at the absolute temperature level, nor, for the flow rows, at the run's velocity scale (the
+        largest initial or prescribed velocity, or the free-fall velocity of the temperatures given), so rounding
+        at a Kelvin level or at rest is not measured against itself.
 
     Raises TransientBuoyantFlowConvergenceError when a step does not reach newton_tolerance in 10 Newton solves,
     and ValueError for invalid input.
@@ -496,6 +520,7 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         raise ValueError("mass_density must be > 0 in every fluid region")
     if np.any(system.beta < 0):
         raise ValueError("isobaric_expansion_coefficient must be >= 0")
+    system.tolerance = tolerance                       # the rounding floor of the residual scales is relative to it
     start = _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_velocity)
     if isinstance(initial, TransientBuoyantFlowResult):
         dt = float(initial.time_step)                  # checked equal to 1e-12 above; the same number continues BDF2
@@ -647,12 +672,18 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
     sample(levels_u[-1], levels_t[-1])
     histories, solves = [], []
     fixed_u, fixed_t = system.fixed_u, system.fixed_tt
+    initial_speed = max(float(np.max(np.abs(level))) if len(level) else 0.0 for level in levels_u)
+    initial_spread = max(float(np.max(np.abs(level - system.t_ref))) for level in levels_t)
     for n in range(1, S + 1):
         tn = float(t[n])
         set_time(tn)
         c, h_u, h_t, u, temperature = _scheme(levels_u, levels_t, dt)
         system.set_step(c, h_u, h_t)
-        u[fixed_u] = system.prescribed_velocity_vector()[fixed_u]
+        held_u = system.prescribed_velocity_vector()
+        u[fixed_u] = held_u[fixed_u]
+        spread = max([initial_spread] + [abs(v - system.t_ref) for v in system.fixed_t.values()])
+        system.velocity_scale = max(initial_speed, float(np.max(np.abs(held_u))) if len(held_u) else 0.0,
+                                    _free_fall(system, spread))
         if len(fixed_t):
             temperature[fixed_t] = [system.fixed_t[d] for d in fixed_t.tolist()]
         u, pressure, temperature, history = _newton(system, u, pressure, temperature, tolerance, n, tn,
@@ -661,14 +692,17 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
             pressure = system.zero_mean(pressure)
         histories.append(tuple(history))
         solves.append(len(history) - 1)
-        storage, gross_storage, generated, residual, outward, convective, advective = system.heat_rates(u, temperature)
+        storage, (gross_storage, gross_convective), generated, residual, outward, convective, advective = \
+            system.heat_rates(u, temperature)
         prescribed = float(np.sum(residual[fixed_t])) if len(fixed_t) else 0.0
         free = float(np.sum(residual[system.free_t]))
         imbalance = storage - (generated + prescribed + free - outward - convective - advective)
-        # the scale also holds the gross terms (half the sums of |reaction| over the prescribed dofs and of |storage|
-        # over all dofs), as the steady engine's balance: a symmetric case whose net terms vanish is not measured
-        # against their rounding
-        gross = (float(np.sum(np.abs(residual[fixed_t]))) / 2 if len(fixed_t) else 0.0, gross_storage)
+        # the scale also holds the gross terms (half the sums of |reaction| over the prescribed dofs, of |storage| over
+        # all dofs and of |outward convective heat| per dof), as the steady engine's balance: a symmetric case whose
+        # net terms vanish (heat in through one convecting wall, out through another) is not measured against their
+        # rounding
+        gross = (float(np.sum(np.abs(residual[fixed_t]))) / 2 if len(fixed_t) else 0.0, gross_storage,
+                 gross_convective)
         largest = max(abs(x) for x in (storage, generated, prescribed, free, outward, convective, advective) + gross)
         for name, value in (("storage", storage), ("generated", generated), ("prescribed", prescribed),
                             ("outward", outward), ("convective", convective), ("advective", advective),
@@ -685,6 +719,17 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         sample(u, temperature, p_fluid)
     return _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories,
                    solves, levels_u[-1], levels_t[-1])
+
+
+def _free_fall(system, spread):
+    """sqrt(|g| beta_max dT L), the free-fall velocity of a buoyancy rho beta dT g over the fluid's extent L along g
+    (m/s): the inviscid velocity scale of a flow driven by dT = ``spread`` (viscosity only slows it)."""
+    g = float(np.linalg.norm(system.g))
+    beta = float(np.max(system.beta)) if len(system.beta) else 0.0
+    if g == 0 or beta == 0:
+        return 0.0
+    extent = float(np.ptp(np.asarray(system.fluid.nodes, dtype=float) @ (system.g / g)))
+    return float(np.sqrt(g * beta * spread * extent))
 
 
 def _scheme(levels_u, levels_t, dt):
@@ -726,8 +771,9 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
     raise TransientBuoyantFlowConvergenceError(
         f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual {tolerance:g} in "
-        f"{len(history) - 1} solve(s) (residuals {', '.join(f'{r:.3e}' for r in history)}); a smaller time step "
-        "may help", step, time=tn, history=history)
+        f"{len(history) - 1} solve(s) (residuals {', '.join(f'{r:.3e}' for r in history)}); "
+        + ("the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
+           if getattr(system, "at_rounding", False) else "a smaller time step may help"), step, time=tn, history=history)
 
 
 def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories, solves,

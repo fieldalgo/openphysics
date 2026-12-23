@@ -54,6 +54,26 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   pressure, takes at least one Newton solve and at most 10, and stops at the normalized residual
   `newton_tolerance` (default 1e-10). The factorization is the steady engine's (SuperLU with COLAMD, one
   refinement step). With `stabilization="none"` the Jacobian is exact (check T5).
+- **The residual scale and its floor.** Each group of rows (a fluid part's momentum rows, its continuity rows, the
+  free temperature rows) has max|r| over its largest row scale, the sum |A||x| + |b| of the row's terms at the
+  iterate; the heat rows are measured from the mean prescribed temperature, else the mean convection ambient, else
+  0 (the steady engine's anchor, also in the time term). Temperatures in kelvin are stored at their absolute level,
+  so near equilibrium or from an isothermal start a row's own scale shrinks with the difference while the rounding
+  it holds stays at eps T. In a 20 mm air square this compared rounding with rounding: heated from 300 K to 310 K on
+  every wall it raised at step 14, from one wall at step 79, and an isothermal start at 310 K or 293.15 K raised in
+  its first steps. As in the steady engine, the heat and momentum scales are therefore at least
+  `100 eps / newton_tolerance` (at most 1) times the same terms at the absolute level: |A_T||T| + |b|, with the
+  step's time term |M_T|(|h| + c |anchor|), for the heat rows, and the buoyancy with |T| + |T_ref| for the momentum
+  rows. The momentum and continuity rows have a second floor at the run's velocity scale U, (|A| + c|M|) U and
+  |B| U. U is the largest of the initial velocity, the prescribed velocities at the step and the free-fall velocity
+  (|g| beta dT L)^(1/2), with dT the largest |T − T_ref| of the initial and prescribed temperatures and L the fluid's
+  extent along g. Without this floor a roll decaying with beta = 0 stalled at step 65, at 5e-31 m/s. Whatever the
+  tolerance, the floors admit a residual of 100 eps of the absolute terms: a difference dT at a level T0 is
+  resolved to about 100 eps T0 / dT per step (a 1e-3 K ramp at 310 K agrees with the same run at 0 K to 1.1e-8 in T
+  and 7.6e-9 in u), and a velocity to about 100 eps U. The same run shifted by 300 K gives the same u and T − 300 K
+  to 2.2e-15 and 4.7e-15 (walls at ±10 K, and convection only). A step that stalls with every residual at the
+  rounding level of its terms says so in its error. The T1a, T2, T3b(i) and T8 runs are bit-identical with and
+  without the floors.
 - **SUPG in time.** The strong residual carries the step's discrete time derivative,
   `rho_c (D_t T + u . grad T) - k lap T - Q`, so the scheme stays consistent: this adds
   `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j` and its u-derivative. tau is the steady formula, without a 1/dt
@@ -89,8 +109,8 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   `advective_heat_rate_per_depth` (int rho_c u . grad T: Taylor–Hood's divergence defect, reported, not zero),
   `residual_heat_rate_per_depth` (the sum of the free temperature rows' residual, what Newton left),
   `heat_rate_imbalance_per_depth` and `relative_energy_balance` (storage minus the other terms, over the largest
-  term or the gross reaction or storage, so a symmetric case whose net terms vanish is not measured against their
-  rounding). The identity holds to rounding whatever Newton's stopping point, because the free-row residual is one
+  term or the gross reaction, storage or convective heat, so a symmetric case whose net terms vanish is not
+  measured against their rounding). The identity holds to rounding whatever Newton's stopping point, because the free-row residual is one
   of its terms.
 - `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,) (at time[1:]),
   evaluated in the P2/P1 fields (velocity 0 and pressure NaN at a probe outside the fluid).

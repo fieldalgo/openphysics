@@ -52,6 +52,21 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2)에서
   새 수준의 지정값과 마지막 압력을 넣어 시작하고, Newton 풀이를 적어도 한 번, 많아야 10번 하며, 정규화 잔차가
   `newton_tolerance`(기본 1e-10)에 이르면 멈춥니다. 분해는 정상 엔진의 것(COLAMD를 쓰는 SuperLU, 개선 한 번)입니다.
   `stabilization="none"`이면 Jacobian이 정확합니다(확인 T5).
+- **잔차 척도와 그 하한.** 행 묶음(유체 부분의 운동량 행, 연속 행, 자유 온도 행)마다 max|r|를 가장 큰 행 척도, 곧
+  반복값에서 그 행 항들의 합 |A||x| + |b|로 나눕니다. 열 행은 지정 온도의 평균, 없으면 대류 주위 온도의 평균, 그것도 없으면
+  0에서 잽니다(정상 엔진의 기준점이며 시간 항에도 씁니다). 켈빈 온도는 절대 수준에 저장되므로, 평형 가까이나 등온
+  시작에서는 행 자신의 척도가 차이와 함께 줄지만 그 행의 반올림은 eps T에 머뭅니다. 20 mm 공기 정사각형에서 이것은
+  반올림을 반올림과 견주었습니다: 모든 벽을 300 K에서 310 K로 데우면 14단계에서, 한 벽만 데우면 79단계에서, 310 K나
+  293.15 K의 등온 시작은 처음 단계에서 오류를 냈습니다. 그래서 정상 엔진처럼 열 행과 운동량 행의 척도는 절대 수준에서 같은
+  항의 `100 eps / newton_tolerance`배(많아야 1배) 이상입니다: 열 행은 |A_T||T| + |b|에 단계의 시간 항
+  |M_T|(|h| + c |anchor|)를 더한 것, 운동량 행은 |T| + |T_ref|로 셈한 부력입니다. 운동량 행과 연속 행에는 풀이의 속도
+  척도 U에서의 두 번째 하한 (|A| + c|M|) U와 |B| U가 있습니다. U는 초기 속도, 그 단계의 지정 속도, 자유 낙하 속도
+  (|g| beta dT L)^(1/2) 가운데 가장 큰 것입니다(dT는 초기 온도와 지정 온도의 가장 큰 |T − T_ref|, L은 g 방향의 유체
+  길이). 이 하한이 없으면 beta = 0에서 감쇠하는 소용돌이가 65단계에서 5e-31 m/s에 멈췄습니다. 허용 오차와 관계없이 하한은
+  절대 항의 100 eps만큼의 잔차를 허용합니다: 수준 T0에서 차이 dT는 단계마다 대략 100 eps T0 / dT까지 풀리고(310 K에서
+  1e-3 K 경사는 0 K의 같은 풀이와 T가 1.1e-8, u가 7.6e-9까지 일치), 속도는 대략 100 eps U까지 풀립니다. 300 K 옮긴 같은
+  풀이는 u와 T − 300 K가 2.2e-15와 4.7e-15까지 같습니다(±10 K의 벽, 그리고 대류만). 모든 잔차가 그 항들의 반올림 수준에
+  머문 채 멈춘 단계는 오류가 그렇게 알립니다. T1a, T2, T3b(i), T8의 풀이는 하한이 있으나 없으나 비트 단위로 같습니다.
 - **시간 속의 SUPG.** 강한 잔차에 단계의 이산 시간 미분이 들어가
   `rho_c (D_t T + u . grad T) - k lap T - Q`가 되므로 기법이 일관성을 유지합니다. 이는
   `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j`와 그 u 미분을 더합니다. tau는 1/dt 항이 없는 정상 공식입니다.
@@ -84,7 +99,7 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2)에서
   `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`,
   `advective_heat_rate_per_depth`(int rho_c u . grad T: Taylor–Hood의 발산 결함, 0이 아니며 보고만 함),
   `residual_heat_rate_per_depth`(자유 온도 행 잔차의 합, Newton이 남긴 것), `heat_rate_imbalance_per_depth`와
-  `relative_energy_balance`(저장에서 다른 항을 뺀 것을 가장 큰 항이나 총 반력·총 저장으로 나눈 값. 알짜 항이
+  `relative_energy_balance`(저장에서 다른 항을 뺀 것을 가장 큰 항이나 총 반력·총 저장·총 대류 열로 나눈 값. 알짜 항이
   사라지는 대칭 문제를 그 반올림에 대어 재지 않으려는 것). 자유 행 잔차가 항의 하나이므로, 이 항등식은 Newton이
   어디서 멈추든 반올림까지 성립합니다.
 - `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,)(time[1:]에서)를
