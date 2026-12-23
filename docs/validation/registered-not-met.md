@@ -2523,6 +2523,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element"
 
+### [flow3d.md](../packages/simcase/flow3d.md)
+
+- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct; Bound: each ≤ 1e-4; Measured: r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "r = 1e6: 2.1e-4"
+- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow); Bound: each ≤ 1e-4; Measured: refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met**
+  - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
+
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
