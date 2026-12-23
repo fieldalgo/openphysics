@@ -46,15 +46,15 @@ def vector_mass(scalar):
 
 
 def static_geometric_stiffness(mesh, **loads):
-    """K_sigma of the static loads on all components, or None without a load."""
+    """(K_sigma, displacement) of the static loads on all components, or None without a load."""
     if all(loads[name] is None for name in ("traction", "body_force_density", "temperature")):
         if loads["stress_free_temperature"] is not None or loads["linear_expansion_coefficient"] is not None:
             raise ValueError("stress_free_temperature and linear_expansion_coefficient need a temperature")
         return None
-    sigma, _ = buckling3d.prestress_state(mesh, **loads)
+    sigma, static = buckling3d.prestress_state(mesh, **loads)
     if not np.isfinite(sigma).all():
         raise ValueError("the static stress is not finite")
-    return buckling3d.geometric_stiffness(mesh, sigma)
+    return buckling3d.geometric_stiffness(mesh, sigma), np.asarray(static.displacement, dtype=float)
 
 
 class Singular(ValueError):
