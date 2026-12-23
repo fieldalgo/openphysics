@@ -140,6 +140,7 @@ DOCUMENTS = {
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
     "richards2d": lambda: examples.EXAMPLES["richards_rain_ditch"],
     "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],
+    "tracing3d": lambda: copy.deepcopy(examples.EXAMPLES["tracing_electron_gap"]),
 }
 
 

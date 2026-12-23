@@ -356,3 +356,7 @@ from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
 EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
 from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
 EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .tracing3d_examples import (TRACING_ELECTRON_GAP, TRACING_GLASS_BALL_RAYS,
+                                  TRACING_PROTON_CYCLOTRON, TRACING_SETTLING_DUCT)
+EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclotron=TRACING_PROTON_CYCLOTRON,
+                tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)

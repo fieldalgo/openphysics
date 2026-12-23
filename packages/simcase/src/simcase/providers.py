@@ -373,6 +373,11 @@ _BUILTIN_MANIFEST = {
     "topology3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
+    # 3D particle tracing: the fields a document solves for its particles (the paths have no mesh location)
+    "tracing3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                  "ports": [_out("pressure", "pressure", "Pa", "node"),
+                            _out("electric_potential", "electric_potential", "V", "node"),
+                            _out("electric_field", "electric_field", "V/m", "element")]},
     # 2D transient eddy currents: the potential at the nodes and the flux density per triangle, at every instant
     # 2D porous media (Darcy flow and Biot consolidation): the pore pressure per node, the Darcy velocity per triangle
     # thin films: the pressure on the walls (a complex amplitude for a squeezed film)
