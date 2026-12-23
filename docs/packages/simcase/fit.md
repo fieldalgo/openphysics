@@ -208,7 +208,8 @@ is evaluated in this process and takes no workers.
 - **Strongly curved models.** For y = θ² at five points with θ = 0.1 and σ = 0.05 (400 draws, no gate), the
   fit put θ at the lower bound in 31 % of the draws and gave no interval there; the linearized intervals given
   covered the truth in 88 % of their draws, not 95 %.
-- **No Studio page**, no command-line command and no MCP tool yet.
+- **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
+  `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
 ## Validation
 
