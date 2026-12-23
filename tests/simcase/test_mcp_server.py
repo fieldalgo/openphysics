@@ -30,8 +30,16 @@ from simcase.mcp_server import INSTALL_HINT, Workspace, tool_specs
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples" / "simcase"
-FILES = {"thermal_slab.json": "thermal_slab.json", "geometry.json": "geometry_v1_soi_strip.json",
-         "shell.json": "shell_cross_ply_panel.json"}
+FILES = {"thermal_slab.json": "thermal_slab.json", "geometry.json": "geometry_v1_soi_strip.json"}
+#: a part that takes a cell's orthotropic record (simcase_material)
+SOLID = json.dumps({
+    "openphysics": "0.3", "name": "part", "geometry": {"version": 1, "components": {"body": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1}, "background": {"material": None},
+        "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": "block", "thickness": 1, "material": "resin"}]}]}}},
+    "materials": {"resin": {"youngs_modulus": "3 GPa", "poisson_ratio": 0.3}}, "mesh": {"element_size": "0.5 mm"},
+    "physics": {"p": {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "gauge_pressure": {"z1": "1 MPa"}}}})
 BROKEN = '{"openphysics": "0.3", "name": "broken"}\n'
 #: a design optimization of the thermal slab example with a four-run budget (simcase_optimize)
 OPTIMIZE_SPEC = json.dumps({"model": "thermal_slab.json", "max_evaluations": 4, "method": "Nelder-Mead",
@@ -85,6 +93,7 @@ def _populate(root: Path) -> Path:
     for name, source in FILES.items():
         shutil.copyfile(EXAMPLES / source, root / name)
     (root / "broken.json").write_text(BROKEN, encoding="utf-8")
+    (root / "solid.json").write_text(SOLID, encoding="utf-8")
     _saved_result(root / "result")
     _saved_cell(root / "cell")
     for name, requests in DERIVE.items():
@@ -142,8 +151,8 @@ CASES = [
     ("simcase_derive", {"result": "result", "requests": "section.json"}, ["derive", "result", "section.json"]),
     ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
     ("simcase_material", {"result": "cell"}, ["material", "cell"]),
-    ("simcase_material", {"result": "cell", "into": "shell.json", "name": "board", "out": "board.json"},
-     ["material", "--into=shell.json", "--name=board", "--out=board.json", "cell"]),
+    ("simcase_material", {"result": "cell", "into": "solid.json", "name": "board", "out": "board.json"},
+     ["material", "--into=solid.json", "--name=board", "--out=board.json", "cell"]),
     ("simcase_material", {"result": "cell", "name": "board"}, ["material", "--name=board", "cell"]),
     ("simcase_material", {"result": "result"}, ["material", "result"]),
     ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
