@@ -1049,9 +1049,14 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   "…is factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."으로 끝납니다.
 - 추정 경로는 2차의 수(`element_order`, `quadratic_nodes`, `unknowns`, `limits.unknowns`)로 답하며, 그때
   `quadratic_nodes`는 max(0, ⌈unknowns / 3 − N⌉)이고 N은 추정 절점 수입니다. 구조의 풀이 경로가 열려 있는
-  동안(1차에서는 위에서 잰 자유 미지수가 10,000을 넘을 때, 2차에서는 15.4절의 분해가 메모리 한도에 들어가는 동안)
-  추정은 `memory_advice_mb` 바로 뒤에 각 경로의 안내값 `memory_iterative_mb`와 `memory_factor_mb`를
-  그것처럼 올림해 주며, `memory_advice_mb`는 둘 중 큰 값입니다. 그 밖에는 두 키가 없고, 기존 키의
+  동안(1차에서는 위에서 잰 자유 미지수가 10,000을 넘을 때; 2차에서는 언제나, 15.4절의 분해가 그 검사가 한도에
+  들어가는 곳이면 어디서나 실행되고 그것은 메시만 정하므로) 추정은 `memory_advice_mb` 바로 뒤에 각 경로의
+  안내값 `memory_iterative_mb`와 `memory_factor_mb`를 그것처럼 올림해 주며, `memory_advice_mb`는 둘 중 큰
+  값입니다. 2차에서 분해의 메모리는 15.4절의 모형이되 메모리 한도를 넘지 않습니다. 모형이 한도보다 크면
+  `memory_factor_mb`는 `limits.memory_mb`와 같고 «한도까지»라는 뜻입니다. 실행은 검사가 들어갈 때만 분해하며,
+  그때 그만큼을 쓸 수도 훨씬 덜 쓸 수도 있습니다(미지수 215,313개의 가져온 부품: 모형 29 GB, 측정 1,742 MB).
+  판독기는 그렇게, 반복이 받아들여질 때의 메모리인 `memory_iterative_mb`와 함께 보입니다. 이 항은 거부하지
+  않습니다. `memory_mb`가 한도를 넘는 것은 전처럼 구조의 선 때문일 때뿐입니다. 그 밖에는 두 키가 없고, 기존 키의
   값은 모두 그대로입니다. Studio의 연구
   패널은 메시 전에 비율을, 메시 뒤에 미지수를 보입니다. 실행 전 추정은 아직 2차의 수를 보이지 않습니다.
 
