@@ -89,3 +89,26 @@ def test_a_step_that_fails_the_branch_test_at_the_minimum_arc_length_warns_w_pat
     assert "may have changed branch" in w.message and "a sign, not a proof" in w.message
     assert "W-FRAME-ENGINE" not in _codes(r)
     assert "W-PATH-END-UNSTABLE" in _codes(r)                         # and it ends on an unstable state
+
+
+@pytest.mark.slow
+def test_under_load_control_every_arch_that_ends_unstable_warns_w_critical_point_passed():
+    """Amendment 1, condition 1: R1 is not raised under load control, because there a state past a critical point
+    already raises W-CRITICAL-POINT-PASSED. Over the 72 arches of the study, by load factors 0.05, 0.10, ..., 1:
+    every run whose last converged state (of the partial result, for a stopped run) has a negative eigenvalue warns
+    W-CRITICAL-POINT-PASSED (8 such runs, 20 stopped runs, measured)."""
+    from simcase.mechanics_nonlinear3d import PathStoppedError
+    factors = [k / 20 for k in range(1, 21)]
+    unstable, missing = 0, []
+    for n, arch in enumerate(cases.SWEEP_ARCHES):
+        d = cases.sweep_arch(*arch, {"control": "load", "load_factors": factors})
+        try:
+            r = run(Document.from_dict(d), verbose=False)
+        except PathStoppedError as e:
+            r = e.partial
+        if r.arrays()["negative_eigenvalue_count"][-1] > 0:
+            unstable += 1
+            if "W-CRITICAL-POINT-PASSED" not in _codes(r):
+                missing.append(n)
+        assert "W-PATH-END-UNSTABLE" not in _codes(r)
+    assert unstable == 8 and missing == []

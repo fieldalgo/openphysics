@@ -196,3 +196,20 @@ def parabolic_arch(path, chords=20):
                                   "nodal_loads": [{"node": f"n{chords // 2}", "force": ["10 N", "-10 kN", "0 N"]}],
                                   "path": copy.deepcopy(path)}},
             "results": {"save_fields": True}}
+
+
+#: the shallow arches of the path-branch study: rise (m), sideways fraction of the load, load (kN), chords
+SWEEP_ARCHES = [(rise, side, kn, chords) for rise in (0.10, 0.15, 0.20) for side in (1e-3, 3e-3, 1e-2, 3e-2)
+                for kn in (8, 12) for chords in (8, 12, 20)]
+
+
+def sweep_arch(rise, side, kn, chords, path):
+    """``parabolic_arch`` with another rise (nodes at y = rise (1 − x²), the rise as a fraction of at most 1000),
+    ``kn`` kN down at the crown and ``side`` of it sideways."""
+    d = parabolic_arch(path, chords=chords)
+    nodes = d["geometry"]["frame"]["nodes"]
+    for i in range(chords + 1):
+        x = Fraction(2 * i, chords) - 1
+        nodes[f"n{i}"][1] = float(Fraction(rise).limit_denominator(1000) * (1 - x * x))
+    d["physics"]["frame"]["nodal_loads"][0]["force"] = [f"{side * kn * 1000!r} N", f"-{kn} kN", "0 N"]
+    return d
