@@ -285,7 +285,7 @@ def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, monkeyp
     assert (reply["ok"], reply["code"]) == (False, "CAD_DEFEATURE"), reply
     params = reply["params"]
     assert (params["reason"], params["complete"]) == ("kernel", False)
-    assert "0 of" not in reply["refused"] and "time ran out" in reply["refused"]
+    assert "0 of" not in reply["refused"] and "time ran out" in reply["refused"] and "undecided" in reply["refused"]
     undecided, failed = params["undecided"], params["failed"]
     assert all(sorted(g) == ["faces", "group", "kind", "size_mm"] for g in undecided)
     assert undecided and len(undecided) + len(failed) <= 4
