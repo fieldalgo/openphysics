@@ -172,3 +172,56 @@ def test_regions_the_initial_temperature_agrees_with_the_prescribed_one(rise, by
     with pytest.raises(ValueError, match="initial_temperature"):
         solve(1e-3*rise)
     solve(1e-16*rise)
+
+
+# ---- a body at its ambient temperature (the room at 20 degC before the heater) ---------------------------------------
+
+_BODY = {"thermal_conductivity": 1.3, "volumetric_heat_capacity": 1.7e6, "volumetric_latent_heat": 1e8,
+         "solidus_temperature": 400.0, "liquidus_temperature": 410.0}
+
+
+def _at_ambient(n, temperature, h, regions):
+    from galerkin.phase_change import solve_phase_change_heat_regions
+    mesh = rectangle_mesh(1.0, 0.7, n, n)
+    common = dict(time=[0.0, 0.1, 0.2], initial_temperature=np.full(mesh.num_nodes, temperature),
+                  prescribed_temperature={}, convection={"right": (h, temperature)})
+    if regions:
+        return solve_phase_change_heat_regions(_two_regions(mesh), regions={"a": _BODY, "b": _BODY}, **common)
+    return solve_phase_change_heat(mesh, **_BODY, **common)
+
+
+@pytest.mark.parametrize("regions", [False, True])
+@pytest.mark.parametrize("h", [1.0, 1e3])
+@pytest.mark.parametrize("temperature", [0.1, 293.15, 300.0, 500.0])
+def test_a_body_at_its_convection_ambient_stays_there(temperature, h, regions):
+    """Its convection rate h (T - T_amb) is rounding only; the balance's rounding term is capped at 1e-6 of rates that
+    are themselves rounding, and 42 of these 48 runs were refused. The convection term's own summands now bound it."""
+    for n in (2, 5, 8):
+        result = _at_ambient(n, temperature, h, regions)
+        assert np.all(result.temperature == result.temperature[0])
+        assert np.max(np.abs(result.temperature - temperature)) <= 1e-12 * max(temperature, 400.0)
+
+
+def _heated(regions):
+    """A real load: the body at 300 K, its right side in air at 310 K with h = 10 W/(m^2 K)."""
+    from galerkin.phase_change import solve_phase_change_heat_regions
+    mesh = rectangle_mesh(1.0, 0.7, 5, 5)
+    common = dict(time=[0.0, 100.0, 200.0], initial_temperature=np.full(mesh.num_nodes, 300.0),
+                  prescribed_temperature={}, convection={"right": (10.0, 310.0)})
+    if regions:
+        return solve_phase_change_heat_regions(_two_regions(mesh), regions={"a": _BODY, "b": _BODY}, **common)
+    return solve_phase_change_heat(mesh, **_BODY, **common)
+
+
+@pytest.mark.parametrize("regions", [False, True])
+def test_a_wrong_heat_of_1e_9_of_a_real_load_is_still_refused(monkeypatch, regions):
+    import galerkin.phase_change as phase_change
+    result = _heated(regions)
+    assert float(result.temperature[-1].max()) > 300.0 + 1e-6
+    kept = phase_change._balance_kept
+
+    def off_by_1e_9(imbalance, throughput, *rest):
+        return kept(imbalance + 1e-9 * throughput, throughput, *rest)
+    monkeypatch.setattr(phase_change, "_balance_kept", off_by_1e_9)
+    with pytest.raises(ValueError, match="heat balance"):
+        _heated(regions)
