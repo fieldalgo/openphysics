@@ -255,8 +255,9 @@ class RichardsResult(ResultSurface):
     step, NaN at index 0 and at steps without one (the infiltration warning of 14.9); front_resolution, the largest
     range of an element's nodal theta over theta_s - theta_r of its soil, over elements and steps (14.4, reported);
     front_conductivity_ratio, the largest max K / min K over an element's three nodes, over elements and steps
-    (15.2); warnings, plain sentences: infiltration above 10 x head_tolerance (the flux is still forced in, so the
-    head there is not physical) and front_conductivity_ratio above FRONT_CONDUCTIVITY_RATIO_LIMIT (10^2.5). The outward rate of a flux tag at index n is its mean over the step
+    (15.2, reported); warnings, plain sentences: infiltration above 10 x head_tolerance (the flux is still forced in,
+    so the head there is not physical). Front resolution is not judged: neither measure is a reliable indicator of
+    the infiltration's error (amendment 3, 15.8 and 15.10). The outward rate of a flux tag at index n is its mean over the step
     (14.2). At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction:
     the split between the two is mesh dependent and only their total is accurate (14.3).
     """
@@ -360,10 +361,6 @@ def _sampler(value, name, kinds, transient):
 _GAUSS_TIME = ((0.5 - math.sqrt(0.15), 5.0 / 18.0), (0.5, 8.0 / 18.0), (0.5 + math.sqrt(0.15), 5.0 / 18.0))
 #: the infiltration warning: a head above PONDING_FACTOR x head_tolerance (14.4, 14.9)
 PONDING_FACTOR = 10.0
-#: the 14.4 threshold of front_resolution (reported; no longer a warning rule from 15.2)
-FRONT_RESOLUTION_LIMIT = 0.5
-#: the front warning: front_conductivity_ratio above this (15.2; calibrated on the amendment's probe, not derived)
-FRONT_CONDUCTIVITY_RATIO_LIMIT = 10.0 ** 2.5
 #: m, the most negative head an outward flux may drive its edges to (amendment 3, 15.3; an interim refusal until a
 #: switching atmospheric boundary exists): below it the soil cannot supply the forced evaporation
 EVAPORATION_HEAD_LIMIT = -150.0
@@ -925,10 +922,10 @@ def _fields(problem, h):
     return wc / weight, sa / weight, flux, front, ratio
 
 
-def _warnings(problem, infiltration, ratio, head_tol):
-    """The sentences of 14.9 and 15.2: an infiltration warning per inward-flux tag whose upward-facing, infiltrating
-    edges reach a head above PONDING_FACTOR x head_tolerance, and a front warning when front_conductivity_ratio
-    exceeds FRONT_CONDUCTIVITY_RATIO_LIMIT. ``infiltration``: {tag: (S+1,) or () heads, NaN where the tag takes no infiltration}."""
+def _warnings(problem, infiltration, head_tol):
+    """The sentences of 14.9: an infiltration warning per inward-flux tag whose upward-facing, infiltrating edges
+    reach a head above PONDING_FACTOR x head_tolerance. ``infiltration``: {tag: (S+1,) or () heads, NaN where the tag
+    takes no infiltration}. There is no front warning (15.10)."""
     out = []
     threshold = PONDING_FACTOR * head_tol
     for tag in problem.fluxes:
@@ -939,10 +936,6 @@ def _warnings(problem, infiltration, ratio, head_tol):
                        f"edges reaches {float(np.nanmax(heads[above])):.4g} m (above {threshold:g} m) while water is "
                        "forced in; ponding is not modelled, so the flux is still forced in and the head there is not "
                        "physical (it is not a ponding depth); the water that could not have entered is not estimated")
-    if ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT:
-        out.append(f"unresolved front: the conductivity across an element changes by a factor {ratio:.3g} (above "
-                   f"{FRONT_CONDUCTIVITY_RATIO_LIMIT:.3g}), so the front is resolved by too few elements and the "
-                   "infiltration can be off by tens of percent; refine the mesh across the front")
     return tuple(out)
 
 
@@ -1083,7 +1076,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType(ponding), infiltration_head=MappingProxyType(infiltration),
         front_resolution=front, front_conductivity_ratio=ratio,
-        warnings=_warnings(problem, infiltration, ratio, head_tol))
+        warnings=_warnings(problem, infiltration, head_tol))
 
 
 def _frozen(value):
@@ -1165,7 +1158,7 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}),
         infiltration_head=MappingProxyType(infiltration), front_resolution=front, front_conductivity_ratio=ratio,
-        warnings=_warnings(problem, infiltration, ratio, head_tol))
+        warnings=_warnings(problem, infiltration, head_tol))
 
 
 def _scaled(fn, s):
