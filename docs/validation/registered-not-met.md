@@ -3157,19 +3157,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
-### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
-
-- **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
-  - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
-  - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
-  - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
-
-### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
   - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
   - **Next action:** not documented
   - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
+  - **Cause:** "the box explains only a part"
+  - **Next action:** not documented
+  - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
@@ -3220,12 +3219,12 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
 
-### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
-- **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
-  - **Cause:** "the box explains only a part"
-  - **Next action:** not documented
-  - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
+- **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
+  - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
+  - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
+  - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

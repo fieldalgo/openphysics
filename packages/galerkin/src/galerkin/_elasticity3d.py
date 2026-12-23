@@ -341,7 +341,7 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
 def free_part_motions(mesh, fixed):
     """(3 N, F) orthonormal displacements without strain energy that the supports leave to parts of the mesh that meet
     the rest only along a line or at a point; F = 0 when every part is held. Every separate part has its supports."""
-    parts, part_of = _rigid_parts(mesh)
+    parts, part_of = rigid_parts(mesh)
     components, labels = solid_components(mesh)
     motions = [np.zeros((3 * mesh.num_nodes, 0))]
     if parts == components:
@@ -480,7 +480,7 @@ def refuse_free_parts(mesh, fixed):
                              "motions") from None
         raise ValueError(f"{exc}: prescribed_displacement does not hold this separate part of the mesh; support "
                          "every separate part against its six rigid motions") from None
-    parts, part_of = _rigid_parts(mesh)
+    parts, part_of = rigid_parts(mesh)
     if parts == 1:
         return
     components, labels = solid_components(mesh)
