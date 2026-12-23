@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from galerkin.homogenization import (ThermalExpansionHomogenizationResult, homogenize_elasticity,
+                                     homogenize_elasticity_and_expansion,
                                      homogenize_thermal_expansion, mirror_octant_cell, periodic_node_map)
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -175,6 +176,21 @@ def test_e7_stiffness_is_that_of_homogenize_elasticity():
 
 
 # ------------------------------------------------------------------------------------------- E8
+def test_the_pair_from_one_factorization_is_the_two_calls():
+    from dataclasses import fields
+    m = _voxels(3, 2, 5)
+    e, nu, a = _table([70e9, 3e9]), _table([0.2, 0.35]), _table([5e-6, 60e-6])
+    pair = homogenize_elasticity_and_expansion(m, youngs_modulus=e, poisson_ratio=nu, linear_expansion_coefficient=a)
+    apart = (homogenize_elasticity(m, youngs_modulus=e, poisson_ratio=nu),
+             homogenize_thermal_expansion(m, youngs_modulus=e, poisson_ratio=nu, linear_expansion_coefficient=a))
+    for one, other in zip(pair, apart, strict=True):
+        assert type(one) is type(other)
+        assert all(np.array_equal(getattr(one, f.name), getattr(other, f.name)) for f in fields(one))
+    with pytest.raises(ValueError, match="homogenize_elasticity_and_expansion takes a Mesh3D"):
+        homogenize_elasticity_and_expansion(rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=1e9, poisson_ratio=0.3,
+                                            linear_expansion_coefficient=1e-6)
+
+
 def test_e8_equal_shear_moduli_converge_to_hill_and_levin():
     mu, lam, f = 1e9, np.array([1e9, 10e9]), np.array([0.875, 0.125])
     e, nu, a = mu * (3 * lam + 2 * mu) / (lam + mu), lam / (2 * (lam + mu)), np.array([5e-6, 40e-6])
