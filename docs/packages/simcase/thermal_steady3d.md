@@ -61,7 +61,9 @@ the domain cuts or leaves out is reported (`I-LAYER-CLIPPED`, info).
 The layers are stacked along z, so `top` and `bottom` are sides, at the domain's `ymax` and `ymin`; the upper and
 lower faces of the stack are `z1` and `z0`. A document that names a side where such a face may be meant gets
 `W-TOP-IS-A-SIDE`. It does not find every one: supports on `bottom` with the load on `z1` can also be a cantilever
-held at a side.
+held at a side. And it can warn of a right document: a quarter model heated at `z1` whose `z0`, `right` and `top` are cooled
+names `top` for the side it means. Write the reason into the component, `"accept": {"W-TOP-IS-A-SIDE": "a quarter model: top is
+the cooled outer side"}`.
 
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
 feature with footprint layers is refused: this route extrudes the whole domain rectangle. Write each region of the
