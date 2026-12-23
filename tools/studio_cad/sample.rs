@@ -1813,8 +1813,12 @@ pub fn build(
     // lattice's smallest angle (which cad_mesh refuses: version 9 section 7), the model is sampled again, those
     // faces laid at their boundary's spacing; where one still has such a triangle, again with their rims sampled
     // alike. The first sampling that leaves no such face is the answer; failing that, the one before, so a model
-    // is answered as before unless a face it refused is now sampled. A sampling again starts only with the time
-    // for it left ([`time_for_another`]).
+    // is answered as before unless a face it refused is now sampled. Which samplings are made follows from their
+    // answers alone, never from the clock, so a request always gets the same answer: a sampling these rules call
+    // for starts only with the time for it left ([`time_for_another`]), and without that time the request is
+    // refused by name ([`out_of_time`]) rather than answered with the sampling before (a refusal, or a PLC with a
+    // face cad_mesh refuses), which a busier machine would then give where a quiet one meshed (NIST FTC-07 rd at
+    // h 20.32: two PLCs by the time taken; CTC-04 rd refused when busy).
     //
     // What every sampling below starts from and no relay changes: each body cut at its contact outlines, with a
     // point and normal in each face, and the normals across each contact, made once and given to each sampling
@@ -1868,9 +1872,13 @@ pub fn build(
         if !sphere {
             break;
         }
-        if seedings >= SEED_TRIES || !time_for_another(longest.get()) || !seed.insert(name(k, f)) {
+        if seedings >= SEED_TRIES || seed.contains(&name(k, f)) {
             break;
         }
+        if !time_for_another(longest.get()) {
+            return Err(out_of_time());
+        }
+        seed.insert(name(k, f));
         seed.extend(std::mem::take(&mut folded));
         seedings += 1;
         let relay = Relay { seed: seed.clone(), ..Relay::default() };
@@ -1900,7 +1908,7 @@ pub fn build(
         return Ok(first);
     }
     if !time_for_another(longest.get()) {
-        return Ok(first);
+        return Err(out_of_time());
     }
     let mut relay = Relay { faces: flat.clone(), rims: HashSet::new(), seed: seed.clone(), ..Relay::default() };
     let second = attempt(&relay)?;
@@ -1912,7 +1920,7 @@ pub fn build(
         return Ok(second);
     }
     if !time_for_another(longest.get()) {
-        return Ok(first);
+        return Err(out_of_time());
     }
     relay.faces.extend(still.iter().cloned());
     relay.rims = relay.faces.clone();
@@ -1958,10 +1966,18 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
 }
 
 /// Whether another sampling ([`build`]), the longest so far having taken `took`, has the time: twice that left of the
-/// request's (always where no limit is known). A sampling again only lifts a refusal; begun without the time for it,
-/// the user would get a timeout in place of the refusal at hand.
+/// request's (always where no limit is known). Begun without the time for it, the request would end in the server's
+/// timeout; [`build`] refuses it by name instead ([`out_of_time`]).
 fn time_for_another(took: std::time::Duration) -> bool {
     enough_for_another(took, DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now())))
+}
+
+/// The refusal of a request whose next sampling ([`build`]) has not the time for it left: `CAD_WORKER`, reason
+/// `timeout`, as when the server stops the worker at the request's limit, with `during` `sampling`. Never an answer
+/// that depends on how busy the machine was.
+fn out_of_time() -> Error {
+    Error::coded("CAD_WORKER", "The CAD worker has no time left to sample the model again.")
+        .with_params(json!({"reason": "timeout", "during": "sampling"}))
 }
 
 /// [`time_for_another`] with `left` of the request's time (`None`: no limit known).
@@ -3633,6 +3649,13 @@ mod tests {
         assert!(super::enough_for_another(took, Some(Duration::from_secs(20))));
         assert!(!super::enough_for_another(took, Some(Duration::from_millis(19_999))));
         assert!(!super::enough_for_another(took, Some(Duration::ZERO)));
+    }
+
+    #[test]
+    fn a_sampling_without_the_time_for_it_is_refused_by_name() {
+        let e = super::out_of_time();
+        assert_eq!(e.code, "CAD_WORKER");
+        assert_eq!(e.params, Some(serde_json::json!({"reason": "timeout", "during": "sampling"})));
     }
 
     #[test]
