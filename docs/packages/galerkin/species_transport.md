@@ -124,7 +124,10 @@ of nodes below zero.
     about 256 switches in the step) is not cut for: the run warns once if its unresolved part over a step exceeded
     its tolerance (`concentration_tolerance` for a source; for a flux that divided by the largest 1.5 L/A of its
     edges; a velocity callback has none and is always warned), and it is taken as such for the next 32 steps without
-    the test; if it changed for real within them, one warning names it and that interval. A datum whose whole
+    the localization test, unless a step's difference in some region (or the flux's tag) exceeds 100 times the largest
+    the window has seen there: such a step is a real change and is judged as usual (added post hoc, after a review
+    found pulses inside the window lost silently). A change over a window counts only above 100 times the noise's own
+    range within a step, and changes are given in one warning per datum, with their count and the first interval. A datum whose whole
     contribution over a step is at most 8 ulps of its tolerance is resolved. A datum that is not finite at a time the
     probe reads is refused with `ValueError` naming it and the time. 1,000 probe cuts of one datum within one output
     interval warn at once that it switches often (the run goes on). A fixed run is judged at its end, against each
@@ -154,7 +157,7 @@ of nodes below zero.
     **registered, not met**: its sparse rounding spikes localize in one re-test after its 32-step window (4 cuts),
     which warned that it changed within [2.14, 5.47] s. It is met after addendum 3 (post hoc): such a re-test warns
     only when the step's unresolved part also exceeds the datum's tolerance; the P6 pulses, 1e-18 sin² t and the
-    registered amounts are unchanged by it. 1e-18 sin² t (1 × 1 cell): no warning,
+    registered amounts are unchanged by it. Since the noise-window change above, such a re-test does not warn at all. 1e-18 sin² t (1 × 1 cell): no warning,
     −4.65e-4 of exact (−3.1e-3 without the probe). Square waves of 10 Hz and 1000 Hz warn that they switch often
     after 3.4 s and 3.9 s of wall time; the 10 Hz run goes on to its end in 18 s (11.8 s before), 1.96e-6 off. A
     pulse of 9 for 0.05 s in one region beside 1000 in the other: 34 cuts, the pulse's amount within 2.5e-5 (missed,
@@ -162,7 +165,8 @@ of nodes below zero.
     its inlet): within 2.0e-7 and 2.3e-8 (73 and 49 cuts). Hourly outputs and a heater on from 9:00 (2 × 2 cells): the
     same amount to the bit with the breakpoint or
     without, 5e-15 of exact (both stopped at the floor before). Rounding noise and then 1 from t = 5 s, inside the
-    noise's window: −4.6e-13 (by the error control), and one warning naming [0, 5.00001] s.
+    noise's window: 3.4e-14, the jump's step leaving the window and the probe cutting for it (50 cuts), no warning
+    (before that change: −4.6e-13 by the error control and one warning naming [0, 5.00001] s).
   - **What the probe asks of a callable.** It calls the data about 2.4 times as often as the steps alone do (sin² t at
     the default tolerances, 1 × 1 cell: 13,598 calls against 5,697; 7.4 times at tolerances 1e-3), and not in
     increasing time within a step (2,051 calls are earlier than the one before): a callable that keeps a history
