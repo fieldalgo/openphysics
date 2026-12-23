@@ -38,7 +38,7 @@ from scipy.sparse.linalg import splu
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rigid_parts import free_motions_2d, separate_parts_2d
+from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -287,35 +287,39 @@ def _held_displacement(solid, prescribed):
     return dofs, np.array([held[d] for d in dofs.tolist()])
 
 
-def _refuse_free_parts(mesh, prescribed, unstressed):
-    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion.
-
-    unstressed: the solve starts from the undeformed body. A part that meets the rest at single nodes only can then
-    turn about them without a force, so it needs a hold too; stress in a given start may hold it."""
+def _refuse_separate_parts(mesh, prescribed):
+    """Every separate part of the mesh needs a held edge: two of its nodes then hold it against rigid motion."""
     triangles = np.asarray(mesh.triangles)
     part = separate_parts_2d(triangles, len(mesh.nodes))
     held = np.unique(np.concatenate([np.asarray(mesh.boundary_edges[tag], dtype=int).ravel() for tag in prescribed]))
-    touched = np.isin(triangles, held).any(axis=1)
-    loose = np.setdiff1d(part, part[touched])
+    loose = np.setdiff1d(part, part[np.isin(triangles, held).any(axis=1)])
     if len(loose):
-        separate = int(part.max()) + 1
-        if separate == 1:
+        if not part.any():
             raise ValueError("prescribed_displacement holds no edge of the mesh, which could be anywhere; hold a tagged edge")
         x, y = mesh.nodes[np.unique(triangles[part == loose[0]])].mean(axis=0)
         raise ValueError(f"prescribed_displacement holds no edge of {len(loose)} separate part{'s' if len(loose) > 1 else ''} "
                          f"of the mesh (one about x = {x:.6g} m, y = {y:.6g} m), which could be anywhere; hold a "
                          "tagged edge of every separate part")
-    if not unstressed:
-        return
+
+
+def _hanging_parts(mesh, prescribed):
+    """Words on the parts that hang on the rest at a point, for a solve that did not converge; "" without one.
+
+    The undeformed body does not resist their turning. A load that pulls straight on the point can hold them, so they are
+    not refused beforehand."""
+    triangles = np.asarray(mesh.triangles)
+    held = np.unique(np.concatenate([np.asarray(mesh.boundary_edges[tag], dtype=int).ravel() for tag in prescribed]))
     owner = np.empty(len(mesh.nodes), dtype=int)
     owner[triangles] = np.arange(len(triangles))[:, None]
     both = np.repeat(held, 2)
-    free = sum(free_motions_2d(mesh.nodes, triangles, part,
-                               (mesh.nodes[both], np.tile([0, 1], len(held)), owner[both])).values())
-    if free:
-        raise ValueError(f"prescribed_displacement leaves {free} free motion{'s' if free > 1 else ''} of parts of the mesh "
-                         "that meet the rest only at a point; join them to the rest by an edge, or hold a tagged edge of "
-                         "each of them. The stress of an initial_displacement may also hold them")
+    free, moving = free_motions_2d(mesh.nodes, triangles, separate_parts_2d(triangles, len(mesh.nodes)),
+                                   (mesh.nodes[both], np.tile([0, 1], len(held)), owner[both]))
+    if not free:
+        return ""
+    count = sum(free.values())
+    return (f". The supports leave {count} free motion{'s' if count > 1 else ''} of parts that meet the rest only at a point, one of "
+            f"{where_2d(mesh, moving, 'the part')}: join it to the rest by an edge, hold a tagged edge of it, or start from an "
+            "initial_displacement whose stress holds it")
 
 
 def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
@@ -340,7 +344,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
     solid = _Solid(mesh, lam, mu)
     n2 = solid.n2
     held_dofs, held_vals = _held_displacement(solid, prescribed_displacement)
-    _refuse_free_parts(mesh, prescribed_displacement, initial_displacement is None or not np.any(initial_displacement))
+    _refuse_separate_parts(mesh, prescribed_displacement)
     body = (None if body_force_density is None else
             _vector_values(body_force_density, solid.points[..., 0], solid.points[..., 1], "body_force_density"))
     f_nodal = np.zeros((n2, 2))
@@ -391,7 +395,13 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             Je = solid.jacobian(trial[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (rows, cols)), (size, size)).tocsc()
             Kff = K[free][:, free]
-            trial[free] -= splu(Kff.tocsc()).solve(R[free])
+            try:
+                trial[free] -= splu(Kff.tocsc()).solve(R[free])
+            except RuntimeError as exc:                                  # exactly singular
+                hanging = _hanging_parts(mesh, prescribed_displacement)
+                if not hanging:
+                    raise
+                raise SolidConvergenceError(f"the St. Venant–Kirchhoff tangent is singular ({exc}){hanging}", history) from exc
         if ok:
             x, done = trial, target
             increments += 1
@@ -399,7 +409,8 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
         halvings += 1
         if halvings > 8:
             raise SolidConvergenceError("the St. Venant–Kirchhoff Newton iteration did not converge "
-                                        f"(load factor {target:.4g}, last residual {history[-1]:.3e})", history)
+                                        f"(load factor {target:.4g}, last residual {history[-1]:.3e})"
+                                        + _hanging_parts(mesh, prescribed_displacement), history)
         step /= 2.0
     disp = np.stack([x[:n2], x[n2:]], axis=1)
     return StVenantKirchhoff2DResult(mesh=mesh, edges=readonly_copy(solid.space.edges),
