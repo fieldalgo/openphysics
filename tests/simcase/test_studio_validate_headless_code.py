@@ -22,6 +22,7 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "thermoelectric_generator_leg": "thermoelectric.steady3d",
             "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
+            "laminate_damage_strip": "mechanics.laminate_damage2d",
             "fsi_flap_steady": "fsi.steady2d", "richards_rain_ditch": "flow.richards2d",
             "compressible_wedge_oblique_shock": "flow.compressible2d"}
 
