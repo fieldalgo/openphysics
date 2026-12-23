@@ -76,16 +76,16 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | C3 | circular crack, quarter model, tension, box of 16 radii, against the closed form, h = a/5 and a/10 | 2 % at a/10 | 0.45, 0.47 % |
 | C3 | the same, and falling with h | falls | **registered, not met**: 0.45 % then 0.47 % |
 | C4 | crack across the width, a/b = 0.5, plane strain, against Tada's equation, h = a/20 | 1.5 % | 1.41 % |
-| C5 | a quarter against the whole circular crack | 3e-4 with equal elements | 5.8e-3 (the elements differ) |
+| C5 | a quarter against the whole circular crack, the whole mesh made of the quarter's mirror images | 3e-4 | 1.3e-4 |
 | C6 | lengths from 1e-9 to 1e3 m; the box turned to face x and y | 1e-9 | holds |
 | C7 | refusals by code and path | all | all |
 | C8 | K of the two default tubes | 0.5 % | holds; a larger difference warns |
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
-**C3.** The error does not fall with h. Both errors are already near the influence of the box's finite size, which this comparison with an infinite body includes: in a box of 10 radii the same crack at h = a/5 is 1.04 % off. That reading was made after the result and does not change the verdict.
+**C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The verdict stays as it is.
 
-**C5** has no verdict: the whole crack's mesh is not the quarter's mirrored, so the registered condition does not hold. The test only keeps the difference below 1 %.
+**C5** was registered again after the first run, whose two meshes were not mirror images. The meshes that the run itself makes for a quarter and for the whole crack give K within 0.58 % of each other.
 
 Each of these faults, put in on purpose, fails a test: the crack's face tags swapped, the semi-axes swapped, the size check dropped, the mark of symmetry planes dropped, rollers left free, the equation used outside its range, the sign of the pressure, an unbalanced load accepted.
 
@@ -97,5 +97,5 @@ Each of these faults, put in on purpose, fails a test: the crack's face tags swa
 
 ```sh
 python -m pytest -q -m "not slow" tests/simcase/test_mechanics_crack3d.py     # about a minute
-python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about 5 minutes
+python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about 7 minutes
 ```
