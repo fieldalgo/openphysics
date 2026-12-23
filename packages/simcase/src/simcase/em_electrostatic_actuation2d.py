@@ -15,7 +15,8 @@ summary, ``stability.usable_limit``, with the reason: ``pull_in`` (the voltage h
 ``prescribed_electric_potential`` then gets a ``status``; only ``stable`` ones carry a displacement, a force and a charge.
 
 The error of locating the limit on the curve (``located_within_travel``) is kept apart from the error of the mesh, which a
-run cannot know. A coarse mesh can overestimate the limit where ripples decide it, so the summary says so whenever the
+run cannot know. The engine judges ripples shorter than the mesh resolves point by point; the limit over all motions of the
+mesh is given next to the usable one. A coarse mesh can still put the limit too high, so the summary says so whenever the
 gap has fewer than ``RIPPLE_LAYERS`` element layers, whether or not ripples were found.
 
 See docs/packages/simcase/em_electrostatic_actuation2d.md.
@@ -54,6 +55,10 @@ RIPPLE_LAYERS = 8
 MESH_NOTE = ("the gap has {layers} element layer(s) at its narrowest; a coarse mesh can put this limit too high (on the "
              "unsafe side), or miss an earlier loss of stability. Refine the mesh to 8 layers or more and compare two "
              "meshes")
+ALL_MOTIONS_NOTE = ("the limit when single-element motions count too, which no mesh resolves: its distance from the usable "
+                    "limit is a mesh error that refining need not reduce")
+RIPPLES_NOTE = ("short ripples are not judged on {edges} surface edge(s) near corners; the ripple limit was checked against an "
+                "independent reference in uniform states only")
 _REFUSED = {
     "traction": "mechanical loads are not taken; the electric force is the only load",
     "gauge_pressure": "mechanical loads are not taken; the electric force is the only load",
@@ -540,8 +545,15 @@ class ElectrostaticActuation2DRunResult:
             out["pull_in_electric_potential"] = vo(top, "electric_potential")
         out["located_within_travel"] = None if limit is None else LOCATED_WITHIN
         out["mesh_error"] = ("not included: located_within_travel is the error of finding the limit on this mesh's curve; "
-                             "compare two meshes" + ("" if self.limit_reason in (None, "pull_in") else
-                                                     " (a ripple limit moved by up to 4 % either way between meshes)"))
+                             "compare two meshes")
+        mesh = c.mesh_stability_limit_electric_potential
+        out["limited_by"] = c.stability_limit_reason
+        out["limit_of_all_mesh_motions"] = {
+            "electric_potential": vo(mesh, "electric_potential"),
+            "over_usable_limit": None if mesh is None or limit is None else float(mesh/limit),
+            "note": ALL_MOTIONS_NOTE}
+        out["surface_edges_near_corners"] = c.surface_edges_near_corners
+        out["ripples_note"] = RIPPLES_NOTE.format(edges=c.surface_edges_near_corners)
         out["gap_element_layers"] = self.gap_element_layers
         out["mesh_note"] = self.mesh_note()
         out["curve_end"] = {"travel": float(c.travel[-1]), "electric_potential": vo(float(c.electric_potential[-1]),
