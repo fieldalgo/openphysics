@@ -140,6 +140,7 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 | `misuse_edge_stages_by_tag` | — | 같은 네 계수를 경계 태그별로, {계수 이름: {태그: 모서리-단계}}; 없는 태그는 뺌 |
+| `misuse_edge_stages_by_tag_at_times` | — | (K,) 같은 것을 처음부터 누적해 `time`의 각 시각마다(마지막 구간의 변화로 오용이 아직 계속되는지 보임) |
 
 배열은 읽기 전용입니다.
 

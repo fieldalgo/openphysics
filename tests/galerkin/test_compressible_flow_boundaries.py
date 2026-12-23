@@ -224,3 +224,21 @@ def test_misuse_counts_per_tag_add_up_to_the_totals():
     assert set(ignored.misuse_edge_stages_by_tag["ignored_outflow_pressure_edge_stages"]) == {"right"}
     assert pushed.clipped_inflow_edge_stages > 0
     assert set(pushed.misuse_edge_stages_by_tag["clipped_inflow_edge_stages"]) == {"left"}
+
+
+def test_misuse_counts_per_tag_at_every_saved_time():
+    # cumulative per-tag counts at each saved time, so a caller can tell whether a count grew in the last interval
+    mesh = rectangle_mesh(1.0, 0.1, 10, 2)
+    bc = {"left": cf.SupersonicOutflow(), "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(),
+          "top": cf.SlipWall()}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                               initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
+                                               boundary_conditions=bc, end_time=0.05, output_times=[0.01, 0.03])
+    at = result.misuse_edge_stages_by_tag_at_times
+    assert len(at) == len(result.time) == 4
+    name = "outflow_backflow_edge_stages"
+    assert dict(at[0][name]) == {} and dict(at[-1][name]) == dict(result.misuse_edge_stages_by_tag[name])
+    counts = [at[k][name].get("right", 0) for k in range(4)]
+    assert counts == sorted(counts) and counts[-1] > counts[1] > 0
