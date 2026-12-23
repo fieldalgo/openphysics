@@ -812,7 +812,9 @@ def stopped_note(result):
         return None
     def number(value):
         return float(value["value"] if isinstance(value, dict) else value)
-    return f"stopped at load factor {number(stopped['at_load_factor']):.12g} of {number(stopped['target']):.12g}"
+    at, unit = ("control_displacement", " m") if "at_control_displacement" in stopped else ("load_factor", "")
+    return (f"stopped at {at.replace('_', ' ')} {number(stopped['at_' + at]):.12g}{unit} of "
+            f"{number(stopped['target']):.12g}{unit}")
 
 
 def format_lines(values) -> list:

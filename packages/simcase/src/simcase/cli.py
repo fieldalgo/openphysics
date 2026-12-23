@@ -196,9 +196,9 @@ def _run(args, doc) -> int:
         summary = partial.summary()
         stopped = summary.get("stopped")
         print(f"error: {exc}", file=sys.stderr)
-        if isinstance(stopped, dict) and "at_load_factor" in stopped:
-            print(f"error: stopped at load factor {stopped['at_load_factor']['value']:.12g} (target "
-                  f"{stopped['target']['value']:.12g}); the converged part is in {out}/", file=sys.stderr)
+        if isinstance(stopped, dict) and "at_load_factor" in stopped:        at, unit = ("control_displacement", " m") if "at_control_displacement" in stopped else ("load_factor", "")
+            print(f"error: stopped at {at.replace('_', ' ')} {stopped['at_' + at]['value']:.12g}{unit} (target "
+                  f"{stopped['target']['value']:.12g}{unit}); the converged part is in {out}/", file=sys.stderr)
         else:                                    # a run in time: its summary says "complete": false
             print(f"error: the run is incomplete; the part computed before it stopped is in {out}/", file=sys.stderr)
         return 2

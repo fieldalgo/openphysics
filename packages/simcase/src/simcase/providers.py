@@ -443,6 +443,10 @@ _BUILTIN_MANIFEST = {
     # 3D frames under large displacements: the reaction forces at the nodes, per state of the path
     "frame_large_displacement3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                    "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
+    # 2D delamination: the displacement at the end of the path (the interface nodes twice) and the forces per step
+    "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("displacement", "displacement", "m", "node"),
+                             _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
