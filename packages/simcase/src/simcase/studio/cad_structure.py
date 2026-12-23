@@ -274,8 +274,8 @@ def used_conditions(doc, study):
 
 
 #: the worker gives contact pairs (cad_document_v16.md section 18.2.1, ``--contact-pairs``): a study listing its
-#: bodies asks for them; until the worker has them, a condition on a face a left-out body touches is refused
-CONTACT_PAIRS = False
+#: bodies asks for them; with it off, a condition on a face a left-out body touches is refused (not_built)
+CONTACT_PAIRS = True
 
 
 def wants_pairs(study):
