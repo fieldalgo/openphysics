@@ -107,6 +107,29 @@ The solvers refuse the following, each with a named error:
 - a non-uniform time grid, or a missing stator wall;
 - text, and live (JAX/PyTorch) values.
 
+### Rotor steps
+
+`solve_rotating_machine` gives one `RotorStepWarning` when a step turns the rotor by more, or by less, than both steps
+beside it, and the smaller difference is at least half of the largest step. Results are not changed. This finds a rotor
+held for some steps and then turned, and a speed of less than about two pitches per step rounded to whole pitches. The
+flux then changes in jumps. Error over the peak on SL (N = 96), against a finer circle that turns evenly at the same
+mean speed:
+
+| Pitches in successive steps | Open-circuit voltage | Current, shorted through 100 Ω | 1 Ω | 0.1 Ω | Warning |
+|---|---|---|---|---|---|
+| 1, 0 | 1.99 | 1.99 | 1.42 | 0.39 | yes |
+| 1, 0, 0, 0 | 4.98 | 4.96 | 3.57 | 0.73 | yes |
+| 1, 1, 1, 0 | 1.66 | 1.66 | 1.48 | 0.63 | yes |
+| 2, 1 | 0.65 | 0.65 | 0.57 | 0.28 | yes |
+| 3, 2 | 0.39 | 0.39 | 0.36 | 0.22 | no |
+| 5, 4 | 0.20 | 0.20 | 0.19 | 0.15 | no |
+
+In 520 motions rounded to whole pitches (ramps, starts, stops, reversals, ripple; closed-form flux) the voltage error was
+0.44 or more with the warning and up to 0.72 without. So **no warning does not mean a small error**: turn by the same
+number of pitches in every step. A rotor held in pairs of steps (1, 1, 0, 0) is not found. A speed that reaches its peak
+for a single step (0, 2, 4, 2, 0) warns although it may be meant. Without a winding or a conductor nothing is induced and
+nothing warns; the static sweep never does.
+
 ## Results
 
 | Field | Unit | Meaning |
@@ -226,7 +249,7 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
 
 - **Angles.** Whole pitches only (locked step); no interpolation (mortar or moving band) between pitches. **Do not hold the
   rotor for some steps to make the time step finer than a pitch:** the whole change of flux then falls into the steps in which it
-  turns, and the solver does not refuse it. Holding it for 2, 4 or 8 steps per pitch made the peak back-EMF of SL, its
+  turns. The solver does not refuse it, but it gives a [warning](#rotor-steps). Holding it for 2, 4 or 8 steps per pitch made the peak back-EMF of SL, its
   winding shorted through 1 Ω, 2.4, 4.5 and 7.4 times too large and put its current wrong by 1.4, 3.6 and 6.4 times the peak
   (N = 96, alternating meshes, BDF2). Turn the rotor by the same number of pitches in every step; for a finer step, use more nodes on the
   circle.
