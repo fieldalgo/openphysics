@@ -225,6 +225,20 @@ def test_a_wrong_count_that_happens_to_agree_is_not_accepted():
     assert deceived >= 5
 
 
+def test_the_plain_answer_is_kept_only_when_rounding_hardly_moved_it():
+    """At 1e-5 the plain solve of this plate is accepted by its residual with values that rounding moved by 5e-8."""
+    r, _ = solve("clamped", "shear", 1e-5, n=12)
+    assert np.all(r.rounding_error_estimate <= pencil.THIN_PLAIN)
+
+
+@pytest.mark.parametrize("what", ["frequency", "compression"])
+def test_a_refusal_names_the_thickness(what):
+    with pytest.raises(ValueError, match=r"the thickness is 1\.0e-08 of the length, beyond the limit of double precision"):
+        solve("cantilever", what, 1e-8, n=12)
+    with pytest.raises(ValueError, match=r"the thickness is \S+ of the length, beyond the limit"):
+        solve("tilted shell", what, 1e-8, n=6)
+
+
 def test_an_unsupported_structure_is_still_refused():
     with pytest.raises(ValueError):
         solve_plate_modes(rectangle_mesh(1.0, 1.0, 6, 6), thickness=1e-6, mass_density=DENSITY, supports={}, **ALUMINIUM)
