@@ -1610,7 +1610,7 @@ present with the key (`straight_faces` empty when every middle node is at its ex
 
 **Status: accepted; the readers and Studio's edit rule are built (section 18.1), nothing else yet.** Studio's
 reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1); the
-worker's `--contact-pairs`, the server's solve, refusals, record and estimate, and Studio's study panel are not built. The coordinator accepted this section on 2026-12-23, after the
+worker's `--contact-pairs`, the server's solve, refusals, record and estimate, and Studio's study panel are not built. Until the solve is built the server refuses a study that carries the key, before meshing, with `CAD_STUDY_BODIES` and `params` `{"reason": "not_built", "study"}`, so that no run solves the whole model as if the key were absent. The coordinator accepted this section on 2026-12-23, after the
 readings of the server, the worker and Studio. It comes from a customer walk: a model with
 an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
 loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
