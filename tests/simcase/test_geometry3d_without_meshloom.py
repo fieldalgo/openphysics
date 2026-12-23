@@ -224,9 +224,10 @@ ENTRIES = {
     "em.electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}, "frequency": "50 Hz"}, {}),
     "em.rays3d": (RAYS, {}),
 }
-#: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
+#: no plain box of one material: two materials (a unit cell with an inclusion) or two bodies needed, or no 3d component
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
+"mechanics.cohesive3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d"}
 #: a plain box that the run meshes itself: no mesher is missing

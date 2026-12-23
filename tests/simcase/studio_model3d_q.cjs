@@ -22,7 +22,7 @@ test('Q1: the dock heading states the last run, and says nothing is computed onl
  assert.equal(M.model3dSequenceHeading(doc,[record(doc),record(changed)]),'Run 1 · solved from the current model');
  // the page asks the 3D view for its heading while the 3D model is shown
  assert.ok(read('workspace-app.mjs').includes(" const text=m3View.active()?m3View.sequenceHeading():applicationChosen()&&isOptical()?"));
- assert.ok(read('workspace-model3d-view.mjs').includes("sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),"));
+ assert.ok(read('workspace-model3d-view.mjs').includes("sequenceHeading:()=>model3dSequenceHeading(written(),heat.records),"));
 });
 
 test('Q2: each 3D field is named by its label alone; the unit shows beside a length box only where it applies',()=>{
