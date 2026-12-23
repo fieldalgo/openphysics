@@ -1445,6 +1445,9 @@ THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "f
                          "sommerfeld_number": "1"}
 #: simcase's flow.thin_film2d documents: the journal's clearance and eccentricity, the gradient of a linear gap and the attitude angle
 THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("1",), "gap_gradient": ("1",), "attitude_angle": ("deg", "rad")}
+#: galerkin.elastohydrodynamic: the inputs of a lubricated line contact, and its outputs
+EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",)}
+EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
 PLASTIC_MODELS_MENUS = {
@@ -1690,7 +1693,7 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
               PHASE_FIELD_OUTPUT_ONLY, THIN_FILM_MENUS, THIN_FILM_OUTPUT_ONLY,
-              THIN_FILM_DOCUMENT_MENUS)
+              THIN_FILM_DOCUMENT_MENUS, EHL_MENUS, EHL_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1714,7 +1717,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **THIN_FILM_MENUS,
-                       **THIN_FILM_DOCUMENT_MENUS}.items():
+                       **THIN_FILM_DOCUMENT_MENUS, **EHL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2357,7 +2360,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("radial_clearance", "eccentricity_ratio", "gap_gradient", "prescribed_pressure", "wall_velocity", "mean_free_path"):
         assert "document" in units.quantity(name).places, name
     assert units.quantity("attitude_angle").places == units.quantity("sommerfeld_number").places == ("result",)
-    assert len(units._ENTRIES) == 672 and len(names) == 867
+    # galerkin.elastohydrodynamic adds five quantities: 672 and 867 until then.
+    for name in ("reduced_radius", "inlet_length", "pressure_viscosity_coefficient"):
+        assert units.quantity(name).places == ("api",), name
+    for name in ("hertz_pressure", "film_friction_force_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 677 and len(names) == 872
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
