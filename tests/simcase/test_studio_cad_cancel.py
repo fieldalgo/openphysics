@@ -153,7 +153,7 @@ def test_a_replay_with_a_task_is_stopped_by_the_route_and_frees_its_slot(monkeyp
 
 
 def test_a_request_past_its_limit_is_ended_with_its_children_and_answers_timeout(monkeypatch):
-    # the limit made short for the test (20 s plus 3 s per MiB in use); the worker's command a sleeper
+    # the limit made short for the test (60 s plus 3 s per MiB in use); the worker's command a sleeper
     monkeypatch.setattr(cad_replay, "worker_path", lambda: sys.executable)
     monkeypatch.setattr(cad_replay, "time_limit", lambda doc: 0.5)
     real = cad_replay.run_process
