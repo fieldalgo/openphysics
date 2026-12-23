@@ -43,7 +43,7 @@ draining to an empty ditch.
 
 | `soil_model.type` | Required | Optional |
 |---|---|---|
-| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha` (1/m or 1/cm), `van_genuchten_exponent` (> 1), `saturated_hydraulic_conductivity` (m/s) | `pore_connectivity` (absent: 0.5, Mualem) |
+| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha` (1/m or 1/cm), `van_genuchten_exponent` (> 1), `saturated_hydraulic_conductivity` (`m/s`, `mm/day`, `cm/day` or `m/day`) | `pore_connectivity` (absent: 0.5, Mualem) |
 | `exponential_gardner` | `residual_water_content`, `saturated_water_content`, `gardner_alpha` (1/m or 1/cm), `saturated_hydraulic_conductivity` | none |
 
 - A missing parameter of the law is `E-PROPERTY-MISSING`; a parameter of the other law is `E-UNREAD`;
@@ -62,9 +62,9 @@ refused by name: the magnitude of g does not enter the head form.
 
 | Key | Value | Notes |
 |---|---|---|
-| `prescribed_pressure_head {name: value}` | m, a constant or (transient) a time table | held at the name's nodes at the end of every step |
-| `inward_volumetric_flux {name: value}` | m/s, positive into the body; constant or time table | each step takes the table's mean over the step |
-| `rainfall_rate {name: value}` | `mm/h` or `m/s`, `>= 0`; constant or time table | rain falling along `gravity_direction` (below) |
+| `prescribed_pressure_head {name: value}` | `m` or `cm`, a constant or (transient) a time table | held at the name's nodes at the end of every step |
+| `inward_volumetric_flux {name: value}` | `m/s`, `mm/day`, `cm/day` or `m/day`, positive into the body; constant or time table | each step takes the table's mean over the step |
+| `rainfall_rate {name: value}` | `mm/h`, `mm/day`, `cm/day`, `m/day` or `m/s`, `>= 0`; constant or time table | rain falling along `gravity_direction` (below) |
 | `free_drainage [names]` | boundary names | outflow `K(h) g_hat · n`; an edge facing against gravity is refused |
 | `seepage_face [names]` | boundary names | `h = 0` while seeping, no flow otherwise (the engine's node-by-node rule) |
 
@@ -91,10 +91,12 @@ rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each s
 
 ### Initial state and studies
 
-- Transient: `initial_pressure_head` (m) or `initial_water_table` (a point `[x, y]` on a hydrostatic water table,
+- Transient: `initial_pressure_head` (`m` or `cm`) or `initial_water_table` (a point `[x, y]` on a hydrostatic water table,
   `h0 = g_hat · (x − p)` at the nodes); one of them is required, both are refused. A start saturated everywhere with
   no storage and no head or seepage name is refused after meshing.
-- `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step.
+- `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step. Times
+  (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
+  day".
 - Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
   seepage face or free drainage name (`E-CONTRACT` at the physics entry).
 
@@ -106,7 +108,7 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | Key | Study | Engine default |
 |---|---|---|
 | `nonlinear_solver` (`picard`, `newton`) | transient | `newton` (from the engine's amendment 3) |
-| `head_tolerance` (m), `residual_tolerance` | both | `null` (1e-8 m), 1e-10 |
+| `head_tolerance` (`m` or `cm`), `residual_tolerance` | both | `null` (1e-8 m), 1e-10 |
 | `iteration_limit` | both | 100 |
 | `step_halvings` | transient | 8 |
 | `seepage_passes` | both | 20 |

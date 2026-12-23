@@ -41,7 +41,7 @@
 
 | `soil_model.type` | 필수 | 선택 |
 |---|---|---|
-| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha`(1/m 또는 1/cm), `van_genuchten_exponent`(> 1), `saturated_hydraulic_conductivity`(m/s) | `pore_connectivity`(없으면 Mualem의 0.5) |
+| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha`(1/m 또는 1/cm), `van_genuchten_exponent`(> 1), `saturated_hydraulic_conductivity`(`m/s`, `mm/day`, `cm/day` 또는 `m/day`) | `pore_connectivity`(없으면 Mualem의 0.5) |
 | `exponential_gardner` | `residual_water_content`, `saturated_water_content`, `gardner_alpha`(1/m 또는 1/cm), `saturated_hydraulic_conductivity` | 없음 |
 
 - 법칙의 매개변수가 빠지면 `E-PROPERTY-MISSING`, 다른 법칙의 매개변수는 `E-UNREAD`,
@@ -60,9 +60,9 @@
 
 | 키 | 값 | 비고 |
 |---|---|---|
-| `prescribed_pressure_head {이름: 값}` | m, 상수 또는 (과도) 시간 표 | 매 단계 끝에 그 이름의 절점에서 유지 |
-| `inward_volumetric_flux {이름: 값}` | m/s, 몸체로 들어가는 쪽이 양수; 상수 또는 시간 표 | 각 단계는 표의 단계 평균을 씀 |
-| `rainfall_rate {이름: 값}` | `mm/h` 또는 `m/s`, `>= 0`; 상수 또는 시간 표 | `gravity_direction`을 따라 내리는 비(아래) |
+| `prescribed_pressure_head {이름: 값}` | `m` 또는 `cm`, 상수 또는 (과도) 시간 표 | 매 단계 끝에 그 이름의 절점에서 유지 |
+| `inward_volumetric_flux {이름: 값}` | `m/s`, `mm/day`, `cm/day` 또는 `m/day`, 몸체로 들어가는 쪽이 양수; 상수 또는 시간 표 | 각 단계는 표의 단계 평균을 씀 |
+| `rainfall_rate {이름: 값}` | `mm/h`, `mm/day`, `cm/day`, `m/day` 또는 `m/s`, `>= 0`; 상수 또는 시간 표 | `gravity_direction`을 따라 내리는 비(아래) |
 | `free_drainage [이름]` | 경계 이름 | 유출 `K(h) g_hat · n`; 중력을 거슬러 향한 변은 거부 |
 | `seepage_face [이름]` | 경계 이름 | 침출하는 동안 `h = 0`, 아니면 흐름 없음(엔진의 절점 단위 규칙) |
 
@@ -86,10 +86,11 @@
 
 ### 초기 상태와 해석
 
-- 과도: `initial_pressure_head`(m) 또는 `initial_water_table`(정수압 지하수면 위의 점 `[x, y]`, 절점에서
+- 과도: `initial_pressure_head`(`m` 또는 `cm`) 또는 `initial_water_table`(정수압 지하수면 위의 점 `[x, y]`, 절점에서
   `h0 = g_hat · (x − p)`). 하나는 반드시 주고, 둘 다 주면 거부합니다. 저장 항, 수두 이름, 침출 이름 없이 모든 곳이
   포화된 시작은 메시 뒤에 거부합니다.
-- `study.time`: 증가하는 시각 둘 이상, 최대 20,001개. 각 구간이 후진 오일러 한 단계입니다.
+- `study.time`: 증가하는 시각 둘 이상, 최대 20,001개. 각 구간이 후진 오일러 한 단계입니다. 시각은(여기와 시간
+  표에서) `time` 메뉴를 따르며 `day`(86400 s)도 받습니다. 기호 `d`는 "day로 쓰라"는 안내와 함께 거부됩니다.
 - 정상: 초기 상태를 주면 엔진의 Newton 추정값이 됩니다. 정상 문서에는 지정 수두, 침출면, 자유 배수 이름 가운데
   하나가 필요합니다(물리 항목에서 `E-CONTRACT`).
 
@@ -101,7 +102,7 @@
 | 키 | 해석 | 엔진 기본값 |
 |---|---|---|
 | `nonlinear_solver`(`picard`, `newton`) | 과도 | `newton`(엔진의 수정 3부터) |
-| `head_tolerance`(m), `residual_tolerance` | 둘 다 | `null`(1e-8 m), 1e-10 |
+| `head_tolerance`(`m` 또는 `cm`), `residual_tolerance` | 둘 다 | `null`(1e-8 m), 1e-10 |
 | `iteration_limit` | 둘 다 | 100 |
 | `step_halvings` | 과도 | 8 |
 | `seepage_passes` | 둘 다 | 20 |

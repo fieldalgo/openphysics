@@ -189,7 +189,7 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 | 붙여 쓴 형태나 `a/b c` 형태 안의 `degC`(`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | `K`로 쓴 읽기(`J/(kg K)`)와 "write K". fix는 없음 |
 | 메뉴 복합 단위의 대소문자 닮은꼴(`mW/(m K)` 자리의 `MW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
 | 입력 메뉴의 복합 단위에서 인수 하나의 접두어만 흔한 다른 접두어(`p n u m k M G`, 미터에는 `c`도. 켈빈 인수는 제외)로 바꾼 것: `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3". suggestion으로 메뉴 단위로 쓴 같은 값 |
-| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron` 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
+| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`; `d`, `mm/d`, `cm/d`, `m/d`: `day`로 씀 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
 | `^` 없는 거듭제곱(`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | 단위 `1` | `E-UNIT-NOT-ACCEPTED` | 무차원 값은 맨 숫자 |
 | 붙여 쓴 형태와 `a/b c` 형태(`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | 가능한 모든 읽기(`W/mK`: W/(m K) 또는 와트 매 밀리켈빈). fix는 없음 |
@@ -206,7 +206,7 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 |---|---|
 | 길이 | `pm nm Angstrom um mm cm m km in mil` |
 | 질량 | `mg g kg` |
-| 시간 | `fs ps ns us ms s min h` |
+| 시간 | `fs ps ns us ms s min h day` (`day` = 86400 s) |
 | 온도 | `mK K degC`(오프셋 273.15, 절대 온도에만) |
 | 전류 | `uA mA A kA` |
 | 각도 | `urad mrad rad deg` |
@@ -360,6 +360,15 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 `em.transient_eddy3d`의 포화 철심은 `backward_euler_step_count`(문서, 1부터의 개수), `magnetic_flux_density`의
 `maximum_` 통계(결과 `maximum_magnetic_flux_density`), 결과 `source_work`(J)와 `relative_energy_balance`, 진단
 `W-CURRENT-STEP`을 더했습니다.
+
+`flow.richards2d` 문서의 수문 단위: 닫힌 기호 목록에 `day`(정확히 86400 s, 접두어를 붙이지 않음)가 더해졌고,
+`time` 메뉴에만 올라갑니다(`fs ps ns us ms s min h day`: 해석 시간과 표 시간; `time_step`, `duration`,
+`output_times`는 설계 메뉴를 그대로 둡니다). `pressure_head`(`prescribed_`, `initial_`, `maximum_` 포함)와
+`head_tolerance`는 `cm m`를, `volumetric_flux`(`inward_` 포함)와 `saturated_hydraulic_conductivity`는
+`mm/day cm/day m/day m/s`를, `rainfall_rate`는 `mm/h mm/day cm/day m/day m/s`를 받습니다. 일(day)의 SI 기호
+`d`는 "day로 쓰라"는 안내와 함께 이름으로 거부되고(단위마다 받아들이는 표기는 하나이며, `d`는 데시 접두어이기도
+합니다), `mm/d`, `cm/d`, `m/d`도 그렇습니다. `km/day` 같은 다른 접두어 복합 단위는 그 읽기로 거부됩니다. 따라서
+`"-50 cm"`는 정확히 -1/2 m이고 `"240 mm/day"`는 정확히 1/360000 m/s로, `"10 mm/h"`와 같은 double입니다.
 
 메뉴 일부:
 
