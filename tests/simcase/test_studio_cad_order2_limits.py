@@ -477,6 +477,10 @@ def test_an_iteration_stopped_for_time_has_its_own_words_and_params(monkeypatch)
         small = cad_structure_p2.unsolved_refusal(exc, 263_016, check)
         assert not small["refused"].endswith("it would be factored instead.")
         assert small["params"] == refused["params"]
+    # a check that fits gave the solve its factorization to fall back on: such a refusal cannot come from it, and
+    # it is not worded as one (no factor_check "n2" in an unsolved refusal)
+    for fits in (dict(fits=True, factor_mb=812.0, method="n2"), dict(check, fits=True, factor_mb=7000.0)):
+        assert cad_structure_p2.unsolved_refusal(exc, 263_016, fits) is None
 
 
 def test_the_solve_child_takes_its_time_left_from_its_inputs(monkeypatch):
