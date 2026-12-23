@@ -3,7 +3,7 @@
 [English](../../../../../packages/galerkin/elastohydrodynamic.md) | **한국어**
 
 `galerkin.elastohydrodynamic`은 두 원통이 매우 세게 눌려 몸체가 변형되고 기름이 진해지는 접촉의 유막을 계산합니다. 롤러 베어링, 기어 이, 캠이 그 예입니다. 깊이 1 m당 하중을 주면 막 두께,
-출구 근처에 스파이크가 있는 압력, 마찰을 얻습니다. 단위는 SI입니다. 단단한 벽 사이의 막은 [얇은 막 유동](thin_film.md)을 보십시오.
+출구 근처에 스파이크가 있는 압력, 마찰을 얻습니다. 단위는 SI입니다. 볼이나 타원 접촉은 [점접촉](elastohydrodynamic_point.md), 단단한 벽 사이의 막은 [얇은 막 유동](thin_film.md)을 보십시오.
 
 ```python
 from galerkin.elastohydrodynamic import RoelandsViscosity, solve_line_contact
@@ -102,7 +102,7 @@ r.smallest_gap, r.central_gap, r.hertz_pressure, r.film_friction_force_per_depth
 
 ## 한계
 
-- 정상 상태의 선접촉 하나입니다. 점접촉과 타원접촉, 출발·정지·충격, 물결과 거칠기는 없습니다.
+- 정상 상태의 선접촉 하나입니다. [원형·타원 점접촉](elastohydrodynamic_point.md)은 따로 있는 풀이가 다룹니다. 출발·정지·충격, 물결과 거칠기는 없습니다.
 - 열, 전단 유동화, 한계 전단 응력이 없습니다. 미끄러지는 접촉의 마찰은 쓰지 마십시오.
 - 반무한체가 아닌 모양의 몸체, 코팅, 소성 변형은 다루지 않습니다.
 
