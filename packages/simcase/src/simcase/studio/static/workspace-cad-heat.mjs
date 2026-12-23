@@ -76,7 +76,7 @@ export function createCadHeatControls(){
  const runPoint=(ctx,pointDoc,study,records,settings)=>startJob(ctx,pointDoc,study,records,settings);
  /** Run a study of the model with nothing reused (cad_stage7d2.md section 6). */
  const runFresh=(ctx,doc,study,records,settings)=>startJob(ctx,doc,study,records,settings,{reuse:false});
- function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState){
+ function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState,toFirstOrder=null){
   const box=document.createElement('div');box.id='cad-study-run';
   const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
   const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study,doc.studies,doc));
@@ -108,15 +108,17 @@ export function createCadHeatControls(){
   const warning=cadContactWarning(cadContacts.flags());
   if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
   // version 12 (cad_document_v12.md section 8): the calibrated size, memory and time before a run
-  if(doc.version>=12)box.append(...estimateRow(ctx,doc,study,word,isChecking,runSettings,'cad-study'));
+  if(doc.version>=12)box.append(...estimateRow(ctx,doc,study,word,isChecking,runSettings,'cad-study',toFirstOrder));
   return box;
  }
  /**
   * The Estimate size button and its answer (cad_document_v12.md section 8) for a run of `study`, or of the steady
   * heat without one (study null: the estimate route takes no study, as the run); ids under `prefix`. The answer is
-  * kept while the document, the study and the run settings stay the same.
+  * kept while the document, the study and the run settings stay the same. A second-order study refused for a limit
+  * whose first-order estimate is not refused gets Solve at first order (`toFirstOrder(study)`, the study edit),
+  * when the panel gives it (cad_document_v16.md section 15.6).
   */
- function estimateRow(ctx,doc,study,word,isChecking,runSettings,prefix){
+ function estimateRow(ctx,doc,study,word,isChecking,runSettings,prefix,toFirstOrder=null){
   const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;
   const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id=`${prefix}-estimate`;ask.disabled=busy||isChecking();
   const out=element('p','');out.id=`${prefix}-estimate-text`;out.setAttribute('role','status');
@@ -127,11 +129,16 @@ export function createCadHeatControls(){
   ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
    estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
-  return warn?[ask,out,warn]:[ask,out];
+  const out2=warn?[ask,out,warn]:[ask,out];
+  if(same&&estimate.offerFirstOrder&&toFirstOrder&&study){
+   const first=element('button',word('Solve at first order','1차로 풀기'));first.type='button';first.id=`${prefix}-first-order`;
+   first.disabled=busy||isChecking();first.onclick=()=>toFirstOrder(study);out2.push(first);
+  }
+  return out2;
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null){
   const v6=doc.version>=6;
   // stage 8 (item 9): a study map shown in the centre view since takes the view from the steady heat field
   if(shown!==null&&records[shown]&&!isStudyRecord(records[shown])&&!ownsCentre('heat',records[shown].run??String(shown)))shown=null;
@@ -204,7 +211,7 @@ export function createCadHeatControls(){
    if(blocked)section.append(element('p',refusalText(blocked,word)));
    else if(!hasFixedTemperature(doc))section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
-  if(canRun&&doc.version>=10&&(doc.studies??[]).length)section.append(studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState));
+  if(canRun&&doc.version>=10&&(doc.studies??[]).length)section.append(studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState,toFirstOrder));
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   // only beside the refusal that named the faces, not a later message in the same line
   const show=error&&select&&errorFaces?.text===error?refusalFacesButton(errorFaces.faces,select,word):null;if(show){show.id='cad-heat-refusal-faces';section.append(show);}

@@ -3595,6 +3595,52 @@ try {
       result);
   }
 
+  // ---- EF: the estimate of a second-order study beside first order, and Solve at first order (version 16 section 15.6) ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const doc = {...fixture.base, ...(fixture.run[0].materials ? {materials: fixture.run[0].materials} : {}), studies: fixture.run[0].studies};
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      await tab.setInputFiles('#session-file', {name: 'ef.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study15"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const pick = async () => { await tab.click('#cad-study-list button[data-study="study15"]').catch(() => {}); await tab.waitForTimeout(800); };
+      const estimate = async h => {
+        await tab.fill('#cad-mesh-form [name=mesh-size-mm]', String(h)).catch(() => {}); await tab.waitForTimeout(300);
+        await pick();
+        await tab.click('#cad-study-estimate').catch(() => {});
+        await tab.waitForFunction(() => (document.getElementById('cad-study-estimate-text')?.textContent ?? '').length > 0, null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(300);
+        return tab.evaluate(() => ({text: document.getElementById('cad-study-estimate-text')?.textContent ?? null,
+          refused: document.getElementById('cad-study-estimate-text')?.dataset.refused ?? null,
+          button: document.getElementById('cad-study-first-order')?.textContent ?? null,
+          order: document.getElementById('cad-study-order')?.value ?? null}));
+      };
+      r.fits = await estimate(1);
+      r.over = await estimate(0.3);
+      if (lang === 'en') await tab.screenshot({path: join(out, 'ef-first-order.png')});
+      await tab.click('#cad-study-first-order').catch(() => {}); await tab.waitForTimeout(2500);
+      await pick();
+      r.after = await tab.evaluate(() => ({order: document.getElementById('cad-study-order')?.value ?? null, button: !!document.getElementById('cad-study-first-order'),
+        text: document.getElementById('cad-study-estimate-text')?.textContent ?? null}));
+      r.again = await estimate(0.3);
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('EF the estimate of a second-order study gives first order beside it; refused for its unknowns at 0.3 mm, Solve at first order sets the study to first order, whose estimate fits, in English and Korean',
+      /Second-order elements: about [\d,]+ unknowns/.test(en.fits?.text ?? '') && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.fits.text) && en.fits.button === null
+      && en.over?.refused === 'true' && /unknowns/.test(en.over.text) && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.over.text) && en.over.button === 'Solve at first order'
+      && en.after?.order === '1' && en.after.button === false
+      && en.again?.refused === 'false' && !/At first order/.test(en.again.text) && /^About [\d,]+ tetrahedra/.test(en.again.text)
+      && /1차이면 약 [\d,]+ MB, [\d,.]+초입니다\.$/.test(ko.over?.text ?? '') && ko.over.button === '1차로 풀기' && ko.after?.order === '1',
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
