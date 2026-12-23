@@ -331,3 +331,5 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
+from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
+EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)

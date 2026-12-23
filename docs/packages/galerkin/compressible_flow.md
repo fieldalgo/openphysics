@@ -11,6 +11,9 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
     SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
+As a document: [compressible flow documents (`flow.compressible2d`)](../simcase/compressible_flow2d.md), which map
+their boundary maps one to one to these conditions and name a misused condition.
+
 **Why it lives in galerkin.** A cell-centred finite-volume scheme is the discontinuous Galerkin method of degree 0:
 the solution is the L2 projection onto piecewise constants, and the elements are coupled by a numerical flux on
 their edges. The second-order reconstruction is a reconstruction, not a higher-degree space. The solver uses
