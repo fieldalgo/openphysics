@@ -5,8 +5,9 @@
 One route runs the two static document types ``mechanics.plate2d`` (an isotropic Mindlin plate or a laminate in its
 rectangle) and ``mechanics.shell3d`` (a plane, cylinder or sphere shell over its rectangle, isotropic or laminated)
 through the public simcase API (``Document`` and ``run``). The check answers the reader's verdict, the triangle count
-of the structured grid (2 nx ny) and an estimated solve time from runs measured on one machine; a grid above
-``MAX_TRIANGLES`` is refused in Studio's words before solving. At most one run runs; a few finished runs are kept for
+of the structured grid (2 nx ny), with ``results.mesh_check`` that of the second grid, and an estimated time of the
+solves from runs measured on one machine; a grid above ``MAX_TRIANGLES``, the second one included, is refused in
+Studio's words before solving. At most one run runs; a few finished runs are kept for
 their records.
 
 A run's record (``RECORD``) holds the document, the summary's values, the mesh vertices (float64), the nodal fields
@@ -31,6 +32,7 @@ from fastapi.responses import JSONResponse
 
 from simcase import Document, DocumentError, run as simcase_run
 from simcase.mechanics_mesh_check import estimate as solve_estimate
+from simcase.mechanics_shell import checked_grid
 
 from .bodies import RequestRefused, exact_json, read_envelope
 
@@ -94,15 +96,23 @@ def triangles_of(doc: dict) -> int | None:
         return None
 
 
-def estimate(doc: dict) -> float | None:
-    """Estimated solve seconds of the document's grid (one thread, the machine the registration measured)."""
+def second_triangles(d: Document) -> int | None:
+    """The triangles of the second grid of a document read with ``results.mesh_check``; None without the check."""
+    if not d.si["results"].get("mesh_check"):
+        return None
+    nx, ny = checked_grid(d).cells
+    return 2 * nx * ny
+
+
+def estimate(doc: dict, second: int | None = None) -> float | None:
+    """Estimated seconds of the solve of the document's grid (one thread, the machine the registration measured) and,
+    with ``second`` triangles, of the mesh check's."""
     count, kind = triangles_of(doc), kind_of(doc)
     if count is None or kind not in TYPES:
         return None
     layered = bool((entry_of(doc)[1] or {}).get("layers"))
-    seconds, _megabytes = solve_estimate("shell" if kind == SHELL else "laminated_plate" if layered else "isotropic_plate",
-                                         count)
-    return seconds
+    section = "shell" if kind == SHELL else "laminated_plate" if layered else "isotropic_plate"
+    return sum(solve_estimate(section, n)[0] for n in (count, second) if n)
 
 
 def read(doc: dict) -> Document:
@@ -118,9 +128,6 @@ def read(doc: dict) -> Document:
             raise Refused(400, NOT_SHOWN.format(key), code="E-CONTRACT", path=f"physics.{name}.{key}")
     if isinstance(doc.get("study"), dict) and doc["study"].get("type") == "ply_discount":
         raise Refused(400, NOT_SHOWN.format("ply_discount"), code="E-CONTRACT", path="study.type")
-    if isinstance(doc.get("results"), dict) and doc["results"].get("mesh_check") is True:
-        raise Refused(400, "Studio does not show the mesh check yet: this document sets results.mesh_check. Run it with "
-                           "simcase, or remove the key.", code="E-CONTRACT", path="results.mesh_check")
     try:
         d = Document.from_dict(copy.deepcopy(doc))
         d.validate()
@@ -131,6 +138,13 @@ def read(doc: dict) -> Document:
         raise Refused(400, f"the grid has {count} triangles; Studio solves at most {MAX_TRIANGLES} (64 x 64 cells). "
                            "Use fewer cells, or run the document with simcase.", code="E-MESH-COUNT",
                       path="mesh.subdivision_count")
+    second = second_triangles(d)
+    if second is not None and second > MAX_TRIANGLES:
+        grid = checked_grid(d)
+        raise Refused(400, f"the mesh check needs a second grid of {grid.cells[0]} x {grid.cells[1]} cells, {second} "
+                           f"triangles ({grid.reason}); Studio solves at most {MAX_TRIANGLES}. Use even cell counts, "
+                           "switch the check off, or run the document with simcase.", code="E-MESH-COUNT",
+                      path="results.mesh_check")
     return d
 
 
@@ -143,7 +157,7 @@ def values(result) -> dict:
     """The summary's values the screen shows (SI value objects as the summary writes them)."""
     s = result.summary()
     keep = ("engine", "mesh", "strain_energy", "maximum_displacement", "reaction_force_total", "surface", "layers",
-            "laminate")
+            "laminate", "mesh_check")
     return {k: s[k] for k in keep if k in s}
 
 
@@ -201,7 +215,7 @@ class ShellRuns:
                                                                                     daemon=True).start())
 
     def start(self, doc: dict) -> dict:
-        read(doc)
+        second = second_triangles(read(doc))
         run_id = RUN_PREFIX + uuid.uuid4().hex[:12]
         with self.lock:
             if any(r.status == "running" for r in self.runs.values()):
@@ -210,7 +224,7 @@ class ShellRuns:
             self._prune()
             self.runs[run_id] = run
         self._start_thread(self._work, (run,))
-        return {"run": run_id, "status": "running", "estimated_seconds": estimate(doc)}
+        return {"run": run_id, "status": "running", "estimated_seconds": estimate(doc, second)}
 
     def _prune(self) -> None:
         for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
@@ -297,8 +311,8 @@ async def shell_run(request: Request):
 
 @router.post("/api/shell/check")
 async def shell_check(request: Request):
-    """The reader's verdict on a document (the screen checks every edit): ``{ok, triangles, estimated_seconds}`` or
-    the refusal with its code and path."""
+    """The reader's verdict on a document (the screen checks every edit): ``{ok, triangles, estimated_seconds}``, with
+    the mesh check ``second_triangles`` too, or the refusal with its code and path."""
     try:
         tree, found = read_envelope(await request.body())
     except RequestRefused as exc:
@@ -307,9 +321,11 @@ async def shell_check(request: Request):
         return JSONResponse({"ok": False, "detail": _found(found)}, headers=NO_STORE)
     doc = tree["doc"]
     try:
-        await run_in_threadpool(read, doc)
-        return JSONResponse({"ok": True, "triangles": triangles_of(doc), "estimated_seconds": estimate(doc)},
-                            headers=NO_STORE)
+        second = second_triangles(await run_in_threadpool(read, doc))
+        answer = {"ok": True, "triangles": triangles_of(doc), "estimated_seconds": estimate(doc, second)}
+        if second is not None:
+            answer["second_triangles"] = second
+        return JSONResponse(answer, headers=NO_STORE)
     except Refused as exc:
         return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path,
                              "triangles": triangles_of(doc) if isinstance(doc, dict) else None}, headers=NO_STORE)

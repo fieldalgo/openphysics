@@ -9,7 +9,7 @@
 // (workspace-shell-session.mjs) and the document (documentText).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
- documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
+ documentText,setPlanform,setCells,setMeshCheck,meshChecked,meshCheckView,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
@@ -193,7 +193,9 @@ export function createShellView(ctx){
   else if(group==='planform'){const d=doc.geometry.domain;
    parts.push(form('data-shell-planform',`${W.planform} (${doc.geometry.length_unit??'m'})`,['xmin','xmax','ymin','ymax'].map(k=>input(k,k,d[k])).join(''))+refusedAt('planform'));}
   else if(group==='cells'){const [nx,ny]=doc.mesh.subdivision_count;
-   parts.push(form('data-shell-cells',W.cells,input('nx','nx',nx)+input('ny','ny',ny))+refusedAt('cells')+`<p class="note" data-shell-estimate>${esc(checked?.ok?estimateText(checked.estimated_seconds,checked.triangles):'')}</p>`);}
+   parts.push(form('data-shell-cells',W.cells,input('nx','nx',nx)+input('ny','ny',ny))+refusedAt('cells','subdivision_count')+
+   `<fieldset><legend>${esc(W.mesh_question)}</legend><label><input type="checkbox" data-shell-mesh-check-switch aria-describedby="shell-mesh-check-help"${meshChecked(doc)?' checked':''}> ${esc(W.mesh_check)}</label><p class="note" id="shell-mesh-check-help">${esc(W.mesh_check_help)}</p></fieldset>`+refusedAt('cells','mesh_check')+
+   `<p class="note" data-shell-estimate>${esc(checked?.ok?estimateText(checked.estimated_seconds,checked.triangles,checked.second_triangles):'')}</p>`);}
   else if(group==='surface'){parts.push(form('data-shell-surface',W.surface,select('type',W.surface,SURFACES.map(s=>[s,s]),e.surface?.type)+input('radius',W.radius,e.surface?.radius??''))+refusedAt('surface'));}
   else if(group==='section'||group==='ply'){
    parts.push(`<fieldset><legend>${esc(W.section)}</legend><label><input type="radio" name="section" value="isotropic" data-shell-section${Array.isArray(e.layers)?'':' checked'}> ${esc(W.isotropic)}</label> <label><input type="radio" name="section" value="laminate" data-shell-section${Array.isArray(e.layers)?' checked':''}> ${esc(W.laminate)}</label></fieldset>`);
@@ -224,6 +226,7 @@ export function createShellView(ctx){
   const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
   on('[data-shell-planform]',(f,d)=>edit(x=>setPlanform(x,{xmin:d.get('xmin'),xmax:d.get('xmax'),ymin:d.get('ymin'),ymax:d.get('ymax')})));
   on('[data-shell-cells]',(f,d)=>edit(x=>setCells(x,d.get('nx'),d.get('ny'))));
+  host.querySelector('[data-shell-mesh-check-switch]')?.addEventListener('change',ev=>edit(x=>setMeshCheck(x,ev.target.checked)));
   on('[data-shell-surface]',(f,d)=>edit(x=>setSurface(x,d.get('type'),d.get('radius'))));
   on('[data-shell-isotropic]',(f,d)=>edit(x=>setQuantity(setQuantity(setPoissonRatio(x,d.get('poisson_ratio')),'youngs_modulus',d.get('youngs_modulus')),'thickness',d.get('thickness'))));
   on('[data-shell-shear]',(f,d)=>edit(x=>setShearCorrection(x,d.get('shear_correction_factor'))));
@@ -268,7 +271,7 @@ export function createShellView(ctx){
 
  // -- graphics
  function toolbar(){
-  const est=checked?.ok?estimateText(checked.estimated_seconds,checked.triangles):'';
+  const est=checked?.ok?estimateText(checked.estimated_seconds,checked.triangles,checked.second_triangles):'';
   return `<div class="mag-toolbar shell-toolbar"><label>${esc(W.open_example)} <select data-shell-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
    `<label>${esc(W.open_file)} <input type="file" accept=".json,application/json" data-shell-file></label>`+
    `<label>${esc(W.open_session)} <input type="file" accept=".json,application/json" data-shell-session></label>`+
@@ -291,6 +294,10 @@ export function createShellView(ctx){
     `<div class="shell-stage"><canvas class="shell-canvas" data-shell-canvas tabindex="0" aria-label="${esc(spec.title)}"></canvas><div class="shell-bar" data-shell-bar></div></div>`+
     `<p class="note" data-shell-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
    html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-shell-values>${valueRows(record).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
+   const mesh=meshCheckView(record);
+   if(mesh)html+=`<h3>${esc(W.mesh_question)}</h3><div data-shell-mesh-check="${mesh.checked?(mesh.shown?'small':'large'):'none'}">`+
+    (mesh.rows.length?`<table class="mag-values">${mesh.rows.map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`:'')+
+    `<p>${mesh.shown===false?`<strong>${esc(mesh.verdict)}</strong>`:esc(mesh.verdict)}</p>${mesh.next?`<p data-shell-mesh-next>${esc(mesh.next)}</p>`:''}</div>`;
    const lam=laminateTables(record);
    if(lam)html+=`<h3>${esc(W.laminate_tables)}</h3><div class="shell-laminate" data-shell-laminate>${Object.values(lam).map(t=>`<table><caption>${esc(t.label)} (${esc(t.unit)})</caption>${t.rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}</div>`;
   }

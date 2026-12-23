@@ -2347,7 +2347,8 @@ with the clamped steel plate.
 - **Edit.** The tree lists the kind, the rectangle, the grid cells, the surface, the section and its plies, the ply
   materials, the material axis, the supports (plates: per side, and membrane supports for a ply stack) or held
   components (shells), and the loads. A row opens its settings:
-  - the rectangle in its length unit, and the cells (nx × ny, 2 nx ny triangles);
+  - the rectangle in its length unit, and the cells (nx × ny, 2 nx ny triangles), with **Check the mesh on a second
+    grid** (below);
   - the surface and its radius;
   - an isotropic section (E, ν, thickness) or a ply stack, and the shear correction factor;
   - each ply's material, thickness and rotation, in the ply editor: move up or down, add after, remove, by pointer
@@ -2372,6 +2373,15 @@ with the clamped steel plate.
   facet shown. Clicking the surface reads the value at the nearest vertex or the triangle. **Values** gives the
   engine, the counts, the strain energy, the largest displacement and the summed reaction; a ply stack adds its A,
   B, D and A_s tables. Every number is shown to four significant digits.
+- **Is the mesh fine enough?** With **Check the mesh on a second grid** under **Grid cells** a run solves the document
+  twice ([`results.mesh_check`](mechanics_shell.md#is-the-mesh-fine-enough)); the estimate before the run counts both
+  solves. The run then shows the two grids, how much the displacement changed in %, and a verdict: at most 5 % speaks
+  for the grid; above it the grid is *not shown to be right*, and the next grid to try is named with its estimated time
+  and memory. The number is a change between two grids, not the error. An isotropic section also shows the change of its
+  largest von Mises stress. A ply stack shows none: every ply has its own stiffness, so the forces per width do not give
+  one von Mises stress, and the check computes no ply stresses. When the second grid would have more than 8,192
+  triangles (an odd count of cells cannot be halved, so it is doubled) the run is refused at the switch. A curved shell
+  run without the check says that its mesh was not checked, also for a run saved before the check existed.
 - **Through the thickness.** Under the ply editor a sketch draws the plies to scale with their rotations. For a
   ply-stack plate it also draws the strain ε(z) = ε⁰ + z κ at the clicked triangle and lists it at each ply
   interface; a shell result has no mid-surface strain, so its sketch shows the plies only. No ply stresses are
@@ -2384,7 +2394,7 @@ Checks:
 - `tests/simcase/test_studio_shell.py`: the saved documents against the test's own edits byte for byte; the route
   against `simcase.run`; the shown numbers, the unit switching, the drawn fields and the facet frames against
   numpy; the refusals at their fields; the budgets.
-- `test_studio_shell_fixtures.py`: five record fixtures.
+- `test_studio_shell_fixtures.py`: five record fixtures (written before the mesh check; `studio_shell.cjs` opens them).
 - `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
 

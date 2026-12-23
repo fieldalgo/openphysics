@@ -296,13 +296,86 @@ def test_laminate_documents_are_refused_by_name(client, name, drop, path):
     assert not s.runs.runs
 
 
-def test_a_mesh_check_is_refused_by_name(client):
-    """Studio does not show the second solve of results.mesh_check: refused, not run and left out."""
-    doc = json.loads((c.ROOT / "examples/simcase/shell_scordelis_lo_roof.json").read_text(encoding="utf-8"))
-    doc.setdefault("results", {})["mesh_check"] = True
-    for route in ("check", "run"):
-        r = client.post(f"/api/shell/{route}", json={"doc": doc}).json()
-        assert "does not show the mesh check" in r["detail"] and r["path"] == "results.mesh_check"
+# ----------------------------------------------------------------------------- the mesh check (registered 2026-12-23)
+
+def _checked(name, cells=None):
+    doc = c.example(name)
+    doc["results"] = {"mesh_check": True}
+    if cells:
+        doc["mesh"]["subdivision_count"] = list(cells)
+    return doc
+
+
+#: case, cells, the second grid, whether its change is within the limit (None: not said here)
+MESH_CHECKS = {"an isotropic plate": ("p1", None, "half", None), "a ply-stack plate": ("p2", (8, 8), "half", None),
+               "a shell above the limit": ("s2", (8, 8), "half", False), "a shell below it": ("s2", (16, 16), "half", True),
+               "twice the cells": ("s2", (3, 3), "twice", False), "twice, below it": ("s2", (5, 5), "twice", True)}
+
+
+@pytest.mark.parametrize("label", list(MESH_CHECKS))
+def test_the_mesh_check_shown_is_the_engines(client, label):
+    """M1, M3: the record's entry is the summary's of a direct run, every shown number the entry's, the drawn arrays
+    the same bits as without the check."""
+    name, cells, second, within = MESH_CHECKS[label]
+    doc = _checked(name, cells)
+    run_id, status = c.done(client, doc)
+    assert status["status"] == "done", status
+    record = client.get(f"/api/shell/runs/{run_id}/record").json()
+    entry = record["values"]["mesh_check"]
+    want = json.loads(json.dumps(direct(doc).summary()["mesh_check"]))
+    assert {k: v for k, v in entry.items() if k != "solve_seconds"} == \
+        {k: v for k, v in want.items() if k != "solve_seconds"}
+    plain = copy.deepcopy(doc)
+    del plain["results"]
+    off = json.loads(json.dumps(s.record_of("off", plain, direct(plain))))
+    assert all(record[k] == off[k] for k in ("mesh", "nodal", "triangle", "frame"))
+    assert entry["second_grid"] == second
+    shown = c.page({"action": "mesh", "record": record})
+    percent = f"{100 * entry['displacement_change']:.3g} %"
+    assert percent in entry["statement"]
+    if within is not None:
+        assert shown["en"]["shown"] is within
+    assert shown["en"]["shown"] == ("next_step" not in entry)
+    own = " × ".join(map(str, entry["cells"]))
+    for lang, unproven in (("en", "is not shown to be right"), ("ko", "옳다고 확인되지 않았습니다")):
+        view = shown[lang]
+        grids, change, stress = (row[1] for row in view["rows"])
+        assert own in grids and " × ".join(map(str, entry["second_cells"])) in grids and percent in change
+        assert (unproven in view["verdict"]) == ("not shown to be right" in entry["statement"])
+        if "von_mises_stress_change" in entry:
+            assert stress.startswith(f"{100 * entry['von_mises_stress_change']:.3g} %")
+        else:
+            assert "layers" in next(iter(doc["physics"].values())) and "von Mises" in stress and "%" not in stress
+        if "next_step" in entry:
+            assert " × ".join(map(str, entry["next_step"]["cells"])) in view["next"]
+        else:
+            assert view["next"] is None
+    if "next_step" in entry:                                      # the engine's own words for the estimate
+        time_and_memory = entry["statement"].split("(estimated ")[1].split(" for its solve")[0]
+        assert time_and_memory in shown["en"]["next"]
+
+
+def test_the_mesh_checks_estimate_and_refusals(client):
+    """M2, M6: the switch is accepted and its second solve estimated; a refusal is shown at the switch, before a solve."""
+    check = lambda doc: client.post("/api/shell/check", json={"doc": doc}).json()      # noqa: E731
+    answer, plain = check(_checked("s2", (32, 32))), check({**c.example("s2"), "mesh": {"subdivision_count": [32, 32]}})
+    assert answer["ok"] and (answer["triangles"], answer["second_triangles"]) == (2048, 512)
+    assert "second_triangles" not in plain
+    assert answer["estimated_seconds"] == pytest.approx(
+        plain["estimated_seconds"] + s.solve_estimate("shell", 512)[0], rel=1e-12)
+    odd = check(_checked("s2", (33, 33)))                          # 66 x 66 cells: above Studio's bound, not simcase's
+    assert odd["code"] == "E-MESH-COUNT" and "66 x 66 cells, 8712 triangles" in odd["detail"] and "8192" in odd["detail"]
+    off_vertex = _checked("p1", (16, 16))
+    entry = next(iter(off_vertex["physics"].values()))
+    entry["point_forces"] = [{"position": ["0.0625 m", "0.0625 m"], "force": "1 N"}]
+    twice = check(off_vertex)                                      # on no vertex of 8 x 8 cells, so 32 x 32
+    assert twice["ok"] and twice["second_triangles"] == 2048
+    neither = check(_checked("s2", (301, 301)))                    # simcase's own refusal, in its words
+    assert neither["path"] == "results.mesh_check" and "there is no second grid" in neither["detail"]
+    reply = client.post("/api/shell/run", json={"doc": _checked("s2", (33, 33))})
+    assert reply.status_code == 400 and reply.json()["path"] == "results.mesh_check"
+    at = c.page({"action": "paths", "doc": off_vertex, "paths": [odd["path"]]})["fields"]
+    assert at == [{"row": "cells", "input": "mesh_check"}]
     assert not s.runs.runs
 
 

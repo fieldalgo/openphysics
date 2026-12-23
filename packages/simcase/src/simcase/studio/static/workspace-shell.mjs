@@ -42,7 +42,22 @@ export const STRINGS=Object.freeze({
   transverse_shear_strain:'Transverse shear strain',applied_force:'Applied force',reaction_force:'Reaction force',
   saved:'Saved {file}',opened:'Opened {file}',older_session:'This plates-and-shells session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   ply_moved:'Ply {from} moved to position {to}.',ply_added:'Ply {n} added.',ply_removed:'Ply {n} removed.',apply:'Apply',
-  view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.'}),
+  view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.',
+  estimate_checked:'Solving {triangles} triangles, and {second} more for the mesh check, takes {time} (estimated from runs on one machine).',
+  mesh_check:'Check the mesh on a second grid',mesh_check_on:'checked on a second grid',
+  mesh_check_help:'Solves the document twice and shows how much the displacement changed: a change between two grids, not the error.',
+  mesh_question:'Is the mesh fine enough?',grids:'Grids compared',grids_half:'{own}, and half the cells: {second}',grids_twice:'{own}, and twice the cells: {second} ({reason})',
+  change:'Change of the displacement',change_value:'{percent} % of its largest value',stress_change:'Change of the largest von Mises stress',
+  stress_none:'Not given for a ply stack: every ply has its own stiffness, so the forces per width do not give one von Mises stress, and the check computes no ply stresses.',
+  stress_note:'Stresses settle more slowly than displacements; nothing is judged by this number.',
+  small_half:'At most {limit} %: this speaks for the {own} grid. It is a change, not the error.',
+  small_twice:'At most {limit} %: this speaks for the {own} grid, whose own error is most of this change.',
+  large_half:'Above {limit} %: the {own} grid is not shown to be right. The change is mostly the error of the {second} grid, so {own} may still be good enough.',
+  large_twice:'Above {limit} %: the {own} grid is not shown to be right, and the change is mostly its own error.',
+  next_grid:'Next, try {cells} cells: estimated {time} and {memory} for that solve, on one thread.',
+  next_simcase:'Studio solves at most {max} triangles and this grid has {triangles}: run the document with simcase.',
+  next_limit:'The next grid, {cells} cells, is above simcase\'s limit of {limit} triangles: solve a part of the structure.',
+  not_checked:'Not checked. On a coarse mesh of a thin curved shell the displacement can be far wrong and look smooth. Switch on the check under Grid cells and run again.'}),
  ko:Object.freeze({app:'판과 셸',card_status:'정적 판과 셸 · 적층',
   card_description:'판이나 셸 예제 또는 문서를 열고 단면, 플라이, 가장자리, 하중을 고쳐 실행한 뒤, 변형된 면에서 처짐과 폭당 힘을 읽습니다.',
   card_scope:'직사각형 판 · 원통, 구, 평면 셸 · 등방성 또는 플라이 적층 · 정적만',
@@ -64,7 +79,22 @@ export const STRINGS=Object.freeze({
   transverse_shear_strain:'횡전단 변형률',applied_force:'가한 힘',reaction_force:'반력',
   saved:'{file} 저장함',opened:'{file} 열었음',older_session:'이 판·셸 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   ply_moved:'플라이 {from}을(를) {to}번째로 옮김.',ply_added:'플라이 {n} 추가함.',ply_removed:'플라이 {n} 삭제함.',apply:'적용',
-  view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
+  view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.',
+  estimate_checked:'삼각형 {triangles}개와 메시 검사용 {second}개를 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
+  mesh_check:'두 번째 격자로 메시 검사',mesh_check_on:'두 번째 격자로 검사함',
+  mesh_check_help:'문서를 두 번 풀어 변위가 얼마나 달라졌는지 보여 줍니다. 두 격자 사이의 변화이며 오차가 아닙니다.',
+  mesh_question:'메시가 충분히 고운가?',grids:'비교한 격자',grids_half:'{own}, 그리고 절반의 칸: {second}',grids_twice:'{own}, 그리고 두 배의 칸: {second} ({reason})',
+  change:'변위의 변화',change_value:'가장 큰 값의 {percent} %',stress_change:'최대 von Mises 응력의 변화',
+  stress_none:'플라이 적층에는 주지 않습니다. 플라이마다 강성이 달라 폭당 힘으로는 하나의 von Mises 응력을 정할 수 없고, 이 검사는 플라이 응력을 계산하지 않습니다.',
+  stress_note:'응력은 변위보다 늦게 자리 잡습니다. 이 수로는 아무것도 판정하지 않습니다.',
+  small_half:'{limit} % 이하: {own} 격자를 뒷받침합니다. 변화량이며 오차가 아닙니다.',
+  small_twice:'{limit} % 이하: {own} 격자를 뒷받침합니다. 이 변화의 대부분은 그 격자 자신의 오차입니다.',
+  large_half:'{limit} % 초과: {own} 격자가 옳다고 확인되지 않았습니다. 변화의 대부분은 {second} 격자의 오차이므로 {own} 격자는 그래도 충분할 수 있습니다.',
+  large_twice:'{limit} % 초과: {own} 격자가 옳다고 확인되지 않았습니다. 변화의 대부분은 그 격자 자신의 오차입니다.',
+  next_grid:'다음에는 {cells}칸을 시도하세요. 그 풀이는 스레드 하나로 {time}, {memory}로 어림합니다.',
+  next_simcase:'Studio는 삼각형을 최대 {max}개 푸는데 이 격자는 {triangles}개입니다. simcase로 문서를 실행하세요.',
+  next_limit:'다음 격자 {cells}칸은 simcase의 한도인 삼각형 {limit}개를 넘습니다. 구조의 일부만 푸세요.',
+  not_checked:'검사하지 않았습니다. 얇은 곡면 셸의 성긴 메시에서는 변위가 크게 틀려도 매끄러워 보일 수 있습니다. 격자 칸에서 검사를 켜고 다시 실행하세요.'}),
 });
 export const W=STRINGS.en;
 export const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -132,6 +162,15 @@ export function setCells(doc,nxRaw,nyRaw){
  if(!Number.isInteger(nx)||!Number.isInteger(ny)||nx<1||ny<1)fail('The grid has a whole number of cells along x and y, each at least 1.');
  if(2*nx*ny>MAX_TRIANGLES)fail(words('too_many',{triangles:2*nx*ny,max:MAX_TRIANGLES})+' Use fewer cells, or run the document with simcase.');
  out.mesh={subdivision_count:[nx,ny]};
+ return out;
+}
+/** Whether the document asks for its mesh to be checked on a second grid. */
+export const meshChecked=doc=>doc.results?.mesh_check===true;
+/** The mesh check switched on or off; off removes the key, and a results block it leaves empty. */
+export function setMeshCheck(doc,on){
+ const out=copy(doc);
+ if(on)out.results={...out.results,mesh_check:true};
+ else if(out.results){delete out.results.mesh_check;if(!Object.keys(out.results).length)delete out.results;}
  return out;
 }
 /** A quantity of the physics entry; '' removes an optional load. */
@@ -357,7 +396,7 @@ export function treeRows(doc,refused=null){
  const d=doc.geometry?.domain||{},[nx,ny]=doc.mesh?.subdivision_count||[];
  rows.push(['kind',W.app,kindWords(e.type)]);
  rows.push(['planform',W.planform,`${d.xmin}…${d.xmax} × ${d.ymin}…${d.ymax} ${doc.geometry?.length_unit??'m'}`+mark('geometry')]);
- rows.push(['cells',W.cells,`${nx} × ${ny} (${2*nx*ny} triangles)`+mark('mesh')]);
+ rows.push(['cells',W.cells,`${nx} × ${ny} (${2*nx*ny} triangles)${meshChecked(doc)?`, ${W.mesh_check_on}`:''}`+mark('mesh','results.mesh_check')]);
  if(e.type===SHELL)rows.push(['surface',W.surface,`${e.surface?.type}${e.surface?.radius?`, R ${e.surface.radius}`:''}`+mark(`${path}.surface`)]);
  if(Array.isArray(e.layers)){
   rows.push(['section',W.section,`${W.laminate}, ${e.layers.length} plies`+mark(`${path}.layers`)]);
@@ -382,7 +421,7 @@ export function treeRows(doc,refused=null){
 export function fieldOfPath(doc,refusedPath){
  const p=String(refusedPath??'');let name='';try{name=entryOf(doc).name;}catch{}
  const base=`physics.${name}`;
- const rules=[[/^mesh/,'cells','subdivision_count'],[/^geometry/,'planform','domain'],[/^materials\.([^.]+)/,m=>`material.${m[1]}`,'material'],
+ const rules=[[/^mesh/,'cells','subdivision_count'],[/^results\.mesh_check/,'cells','mesh_check'],[/^geometry/,'planform','domain'],[/^materials\.([^.]+)/,m=>`material.${m[1]}`,'material'],
   [new RegExp(`^${base}\\.layers\\[(\\d+)\\]`),m=>`ply.${m[1]}`,'layer'],[new RegExp(`^${base}\\.layers`),'section','layers'],
   [new RegExp(`^${base}\\.(youngs_modulus|poisson_ratio|thickness|shear_correction_factor)`),'section',m=>m[1]],
   [new RegExp(`^${base}\\.surface`),'surface','surface'],[new RegExp(`^${base}\\.material_axis`),'axis','material_axis'],
@@ -504,9 +543,38 @@ export function laminateTables(record){
  const label={extensional_stiffness:'A',coupling_stiffness:'B',bending_stiffness:'D',transverse_shear_stiffness:'A_s'};
  return Object.fromEntries(Object.entries(l).map(([k,m])=>[k,{label:label[k]??k,unit:unit[k]??'',rows:m.map(r=>r.map(shown))}]));
 }
-/** The estimate line before a run. */
-export function estimateText(seconds,triangles){
+const spell=(lang,key,vars={})=>STRINGS[lang][key].replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+/** A fraction in %, to three digits, as the engine's sentence writes it. */
+export const percentText=v=>Number.isFinite(v)?String(Number((100*v).toPrecision(3))):'?';
+const cellsText=c=>`${c[0]} × ${c[1]}`;
+const TIME={en:['under 1 s','s','min','h'],ko:['1초 미만','초','분','시간']};
+const timeText=(s,lang)=>{const [under,sec,min,h]=TIME[lang];return s<1?under:s<100?`${s.toFixed(0)} ${sec}`:s<6000?`${(s/60).toFixed(0)} ${min}`:`${(s/3600).toFixed(0)} ${h}`;};
+const memoryText=(mb,lang)=>mb<100?(lang==='ko'?'0.1 GB 미만':'under 0.1 GB'):`${(mb/1000).toFixed(1)} GB`;
+/** What the page says about a run's mesh: null for a plate or a plane shell that was not checked, else {checked, shown, rows
+ *  of [label, text], verdict, next}. `shown` is false where the grid is not shown to be right, null without a check; the numbers
+ *  are the record's. A curved shell without the check, a record from before it included, gets one line. */
+export function meshCheckView(record,lang='en'){
+ const c=record.values.mesh_check,t=(key,vars)=>spell(lang,key,vars);
+ if(!c?.checked){
+  const curved=record.kind===SHELL&&(record.values.surface?.type??entryOf(record.document).e.surface?.type)!=='plane';
+  return curved?{checked:false,shown:null,rows:[],verdict:t('not_checked'),next:null}:null;
+ }
+ const half=c.second_grid==='half',own=cellsText(c.cells),second=cellsText(c.second_cells),limit=percentText(c.displacement_change_limit);
+ const shown=c.displacement_change<=c.displacement_change_limit;
+ const rows=[[t('grids'),t(half?'grids_half':'grids_twice',{own,second,reason:c.reason})],
+  [t('change'),t('change_value',{percent:percentText(c.displacement_change)})],
+  [t('stress_change'),c.von_mises_stress_change===undefined?t('stress_none'):`${percentText(c.von_mises_stress_change)} %. ${t('stress_note')}`]];
+ let next=null;const n=c.next_step;
+ if(n){
+  const cells=cellsText(n.cells),triangles=2*n.cells[0]*n.cells[1];
+  next=n.triangle_limit!==undefined?t('next_limit',{cells,limit:n.triangle_limit}):t('next_grid',{cells,time:timeText(n.seconds,lang),memory:memoryText(n.megabytes,lang)})+
+   (triangles>MAX_TRIANGLES?` ${t('next_simcase',{max:MAX_TRIANGLES,triangles})}`:'');
+ }
+ return {checked:true,shown,rows,verdict:t(`${shown?'small':'large'}_${half?'half':'twice'}`,{own,second,limit}),next};
+}
+/** The estimate line before a run; with the mesh check it names both grids' triangles. */
+export function estimateText(seconds,triangles,second=null){
  if(seconds===null||seconds===undefined)return '';
  const time=seconds<1?'under a second':seconds<45?`about ${Math.round(seconds)} s`:seconds<90?'about a minute':`about ${Math.round(seconds/60)} minutes`;
- return words('estimate',{time,triangles});
+ return second?words('estimate_checked',{time,triangles,second}):words('estimate',{time,triangles});
 }

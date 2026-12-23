@@ -131,7 +131,10 @@ roof.summary()["strain_energy"]
   9.9 %였는데 8칸의 오차는 101 %였습니다. 쉘 문서는 그런 메시를 만들지 않지만, `galerkin.shell`에 직접 준 메시는 그럴 수
   있습니다.
 - **비용:** 절반 격자는 쉘 풀이에 12–24 %, 판 풀이에 16–34 %를 더합니다(한 변 16–64칸).
-- Studio는 아직 이 검사를 보여 주지 않으며, 이를 요청하는 문서를 거부합니다.
+- **요약**의 `mesh_check`에는 `displacement_change_limit`(0.05)도 있고, 이를 넘으면 `next_step`이 있습니다. 다음 격자의 `cells`와
+  예상 `seconds`, `megabytes`, 또는 넘어선 `triangle_limit`입니다.
+- **Studio**에서는 [판과 셸](workspace.md#판과-셸) 화면의 **Grid cells**에 스위치가 있고, 실행한 뒤 변화량과 판단, 다음 격자를
+  보여 줍니다.
 
 ### 검사의 검증
 

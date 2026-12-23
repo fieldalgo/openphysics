@@ -32,6 +32,9 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(p1,d=>M.setShearCorrection(d,'0.8'),d=>M.setShearCorrection(d,''),'k');
  same(p1,d=>M.setPlanform(d,{xmin:0,xmax:2,ymin:0,ymax:1}),d=>M.setPlanform(d,{xmin:0,xmax:1,ymin:0,ymax:1}),'planform');
  same(p1,d=>M.setCells(d,8,8),d=>M.setCells(d,16,16),'cells');
+ for(const d of [p1,p2,s1,s2])same(d,x=>M.setMeshCheck(x,true),x=>M.setMeshCheck(x,false),'mesh check');
+ assert.deepEqual(M.setCells(M.setMeshCheck(p1,true),8,8).results,{mesh_check:true},'new cells keep the switch');
+ assert.deepEqual(M.setMeshCheck({...p1,results:{plots:false,mesh_check:true}},false).results,{plots:false});
  same(p1,d=>M.setSupport(d,'left','simply_supported'),d=>M.setSupport(d,'left','clamped'),'support');
  same(p1,d=>M.setPointForce(d,0,{i:3,j:4,force:'1 N'}),d=>M.removePointForce(d,0),'point force');
  same(p2,d=>M.setLayer(d,0,{rotation:'30 deg'}),d=>M.setLayer(d,0,{rotation:'45 deg'}),'ply');
@@ -90,6 +93,40 @@ test('the estimate line names the triangles and the time, from the check route\'
  assert.equal(M.estimateText(0.06,512),'Solving 512 triangles takes under a second (estimated from runs on one machine).');
  assert.equal(M.estimateText(65,8192),'Solving 8192 triangles takes about a minute (estimated from runs on one machine).');
  assert.equal(M.estimateText(11.2,8192),'Solving 8192 triangles takes about 11 s (estimated from runs on one machine).');
+});
+
+test('the mesh check: both grids in the estimate, the tree row and its mark',()=>{
+ assert.equal(M.estimateText(2,512,128),'Solving 512 triangles, and 128 more for the mesh check, takes about 2 s (estimated from runs on one machine).');
+ const on=M.setMeshCheck(example('shell_scordelis_lo_roof'),true);
+ assert.match(M.treeRows(on).find(r=>r[0]==='cells')[2],/triangles\), checked on a second grid$/);
+ assert.match(M.treeRows(on,{path:'results.mesh_check'}).find(r=>r[0]==='cells')[2],/⚠$/);
+ assert.deepEqual(M.fieldOfPath(on,'results.mesh_check'),{row:'cells',input:'mesh_check'});
+});
+
+test('the mesh check: a record from before it opens; a curved shell says it was not checked, a plate says nothing',()=>{
+ for(const name of RECORDS){
+  const record=read(FIXTURES,name),view=M.meshCheckView(record);
+  assert.equal(record.values.mesh_check,undefined,`${name} was written before the check`);
+  assert.ok(M.valueRows(record).length>=5,name);
+  if(name.startsWith('shell-shell-'))assert.deepEqual([view.checked,view.shown,view.rows,view.next],[false,null,[],null],name);else assert.equal(view,null,name);
+ }
+});
+
+test('the mesh check: the words of each outcome, and the grids beyond Studio\'s and simcase\'s limits',()=>{
+ const record=check=>({kind:M.SHELL,values:{surface:{type:'cylinder'},mesh_check:{checked:true,cells:[64,64],second_cells:[32,32],second_grid:'half',displacement_change:0.0811,displacement_change_limit:0.05,statement:'',...check}}});
+ const next={cells:[128,128],seconds:685,megabytes:12900};
+ const large=M.meshCheckView(record({next_step:next}));
+ assert.equal(large.shown,false);assert.match(large.verdict,/64 × 64 grid is not shown to be right/);assert.match(large.rows[1][1],/^8\.11 %/);
+ assert.match(large.next,/128 × 128 cells: estimated 11 min and 12\.9 GB/);assert.match(large.next,/at most 8192 triangles and this grid has 32768: run the document with simcase/);
+ assert.match(large.rows[2][1],/^Not given for a ply stack: every ply/);
+ const ko=M.meshCheckView(record({next_step:next}),'ko');
+ assert.match(ko.verdict,/64 × 64 격자가 옳다고 확인되지 않았습니다/);assert.match(ko.next,/128 × 128칸.*11 분, 12\.9 GB.*8192개.*32768개/);
+ assert.match(M.meshCheckView(record({next_step:{cells:[400,400],triangle_limit:200000}})).next,/400 × 400 cells, is above simcase's limit of 200000/);
+ const small=M.meshCheckView(record({displacement_change:0.05,von_mises_stress_change:0.1234}));
+ assert.equal(small.shown,true);assert.equal(small.next,null);assert.match(small.verdict,/speaks for the 64 × 64 grid\. It is a change, not the error/);assert.match(small.rows[2][1],/^12\.3 %/);
+ const twice=M.meshCheckView(record({cells:[5,5],second_cells:[10,10],second_grid:'twice',reason:'an odd count'}));
+ assert.match(twice.verdict,/mostly its own error/);assert.match(twice.rows[0][1],/twice the cells: 10 × 10 \(an odd count\)/);
+ for(const lang of ['en','ko'])for(const v of [large,small,twice,ko])assert.doesNotMatch(JSON.stringify(v),/\{\w+\}|undefined/,lang);
 });
 
 test('K5: sessions write, read and write again to equal digests; an older session module refuses them',()=>{

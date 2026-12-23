@@ -139,7 +139,10 @@ One mesh cannot tell. On a coarse mesh of a thin curved shell the displacement c
   from 8 to 16 cells was 9.9 % while the error at 8 cells was 101 %. Shell documents never build such a mesh; one given to
   `galerkin.shell` directly may be one.
 - **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side).
-- Studio does not show the check yet and refuses a document that asks for it.
+- **In the summary**, `mesh_check` also holds `displacement_change_limit` (0.05) and, above it, `next_step`: the next grid's `cells`
+  with its estimated `seconds` and `megabytes`, or the `triangle_limit` it exceeds.
+- **In Studio**, [Plates and shells](workspace.md#plates-and-shells) has the switch under **Grid cells** and shows the change, the
+  verdict and the next grid after the run.
 
 ### Validation of the check
 

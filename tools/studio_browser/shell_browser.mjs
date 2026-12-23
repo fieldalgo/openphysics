@@ -13,6 +13,8 @@
 //  K2  the model tree and the ply editor with the keyboard alone (arrows, Home/End, Enter; move, add, remove).
 //  K3  at 390 × 844: no horizontal scroll; the 3D view and the ply sketch inside the viewport.
 //  P6  a refusal shown at the field its path names (a laminated shell without its material axis).
+//  M8  the mesh check at both sizes: the switch by keyboard, a run above the limit (the roof on 8 × 8 cells) with its
+//      verdict and next step, a ply stack without a stress number, a session from before the check, no horizontal scroll.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -190,11 +192,49 @@ async function keyboard(browser) {
   await p3.page.close();
 }
 
+async function meshCheck(browser, viewport) {
+  const {page, seen} = await openPage(browser, viewport);
+  const section = async wanted => { await page.waitForSelector(`[data-shell-mesh-check="${wanted}"]`, {timeout: 60000}); return page.textContent('[data-shell-mesh-check]'); };
+  const openCells = async (index, nx) => {
+    await page.selectOption('[data-shell-example]', String(index)); await page.waitForTimeout(600);
+    await page.click('[data-shell-select="cells"]'); await page.waitForSelector('[data-shell-cells]');
+    await page.fill('[data-shell-cells] [name="nx"]', nx); await page.fill('[data-shell-cells] [name="ny"]', nx);
+    await page.click('[data-shell-cells] button[type="submit"]'); await page.waitForTimeout(500);
+  };
+  await openCells(3, '8');
+  await page.focus('[data-shell-mesh-check-switch]'); await page.keyboard.press('Space'); await page.waitForTimeout(600);
+  const on = await page.isChecked('[data-shell-mesh-check-switch]'), estimate = await page.textContent('[data-shell-run-estimate]');
+  await page.click('[data-shell-run]');
+  const large = await section('large');
+  await page.$eval('[data-shell-mesh-check]', e => e.scrollIntoView({block: 'center'}));
+  await page.screenshot({path: join(out, `mesh-check-${viewport.width}.png`)});
+  const inside = await page.$eval('[data-shell-mesh-check]', e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; });
+  const hscroll = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  await openCells(3, '33'); await page.check('[data-shell-mesh-check-switch]'); await page.waitForTimeout(600);
+  const refused = await page.$eval('[data-shell-refused="mesh_check"]', e => e.textContent).catch(() => '');
+  await openCells(1, '8'); await page.check('[data-shell-mesh-check-switch]'); await page.waitForTimeout(600);
+  await page.click('[data-shell-run]');
+  await page.waitForFunction(() => /ply stack/.test(document.querySelector('[data-shell-mesh-check]')?.textContent ?? ''), null, {timeout: 60000});
+  const plies = await page.textContent('[data-shell-mesh-check]');
+  const old = JSON.parse(await readFile('tests/simcase/studio_session_fixtures/shell-shell-roof-run-record.json', 'utf8'));
+  const file = join(out, 'before-the-check-session.json');
+  await writeFile(file, JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'plates-shells', document: old.document, runs: [old]}));
+  await page.setInputFiles('[data-shell-session]', file);
+  const before = await section('none');
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = on && /128 triangles, and 32 more for the mesh check/.test(estimate) && /not shown to be right/.test(large) && /Next, try 16 × 16 cells/.test(large) &&
+    /66 x 66 cells/.test(refused) && /Not given for a ply stack/.test(plies) && /Not checked/.test(before) && inside && (viewport.width > 400 || !hscroll) &&
+    !seen.console.length && !seen.pageErrors.length && !csp.length;
+  record(`M8 mesh check ${viewport.width}`, ok, {on, estimate, large, refused, plies, before, inside, hscroll, csp, ...seen});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
   for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}])
     for (const c of CASES) await runCase(browser, viewport, c);
+  for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) await meshCheck(browser, viewport);
   await keyboard(browser);
 } finally {
   await browser.close();

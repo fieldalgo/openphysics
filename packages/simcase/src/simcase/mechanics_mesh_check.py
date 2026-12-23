@@ -137,12 +137,21 @@ class MeshCheck:
     def large(self) -> bool:
         return not self.displacement_change <= CHANGE_LIMIT
 
-    def next_step(self) -> str:
+    def next_grid(self) -> dict:
+        """The grid to try next with its estimated ``seconds`` and ``megabytes``, or the ``triangle_limit`` it exceeds."""
         nx, ny = (2 * n for n in self.cells)
         if 2 * nx * ny > self.triangle_limit:
+            return {"cells": [nx, ny], "triangle_limit": self.triangle_limit}
+        seconds, megabytes = estimate(self.kind, 2 * nx * ny)
+        return {"cells": [nx, ny], "seconds": seconds, "megabytes": megabytes}
+
+    def next_step(self) -> str:
+        step = self.next_grid()
+        nx, ny = step["cells"]
+        if "triangle_limit" in step:
             return (f"the next grid, {nx} x {ny} cells, is above the limit of {self.triangle_limit} triangles: solve a part of "
                     "the structure, or use galerkin directly")
-        seconds, megabytes = estimate(self.kind, 2 * nx * ny)
+        seconds, megabytes = step["seconds"], step["megabytes"]
         return (f"next, try mesh.subdivision_count [{nx}, {ny}] (estimated {_seconds(seconds)} and {_memory(megabytes)} for its "
                 "solve, one thread)")
 
@@ -168,9 +177,12 @@ class MeshCheck:
         if self.second.reason:
             out["reason"] = self.second.reason
         out["displacement_change"] = self.displacement_change
+        out["displacement_change_limit"] = CHANGE_LIMIT
         if self.stress_change is not None:
             out["von_mises_stress_change"] = self.stress_change
         out["statement"] = self.statement()
+        if self.large:
+            out["next_step"] = self.next_grid()
         if self.linear_only:
             out["scope"] = "the linear solve only; failure and the ply-discount study are not repeated"
         out["solve_seconds"] = round(self.seconds, 6)

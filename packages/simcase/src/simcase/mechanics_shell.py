@@ -346,7 +346,7 @@ def validate_shell(doc) -> None:
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
     mechanics_laminate.validate(doc, p, path, kind, stack)
     if doc.si["results"].get("mesh_check"):
-        _second_grid(doc)
+        checked_grid(doc)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
 
@@ -375,7 +375,7 @@ def surface_map(surface):
                                radius * np.cos(q[:, 0] / radius)], 1)
 
 
-def _second_grid(doc):
+def checked_grid(doc):
     """The ``mechanics_mesh_check.SecondGrid`` of a document that asks for the check, or its refusal."""
     name, p, path, kind = _entry(doc)
     grid = views.rectangle_mesh(doc, "corners")
@@ -496,7 +496,7 @@ def _mesh_check(doc, mesh, solved, kw):
     name, p, path, kind = _entry(doc)
     section = "shell" if kind == SHELL else "laminated_plate" if "layers" in kw else "isotropic_plate"
     try:
-        check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
+        check = mechanics_mesh_check.run(doc, mesh, solved, kw, checked_grid(doc), solve=_solve,
                                          displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
                                          linear_only="failure" in p)
     except ValueError as exc:

@@ -6,6 +6,7 @@
 //   switch {doc, kind, unit}           -> {doc}: a unit menu switched (P4)
 //   shown  {record, vertices, triangles} -> the values table, laminate tables, probe texts and colour bars (P3)
 //   drawn  {record, doc, scale, triangle} -> the drawn values, deformed positions, A1 facet frame, ε(z) (P5)
+//   mesh   {record}                    -> the section on the mesh check in both languages, or null
 //   paths  {doc, paths}                -> the field each refusal path names (P6)
 import {readFileSync} from 'node:fs';
 
@@ -16,7 +17,7 @@ const SETTERS={setPlanform:M.setPlanform,setCells:M.setCells,setQuantity:M.setQu
  setShearCorrection:M.setShearCorrection,setSurface:M.setSurface,setSectionKind:M.setSectionKind,setLayer:M.setLayer,addLayer:M.addLayer,
  removeLayer:M.removeLayer,moveLayer:M.moveLayer,setPlyMaterial:M.setPlyMaterial,setMaterialAxis:M.setMaterialAxis,setSupport:M.setSupport,
  setMembraneSupport:M.setMembraneSupport,setHeld:M.setHeld,setTraction:M.setTraction,setPointForce:M.setPointForce,
- removePointForce:M.removePointForce,switchUnits:M.switchUnits};
+ removePointForce:M.removePointForce,setMeshCheck:M.setMeshCheck,switchUnits:M.switchUnits};
 let answer;
 if(request.action==='edit'){
  let d=request.doc;
@@ -40,6 +41,8 @@ if(request.action==='edit'){
   out.facet_moment=[0,1,2].map(k=>M.fieldValues(r,'moment_per_width',['11','22','12'][k]).values[t]);}
  if(r.kind===M.PLATE&&r.triangle.strain){out.interfaces=M.plyInterfaces(request.doc);out.through=M.throughThickness(r,request.doc,request.triangle);}
  answer=out;
+}else if(request.action==='mesh'){
+ answer={en:M.meshCheckView(request.record),ko:M.meshCheckView(request.record,'ko')};
 }else if(request.action==='paths'){
  answer={fields:request.paths.map(p=>M.fieldOfPath(request.doc,p))};
 }else throw new Error(`unknown action ${request.action}`);
