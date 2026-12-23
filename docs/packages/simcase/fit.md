@@ -71,7 +71,7 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
   column or the spec's `data.result`, a list path whose entries the rows are, in order. It must be UTF-8
   text (a leading byte-order mark is taken); another encoding is refused with `FitError` at `data.csv`. Any other
   column (`units`, ` unit`, `Sigma`, `std`) is refused there too, as an unknown key of a JSON row is, so a
-  misspelt unit or σ column is never read as absent. A row with fewer fields than the header is refused at
+  misspelt unit or σ column is never read as absent. A column given twice is refused too. A row with fewer fields than the header is refused at
   `data.csv[i]`, and every refusal of a CSV row carries the row's line in the file (`FitError.line`, blank lines
   counted).
 
