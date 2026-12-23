@@ -1661,6 +1661,45 @@ def _conduction_radiation():
         wall_radiation={k: 0.8 for k in ("left", "right", "bottom", "top")}, method="p1")
 
 
+def _richards_soils():
+    from galerkin.richards import ExponentialGardner, VanGenuchtenMualem
+    vg = dict(residual_water_content=0.1, saturated_water_content=0.4, van_genuchten_alpha=2.0, van_genuchten_exponent=2.0,
+              saturated_hydraulic_conductivity=1e-5, pore_connectivity=0.5)
+    gardner = dict(residual_water_content=0.1, saturated_water_content=0.4, gardner_alpha=1.0,
+                   saturated_hydraulic_conductivity=1e-5)
+    return VanGenuchtenMualem, vg, ExponentialGardner, gardner
+
+
+def _richards():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.richards import solve_richards
+    vg, kw, _, _ = _richards_soils()
+    return solve_richards, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), soil=vg(**kw), gravity_direction=(0.0, -1.0),
+                                time=[0.0, 1.0], initial_pressure_head=-1.0, prescribed_pressure_head={"bottom": -1.0},
+                                inward_volumetric_flux={"top": 1e-7}, specific_storage=1e-4, head_tolerance=1e-8,
+                                residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _steady_richards():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.richards import solve_steady_richards
+    vg, kw, _, _ = _richards_soils()
+    return solve_steady_richards, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), soil=vg(**kw),
+                                       gravity_direction=(0.0, -1.0), prescribed_pressure_head={"bottom": -1.0},
+                                       inward_volumetric_flux={"top": 1e-7}, initial_pressure_head=-1.0,
+                                       head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _richards_soil(which, method=None):
+    def case():
+        vg, vkw, gardner, gkw = _richards_soils()
+        cls, kw = (vg, vkw) if which == "vg" else (gardner, gkw)
+        if method is None:
+            return cls, kw
+        return getattr(cls(**kw), method), dict(pressure_head=-0.5)
+    return case
+
+
 def _transient_darcy():
     from galerkin.porous_flow import solve_transient_darcy
     solve, arguments = _darcy()
@@ -2798,6 +2837,17 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.participating_radiation:solve_conduction_radiation": _conduction_radiation,
                 "galerkin.porous_flow:solve_darcy": _darcy,
                 "galerkin.porous_flow:solve_transient_darcy": _transient_darcy,
+                # 2D Richards equation (2026-12-23)
+                "galerkin.richards:solve_richards": _richards,
+                "galerkin.richards:solve_steady_richards": _steady_richards,
+                "galerkin.richards:VanGenuchtenMualem": _richards_soil("vg"),
+                "galerkin.richards:ExponentialGardner": _richards_soil("gardner"),
+                "galerkin.richards:VanGenuchtenMualem.water_content": _richards_soil("vg", "water_content"),
+                "galerkin.richards:VanGenuchtenMualem.conductivity": _richards_soil("vg", "conductivity"),
+                "galerkin.richards:VanGenuchtenMualem.capacity": _richards_soil("vg", "capacity"),
+                "galerkin.richards:ExponentialGardner.water_content": _richards_soil("gardner", "water_content"),
+                "galerkin.richards:ExponentialGardner.conductivity": _richards_soil("gardner", "conductivity"),
+                "galerkin.richards:ExponentialGardner.capacity": _richards_soil("gardner", "capacity"),
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
 
 
