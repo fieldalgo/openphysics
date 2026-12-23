@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,CHECK_MS=250;
 const state={doc:null,title:'',leaves:[],chosen:new Map(),csvText:'',csvBytes:null,records:[],viewed:null,running:null,
- refusal:null,units:{},checkToken:0,checkTimer:null,examples:[]};
+ refusal:null,units:{},checkToken:0,checkTimer:null,examples:[],docToken:0};
 
 async function request(url,body){
  const reply=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
@@ -74,6 +74,7 @@ async function checkInputs(){
 }
 
 async function openDocument(doc,{title=null,spec=null,csvText='',runs=[]}={}){
+ state.docToken+=1;                        // a fit started for an earlier document is not added to this one's runs
  state.doc=JSON.parse(JSON.stringify(doc));state.title=title||doc.name||'fit';state.records=runs.slice();
  state.viewed=runs.length?runs.length-1:null;state.chosen=new Map();state.units={};
  state.csvText=csvText;state.csvBytes=null;$('csv').value=csvText;
@@ -96,7 +97,7 @@ async function run(){
 }
 // Follows one fit from its id to its record: a fit started here (``idOf`` asks for it) or the running fit a reload found.
 async function track(idOf){
- state.running={id:null};$('run').disabled=true;$('cancel').hidden=false;say(M.words('running',{runs:0}));
+ state.running={id:null,owner:state.docToken};$('run').disabled=true;$('cancel').hidden=false;say(M.words('running',{runs:0}));
  try{
   const id=await idOf();state.running.id=id;let status;
   for(;;){
@@ -109,6 +110,7 @@ async function track(idOf){
   if(status.status!=='done'){showRefusal(status.error??{detail:'The fit failed.'});say('');return;}
   const record=await get(`/api/fit/runs/${encodeURIComponent(id)}/record`);
   M.checkRecord(record);
+  if(state.running.owner!==state.docToken){say(M.words('fit_other_document',{status:M.statusWords(record.fit.status)}));return;}
   state.records.push(record);if(state.records.length>M.MAX_RUNS)state.records.shift();
   state.viewed=state.records.length-1;
   say(M.words('fit_done',{n:state.records.length,status:M.statusWords(record.fit.status),runs:record.fit.evaluations,seconds:M.formatNumber(record.seconds).text}));
