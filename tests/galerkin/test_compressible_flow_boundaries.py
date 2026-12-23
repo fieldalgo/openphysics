@@ -124,8 +124,7 @@ def _shock_position(result):
     return float(columns[k - 1] + (columns[k] - columns[k - 1]) * (half - mean[k - 1]) / (mean[k] - mean[k - 1]))
 
 
-@pytest.mark.parametrize("factor,remedy,end", [(1.02, False, 6.0), (1.05, True, 3.0), (1.1, True, 3.0)])
-def test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream(factor, remedy, end):
+def _back_pressure_row(factor, remedy, end):
     # M 2, p 1, c 1: the normal-shock pressure is 4.5; with pb a little above it a shock forms at the exit and moves
     # upstream at s = u - c sqrt(1 + (pb - 1)(gamma + 1)/(2 gamma)) (it leaves pb behind it). With the carbuncle
     # remedy on, HLLE holds a shock driven by up to about 1.03 times the normal-shock pressure at the exit (the
@@ -138,6 +137,12 @@ def test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream(fact
     assert result.ignored_outflow_pressure_edge_stages == 0
     assert abs(result.pressure[-1][x > 0.975].mean() / pb - 1) <= 0.05
     assert abs(_shock_position(result) - exact) <= 2 * 0.025
+
+
+def test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream():
+    # three rows in one test (each below 30 s alone; the slow list)
+    for factor, remedy, end in ((1.02, False, 6.0), (1.05, True, 3.0), (1.1, True, 3.0)):
+        _back_pressure_row(factor, remedy, end)
 
 
 @pytest.mark.slow
@@ -155,3 +160,4 @@ def test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs(recor
     record_property("exit_mach", mach)
     record_property("steps", result.step_count)
     assert abs(mach / 0.6400 - 1) <= 5e-2
+

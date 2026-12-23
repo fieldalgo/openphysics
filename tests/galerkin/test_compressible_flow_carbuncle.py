@@ -18,18 +18,19 @@ import compressible_cases as cc
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("remedy", [True, False], ids=["remedy", "pure_hllc"])
-def test_k1_quirk_odd_even(remedy, record_property):
-    perturbed, speed = cc.quirk(nx=100, carbuncle_remedy=remedy)
-    plain, _ = cc.quirk(nx=100, carbuncle_remedy=remedy, perturbation=0.0)
-    ratio = float(np.abs(perturbed.velocity[-1][:, 1]).max() / speed)
-    growth = float(np.abs(perturbed.velocity[-1][:, 1] - plain.velocity[-1][:, 1]).max() / speed)
-    record_property("max_abs_v_over_shock_speed", ratio)
+def test_k1_quirk_odd_even(record_property):
+    # the remedy and pure HLLC in one test (each below 30 s alone; the slow list)
+    for remedy, tag in ((True, "remedy"), (False, "pure_hllc")):
+        perturbed, speed = cc.quirk(nx=100, carbuncle_remedy=remedy)
+        plain, _ = cc.quirk(nx=100, carbuncle_remedy=remedy, perturbation=0.0)
+        ratio = float(np.abs(perturbed.velocity[-1][:, 1]).max() / speed)
+        growth = float(np.abs(perturbed.velocity[-1][:, 1] - plain.velocity[-1][:, 1]).max() / speed)
+        record_property(f"{tag}:max_abs_v_over_shock_speed", ratio)
+        record_property(f"{tag}:perturbation_response", growth)
+        record_property(f"{tag}:steps", perturbed.step_count)
+        assert np.all(np.isfinite(perturbed.velocity[-1]))
+        assert growth <= 1e-5
     record_property("registered_bound", 1e-3)
-    record_property("perturbation_response", growth)
-    record_property("steps", perturbed.step_count)
-    assert np.all(np.isfinite(perturbed.velocity[-1]))
-    assert growth <= 1e-5
 
 
 def _paired_difference(mesh_kind, nx, travel, **options):
@@ -49,3 +50,4 @@ def test_k1_prime_alternating_mesh_growth_and_the_remedy(record_property):
     record_property("remedy", remedy)
     assert pure >= 1e-3
     assert remedy <= 1e-5
+
