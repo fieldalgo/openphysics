@@ -322,3 +322,22 @@ def test_the_record_holds_the_displacement_of_each_critical_point(tmp_path):
         assert saved["critical_point_displacement"].tobytes() == got.tobytes()
     none = _run(cases.column({"control": "load", "load_factors": [1.0]}))
     assert none.arrays()["critical_point_displacement"].shape == (0, len(none.model.node_names), 3)
+
+
+def test_a_frame_document_gives_one_pm_rounding_warning_with_the_count_and_the_largest_move():
+    """L2: the 12-chord arch moves 16 node coordinates onto the pm grid by 1e-3 pm or more; one W-PM-ROUNDING says
+    so, at the largest move, whose words are those of the per-number warning it replaces."""
+    from physmat import units
+    from simcase import Document
+    doc = Document.from_dict(cases.parabolic_arch({"control": "arc_length", "arc_length": {}}, chords=12))
+    (w,) = [d for d in doc.diagnostics if d.code == "W-PM-ROUNDING"]
+    moved = []
+    for node, xyz in cases.parabolic_arch({}, chords=12)["geometry"]["frame"]["nodes"].items():
+        for i, v in enumerate(xyz):
+            g = units.length_to_pm(v, "m", path=f"geometry.frame.nodes.{node}[{i}]")
+            moved += [(abs(g.picometres - g.exact), d) for d in g.diagnostics if d.code == "W-PM-ROUNDING"]
+    assert len(moved) == 16
+    largest = max(moved, key=lambda t: t[0])[1]
+    assert w.path == largest.path == "geometry.frame.nodes.n1[0]"
+    assert w.message == (f"16 shape numbers of the frame block moved onto the pm grid by 1e-3 pm or more; the "
+                         f"largest move is at {largest.path}: {largest.message}")
