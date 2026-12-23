@@ -976,3 +976,25 @@ def test_a_callable_without_a_signature_keeps_its_frozen_form():
                                        inward_heat_flux={"top": Opaque(lambda t: 10.0 * t)}, **common)
     assert r.generated_heat_per_depth == pytest.approx(1e3 * 20.0 * 2.5e-5, rel=1e-12)
     assert r.outward_prescribed_heat_per_depth == pytest.approx(-10.0 * 20.0 ** 2 / 2 * 0.01, rel=1e-12)
+
+
+@pytest.mark.parametrize("order, stepping", [(1, "fixed"), (2, "adaptive")])
+def test_an_insulated_body_with_a_source_is_well_posed_in_time(order, stepping):
+    """Review: an insulated body (no prescribed temperature, no convection) was refused as in the steady engine,
+    although rho_c > 0 makes every step's matrix nonsingular (galerkin.transient_heat takes it). With 1 W/m^3 for
+    1000 s the stored heat is Q V t = rho_c V dT to 1e-10; one region rises uniformly by Q t / rho_c."""
+    volume, rise = 0.01 * 0.0025, 1000.0 / 4.18e6
+    common = dict(prescribed_velocity=(0.0, 0.0), prescribed_temperature={}, time=[0.0, 500.0, 1000.0],
+                  initial_temperature=300.0, heat_source_density=1.0, element_order=order, time_stepping=stepping)
+    water = solve_transient_conjugate_heat(rectangle_mesh(0.01, 0.0025, 4, 2), thermal_conductivity=0.6,
+                                           volumetric_heat_capacity=4.18e6, **common)
+    np.testing.assert_allclose(water.temperature[-1] - 300.0, rise, rtol=1e-9)
+    mesh = layered_rectangle_mesh([0.004, 0.01], 0.0025, [2, 4], 2, NAMES)
+    layers = solve_transient_conjugate_heat(mesh, thermal_conductivity=by_name([45.0, 0.6]),
+                                            volumetric_heat_capacity=by_name([3.6e6, 4.18e6]), **common)
+    for r in (water, layers):
+        assert r.stored_heat_per_depth == pytest.approx(1.0 * volume * 1000.0, rel=1e-10)
+        assert r.generated_heat_per_depth == pytest.approx(1.0 * volume * 1000.0, rel=1e-12)
+        assert abs(r.balance_closure_heat_per_depth) <= 1e-10 * r.stored_heat_per_depth
+    # the steel stores less per kelvin and heats faster; conduction evens the layers out between the two rises
+    assert 300.0 + rise <= np.min(layers.temperature[-1]) <= np.max(layers.temperature[-1]) <= 300.0 + 1000.0 / 3.6e6

@@ -280,18 +280,20 @@ class _System:
         self.source_free = heat_source is None or (not callable(heat_source) and not np.any(
             np.asarray(_source(mesh, heat_source, self.points), dtype=float)))
         self.static = (not self.velocity_of_time and not any(c[3] for c in self._convection))
-        # every connected part needs a prescribed temperature or a positive convection coefficient
+        # a connected part with neither a prescribed temperature nor a positive convection is insulated. It is well
+        # posed in time (rho_c > 0 makes every step's matrix nonsingular), as in galerkin.transient_heat; its
+        # temperature is stepped relative to its initial value at one dof, so that the rounding of k grad T at
+        # absolute temperatures does not accumulate into its stored heat (the operators but the mass and the
+        # convection take a constant to zero, and it has neither)
         fixed0 = self.fixed_values(self.start)
         dof_labels = labels if order == 1 else _p2.labels(space, labels)
         supported = np.zeros(components, dtype=bool)
         for dof in fixed0:
             supported[dof_labels[dof]] = True
-        for rows, dofs, h_of, _timed, _amb in self._convection:
-            if h_of(self.start) > 0 or _timed:
+        for _rows, dofs, h_of, timed, _amb in self._convection:
+            if h_of(self.start) > 0 or timed:                     # a constant h = 0 adds no matrix (and no ambient)
                 supported[np.unique(dof_labels[dofs.ravel()])] = True
-        if not supported.all():
-            raise ValueError("each connected component requires prescribed_temperature or a positive convection "
-                             "heat_transfer_coefficient")
+        self.dof_labels, self.insulated = dof_labels, ~supported
         self.fixed = np.array(sorted(fixed0), dtype=int)
         self.free = np.setdiff1d(np.arange(n_dof), self.fixed)
 
@@ -650,7 +652,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     volumetric_heat_capacity: rho_c > 0 J/(m^3 K), a scalar or {region name: rho_c} (every region stores heat).
     prescribed_velocity (m/s): as ``solve_conjugate_heat`` (a flow result, a P2 array, a constant 2-vector or a
         callable (x, y)), all frozen; or a callable (x, y, t) -> (..., 2) evaluated at every stage time.
-    prescribed_temperature: {boundary tag or dof index: K or a callable of t}.
+    prescribed_temperature: {boundary tag or dof index: K or a callable of t}; a connected part with neither one
+        nor a positive convection is insulated (taken: it is well posed in time).
     time: increasing output times in s (at least two); the first is the initial state's.
     initial_temperature: (n,) K at the temperature dofs, or a scalar. Prescribed dofs take their values at time[0].
     heat_source_density: Q W/m^3, a scalar, {region name: Q}, a callback of the (Q, 2) positions or of
@@ -742,6 +745,12 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     sizes, rows = [], []
     accepted = rejected = 0
     hottest, coldest = float(np.max(T)), float(np.min(T))
+    # an insulated part is stepped relative to its initial temperature at one dof (see _System); others at 0 K
+    offset = np.zeros(system.n_dof)
+    for part in np.flatnonzero(system.insulated):
+        dofs = np.flatnonzero(system.dof_labels == part)
+        offset[dofs] = T[dofs[0]]
+    T = T - offset
     t = float(times[0])
     h = float(times[1] - times[0]) * (1.0 if time_stepping == "fixed" else 1e-3)
     if longest is not None:
@@ -765,7 +774,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 T_new, row, estimate = _tr_bdf2(system, stepper, T, t, h_step)
                 if time_stepping == "adaptive":
                     free = system.free
-                    weight = atol + rtol * np.maximum(np.abs(T[free]), np.abs(T_new[free]))
+                    weight = atol + rtol * np.maximum(np.abs(T[free] + offset[free]),
+                                                      np.abs(T_new[free] + offset[free]))
                     err = float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
                     if not np.isfinite(err):
                         raise ValueError(f"the step from t = {t:g} s has a non-finite error estimate")
@@ -789,11 +799,11 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
             # land on the output time exactly: t + (target - t) can miss it by one unit in the last place
             t = float(target) if h_step == target - t else t + h_step
             T = T_new
-            hottest, coldest = max(hottest, float(np.max(T))), min(coldest, float(np.min(T)))
+            hottest, coldest = max(hottest, float(np.max(T + offset))), min(coldest, float(np.min(T + offset)))
             # the data's range spans every stage time, not the output times alone
             stage_low, stage_high = system.data_range(stages, T[:0])
             low, high = min(low, stage_low), max(high, stage_high)
-        out.append(T.copy())
+        out.append(T + offset)
     rows = np.array(rows).reshape(-1, 7)
     excursion = max(0.0, hottest - high, low - coldest)
     for name, (t0, t1, change) in unresolved.items():
