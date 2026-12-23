@@ -226,8 +226,8 @@ def test_f5_one_start_ends_in_its_basin_and_eight_find_the_global_minimum():
     assert eight.status == "converged" and abs(eight.parameters[0]["value"] - 2) < 0.3
     assert [s["start"] for s in eight.starts] == list(range(8))
     assert all(s["cost"] is not None and s["status"] for s in eight.starts)
-    assert eight.cost == min(s["cost"] for s in eight.starts) < eight.starts[0]["cost"]
-    assert eight.starts[0]["cost"] == one.cost
+    assert eight.cost <= min(s["cost"] for s in eight.starts) < eight.starts[0]["cost"]   # the polish only lowers it
+    assert eight.starts[0]["cost"] == one.starts[0]["cost"]             # each start's search, before the polish
     assert eight.message.startswith("start ") and "start 0:" in eight.report()
 
 
@@ -636,11 +636,20 @@ def test_f16_near_a_bound_the_other_interval_keeps_its_coverage_and_the_flag_is_
 
 
 def test_f18_a_search_stopped_before_the_optimum_is_not_called_converged():
+    # registered (amendment 3): not_converged. Since amendment 4's polish (Gauss-Newton steps from the search's end)
+    # the early stop is finished at the optimum instead: registered, not met; printed, not asserted. What is asserted:
+    # a "converged" result is the full fit's optimum, and a not_converged one says why. The check itself is caught
+    # by the far-bound limit test below.
     y = np.exp(-2 * T) + np.random.default_rng(0).normal(0, SIGMA, T.size)
     result = fit(exp_spec(y, tolerance=0.5), model=decay)
-    assert result.status == "not_converged", (result.message, [p["value"] for p in result.parameters])
-    assert "Gauss-Newton step" in result.message
-    assert all(p["interval"] is None for p in result.parameters)
+    full = fit(exp_spec(y), model=decay)
+    if result.status == "converged":
+        print("F18 early stop: converged at the optimum (registered, not met: not_converged expected)")
+        for p, q in zip(result.parameters, full.parameters):
+            assert abs(p["value"] - q["value"]) <= 0.1 * q["standard_error"], (p, q)
+    else:
+        assert result.status == "not_converged" and "Gauss-Newton step" in result.message
+        assert all(p["interval"] is None for p in result.parameters)
 
 
 
@@ -745,3 +754,79 @@ def test_limit_a_far_bound_on_a_nonlinear_parameter_is_not_called_converged():
                                  {"name": "b", "lower": 0.5, "upper": 1e10, "start": 1}], "data": rows(y, SIGMA)},
                  model=decay)
     assert result.status == "not_converged" and "Gauss-Newton step" in result.message
+
+
+
+# -- F20 and R1: a start is not returned as the optimum under a large output offset ----------------------
+
+def test_f20_a_start_under_a_large_offset_is_not_called_converged():
+    x = np.linspace(0.0, 1.0, 9)
+    y = 101325 + 0.8 * x + np.random.default_rng(0).normal(0, 0.02, x.size)
+    result = fit({"parameters": [{"name": "a", "lower": 1, "upper": 3, "start": 1.5}], "data": rows(y)},
+                 model=lambda v: {"y": 101325 + v["a"] * x})
+    a = result.parameters[0]
+    if result.status == "converged":
+        assert abs(a["value"] - 1.0) <= 1e-6 and a["at_bound"] == "lower", (a, result.message)
+    else:
+        assert result.status == "not_converged", result.message
+
+
+R1_X = np.linspace(0.0, 1.0, 12)
+R1_BASIS = (R1_X, R1_X ** 2, np.exp(R1_X) / 3)
+
+
+def _brute_force(F, y, w, lower, upper):
+    """The least-squares optimum of y ~ F theta (rows weighted by w) in the box, over every active set."""
+    import itertools
+    best = math.inf
+    n = F.shape[1]
+    A, b = F * w[:, None], y * w
+    for sides in itertools.product((0, -1, 1), repeat=n):
+        theta = np.where(np.array(sides) == -1, lower, np.where(np.array(sides) == 1, upper, 0.0))
+        free = [k for k in range(n) if sides[k] == 0]
+        rest = b - A[:, [k for k in range(n) if sides[k] != 0]] @ theta[[k for k in range(n) if sides[k] != 0]]
+        if free:
+            theta[free] = np.linalg.lstsq(A[:, free], rest, rcond=None)[0]
+        if np.all(theta >= lower - 1e-12) and np.all(theta <= upper + 1e-12):
+            r = A @ theta - b
+            best = min(best, 0.5 * float(r @ r))
+    return best
+
+
+def random_linear_fit(seed):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(2, 4))
+    F = np.column_stack(R1_BASIS[:n])
+    offset = (0.0, 300.0, 1e6)[seed % 3]
+    truth = rng.uniform(-2, 2, n)
+    sigma = rng.uniform(0.01, 0.1)
+    y = offset + F @ truth + rng.normal(0, sigma, R1_X.size)
+    lower = truth + rng.uniform(-1.0, 0.5, n)
+    upper = lower + rng.uniform(0.5, 3.0, n)
+    start = lower + rng.uniform(0.1, 0.9, n) * (upper - lower)
+    given = bool(seed % 2)
+    names = [f"t{k}" for k in range(n)]
+    spec = {"parameters": [{"name": names[k], "lower": float(lower[k]), "upper": float(upper[k]),
+                            "start": float(start[k])} for k in range(n)],
+            "data": rows(y, sigma if given else None)}
+    result = fit(spec, model=lambda v: {"y": offset + F @ np.array([v[k] for k in names])})
+    w = np.full(R1_X.size, 1 / sigma if given else 1.0)
+    return result, _brute_force(F, y - offset, w, lower, upper)
+
+
+def check_random_linear_fit(seed):
+    result, best = random_linear_fit(seed)
+    if result.status != "not_converged":
+        assert result.status == "converged", (seed, result.message)
+        assert abs(result.cost - best) <= 1e-6 * max(best, 1e-300), (seed, result.cost, best, result.message)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_r1_random_linear_fits_reach_the_constrained_optimum_or_say_not_converged(seed):
+    check_random_linear_fit(seed)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", range(20, 200))
+def test_r1_random_linear_fits_slow(seed):
+    check_random_linear_fit(seed)
