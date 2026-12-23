@@ -26,6 +26,7 @@ The torque on the rotor is Arkkio's band formula over the air elements between t
 ``T = L / (mu0 (r_out - r_in)) int r B_r B_theta dS`` (counter-clockwise positive). See
 docs/packages/galerkin/rotating_machine.md. NumPy and SciPy only.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -43,7 +44,7 @@ from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "solve_rotating_machine",
+__all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "RotorStepWarning", "solve_rotating_machine",
            "solve_rotating_machine_static"]
 
 _ON_CIRCLE = 1e-9          # relative radius tolerance of the sliding-circle nodes
@@ -53,6 +54,10 @@ _STARTS = ("rest", "magnetostatic")
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"rotation_sign": 1, "shift_offset": 0, "arkkio_gap": True, "magnet_sign": 1.0, "bdf2": 1.5}
+
+
+class RotorStepWarning(UserWarning):
+    """A step of the rotor differs from both steps beside it: the induced voltages follow the jump, not the speed."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -163,6 +168,26 @@ def _times(time):
     if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
     return t, uniform_step(t)
+
+
+def _warn_jumps(shifts, pitch):
+    """Warn once if one step turns the rotor by more, or by less, than both steps beside it, by at least half of the
+    largest step: a rotor held for some steps and then turned, or a speed rounded to whole pitches. A speed that rises,
+    falls, stops for two steps or more, or reverses does not do that."""
+    turned = np.diff(shifts).astype(float)
+    if len(turned) < 3:
+        return
+    before, after = turned[1:-1] - turned[:-2], turned[1:-1] - turned[2:]
+    jump = np.where(before*after > 0, np.minimum(np.abs(before), np.abs(after)), 0.0)
+    found = np.flatnonzero((jump > 0) & (jump >= 0.5*np.max(np.abs(turned))))
+    if len(found):
+        k = found[0]
+        warnings.warn(
+            f"rotor_angle turns the rotor by {turned[k]:g}, {turned[k + 1]:g} and {turned[k + 2]:g} pitches in steps "
+            f"{k + 1} to {k + 3} (one pitch is {pitch:.6g} rad; {len(found)} such jumps in all): the change of flux "
+            "falls into the steps that turn more, and induced voltages and currents can be wrong by the size of their "
+            "peak or by multiples of it. Turn by the same number of pitches in every step: use more nodes on the "
+            "sliding circle or longer steps", RotorStepWarning, stacklevel=3)
 
 
 def _signal(value, name):
@@ -663,7 +688,8 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
     """Transient 2D machine with a turning rotor, in SI; returns a RotatingMachineResult.
 
     time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
-    rotor_angle: (S+1,) rad or a callback t -> rad, each an integer multiple of the pitch 2 pi / N.
+    rotor_angle: (S+1,) rad or a callback t -> rad, each an integer multiple of the pitch 2 pi / N. A rotor held for
+        some steps and then turned gives wrong induced voltages and currents: RotorStepWarning.
     rotor_mesh, stator_mesh, relative_permeability, length, integration_annulus_radii, permanent_magnet, windings:
         as in solve_rotating_machine_static.
     current: {winding: A, a number or a callback t -> A}; electric_potential: {winding: V, a number or a callback},
@@ -695,6 +721,8 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
                                         electrical_conductivity, windings, walls, integration_annulus_radii)
     sides = (rotor, stator)
     shifts = _shift(angles, len(stator.circle))
+    if order or rotor.conductors or stator.conductors:
+        _warn_jumps(shifts, 2*np.pi/len(stator.circle))
     # sources
     for label, data in (("current", current), ("electric_potential", electric_potential),
                         ("resistance", resistance)):
