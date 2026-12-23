@@ -283,3 +283,67 @@ def test_the_job_route_writes_the_same_record(native, built):
     record = status["record"]
     assert record["mesh"]["solved_tetrahedra"] == record["mesh"]["bodies"]["body3"]["tetrahedra"]
     assert record["values"]["unused_conditions"] == ["bc5"] and record["field"]["region_names"] == ["body3"]
+
+
+# ---- two parts, one study each; the reuse key (sections 18.1, 18.2 and 18.6 SB4, SB6) ------------------------------
+
+OTHER = "body7/extrude6/sketch5/"
+
+
+def _two_parts(order, bodies, kind="thermo_structural"):
+    """Each layer on its own rollers with its own pull (SB6), the heat of the whole model fixed on both right faces."""
+    doc = O.bimetal_cantilever(2.0, element_order=order)
+    mine = ROLLERS + [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"], unresolved=[])]
+    theirs = [dict(id=f"bc{i}", kind="symmetry", faces=[OTHER + face], unresolved=[])
+              for i, face in enumerate(("side/r-left", "side/r-bottom", "end"), start=5)]
+    theirs.append(dict(id="bc8", kind="pressure", pa=-2e7, faces=[OTHER + "side/r-right"], unresolved=[]))
+    heat = [dict(id="bc9", kind="fixed_temperature", kelvin=350.0, faces=[PART + "side/right", OTHER + "side/r-right"],
+                 unresolved=[])]
+    study = dict(id="study99", name="S", kind=kind, **({"reference_kelvin": 300.0} if kind != "structural" else {}))
+    if bodies is not None:
+        study["bodies"] = bodies
+    if order == 2:
+        study["element_order"] = 2
+    return dict(doc, conditions=mine + theirs + (heat if kind != "structural" else []), studies=[study])
+
+
+def _meaning(record):
+    import json
+    return json.dumps({k: v for k, v in record.items() if k not in ("run", "measured")})
+
+
+def _rec(doc, reuse=True):
+    reply = cad_study.run(doc, "study99", 2.0, None, jobs=O.Jobs(), reuse=reuse)
+    assert reply["ok"], reply
+    return reply["record"]
+
+
+def test_sb6_two_studies_each_list_their_part_and_share_the_mesh_and_the_heat(native, built):
+    from simcase.studio import cad_reuse
+    cad_reuse.STORE.clear()
+    try:
+        first = _rec(_two_parts(1, ["body3"]))
+        second = _rec(_two_parts(1, ["body7"]))
+        full = _rec(_two_parts(1, ["body7"]), reuse=False)
+    finally:
+        cad_reuse.STORE.clear()
+    assert first["values"]["unused_conditions"] == ["bc5", "bc6", "bc7", "bc8"]
+    assert second["values"]["unused_conditions"] == ["bc1", "bc2", "bc3", "bc4"]
+    r = second["measured"]["reuse"]
+    assert [e["stage"] for e in r["reused"]].count("mesh") == 1 and ("solve", "heat") in {(e["stage"], e["of"]) for e in r["reused"]}, r
+    assert [(e["stage"], e["of"]) for e in r["recomputed"]] == [("solve", "structure")], r
+    assert _meaning(second) == _meaning(full)
+    for record, strain in ((first, 1e7 / E), (second, 2e7 / E)):           # each part pulled alone, exact
+        u = _unpack(record["field"]["displacement_m"], "<f8").reshape(-1, 3)
+        coef, misfit = _affine(_points(record["field"]), u)
+        assert misfit <= 1e-12
+        expansion = ALPHA * 50.0
+        assert abs(np.diag(coef[:3])[0] - (strain + expansion)) <= 1e-9 * (strain + expansion)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_sb4_a_list_of_every_body_gives_the_record_without_the_key(native, built, order):
+    listed = _rec(_two_parts(order, ["body7", "body3"], kind="structural"), reuse=False)
+    plain = _rec(_two_parts(order, None, kind="structural"), reuse=False)
+    del listed["document"], plain["document"]
+    assert _meaning(listed) == _meaning(plain)
