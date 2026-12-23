@@ -511,8 +511,8 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
                                time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
     if cad_limits.second_order(kinds):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
-        out.update(element_order=2, quadratic_nodes=math.ceil(nodes + tetrahedra),
-                   unknowns=math.ceil(cad_limits.unknowns_before_meshing(tetrahedra, nodes)))
+        unknowns = cad_limits.unknowns_before_meshing(expected)
+        out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - nodes)), unknowns=math.ceil(unknowns))
         out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
     out["limits"] = _limits()
