@@ -96,6 +96,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.mhd_duct2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.mhd2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "flow.mhd3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
@@ -363,7 +364,7 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "linear", G + "mhd_duct.md#validation"),
     Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd",), ("flow.mhd2d",),
         "2D", "steady", "nonlinear", G + "mhd.md#validation"),
-    Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd3d",), (),
+    Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd3d",), ("flow.mhd3d",),
         "3D", "steady", "nonlinear", G + "mhd.md#validation"),
     Row("fluids", "Non-Newtonian flow", "비뉴턴 유동", ("non_newtonian",), (),
         "2D", "steady", "nonlinear", G + "non_newtonian.md#validation"),

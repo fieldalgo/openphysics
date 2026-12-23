@@ -4165,6 +4165,7 @@
   "generated_heat_rate": "heat_rate",
   "generated_heat_rate_per_depth": "heat_rate_per_depth",
   "gravitational_acceleration": "gravitational_acceleration",
+  "grid_refinement": "grid_refinement",
   "group_index": "group_index",
   "half_wave_count": "half_wave_count",
   "hartmann_number": "hartmann_number",

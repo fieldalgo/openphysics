@@ -23,7 +23,7 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
             "fsi_flap_steady": "fsi.steady2d", "mhd_duct_thick_walls": "flow.mhd_duct2d",
-            "mhd_pump2d": "flow.mhd2d"}
+            "mhd_pump2d": "flow.mhd2d", "mhd_magnet_exit3d": "flow.mhd3d"}
 
 
 @pytest.fixture(scope="module")

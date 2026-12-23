@@ -877,8 +877,8 @@ if (HARNESS / "compare.py").is_file():
     #: 180 until the three laminate ones,
     #: 183 until the two fluid–structure ones,
     #: 185 until those pieces were joined with the species examples
-    #: 188 until the four liquid-metal ones
-    PHASE3_CORPUS_SIZE = 192
+    #: 188 until the four plane liquid-metal ones, 192 until the two of flow.mhd3d
+    PHASE3_CORPUS_SIZE = 194
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

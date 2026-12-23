@@ -346,3 +346,5 @@ from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUC
                              MHD_PUMP2D)
 EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,
                 mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)
+from .mhd3d_examples import MHD_MAGNET_ENTRY3D, MHD_MAGNET_EXIT3D
+EXAMPLES.update(mhd_magnet_exit3d=MHD_MAGNET_EXIT3D, mhd_magnet_entry3d=MHD_MAGNET_ENTRY3D)

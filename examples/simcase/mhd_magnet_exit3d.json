@@ -1,0 +1,62 @@
+{
+  "openphysics": "0.3",
+  "name": "Liquid lithium leaves a magnet in a square duct with conducting walls (Ha 50, a quarter)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -200,
+          "xmax": 200,
+          "ymin": 0,
+          "ymax": 50,
+          "zmin": 0,
+          "zmax": 50
+        },
+        "background": {
+          "material": "lithium"
+        }
+      }
+    }
+  },
+  "materials": {
+    "lithium": {
+      "dynamic_viscosity": "4.5e-4 Pa s",
+      "electrical_conductivity": "3e6 S/m",
+      "source": "document values of the size of those of hot liquid lithium; not measured data"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.mhd3d",
+      "flow_axis": "x",
+      "volumetric_flow_rate": "1.25e-5 m^3/s",
+      "inertia": false,
+      "magnet_end": {
+        "direction": "y",
+        "upstream": "12.247 mT",
+        "downstream": "0.12247 mT",
+        "transition_length": "80 mm",
+        "center": "0 mm"
+      },
+      "wall_sheet_conductance": {
+        "top": "7500 S",
+        "z1": "7500 S"
+      },
+      "velocity_symmetry": [
+        "bottom",
+        "z0"
+      ],
+      "grid_refinement": 0.5
+    }
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

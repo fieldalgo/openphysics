@@ -414,6 +414,8 @@ _BUILTIN_MANIFEST = {
                    "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "mhd2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    "mhd3d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+              "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration

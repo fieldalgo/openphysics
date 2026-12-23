@@ -1,0 +1,59 @@
+{
+  "openphysics": "0.3",
+  "name": "Liquid lithium enters a magnet in a wide insulated duct, with inertia (Ha 20, a quarter)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -200,
+          "xmax": 200,
+          "ymin": 0,
+          "ymax": 50,
+          "zmin": 0,
+          "zmax": 100
+        },
+        "background": {
+          "material": "lithium"
+        }
+      }
+    }
+  },
+  "materials": {
+    "lithium": {
+      "dynamic_viscosity": "4.5e-4 Pa s",
+      "electrical_conductivity": "3e6 S/m",
+      "mass_density": "500 kg/m^3",
+      "source": "document values of the size of those of hot liquid lithium; not measured data"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.mhd3d",
+      "flow_axis": "x",
+      "volumetric_flow_rate": "5e-6 m^3/s",
+      "inertia": true,
+      "magnet_end": {
+        "direction": "y",
+        "upstream": "0 T",
+        "downstream": "4.899 mT",
+        "transition_length": "80 mm",
+        "center": "0 mm"
+      },
+      "velocity_symmetry": [
+        "bottom",
+        "z0"
+      ],
+      "grid_refinement": 0.5
+    }
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
