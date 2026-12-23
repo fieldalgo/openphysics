@@ -173,8 +173,8 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         the ambient temperature through what they do not see of each other. Solved with radiation's
         Newton method (in one solve with radiation, natural convection and a conductivity model);
         thermal contact and motion are refused; at most 3000 listed faces. Every emissivity 0 gives the
-        solve without it bit for bit. EnclosureBalanceWarning if an almost closed enclosure exchanges
-        with its ambient temperature more than 3 % of what its faces exchange with each other.
+        solve without it bit for bit. EnclosureBalanceWarning if a closed or almost closed enclosure
+        exchanges with its ambient temperature more than 3 % of what its faces exchange with each other.
         See docs/packages/galerkin/enclosure_radiation_3d.md.
 
     preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without
