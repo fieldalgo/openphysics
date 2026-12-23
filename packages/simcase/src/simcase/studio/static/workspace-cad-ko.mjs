@@ -319,6 +319,7 @@ const labels = new Map(Object.entries({
   'A version 7 document carries its own materials and heat sources.': '버전 7 문서는 재료와 열원을 문서 안에 담습니다.',
   'A version 8 document carries its own materials and heat sources.': '버전 8 문서는 재료와 열원을 문서 안에 담습니다.',
   'The SolidCore worker is not installed on this Studio server.': '이 Studio 서버에 SolidCore CAD 작업기가 설치되어 있지 않습니다.',
+  'The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).': '이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. simcase와 같은 릴리스의 openphysics-cad-worker 휠을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).',
   'The CAD worker is busy. Try again.': 'CAD 작업기가 사용 중입니다. 다시 시도하세요.',
   'The installed CAD worker has an incompatible version.': '설치된 CAD 작업기의 버전이 맞지 않습니다.',
   'The installed CAD worker lacks the planar boundary adapter.': '설치된 CAD 작업기에 평면 경계 변환기가 없습니다.',
@@ -1031,6 +1032,9 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * "The last valid model is kept."; options.kept false leaves that sentence out, for a caller whose own
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
+/** What to do when the server has no CAD worker or one of another release (cad_replay.WORKER_INSTALL), EN and KO. */
+const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
+  'simcase와 같은 릴리스의 openphysics-cad-worker 휠을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
@@ -1369,6 +1373,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
         `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
+      // no worker on the server (cad_replay.worker_missing): what to install, in worker_path()'s order
+      if (p.reason === 'missing') return pair(`The CAD worker is not installed on this Studio server. ${WORKER_INSTALL[0]}`,
+        `이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. ${WORKER_INSTALL[1]}`, false);
       // version 16 sections 5 and 6: a feature the worker reads and does not build yet
       if (p.reason === 'not_implemented')
         return pair(`This CAD worker does not build ${p.op} features yet${where[0]}. Delete the ${p.op} feature to replay the rest of the model; the document keeps it otherwise.`,
@@ -1888,8 +1895,19 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
     case 'CAD_UNIT':
       return pair('The length unit must be mm, cm, m or in.', '길이 단위는 mm, cm, m, in 중 하나여야 합니다.');
-    case 'CAD_VERSION':
+    case 'CAD_VERSION': {
+      // the server's worker, not the document (cad_replay.worker_mismatch and worker_lacks): both sides, and what to do
+      const short = k => String(k ?? '?').slice(0, 12);
+      if (p.reason === 'worker')
+        return pair(`The installed CAD worker does not match this Studio server: it answers protocol ${p.protocol} and kernel ${short(p.kernel)}, and this server needs protocol ${p.expected_protocol} and kernel ${short(p.expected_kernel)}. ${WORKER_INSTALL[0]}`,
+          `설치된 CAD 작업기가 이 Studio 서버와 맞지 않습니다: 작업기는 프로토콜 ${p.protocol}, 커널 ${short(p.kernel)}로 답하고, 이 서버에는 프로토콜 ${p.expected_protocol}, 커널 ${short(p.expected_kernel)}이(가) 필요합니다. ${WORKER_INSTALL[1]}`, false);
+      if (p.reason === 'worker_feature') {
+        const [en, ko] = p.feature === 'edge_points' ? ['gives no points for curved edges', '휘어진 모서리의 점을 주지 않습니다']
+          : ['lacks the planar boundary adapter', '평면 경계 변환기가 없습니다'];
+        return pair(`The installed CAD worker ${en}. ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}. ${WORKER_INSTALL[1]}`, false);
+      }
       return pair('This CAD document version is not supported.', '지원하지 않는 CAD 문서 버전입니다.', false);
+    }
     case 'CAD_VERSION_NEWER':
       return pair('This CAD document was written by a newer Studio. Open it in a newer Studio.', '더 새로운 Studio에서 저장한 CAD 문서입니다. 새 Studio에서 여세요.', false);
     default:
