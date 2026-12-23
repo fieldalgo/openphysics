@@ -13,7 +13,7 @@ import {lineGraph} from './workspace-model3d-time.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {cadResultFamily} from './workspace-cad-run.mjs';
-import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT} from './workspace-cad-body-surface.mjs';
+import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 /** The heat values of a record (a transient heat run, or the heat part of a Joule run), or null. */
 export const heatValues=r=>{const n=cadResultFamily(r?.result);return n==='cad-transient-heat'?r.values:n==='cad-joule'?r.values?.heat??null:null;};
@@ -185,8 +185,8 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
   // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
   // stage 8: the bodies drawn, as on a steady heat map: some bodies show their own boundary from the kept field
-  state.hidden??={};state.hidden[key]??=new Set();
-  const hidden=state.hidden[key];
+  // stage 8 (item 9, step d): one set of hidden bodies for every result shown
+  const hidden=HIDDEN_BODIES;
   const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
    const host=document.getElementById('canvas');
