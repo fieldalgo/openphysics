@@ -13,6 +13,7 @@ hashes on the registered meshes stored in ``platform_values/`` and the written h
 meshes, whose counts are recorded, not asserted.
 """
 import json
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,7 @@ def _orders(errors):
     return [np.log(errors[i] / errors[i + 1]) / np.log(S[i] / S[i + 1]) for i in range(len(errors) - 1)]
 
 
+@lru_cache(maxsize=None)
 def _solenoid(mesh, ratio):
     g = SOLENOID
     sigma = 0.0 if ratio is None else g["sigma"]
@@ -59,6 +61,7 @@ def _solenoid(mesh, ratio):
     return res, w, om, complex(solenoid_impedance_per_length(om, sigma))
 
 
+@lru_cache(maxsize=None)
 def _transformer(mesh, ratio):
     g = TRANSFORMER
     om = _omega(ratio * g["r_w"], g["sigma"])

@@ -29,6 +29,7 @@ import os
 import subprocess
 import sys
 import textwrap
+from functools import lru_cache
 
 import numpy as np
 import pytest
@@ -46,6 +47,11 @@ ANNULI = [(0.1, 0.3), (0.2, 0.6), (0.3, 0.8)]
 
 
 def notch_disc(h, R=1.0, split=True):
+    return _notch_disc(h, R, split, NOTCH)       # the thermal retry moves NOTCH: part of the key
+
+
+@lru_cache(maxsize=None)
+def _notch_disc(h, R, split, notch):
     """The registered F1 mesh (make_meshes.py of the preregistration): two half-discs sharing y = 0, the
     crack-face nodes behind the tip duplicated for the lower region and moved to y = -1e-9 R."""
     from meshine import Domain, generate
@@ -63,7 +69,7 @@ def notch_disc(h, R=1.0, split=True):
         slit = np.flatnonzero((np.abs(nodes[:, 1]) < 1e-12) & (nodes[:, 0] < -1e-12))
         lower_tris = regions == list(mesh.region_names).index("lower")
         copies = nodes[slit].copy()
-        copies[:, 1] -= NOTCH * R
+        copies[:, 1] -= notch * R
         mapping = {int(n): len(nodes) + i for i, n in enumerate(slit)}
         nodes = np.vstack([nodes, copies])
         sub = tris[lower_tris]

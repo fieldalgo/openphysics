@@ -313,7 +313,8 @@ def test_energy_identity(name, mesh, arguments):
 def test_injection_hoop_term_breaks_a3_or_a4(monkeypatch, record_property):
     monkeypatch.setattr(common, "_HOOP_TERM", False)
     rates = _rates(_manufactured_errors(0.0))
-    drag = np.log2(np.array(_drag_errors()[:-1]) / np.array(_drag_errors()[1:]))
+    drag_errors = _drag_errors()
+    drag = np.log2(np.array(drag_errors[:-1]) / np.array(drag_errors[1:]))
     record_property("without_hoop", {"a3_rates": rates.tolist(), "a4_rates": drag.tolist()})
     assert rates[-1, 0] < 2.7 or drag[-1] < 1.8, ("sensitivity insufficient", rates, drag)
 
