@@ -22,7 +22,8 @@ OPTIONAL = {"delany_bazley_miki": (),
 GAS_NEEDED = {"delany_bazley_miki": (),
               "johnson_champoux_allard": ("dynamic_viscosity", "thermal_conductivity", "specific_heat_capacity")}
 PROPERTIES = NEEDED["johnson_champoux_allard"] + OPTIONAL["johnson_champoux_allard"]
-#: the largest distance of the pressure on the absorption boundary from its mean, over the mean's magnitude
+#: the largest distance of the pressure (or, at a prescribed pressure, rho c times the normal velocity) on the absorption
+#: boundary from its mean, over the incident wave's amplitude |p + rho c v| / 2 there
 LARGEST_VARIATION = 1e-2
 #: the first zero of J1 after 0: the first cut-on of a disc in axisymmetric sound
 DISC_ROOT = 3.8317059702075125
@@ -216,8 +217,15 @@ def summary(doc, p, regions, frequencies):
 
 # ----------------------------------------------------------------------------- the absorption coefficient
 
+#: the conditions that drive sound into the gas when nonzero
+DRIVES = ("prescribed_acoustic_pressure", "outward_normal_velocity")
+
+
 def validate_absorption(p, path, keys):
-    """The boundary of ``absorption`` carries a nonzero drive of ``keys``."""
+    """The boundary of ``absorption`` carries a nonzero drive of ``keys``, and no other boundary drives: the
+    coefficient 1 - |R|^2 reads the wave reflected back to the one source, so a second source changes it without a
+    trace (in the shipped tube, 1 mm/s more at the far end gives 0.660 for 0.207 at 500 Hz; -1 mm/s gives -1.08 at
+    2000 Hz)."""
     if p.get("absorption") is None:
         return
     at = p["absorption"]["at"]
@@ -226,22 +234,36 @@ def validate_absorption(p, path, keys):
         _refuse(f"{at!r} has to carry a nonzero {' or '.join(keys)}"
                 + ("; the 3D engine does not report the flow through a pressure boundary" if len(keys) == 1 else ""),
                 f"{path}.absorption.at")
+    others = sorted(f"{key}.{name}" for key in DRIVES for name, v in (p.get(key) or {}).items()
+                    if name != at and complex(v) != 0)
+    if others:
+        _refuse(f"{at!r} has to be the only source for the sound_absorption_coefficient, but {', '.join(others)} also "
+                "drives: the wave coming back to it would carry their sound too. Make the other drives zero, or "
+                "drop absorption", f"{path}.absorption.at")
 
 
-def absorption(doc, path, at, frequencies, pressures, mean, velocity, impedance, cut_on):
+def absorption(doc, path, at, frequencies, pressures, mean, velocity, impedance, cut_on, velocities=None):
     """[coefficient or None] per frequency: 1 - |R|^2 with R = (z - rho c)/(z + rho c), z = mean p over the mean velocity
-    into the gas. ``pressures`` (F, B) on the boundary; None, with a note, where they are not uniform."""
+    into the gas. ``pressures`` (F, B) on the boundary; None, with a note, where they are not uniform. A boundary
+    driven by a prescribed pressure has a uniform pressure by definition, so its caller gives ``velocities`` (F, Q),
+    the normal velocity into the gas at points along it, and those are checked instead."""
     out = []
-    for f, p, m, v in zip(frequencies, pressures, mean, velocity):
-        spread = float(np.abs(p - m).max() / max(abs(m), np.finfo(float).tiny))
+    held = velocities is not None
+    for j, (f, p, m, v) in enumerate(zip(frequencies, pressures, mean, velocity)):
+        # over the incident wave's amplitude |p + rho c v| / 2 (v into the gas), not the mean: at a node of the standing
+        # wave the mean is near zero although the wave is plane
+        incident = max(abs(m + impedance * v) / 2, np.finfo(float).tiny)
+        values, centre, scale = (velocities[j], v, impedance) if held else (p, m, 1.0)
+        spread = float(scale * np.abs(values - centre).max() / incident)
         if f > cut_on:
             note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
                  f"at {f:.6g} Hz, above the first cut-on of {at!r}, {cut_on:.6g} Hz, a second wave can travel there: "
                  "sound_absorption_coefficient assumes a plane one")
         if spread > LARGEST_VARIATION:
             note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
-                 f"at {f:.6g} Hz the pressure on {at!r} differs from its mean by up to {100 * spread:.3g} %, so the sound there is not a "
-                 "plane wave and no sound_absorption_coefficient is given: move the boundary away from the absorber")
+                 f"at {f:.6g} Hz the {'normal velocity' if held else 'pressure'} on {at!r} differs from its mean by up to "
+                 f"{100 * spread:.3g} % of the incident wave's, so the sound there is not a plane wave and no sound_absorption_coefficient is given: "
+                 "move the boundary away from the absorber")
             out.append(None)
             continue
         with np.errstate(divide="ignore", invalid="ignore"):

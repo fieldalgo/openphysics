@@ -571,6 +571,35 @@ class ThermoviscousRunResult:
         with np.errstate(divide="ignore"):
             return p2 / p1, coefficient, -10 * np.log10(coefficient)
 
+    def normal_velocity_into(self, b, index):
+        """(F, len(index) * Q) complex normal velocity into the gas at the quadrature points of the boundary edges
+        ``index`` with the wall condition: grad p / (i omega rho) of the P2 pressure in each edge's triangle
+        (exp(-i omega t))."""
+        from galerkin._p2_geometry import LOCAL_EDGES
+        nodes, tri = np.asarray(self.mesh.nodes), np.asarray(self.mesh.triangles)
+        cells = tri[b.owner[index]]                                                       # (E, 3)
+        x = nodes[cells]
+        d1, d2 = x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]
+        det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+        gx = np.stack([d2[:, 1], -d2[:, 0]], axis=1) / det[:, None]                      # grad xi
+        ge = np.stack([-d1[:, 1], d1[:, 0]], axis=1) / det[:, None]                      # grad eta
+        grad = np.stack([-gx - ge, gx, ge], axis=1)                                       # (E, 3, 2)
+        r = b.points[index] - x[:, None, 0]                                               # (E, Q, 2)
+        xi, eta = np.einsum("eqd,ed->eq", r, gx), np.einsum("eqd,ed->eq", r, ge)
+        lam = np.stack([1 - xi - eta, xi, eta], axis=2)[..., None]                        # (E, Q, 3, 1)
+        g = grad[:, None]                                                                 # (E, 1, 3, 2)
+        shape = [(4 * lam - 1) * g] + [4 * (lam[:, :, j:j + 1] * g[:, :, i:i + 1] + lam[:, :, i:i + 1] * g[:, :, j:j + 1])
+                                       for i, j in LOCAL_EDGES]
+        shape = np.concatenate([np.broadcast_to(shape[0], (*lam.shape[:3], 2)), *shape[1:]], axis=2)  # (E, Q, 6, 2)
+        dofs = b.space.cells[b.owner[index]]                                              # (E, 6)
+        gas = _gas(self.doc)
+        out = []
+        for f, s in zip(self.frequency, self.solved):
+            gradient = np.einsum("eqkd,ek->eqd", shape, np.asarray(s.acoustic_pressure)[dofs])
+            outward = np.einsum("eqd,ed->eq", gradient, b.normal[index]) / (1j * 2 * np.pi * f * gas["mass_density"])
+            out.append(-outward.ravel())
+        return np.array(out)
+
     def absorption(self):
         """([coefficient or None] per frequency, the first cut-on in Hz) at the boundary of ``absorption``, or None
         without the key."""
@@ -594,8 +623,16 @@ class ThermoviscousRunResult:
             p, (mean, v) = self.acoustic_pressure, self.boundary_means()[at]
             nodes = np.unique(b.dofs[index]) if p.shape[1] == b.n2 else np.unique(b.edges[index])
             cut_on = porous.planar_cut_on(ends, self.axisymmetric, g["speed_of_sound"])
+            held = at in (self.entry.get("prescribed_acoustic_pressure") or {})
+            if held and self.resolved:
+                porous.note(self.doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
+                            f"{at!r} carries a prescribed pressure, which is uniform there by definition, and with wall_model "
+                            "\"resolved\" the velocity there has the no-slip profile of the walls: whether the sound there is a "
+                            "plane wave is not checked. Drive it with outward_normal_velocity to have it checked")
             self._absorption = (porous.absorption(self.doc, path, at, self.frequency, p[:, nodes], mean, -v,
-                                                  g["mass_density"] * g["speed_of_sound"], cut_on), cut_on)
+                                                  g["mass_density"] * g["speed_of_sound"], cut_on,
+                                                  velocities=self.normal_velocity_into(b, index)
+                                                  if held and not self.resolved else None), cut_on)
         return self._absorption
 
     def _absorbed(self, b, tag):

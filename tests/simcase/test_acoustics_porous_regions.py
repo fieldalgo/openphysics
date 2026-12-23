@@ -471,3 +471,139 @@ def test_the_cut_on_of_a_rectangular_face():
 def test_the_shipped_file_is_the_example():
     text = (ROOT / "examples" / "simcase" / "porous_lined_duct.json").read_text(encoding="utf-8")
     assert json.loads(text) == examples.EXAMPLES["porous_lined_duct"]
+
+
+# ---- review 2026-12-23: the absorption coefficient with a second source -------------------------------------
+
+@pytest.mark.parametrize("make,other", [
+    (lambda v: tube(**{f"{SOUND}.outward_normal_velocity": {"z0": "-1 mm/s", "z1": v}}), "outward_normal_velocity.z1"),
+    (lambda v: layer("2d", **{f"{SOUND}.slip_walls": ["right", "left"],
+                              f"{SOUND}.outward_normal_velocity": {"bottom": "-1 mm/s", "top": v}}),
+     "outward_normal_velocity.top")])
+@pytest.mark.parametrize("value", ["1 mm/s", "-1 mm/s"])
+def test_a_second_source_refuses_the_absorption_coefficient(make, other, value):
+    """With 1 mm/s more at the tube's far end the coefficient read 0.660, 0.665, 0.679 for 0.207, 0.464, 0.797; with
+    -1 mm/s, 0.023, -0.013, -1.079; no diagnostic. A second nonzero drive is refused before meshing."""
+    error = refusal(make(value))
+    assert error.code == "E-CONTRACT" and error.path == f"{SOUND}.absorption.at", (error.code, error.path)
+    assert other in str(error) and "the only source" in str(error)
+
+
+def test_a_pressure_release_elsewhere_keeps_the_absorption_coefficient():
+    """0 Pa is a boundary condition, not a source: the layer behind a pressure-release top still gives its number."""
+    result = solve(layer("2d", **{f"{SOUND}.slip_walls": ["right", "left"],
+                                  f"{SOUND}.prescribed_acoustic_pressure": {"top": "0 Pa"}}))
+    assert all(a is not None for a in coefficients(result))
+
+
+# ---- review 2026-12-23: a pressure-driven absorption boundary checks the normal velocity --------------------
+
+def _uneven(**changes):
+    tree = wide(60, "2 kHz", **changes)
+    tree["geometry"]["components"]["layer"]["features"][0]["w"] = 30
+    tree["mesh"]["element_size"] = "4 mm"
+    return tree
+
+
+PRESSED = {f"{SOUND}.outward_normal_velocity": None, f"{SOUND}.prescribed_acoustic_pressure": {"bottom": "1 Pa"}}
+
+
+def test_a_pressure_driven_boundary_before_half_a_lining_gives_no_number():
+    """A prescribed pressure is uniform by definition, so the pressure check could not fire: with foam over half the
+    width the coefficient read 0.502, and with the drive 2 mm before it 0.235 and 0.500 at 1 and 2 kHz, no warning (the
+    velocity-driven document gives null). The normal velocity is checked there instead."""
+    near = _uneven(**PRESSED)
+    component = near["geometry"]["components"]["layer"]
+    component["domain"]["ymax"], component["features"][0]["y"] = 26, 2
+    near = edited(near, {f"{SOUND}.frequency": {"unit": "kHz", "values": [1, 2]}, "mesh.element_size": "1 mm"})
+    for tree, count in ((_uneven(**PRESSED), 1), (near, 2)):
+        result = solve(tree)
+        assert coefficients(result) == [None] * count
+        found = [str(d.message) for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+        assert len(found) == count and all("normal velocity on 'bottom' differs from its mean" in m for m in found)
+
+
+def test_the_normal_velocity_along_a_pressure_boundary_is_the_engines_mean():
+    """The velocity the check reads, grad p / (i omega rho) of the P2 pressure, has the engine's mean volume velocity
+    (measured: 4e-4 relative at 2 kHz on the 3 mm layer), and is within 1e-3 of the plane wave's at every point."""
+    from simcase import acoustics_thermoviscous2d as kind
+    result = solve(layer("2d", **PRESSED))
+    b = kind._kernel(result.mesh, result.entry, result.axisymmetric)
+    index = next(v for (_k, name), v in b.groups.items() if name == "bottom")
+    points, weight = result.normal_velocity_into(b, index), b.measure[index].ravel()
+    engine = -result.boundary_means()["bottom"][1]
+    for j in range(len(result.frequency)):
+        mean = points[j] @ weight / weight.sum()
+        assert abs(mean / engine[j] - 1) <= 1e-3, (result.frequency[j], mean, engine[j])
+        assert np.abs(points[j] - mean).max() <= 1e-3 * abs(mean)
+
+
+def test_the_resolved_model_says_that_a_pressure_driven_boundary_is_not_checked():
+    """With no-slip walls the velocity across a pressure-driven end has the wall profile, so the velocity check cannot
+    tell a plane wave there: the number is kept, with a warning that the check was not made."""
+    tree = json.loads((ROOT / "examples" / "simcase" / "thermoviscous_slit.json").read_text(encoding="utf-8"))
+    name = next(iter(tree["physics"]))
+    tree["physics"][name]["absorption"] = {"at": "left"}
+    tree["physics"][name].pop("transmission")
+    result = solve(tree)
+    assert all(a is not None for a in coefficients(result))
+    (found,) = [str(d.message) for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"]
+    assert "is not checked" in found and "outward_normal_velocity" in found
+
+
+# ---- review 2026-12-23: the command line prints and counts the run's warnings ---------------------------------
+
+def test_the_command_line_prints_the_coefficient_and_counts_the_runs_warnings(tmp_path, capsys):
+    """`simcase run` printed neither the 3D coefficient nor the warnings the run raised, and --strict ended with 0
+    (only W-P1-LOCKING was counted as a warning of the run). Above the tube's cut-on the run warns. (These warnings sit
+    on `absorption` and the porous region, where a 0.3 document has no `accept`.)"""
+    from simcase.cli import main
+    tree = tube(**{f"{SOUND}.frequency": "18 kHz"})
+    checked = Document.from_dict(tree)
+    checked.validate()
+    raised = sorted({d.code for d in solve(tree).doc.diagnostics if d.severity == "warning"}
+                    - {d.code for d in checked.diagnostics if d.severity == "warning"})
+    assert "W-ABSORPTION-PLANE-WAVE" in raised
+    plain = tmp_path / "plain.json"
+    plain.write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", str(plain), "--out", str(tmp_path / "plain_out")]) == 0
+    out = capsys.readouterr().out
+    assert "absorption coefficient " in out and "porous dissipation " in out
+    assert "warnings raised by the run:" in out and "W-ABSORPTION-PLANE-WAVE" in out
+    assert main(["run", "--strict", str(plain), "--out", str(tmp_path / "strict_out")]) == 3
+    assert (tmp_path / "strict_out" / "summary.json").exists()
+
+
+# ---- review 2026-12-23: the plane-wave check at a node of the standing wave ---------------------------------
+
+@pytest.mark.parametrize("quarter,drive", [(1, {}), (2, PRESSED)])
+def test_a_plane_wave_at_a_node_still_gives_its_number(quarter, drive):
+    """54 mm of air on a rigid end, no foam: at c / 4L the velocity-driven boundary is a pressure node, at c / 2L the
+    pressure-driven one a velocity node. The spread was divided by the near-zero mean (27,200 % at the pressure node)
+    and gave null with "not a plane wave"; over the incident amplitude |p + rho c v| / 2 the wave is plane, and
+    nothing is absorbed."""
+    tree = layer("2d", **{f"{SOUND}.porous_regions": None, **drive,
+                          f"{SOUND}.frequency": f"{quarter * AIR.c / (4 * 0.054):.6f} Hz"})
+    tree["geometry"]["components"]["layer"]["features"] = []
+    result = solve(tree)
+    (a,) = coefficients(result)
+    assert a is not None and abs(a["value"]) <= 1e-9, a
+    assert [d.code for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"] == []
+
+
+# ---- review 2026-12-23: what the coefficient counts as absorbed ----------------------------------------------
+
+def test_the_coefficient_counts_every_loss_beyond_the_boundary():
+    """1 - |R|^2 counts all the sound that does not come back, not only the foam's: 300 mm of empty 6 mm channel
+    absorbs 0.131 at 500 Hz through its no-slip walls (0 with slip walls), and a rho c end absorbs all of it."""
+    def empty(**changes):
+        tree = layer("2d", **{f"{SOUND}.porous_regions": None, f"{SOUND}.frequency": "500 Hz",
+                              "mesh.element_size": "2 mm", **changes})
+        component = tree["geometry"]["components"]["layer"]
+        component["features"], component["domain"]["ymax"] = [], 300
+        return tree
+    walls = coefficients(solve(empty(**{f"{SOUND}.slip_walls": ["top"]})))[0]["value"]
+    slip = coefficients(solve(empty()))[0]["value"]
+    open_end = coefficients(solve(empty(**{f"{SOUND}.slip_walls": ["right", "left"],
+                                           f"{SOUND}.specific_acoustic_impedance": {"top": f"{ZC} Pa s/m"}})))[0]["value"]
+    assert walls == pytest.approx(0.131, abs=1e-3) and abs(slip) <= 1e-9 and open_end == pytest.approx(1, abs=1e-9)
