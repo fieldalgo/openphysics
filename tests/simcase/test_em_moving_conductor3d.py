@@ -405,3 +405,21 @@ def test_k12_an_engine_warning_in_other_words_is_kept(plate, monkeypatch):
                                                         "a remark the kind has no code for")
     assert r.summary()["warnings"] == ["W-MOVING-ENGINE"]
     assert sha(r) == sha(plate)
+
+
+@pytest.mark.parametrize("text, code", [
+    ("128 boundary faces lie on other boundary faces without sharing their nodes (regions a | b: 128): the solve "
+     "treats each as a gap", "W-MOVING-COINCIDENT-FACES"),
+    ("boundary faces lie on other boundary faces without sharing their nodes", "W-MOVING-ENGINE")])
+def test_the_coincident_boundary_face_warning_has_its_code(plate, monkeypatch, text, code):
+    original = galerkin.eddy_current3d.solve_eddy_current_3d
+
+    def remark(*args, **kwargs):
+        warnings.warn(text, UserWarning)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(galerkin.eddy_current3d, "solve_eddy_current_3d", remark)
+    r = quiet_run(plate_doc())
+    (found,) = r.warnings
+    assert (found.code, found.message) == (code, text)
+    assert r.summary()["warnings"] == [code]
+    assert sha(r) == sha(plate)
