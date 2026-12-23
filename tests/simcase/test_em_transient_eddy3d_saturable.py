@@ -347,6 +347,9 @@ def test_s8_the_current_step_warning():
     doc.validate()
     message = next(d.message for d in doc.diagnostics if d.code == "W-CURRENT-STEP")
     assert f"{P}.backward_euler_steps to 2" in message
+    doc = Document.from_dict(current_document("20 A", accept={"W-CURRENT-STEP": "a step on purpose"}))
+    doc.validate()
+    assert [d.acknowledged for d in doc.diagnostics if d.code == "W-CURRENT-STEP"] == ["a step on purpose"]
     sine = {"waveform": "sine", "amplitude": "20 A", "frequency": "1 kHz"}
     ramp = {"waveform": "table", "time": {"unit": "s", "values": [0, 1e-5]}, "values": {"unit": "A", "values": [0, 20]}}
     assert warnings_of(current_document({**sine, "phase": "0.5 rad"})) == [("W-CURRENT-STEP", f"{C}.current")]

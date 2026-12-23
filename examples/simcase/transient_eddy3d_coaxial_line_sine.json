@@ -77,6 +77,9 @@
   "physics": {
     "line": {
       "type": "em.transient_eddy3d",
+      "accept": {
+        "W-CURRENT-STEP": "starts at its peak on purpose; do not read the voltage of the first steps"
+      },
       "conductors": {
         "inner": {
           "region": "rod",
