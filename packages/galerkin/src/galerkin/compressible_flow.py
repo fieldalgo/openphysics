@@ -1155,10 +1155,20 @@ def _field(value, centroids, shape, name):
     return out
 
 
-def _held_shock_edges(geo, w, idx, pb, g):
-    """Edges of a SubsonicOutflow (indices ``idx`` into the boundary edges, pressure pb) next to gas that is still
-    supersonic toward the edge within two cell layers of it, with pb above that gas's normal-shock pressure: a
-    shock driven by pb that the mesh holds at the exit (the final state w (T, 4) of rho, u, v, p)."""
+_HELD_LAYERS = 4      # face layers searched for supersonic gas next to a SubsonicOutflow edge
+_HELD_CELLS = 2.0     # how far (in cells of the exit) a driven shock must have moved to count as held
+
+
+def _held_shock_edges(geo, w, idx, pb, g, end_time):
+    """Edges of a SubsonicOutflow (indices ``idx`` into the boundary edges, pressure pb) where a shock driven by pb
+    should have left the exit cells by ``end_time`` but supersonic gas is still next to them (the final state w
+    (T, 4) of rho, u, v, p). At an edge where pb acts (the boundary cell b is subsonic toward it, or pb is above b's
+    normal-shock pressure), each cell k within _HELD_LAYERS face layers with a normal Mach number M_k >= 1 toward
+    the edge gives the shock pb drives into it, pb/p_k = 1 + 2g/(g + 1) (M_s^2 - 1), and its speed against the
+    stream (M_s - M_k) c_k; the edge is held when the largest distance (M_s - M_k) c_k end_time exceeds
+    _HELD_CELLS sqrt(2 A_b). The distance comes from the gas next to the exit, not from the incoming stream: a held
+    shock over-expands the gas just upstream of it (lower p_k, higher M_k), so the cells disagree, and the largest
+    distance decides; this can warn earlier than the incoming stream would say."""
     neighbours = [set() for _ in range(len(geo.area))]
     for a, b in zip(geo.f_l, geo.f_r):
         neighbours[a].add(b)
@@ -1168,15 +1178,22 @@ def _held_shock_edges(geo, w, idx, pb, g):
     held = 0
     for e in idx:
         cell, n = geo.b_cell[e], geo.b_n[e]
-        near = set(neighbours[cell])
-        for k in list(near):
-            near |= neighbours[k]
+        own = (u[cell] * n[0] + v[cell] * n[1]) / c[cell]
+        if own >= 1.0 and pb <= p[cell] * (1.0 + 2.0 * g / (g + 1.0) * (own * own - 1.0)):
+            continue                                           # a supersonic exit that ignores pb
+        near, ring = {cell}, {cell}
+        for _ in range(_HELD_LAYERS):
+            ring = set().union(*(neighbours[k] for k in ring)) - near
+            near |= ring
         near.discard(cell)
+        travel = 0.0
         for k in near:
-            mach_n = (u[k] * n[0] + v[k] * n[1]) / c[k]
-            if mach_n >= 1.0 and pb > p[k] * (1.0 + 2.0 * g / (g + 1.0) * (mach_n * mach_n - 1.0)):
-                held += 1
-                break
+            mach = (u[k] * n[0] + v[k] * n[1]) / c[k]
+            if mach >= 1.0 and pb > p[k]:
+                shock = np.sqrt(1.0 + (pb / p[k] - 1.0) * (g + 1.0) / (2.0 * g))
+                travel = max(travel, (shock - mach) * c[k] * end_time)
+        if travel > _HELD_CELLS * np.sqrt(2.0 * geo.area[cell]):
+            held += 1
     return held
 
 
@@ -1381,12 +1398,13 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     final = np.stack(_primitive(U, g), axis=1)
     for idx, cond, tag in boundary.groups:
         if isinstance(cond, SubsonicOutflow):
-            held = _held_shock_edges(geo, final, idx, cond.pressure, g)
+            held = _held_shock_edges(geo, final, idx, cond.pressure, g, float(times[-1]))
             if held:
                 warnings.warn(f"SubsonicOutflow {tag!r}: a shock driven by its pressure may be held at the exit by the "
-                              f"mesh (at {held} of its {len(idx)} edges the gas within two cell layers is still "
-                              "supersonic and its normal-shock pressure is below the given one); a finer mesh at the "
-                              "outlet lets it move", RuntimeWarning, stacklevel=2)
+                              f"mesh (at {held} of its {len(idx)} edges the gas within four cell layers is still "
+                              "supersonic although the shock the given pressure drives into it should have moved "
+                              "more than two cells upstream by the end); a finer mesh at the outlet lets it move",
+                              RuntimeWarning, stacklevel=2)
     for tag, leaving in boundary.velocity_backflow_by_tag.items():
         if leaving:
             name = type(boundary_conditions[tag]).__name__

@@ -163,17 +163,19 @@ def test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs(recor
 
 
 
-def _stuck_tube(mach, factor, nx, ny, end):
-    """M ``mach`` (rho 1.4, p 1, c 1) through a 1 x 0.1 channel of nx x ny split squares, a SubsonicOutflow at
-    ``factor`` times the normal-shock pressure; the run's warnings."""
+def _stuck_tube(mach, factor, nx, ny, end, width=0.1, density=1.4):
+    """M ``mach`` (rho ``density``, p 1) through a 1 x ``width`` channel of nx x ny split rectangles, a
+    SubsonicOutflow at ``factor`` times the normal-shock pressure; the run's warnings."""
     pb = factor * (1.0 + 2.8 / 2.4 * (mach * mach - 1.0))
-    mesh = rectangle_mesh(1.0, 0.1, nx, ny)
-    bc = {"left": cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(mach, 0.0), pressure=1.0),
+    mesh = rectangle_mesh(1.0, width, nx, ny)
+    speed = mach * np.sqrt(1.4 / density)
+    bc = {"left": cf.SupersonicInflow(mass_density=density, prescribed_velocity=(speed, 0.0), pressure=1.0),
           "right": cf.SubsonicOutflow(pressure=pb), "bottom": cf.SlipWall(), "top": cf.SlipWall()}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.4, initial_velocity=(mach, 0.0),
-                                      initial_pressure=1.0, boundary_conditions=bc, end_time=end)
+        cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=density,
+                                      initial_velocity=(speed, 0.0), initial_pressure=1.0, boundary_conditions=bc,
+                                      end_time=end)
     return [str(w.message) for w in caught if "may be held at the exit" in str(w.message)]
 
 
@@ -185,6 +187,11 @@ def test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why():
     for mach, factor, nx, ny, end in ((2.0, 1.05, 20, 1, 3.0), (2.0, 1.05, 20, 2, 3.0), (1.2, 1.05, 40, 2, 6.0)):
         messages = _stuck_tube(mach, factor, nx, ny, end)
         assert messages and "'right'" in messages[0], (mach, factor, nx, ny)
+    # found in review, silent before: 1 x 0.05 channel of 40 x 2 squares, rho 1, 1.02 times the shock pressure; the
+    # shock stays at 0.977 (M 2, exact 0.909 at t = 4) and 0.981 (M 1.2, exact 0.847 at t = 12)
+    for mach, end in ((2.0, 4.0), (1.2, 12.0)):
+        messages = _stuck_tube(mach, 1.02, 40, 2, end, width=0.05, density=1.0)
+        assert messages and "'right'" in messages[0], (mach, end)
     # M 2 at 20 times the inflow pressure: the shock leaves through the supersonic inlet, which then fixes a state
     # the subsonic channel cannot take; the positivity stop names that cause
     with pytest.raises(cf.CompressibleFlowPositivityError, match="SupersonicInflow 'left' is no longer supersonic"):
@@ -198,6 +205,8 @@ def test_a_shock_that_moves_or_a_supersonic_exit_is_not_warned():
     for mach, factor, nx, ny, end in ((2.0, 1.1, 40, 2, 3.0), (2.0, 1.1, 40, 4, 3.0), (2.0, 1.05, 80, 4, 3.0),
                                       (2.0, 0.9, 40, 2, 1.0)):
         assert _stuck_tube(mach, factor, nx, ny, end) == [], (mach, factor, nx, ny)
+    # a supersonic exit just below the shock pressure (the pressure has no effect; only that is warned)
+    assert _stuck_tube(2.0, 0.98, 40, 2, 1.0, width=0.05, density=1.0) == []
 
 
 def test_misuse_counts_per_tag_add_up_to_the_totals():
