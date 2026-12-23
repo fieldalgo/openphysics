@@ -207,8 +207,9 @@ def test_g7_rupture_and_reformation():
             assert np.max(np.abs(r.film_fraction[inside] / want - 1)) <= 0.01
 
 
-def finite_jfo(rotate=0.0):
-    mesh = grid(np.linspace(-math.pi, math.pi, 121), np.linspace(0, 2, 25))
+def finite_jfo(rotate=0.0, groove=0.0):
+    """The groove lies ``groove`` rad past the largest gap."""
+    mesh = grid(np.linspace(-math.pi, math.pi, 121) + groove, np.linspace(0, 2, 25))
     turn = np.array([[math.cos(rotate), -math.sin(rotate)], [math.sin(rotate), math.cos(rotate)]])
     turned = Mesh(mesh.nodes @ turn.T, mesh.triangles, mesh.boundary, mesh.boundary_edges)
     r = tf.solve_liquid_film(turned, gap=journal_gap(0.6)(mesh.nodes), dynamic_viscosity=MU, wall_velocity={"lower": turn @ (1.0, 0.0)},
@@ -269,6 +270,27 @@ def test_g18_axes_do_not_matter():
     for tag, flow in a.outward_volumetric_flow_rate.items():
         assert b.outward_volumetric_flow_rate[tag] == pytest.approx(flow, rel=1e-8)
     assert np.array_equal(a.cavitated, b.cavitated)
+
+
+@pytest.mark.parametrize("groove", [-1.0, 1.0, 2.0])
+def test_g18_groove_away_from_the_largest_gap(groove):
+    """Added at the review of the amendment: the ruptured zone reaches both sides, where it begins and ends; the sides still only drain."""
+    mesh, _, r = finite_jfo(groove=groove)
+    x, y = mesh.nodes.T
+    size = np.sum(np.abs(list(r.outward_volumetric_flow_rate.values())))
+    ends = np.abs(np.abs(x - groove) - math.pi) < 1e-9
+    out = node_outflow(mesh, r)
+    for side in (0.0, 2.0):
+        ruptured = r.film_fraction[(y == side) & ~ends][np.argsort(x[(y == side) & ~ends])] < 1
+        assert np.any(ruptured) and not ruptured[0] and not ruptured[-1]
+        assert np.max(out[(y == side) & ~ends]) <= 1e-10 * size                          # drained outflow >= 0 at every side node
+    assert np.max(np.abs(out[(y > 0) & (y < 2) & ~ends])) <= 1e-10 * size
+    assert abs(r.balance_residual) <= 1e-10
+    assert np.min(r.pressure) >= 0 and np.min(r.film_fraction) >= 0 and np.max(r.pressure * (1 - r.film_fraction)) == 0
+    _, _, turned = finite_jfo(0.3, groove)
+    assert turned.force == pytest.approx(r.force, rel=1e-8)
+    for tag, flow in r.outward_volumetric_flow_rate.items():
+        assert turned.outward_volumetric_flow_rate[tag] == pytest.approx(flow, rel=1e-8)
 
 
 def test_g15_units_do_not_matter():
