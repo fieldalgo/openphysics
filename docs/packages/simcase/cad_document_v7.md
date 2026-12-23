@@ -142,7 +142,8 @@ file's SHA-256, the selection and the pinned kernel and protocol (the kernel's i
 directory the server chooses); a missing or unusable cache only means reading again, and no result
 depends on it. A listing, or a replay that finds nothing in the cache, reads the whole file and keeps it
 with the result of the reader's check; later listings and replays take the solids from there and do not
-read the file again.
+read the file again. When the cache holds only the places of the file's solids, a replay reads the selected
+solid alone if the document imports fewer than half of the file's solids, and else the whole file once.
 The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
 written, or a full disk, only means reading again.
 
