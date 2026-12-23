@@ -75,6 +75,13 @@ class PatchCheck:
                               CoarseContactWarning, stacklevel=stacklevel)
 
 
+def pair_force(offset, count, dim, *terms):
+    """Force of one pair on its slave body, (dim,): the sum over the body's ``count`` DOFs from ``offset`` of B^T lambda for
+    every (B, lambda) in terms. A body in several pairs feels their sum, which is not the force of any one of them."""
+    total = sum(coupling.T @ multiplier for coupling, multiplier in terms)
+    return total[offset:offset + count].reshape(-1, dim).sum(axis=0)
+
+
 def _thin_patch(nodes, active, force, edges):
     """None, or the active nodes of the patches without a node whose neighbours are all active, when these patches carry
     more than half of the force."""

@@ -93,7 +93,7 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 - `contact_pressure` (Pa);
 - `weighted_gap` (m³) and `gap` (m, the weighted gap divided by `∫ φ_j`);
 - `active`;
-- `contact_force` (3,) N on the slave body;
+- `contact_force` (3,) N on the slave body from this pair alone;
 - `contact_area` (m², the paired slave area where `p_h > 0`). Each paired piece is
   cut at the zero line of `p_h`. Because inactive multipliers are exactly zero,
   `p_h > 0` on every slave triangle with an active corner, so the area is the

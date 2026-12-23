@@ -74,7 +74,7 @@ result.contact[0].contact_force         # N, slave 물체가 받는 힘
 - `contact_pressure` (Pa);
 - `weighted_gap` (m³), `gap` (m, 가중 틈을 `∫ φ_j`로 나눈 값);
 - `active`;
-- slave 물체가 받는 `contact_force` (3,) N;
+- slave 물체가 이 쌍에서만 받는 `contact_force` (3,) N;
 - `contact_area` (m², 짝지어진 slave 면 중 `p_h > 0`인 넓이). 짝지어진 조각마다 `p_h`의 0 등고선에서
   자릅니다. 비능동 승수가 정확히 0이므로 능동 꼭짓점이 있는 slave 삼각형 전체에서 `p_h > 0`이고, 그래서
   넓이는 그 삼각형들의 짝지어진 넓이입니다. 참 넓이보다 삼각형 한 겹쯤 큽니다. 원형 접촉이면
