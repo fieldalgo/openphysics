@@ -685,3 +685,20 @@ def test_a_table_of_another_property_is_refused_even_in_the_right_unit():
                                         length_law=vcases.benchmark_law(vcases.AIR))
     with pytest.raises(ValueError, match="'bulk_viscosity', not 'dynamic_viscosity'"):
         solve_buoyant_flow(mesh, **data)
+
+
+@pytest.mark.parametrize("law_range, boundary", [
+    ((250.0, 320.0), dict(convection={"right": (10.0, 400.0)})),
+    ((250.0, 305.0), dict(inward_heat_flux={"right": 40.0}))], ids=["convection to 400 K", "flux 40 W/m^2"])
+def test_a_stall_after_halvings_names_the_law_and_the_temperature(law_range, boundary):
+    # the stall rule ends the attempt before 30 halvings; the error still names the law whose range a step left
+    mesh, data, _s = vcases.cavity_data(8, 1e4, 0.05, t0=300.0,
+                                        viscosity=vcases.benchmark_law(vcases.AIR, temperature_range=law_range),
+                                        length_law=vcases.benchmark_law(vcases.AIR),
+                                        prescribed_temperature={"left": 300.0}, **boundary)
+    with pytest.raises(BuoyantFlowConvergenceError) as error:
+        solve_buoyant_flow(mesh, **data)
+    text = str(error.value)
+    print(f"stalled with halvings: {text}")
+    assert "the dynamic_viscosity law of fluid region 'fluid'" in text
+    assert f"[{law_range[0]!r}, {law_range[1]!r}] K" in text and "trial temperature" in text
