@@ -53,7 +53,7 @@ def heat_request(doc):
     """The heat route's request for ``doc`` with the run's inputs (cad_document_v6.md section 9). A
     version 1-5 document takes the conductivity from the request. A version 6 or 7 document carries its own
     materials and refuses one in the request, so the same conductivity goes into the document as one
-    material on every body, through track A's operations. The inputs are the same; only where the
+    material on every body, through Studio's operations. The inputs are the same; only where the
     conductivity is written changes."""
     if doc.get("version", 0) < 6:
         return dict(doc=doc, **SETTINGS)
@@ -82,7 +82,7 @@ def run_case(case_id):
             known = subprocess.run(["node", str(DRIVER), "--heat-type", record["result"]], capture_output=True,
                                    text=True, timeout=300, env=NODE_ENV)
             if json.loads(known.stdout) is not True:
-                # cad_document_v6.md section 9: runs save cad-steady-heat-v4 records (v3 before version 13), read by track A
+                # cad_document_v6.md section 9: runs save cad-steady-heat-v4 records (v3 before version 13), read by Studio
                 pytest.skip(f"needs: Studio's reader of {record['result']} records (track A)")
             # Studio's reader of saved heat records takes it
             job = subprocess.run(["node", str(DRIVER), "--heat-record"],

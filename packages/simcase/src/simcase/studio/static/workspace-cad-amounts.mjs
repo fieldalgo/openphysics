@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// What a run's conditions asked for and what its mesh gave them (cad_document_v16.md section 16, track H): a round face is
+// What a run's conditions asked for and what its mesh gave them (cad_document_v16.md section 16): a round face is
 // meshed as flat triangles inside it, so a heat flux or pressure given per area, a convection's area and a body's heat
 // source given per volume come out smaller in total. A finished run answers `amounts` beside its record (GET
 // /cad/runs/<id>, POST /cad/heat); a record opened from a file is asked with POST /cad/amounts. Studio says so only where

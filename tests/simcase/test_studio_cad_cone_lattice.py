@@ -7,7 +7,7 @@ lattice, the rows beside the rim lay in phase on both sides, and every row was a
 rows then formed isosceles trapezoids (four points on one circle). Near the neck the sphere tangent
 to the cone along a row held no other sample, so the whole row was one flat Delaunay cell. Either
 way the mesher left flat tetrahedra, and the route refused the model with CAD_MESH_QUALITY sliver
-(min V/h^3 1e-16 to 1e-18). The models and combinations are those of track B's review of the cone
+(min V/h^3 1e-16 to 1e-18). The models and combinations are those of the worker's review of the cone
 lattice:
 
 - the symmetric hourglass (5,0),(2,3),(5,6) at sizes 2, 1 and 0.5 mm, with and without a curve

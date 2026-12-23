@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// cad_document_v16.md section 15.6, track C's order 2 limits: the estimate names a second-order study's unknowns
+// cad_document_v16.md section 15.6, the server's order 2 limits: the estimate names a second-order study's unknowns
 // against their limit; the unknowns' refusals before and after meshing, and the solve whose iteration was not
 // accepted above the direct solver's bound, are worded in English and Korean.
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -29,7 +29,7 @@ test('the unknowns\' refusals before and after meshing, and an unsolved order 2 
  const unsolved=say('CAD_STRUCTURE',{reason:'unsolved',unknowns:79353,factored_limit:76000,element_order:2});
  assert.equal(unsolved.en,'The second-order structural solve did not converge: its 79,353 unknowns are more than the 76,000 solved directly, and the iterative solve was not accepted. Use a larger mesh size or element order 1.');
  assert.equal(unsolved.ko,'2차 구조 해석이 수렴하지 않았습니다. 미지수 79,353개가 직접 푸는 한도 76,000개를 넘고, 반복 풀이는 받아들여지지 않았습니다. 메시 크기를 키우거나 요소 차수를 1로 하세요.');
- // track C's fallback rule: the factorization's memory against the limit
+ // the server's fallback rule: the factorization's memory against the limit
  const over=say('CAD_STRUCTURE',{reason:'unsolved',unknowns:514227,factor_mb:23456.7,limit_mb:8192,element_order:2});
  assert.equal(over.en,'The second-order structural solve did not converge on its 514,227 unknowns: its iteration was not accepted, and factoring it would need about 23,457 MB, over the 8,192 MB limit. Use a larger mesh size or element order 1.');
  assert.equal(over.ko,'2차 구조 해석이 미지수 514,227개에서 수렴하지 않았습니다. 반복 풀이는 받아들여지지 않았고, 직접 풀려면 메모리가 약 23,457 MB 들어 한도 8,192 MB를 넘습니다. 메시 크기를 키우거나 요소 차수를 1로 하세요.');

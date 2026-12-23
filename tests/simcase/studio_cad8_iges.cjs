@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 8b in Studio: IGES files in the solid list (cad_document_v16.md sections 3 and 4.6), on replies in
-// the shape of the worker's --iges-list (the worker track's iges.rs), and the IGES refusals in words.
+// the shape of the worker's --iges-list (the worker's iges.rs), and the IGES refusals in words.
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';
 let D,I,K;

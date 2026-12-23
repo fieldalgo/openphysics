@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 7d Studio (cad_document_v15.md section 5): the mesh settings a study kind takes, the settings
 // the panel writes from its fields, its check before the edit as the reader words it, and the resolved
-// settings of each part of a run in words (track A's cadResolvedMeshSettings).
+// settings of each part of a run in words (cadResolvedMeshSettings).
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const base='../../packages/simcase/src/simcase/studio/static/';

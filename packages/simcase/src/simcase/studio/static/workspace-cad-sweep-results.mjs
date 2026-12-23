@@ -3,8 +3,8 @@
 // The results of a version 12 sweep run (cad_document_v12.md sections 9 and 10), from its record alone:
 // the points with their status, a chosen summary name per point and the refusal of a refused point worded
 // on that point's document, a graph of the name against the parameter, the CSV table, and running one
-// point again as an ordinary run to see its fields. The summary names, their units and the CSV are track
-// A's (workspace-cad-summary.mjs); the point documents too (cadSweepPoint).
+// point again as an ordinary run to see its fields. The summary names, their units and the CSV are the
+// summary module's (workspace-cad-summary.mjs); the point documents too (cadSweepPoint).
 import {sweepPointReuse,reuseSummary} from './workspace-cad-reuse.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';

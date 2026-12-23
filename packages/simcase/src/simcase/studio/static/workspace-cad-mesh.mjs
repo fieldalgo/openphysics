@@ -104,7 +104,7 @@ const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDIT
 /** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
  * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
 export function refusalError(reply,doc,fallback,word,h_mm=null){
- // stage 8: the gap refusal (track C's prototype) is worded for every version, as it meets version 5 documents too
+ // stage 8: the gap refusal (the server's prototype) is worded for every version, as it meets version 5 documents too
  const gap=reply.code==='CAD_MESH_UNSUPPORTED'&&reply.params?.reason==='gap';
  const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code)||gap);
  // both callers (the mesh form, the steady heat run) wait on the worker's replay for meshing, so a timeout
