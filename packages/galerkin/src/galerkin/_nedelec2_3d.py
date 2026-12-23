@@ -94,6 +94,14 @@ def _functions(lam, grads, pairs, faces):
     return np.stack(vals, axis=-2), np.stack(curls, axis=-2)
 
 
+def _gram(functions, scale):
+    """(T, N, N) sum_q w_q scale_t f_a . f_b of the (T, Q, N, 3) ``functions``: the volume rule's local matrices."""
+    count, points, size, _ = functions.shape
+    rows = np.moveaxis(functions, 2, 1).reshape(count, size, 3 * points)
+    weights = scale[:, None] * np.repeat(VOLUME_WEIGHTS, 3)[None, :]
+    return np.matmul(rows * weights[:, None, :], np.swapaxes(rows, 1, 2))
+
+
 #: public name of the local values and curls, for assemblies of other forms (the perfectly matched layer)
 local_functions = _functions
 
@@ -125,6 +133,12 @@ class Nedelec2Space3D:
     def num_dofs(self):
         return 2 * self.num_edges + 2 * self.num_faces
 
+    def dof_points(self):
+        """(num_dofs, 3) the edge midpoint or the face centroid of each dof; dofs 2k and 2k + 1 share theirs."""
+        nodes = self.mesh.nodes
+        points = np.concatenate([nodes[self.edge_space.edges].mean(axis=1), nodes[self.faces].mean(axis=1)])
+        return np.repeat(points, 2, axis=0)
+
     def face_ids(self, triangles):
         n = self.mesh.num_nodes
         t = np.sort(np.asarray(triangles, dtype=np.int64), axis=1)
@@ -153,13 +167,17 @@ class Nedelec2Space3D:
 
     def curlcurl(self):
         _, curls, volume = self._tet_tables()
-        local = np.einsum("q,t,tqad,tqbd->tab", VOLUME_WEIGHTS, volume, curls, curls)
-        return self._assemble(local)
+        return self._assemble(_gram(curls, volume))
 
     def mass(self, coeff):
         vals, _, volume = self._tet_tables()
-        local = np.einsum("q,t,tqad,tqbd->tab", VOLUME_WEIGHTS, volume * np.asarray(coeff, dtype=float), vals, vals)
-        return self._assemble(local)
+        return self._assemble(_gram(vals, volume * np.asarray(coeff, dtype=float)))
+
+    def curlcurl_and_masses(self, *coefficients):
+        """``curlcurl()`` and ``mass`` of each coefficient, from one table of the local functions."""
+        vals, curls, volume = self._tet_tables()
+        return (self._assemble(_gram(curls, volume)),
+                *(self._assemble(_gram(vals, volume * np.asarray(c, dtype=float))) for c in coefficients))
 
     def face_functions(self, triangles):
         """Tangential traces at the face rule's points: values (F, Q, 8, 3), physical points (F, Q, 3), area x weight (F, Q).
