@@ -19,6 +19,7 @@ from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
+from ._saddle_point import refusal, unresolved
 from ._public import refuse_text
 
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
@@ -335,10 +336,9 @@ class Stokes:
         x = lu.solve(b)
         for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
             x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
-        residual = system @ x - b
-        scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
-        if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10 * scale:
-            raise ValueError("Stokes solve failed the normalized residual tolerance (singular or ill-conditioned)")
+        part = unresolved(system, x, b, len(free), n1)
+        if part is not None:
+            raise ValueError(refusal(part))
         u[free] = x[:len(free)]
         pressure = x[len(free):len(free) + n1]
         multiplier = float(x[-1]) if gauge else 0.0
