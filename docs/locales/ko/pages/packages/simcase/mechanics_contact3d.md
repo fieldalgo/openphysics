@@ -159,7 +159,8 @@ friction_coefficient=[짝마다 값 하나])`를 부릅니다. 문서 실행과 
 요약에는 `bodies`(몸체마다 영역), `force_imbalance`(가한 힘, 반력, 접촉력의 합), 짝마다 종속·주 면, 종속·주
 몸체, 강체 삼각형 수, `contact_force`, `contact_area`(galerkin의 값: p_h > 0인 짝지은 면적),
 `maximum_contact_pressure`, `multiplier_nodes`, `active_nodes`, 그리고 `active_set_iterations`,
-`complementarity_residual`(N m)이 더해집니다.
+`complementarity_residual`(N m)이 더해집니다. `rounding`의 `checked`는 false이고 인쇄되는 보고에도 적습니다. 접촉 풀이는
+[가늘고 긴 물체의 반올림](../galerkin/contact3d.md#한계)을 추정하지 않습니다.
 
 예제: 절점 1,305개, 사면체 6,144개, 능동 집합 반복 3번 뒤 능동 절점 7개, 1.8 s(스레드 하나); 4분의 1의 접촉력
 9.478 N, 몸체 평형 4 × 10⁻¹⁴ N.

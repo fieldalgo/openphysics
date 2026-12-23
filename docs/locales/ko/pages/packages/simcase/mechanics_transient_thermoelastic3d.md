@@ -90,7 +90,7 @@ mesh.element_size."
 `summary.json`에는 `thermal.transient3d` 요약의 키에 더해, 시각마다 값 하나씩 `maximum_displacement`,
 `maximum_von_mises_stress`, `maximum_von_mises_stress_by_region`, `reaction_force_by_support`
 (`{지지: {"unit": "N", "values": [[Fx, Fy, Fz], …]}}`, 시각마다 [정적 규칙](mechanics_thermoelastic3d.md#지지별-반력)),
-`reaction_force`, `maximum_residual_force`가 있고, `peak_von_mises_stress`(값, 시각, 사면체, 영역, 중심),
+`reaction_force`, `maximum_residual_force`, 모든 시각의 최댓값인 `rounding`이 있고, `peak_von_mises_stress`(값, 시각, 사면체, 영역, 중심),
 `stress_free_temperature`, `supports`, `mechanical_reaction_sign`이 있습니다.
 
 ## 검증
