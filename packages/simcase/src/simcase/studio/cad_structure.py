@@ -400,13 +400,23 @@ def _overlaps(mesh, u, contacts):
     return out
 
 
-def _vertex_means(mesh, per_tet, used):
-    weights = np.zeros(len(mesh.nodes))
-    sums = np.zeros((len(mesh.nodes),) + per_tet.shape[1:])
-    for k in range(4):
-        np.add.at(weights, mesh.cells[:, k], mesh.vol)
-        np.add.at(sums, mesh.cells[:, k], mesh.vol.reshape((-1,) + (1,) * (per_tet.ndim - 1)) * per_tet)
-    return (sums / weights.reshape((-1,) + (1,) * (per_tet.ndim - 1)))[used]
+def _vertex_means(mesh, per_tet, nodes, bodies):
+    """The volume-weighted mean of ``per_tet`` at each surface vertex (``cad_study.surface_vertices``), over the
+    tetrahedra of the vertex's own body around its node: across a bonded contact the stress jumps, and a mean of
+    both sides is the stress of neither."""
+    out = np.empty((len(nodes),) + per_tet.shape[1:])
+    trailing = (1,) * (per_tet.ndim - 1)
+    for body in np.unique(bodies):
+        mine, here = mesh.regions == body, bodies == body
+        cells, vol, values = mesh.cells[mine], mesh.vol[mine], per_tet[mine]
+        weights = np.zeros(len(mesh.nodes))
+        sums = np.zeros((len(mesh.nodes),) + per_tet.shape[1:])
+        for k in range(4):
+            np.add.at(weights, cells[:, k], vol)
+            np.add.at(sums, cells[:, k], vol.reshape((-1,) + trailing) * values)
+        at = nodes[here]
+        out[here] = sums[at] / weights[at].reshape((-1,) + trailing)
+    return out
 
 
 class _Elastic:
@@ -587,11 +597,12 @@ def _thermal_strain(el, temperature, element):
 
 def _maps(mesh, inputs, out, structures):
     """The structure's maps: one displacement and stress field (and surface) per entry of ``structures``
-    ((u, vm, principal) each); a single entry is version 11's single map."""
+    ((u, vm, principal) each); a single entry is version 11's single map. The surface is that of
+    ``cad_study._field_and_surface`` with ``by_body``."""
     pack = cad_replay._packed
     field, surface = out["field"], out["surface"]
-    used = np.unique(np.concatenate([mesh.exposed[t] for t in mesh.exposed]))
-    on = [(_vertex_means(mesh, vm, used), _vertex_means(mesh, p, used)) for _, vm, p in structures]
+    used, bodies, _ = study_runs.surface_vertices(mesh, True)
+    on = [(_vertex_means(mesh, vm, used, bodies), _vertex_means(mesh, p, used, bodies)) for _, vm, p in structures]
     one = len(structures) == 1 and "saved_s" not in field
     pick = (lambda xs: xs[0]) if one else list
     field.update(displacement_m=pick([pack(u, "<f8") for u, _, _ in structures]),
@@ -705,7 +716,8 @@ def solve(volume_mesh, inputs, report, kept=None):
         structure.update(_thermal_strain(el, temperature, element))
     # a Joule heat solve keeps its electric part, as a version 10 cad-joule-v1 record does
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
-    out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None)
+    out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None,
+                                        by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
     if v3:
@@ -940,7 +952,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
         e = el.values(on[i]) if el.tabled else None
         _, u, vm, principal = _structure_values(mesh, inputs, el, structures[i], on[i], e, float(times[i]))
         maps.append((u, vm, principal))
-    out = study_runs._field_and_surface(mesh, heat_inputs, None, [on[i] for i in saved], saved)
+    out = study_runs._field_and_surface(mesh, heat_inputs, None, [on[i] for i in saved], saved, by_body=True)
     _maps(mesh, inputs, out, maps)
     result = dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
                   surface=out["surface"])
