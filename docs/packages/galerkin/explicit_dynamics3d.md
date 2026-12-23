@@ -973,10 +973,14 @@ by the half-space approach of the centre planes):
 | a*/h = 2 | one ball on a rigid plane | 1.89 | +253 % | +330 % |
 | a*/h = 4 | one ball on a rigid plane | 0.85 | +100 % | +170 % |
 | a*/h = 8 | pair | 0.80 | +88 % | +113 % |
+| a*/h = 16 | pair | 0.52 | +41 % | +52 % |
 
 - The pair and the rigid plane agree to 1 % on the same mesh: the error is the balls' own stiffness under a patch
-  of few cells, not the pair law. The excess follows h_e: about 1.1 to 1.2 h_e/a* in stiffness, about 0.45 h_e/a*
-  on the dynamic peak force.
+  of few cells, not the pair law. The excess follows h_e, and falls faster than h_e as it shrinks: 1.33, 1.18, 1.10
+  and 0.80 times h_e/a* in stiffness on the four meshes; between the two finest, about h_e^1.7 in the static
+  stiffness and h_e^1.55 on the dynamic peak force (+41 % to +21 %). Read from the finest pair, the peak force is
+  within 5 % at about h_e = 0.2 a* (five cells across the contact radius); the warning's advice of ten cells keeps
+  the first-order estimate, 0.45 h_e/a*.
 - A fair D2 needs the patch resolved; D2b, registered after this, has a patch uniform to 2.5 a*. D2's verdict does
   not change.
 
