@@ -218,6 +218,23 @@ def test_every_linux_check_runs_in_exactly_one_part():
     assert seen == {"checks": 16, "distributions": 1, "studio": 4}
 
 
+def test_the_meshloom_build_is_reused_only_for_the_same_sources():
+    # Its sources are dated back only after an exact hit: with restore-keys or without the condition, cargo
+    # would take a build of other sources for a current one.
+    steps = load()["jobs"]["linux-py312-tests"]["steps"]
+    names = [step.get("id") or step.get("name") for step in steps]
+    cache = steps[names.index("meshloom")]["with"]
+    pin = re.search(r'channel = "([\d.]+)"', (ROOT / "packages/meshloom/rust-toolchain.toml").read_text()).group(1)
+    assert cache["path"] == "packages/meshloom/target" and "restore-keys" not in cache
+    assert f"-rust{pin}-" in cache["key"] and "hashFiles('packages/meshloom/**')" in cache["key"]
+    date = steps[names.index("meshloom") + 1]
+    assert "touch -d" in date["run"] and date["if"] == "steps.meshloom.outputs.cache-hit == 'true'"
+    install = names.index("Install pinned validation environment")
+    assert names.index("meshloom") + 2 == install
+    # Without the kernel its tests would skip: the step after the install fails, whether it was cached or not.
+    assert "import meshloom._kernel" in steps[install + 1]["run"] and "if" not in steps[install + 1]
+
+
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
                                     "!github.event.pull_request.draft) }}")
