@@ -18,6 +18,7 @@
 - [진동하는 부품의 상태 공간 모델과 결합](../packages/galerkin/structural_state_space3d.md)
 - [문서로 만드는 상태 공간 모델(`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
+- [정적 하중을 받는 고체의 조화 응답](../packages/galerkin/prestressed_harmonic3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
 - [볼트 예하중, 강체 연결과 하중 분배, 점 스프링](../packages/galerkin/structural_connections3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
@@ -53,6 +54,8 @@
   멈추거나 돌거나 뜨거운 날개 달린 원판, 조화 지수별
 - [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
   스스로 도는 힘과 조각마다 다른 하중
+- [정적 하중을 받는 3D 구성 요소의 조화 응답(`mechanics.prestressed_harmonic3d`)](../packages/simcase/mechanics_prestressed_harmonic3d.md):
+  응력을 주는 변하지 않는 하중과 물체를 흔드는 조화 하중, Rayleigh 감쇠
 - [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   캠벨 선도, 두 좌표계의 선회, 안정성, 임계 회전수
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
