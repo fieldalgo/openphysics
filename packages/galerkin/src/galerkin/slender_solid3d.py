@@ -2,20 +2,26 @@
 # SPDX-License-Identifier: Apache-2.0
 """Whether tetrahedra are too few or too long for a slender or thin supported solid to bend.
 
-``slender_solids`` reads the mesh and the supports, before any solve. See docs/packages/galerkin/slender_solid3d.md.
+``slender_solids`` reads the mesh and the supports. The 3D structural solvers warn with its result
+(``LinearTetrahedraLockingWarning``, ``CoarseThinPlateWarning``). See docs/packages/galerkin/slender_solid3d.md.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import math
+import warnings
 
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+from ._public import refuse_text
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["SlenderSolid3D", "slender_solids"]
+__all__ = ["CoarseThinPlateWarning", "LinearTetrahedraLockingWarning", "SlenderSolid3D", "slender_solids",
+           "slender_solids_reported"]
 
 #: four-node tetrahedra: fewer elements than this across the thickness are reported
 MIN_ACROSS = 6
@@ -30,6 +36,17 @@ MAX_PLATE_RATIO = 1
 PLATE_ELEMENTS = 2
 #: relative rounding allowance of the comparisons
 ROUNDING = 1e-9
+
+
+_REPORTED = ContextVar("slender_solids_reported", default=False)
+
+
+class LinearTetrahedraLockingWarning(UserWarning):
+    """Four-node tetrahedra are too few across a slender solid: the result is too stiff in bending."""
+
+
+class CoarseThinPlateWarning(UserWarning):
+    """Ten-node tetrahedra are too long for a thin plate: the result is too stiff in bending."""
 
 
 @dataclass(frozen=True)
@@ -64,7 +81,7 @@ def _groups(labels):
     return np.split(order, np.flatnonzero(np.diff(labels[order])) + 1)
 
 
-def slender_solids(mesh, prescribed_displacement) -> list:
+def slender_solids(mesh, *, prescribed_displacement) -> list:
     """The solids of a ``Mesh3D`` or ``QuadraticMesh3D`` (metres) that bend on too few or too long elements, worst first.
 
     ``prescribed_displacement`` is the solvers': its (node, component) keys are the supports, whatever their values. A
@@ -83,6 +100,7 @@ def slender_solids(mesh, prescribed_displacement) -> list:
         order, linear = 1, mesh
     else:
         raise TypeError("slender_solids takes a galerkin.Mesh3D or QuadraticMesh3D")
+    refuse_text("prescribed_displacement", prescribed_displacement)
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tets, dtype=np.int64)
     rows = np.repeat(tets[:, 0], tets.shape[1] - 1)
@@ -127,3 +145,36 @@ def slender_solids(mesh, prescribed_displacement) -> list:
 
 def _severity(solid):
     return 1 / solid.elements_across if solid.element_order == 1 else solid.plate_ratio
+
+
+@contextmanager
+def slender_solids_reported():
+    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself."""
+    token = _REPORTED.set(True)
+    try:
+        yield
+    finally:
+        _REPORTED.reset(token)
+
+
+def warn_slender_solids(mesh, prescribed_displacement):
+    """The solvers' warning, one a solve, at the line that called the solver; nothing inside ``slender_solids_reported``."""
+    if _REPORTED.get():
+        return
+    found = slender_solids(mesh, prescribed_displacement=prescribed_displacement)
+    if not found:
+        return
+    solid = found[0]
+    others = "" if len(found) == 1 else f" ({len(found)} separate solids are; this is the worst)"
+    said = (f"the solid is {solid.thickness:.3g} m thick along {'xyz'[solid.axis]} and reaches {solid.reach:.3g} m from its "
+            "supports")
+    if solid.element_order == 1:
+        warnings.warn(f"{said}, with about {solid.elements_across:.2g} four-node tetrahedra across the thickness{others}: "
+                      "too stiff in bending, so deflections come out too small and frequencies too high. Use at least "
+                      f"{MIN_ACROSS} across the thickness, or second-order elements (QuadraticMesh3D, galerkin.hexahedra). "
+                      "A solid that does not bend is not affected", LinearTetrahedraLockingWarning, stacklevel=3)
+    else:
+        warnings.warn(f"{said}, on ten-node tetrahedra about {solid.element_extent:.3g} m long{others}: too stiff in a thin "
+                      "plate held on its sides, so deflections come out too small and frequencies too high. Use elements "
+                      f"of at most {solid.advised_extent:.3g} m, or a shell (galerkin.shell)", CoarseThinPlateWarning,
+                      stacklevel=3)

@@ -29,6 +29,9 @@ print(np.abs(result.displacement).max(), result.base_shear)     # m, N
 
 All inputs are SI numbers. The spectrum values above are for illustration only.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Design spectrum
 
 `DesignSpectrum(*, modal_damping_ratio, frequency=None, period=None, spectral_acceleration=None,

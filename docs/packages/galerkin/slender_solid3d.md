@@ -5,7 +5,8 @@
 [galerkin overview](overview.md)
 
 A bar or a plate modelled as a 3D solid bends, and tetrahedra can be far too stiff for that without any sign in the
-result. `slender_solids` says, from the mesh and the supports and before any solve, which solids are at risk.
+result. `slender_solids` says, from the mesh and the supports alone, which solids are at risk, and the structural solvers
+warn with it.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -13,16 +14,24 @@ from galerkin.slender_solid3d import slender_solids
 
 mesh = box_mesh(0.12, 0.018, 0.012, 24, 4, 3)
 clamp = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
-for solid in slender_solids(mesh, clamp):
+for solid in slender_solids(mesh, prescribed_displacement=clamp):
     print("xyz"[solid.axis], solid.elements_across, "elements across; use at most", solid.advised_extent, "m")
 ```
 
-The solvers do not call it. The 3D structure documents of simcase do, and turn it into the warnings
+These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` (four-node tetrahedra) or
+`CoarseThinPlateWarning` (ten-node) for the worst solid, at the line that called them: `solve_elasticity_3d`,
+`solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
+`solve_structural_transient_3d`, `solve_random_vibration_3d` and `solve_response_spectrum_3d`; and `solve_linear_buckling_3d`
+and `solve_prestressed_modes_3d` through the static solve of their prestress. A warning changes no result. Silence a solve you have checked with
+`warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
+its solves in `with slender_solids_reported():`.
+
+The 3D structure documents of simcase turn the same result into the warnings
 [`W-P1-LOCKING` and `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending).
 
 ## What is reported
 
-`slender_solids(mesh, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the
+`slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the
 solvers take them, and returns a list of `SlenderSolid3D`, worst first. Along each of x, y and z, for each solid (tetrahedra
 joined by shared nodes):
 

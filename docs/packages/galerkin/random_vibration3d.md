@@ -22,6 +22,9 @@ tip = mesh.boundary["x1"]
 print(response.rms_displacement[tip, 2].mean(), response.effective_mass / response.total_mass)
 ```
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Model
 
 Lengths are in metres. Young's modulus (Pa), Poisson ratio and density (kg/m³) are scalars or region mappings, as for [structural modes](structural_modes3d.md). Every supported (node, component) pair moves with one rigid base translation along `excitation_direction`, which is normalized. Prescribed displacements must be zero: they are measured relative to the base. Remaining surfaces are traction-free.

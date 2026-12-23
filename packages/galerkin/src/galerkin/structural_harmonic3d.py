@@ -13,6 +13,7 @@ from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
 
@@ -94,6 +95,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    warn_slender_solids(mesh, prescribed_displacement)
     force = _elasticity3d.applied_load(mesh, volumes, body_force_density, traction, complex_amplitude=True).ravel()
     stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[:, free]
     mass = _elasticity3d.mass_matrix(mesh, density)[:, free]

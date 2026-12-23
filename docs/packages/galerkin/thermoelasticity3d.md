@@ -53,6 +53,9 @@ tetrahedron with hydrostatic stress −E α ΔT/(1 − 2ν), and support reactio
 equal to volume times stress acting on each barycentric basis gradient. The
 tests also cover zero temperature rise and signed region-specific expansion.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Perfect mechanical bonds
 
 Pass `bonded_interfaces=[("heater_z0", "substrate_z1")]` for two matching

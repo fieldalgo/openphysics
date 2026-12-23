@@ -6,6 +6,7 @@ from . import _elasticity3d, _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["ThermoelasticOperator3D", "solve_thermoelasticity_3d"]
 
@@ -68,6 +69,7 @@ def solve_thermoelasticity_3d(
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
         direct_fallback=direct_fallback,
     )
+    warn_slender_solids(mesh, prescribed_displacement)
     return Elasticity3DResult(**fields)
 
 

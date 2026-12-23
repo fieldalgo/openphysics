@@ -5,7 +5,7 @@
 [galerkin 개요](overview.md)
 
 막대나 판을 3D 고체로 모델링하면 휘는데, 사면체는 이때 지나치게 뻣뻣할 수 있고 결과에는 아무 표시가 없습니다.
-`slender_solids`는 풀이 전에 메시와 받침만 보고 위험한 고체를 알려 줍니다.
+`slender_solids`는 메시와 받침만 보고 위험한 고체를 알려 주고, 구조 풀이 함수는 이것으로 경고합니다.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -13,16 +13,23 @@ from galerkin.slender_solid3d import slender_solids
 
 mesh = box_mesh(0.12, 0.018, 0.012, 24, 4, 3)
 clamp = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
-for solid in slender_solids(mesh, clamp):
+for solid in slender_solids(mesh, prescribed_displacement=clamp):
     print("xyz"[solid.axis], solid.elements_across, "elements across; use at most", solid.advised_extent, "m")
 ```
 
-풀이 함수는 이것을 부르지 않습니다. simcase의 3D 구조 문서는 이것을 불러
+다음 풀이 함수는 이것을 스스로 불러, 가장 나쁜 고체에 대해 `LinearTetrahedraLockingWarning`(4절점)이나 `CoarseThinPlateWarning`(10절점)을
+부른 자리에서 한 번 냅니다: `solve_elasticity_3d`, `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`,
+`solve_structural_modes_3d`, `solve_structural_harmonic_3d`, `solve_structural_transient_3d`, `solve_random_vibration_3d`,
+`solve_response_spectrum_3d`. `solve_linear_buckling_3d`와 `solve_prestressed_modes_3d`는 예응력을 구하는 정적 풀이에서 냅니다. 경고는 결과를
+바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
+직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다.
+
+simcase의 3D 구조 문서는 같은 결과를
 [`W-P1-LOCKING`과 `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) 경고로 바꿉니다.
 
 ## 알리는 조건
 
-`slender_solids(mesh, prescribed_displacement)`는 미터 단위의 `Mesh3D`나 `QuadraticMesh3D`와, 풀이 함수에 주는 것과 같은
+`slender_solids(mesh, *, prescribed_displacement)`는 미터 단위의 `Mesh3D`나 `QuadraticMesh3D`와, 풀이 함수에 주는 것과 같은
 받침을 받아 `SlenderSolid3D` 목록을 나쁜 것부터 돌려줍니다. 절점을 공유해 이어진 고체마다 x, y, z 축을 하나씩 봅니다.
 
 | 양 | 뜻 |

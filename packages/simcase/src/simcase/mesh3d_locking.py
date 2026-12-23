@@ -4,7 +4,19 @@
 diagnostic of the document, raised before the solve and acknowledged by the physics entry's ``accept``."""
 from __future__ import annotations
 
+import functools
+
 LINEAR, QUADRATIC = "W-P1-LOCKING", "W-P2-THIN-PLATE"
+
+
+def reported(solve):
+    """Decorator of a kind's solve: galerkin's own warning of the same solid is not raised a second time."""
+    @functools.wraps(solve)
+    def quiet(*args, **kwargs):
+        from galerkin.slender_solid3d import slender_solids_reported
+        with slender_solids_reported():
+            return solve(*args, **kwargs)
+    return quiet
 
 
 def warn(doc, mesh, fixed, instead=None, note=None) -> None:
@@ -14,7 +26,7 @@ def warn(doc, mesh, fixed, instead=None, note=None) -> None:
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
-    found = slender_solids(mesh, fixed)
+    found = slender_solids(mesh, prescribed_displacement=fixed)
     if not found:
         return
     solid = found[0]

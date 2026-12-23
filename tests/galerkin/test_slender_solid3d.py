@@ -5,13 +5,23 @@
 The four-node rule is measured on documents in tests/simcase/test_mechanics3d_p1_locking.py. Here: the geometry of the
 rule, and the ten-node rule on a plate it was not chosen from, against the Navier series of a thin plate plus shear.
 """
+import warnings
+
 import numpy as np
 import pytest
 
-from galerkin import QuadraticMesh3D
+from galerkin import QuadraticMesh3D, slender_solid3d
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
-from galerkin.slender_solid3d import slender_solids
+from galerkin.random_vibration3d import solve_random_vibration_3d
+from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
+from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, slender_solids,
+                                      slender_solids_reported)
+from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
+from galerkin.structural_modes3d import solve_structural_modes_3d
+from galerkin.structural_transient3d import solve_structural_transient_3d
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history_3d
 
 CUTS = [(0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)]
 
@@ -35,7 +45,7 @@ def hold(mesh, axis, value, components=(0, 1, 2)):
 @pytest.mark.parametrize("scale", [1.0, 1e-6])
 def test_a_cantilever_is_reported_with_its_lengths(scale):
     mesh = box(10 * scale, 4 * scale, 1 * scale, 40, 16, 4)
-    solid, = slender_solids(mesh, hold(mesh, 0, 0.0))
+    solid, = slender_solids(mesh, prescribed_displacement=hold(mesh, 0, 0.0))
     assert (solid.axis, solid.element_order) == (2, 1)
     np.testing.assert_allclose([solid.thickness, solid.reach, solid.element_extent, solid.advised_extent],
                                np.array([1, 10, 0.25, 0.125]) * scale, rtol=1e-12)
@@ -44,14 +54,14 @@ def test_a_cantilever_is_reported_with_its_lengths(scale):
 
 def test_enough_elements_or_a_held_base_are_not_reported():
     fine = box(10, 1, 1, 60, 6, 6)
-    assert slender_solids(fine, hold(fine, 0, 0.0)) == []
+    assert slender_solids(fine, prescribed_displacement=hold(fine, 0, 0.0)) == []
     plate = box(10, 10, 1, 10, 10, 1)
-    assert slender_solids(plate, hold(plate, 2, 0.0)) == []
+    assert slender_solids(plate, prescribed_displacement=hold(plate, 2, 0.0)) == []
     cube = box(1, 1, 1, 2, 2, 2)
-    assert slender_solids(cube, hold(cube, 0, 0.0)) == []
+    assert slender_solids(cube, prescribed_displacement=hold(cube, 0, 0.0)) == []
     for thin in (plate, cube):
         q = QuadraticMesh3D.from_mesh(thin)
-        assert slender_solids(q, hold(q, 2, 0.0)) == []
+        assert slender_solids(q, prescribed_displacement=hold(q, 2, 0.0)) == []
 
 
 def test_each_solid_is_read_alone_and_the_worst_comes_first():
@@ -60,15 +70,15 @@ def test_each_solid_is_read_alone_and_the_worst_comes_first():
     offsets = np.cumsum([0, a.num_nodes, b.num_nodes])
     mesh = Mesh3D(np.vstack([m.nodes for m in (a, b, cube)]),
                   np.vstack([m.tets + o for m, o in zip((a, b, cube), offsets)]))
-    found = slender_solids(mesh, hold(mesh, 0, 0.0))
+    found = slender_solids(mesh, prescribed_displacement=hold(mesh, 0, 0.0))
     assert [round(s.elements_across, 9) for s in found] == [2, 4]
 
 
 def test_nonzero_prescribed_displacements_are_supports_and_other_meshes_are_refused():
     mesh = box(10, 1, 1, 10, 1, 1)
-    assert len(slender_solids(mesh, {k: 1e-6 for k in hold(mesh, 0, 0.0)})) == 1
+    assert len(slender_solids(mesh, prescribed_displacement={k: 1e-6 for k in hold(mesh, 0, 0.0)})) == 1
     with pytest.raises(TypeError, match="Mesh3D or QuadraticMesh3D"):
-        slender_solids(mesh.nodes, {})
+        slender_solids(mesh.nodes, prescribed_displacement={})
 
 
 def thin_plate(a, b, t):
@@ -90,11 +100,14 @@ def test_long_ten_node_elements_on_a_plate_are_reported_when_they_are_wrong(reac
     mesh = QuadraticMesh3D.from_mesh(box(2 * reach, reach, 1, n, m, 1))
     fixed = {**hold(mesh, 0, 0.0, (0,)), **hold(mesh, 1, 0.0, (1,)),
              **hold(mesh, 0, 2.0 * reach, (1, 2)), **hold(mesh, 1, float(reach), (0, 2))}
-    result = solve_elasticity_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.0, prescribed_displacement=fixed,
-                                 body_force_density=(0, 0, -1.0))
+    with warnings.catch_warnings(record=True) as raised:
+        warnings.simplefilter("always")
+        result = solve_elasticity_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.0, prescribed_displacement=fixed,
+                                     body_force_density=(0, 0, -1.0))
+    assert [w.category for w in raised] == ([CoarseThinPlateWarning] if coarse else [])
     centre = np.flatnonzero((mesh.nodes[:, 0] == 0) & (mesh.nodes[:, 1] == 0))
     error = -result.displacement[centre, 2].mean() / thin_plate(4 * reach, 2 * reach, 1) - 1
-    found = slender_solids(mesh, fixed)
+    found = slender_solids(mesh, prescribed_displacement=fixed)
     print(f"plate reach {reach}, {n} x {m} elements: ratio {(2 * reach / n) ** 2 / reach:.2f}, error {error:+.1%}")
     if coarse:
         assert len(found) == 1 and 2 <= found[0].plate_ratio <= 3 and error < -0.05
@@ -105,4 +118,58 @@ def test_long_ten_node_elements_on_a_plate_are_reported_when_they_are_wrong(reac
 
 def test_ten_node_bars_are_not_reported():
     mesh = QuadraticMesh3D.from_mesh(box(100, 1, 1, 8, 1, 1))
-    assert slender_solids(mesh, hold(mesh, 0, 0.0)) == []
+    assert slender_solids(mesh, prescribed_displacement=hold(mesh, 0, 0.0)) == []
+
+
+# ----------------------------------------------------------------------------- the solvers' warnings (M0, M1)
+
+ELASTIC = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
+DENSE = {**ELASTIC, "mass_density": 7850.0}
+HOT = {**ELASTIC, "stress_free_temperature": 300.0, "linear_expansion_coefficient": 1e-5}
+SHAKE = {**DENSE, "excitation_direction": (0, 0, 1), "mode_count": 2}
+WEIGHT = {"body_force_density": (0, 0, -1e4)}
+SOLVERS = {
+    "elasticity": lambda m, u: solve_elasticity_3d(m, prescribed_displacement=u, **ELASTIC, **WEIGHT),
+    "thermoelasticity": lambda m, u: solve_thermoelasticity_3d(
+        m, temperature=np.full(m.num_nodes, 320.0), prescribed_displacement=u, **HOT),
+    "thermoelasticity history": lambda m, u: solve_thermoelasticity_history_3d(
+        m, time=[0.0, 1.0], temperature=np.full((2, m.num_nodes), 320.0), prescribed_displacement=u, **HOT),
+    "modes": lambda m, u: solve_structural_modes_3d(m, prescribed_displacement=u, **DENSE),
+    "harmonic": lambda m, u: solve_structural_harmonic_3d(m, prescribed_displacement=u, frequency=[10.0], **DENSE,
+                                                          **WEIGHT),
+    "transient": lambda m, u: solve_structural_transient_3d(m, time=[0.0, 1e-3], prescribed_displacement=u, **DENSE,
+                                                            **WEIGHT),
+    "random vibration": lambda m, u: solve_random_vibration_3d(
+        m, prescribed_displacement=u, frequency=[1.0, 1e6], base_acceleration_spectral_density=[1.0, 1.0],
+        modal_damping_ratio=0.05, **SHAKE),
+    "response spectrum": lambda m, u: solve_response_spectrum_3d(
+        m, prescribed_displacement=u, combination="srss", spectrum=DesignSpectrum(
+            modal_damping_ratio=0.05, frequency=[1.0, 1e7], spectral_acceleration=[1.0, 1.0]), **SHAKE)}
+
+
+def arrays(result):
+    steps = getattr(result, "steps", None)
+    if steps is not None:
+        return [a for step in steps for a in arrays(step)]
+    names = [n for n in dir(result) if not n.startswith("_")]
+    return [v for v in (getattr(result, n) for n in names) if isinstance(v, np.ndarray)]
+
+
+@pytest.mark.parametrize("name", SOLVERS)
+def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(name, monkeypatch):
+    mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
+    clamp = hold(mesh, 0, 0.0)
+    with pytest.warns(LinearTetrahedraLockingWarning, match="too stiff in bending.*at least 6 across") as raised:
+        warned = SOLVERS[name](mesh, clamp)
+    assert len(raised) == 1 and raised[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with slender_solids_reported():
+            plain = SOLVERS[name](mesh, clamp)
+        SOLVERS[name](mesh, hold(mesh, 2, 0.0))             # held on its base: nothing bends
+        cube = box(0.01, 0.01, 0.01, 2, 2, 2)
+        SOLVERS[name](cube, hold(cube, 0, 0.0))
+    a, b = arrays(warned), arrays(plain)
+    assert len(a) == len(b) > 0 and all(np.array_equal(x, y) for x, y in zip(a, b))
+    with pytest.warns(LinearTetrahedraLockingWarning):      # the block above has ended
+        slender_solid3d.warn_slender_solids(mesh, clamp)

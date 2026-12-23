@@ -496,6 +496,7 @@ def _finish(doc, result, lines, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.response_spectrum3d import solve_response_spectrum_3d
     name, _p = doc.sole_physics()
@@ -531,6 +532,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                                                                      zip(AXES, response.base_shear))], verbose)
 
 
+@mesh3d_locking.reported
 def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.random_vibration3d import solve_random_vibration_3d
     name, p = doc.sole_physics()

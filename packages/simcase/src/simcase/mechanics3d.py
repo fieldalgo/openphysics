@@ -716,6 +716,7 @@ def heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs):
     return {**heat_kwargs, "prescribed_temperature": dict(sorted(dofs.items())), "element_order": 2}
 
 
+@mesh3d_locking.reported
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -784,6 +785,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     """``_solve`` at element_order 2: one ``QuadraticMesh3D`` of the mesh for the heat and the solid; the fixed
     temperatures and the supports hold every ten-node dof of their faces; the solid takes the temperature of
@@ -1525,6 +1527,7 @@ def check_elasticity3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, fixed, by_key)
 
 
+@mesh3d_locking.reported
 def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.elasticity3d import solve_elasticity_3d
     name, _p = doc.sole_physics()
@@ -1845,6 +1848,7 @@ def check_modes3d(document, mesh) -> None:
     _check_mode_count(doc, mesh, fixed)
 
 
+@mesh3d_locking.reported
 def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_modes3d import solve_structural_modes_3d
     name, _p = doc.sole_physics()
@@ -2202,6 +2206,7 @@ def check_buckling3d(document, mesh) -> None:
     _check_mode_count(doc, mesh, fixed)
 
 
+@mesh3d_locking.reported
 def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.buckling3d import solve_linear_buckling_3d
     name, _p = doc.sole_physics()
@@ -2624,6 +2629,7 @@ def check_harmonic3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, fixed, supports)
 
 
+@mesh3d_locking.reported
 def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     name, _p = doc.sole_physics()
@@ -3005,6 +3011,7 @@ def check_transient3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, fixed, supports)
 
 
+@mesh3d_locking.reported
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_transient3d import solve_structural_transient_3d
     name, _p = doc.sole_physics()
