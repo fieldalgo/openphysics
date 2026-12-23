@@ -312,6 +312,63 @@ def test_r_refusals_before_any_solve(make, code, path, monkeypatch):
     assert (err.code, err.path) == (code, path), str(err)
 
 
+# ----------------------------------------------------------------------------- the seam of a closed surface
+
+METRES_PER_RADIUS = {"m": 1.0, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}
+
+
+def tube(radius, unit, ymax, *, surface="cylinder", ymin=None, **domain):
+    """A clamped tube under a sideways traction, its arc from -ymax to ymax written in ``unit``."""
+    wall = f"{float(radius.split()[0]) / 50!r} {radius.split()[1]}"
+    return {"openphysics": "0.3", "name": "tube", "materials": {}, "mesh": {"subdivision_count": [4, 12]},
+            "geometry": {"length_unit": unit, "depth": None,
+                         "domain": {"xmin": 0, "xmax": 2, "ymin": -ymax if ymin is None else ymin, "ymax": ymax,
+                                    **domain}},
+            "physics": {"tube": {"type": "mechanics.shell3d", "surface": {"type": surface, "radius": radius},
+                                 "youngs_modulus": "70 GPa", "poisson_ratio": 0.3, "thickness": wall,
+                                 "traction": ["0 Pa", "0 Pa", "-1 kPa"], "held": {"left": ["clamped"]}}}}
+
+
+@pytest.mark.parametrize("radius,unit,ymax", [("1 m", "m", 3.14159265359), ("1 m", "m", 3.141592653589793),
+                                              ("1 mm", "mm", 3.141592654), ("1 um", "um", 3.141593),
+                                              ("1 nm", "nm", 3.142)])
+def test_seam_a_circumference_written_to_the_picometre_is_joined(radius, unit, ymax):
+    """pi R is no whole number of picometres, whatever the unit: the ends are joined all the same."""
+    done = run(Document.from_dict(tube(radius, unit, ymax)), verbose=False)
+    assert len(done.mesh.nodes) == 5 * 12 and done.summary()["mesh"]["closed"] is True
+    scale = METRES_PER_RADIUS[unit]
+    reference = galerkin.mesh.parametric_shell_mesh(
+        lambda q: np.stack([q[:, 0], np.sin(q[:, 1]), np.cos(q[:, 1])], 1), u_range=(0.0, 2.0),
+        v_range=(-np.pi, np.pi), nx=4, ny=12)
+    direct = galerkin.shell.solve_shell(reference, youngs_modulus=70e9, poisson_ratio=0.3, thickness=0.02,
+                                        traction=(0.0, 0.0, -1000.0), held={"left": "clamped"})
+    difference = np.abs(done.solved.displacement / scale - direct.displacement).max()
+    assert difference <= 1e-9 * np.abs(direct.displacement).max()
+
+
+@pytest.mark.parametrize("surface,domain", [("cylinder", {}), ("sphere", {"xmin": 1, "xmax": 3})])
+@pytest.mark.parametrize("unit,ymax,written", [("m", 3.14159265, "3.14159265359"), ("m", 3.141, "3.14159265359"),
+                                               ("mm", 3141.59, "3141.59265359")])
+def test_seam_an_almost_closed_surface_is_refused_with_the_number_that_closes_it(surface, domain, unit, ymax, written):
+    factor = {"m": 1, "mm": 1000}[unit]
+    domain = {"xmax": 2 * factor, **{k: v * factor for k, v in domain.items()}}
+    err = _refusal(lambda: Document.from_dict(tube("1 m", unit, ymax, surface=surface, **domain)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", "geometry.domain.ymax")
+    assert "almost closed" in str(err) and f'"ymin": -{written}, "ymax": {written}' in str(err)
+    Document.from_dict(tube("1 m", unit, float(written), surface=surface, **domain)).validate()   # as told
+
+
+def test_seam_a_real_slit_and_an_open_panel_stay_open():
+    for ymin, ymax in ((-3.13, 3.13), (0, 3.14159265359), (0.0, 3.0)):
+        done = run(Document.from_dict(tube("1 m", "m", ymax, ymin=ymin)), verbose=False)
+        assert len(done.mesh.nodes) == 5 * 13 and done.summary()["mesh"]["closed"] is False
+
+
+def test_seam_a_circumference_rounded_up_is_told_the_number():
+    err = _refusal(lambda: Document.from_dict(tube("1 m", "mm", 3141.6, xmax=2000)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.tube.surface.radius") and "3141.59265359" in str(err)
+
+
 def test_r_a_laminated_shell_needs_its_material_axis_and_others_refuse_the_ply_record():
     d = _load("shell_cross_ply_panel")
     d["physics"]["panel"].pop("material_axis")
