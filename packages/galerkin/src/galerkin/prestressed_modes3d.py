@@ -19,6 +19,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import positive_integer
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["PrestressedModes3DResult", "solve_prestressed_modes_3d"]
 
@@ -71,6 +72,7 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement, four_node=False)   # four-node tetrahedra: LockingWarning
     mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))[free][:, free]
     elastic_all = buckling3d.elastic_stiffness(mesh, youngs_modulus, poisson_ratio)
     elastic = elastic_all[free][:, free]

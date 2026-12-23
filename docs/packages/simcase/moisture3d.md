@@ -59,6 +59,7 @@ The geometry, [mesh routes](thermal_steady3d.md#mesh-routes) and boundary names 
 | `physics.<name>.initial_relative_humidity` | required, uniform: `"0 %"`, `"40 %"` or a number from 0 to 1 |
 | `physics.<name>.prescribed_relative_humidity` | required: `{boundary: humidity}`, held from the first study time on |
 | `physics.<name>.supports` | required by `mechanics.hygrothermal3d`: the [supports](mechanics_thermoelastic3d.md#supports) and rigid-motion rule of `mechanics.thermoelastic3d` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`, for `mechanics.hygrothermal3d`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING` and `W-P2-THIN-PLATE`) |
 | `physics.<name>.temperature`, `stress_free_temperature` | optional, both or neither: one uniform temperature during the exposure |
 | `physics.<name>.stress_free_relative_humidity` | optional: the humidity without swelling strain; the dry state by default |
 | `physics.<name>.element_order` | `1` (default) or `2` (ten-node tetrahedra) for the stress; the diffusion is linear |

@@ -74,6 +74,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
@@ -139,6 +140,37 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 
 `"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 변위가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
 응력이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
+## 굽힘에 요소가 모자랄 때의 경고
+
+`W-P1-LOCKING`(경고, `mesh.element_size`)은 x, y, z 가운데 한 축에서 물체가 다음 둘을 모두 만족하면 풀이 전에 납니다.
+
+- 받침에서 두께의 2배 이상 뻗어 있습니다. 그 축에 수직인 평면에서, 가장 먼 절점부터 그 축 변위가 묶인 가장 가까운 절점까지의
+  거리입니다. 밑면 전체를 고정한 물체에서는 0입니다.
+- 그 두께에 걸친 요소가 6개보다 적습니다. 그 축 방향 폭을 요소 크기로 나눈 값입니다. 요소 크기는 물체
+  부피의 절반이 그 크기 이상인 사면체에 들어 있는 값이고, 사면체의 크기는 x, y, z 방향 폭 중 가장 큰 것입니다.
+
+| 두께에 걸친 요소 | 끝 처짐, 길이가 두께의 2–5배인 외팔보 | 첫 진동수, 폭 = 두께 | 첫 진동수, 폭 = 길이 |
+|---|---|---|---|
+| 1 | −65 … −76 % | +28 … +50 % | +61 … +93 % |
+| 2 | −42 … −45 % | +10 … +13 % | +29 … +34 % |
+| 4 | −18 … −19 % | +3 … +4 % | +10 … +11 % |
+| 6 | −8 … −10 % | +2 … +3 % | +5 % |
+| 8 | −5 … −6 % | +1 % | +3 % |
+
+기준은 27절점 육면체 메시입니다. 문턱은 이 표를 보고 정했습니다. 표에 쓰지 않은 세 경우(양끝을 고정한 보, 옆면을 고정한 판,
+열 층을 쌓은 띠)에서 처짐은 요소 4개일 때 7–17 % 작고 경고가 났으며, 7개일 때 4–7 % 작고 경고가 없었습니다.
+
+선형 사면체를 쓰는 다른 3D 구조 종류도 이 경고를 냅니다: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`, `harmonic3d`,
+`transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`, `prestressed_modes3d`, `rotating_modes3d`. `element_order: 2`인 `thermoelastic3d`, `buckling3d`, `hygrothermal3d`,
+`prestressed_modes3d`, `rotating_modes3d`는
+대신 `W-P2-THIN-PLATE`를 냅니다. 얇은 판에 긴 10절점 사면체를 쓴 경우로, 요소 크기의 제곱이 두께와 뻗은 거리의 곱보다 클 때입니다. 두 규칙은
+[`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md)에 있고, 길이가 두께의 1000배일 때까지 잰 값도 거기에 있습니다.
+
+이 검사는 하중을 보지 않습니다. 그래서 당김이나 압축만 받는 막대에도 경고하며, 그때는 `accept`로 인정합니다. 인정하지 않으면
+`simcase run --strict`는 3으로 끝납니다. 떨어진 물체마다 외곽 상자만 읽으므로 두꺼운 물체의 얇은 부분, 관, 껍데기, L자, 다른
+방향으로 얇은 물체는 놓칩니다. 두께의 2배보다 짧은 물체도 알리지 않지만, 거친 메시에서는 역시 부정확합니다. 옆으로 민
+정육면체는 요소 2개에서 33 % 덜 움직입니다. 경고는 결과를 바꾸지 않습니다.
 
 ## 결과
 
