@@ -50,6 +50,7 @@ def example():
     return data
 
 
+@pytest.mark.slow
 def test_the_shipped_example_has_enough_elements_across():
     result = run(Document.load(EXAMPLE), verbose=False)
     assert not [d for d in result.doc.diagnostics if d.severity == "warning"]
