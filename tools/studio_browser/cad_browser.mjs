@@ -2368,7 +2368,7 @@ try {
     };
     const importRow = tab => tab.evaluate(() => { const li = document.querySelector('li[data-kind="import"]'); if (!li) return null;
       const sw = li.querySelector('.cad-step-swatch');
-      return {title: li.querySelector('span[translate="no"]')?.textContent ?? null, swatch: sw ? getComputedStyle(sw).backgroundColor : null}; });
+      return {title: li.querySelector('span.cad-feature-title')?.textContent ?? null, swatch: sw ? getComputedStyle(sw).backgroundColor : null}; });
     const replaceWith = async (tab, path) => {
       await tab.setInputFiles('#cad-step-files input[data-replace-file]', path);
       await tab.waitForSelector('#cad-step-files .cad-step-files-kept', {timeout: 180000}).catch(() => {});
@@ -2405,7 +2405,7 @@ try {
       result.saved?.version === 16 && result.saved.import?.name === 'nist_ctc_01_asme1_rd'
       && Array.isArray(color) && Math.abs(color[0] - 0.5960632) < 1e-6 && Math.abs(color[2] - 0.68625927) < 1e-6
       && /^import\d+ · body\d+ “nist_ctc_01_asme1_rd” from nist_ctc_01_asme1_rd\.stp · #101/.test(result.imported?.title ?? '') && result.imported.swatch === 'rgb(152, 170, 175)'
-      && result.reopened?.title === result.imported.title && result.reopened.swatch === 'rgb(152, 170, 175)'
+      && result.reopened?.title === result.imported.title.replace(/ from (\S+) · #/, ' · $1에서 · #') && result.reopened.swatch === 'rgb(152, 170, 175)'
       && result.kept_en?.length === 1 && new RegExp(`^The new file gives ${result.saved.import.id} the colour #ff0000; the model keeps its own \\(#98aaaf\\)\\. Rename or recolour it to take the file's\\.$`).test(result.kept_en[0])
       && result.kept_ko?.length === 1 && new RegExp(`^새 파일은 ${result.saved.import.id}에 색 #ff0000을\\(를\\) 줍니다\\. 모델은 자기 값\\(#98aaaf\\)을 지킵니다\\.`).test(result.kept_ko[0]),
       result);
@@ -2548,7 +2548,7 @@ try {
     tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     tab.on('pageerror', e => errors.push(String(e)));
     await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
-    const tree = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="import"] > span[translate="no"], li[data-kind="repair"] > span[translate="no"]')].map(s => s.textContent));
+    const tree = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="import"] > span.cad-feature-title, li[data-kind="repair"] > span.cad-feature-title')].map(s => s.textContent));
     const measure = () => tab.evaluate(() => document.getElementById('cad-measure')?.textContent ?? null);
     const settle = async () => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(600); };
     // a surface model is offered no repair
@@ -2625,7 +2625,7 @@ try {
       await t2.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 180000}).catch(() => {});
       await t2.waitForTimeout(1500);
       await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 60000}).catch(() => {});
-      result[`sewn_${lang}`] = await t2.evaluate(() => ({tree: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+      result[`sewn_${lang}`] = await t2.evaluate(() => ({tree: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent),
         report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent),
         measure: document.getElementById('cad-measure')?.textContent ?? null}));
       await t2.close();
@@ -2698,7 +2698,7 @@ try {
         keepFailed: document.getElementById('cad-prep-keep-failed')?.textContent ?? null,
         report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
     };
-    const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+    const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent));
     const settle = async tab => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(800); };
     for (const lang of made.plate ? ['en', 'ko'] : []) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -2787,7 +2787,7 @@ try {
       await t2.click('.cad-step-repair').catch(() => {});
       await t2.click('#cad-step-import').catch(() => {});
       await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 180000}).catch(() => {});
-      result.offerTree = await t2.evaluate(() => ({rows: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+      result.offerTree = await t2.evaluate(() => ({rows: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent),
         report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
       await t2.close();
     }
@@ -2825,7 +2825,7 @@ try {
       const bar = async () => { await tab.waitForSelector('#cad-task:not([hidden])', {timeout: 5000}).catch(() => {}); await tab.waitForTimeout(1300);
         return tab.evaluate(() => document.getElementById('cad-task')?.hidden === false ? document.getElementById('cad-task-text').textContent : null); };
       const stop = async () => { await tab.click('#cad-task-stop').catch(() => {}); await tab.waitForTimeout(800); };
-      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent));
       // the solid list waits; Stop: nothing imported
       await hold('/api/model3d/cad/step-list');
       await tab.setInputFiles('#step-file', box);
@@ -2897,7 +2897,7 @@ try {
       tab.on('pageerror', e => errors.push(String(e)));
       await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
       const r = result[lang] = {};
-      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent));
       const set = async (sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.dispatchEvent(sel, 'change').catch(() => {}); };
       const previewed = async () => { await tab.click('#cad-prep-preview').catch(() => {}); await tab.waitForTimeout(300);
         await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(500);
