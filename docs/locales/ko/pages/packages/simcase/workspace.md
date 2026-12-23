@@ -901,6 +901,12 @@ via는 언제나 산화막만 지납니다. 산화막 두께 칸은 *= t_ox (10 
 묶음의 두 번째 카드 **Copper via through a slab (3D heat)**(`via-slab-3d`)는 m 단위, 2 × 2 m 영역(z는 0–1 m)의 3d 구성
 요소로, 배경은 `slab`(k = 1 W/(m K))이고 원기둥 `via` 하나(x–y 중심에서 r = 0.3 m, 슬래브 전체를 지남, `copper`, k = 100
 W/(m K))가 있습니다: meshloom의 `via_in_slab` builder 형상([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3)).
+두 카드 모두 컴파일된 3D 메시 생성기 meshloom으로 메시를 만듭니다. meshloom은 simcase의 의존성이 아니며 이 버전에서는
+PyPI에 없습니다. meshloom이 없는 서버에서는 **실행** 전에 모델 검사가 메시지에 이를 알립니다: "이 모델의 메시를 만들려면
+컴파일된 3D 메시 생성기 meshloom이 필요한데, 이 Studio 서버에 설치되어 있지 않습니다. 이 버전의 meshloom은 PyPI에
+없으므로, 저장소를 내려받아 Rust 도구로 빌드한 뒤(python -m pip install maturin -e packages/meshloom) Studio를 다시
+시작하세요." 컴파일된 커널 없이 설치된 meshloom도 같은 방식으로 알립니다. 돌출 경로로 meshloom 없이 메시를 추정하는 층
+구조 카드에서는 검사의 메시 거부로, builder 형상을 meshloom으로 그리는 비아 카드에서는 검사 전체의 거부로 알립니다.
 물리는 `z0`에 300 K, `z1`에 301 K, 나머지 바깥 면은 모두 단열입니다. 트리는 *1 Cylinder via* · *r 0.3 m · z 0–1 m*와
 *Form result* · *2 regions · 9 faces*로 읽히고, 보기는 형상을 표시용으로 그립니다(`via.side` 같은 곡면의 이름에 *Shape drawn for display; the mesh
 follows it to within its size*가 붙음). Mesh 1과 Run은 카드 1처럼 받습니다. 실행의 값에는 실행 자신의 *Heat rate through z0* 옆에

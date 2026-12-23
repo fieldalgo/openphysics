@@ -1064,6 +1064,14 @@ multiphysics models stay as they are, and the card of another model returns to i
 meshed by **Mesh 1** and solved by **Run** (below). A 3D model opened from a session file is headed by
 its card's title, else its document's `name`, else the file's name.
 
+Both cards mesh through meshloom, the compiled 3D mesher, which is not a simcase dependency and is not on PyPI in
+this version. On a server without it, the model's check says so in Messages before **Run**: "Meshing this model needs
+meshloom, the compiled 3D mesher, which is not installed on this Studio server. It is not on PyPI in this version:
+build it from a checkout with a Rust toolchain (python -m pip install maturin -e packages/meshloom), then restart
+Studio." A meshloom installed without its compiled kernel is said the same way. On the layer stack card, whose
+extrude route estimates the mesh without meshloom, this is the check's mesh refusal. On the via card, whose builder
+shape is drawn through meshloom, it is the whole check's refusal.
+
 The group's second card, **Copper via through a slab (3D heat)** (`via-slab-3d`), is a 3d component in
 m over a 2 × 2 m domain (z from 0 to 1 m), background `slab` (k = 1 W/(m K)), with one cylinder `via`
 (r = 0.3 m at the x–y centre, through the whole slab, `copper`, k = 100 W/(m K)): meshloom's
