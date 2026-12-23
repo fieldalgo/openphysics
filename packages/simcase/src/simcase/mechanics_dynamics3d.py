@@ -33,7 +33,7 @@ import warnings
 
 import numpy as np
 
-from . import mechanics3d as m3, prestress_notes, thermal3d as t3
+from . import anisotropic3d, mechanics3d as m3, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -288,6 +288,7 @@ def _slots_prestressed():
             refused("gravitational_acceleration", "give the weight as body_force_density: mass_density times the "
                     "gravitational acceleration"),
             refused("plane", f"{PRESTRESSED} solves the 3d body; plane is a 2D key"),
+            refused("material_axes", anisotropic3d.axes_refusal(PRESTRESSED)),
             refused("excitation_direction", f"{PRESTRESSED} finds free vibrations; it takes no excitation")]
     out += [refused(key, f"{PRESTRESSED} takes it from materials.<m>")
             for key in (*MATERIAL_KEYS, "linear_expansion_coefficient")]
