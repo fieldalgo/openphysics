@@ -266,6 +266,14 @@ class WallSurface:
         slope = np.einsum("wqni,wn->wqi", self._slopes, self._differences(potential))
         return float(np.sum(self.conductance[:, None]*self._weights*np.sum(slope**2, axis=-1)))
 
+    def heat(self, potential):
+        """{tag: W/m^(d-1)} the Joule heat of each thin wall over its size: the mean over the wall."""
+        slope = np.einsum("wqni,wn->wqi", self._slopes, self._differences(potential))
+        power = np.sum(self.conductance[:, None]*self._weights*np.sum(slope**2, axis=-1), axis=1)
+        ends = np.cumsum([len(wall.faces) for wall in self.walls])[:-1]
+        return {wall.tag: float(a.sum()/b.sum()) for wall, a, b in zip(
+            self.walls, np.split(power, ends), np.split(self.area, ends), strict=True)}
+
     def current(self, potential):
         """(W, d) A/m the sheet current at the middle of each face, which is its mean."""
         return -self.conductance[:, None]*np.einsum("wni,wn->wi", self._middle, self._differences(potential))
@@ -540,6 +548,10 @@ class PotentialTrace:
         """W, the Joule power of the thin walls."""
         return 0.0 if self.surface is None else self.surface.joule(self._deviation(trace))
 
+    def wall_heat(self, trace):
+        """{tag: W/m^2} the mean Joule heat of each thin wall."""
+        return {} if self.surface is None else self.surface.heat(self._deviation(trace))
+
     def wall_currents(self, trace):
         """{tag: (F, d) A/m} the sheet current of every thin wall, in the order of its faces in ``surface.walls``."""
         if self.surface is None:
@@ -608,6 +620,10 @@ class SpanwiseField:
 
     def wall_joule(self, trace):
         return self.wall*float(trace[0])**2
+
+    def wall_heat(self, trace):
+        """{tag: W/m^2} the Joule heat of each thin wall."""
+        return {tag: conductance*float(trace[0])**2 for tag, conductance in self.sheets.items()}
 
     def net(self, current, trace):
         """A, the current through the whole plane, that of the walls included."""

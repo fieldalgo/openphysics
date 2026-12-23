@@ -43,6 +43,7 @@ references and fixed thresholds.
 | 2D transient laminar natural convection (Boussinesq), per metre of depth: the steady engine's discretization with backward Euler then BDF2 in time, Newton with the exact Jacobian in every step, time-dependent boundary data and sources, restarts that continue BDF2, probes and heat rates per step | `galerkin.transient_buoyant_flow.solve_transient_buoyant_flow` | [Contract and validation](transient_buoyant_flow.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
 | Fully developed laminar flow of a liquid metal along a duct of any section in a transverse magnetic field at low magnetic Reynolds number: velocity, potential and current; insulating, thin conducting and perfectly conducting walls; graded mesh and a warning for the Hartmann and side layers | `galerkin.mhd_duct.solve_mhd_duct` | [Contract and validation](mhd_duct.md) | — |
+| Fully developed temperature in a liquid-metal duct with the flow's own Joule and viscous heat and solid walls: wall temperature above the bulk, Nusselt numbers, rise along the duct; the same heat as a source for conjugate heat transfer | `galerkin.duct_heat.solve_duct_heat` | [Contract and validation](duct_heat.md) | — |
 | Steady laminar liquid-metal flow in a given magnetic field at low magnetic Reynolds number, 2D and 3D: Taylor–Hood velocity and pressure solved together with a current that is conserved in every cell; insulating, thin conducting and perfectly conducting walls; direct solves, Hartmann numbers of some tens in 3D | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [Contract and validation](mhd.md) | — |
 | 3D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads, wall forces from consistent reactions | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [Contract and validation](transient_navier_stokes3d.md) | — |
 | 3D steady fluid–structure interaction: Taylor–Hood flow on the deformed fluid region coupled to a hyperelastic solid (St. Venant–Kirchhoff by default; P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration with IQN-ILS or Aitken; the transfer is the linear interpolation of the interface vertices and its transpose; the extruded Turek–Hron FSI1 slab and Richter's plate in a duct | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [Contract and validation](fsi3d.md) | — |
@@ -282,6 +283,8 @@ src/galerkin/
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
   mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
   _mhd_duct_common.py # its boundary conditions and element integrals (package-private)
+  duct_heat.py # fully developed temperature in a liquid-metal duct (P2), Nusselt numbers
+  _mhd_heat.py # the Joule and viscous heat of the liquid-metal results at quadrature points (package-private)
   _mhd_layers.py # cells through the Hartmann and side layers, and the warning for too few (package-private)
   mhd.py # steady 2D liquid-metal flow with its current in a given magnetic field
   mhd3d.py # the same in 3D on tetrahedra
@@ -548,6 +551,8 @@ project.
 [3D transient Navier–Stokes flow: BDF2, Newton per step, wall forces, validation](transient_navier_stokes3d.md).
 
 [Liquid-metal duct flow in a magnetic field: walls, layers, validation](mhd_duct.md).
+
+[Heat in liquid-metal flow: wall temperatures, Nusselt numbers, validation](duct_heat.md).
 
 [Liquid-metal flow in a magnetic field, 2D and 3D: coupling, charge conservation, validation](mhd.md).
 
