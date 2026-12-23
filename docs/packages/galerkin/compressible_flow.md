@@ -75,6 +75,13 @@ speed); it is 0 in a correct use.
 **When the gas pushes back at a `SubsonicInflow`** (it moves outward through the edge, so no inflow speed fits the
 totals), the inflow speed is clipped at 0 and the edge-stage is counted in `clipped_inflow_edge_stages`.
 
+**A `SubsonicOutflow` reached by supersonic gas** applies its pressure only if it exceeds the normal-shock pressure
+of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`; a shock then stands at the exit or moves upstream.
+At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+`ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
+supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
+started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
@@ -114,7 +121,7 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
 
@@ -226,4 +233,6 @@ code; their numbers are those above.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
+- A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
+  warned, above).
 - On structured split-square triangles a moving strong shock drives a transverse velocity near walls (K1).
