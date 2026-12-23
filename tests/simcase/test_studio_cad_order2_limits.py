@@ -86,6 +86,27 @@ def test_every_order_2_run_is_at_or_below_its_model(run):
     assert run["seconds"] <= cad_limits.time_s(kinds, run["tetrahedra"]) + 1e-9, run
 
 
+ROUTE = json.loads((Path(__file__).parent / "data" / "cad_memory_route_p2.json").read_text())["runs"]
+
+
+def route_ratio(run):
+    kinds = ["steady_heat_p2", "structural_p2"] if run["kind"] == "thermo_structural" else ["structural_p2"]
+    return run["peak_mb"] / cad_limits.memory_mb(kinds, run["tetrahedra"], 0, unknowns=run["unknowns"])
+
+
+def test_every_route_run_is_below_its_estimate_and_the_base_is_not_loose(monkeypatch):
+    """data/cad_memory_route_p2.json: public parts and a multi-body chip package, straight and curved, through the
+    job route. Each peak is at most 0.90 of its estimate at the default limit; the package of 1,531 tetrahedra,
+    which sets BASE_MB_P2, is the closest (0.899), so the base is not looser than its rule (CI's 22 MB) asks."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    assert len(ROUTE) >= 30 and {r["shape"] for r in ROUTE} == {"straight", "curved"}
+    ratios = {(r["model"], r["shape"]): route_ratio(r) for r in ROUTE}
+    assert max(ratios.values()) <= 0.90, max(ratios.items(), key=lambda kv: kv[1])
+    top = max(ratios, key=ratios.get)
+    assert top[0] == "package h 2, 6 asked" and ratios[top] > 0.85, top
+    assert all(route_ratio(dict(r)) <= 0.90 for r in ROUTE)
+
+
 class Jobs:
     def claim_slot(self, owner):
         return True
