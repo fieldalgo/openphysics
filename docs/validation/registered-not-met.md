@@ -1576,6 +1576,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
+- **Item** ([Large permeabilities](../packages/galerkin/magnetostatics_3d.md#large-permeabilities)): Gate: every accepted answer within 1e-10 of the reference in B; Result: **registered, not met** at `mu_r` = 1e6: 1.01e-10 and 1.81e-10 in two of 7; at most 1.8e-11 up to 1e5
+  - **Cause:** "The error grows as about 2e-16 times the ratio, the rounding of the load and of the flux density, so a smaller correction does not lower it."
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "every accepted answer within 1e-10 of the reference in B"
 
 ### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
 
@@ -3048,6 +3052,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
+
+### [em_magnetic3d.md](../packages/simcase/em_magnetic3d.md)
+
+- **Item** ([Large models](../packages/simcase/em_magnetic3d.md#large-models)): The estimate, against 0.7 to 1.5 times the measured peak on documents it was not fitted to: registered, not met. A first formula gave 2.17 times the peak on a flat slab. One with the flatness of the body gave 0.64 to 1.25 times on eight documents, two of them below 0.7: the fill of the factor jumps between close sizes of one shape, which the number of edges does not show. So a solve can run out of memory after a note, or rarely without one. The note's limit of 0.6 was chosen after these results and has not been checked on new documents.
+  - **Cause:** "the fill of the factor jumps between close sizes of one shape, which the number of edges does not show"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "against 0.7 to 1.5 times the measured peak on documents it was not fitted to"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
