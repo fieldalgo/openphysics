@@ -305,6 +305,8 @@ function extent(record,name,min=Infinity,max=-Infinity){
  * without time has its own range only (its model is as it always was). */
 /** A field's own colour range [lo, hi] (`range`, lo < hi, both finite), or null: the map then spans it at every
  * instant, whatever the values shown. */
+/** A unit as the notes write it after a number: none for a dimensionless field ("1" or none). */
+const noteUnit=u=>u&&u!=='1'?u:'';
 const fixedRange=f=>Array.isArray(f.range)&&f.range.length===2&&f.range.every(Number.isFinite)&&f.range[0]<f.range[1]?f.range:null;
 export function fieldModel(record,name,{range='all'}={}){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
@@ -320,9 +322,9 @@ export function fieldModel(record,name,{range='all'}={}){
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
   ...(f.absent?{absent:true,absentNote:f.absent_note??words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
- if(fixed){out.range='fixed';out.rangeNote=words('range_note_fixed',{min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(fixed){out.range='fixed';out.rangeNote=words('range_note_fixed',{min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
  else if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
-  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
  if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
