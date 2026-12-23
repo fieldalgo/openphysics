@@ -55,6 +55,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component of fluid regions, pressure, normal velocity and impedance per boundary, driven response at given frequencies or cavity modes
 - [Transient response of a supported 3D component (`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   one `3d` component, per-material E, ν and density, fixed and roller supports, step loads from rest, Rayleigh damping
+- [Fatigue life from a document's stress history (`results.fatigue`)](../packages/simcase/fatigue_life.md):
+  rainflow counting and Miner's sum over the thermal cycle or the vibration a 3D transient document stores
 - [Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md):
   one `3d` component, full piezoelectric tensors per material, fixed and roller supports, voltage and floating electrodes
 - [Resonance and antiresonance of a piezoelectric 3D component (`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):

@@ -186,5 +186,6 @@ P번 부른 결과와 비트까지 같다.
 - 균열 성장이 없다.
 - 피로 상수는 입력이다. physmat에는 피로 재료 데이터가 없다.
 - 세기는 이력마다 Python 반복문이다. 점이 많은 (S, P) 이력은 S × P에 비례해 시간이 든다.
-- simcase 문서와 Studio에서는 쓸 수 없다.
+- Studio에서는 쓸 수 없다. simcase 문서에서 `basquin_damage`는
+  [`results.fatigue`](../simcase/fatigue_life.md)이고, `coffin_manson_damage`는 Python에서만 쓴다.
 - Linux에서만 확인했다.
