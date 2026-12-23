@@ -61,7 +61,8 @@ if(request.action==='edit'){
  answer=out;
 }else if(request.action==='glyphs'){
  const d={model:M.decodeModel(request.check.model),loads:request.check.loads},s=M.scalesOf(d);
- answer={scales:s,h:M.glyphSize(d),releases:M.releaseGlyphs(d,request.doc),springs:M.springGlyphs(d,request.doc),
+ const plain=list=>list.map(g=>({...g,segments:Array.from(g.segments)}));
+ answer={scales:s,h:M.glyphSize(d),releases:plain(M.releaseGlyphs(d,request.doc)),springs:plain(M.springGlyphs(d,request.doc)),
   lines:M.lineLoadGlyphs(d,s),arrows:M.loadArrows(d,s),legend:M.arrowLegend(s),rows:M.drawnRows(d,request.doc)};
 }else if(request.action==='refusal'){
  const shown=M.shownPaths(request.doc);
