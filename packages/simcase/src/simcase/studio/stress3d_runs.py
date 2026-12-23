@@ -89,14 +89,25 @@ def _shown_component(message: str) -> str:
     return message[:found.start(group)] + COMPONENT + message[found.end(group):]
 
 
-def _refusal(exc: DocumentError):
-    """``(words, code, path)`` of an engine refusal: its one error diagnostic, or the refusal itself."""
+def refusal_of(exc: DocumentError, words):
+    """``(words, code, path)`` of an engine refusal, in ``words(code, path, message)``: its first error diagnostic,
+    with how many more there are, or the refusal itself when it has none. A refusal of several errors otherwise says
+    only that the document is refused."""
     errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
-    if len(errors) == 1:
-        d = errors[0]
-        return _words(d.code, d.path, d.message), d.code, d.path
+    if errors:
+        d, more = errors[0], len(errors) - 1
+        text = words(d.code, d.path, d.message)
+        if more:
+            text = f"{text} ({more} more {'error' if more == 1 else 'errors'} in the document; the first is shown)"
+        return text, d.code, d.path
     code, path = getattr(exc, "code", None), getattr(exc, "path", None)
-    return _words(code, path, getattr(exc, "message", None) or str(exc)), code, path
+    return words(code, path, getattr(exc, "message", None) or str(exc)), code, path
+
+
+def _refusal(exc: DocumentError):
+    """``(words, code, path)`` of an engine refusal: its first error diagnostic (and the count of the rest), or the
+    refusal itself."""
+    return refusal_of(exc, _words)
 
 
 def read(doc: dict, refused) -> None:

@@ -52,12 +52,7 @@ def _words(code, path, message) -> str:
 
 
 def _refusal(exc: DocumentError):
-    errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
-    if len(errors) == 1:
-        d = errors[0]
-        return _words(d.code, d.path, d.message), d.code, d.path
-    code, path = getattr(exc, "code", None), getattr(exc, "path", None)
-    return _words(code, path, getattr(exc, "message", None) or str(exc)), code, path
+    return stress3d_runs.refusal_of(exc, _words)
 
 
 def read(doc: dict, refused) -> None:
