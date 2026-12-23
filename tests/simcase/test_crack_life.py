@@ -5,12 +5,13 @@
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from galerkin.crack_growth import crack_growth_life
-from simcase import Document, crack_life, mechanics_crack3d as c3, run, surface_crack_life
+from simcase import Document, crack_life, crack_mesh3d, mechanics_crack3d as c3, run, surface_crack_life
 from simcase.diagnostics import DocumentError
 from test_mechanics_crack3d import CLOSED, PULL, circle, surface, tada, through
 
@@ -201,6 +202,47 @@ def test_a_length_the_mesh_cannot_take_is_refused_before_the_first_solve(monkeyp
     doc = grown(strip())
     monkeypatch.setattr(c3, "MAXIMUM_UNKNOWNS", 3 * c3.build_mesh(doc)[0].num_nodes)      # the longer cracks need more
     refused(lambda: run(doc, verbose=False), "E-MESH-COUNT", "final_crack_length", "at the crack length 0.")
+
+
+@pytest.mark.parametrize("final", ["4.9 m", "4.99 m", "4.999 m", "4.9999999 m"])
+def test_a_front_next_to_a_side_is_refused_before_its_mesh_is_made(final, monkeypatch):
+    monkeypatch.setattr(c3, "_solved", lambda *_a: pytest.fail("solved"))
+    made, make = [], crack_mesh3d.box_crack_mesh
+    monkeypatch.setattr(crack_mesh3d, "box_crack_mesh", lambda crack, h: made.append(crack) or make(crack, h))
+    refused(lambda: run(grown(circle(), final), verbose=False), "E-MESH-COUNT", "final_crack_length",
+            "A shorter final_crack_length", "more than")
+    assert max(dict(c.semi_axes)[0] for c in made) < 0.98 * float(final[:-2])
+
+
+def _polygon(angle, k, closed):
+    """A front on the unit circle with K_I ``k`` at its vertices."""
+    ends = np.zeros(len(angle), bool)
+    ends[[0, -1]] = not closed
+    return SimpleNamespace(position=np.column_stack([np.cos(angle), np.sin(angle), 0 * angle]), front_end=ends,
+                           on_symmetry_plane=ends, opening_stress_intensity_factor=np.array([k]))
+
+
+def test_the_mean_along_a_closed_front_takes_the_edge_from_the_last_vertex_to_the_first():
+    angle = np.array([0.0, 1.0, 2.0, 3.0])                          # the closing edge is the longest
+    k = np.array([5.0, 1.0, 1.0, 5.0])
+    chord = lambda t: 2 * np.sin(t / 2)
+    inner, closing = chord(1.0), chord(2 * np.pi - 3.0)
+    open_mean = (3 + 1 + 3) / 3
+    assert crack_life.mean_opening(_polygon(angle, k, False))[0] == pytest.approx(open_mean, rel=1e-12)
+    assert crack_life.mean_opening(_polygon(angle, k, True))[0] == pytest.approx(
+        (7 * inner + 5 * closing) / (3 * inner + closing), rel=1e-12)
+
+
+@pytest.mark.parametrize("count, kept", [(3, [0, 2]), (6, [0, 2, 4, 5]), (7, [0, 2, 4, 6])])
+def test_the_estimate_leaves_out_every_other_length_and_never_the_last(count, kept, monkeypatch):
+    doc = grown(strip(), count=count)
+    a = crack_life.lengths(doc)
+    k = 1e6 * np.exp(3 * a ** 2)
+    monkeypatch.setattr(crack_life, "_row", lambda _run, length: (k[np.argmin(abs(a - length))],) * 2 + (0.0, 0.0))
+    growth = crack_life.grow(doc, None, [(doc, (None, None))] * (count - 1), lambda *_a: None)
+    direct = crack_growth_life(crack_length=a[kept], stress_intensity_factor=k[kept], load_factor=[0, 1], **RATE)
+    assert growth.life_from_half.repeats_to_end == direct.repeats_to_end
+    assert growth.life_from_half.final_crack_length == 0.6
 
 
 @pytest.mark.parametrize("doc, words", [
