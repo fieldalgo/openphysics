@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Studio's 3D run of a ``mechanics.explicit_dynamics3d`` document with J2 plasticity (``studio/explicit3d_runs.py``):
-the shipped Taylor example's document, run to 20 us (the shipped example runs to 80 us).
+the shipped Taylor example's document, run to 10 us (the shipped example runs to 80 us), once for every check.
 
 - P1: every warning the kind raised is shown (W-EXPLICIT-PLASTIC-SHOCK among them), with its words and path;
 - P2: the energy history holds the plastic work D_p as the kind's history.csv gives it, so the graphed energies keep
@@ -28,14 +28,11 @@ from simcase.mechanics_explicit3d_examples import EXPLICIT_TAYLOR_BAR  # noqa: E
 from simcase.studio import app, model3d_api  # noqa: E402
 
 WAIT = 300.0
-#: about 6 s (a solve child and a direct run); slow, post hoc, to keep the default addition under 20 s: it runs in the
-#: full suite
-pytestmark = pytest.mark.slow
 
 
 def taylor():
     tree = copy.deepcopy(EXPLICIT_TAYLOR_BAR)
-    tree["study"]["time"]["values"] = [0, 10, 20]
+    tree["study"]["time"]["values"] = [0, 5, 10]
     return tree
 
 

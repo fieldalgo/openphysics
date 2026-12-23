@@ -367,7 +367,7 @@ a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 | XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, and since amendment 2 a 17th (a yield stress above E), both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
 | XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
 | XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
-| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 16.5 s / 12.9 s without the slow tests (the two plasticity files, alone), 24.5 s / 23.8 s with them (the shipped bar against the engine and Studio's plastic run are slow); the example 4.5 s / 4.4 s |
+| XP8 | time | at most 30 s added to the default pytest; the Taylor example under 10 s | 17.1 s / 17.7 s for the two plasticity files alone, none marked slow; the example 4.5 s / 4.4 s |
 | XP9 | `W-EXPLICIT-PLASTIC-SHOCK` | fires on the review's 400 and 150 m/s steps, not on the same case ramped over ≥ 3 h_min/c_L or on a step at 0.9 v_HEL; the Taylor example warns | the Taylor example warns (227 m/s against v_HEL 21.16 m/s); the aluminium cases **registered, not met**: not run (below) |
 
 **XP9's aluminium cases, registered, not met.** The amendment fixed the cases on the engine's review: aluminium in
@@ -388,7 +388,7 @@ to 1e-12; a prescribed velocity step at 1.1 v_HEL warns and one at 0.9 v_HEL doe
 - The yielding-start refusal sits at `prescribed_displacement.<boundary>` when no initial displacement holds the
   region: a region-wise initial displacement is uniform, so a start strains elements only against a held or
   prescribed boundary.
-- XP6's committed comparison covers the shipped bar; the sphere indentation (15 s for the pair) is compared by the
+- XP6's committed comparison covers the shipped bar's document to 0.12 ms (25 outputs, on the wall); the sphere indentation (15 s for the pair) is compared by the
   recorded digests only, to keep the file within 30 s.
 - After a review, to keep the file under 20 s: the tests run the Taylor example's document to 20 µs with three
   outputs, and the table block's press lasts 10 µs. The shipped example is unchanged; its warning is checked on its

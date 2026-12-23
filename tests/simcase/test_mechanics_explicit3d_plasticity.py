@@ -560,23 +560,34 @@ def test_xp6_plasticity_keys_on_an_elastic_run_are_read_and_not_used():
     assert "plasticity" not in result.summary()
 
 
+#: the shipped bar's document to its 25th output (0.12 ms, inside the contact), so that the check runs on every PR
+BAR_OUTPUTS = 25
+
+
+def shipped_bar():
+    tree = copy.deepcopy(EXPLICIT_BAR_IMPACT)
+    tree["study"]["time"]["values"] = tree["study"]["time"]["values"][:BAR_OUTPUTS]
+    return tree
+
+
 def api_bar_impact(mesh):
     region = list(mesh.region_names)[0]
     return dict(youngs_modulus={region: 200e9}, poisson_ratio={region: 0.0}, mass_density={region: 7800.0},
-                time=np.array([float(Fraction(5 * k, 10 ** 6)) for k in range(121)]),
+                time=np.array([float(Fraction(5 * k, 10 ** 6)) for k in range(BAR_OUTPUTS)]),
                 initial_velocity=np.tile([-1.0, 0.0, 0.0], (mesh.num_nodes, 1)),
                 contact={"left": RigidPlane3D([-1e-6, 0.0, 0.0], [1.0, 0.0, 0.0])})
 
 
-@pytest.mark.slow
 def test_xp6_the_shipped_bar_equals_the_engine():
     """Amendment 1: no digest constant; the kind's run of a shipped elastic example against a direct engine call on
-    its mesh, bit for bit (the documents of the kind's own test are its G1). Post hoc, for the 30 s budget: the sphere
-    indentation (15 s for the pair) is compared by the study's digests only. Slow (5 s; post hoc, to keep the
-    default addition under 20 s): it runs in the full suite."""
-    mesh, _route, _b = built(EXPLICIT_BAR_IMPACT)
-    assert digest(solved(EXPLICIT_BAR_IMPACT).solved) == digest(solve_explicit_dynamics_3d(mesh,
-                                                                                            **api_bar_impact(mesh)))
+    its mesh, bit for bit (the documents of the kind's own test are its G1). Post hoc, for the time budget: the
+    shipped bar's document to 0.12 ms (25 outputs, the bar on the wall), and the sphere indentation (15 s for the
+    pair) is compared by the study's digests only."""
+    tree = shipped_bar()
+    mesh, _route, _b = built(tree)
+    result = solved(tree).solved
+    assert np.any(np.asarray(result.contact_force))                    # the contact acts in the shortened run
+    assert digest(result) == digest(solve_explicit_dynamics_3d(mesh, **api_bar_impact(mesh)))
 
 
 # ----------------------------------------------------------------------------- XP9, post hoc (the copper)
