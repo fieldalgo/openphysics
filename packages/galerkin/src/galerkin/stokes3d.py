@@ -28,7 +28,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from . import _cells_across
+from . import _blocked_passages
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
@@ -55,10 +55,10 @@ _wall_shear = common.wall_shear
 
 
 class CellsAcrossWarning(UserWarning):
-    """A passage between facing no-slip walls has fewer than 1.5 cells across: the flow rate through it, or its pressure
-    drop, can be wrong by tens of per cent. Given by solve_stokes_3d, galerkin.navier_stokes3d and
-    galerkin.transient_navier_stokes3d; the result does not change. Without it a result can still be wrong: walls that do
-    not face each other, as in a triangular duct, are not judged."""
+    """The mesh does not resolve a passage: it blocks the passage altogether, fewer than 1.5 cells lie between its facing
+    no-slip walls, or its whole flow crosses a section with fewer than 4 free velocity nodes. The flow rate or the
+    pressure drop can be wrong by tens of per cent. Given by solve_stokes_3d, galerkin.navier_stokes3d and
+    galerkin.transient_navier_stokes3d; the result does not change. No warning does not mean an accurate result."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -107,7 +107,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     Returns a Stokes3DResult. Refuses: P1-P1, a tetrahedron whose four vertices carry a fully prescribed
     velocity, a non-zero net flux with every component prescribed on the whole boundary, more than 300,000
     unknowns (direct), a disconnected mesh, and text for a quantity (TypeError). Warns (CellsAcrossWarning) when a
-    passage between no-slip walls has too few cells across.
+    passage is blocked by the mesh or has too few cells across.
     """
     for name, value in (("dynamic_viscosity", dynamic_viscosity), ("prescribed_velocity", prescribed_velocity),
                         ("traction", traction), ("body_force_density", body_force_density)):
@@ -135,9 +135,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
-    found = _cells_across.coarse_passage(mesh, setup.keys, [setup.u])
+    found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
-        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     problem, u, free, enclosed, load = setup.problem, setup.u, setup.free, setup.enclosed, setup.load
     A, B = problem.A, problem.B
     blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
