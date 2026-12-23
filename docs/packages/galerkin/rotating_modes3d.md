@@ -34,6 +34,19 @@ The mesh, materials, supports and static loads are those of
 through the point `position` (m). The supports turn with the solid. The static loads are fixed in the
 rotating frame, and `prestress_displacement` gives other supports for the static stress.
 
+### When the spin bends the solid
+
+`static_deformation` chooses the shape about which the solid vibrates, in `solve_rotating_modes_3d` and
+`campbell_diagram_3d`:
+
+- `"small"` (default): the undeformed shape, with the linear static stress. It is right while the static loads
+  hardly turn the solid. If they turn or strain it by more than 0.01 (rad or 1) anywhere, the call gives a
+  `LargeStaticDeformationWarning`; at that limit the bent blade below differs by about 0.03 % in frequency.
+- `"large"`: the static shape itself, found by Newton steps at large rotations, with the centrifugal force at the
+  deformed positions. Use it when the warning appears. It needs one nonlinear static solution per speed. The strains must
+  stay small (a warning above 0.05), a temperature is refused, and `critical_speeds_3d` keeps the small form, because its
+  problem is then no longer linear: sweep the speed instead.
+
 ## Results
 
 | Field | Meaning |
@@ -43,6 +56,7 @@ rotating frame, and `prestress_displacement` gives other supports for the static
 | `mass_normalized_displacement` | complex shapes `(mode, node, 3)` under exp(−iωt), with φᴴMφ = 1 |
 | `whirl` | +1 for circles in the sense of the spin, −1 against it, 0 for motion along a line (rotating frame) |
 | `relative_residual` | unbalanced force of each mode over the sum of its forces; above 1e-6 the call fails |
+| `displacement` | static displacement `(node, 3)` in m under the centrifugal force and the other loads |
 
 An unstable solid is returned, not refused. A growing mode has a decaying twin, which is left out; growth
 rates below 1e-6 |ω| are round-off. A Campbell diagram has the arrays `(speed, mode)`; each speed is sorted on
@@ -81,11 +95,18 @@ missing modes of opposite sign would cancel, and unstable modes are never counte
 proves nothing; ask for a few more modes than you need there. Critical speeds solve
 (K + K_σ(loads)) φ = Ω²(K_c − K_σ) φ, both per unit speed.
 
+With `static_deformation="large"`, the static displacement u₀ solves F_int(u₀) = Ω²M_c(x − x₀ + u₀) + the other loads,
+where F_int is the internal force of the St. Venant–Kirchhoff law (S = λ tr(E) I + 2μE, E the Green strain) on the
+undeformed mesh. Its exact derivative K_T(u₀) then replaces K + K_σ. M, C and K_c stay the same, because the unknowns are
+displacements along fixed axes of the rotating frame.
+
 ## Validation
 
 Steel, E = 200 GPa, ν = 0.3, ρ = 7850 kg/m³, ten-node tetrahedra. Criteria were fixed before the first run. ω₀ is a mode's
 frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py` and
-`tests/galerkin/test_crosscheck_calculix_rotating_modes3d.py`.
+`tests/galerkin/test_crosscheck_calculix_rotating_modes3d.py`; for `static_deformation="large"`
+`tests/galerkin/test_rotating_modes3d_large.py`, `test_exact_beam_reference.py` and
+`test_crosscheck_calculix_rotating_modes3d_large.py` beside them.
 
 | Case | Reference | Measured | Criterion |
 |---|---|---|---|
@@ -116,17 +137,46 @@ their shifts from rest.
 | across the block (added afterwards) | 1000, 2000 rad/s | 0.024 %, 0.097 % | frequencies met |
 | across, off its centre (added afterwards) | 1000, 2000 rad/s | 0.041 %, 0.16 % (the axial mode; the other five 0.066 %) | met; **not met** for the axial mode at 2000 rad/s |
 
-The cause is the static bending, confirmed by a separate calculation: CalculiX's perturbation step includes the
-static deformation, and this module vibrates about the undeformed block. An independent large-displacement
-code took only the stiffness at the shape bent by the linear static displacement, with the same Coriolis force and spin
-softening; the largest difference from CalculiX fell from 1.4 % to 0.018 % at 2000 rad/s and from 0.11 % to 0.008 % at
-1000 rad/s. The verdicts in the table stand, because this module does not include that bending. About the oblique axis the centrifugal force has a part across the block, which bends it by 1.9 mm and
-7.7 mm at the tip; the block's axis then turns away from the spin axis and the Coriolis
-coupling of its two bending planes falls. On a mesh moved by that static displacement this module's first two
-differences at 2000 rad/s, −1.37 % and +1.12 %, become −0.25 % and −0.42 %, and all six lie
-between −0.25 % and −0.67 %: moving the mesh by a linear displacement stretches it and adds mass. Across the block the shifts of the four bending
-modes agree within 1 %, except the first at 1000 rad/s (2.2 % of 3.4 Hz); the shifts of the torsional and axial
-modes, a few hertz, do not, probably because they feel the static strain.
+The cause is the static bending, 1.9 mm and 7.7 mm at the tip: CalculiX's perturbation step includes the static
+deformation, and the default form vibrates about the undeformed block. A separate calculation confirmed it: an
+independent large-displacement code took only the stiffness at the shape bent by the linear static displacement, and the
+largest difference from CalculiX fell from 1.4 % to 0.018 % at 2000 rad/s and from 0.11 % to 0.008 % at 1000 rad/s. Across the
+block the shifts of the four bending modes agree within 1 %, except the first at 1000 rad/s (2.2 % of 3.4 Hz); the
+shifts of the torsional and axial modes, a few hertz, do not.
+
+### Bent by the spin
+
+The judge of the two forms is a blade that the spin bends far: 200 × 15 × 10 mm, clamped at one end, turning about an axis
+at 45° to it. The reference is a geometrically exact beam (Reissner–Simo, with shear, torsion and rotary inertia),
+written from its energies without galerkin and checked first against the elastica (1e-6), the rotating blade and the
+gyroscopic shaft (2e-11). Four lowest modes, 2 cells across; the criterion for `"large"` was 1 %.
+
+| Tip moved by | `"large"`: tip; frequencies | `"small"`: tip; frequencies |
+|---|---|---|
+| 0.1 L (548 rad/s) | 0.86 %; 0.51 % | 6.6 %; 3.4 % |
+| 0.2 L (810 rad/s) | 0.81 %; 0.49 % | 17 %; 13 % |
+
+So `"large"` is the right form here. CalculiX after a linear static step, run once on the 1-cell mesh, was off by up to
+1.5 % and 2.9 %, against 1.1 % and 1.2 % for `"large"` on that mesh. Order over 1, 2, 4 cells: 2.1 to 2.5 (criterion 1.8).
+`"small"` and `"large"` approach each other with the square of the speed (order ≥ 1.9), and agree at rest within 1e-9.
+A deformed free body turned about its spin axis stays in equilibrium within 2e-12 (criterion 1e-9); without the
+initial-displacement part of K_T it does not (0.76). Units from 1e-9 to 1e3 change nothing (1e-8).
+
+The block above, with the criteria of its section:
+
+| Check | Measured | Criterion |
+|---|---|---|
+| `"large"` against CalculiX with an NLGEOM static step, three axes, 1000 and 2000 rad/s: frequencies | ≤ 0.022 % | ≤ 0.1 %, met |
+| the same: shifts from rest | bending and axial modes ≤ 0.96 %; torsion for the oblique axis at 2000 rad/s −2.62 Hz against −1.45 Hz | **registered, not met: 81 % > 1 %** |
+| Stored CalculiX values after a linear static step, reproduced by K_T at the linear displacement | 12.8 % and 92 % for the oblique axis at the two speeds | **registered, not met: 92 % > 0.1 %** |
+| the same with the linear stress in K_T (chosen after that result) | frequencies ≤ 0.018 %, shifts ≤ 0.89 % for the oblique axis | not registered |
+
+The third row was meant to confirm the static bending as the cause directly, and could not: a linear displacement stretches
+a part that turns by θ by θ²/2, 0.29 % here, more than the true centrifugal strain. The first and fourth rows, and the
+separate calculation above, support that cause; the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained. CalculiX's own first mode moves by up
+to 0.4 Hz with the number of modes in its Coriolis step (20 to 50, all stored). The first comparison, with 60 modes on several
+threads, therefore also missed three bending shifts at 1000 rad/s (1.2 %, 1.5 %, 7.2 %); with 60 modes on one thread CalculiX
+crashes in one case, so the stored values use 40.
 
 ### Reading the checks
 
@@ -144,10 +194,9 @@ which fails for two critical speeds this close; it is now bracketed.
   directions, and models with both turning and standing parts, need a fixed frame or
   time-periodic coefficients and are not covered.
 - Constant speed (no Euler force), no damping, no contact, tetrahedra only.
-- Vibration about the undeformed solid. The static displacement must stay small against the thickness: when the
-  centrifugal force bends the solid, for example about an axis oblique to a slender blade, its axis tilts and
-  the Coriolis coupling changes. That causes the 1.4 % in frequency found at a tip deflection of
-  7.7 mm for a 12 mm thick block ([above](#against-calculix)). Check the static deflection first.
+- By default the vibration is about the undeformed solid, which is wrong when the centrifugal force bends it, for
+  example about an axis oblique to a slender blade: [`static_deformation="large"`](#when-the-spin-bends-the-solid).
+- `static_deformation="large"` assumes small strains, takes no temperature and gives no direct critical speeds.
 - Critical speeds of a solid that is not axisymmetric are resonances of loads fixed in the
   rotating frame, not of loads fixed on the ground.
 
