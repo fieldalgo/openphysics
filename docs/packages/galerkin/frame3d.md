@@ -377,6 +377,15 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     bracket, while the indicators there still differ from those at the end of the step. A step whose count changes
     by two or more is first repeated at half the arc length (down to `minimum`), so that a bifurcation and a limit
     point close together get a step each.
+  - **A step that left its branch.** A step whose indicators changed is also repeated at half the arc length (down
+    to `minimum`) when the arc-length step from its start, half its chord long along the chord, does not converge:
+    that is the first state the placement bisects to, and with no state there the step's end is not joined to its
+    start by the branch. On the shallow pinned arch of the tests (span 2 m, rise 0.15 m, 20 chords) the default
+    steps used to leave the branch after state 3: the critical point there could not be placed, and the path found
+    limits at 1.0404, −2.658, 2.690 and −1.126 and reached λ = 1, where the arch with steps of at most 5 mm has one
+    limit point, 0.893092, and never reaches λ = 1. With the check the default steps give that one limit point.
+    The check proves nothing either way (a long step can still change branch without a critical point on its way):
+    limit `maximum` and compare two step sizes before relying on a path past a limit point.
   - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
     point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
     K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from
