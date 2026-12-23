@@ -264,7 +264,7 @@ flow over the inlet's v A 1.0
 | `edges` | (E, 2) | P2 변 중점의 절점 쌍 |
 | `velocity` | (N + E, 2) | m/s, 절점 다음 `edges`의 중점 |
 | `pressure` | (N,) | Pa, 절점 |
-| `pressure_error_estimate` | (N,) | Pa, `pressure`의 추정 오차([압력의 오차](../galerkin/stokes.md#압력의-오차)). 파일이 8–9 % 커짐 |
+| `pressure_error_estimate` | (N,) | Pa, `pressure`의 추정 오차([압력의 오차](../galerkin/stokes.md#압력의-오차)). 아래 경고가 있을 때만 저장 |
 
 요약에는 `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, `prescribed_flow`, 최소·최대 압력, `maximum_pressure_error_estimate`(Pa. 어느 영역이나 반력에 견주어 너무 크면 실행이 `W-PRESSURE-UNCERTAIN`을 더함), 경계 태그마다 바깥
 체적 유량(`volumetric_flow_rate_per_depth` m²/s와 깊이에 대한 `volumetric_flow_rate`; 축대칭은 회전 전체 m³/s),

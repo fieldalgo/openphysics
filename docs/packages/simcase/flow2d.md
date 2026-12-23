@@ -291,7 +291,7 @@ by both, as by `run`.
 | `edges` | (E, 2) | the node pairs of the P2 edge midpoints |
 | `velocity` | (N + E, 2) | m/s at the nodes, then the midpoints of `edges` |
 | `pressure` | (N,) | Pa at the nodes |
-| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([error of the pressure](../galerkin/stokes.md#error-of-the-pressure)); it adds 8 to 9 % to the file |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([error of the pressure](../galerkin/stokes.md#error-of-the-pressure)); saved only with the warning below |
 
 The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, `prescribed_flow`, the
 minimum and maximum pressure, `maximum_pressure_error_estimate` (Pa; the run adds `W-PRESSURE-UNCERTAIN` when it is too large

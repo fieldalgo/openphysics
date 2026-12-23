@@ -503,6 +503,11 @@ def solve_noting_pressure(doc, path, function, *args):
     return solved
 
 
+def pressure_uncertain(doc) -> bool:
+    """Whether the run's solve found its pressure or a force uncertain; the estimate is then saved with the fields."""
+    return any(d.code == "W-PRESSURE-UNCERTAIN" for d in doc.diagnostics)
+
+
 def convergence_refusal(exc, path):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
     from .diagnostics import DocumentError
@@ -726,7 +731,8 @@ class FlowRunResult:
                 "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "edges": np.asarray(self.edges, dtype=np.int64),
                 "velocity": self.velocity, "pressure": self.pressure,
-                "pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                **({"pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                   if pressure_uncertain(self.doc) else {})}
 
     def field_specs(self) -> dict:
         comps = ["r", "z"] if self.axisymmetric else ["x", "y"]
@@ -739,7 +745,8 @@ class FlowRunResult:
                 "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 2],
                              "components": comps},
                 "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]},
-                "pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                **({"pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                   if pressure_uncertain(self.doc) else {})}
 
     def summary(self) -> dict:
         from .thermal_regions import depth_03

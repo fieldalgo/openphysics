@@ -80,7 +80,7 @@ class System:
 
     #: the factors of the last direct ``solve``, released before the next computes its own, and what the state of
     #: the last ``residual`` leaves of the equations
-    factors, defect, estimate, keep_factors = (), None, None, False
+    factors, defect, estimate, terms, keep_factors = (), None, None, None, False
 
     def error(self):
         """The estimated errors (velocity at the free components, pressure) of that state, or None without factors."""
@@ -123,6 +123,7 @@ class System:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
         self.defect, self.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+        self.terms = scales[0], scales[1]
         return _flow_residual.normalized(parts, scales)
 
 
