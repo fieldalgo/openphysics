@@ -154,6 +154,8 @@ them only after a test was added.
 
 ## Limits
 
+**It overestimates the strength of larger open holes: +19 to +28 % at 6 and 10 mm. Do not use it for allowables.**
+
 - **Mesh lines must follow the fibres wherever a ply may split along them.** Across the mesh lines a shear crack costs
   up to seven times its energy, and with several fibre directions one mesh cannot follow them all.
 - No delamination: plies crack independently and stay bonded.
