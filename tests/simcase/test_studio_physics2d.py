@@ -662,7 +662,7 @@ def test_k5_sessions_round_trip_and_refuse_what_they_do_not_run(client):
 def test_a_a_scalar_adapter_runs_through_the_server_shell_unchanged(client, monkeypatch):
     monkeypatch.setitem(physics2d_runs.ADAPTERS, "scalar-test", "physics2d_scalar_adapter")
     doc = {"openphysics": "0.3", "name": "scalar", "physics": {"s": {"type": "test.scalar2d", "a": 2.0, "cells": 6}}}
-    assert client.get("/api/physics2d/types").json()["adapters"][1]["adapter"] == "scalar-test"
+    assert client.get("/api/physics2d/types").json()["adapters"][-1]["adapter"] == "scalar-test"
     assert client.post("/api/physics2d/check", json={"doc": doc}).json() == {"ok": True, "adapter": "scalar-test", "cells": 6}
     bad = copy.deepcopy(doc)
     bad["physics"]["s"]["a"] = "two"
