@@ -95,6 +95,9 @@ def test_k7_growth_rate_at_1_01_on_the_bar():
     # node is closed; the cube's window is empty (registered, not met) and is not asserted
     row = cases.contact_step_rate("bar")
     assert row["decades"] >= 1.0 and abs(row["rate_rel"]) <= 0.1, row
+    # above the stable step the run may invert an element once a node has opened (on some floating-point kernels,
+    # e.g. OPENBLAS_CORETYPE=Haswell, at step 3,078 of 5,000); the growth is measured before that, in the closed phase
+    assert row["stopped"] is None or row["first_open"] < row["recorded_steps"], row
 
 
 @pytest.mark.slow
