@@ -398,3 +398,39 @@ def test_overlapping_numpy_solves_leave_the_warning_filters_alone(monkeypatch, p
     second.join(60)
     assert not errors
     assert warnings.filters == before
+
+
+@pytest.mark.parametrize("dtype", ["bool", "int8", "int16", "int32", "int64", "float32", "float64", "complex64",
+                                   "complex128"])
+def test_the_factor_dtype_is_known_without_reading_the_factor(dtype):
+    """``factor_dtype`` is the dtype SciPy's splu factors in; reading ``lu.L`` for it copies the whole factor."""
+    from scipy.sparse.linalg import splu
+    import scipy.sparse as sp
+    from galerkin.core.solve import factor_dtype
+    matrix = sp.csc_array(np.array([[1, 0, 1], [0, 1, 0], [0, 1, 1]]).astype(dtype))
+    assert factor_dtype(matrix.dtype) == splu(matrix).L.dtype
+
+
+@pytest.mark.parametrize("complex_values", [False, True])
+@pytest.mark.parametrize("complex_rhs", [False, True])
+def test_a_solve_does_not_copy_its_factor(monkeypatch, complex_values, complex_rhs):
+    import galerkin.core.solve as module
+
+    class NoCopy:
+        def __init__(self, lu):
+            self.solve, self.shape, self.nnz = lu.solve, lu.shape, lu.nnz
+
+        @property
+        def L(self):
+            raise AssertionError("the factor was copied")
+
+        U = L
+
+    rows, cols, values, b = _system()
+    values = values * (1 + 0.5j) if complex_values else values
+    b = b * (1 - 2j) if complex_rhs else b
+    A = CooMatrix(rows, cols, values, (b.shape[0], b.shape[0]))
+    expected = solve(A, b)
+    real = module.splu
+    monkeypatch.setattr(module, "splu", lambda *a, **k: NoCopy(real(*a, **k)))
+    assert np.array_equal(solve(A, b), expected)
