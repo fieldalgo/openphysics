@@ -142,9 +142,9 @@ the server.
   [conjugate heat](#conjugate-heat).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.state_space3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.state_space3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.state_space3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.state_space3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -846,6 +846,24 @@ answers. An Acoustic pressure entry has an **Add narrow duct** form.
   words, because it does not run this kind. Compare takes a pair of one kind.
 - **Words.** These kinds' screen words join the English and Korean tables (the same keys); the screen shows the
   English ones.
+
+### Reduced models
+
+The 3D run takes `thermal.state_space3d` and `mechanics.state_space3d` ([keys and limits](state_space3d.md)). It meshes as `thermal.steady3d` and makes the
+model with `simcase.solve_state_space3d` on the kept mesh.
+
+- **Run.** In a child process that Cancel ends at once, also in the middle of a factorization. A run that may take more than two minutes asks once before it starts.
+- **Values.** The summary of the document: number of states, range, estimated error of every pair of input and output, warnings in full, starts.
+- **Curves** (`GET /api/model3d/runs/<id>/curve?output=1&input=2`). Heat: the change of the output after a unit step of the input, over the time range. Vibrating parts: size and phase
+  per unit of the input, up to the frequency limit, with the natural frequencies among the points. No point lies outside the range of the model. The answer names the units.
+- **Field.** One per input, chosen as a mode is: the steady change of temperature, or the size of the displacement, for one unit of the input. It shows whether the input acts where it
+  was meant to. A body that can move freely has no steady answer; it shows its lowest elastic mode instead, for every input, and `view.per_input` is false.
+- **Downloads.** `state_space.npz`, `state_space.mat` and `state_space.fmu`, whatever the document asks for. The npz and the FMU are those of `simcase.run` byte for byte. Every warning
+  is inside each of them.
+- **Record** (`state-space3d-run-v1`). The values, the field of every input at the surface, and the curves of a model with at most 100 pairs. Not the model: download it.
+- **Refusals.** The engine's words, code and path. Those that need the mesh, such as a point outside the body, come after the mesh step and before the child.
+
+Checks: `tests/simcase/test_studio_state_space3d.py`.
 
 ### Conjugate heat
 

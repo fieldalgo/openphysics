@@ -22,7 +22,8 @@ a spawn child that Cancel ends, with their own bound and estimate (``flow3d_runs
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu. X1:
 ``mechanics.explicit_dynamics3d`` (``simcase.solve_explicit_dynamics3d``) solves in a spawn child
 that Cancel ends, after its cost and Studio's bound on it (``explicit3d_runs``); it answers one output time at a
-time (``TIMES = True``).
+time (``TIMES = True``). ``thermal.state_space3d`` and ``mechanics.state_space3d`` (``simcase.solve_state_space3d``) make a
+model in such a child, after an estimate; their menu is the inputs of the model (``state_space3d_runs``).
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from . import (acoustic_modes3d_runs, acoustics3d_runs, conjugate3d_runs, contac
                flow3d_runs,
                hyperelasticity3d_runs, induction3d_runs, joule3d_runs,
                magnetostatics3d_runs, modes3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
-               stress3d_runs, topology3d_runs)
+               state_space3d_runs, stress3d_runs, topology3d_runs)
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,10 @@ RUN_KINDS: dict[str, RunKind] = {
                                              simcase.build_thermal3d_mesh,
                                              simcase.solve_explicit_dynamics3d,
                                              child_solve=True, answers=explicit3d_runs),
+    # the reduced models: one module for both kinds, in a spawn child that Cancel ends
+    **{kind: RunKind(kind, state_space3d_runs.RECORD, simcase.build_thermal3d_mesh, simcase.solve_state_space3d,
+                     child_solve=True, answers=state_space3d_runs)
+       for kind in (state_space3d_runs.THERMAL, state_space3d_runs.MECHANICS)},
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,

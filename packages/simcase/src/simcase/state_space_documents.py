@@ -337,3 +337,27 @@ def write_model(results, model_format, *, name=None, output=None) -> Path:
             raise ValueError(f"{path} must end in .{model_format}")
         save_state_space(model, path)
     return path
+
+
+def _kind_module(document, name):
+    """The module of a document's state-space kind; a document of another type is refused by ``name``."""
+    from . import mechanics_state_space3d, thermal_state_space3d
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(document)
+    for module in (thermal_state_space3d, mechanics_state_space3d):
+        if doc.sole_physics()[1].get("type") == module.PHYSICS:
+            return module
+    raise DocumentError(f"{name} takes a thermal.state_space3d or mechanics.state_space3d document", path="physics", code="E-CONTRACT")
+
+
+def solve_state_space3d(document, mesh, verbose=True):
+    """The model of a ``thermal.state_space3d`` or ``mechanics.state_space3d`` document on an existing mesh:
+    ``build_thermal3d_mesh``'s result for the document, or that mesh read back by ``mesh3d_from_arrays``. The model is
+    ``simcase.run``'s, bit for bit."""
+    return _kind_module(document, "solve_state_space3d").solve_on(document, mesh, verbose)
+
+
+def check_state_space3d(document, mesh) -> int:
+    """Refuse a state-space document on a mesh as ``run`` does before it computes anything: the size, the names and the
+    points on the mesh. Returns the size that is bounded: nodes for heat, displacement components for structures."""
+    return _kind_module(document, "check_state_space3d").check_on(document, mesh)

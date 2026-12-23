@@ -693,6 +693,8 @@ class Heat3DRuns:
             name = (_answers(run) or joule3d_runs).field_of(value)
         except ValueError as exc:
             raise Refused(400, str(exc)) from None
+        if name is None:                                # a reduced model: the one field its run has
+            name = _answers(run).default_field(run.result)
         if name != "temperature" and _answers(run) is None:
             raise Refused(400, joule3d_runs.HEAT_ONLY)
         check = getattr(_answers(run), "check_field", None)
@@ -947,6 +949,17 @@ class Heat3DRuns:
                 **value, "tetrahedron": found.tetrahedron,
                 "region": mesh.region_names[int(mesh.regions[found.tetrahedron])],
                 "barycentric": found.barycentric.tolist()}
+
+    def curve(self, run_id: str, output=None, entry=None) -> dict:
+        """The curve of one pair of output and input of a reduced model (``state_space3d_runs.curve``)."""
+        run = self.done(run_id)
+        make = getattr(_answers(run), "curve", None)
+        if make is None:
+            raise Refused(400, f"curve: a {run_kinds.kind_of(run.doc)} run has no inputs and outputs")
+        try:
+            return {"ok": True, "run": run.id, **make(run.result, output, entry)}
+        except ValueError as exc:
+            raise Refused(400, str(exc)) from None
 
     # -- exports
     def _header(self, run: Run, first: str) -> list[str]:
@@ -1213,6 +1226,11 @@ def model3d_run_extremes(run_id: str, time: str | None = None):
 def model3d_run_surface(run_id: str, time: str | None = None, field: str | None = None, mode: str | None = None,
                         step: str | None = None):
     return _answer(runs.surface, run_id, time, field, mode, step)
+
+
+@router.get("/api/model3d/runs/{run_id}/curve")
+def model3d_run_curve(run_id: str, output: str | None = None, input: str | None = None):
+    return _answer(runs.curve, run_id, output, input)
 
 
 @router.get("/api/model3d/runs/{run_id}/record")
