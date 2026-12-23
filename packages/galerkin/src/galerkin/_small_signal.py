@@ -22,6 +22,8 @@ EPS = np.finfo(float).eps
 CORNER_BRACKET = (1.0, 1e13)
 CORNER_POINTS_PER_DECADE = 20
 CORNER_TOLERANCE = 1e-9
+#: a sign change is a corner only if -Im Y / Re Y - 1 is within this of 0 at the end of its bisection
+CORNER_MATCH = 1e-6
 #: the rounding scale counts this many roundings per term, as the steady contact currents do
 ROUNDING_FACTOR = 64.0
 
@@ -220,22 +222,29 @@ class Linearisation:
         return Y[:, cols], sr[:, cols], si[:, cols]
 
     def diagonal(self, name, frequency):
-        """Y_kk of a driven contact at ``frequency`` (Hz)."""
-        Y, _, _ = self.admittance(frequency)
-        return Y[list(self.contacts).index(name), list(self.driven).index(name)]
+        """(Y_kk, its real-part rounding scale, its imaginary-part rounding scale) of a driven contact at
+        ``frequency`` (Hz)."""
+        Y, sr, si = self.admittance(frequency)
+        k, j = list(self.contacts).index(name), list(self.driven).index(name)
+        return Y[k, j], sr[k, j], si[k, j]
 
     def corners(self, name):
-        """Every frequency in CORNER_BRACKET where -Im Y_kk = Re Y_kk, found on a logarithmic grid of
-        CORNER_POINTS_PER_DECADE points per decade and refined by bisection in log f to CORNER_TOLERANCE."""
+        """(corners, undecided): every frequency in CORNER_BRACKET where -Im Y_kk = Re Y_kk, found on a logarithmic
+        grid of CORNER_POINTS_PER_DECADE points per decade and refined by bisection in log f to CORNER_TOLERANCE.
+
+        A sign change of ``-Im Y_kk / Re Y_kk - 1`` is a corner only if, at the end of the bisection, that value is
+        within CORNER_MATCH of 0 and both parts of ``Y_kk`` are above their rounding scales. Where ``Re Y_kk``
+        passes through zero the ratio jumps sign without a crossing (a pole), and is not counted; ``undecided``
+        counts the sign changes where a part lies below its rounding scale, so no decision is possible."""
         lo, hi = np.log10(CORNER_BRACKET[0]), np.log10(CORNER_BRACKET[1])
         grid = np.logspace(lo, hi, int(round((hi - lo) * CORNER_POINTS_PER_DECADE)) + 1)
 
         def g(f):
-            y = self.diagonal(name, f)
+            y = self.diagonal(name, f)[0]
             return -y.imag / y.real - 1.0 if y.real != 0 else np.inf
 
         values = [g(f) for f in grid]
-        found = []
+        found, undecided = [], 0
         for k in range(len(grid) - 1):
             a, b = values[k], values[k + 1]
             if not (np.isfinite(a) and np.isfinite(b)) or (a < 0) == (b < 0):
@@ -248,8 +257,13 @@ class Linearisation:
                     f_lo, g_lo = mid, g_mid
                 else:
                     f_hi = mid
-            found.append(float(np.sqrt(f_lo * f_hi)))
-        return tuple(found)
+            f = float(np.sqrt(f_lo * f_hi))
+            y, scale_re, scale_im = self.diagonal(name, f)
+            if not (abs(y.real) > scale_re and abs(y.imag) > scale_im):
+                undecided += 1
+            elif y.real != 0 and abs(y.imag / y.real + 1.0) <= CORNER_MATCH:   # |-Im / Re - 1|
+                found.append(f)
+        return tuple(found), undecided
 
     def quasi_static(self):
         """(G, C) at omega -> 0 by the two real solves ``J x0 = b``, ``J x1 = -M x0``: Y = G - i omega C + O(omega^2).

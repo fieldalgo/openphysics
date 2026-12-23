@@ -23,6 +23,7 @@ residuals at the contact nodes, so their sum vanishes to rounding. NumPy only: a
 TypeError, and so does a str.
 """
 import dataclasses
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -142,7 +143,15 @@ def _small_signal(problem, state, frequencies, driven, corners=False):
     Y = np.array(Y)
     omega = 2.0 * np.pi * np.asarray(frequencies)
     G0, C0 = lin.quasi_static()
-    found = tuple(lin.corners(name) for name in driven) if corners else ()
+    _warn_below_scale(lin, frequencies, Y, np.array(sr), driven)
+    searched = [lin.corners(name) for name in driven] if corners else []
+    found = tuple(f for f, _ in searched)
+    for name, (_, undecided) in zip(driven, searched):
+        if undecided:
+            warnings.warn(
+                f"corner search for contact {name!r}: {undecided} sign change(s) of -Im Y / Re Y - 1 lie where a part "
+                "of Y is below its rounding scale and are not taken as corner frequencies", RuntimeWarning,
+                stacklevel=4)
     return SmallSignalResult(
         corner_frequency=tuple(f[0] if f else None for f in found), corner_frequencies=found,
         corner_count=tuple(len(f) for f in found),
@@ -154,6 +163,20 @@ def _small_signal(problem, state, frequencies, driven, corners=False):
         small_signal_conductance_per_depth=_readonly(Y.real.copy()),
         capacitance_per_depth=_readonly(-Y.imag / omega[:, None, None]),
         quasi_static_conductance_per_depth=_readonly(G0), quasi_static_capacitance_per_depth=_readonly(C0))
+
+
+def _warn_below_scale(lin, frequencies, Y, scale_re, driven):
+    """A RuntimeWarning per driven contact whose ``Re Y_kk`` is below its rounding scale at some frequency: there the
+    conductance (and its sign) is rounding, not physics."""
+    contacts = list(lin.contacts)
+    for j, name in enumerate(driven):
+        k = contacts.index(name)
+        below = [f for f, y, s in zip(frequencies, Y[:, k, j], scale_re[:, k, j]) if not abs(y.real) > s]
+        if below:
+            warnings.warn(
+                f"small-signal contact {name!r}: Re Y is below its rounding scale at {len(below)} of "
+                f"{len(frequencies)} frequencies (from {min(below):.3g} Hz); there the conductance, its sign "
+                "included, is rounding", RuntimeWarning, stacklevel=4)
 
 
 @dataclass(frozen=True)
