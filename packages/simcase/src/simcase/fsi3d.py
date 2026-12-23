@@ -140,7 +140,8 @@ def _entry_slots():
            {"pattern": f"{p}.mesh_stiffness", "kind": "enum", "values": ["volume", "uniform"]},
            {"pattern": f"{p}.solver", "kind": "enum", "values": ["direct", "gmres"]},
            {"pattern": f"{p}.schur_complement", "kind": "enum", "values": ["lsc", "pressure_mass"]},
-           q("load_steps", "load_step_count", ("BC",))]
+           q("load_steps", "load_step_count", ("BC",)),
+           {"pattern": f"{p}.accept", "kind": "accept"}]
     out += [refused(key, message) for key, message in _REFUSED_BY_NAME.items()]
     out += [refused(key, f"{STEADY} takes it from materials.<m>")
             for key in ("mass_density", "dynamic_viscosity", "youngs_modulus", "poisson_ratio")]
@@ -781,7 +782,7 @@ def _default_notes(doc, meshed):
                            f"boundary {label!r} has no condition on its fluid faces: they are stress-free (traction "
                            "0 Pa), so fluid may cross them; give a wall prescribed_velocity [0, 0, 0] m/s")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-            doc.diagnostics.append(found)
+            add_warning(doc, found)
 
 
 def _thin(doc, mesh, solids):
@@ -814,7 +815,16 @@ def _thin_diagnostics(doc, meshed):
                        "plate reached 0.80 of the plate's deflection at 6.3 and 0.03 at 50); put more cells across "
                        "the thickness or refine the solid along its plane")
     if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-        doc.diagnostics.append(found)
+        add_warning(doc, found)
+
+
+def add_warning(doc, found):
+    """Append a diagnostic of the run; the run's warnings are the document's diagnostics, so `--strict` refuses them
+    unless physics.<name>.accept names the code with a reason (it is acknowledged then)."""
+    from .diagnostics import acknowledge
+    name, _p, _path = _entry(doc)
+    reason = (((doc.data.get("physics") or {}).get(name) or {}).get("accept") or {}).get(found.code)
+    doc.diagnostics.append(found if reason is None or found.severity == "error" else acknowledge(found, reason))
 
 
 # ----------------------------------------------------------------------------- probes
@@ -950,7 +960,7 @@ def _cost_diagnostics(doc, est):
                               "4.5 min for 28,549 with \"direct\")"))
     for d in out:
         if not any(x.code == d.code and x.path == d.path for x in doc.diagnostics):
-            doc.diagnostics.append(d)
+            add_warning(doc, d)
 
 
 def cost_line(est):
@@ -1063,7 +1073,7 @@ def carry_warnings(doc, caught):
         found = Diagnostic(code, at, f"galerkin: {text}")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message
                    for d in doc.diagnostics):
-            doc.diagnostics.append(found)
+            add_warning(doc, found)
 
 
 class Progress:
@@ -1198,7 +1208,7 @@ def _stability_note(doc):
     _name, _p, path = _entry(doc)
     found = Diagnostic("I-FSI3D-NO-STABILITY-CHECK", path, STABILITY_TEXT)
     if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-        doc.diagnostics.append(found)
+        add_warning(doc, found)
 
 
 # ----------------------------------------------------------------------------- the balance (F1–F4)
@@ -1332,7 +1342,7 @@ class Fsi3DRunResult:
                                    f"{k} = {v:.3g} (above {BALANCE_WARNING[k]:g})" for k, v in over.items())
                                + "; the coupled state may be inaccurate")
             if not any(d.code == found.code and d.path == found.path for d in self.doc.diagnostics):
-                self.doc.diagnostics.append(found)
+                add_warning(self.doc, found)
         return values
 
     def arrays(self) -> dict:
