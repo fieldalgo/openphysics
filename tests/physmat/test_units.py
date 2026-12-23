@@ -1494,6 +1494,13 @@ LAMINATE_FAILURE_MENUS = {
         "transverse_compressive_strength", "in_plane_shear_strength", "transverse_shear_strength")},
     "tsai_wu_interaction": ("1",), "shear_inclination_tension": ("1",), "shear_inclination_compression": ("1",),
     "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",), "load_factor_window": ("1",)}
+# The registry addition of galerkin.laminate_crack_band: a ply's fracture energies, the number of teeth and the end of
+# the path (api), and its results.
+CRACK_BAND_MENUS = {**{f"{name}_fracture_energy": ("N/m", "kN/m", "kJ/m^2") for name in (
+    "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")},
+    "tooth_count": ("1",), "end_load_ratio": ("1",)}
+CRACK_BAND_OUTPUT_ONLY = {"load_carried": "1", "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1",
+                          "size_ratio": "1"}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 FRACTURE_ANGLE_MENUS = {"fracture_angle": ("deg", "rad")}
@@ -1750,7 +1757,8 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
-              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
+              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, CRACK_BAND_MENUS, CRACK_BAND_OUTPUT_ONLY,
+              FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
@@ -1775,7 +1783,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
-                       **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
+                       **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **CRACK_BAND_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
@@ -1797,6 +1805,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
+                       **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
@@ -2459,7 +2468,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
     # 721 and 916 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
-    assert len(units._ENTRIES) == 722 and len(names) == 917
+    # galerkin.laminate_crack_band adds the five fracture energies of a ply, tooth_count and end_load_ratio (api) and
+    # load_carried, released_energy, fiber_damage, matrix_damage and size_ratio (results): 722 and 917 until then.
+    for name in CRACK_BAND_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert len(units._ENTRIES) == 734 and len(names) == 929
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
