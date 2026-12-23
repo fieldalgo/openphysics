@@ -15,7 +15,7 @@ from ._p2_geometry import basis_gradients
 
 CORNER = np.radians(30.0)          # a surface vertex that turns by more is a corner: the field or the stress is singular
 LEFT_OUT = 2                       # surface edges left out on each side of a corner
-WAVELENGTH = 2.0                   # the shortest resolved wavelength, in longest surface edges
+WAVELENGTH = 2.0                   # the shortest resolved wavelength, in longest edges of the elements at the surface
 _GAUSS = 0.5 + 0.5*np.array([-1.0, 1.0])/np.sqrt(3.0)
 
 
@@ -69,8 +69,17 @@ def short_wave_stiffness(A, F, pressure, tangent, inward):
     return out
 
 
-def resolved_motions(points, edges, dofs, free):
-    """(D, m) orthonormal surface motions with wavelengths of at least WAVELENGTH longest edges.
+def longest_edge(points, surface, cells):
+    """The longest edge of the elements of ``cells`` with a corner on the surface."""
+    corners = cells[np.any(np.isin(cells[:, :3], surface), axis=1), :3]
+    x = points[corners]
+    return float(np.max(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2)))
+
+
+def resolved_motions(points, edges, dofs, free, longest):
+    """(D, m) orthonormal surface motions with wavelengths of at least WAVELENGTH times ``longest``, the longest edge of the
+    elements at the surface on both of its sides: a wave reaches as deep as it is long, so an element that is long into
+    the solid or the gap resolves no more than one that is long on the surface.
 
     points: of every P2 dof; edges (E, 3): surface edges as (end, end, midpoint) dofs; dofs: the surface dofs; free
     (D, 2): the (component, dof) pairs that can move. The motions of one component are the low modes of the surface's own
@@ -82,7 +91,7 @@ def resolved_motions(points, edges, dofs, free):
     rows, cols = index[:, :, None], index[:, None, :]
     np.add.at(mass, (rows, cols), h[:, None, None]/30.0*np.array([[4, -1, 2], [-1, 4, 2], [2, 2, 16]]))
     np.add.at(stiff, (rows, cols), 1/(3.0*h[:, None, None])*np.array([[7, 1, -8], [1, 7, -8], [-8, -8, 16]]))
-    largest = 1.02*(2*np.pi/(WAVELENGTH*h.max()))**2            # the P2 modes of an even surface lie up to 1.3 % high
+    largest = 1.02*(2*np.pi/(WAVELENGTH*longest))**2            # the P2 modes of an even surface lie up to 1.3 % high
     blocks = np.zeros((len(free), 0))
     for k in (0, 1):
         mine = np.flatnonzero(free[:, 0] == k)

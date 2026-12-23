@@ -6,6 +6,7 @@ The criteria were registered before the code; D3's error had been seen in a prob
 engine's own gates are in tests/galerkin/test_electrostatic_actuation.py.
 """
 import copy
+import dataclasses
 import json
 import warnings
 from pathlib import Path
@@ -198,6 +199,29 @@ def test_d12_a_fine_gap_needs_no_note():
     out = r.summary()["stability"]
     assert out["gap_element_layers"] >= 8 and out["mesh_note"] is None
     assert not any(line.startswith("note") for line in r.log)
+    assert out["solid_element_layers"] >= 4 and out["surface_element_edge_over_gap"] <= 0.5
+    # independent review: the note looked at the gap only; a coarse solid put a ripple limit 0.4 % too high
+    note = dataclasses.replace(r, solid_element_layers=1).mesh_note()
+    assert note.startswith("the solid has 1 element layer(s)") and "the gap has" not in note and "unsafe side" in note
+    curve = dataclasses.replace(r.curve, longest_surface_element_edge=0.8*r.curve.gap)
+    assert dataclasses.replace(r, curve=curve).mesh_note().startswith("elements at the surface are up to 0.8 of the gap long")
+
+
+def test_solid_layers_are_counted_from_the_surface():
+    from simcase.em_electrostatic_actuation2d import solid_layers
+    strip = np.array([[k, k + 1, k + 2] for k in range(6)])                    # nodes 0..7, one more per triangle
+    assert solid_layers(strip, np.array([0, 1]), 8) == 3 and solid_layers(strip, np.arange(8), 8) == 0
+
+
+@pytest.mark.slow
+def test_ripples_with_a_gap_much_coarser_than_the_solid():
+    """Independent review: solid 0.6 um, gap 5 um. The mesh's own limit is 0.65 of the maximum; the usable one was 0.836 while
+    only edges on the surface counted as resolution. Exact 0.8715; what remains is on the safe side."""
+    d = copy.deepcopy(EXAMPLES["em_rippling_layer"])
+    d["mesh"] = {"element_size": "5 um", "controls": [{"select": "layer", "element_size": "0.6 um"}]}
+    s = run(d).summary()["stability"]
+    print("graded", s["usable_limit_over_voltage_maximum"], s["limit_of_all_mesh_motions"]["over_usable_limit"])
+    assert 0.865 < s["usable_limit_over_voltage_maximum"] < 0.8716 and "the gap has" in s["mesh_note"]
 
 
 def test_d7_no_limit_found_is_null():
