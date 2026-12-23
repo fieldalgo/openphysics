@@ -80,17 +80,24 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 | `charge_per_depth` | dict | 이름 -> C/m, 도체 위 반력의 합 |
 | `free_charge_per_depth` | 스칼라 | C/m, `applied_charge_per_depth`의 합 |
 
-`ValueError`를 내는 검사: 비유한 강성·하중·해; `max(abs(K) abs(V) + abs(f))`의
-`1e-10`을 넘는 자유 잔차; 성분별 전하 수지
+`ValueError`를 내는 검사: 비유한 강성·하중·해; 흐름 자체의 크기
+`max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`의 `1e-10`을 넘는 자유 잔차; 정해 준 전위를 갖지 않는
+고정 절점; 성분별 전하 수지
 `abs(sum(reaction) + sum(load)) <= 1e-10 (sum(abs(reaction)) + sum(abs(load)))`;
 특이 계. 어떤 것도 고쳐 쓰지 않습니다. 거절 메시지는 공개 인자 이름
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`)을 씁니다.
+
+`K V`는 전위 차로, 곧 `sum_j K_ij (V_j - V_i)`로 구합니다. 삼각형이 만드는 `K`의 모든 행 합이 0이기 때문입니다.
+풀이는 자기 분해로 한 번 보정합니다. 곱 `K V`를 그대로 구하면 유전율 비의 자릿수만큼 정밀도를 잃습니다. 그래서
+전에는 올바른 평행판도 `element_order=2`에서는 비 `1e3`부터, 1차 요소에서는 `1e5`부터 거절했습니다. 이제 비
+`1e6`에서 유전율이 큰 층이 어느 도체에 닿아도, 두 차수 모두, 평면과 축대칭에서 정확한 값과 `1e-10` 안에서
+맞습니다. `open_boundary`의 경계 항은 상수에서 0이 되지 않으므로 여전히 곱으로 구합니다.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")`는 도체
 `{name: node ids}`의 사전 순서대로, 필수이며 비어 있지 않은 `ground`에 대한
 Maxwell 정전용량 행렬(F/m, `capacitance_per_depth`)을 돌려줍니다. 열 `j`는 도체 `j`를 1 V, 나머지 도체와
 접지를 0 V로 둔 해입니다. 항 `(i, j)`는 **전하 경로**, 즉 도체 `i`의 반력 합입니다.
-**에너지 경로** `eps0 V_i^T K_r V_j`를 같은 전위와 독립 조립으로 계산해 두 경로가
+**에너지 경로** `eps0 int eps_r grad V_i . grad V_j`를 강성 행렬도 반력도 읽지 않고 요소 전기장에서 적분해 두 경로가
 가장 큰 항의 `1e-10` 이내로 일치해야 하며(아니면 `ValueError`), 그 뒤에만 전하
 행렬을 `(C + C^T)/2`로 대칭화해 돌려줍니다. 실수 유전율이면 대칭 양의 정부호입니다.
 `eps' (1 + i tan d)`(`exp(-i omega t)`)이면 행렬은 복소수 `C + i C_loss`이고 손실 행렬
@@ -105,7 +112,7 @@ Maxwell 정전용량 행렬(F/m, `capacitance_per_depth`)을 돌려줍니다. �
 (스칼라·표·live 값을 돌려주는 콜백)는 [정상 전기전도](electric_steady2d.md)와
 [미분 계약](differentiation.md)처럼 JAX·PyTorch float64 값일 수 있습니다. 결과와
 정전용량 행렬은 그 라이브러리로 돌아오며 해당 입력에 대한 미분을 지닙니다.
-자유 잔차·수지·경로 검사는 수치 스냅샷을 읽습니다. 복소 live 유전율은
+자유 잔차·수지·경로 검사는 수치 스냅샷을 읽습니다. live 풀이도 NumPy처럼 한 번만 분해하고, 미분할 때 다시 분해합니다. 복소 live 유전율은
 `TypeError`입니다. 복소 유전율은 NumPy 전용입니다. `ElementPermittivity` 값은
 NumPy입니다.
 

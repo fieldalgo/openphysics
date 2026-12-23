@@ -375,7 +375,8 @@ def test_conductor_errors():
 def test_capacitance_route_check_raises_when_the_routes_disagree(monkeypatch):
     import galerkin.electrostatics as module
     mesh = _coax(4)
-    monkeypatch.setattr(module, "_ROUTE_TOLERANCE", 0.0)
+    energies = module._field_energies
+    monkeypatch.setattr(module, "_field_energies", lambda *args: energies(*args)*(1 + 1e-9))
     with pytest.raises(ValueError, match="energy and charge routes disagree"):
         capacitance_matrix(mesh, relative_permittivity=1.0, conductors={"a": mesh.boundary["inner"]},
                            ground=mesh.boundary["outer"])

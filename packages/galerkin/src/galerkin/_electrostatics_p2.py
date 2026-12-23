@@ -56,6 +56,24 @@ def gradient_of(mesh, space_, values):
         iso_centroid_gradient(space_.geometry, space_, values)
 
 
+def centroid_basis_gradients(mesh, space_):
+    """(T, 6, 2) gradients of the P2 basis at each triangle's centroid."""
+    centre = np.full((1, 3), 1/3)
+    return (basis_gradients(affine_geometry(mesh)[0], centre) if space_.geometry is None
+            else iso_geometry(space_.geometry, centre)[1])[:, 0]
+
+
+def integration_basis_gradients(mesh, space_, axisymmetric):
+    """(T, Q) weights (times 2 pi r when axisymmetric) and (T, Q, 6, 2) P2 basis gradients at the points of the rule
+    that integrates the stiffness."""
+    if space_.geometry is None:
+        grad, area, bary, weights, points = affine_geometry(mesh)
+        return weights[None, :]*area[:, None]*_measure(points, axisymmetric), basis_gradients(grad, bary)
+    bary, weights = triangle_product_rule()
+    points, gradients, det = iso_geometry(space_.geometry, bary)
+    return weights[None, :]*det/2*_measure(points, axisymmetric), gradients
+
+
 def unit_stiffness(mesh, axisymmetric):
     """(T, 6, 6) int grad phi_i . grad phi_j (times 2 pi r when axisymmetric), per unit coefficient."""
     grad, area, bary, weights, points = affine_geometry(mesh)
