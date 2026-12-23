@@ -184,6 +184,9 @@ MATTER = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "78
 MOISTURE = {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "4 kg/m^3",
             "hygroscopic_expansion_coefficient": "2e-4 m^3/kg"}
 HELD = {"prescribed_temperature": {"x0": "300 K"}}
+RAYS = {"releases": {"beam": {"ray_direction": [0, 0, 1], "grid": {
+    "origin": ["1 mm", "1 mm", "0.5 mm"], "first_edge": ["1 mm", "0 mm", "0 mm"], "second_edge": ["0 mm", "1 mm", "0 mm"],
+    "counts": [2, 2]}}}}
 COIL = {"coils": {"solenoid": {"type": "solenoid", "center": ["5 mm", "5 mm"], "inner_radius": "2 mm",
                                "outer_radius": "3 mm", "zmin": "1 mm", "zmax": "4 mm", "turns": 10, "current": "1 A"}}}
 WET = {"initial_relative_humidity": 0, "prescribed_relative_humidity": {"x0": "85 %"}}
@@ -211,6 +214,7 @@ ENTRIES = {
                                                    "translation": {"velocity": ["1 m/s", "0 m/s", "0 m/s"]}}},
                                "applied_flux_density": ["0 T", "0 T", "1 mT"], "flux_walls": ["z0", "z1"]}, {}),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+    "em.rays3d": (RAYS, {}),
 }
 #: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
@@ -233,6 +237,8 @@ def _plain_boxes():
     for type_, (entry, more) in ENTRIES.items():
         d = plain_box(background={"material": "steel"})
         matter = {**MATTER, **MOISTURE} if "initial_relative_humidity" in entry else dict(MATTER)
+        if type_ == "em.rays3d":
+            matter = {"refractive_index": 1.5, "source": "document value"}
         found[type_] = {**d, "materials": {"steel": matter}, "physics": {"p": {"type": type_, **entry}}, **more}
     for path in sorted(EXAMPLES.glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
