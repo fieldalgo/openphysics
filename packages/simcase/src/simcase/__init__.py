@@ -73,7 +73,8 @@ def limit_blas_threads() -> bool:
     if "numpy" in sys.modules or "scipy" in sys.modules:
         import warnings
         warnings.warn("limit_blas_threads() came after NumPy or SciPy was imported, so the number of BLAS threads is "
-                      "unchanged; call it at the top of the program, before that import", RuntimeWarning, stacklevel=2)
+                      "unchanged; call it at the top of the program, before that import, or set OPENBLAS_NUM_THREADS=1 "
+                      "before the program starts (in a notebook, restart the kernel first)", RuntimeWarning, stacklevel=2)
         return False
     os.environ.update(dict.fromkeys(_BLAS_THREADS, "1"))
     return True
