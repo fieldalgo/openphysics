@@ -256,4 +256,5 @@ export const checkLines=checked=>checked?.reynolds_note?[`${W.reynolds}: ${check
 
 /** The adapter as the shell registers it. */
 export const FLOW_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
- rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType});
+ rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,
+ collapsedHistory:h=>h.log===true});   // flow in time: the Newton residual history starts closed
