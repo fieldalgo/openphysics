@@ -1,0 +1,329 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Penalty contact between two exterior face tags of a mesh (deformable bodies), for explicit dynamics.
+
+Private: the geometry, pair forces, ledger terms and step frequency of the contact between deformable bodies of
+galerkin.explicit_dynamics3d. The method is the registered one (registration 92b0ee55 and its amendment 1):
+
+- **Two passes at half weight.** Each declared pair (a, b) runs a pass with the nodes of a against the
+  triangles of b and one with the nodes of b against the triangles of a, each at half the spring. The pair's
+  tags are taken in sorted order, so the declaration order does not change a bit of the result.
+- **Search.** Every step, the capture boxes of the master triangles over the step (inflated by the largest
+  nodal motion, 1e-3 of the shortest edge and the largest current penetration) are searched for slave nodes
+  with galerkin._contact_search; the candidates get exact closest points.
+- **Projection.** For each slave node, the nearest triangle (ties: the lowest triangle index of the tag), the
+  closest point x_c and its barycentric weights phi. On a face the outward direction is the face normal; on an
+  edge or vertex it is the angle-weighted pseudo-normal of the incident faces. The gap is
+  g = sign((x_s - x_c) . n_psi) |x_s - x_c|, and the force normal is (x_s - x_c)/|x_s - x_c| with that sign
+  (the pseudo-normal itself when x_s = x_c), so the pair's moment vanishes without friction.
+- **Rim.** A node whose closest point is on the rim of the master tag (an edge with one incident tag face, or
+  a vertex of one) and lies off the face's footprint gets no pair from that tag.
+- **Thin bodies.** A pair forms only if the node was outside the tag at the step before (g >= 0), or, on first
+  detection, at a depth of at most FIRST_DEPTH of the master triangle's shortest edge. A formed pair deeper than
+  STOP_DEPTH of that edge stops the run (PairTooDeep).
+- **Springs.** k_s = kappa omega_0^2 (m/A)_min A_s / 2 with A_s the tributary area of the slave node on its own
+  tag and (m/A)_min the smallest lumped mass over tributary area of all nodes of both tags. The normal force is
+  -k_s g n on the slave node and its reaction phi_i k_s g n on the master nodes; Coulomb friction uses a stick
+  spring of the same stiffness on the relative slip of the node against the convected point sum phi_i x_i.
+- **Frequency.** The Gershgorin sum of M^-1/2 K_c M^-1/2 over the formed pairs,
+  omega_c^2 = max_a sum_{p contains a} k_p |b_a^p| sum_b |b_b^p| / sqrt(m_a m_b), b^p = (1 on s; -phi_i on the
+  master nodes), recomputed every step from the actual pairs.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ._contact_search import boxes_of_triangles, points_in_boxes
+
+#: largest depth (share of the master triangle's shortest edge) at which a pair may form on first detection
+FIRST_DEPTH = 0.25
+#: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
+STOP_DEPTH = 0.5
+
+# pair status of a slot at a step
+NONE, OUTSIDE, PAIRED, REJECTED = 0, 1, 2, 3
+
+
+class PairTooDeep(Exception):
+    def __init__(self, node, depth, edge):
+        super().__init__(node, depth, edge)
+        self.node, self.depth, self.edge = node, depth, edge
+
+
+def closest_points(p, a, b, c):
+    """Closest points of the triangles (a, b, c) to the points p (all (K, 3)), after Ericson's regions.
+
+    Returns the barycentric weights (K, 3) of (a, b, c) and the feature (K,): 0 the interior, 1, 2, 3 the
+    vertices a, b, c, 4, 5, 6 the edges ab, bc, ca. The first matching region wins, in Ericson's order.
+    """
+    ab, ac = b - a, c - a
+    ap, bp, cp = p - a, p - b, p - c
+    d1, d2 = np.einsum("ki,ki->k", ab, ap), np.einsum("ki,ki->k", ac, ap)
+    d3, d4 = np.einsum("ki,ki->k", ab, bp), np.einsum("ki,ki->k", ac, bp)
+    d5, d6 = np.einsum("ki,ki->k", ab, cp), np.einsum("ki,ki->k", ac, cp)
+    vc = d1*d4 - d3*d2
+    vb = d5*d2 - d1*d6
+    va = d3*d6 - d5*d4
+    k = len(p)
+    w = np.zeros((k, 3))
+    feature = np.full(k, -1)
+    done = np.zeros(k, bool)
+
+    def take(mask, weights, code):
+        m = mask & ~done
+        w[m] = weights[m] if weights.ndim == 2 else weights
+        feature[m] = code
+        done[m] = True
+
+    take((d1 <= 0) & (d2 <= 0), np.array([1.0, 0.0, 0.0]), 1)
+    take((d3 >= 0) & (d4 <= d3), np.array([0.0, 1.0, 0.0]), 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v = d1/(d1 - d3)
+        take((vc <= 0) & (d1 >= 0) & (d3 <= 0), np.stack([1 - v, v, np.zeros(k)], axis=1), 4)
+        take((d6 >= 0) & (d5 <= d6), np.array([0.0, 0.0, 1.0]), 3)
+        t = d2/(d2 - d6)
+        take((vb <= 0) & (d2 >= 0) & (d6 <= 0), np.stack([1 - t, np.zeros(k), t], axis=1), 6)
+        s = (d4 - d3)/((d4 - d3) + (d5 - d6))
+        take((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0), np.stack([np.zeros(k), 1 - s, s], axis=1), 5)
+        denom = va + vb + vc
+        vv, ww = vb/denom, vc/denom
+        take(np.ones(k, bool), np.stack([1 - vv - ww, vv, ww], axis=1), 0)
+    return w, feature
+
+
+class _Tag:
+    """The triangles of one face tag: outward-wound (F, 3), its edges, rim and vertex incidence."""
+
+    def __init__(self, faces, num_nodes):
+        self.tri = np.asarray(faces, dtype=np.int64)
+        self.nodes = np.unique(self.tri.ravel())
+        f = len(self.tri)
+        corner_edges = np.stack([self.tri[:, [0, 1]], self.tri[:, [1, 2]], self.tri[:, [2, 0]]], axis=1)  # ab bc ca
+        key = np.sort(corner_edges, axis=2).reshape(-1, 2)
+        self.edges, inverse, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        self.tri_edges = inverse.reshape(f, 3)
+        self.edge_faces = counts
+        self.rim_edge = counts == 1
+        self.rim_vertex = np.zeros(num_nodes, bool)
+        self.rim_vertex[self.edges[self.rim_edge].ravel()] = True
+
+    def frame(self, x):
+        """Unit face normals (F, 3), edge and vertex pseudo-normals ((E, 3), (N, 3)) and shortest edges (F,)."""
+        a, b, c = x[self.tri[:, 0]], x[self.tri[:, 1]], x[self.tri[:, 2]]
+        cross = np.cross(b - a, c - a)
+        area2 = np.linalg.norm(cross, axis=1)
+        n = cross/np.where(area2 > 0, area2, 1.0)[:, None]
+        edge_n = np.zeros((len(self.edges), 3))
+        np.add.at(edge_n, self.tri_edges.ravel(), np.repeat(n, 3, axis=0))
+        edge_n /= np.maximum(np.linalg.norm(edge_n, axis=1), 1e-300)[:, None]
+        vertex_n = np.zeros((len(x), 3))
+        for i, (p, q, r) in enumerate(((a, b, c), (b, c, a), (c, a, b))):
+            u, v = q - p, r - p
+            cosang = np.einsum("ki,ki->k", u, v)/np.maximum(np.linalg.norm(u, axis=1)*np.linalg.norm(v, axis=1),
+                                                            1e-300)
+            angle = np.arccos(np.clip(cosang, -1.0, 1.0))
+            np.add.at(vertex_n, self.tri[:, i], angle[:, None]*n)
+        length = np.linalg.norm(vertex_n, axis=1)
+        vertex_n /= np.where(length > 0, length, 1.0)[:, None]
+        lengths = np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
+                            np.linalg.norm(a - c, axis=1)], axis=1)
+        return n, edge_n, vertex_n, lengths.min(axis=1)
+
+
+def tributary_areas(tag, x):
+    """A third of each incident triangle's area, per node of the mesh (N,)."""
+    a, b, c = x[tag.tri[:, 0]], x[tag.tri[:, 1]], x[tag.tri[:, 2]]
+    area = 0.5*np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    out = np.zeros(len(x))
+    np.add.at(out, tag.tri.ravel(), np.repeat(area/3, 3))
+    return out
+
+
+class PairContact:
+    """The declared pairs of exterior face tags, with their slots, state and per-step evaluation."""
+
+    def __init__(self, mesh, mass, pairs, kappa, omega0_sq):
+        """pairs: {(tag_a, tag_b): friction coefficient}. Refusals are the caller's (tags, self pairs, shared
+        nodes); the pairs are taken in sorted order of their sorted tag names."""
+        x = mesh.nodes
+        self.nodes_ref = np.asarray(x, dtype=float)
+        self.mass = mass
+        self.n = len(x)
+        canonical = sorted((tuple(sorted(key)), mu) for key, mu in pairs.items())
+        tags = {}
+        for (a, b), _ in canonical:
+            for name in (a, b):
+                if name not in tags:
+                    tags[name] = _Tag(mesh.tagged_faces[name], self.n)
+        self.tags = tags
+        # (m/A)_min over all nodes of the paired tags, from the reference configuration
+        ratio = np.inf
+        area_of = {}
+        for name, tag in tags.items():
+            area_of[name] = tributary_areas(tag, x)
+            ratio = min(ratio, float(np.min(mass[tag.nodes]/area_of[name][tag.nodes])))
+        # the passes: (slave tag, master tag, mu), slots = the slave tag's nodes
+        self.passes = []
+        slot_node, slot_pass, slot_k, slot_mu = [], [], [], []
+        for (a, b), mu in canonical:
+            for slave, master in ((a, b), (b, a)):
+                nodes = tags[slave].nodes
+                self.passes.append((slave, master))
+                slot_node.append(nodes)
+                slot_pass.append(np.full(len(nodes), len(self.passes) - 1))
+                slot_k.append(0.5*kappa*omega0_sq*ratio*area_of[slave][nodes])
+                slot_mu.append(np.full(len(nodes), float(mu)))
+        self.node = np.concatenate(slot_node)
+        self.pass_of = np.concatenate(slot_pass)
+        self.k = np.concatenate(slot_k)
+        self.mu = np.concatenate(slot_mu)
+        starts = np.concatenate([[0], np.cumsum([len(s) for s in slot_node])])
+        self.slices = [slice(int(starts[i]), int(starts[i + 1])) for i in range(len(slot_node))]
+        self.shortest_reference = min(float(tags[name].frame(x)[3].min()) for name in tags)
+
+    def initial_state(self):
+        s = len(self.node)
+        return dict(status=np.zeros(s, dtype=np.int8), stick=np.zeros((s, 3)), force=np.zeros((s, 3)),
+                    masters=np.zeros((s, 3), dtype=np.int64), phi=np.zeros((s, 3)), gap=np.full(s, np.inf),
+                    penetration=np.zeros(1))
+
+    def _project(self, x0, x1, penetration):
+        """Per slot at x1: nearest triangle index (-1 if none), its master nodes (S, 3), phi (S, 3), signed gap,
+        unit normal (S, 3), the master triangle's shortest edge, and whether the node is off the tag's rim."""
+        s = len(self.node)
+        tri_of = np.full(s, -1)
+        masters = np.zeros((s, 3), dtype=np.int64)
+        phi = np.zeros((s, 3))
+        gap = np.full(s, np.inf)
+        normal = np.zeros((s, 3))
+        edge = np.full(s, np.inf)
+        motion = float(np.max(np.linalg.norm(x1 - x0, axis=1))) if len(x0) else 0.0
+        for i, (slave, master) in enumerate(self.passes):
+            sl = self.slices[i]
+            tag = self.tags[master]
+            n_f, n_e, n_v, shortest = tag.frame(x1)
+            lo, hi = boxes_of_triangles(x0, tag.tri, moved=x1, inflation=motion + 1e-3*float(shortest.min()),
+                                        penetration=penetration)
+            nodes = self.node[sl]
+            box, point = points_in_boxes(x1[nodes], lo, hi)
+            if not box.size:
+                continue
+            a, b, c = x1[tag.tri[box, 0]], x1[tag.tri[box, 1]], x1[tag.tri[box, 2]]
+            p = x1[nodes[point]]
+            w, feature = closest_points(p, a, b, c)
+            xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
+            r = p - xc
+            dist2 = np.einsum("ki,ki->k", r, r)
+            # the nearest triangle per node; ties to the lowest triangle index
+            order = np.lexsort((box, dist2, point))
+            first = np.concatenate([[True], point[order][1:] != point[order][:-1]])
+            pick = order[first]
+            pt, tb, ft, rr = point[pick], box[pick], feature[pick], r[pick]
+            dist = np.sqrt(dist2[pick])
+            # the outward direction at the closest point: face normal, or the edge or vertex pseudo-normal
+            psi = n_f[tb].copy()
+            on_edge = ft >= 4
+            on_vertex = (ft >= 1) & (ft <= 3)
+            psi[on_edge] = n_e[tag.tri_edges[tb[on_edge], ft[on_edge] - 4]]
+            psi[on_vertex] = n_v[tag.tri[tb[on_vertex], ft[on_vertex] - 1]]
+            sign = np.where(np.einsum("ki,ki->k", rr, psi) < 0, -1.0, 1.0)
+            safe = np.where(dist > 0, dist, 1.0)
+            nrm = np.where((dist > 0)[:, None], sign[:, None]*rr/safe[:, None], psi)
+            g = sign*dist
+            # the rim: an edge with one tag face, or a vertex on such an edge, with the node off the footprint
+            rim = np.zeros(len(pt), bool)
+            if tag.rim_edge.any():
+                edge_ids = np.where(on_edge, tag.tri_edges[tb, np.clip(ft - 4, 0, 2)], -1)
+                rim_e = on_edge & tag.rim_edge[np.maximum(edge_ids, 0)]
+                rim_v = on_vertex & tag.rim_vertex[tag.tri[tb, np.clip(ft - 1, 0, 2)]]
+                # off the footprint: the node's offset has a part beyond the incident face's plane normal cone
+                tangential = rr - np.einsum("ki,ki->k", rr, n_f[tb])[:, None]*n_f[tb]
+                off = np.linalg.norm(tangential, axis=1) > 1e-9*np.maximum(dist, shortest[tb])
+                rim = (rim_e | rim_v) & off
+            idx = sl.start + pt
+            keep = ~rim
+            tri_of[idx[keep]] = tb[keep]
+            masters[idx[keep]] = tag.tri[tb[keep]]
+            phi[idx[keep]] = w[pick][keep]
+            gap[idx[keep]] = g[keep]
+            normal[idx[keep]] = nrm[keep]
+            edge[idx[keep]] = shortest[tb[keep]]
+        return tri_of, masters, phi, gap, normal, edge
+
+    def step(self, u0, u1, state):
+        """The pair forces of the step u0 -> u1 (both (N, 3)) from the state of the step before.
+
+        Returns the new state, the nodal force (3 N,), the contact energy, the friction dissipation of the step,
+        the smallest gap of the formed and outside pairs (inf if none) and omega_c^2 of the formed pairs.
+        """
+        x0 = self.nodes_ref + u0
+        x1 = self.nodes_ref + u1
+        tri_of, masters, phi, gap, normal, edge = self._project(x0, x1, float(state["penetration"][0]))
+        before = state["status"]
+        found = tri_of >= 0
+        inside = found & (gap < 0)
+        first = before == NONE
+        allowed = (before == OUTSIDE) | (before == PAIRED) | (first & (-gap <= FIRST_DEPTH*edge))
+        formed = inside & allowed
+        status = np.where(~found, NONE, np.where(~inside, OUTSIDE, np.where(formed, PAIRED, REJECTED)))
+        deep = formed & (-gap > STOP_DEPTH*edge)
+        if deep.any():
+            s = int(np.flatnonzero(deep)[0])
+            raise PairTooDeep(int(self.node[s]), float(-gap[s]), float(edge[s]))
+        k = self.k
+        g = np.where(formed, gap, 0.0)
+        normal_force = -k*g                                   # >= 0 on formed pairs
+        # friction: the stick force of the step before (zero unless the slot was paired), projected on the new
+        # tangent plane and loaded by the tangential relative slip of the node against the convected point
+        du = u1 - u0
+        was = (before == PAIRED)[:, None]
+        relative = du[self.node] - np.einsum("si,sij->sj", phi, du[masters])
+        prev = np.where(was, state["stick"], 0.0)
+        projected = prev - normal*np.einsum("si,si->s", prev, normal)[:, None]
+        slide = relative - normal*np.einsum("si,si->s", relative, normal)[:, None]
+        trial = projected - k[:, None]*slide
+        size = np.sqrt(np.einsum("si,si->s", trial, trial))
+        limit = self.mu*normal_force
+        scale = np.where(size > limit, limit/np.where(size > 0, size, 1.0), 1.0)
+        new_stick = np.where(formed[:, None], trial*scale[:, None], 0.0)
+        # dissipation: the work of the tangential forces on the relative motion (trapezoidal, as the integrator
+        # applies them) less the change of the stick energy, once per pair (a slot carries the node's force and its
+        # reaction); it includes the stick energy that a pair which opens releases, as for rigid surfaces
+        work = -0.5*np.einsum("si,si->s", prev + new_stick, relative)
+        stored = (np.einsum("si,si->s", new_stick, new_stick) - np.einsum("si,si->s", prev, prev))/(2*k)
+        dissipated = float(np.sum(np.where(formed | (before == PAIRED), work - stored, 0.0)))
+        force = normal_force[:, None]*normal + new_stick
+        nodal = np.zeros((self.n, 3))
+        np.add.at(nodal, self.node, force)
+        np.add.at(nodal, masters.ravel(), -(phi[:, :, None]*force[:, None, :]).reshape(-1, 3))
+        energy = float(np.sum(0.5*k*g*g + np.einsum("si,si->s", new_stick, new_stick)/(2*k)))
+        visible = found & ((status == PAIRED) | (status == OUTSIDE))
+        min_gap = float(np.min(gap[visible])) if visible.any() else np.inf
+        omega_sq = self.frequency_sq(formed, masters, phi)
+        new = dict(status=status.astype(np.int8), stick=new_stick, force=force, masters=masters, phi=phi,
+                   gap=gap, penetration=np.array([float(np.max(-g)) if formed.any() else 0.0]))
+        return new, nodal.ravel(), energy, dissipated, min_gap, omega_sq
+
+    def frequency_sq(self, formed, masters, phi):
+        """Gershgorin bound of M^-1/2 K_c M^-1/2 over the formed pairs (isotropic springs k (b b^T) x I)."""
+        if not formed.any():
+            return 0.0
+        s = np.flatnonzero(formed)
+        k = self.k[s]
+        nodes = np.concatenate([self.node[s][:, None], masters[s]], axis=1)       # (P, 4)
+        b = np.concatenate([np.ones((len(s), 1)), -phi[s]], axis=1)               # (P, 4)
+        root = np.sqrt(self.mass[nodes])                                          # (P, 4)
+        scaled = np.abs(b)/root                                                   # |b_b| / sqrt(m_b)
+        row = k[:, None]*scaled*scaled.sum(axis=1)[:, None]                       # k |b_a|/sqrt(m_a) sum_b ...
+        total = np.zeros(self.n)
+        np.add.at(total, nodes.ravel(), row.ravel())
+        return float(total.max())
+
+    def gaps(self, u, state):
+        """The smallest gap at the displacement u of the slots that the state has paired or outside, without
+        changing the state (for interpolated outputs); inf if none."""
+        x = self.nodes_ref + u
+        tri_of, masters, phi, gap, normal, edge = self._project(x, x, float(state["penetration"][0]))
+        seen = (tri_of >= 0) & ((state["status"] == PAIRED) | (state["status"] == OUTSIDE))
+        return float(np.min(gap[seen])) if seen.any() else np.inf
