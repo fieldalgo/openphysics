@@ -29,9 +29,11 @@ NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("
 LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d"}
-#: how a page says that it does not run a document
-SAID = ("This workspace does not run ", "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
-        "This view runs one point. ")
+#: how the page of a route says that it does not run a document
+SAID = {"multiphysics": ("This workspace does not run ",
+                         "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
+                         "This view runs one point. "),
+        "plates-shells": ("Studio does not show named laminates or ply failure yet: ",)}
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +76,7 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
     # "confirmed": the user's answer to the 3D page's question before a long solve
     reply = client.post(f"/api/{base}/run", json={"doc": doc, **({"confirmed": True} if route == "model3d" else {})})
     if reply.status_code != 200:
-        assert route == "multiphysics" and reply.status_code == 400 and reply.json()["detail"].startswith(SAID), reply.text
+        assert reply.status_code == 400 and reply.json()["detail"].startswith(SAID.get(route, ())), reply.text
         return
     if route != "multiphysics":
         url = f"/api/{base}/runs/{reply.json()['run']}"
