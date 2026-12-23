@@ -13,7 +13,7 @@ Pre-registered (fixed before implementation, 2026-12-21; never loosened; amendme
 - M5: (m3): torque at theta and theta + 15 deg within 1e-8 of the peak.
 - M6: the angles are initial + omega (t - t0) snapped to the pitch, bit for bit; off-grid speeds and angles refused.
 - M7: each magnet pattern's remanence equals the test's formula (bit for bit, one route).
-- M8: the refusals. M9: two runs in one process and one in a fresh process are bit-identical.
+- M8: the refusals (an odd number of divisions with alternating diagonals added 2026-12-23). M9: two runs in one process and one in a fresh process are bit-identical.
 Documents: (m1) SL (the engine's slotless 4-pole machine) at N = 192 turning at 50 pi rad/s, one pitch per step,
 one electrical period, open circuit; (m2) (m1) without the magnet, still, the winding driven by 1 V through
 0.1 Ohm; (m3) examples/simcase/machine_cogging_12s8p.json (N = 192, one cogging period); (m4) (m1) at N = 96 with
@@ -21,6 +21,14 @@ one electrical period, open circuit; (m2) (m1) without the magnet, still, the wi
 Choices fixed before any measurement: (m1) starts from the magnetostatic state (initial_state), so index 0 is the
 open-circuit field M2 judges; M3 judges lambda at every instant and the back-EMF from index 2 on (index 0 has no
 difference, index 1 is the scheme's backward-Euler step).
+
+Cell diagonals (2026-12-23). The meshes were cut along one diagonal direction until then, and (m3) gave 0.424 N m at
+0 deg, where its symmetry requires zero. They alternate now unless ``cell_diagonals`` is "one_direction"; every
+threshold above is unchanged. C1 to C3 were written after a probe of the same case, so their gates are not blind:
+- C1: (m3)'s torque is zero at 0, 7.5 and 15 deg and odd about 0 and 7.5 deg, to 1e-10 of its peak.
+- C2: (m3)'s peak torque against the central difference of the co-energy over the rotor angle, a different route
+  through the same fields: within 1e-2 at N = 384.
+- C3: "one_direction" gives the arrays of the engine on galerkin's uniform meshes (SHA-256), offset included.
 """
 
 from __future__ import annotations
@@ -144,13 +152,15 @@ def mm(v):
     return v / 1000                       # the document's millimetres in metres, as the reader converts them
 
 
-def own_meshes(name, n):
+def own_meshes(name, n, diagonals="alternating"):
     """The machine's meshes built here: galerkin's disk_mesh and layered_annulus_mesh, renamed per element by the
     engine's case module's ``regioned`` and ``_sector`` (the same numbers as the documents)."""
     from galerkin.mesh import disk_mesh, layered_annulus_mesh
     if name == "m3":
-        rotor = disk_mesh([mm(20), mm(24), mm(25)], [4, 2, 1], n, ["rotor_iron", "magnets", "rotor_gap"])
-        stator = layered_annulus_mesh(mm(25), [mm(26), mm(34), mm(40)], [1, 4, 2], n, ["stator_gap", "slots", "yoke"])
+        rotor = disk_mesh([mm(20), mm(24), mm(25)], [4, 2, 1], n, ["rotor_iron", "magnets", "rotor_gap"],
+                          diagonals=diagonals)
+        stator = layered_annulus_mesh(mm(25), [mm(26), mm(34), mm(40)], [1, 4, 2], n, ["stator_gap", "slots", "yoke"],
+                                      diagonals=diagonals)
 
         def pole(old, r, th):
             if old != "magnets":
@@ -169,9 +179,10 @@ def own_meshes(name, n):
             return "teeth"
         return c.regioned(rotor, pole), c.regioned(stator, slot)
     s = n // 96
-    rotor = disk_mesh([mm(20), mm(24), mm(25)], [8 * s, 4 * s, 2 * s], n, ["rotor_iron", "magnet", "rotor_gap"])
+    rotor = disk_mesh([mm(20), mm(24), mm(25)], [8 * s, 4 * s, 2 * s], n, ["rotor_iron", "magnet", "rotor_gap"],
+                      diagonals=diagonals)
     stator = layered_annulus_mesh(mm(25), [mm(26), mm(30), mm(40)], [2 * s, 4 * s, 5 * s], n,
-                                  ["stator_gap", "band", "yoke"])
+                                  ["stator_gap", "band", "yoke"], diagonals=diagonals)
 
     def side(old, r, th):
         if old != "band":
@@ -212,12 +223,12 @@ def zero_remanence(x, y):
     return np.stack([b * np.cos(th), b * np.sin(th)], axis=1)
 
 
-def direct(name, doc):
+def direct(name, doc, diagonals="alternating"):
     """The engine called with meshes and remanence built here, from the same numbers."""
     e = entry(doc)
     n = doc["geometry"]["machine"]["angular_divisions"]
     pitch = 2 * np.pi / n
-    rotor, stator = own_meshes(name, n)
+    rotor, stator = own_meshes(name, n, diagonals)
     if name == "m3":
         k = np.rint(np.radians(e["rotor_angles"]["values"]) / pitch)
         return solve_rotating_machine_static(rotor, stator, rotor_angle=k * pitch, relative_permeability=CG_MU,
@@ -319,6 +330,60 @@ def test_m5_cogging_periodicity():
     print(f"M5: torque at 0 and 15 deg {torque[0]:.9g}, {torque[-1]:.9g} N m; {err:.3g} of the peak "
           f"{abs(torque).max():.6g}")
     assert err <= 1e-8
+
+
+# ----------------------------------------------------------------------------- C1-C3
+
+def cogging(factor, angles) -> dict:
+    """(m3) with every division count times ``factor``, at the given angles (deg)."""
+    d = example("machine_cogging_12s8p")
+    m = d["geometry"]["machine"]
+    m["angular_divisions"] *= factor
+    for side in ("rotor", "stator"):
+        for layer in m[side]["layers"]:
+            layer["radial_divisions"] *= factor
+    entry(d)["rotor_angles"] = {"unit": "deg", "values": list(angles)}
+    return d
+
+
+def test_c1_the_cogging_torque_has_the_machine_s_symmetry():
+    torque = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False).torque
+    peak = abs(torque).max()
+    zeros, odd = abs(torque[[0, 4, 8]]).max() / peak, abs(torque + torque[::-1]).max() / peak
+    print(f"C1: peak {peak:.6g} N m; at 0, 7.5, 15 deg {zeros:.3g} of it; not odd by {odd:.3g}")
+    assert zeros <= 1e-10 and odd <= 1e-10
+
+
+def test_c2_the_peak_torque_is_the_derivative_of_the_coenergy():
+    r = run(Document.from_dict(cogging(2, [2.8125, 3.75, 4.6875])), verbose=False)
+    w = r.arrays()["magnetic_coenergy"]
+    derivative = (w[2] - w[0]) / (r.rotor_angle[2] - r.rotor_angle[0])
+    print(f"C2: torque {r.torque[1]:.6g} N m, co-energy difference {derivative:.6g} N m")
+    assert abs(r.torque[1] - derivative) <= 1e-2 * abs(derivative)
+
+
+def test_c3_one_direction_is_the_engine_on_uniform_meshes():
+    doc = example("machine_cogging_12s8p")
+    doc["geometry"]["machine"]["cell_diagonals"] = "one_direction"
+    result = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    engine, transient, windings = direct("m3", doc, "uniform")
+    want, mine = stacked(engine, transient, windings), result.arrays()
+    assert [k for k in want if sha(mine[k]) != sha(want[k])] == []
+    summary = result.summary()
+    assert summary["mesh"]["cell_diagonals"] == "one_direction" and "offset" in summary["torque_note"]
+    assert abs(result.torque[0]) > 0.5 * abs(result.torque).max()      # the offset the default removes
+    default = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False).summary()
+    assert default["mesh"]["cell_diagonals"] == "alternating" and "offset" not in default["torque_note"]
+
+
+def test_an_odd_number_of_divisions_needs_one_direction():
+    d = static(scaled(example("machine_slotless_4pole"), 96), [0.0])
+    d["geometry"]["machine"]["angular_divisions"] = 97
+    with pytest.raises(DocumentError, match="97 is odd.*Use 96 or 98.*one_direction") as err:
+        Document.from_dict(d).validate()
+    assert err.value.path == "geometry.machine.angular_divisions" and err.value.code == "E-DOMAIN"
+    d["geometry"]["machine"]["cell_diagonals"] = "one_direction"
+    Document.from_dict(d).validate()
 
 
 # ----------------------------------------------------------------------------- M6
