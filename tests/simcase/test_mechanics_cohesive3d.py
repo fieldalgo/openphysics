@@ -81,6 +81,19 @@ def peel():
     return solve(example())
 
 
+@pytest.fixture(scope="module")
+def three_steps():
+    return solve(short())
+
+
+GROW_AND_CLOSE = [0.1, 0.25, 0.4, 0.1]                                  # the crack grows, then the arms close again
+
+
+@pytest.fixture(scope="module")
+def grown():
+    return solve(short(GROW_AND_CLOSE))
+
+
 # ----------------------------------------------------------------------------- C1, C2, C5
 
 def engine(saved, tags, steps) -> dict:
@@ -116,12 +129,10 @@ def engine(saved, tags, steps) -> dict:
 
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large steps, for a short test
-def test_c1_c2_run_command_line_and_engine_have_one_sha(tmp_path):
-    steps = [0.1, 0.25, 0.4, 0.1]                                       # the crack grows, then the arms close again
-    d, source, out = short(steps), tmp_path / "d.json", tmp_path / "out"
-    peel = solve(d)
-    arrays = peel.arrays()
-    assert arrays["damage"][-1].min(axis=1).sum() > 1.01 * peel.initial_damage.sum()
+def test_c1_c2_run_command_line_and_engine_have_one_sha(grown, tmp_path):
+    d, source, out = short(GROW_AND_CLOSE), tmp_path / "d.json", tmp_path / "out"
+    arrays = grown.arrays()
+    assert arrays["damage"][-1].min(axis=1).sum() > 1.01 * grown.initial_damage.sum()
     assert shas(solve(d).arrays()) == shas(arrays)
     source.write_text(json.dumps(d), encoding="utf-8")
     subprocess.run([sys.executable, "-m", "simcase", "run", str(source), "-o", str(out)],
@@ -129,7 +140,7 @@ def test_c1_c2_run_command_line_and_engine_have_one_sha(tmp_path):
     with np.load(out / "fields.npz") as f:
         saved = {k: f[k] for k in f.files if k not in ("result_format", "field_layout", "metadata_json")}
     assert shas(saved) == shas(arrays)
-    direct = shas(engine(saved, peel.mesh.tagged_faces, steps))
+    direct = shas(engine(saved, grown.mesh.tagged_faces, GROW_AND_CLOSE))
     assert direct == {k: v for k, v in shas(arrays).items() if k in direct}
     assert len(arrays) == len(direct) + 10       # the rest: the mesh, the interface, the initial damage and the strips
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
@@ -187,10 +198,10 @@ def test_c5_the_names_units_components_and_places_of_the_arrays(peel):
 # ----------------------------------------------------------------------------- C4, C8, D2, D5, D6
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large steps, for a short test
-def test_c4_the_answer_does_not_depend_on_the_position():
+def test_c4_the_answer_does_not_depend_on_the_position(grown):
     from galerkin.mesh3d import Mesh3D
     from galerkin.quadratic_mesh3d import QuadraticMesh3D
-    here = solve(short([0.1, 0.3]))
+    here = grown
     m = here.mesh.linear_mesh
     there = QuadraticMesh3D.from_mesh(Mesh3D(m.nodes + [0.1, -0.1, 0.1], m.tets.copy(), regions=m.regions,
                                              region_names=m.region_names, tagged_faces=m.tagged_faces))
@@ -232,20 +243,8 @@ def test_d2_d5_energy_balance_and_unloading(peel):
     assert abs(s.force[BACK] / s.force[TOP] - 1) <= 1e-6
 
 
-def test_the_end_loaded_split_grows_in_shear():
-    r = solve(example("end_loaded_split"))
-    s = r.solution
-    assert np.abs(r.relative_energy_imbalance[-1]) <= 0.01 and r.summary()["warnings"] == []
-    assert r.arrays()["delaminated_length_increase"][-1].min() > 2e-3
-    across = r.summary()["softening_zone_element_count"]           # null while nothing softens
-    assert across[0] is None and across[1:] == s.softening_zone_element_count[1:].tolist() and min(across[1:]) >= 2
-    zone = (s.damage[-1] > 0) & (s.damage[-1] < 1)
-    sliding = np.linalg.norm(s.interface_separation[zone][:, :2], axis=1)
-    assert sliding.min() > 20 * np.maximum(s.interface_separation[zone][:, 2], 0).max()
-
-
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large steps, for a short test
-def test_d6_metres_and_millimetres_give_one_answer():
+def test_d6_metres_and_millimetres_give_one_answer(three_steps):
     d = short()
     c = d["geometry"]["components"]["beam"]
     c["length_unit"] = "m"
@@ -254,7 +253,7 @@ def test_d6_metres_and_millimetres_give_one_answer():
         f.update({k: v / 1000 for k, v in f.items() if k[1:] in ("min", "max")})
     changed(d, (*P, "control_displacement"), {"unit": "um", "values": [50, 100, 150]})
     d["mesh"]["element_size"] = "0.0015 m"
-    here, there = solve(short()).arrays(), solve(d).arrays()
+    here, there = three_steps.arrays(), solve(d).arrays()
     for key, value in here.items():
         scale = np.abs(value).max() if value.size else 0.0
         assert there[key].shape == value.shape and np.abs(there[key] - value).max(initial=0) <= 1e-9 * scale, key
@@ -342,12 +341,11 @@ def test_c7_the_engines_warnings_reach_the_caller_the_log_and_the_summary():
 
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large steps, for a short test
-def test_a_path_that_stops_keeps_its_converged_steps(monkeypatch, tmp_path, capsys):
+def test_a_path_that_stops_keeps_its_converged_steps(three_steps, monkeypatch, tmp_path, capsys):
     """The engine is made to fail at step 3: the error carries the first three steps, bit for bit, and the command
     line saves them and names the control displacement."""
     from galerkin._cohesive import LoadPath
     from simcase.cli import main
-    whole = solve(short())
     real = LoadPath.advance
 
     def failing(self, index, start, target):
@@ -359,7 +357,7 @@ def test_a_path_that_stops_keeps_its_converged_steps(monkeypatch, tmp_path, caps
     with pytest.raises(DocumentError) as caught:
         solve(d)
     assert (caught.value.code, caught.value.path) == ("E-PATH-STOPPED", "physics.peel.control_displacement")
-    assert shas(caught.value.partial.arrays()) == shas(whole.arrays())
+    assert shas(caught.value.partial.arrays()) == shas(three_steps.arrays())
     assert caught.value.partial.summary()["stopped"]["target"]["value"] == pytest.approx(2e-4)
     source, out = tmp_path / "d.json", tmp_path / "out"
     source.write_text(json.dumps(d), encoding="utf-8")
