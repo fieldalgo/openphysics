@@ -1579,6 +1579,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
   - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
 
+### [species_transport3d.md](../packages/galerkin/species_transport3d.md)
+
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: S3a; Case: (4, 8), without SUPG; Gate: L2 order in [1.85, 2.15]; Measured: A 2.155, B 1.790, C 2.271: **registered, not met** (H1 0.98, 0.94, 1.03: met)
+  - **Cause:** "On (4, 8) the orders are pre-asymptotic"
+  - **Next action:** "Next action: none for this registration; the band is met on the finer pair."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "A 2.155, B 1.790, C 2.271"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: S3a; Case: (4, 8), with SUPG; Gate: L2 in [1.85, 2.15], H1 in [0.9, 1.1]; Measured: B: L2 1.814, H1 0.895: **registered, not met** (A and C met)
+  - **Cause:** "On (4, 8) the orders are pre-asymptotic"
+  - **Next action:** "Next action: none for this registration; the band is met on the finer pair."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "B: L2 1.814, H1 0.895"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: S3c; Case: Transient spatial order with SUPG, one species, the S3b(ii) velocity, n = 4, 8, 16, Δt = T/(2n); Gate: L2 order ≥ 1.85 on both pairs; Measured: errors 1.592, 0.552, 0.435, orders 1.53 and 0.34: **registered, not met**
+  - **Cause:** "In the advective form a flux condition at an inflow boundary is not coercive"
+  - **Next action:** "Next action: a new registration of S3c with inlet values on the inflow faces."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "orders 1.53 and 0.34"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: S6a; Case: Cell Péclet 100, the maximum; Gate: max ≤ 1.01 on every level; Measured: SUPG 1.0124 on (20, 2, 2) (1.004 and 0.9994 on the finer levels): **registered, not met**
+  - **Cause:** "SUPG's nodal exactness is a 1D property"
+  - **Next action:** "Next action: none for this registration"
+  - **Impact:** 3D transport of diluted species with reactions: not established: "SUPG 1.0124 on (20, 2, 2)"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: S7c; Case: n = 99 (1,000,000 unknowns) by GMRES (study); Gate: peak RSS ≤ 8 GB, time reported; Measured: the process was killed by the memory limit at 13.3 GB resident, before a result: **registered, not met** (no time)
+  - **Cause:** "The engine keeps per-tetrahedron arrays for the whole mesh"
+  - **Next action:** "Next action: assemble in blocks of elements without the stored per-element operators, then register S7c again."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "the process was killed by the memory limit at 13.3 GB resident"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I1, the SUPG mass term dropped; Gate: S3b (ii) and S3c must fail; Outcome: S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80)
+  - **Cause:** "dropping the SUPG mass changes the spatial discretization, not the time order"
+  - **Next action:** "Next action: register I1 against a case where the SUPG mass term is large against the discretization error"
+  - **Impact:** 3D transport of diluted species with reactions: not established: "S3b (ii): orders 2.07, 2.04, 2.03, the gate passes"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I3, an ILU without fill (`fill_factor` 1); Gate: S7b's GMRES must miss the tolerance in the cap, or take ≥ 5× the time; Outcome: reached the tolerance in 3.6 s, against 6.9 s with the shipped ILU: **registered, not met** (not detected)
+  - **Cause:** "the incomplete factor of this advection-dominated, SUPG-stabilized system is already sparse"
+  - **Next action:** "Next action: register I3 with a weaker preconditioner that the S7 case must notice."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "reached the tolerance in 3.6 s"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
@@ -2390,6 +2421,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Says where the met and unmet criteria are asserted; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/shell.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "post hoc" marks a change made after a first result. The benchmark values below are the widely quoted ones of the two sources named; **the original papers were not checked for this work**. Tests: `tests/galerkin/test_shell.py`.
   - **Why not an item:** Explains what "registered, not met" and "post hoc" mark; the unmet cases are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/species_transport3d.md#validation)): The criteria S0–S9 and the injections I1–I5 were registered before the 3D code, with one amendment before any 3D code or run (corrections to S2a's reference, meshes for every finest level, S2's inlet, a new S4c, Newton at 1e-12 for the closure gates, I4, a transient spatial order S3c, adaptive stepping S3d, `MAX_DIRECT_UNKNOWNS` = 50,000 and the quadrature). Each gate was judged once on its registered case. The tests are `tests/galerkin/test_species_transport3d_*.py`, with the cases in `tests/galerkin/species_transport3d_cases.py`. The long cases (S2a and S2b on every level, S7c) are judged by hand with `studies/species_transport3d_long_cases.py`, outside required CI; the tests keep S2a at n = 8 as a regression check (miss ≤ 3.0%, set from the reviewer's measurement of 2.5%; not the judgment). S3b, S3c, S3d, S4 on the S3a, S3b and S3c runs, S4's surface-reaction case, S4c at n = 8 and S7b are marked slow, to keep the default run within its budget; their gates are unchanged. Criteria that are not met are reported by the tests, not asserted.
+  - **Why not an item:** States the page's convention that criteria not met are reported by the tests and not asserted; the outcomes are listed as their own items.
 - **Line** ([Linear solve](../packages/galerkin/thermal3d.md#linear-solve)): The iteration is not accepted when the cap is reached, when a number is not finite or a step is not a descent, when the correction test is not met, or when the result fails one of the solver's checks above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and its result or refusal is final; it carries no correction test. So a document that the direct solve solves is solved, with the direct solve's numbers when the iteration is not accepted.
   - **Why not an item:** Uses "not met" for the solver's runtime correction test, which sends the solve to the direct path; it records no registered criterion's outcome.
 - **Line** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): **Unmet criteria.** The registered criteria are unchanged. They are measured and reported in the tests, not asserted:

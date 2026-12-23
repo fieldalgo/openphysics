@@ -219,6 +219,8 @@
     {"module": "refsol.reacting_species", "class": "RotatingGaussian", "reason": "returned by rotating_gaussian"},
     {"module": "galerkin.species_transport", "class": "SpeciesTransportResult", "reason": "returned by solve_species_transport (a steady solve, and each state of a transient one)"},
     {"module": "galerkin.species_transport", "class": "TransientSpeciesTransportResult", "reason": "returned by solve_species_transport with time"},
+    {"module": "galerkin.species_transport3d", "class": "SpeciesTransport3DResult", "reason": "returned by solve_species_transport_3d (a steady solve, and each state of a transient one)"},
+    {"module": "galerkin.species_transport3d", "class": "TransientSpeciesTransport3DResult", "reason": "returned by solve_species_transport_3d with time"},
     {"module": "refsol.axisymmetric_tm0", "class": "RadialLine", "reason": "returned by radial_line"},
     {"module": "refsol.axisymmetric_tm0", "class": "TM0Fields", "reason": "returned by radial_outgoing_fields and tm_multipole_fields"},
     {"module": "refsol.bimetal", "class": "BimetalCurvature", "reason": "returned by curvature"},

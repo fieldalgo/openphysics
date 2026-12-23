@@ -45,6 +45,7 @@
       "galerkin.electrochemistry",
       "galerkin.compressible_flow",
       "galerkin.species_transport",
+      "galerkin.species_transport3d",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",

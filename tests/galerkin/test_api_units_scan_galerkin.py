@@ -1768,6 +1768,20 @@ def _st_solve():
                                          relative_tolerance=1e-4, concentration_tolerance=1e-10)
 
 
+def _st3_solve():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.species_transport import DilutedSpecies, MassActionReaction, MassTransfer
+    from galerkin.species_transport3d import solve_species_transport_3d
+    return solve_species_transport_3d, dict(
+        mesh=box_mesh(1.0, 1.0, 1.0, 2, 1, 1), species=[DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+        reactions=[MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+        advection_velocity=(0.1, 0.0, 0.0), temperature=300.0, prescribed_concentration={"x0": {"A": 1.0}},
+        inward_species_flux={"z1": {"A": 0.1}},
+        mass_transfer={"x1": {"A": MassTransfer(mass_transfer_coefficient=0.1, bulk_concentration=0.5)}},
+        species_source_density={"A": 0.2}, initial_concentration={"A": 0.0}, time=[0.0, 0.1],
+        relative_tolerance=1e-4, concentration_tolerance=1e-10)
+
+
 def _st_residual():
     from galerkin.species_transport import species_transport_residual
     kw = _st_kwargs()
@@ -2706,6 +2720,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.species_transport:MassTransfer": _st_transfer,
                 "galerkin.species_transport:solve_species_transport": _st_solve,
                 "galerkin.species_transport:species_transport_residual": _st_residual,
+                "galerkin.species_transport3d:solve_species_transport_3d": _st3_solve,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,
