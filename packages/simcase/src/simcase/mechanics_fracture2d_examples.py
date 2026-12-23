@@ -22,7 +22,9 @@ PHASE_FIELD_EDGE_CRACK = {'openphysics': '0.3',
                        'length_scale': '0.06 mm',
                        'prescribed_displacement': {'bottom': {'x': '0 mm', 'y': '0 mm'}, 'top': {'y': '5 um'}},
                        'initial_cracks': [{'from': ['0 mm', '0 mm'], 'to': ['0.3 mm', '0 mm']}],
-                       'load_factors': {'values': [0.4, 0.8, 1.6]}}},
+                       'load_factors': {'values': [0.4, 0.8, 1.6]},
+                       'accept': {'W-RESOLUTION': 'the plate away from the crack path is meshed coarsely on purpose (0.1 mm); on '
+                                                  'the path one damaged triangle of the last step is 0.53 length_scale long, 6 % over the limit'}}},
  'mesh': {'element_size': '0.1 mm',
           'controls': [{'select': {'provenance': 'path.line'}, 'near': '0.012 mm', 'far': '0.1 mm',
                         'refinement_distance': '0.3 mm'}]}}

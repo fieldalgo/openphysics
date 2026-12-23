@@ -165,7 +165,7 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
 - A warning the physics itself raises, in its checks, on the mesh, during the solve or in the result, is
   acknowledged with `accept` in the physics entry: `physics.<name>.accept: {"W-THIN-FILM": "<reason>"}`. Every
-  physics type takes it. It covers all warnings of that code the entry raises. A value outside its usual range
+  physics type takes it. **It covers every warning of that code the entry raises**, also ones that come up only in a later run. A value outside its usual range
   (`W-MAGNITUDE`) and the cross-checks below are not covered: accept those beside the value or on the geometry.
 
 ## Materials
@@ -256,7 +256,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-WAVELENGTH-MESH` | an `em.driven3d` document whose elements are too long for the guided wave, so that the scattering parameters may be off by more than 0.05; at `mesh.element_size`, once the scattering matrix is solved ([driven guides](em_driven3d.md#is-the-mesh-fine-enough)) |
 | `W-CONTACT-LARGE-SLIDING` | a `mechanics.contact2d` result with small sliding in which a contact node moved farther along the surface than its master edge is long; at `physics.<name>.contact.<pair>` ([contact](mechanics_contact2d.md)) |
 | `W-ENGINE` | any run: a solver or a library under it gave a Python warning that has no code of its own; the message starts with its class |
-| `W-ROTOR-STEP` | an electric machine whose rotor turns by unequal steps on the sliding circle, so that induced voltages and currents can be wrong ([rotating machines](em_rotating_machine2d.md)) |
+| `W-ROTOR-STEP` | an electric machine whose rotor turns by unequal steps on the sliding circle, so that induced voltages and currents can be wrong; the document types of this release, with one speed and even times, do not reach it ([rotating machines](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | a `mechanics.phase_field_fracture2d` document whose `length_scale` is more than ten times the body, as with a wrong unit ([fracture](mechanics_phase_field_fracture2d.md)) |
 | `W-STATIC-MODES` | an `em.modes2d` run whose wavelength is at a cutoff of the box, so that static solutions can appear among the modes |
 | `W-THIN-FILM` | a `flow.thin_film2d` result outside a limit of the film model or its mesh; the message starts with the code in `film_warnings` ([thin films](thin_film2d.md)) |
@@ -301,7 +301,11 @@ the first run, and a warning raised by any of the runs gives 3 at the end, with 
 
 A solver, or a library under it, can also give a plain Python warning. Each one a run meets becomes a diagnostic at
 `physics.<name>`, with its own code where there is one and `W-ENGINE` where there is none, so `--strict` counts it and
-`accept` can acknowledge it. Python shows it as well. Notices to programmers, such as `DeprecationWarning`, are left out.
+`accept` can acknowledge it. `W-ENGINE` can be any warning of any library, so its `accept` names each one, by the class of
+the warning or by at least 12 characters of its text:
+`"accept": {"W-ENGINE": {"NewEngineWarning": "<reason>", "the colour map": "<reason>"}}`. Every other one stays open.
+Python shows the warnings as well. Notices to programmers, such as `DeprecationWarning`,
+and what matplotlib says about a picture, such as a letter its font lacks, are left out.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly
