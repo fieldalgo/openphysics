@@ -136,8 +136,8 @@ def inflow_tags(problem, prescribed):
 
 def inflow(problem, prescribed, inflow_conformation):
     """{tag: (vertices, (K, 2, 2) conformations)} for every inflow tag, the vertices those of its inflow edges only
-    (a wall or outflow edge in the same tag is not held); refuses a missing inflow tag, a tag without
-    inflow, and values that are not conformations."""
+    (a wall or outflow edge in the same tag is not held); refuses a missing inflow tag, a tag without inflow, values
+    that are not conformations, and a vertex that two inflow tags hold at different conformations."""
     tags = inflow_tags(problem, prescribed)
     given = {} if inflow_conformation is None else inflow_conformation
     if not isinstance(given, Mapping):
@@ -158,7 +158,24 @@ def inflow(problem, prescribed, inflow_conformation):
         vertices = np.unique(edges[_edge_inflow(problem, edges)].ravel())      # the inflow edges' vertices only
         out[tag] = (vertices, conformation_values(given[tag], p[vertices, 0], p[vertices, 1],
                                                   f"inflow_conformation[{tag!r}]"))
+    _refuse_conflicts(out, p)
     return out
+
+
+def _refuse_conflicts(out, p):
+    """Refuses a vertex held by two inflow tags at conformations that differ by more than SYMMETRY_TOLERANCE times
+    the larger norm, naming both tags and the vertex."""
+    held = {}
+    for tag, (vertices, values) in out.items():
+        for v, c in zip(vertices.tolist(), values):
+            if v not in held:
+                held[v] = (tag, c)
+                continue
+            first, c0 = held[v]
+            if np.max(np.abs(c - c0)) > SYMMETRY_TOLERANCE * max(np.max(np.abs(c)), np.max(np.abs(c0))):
+                raise ValueError(f"inflow_conformation tags {first!r} and {tag!r} share the vertex {v} at "
+                                 f"{p[v].tolist()} with different conformations ({c0.tolist()} and {c.tolist()}); "
+                                 "give them one value there")
 
 
 def prepare(mesh, *, model_record, model_classes, solvent_viscosity, mass_density, prescribed_velocity, traction,

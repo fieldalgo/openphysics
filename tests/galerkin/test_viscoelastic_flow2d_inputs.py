@@ -263,3 +263,30 @@ def test_inflow_conformation_is_held_on_the_inflow_edges_of_a_shared_tag_only(re
     n1 = float(result.first_normal_stress_difference[k])
     record_property("mid_wall_n1_pa", n1)
     assert abs(n1 - exact) <= 0.25 * exact
+
+
+def _two_feed_mesh():
+    """box_mesh(1, 1, 4, 4) with the left side split at y = 0.5 into 'feed_low' and 'feed_high'."""
+    from galerkin.mesh import Mesh
+    base = stokes_cases.box_mesh(1.0, 1.0, 4, 4)
+    left = np.asarray(base.boundary_edges["left"])
+    low = base.nodes[left].mean(axis=1)[:, 1] < 0.5
+    edges = {k: v for k, v in base.boundary_edges.items() if k != "left"}
+    edges["feed_low"], edges["feed_high"] = left[low], left[~low]
+    return Mesh(base.nodes, base.triangles, {k: np.unique(v) for k, v in edges.items()}, edges, base.regions,
+                base.region_names)
+
+
+def test_two_inflow_tags_with_different_states_at_a_shared_vertex_are_refused():
+    """Two inflow tags meeting at (0, 0.5), held at c = I and c = 2 I: refused, naming both tags and the vertex;
+    the same state on both is accepted."""
+    mesh = _two_feed_mesh()
+    inflow = lambda x, y: np.stack([6 * y * (1 - y), 0 * y], axis=-1)            # noqa: E731
+    prescribed = {"feed_low": inflow, "feed_high": inflow, "bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    kwargs = dict(model_record=MODEL, model_classes=CLASSES, solvent_viscosity=0.59, mass_density=0.0,
+                  prescribed_velocity=prescribed, traction=None, body_force_density=None, element_order=2,
+                  coordinate_system="cartesian")
+    with pytest.raises(ValueError, match=r"tags 'feed_low' and 'feed_high' share the vertex \d+ at \[0\.0, 0\.5\]"):
+        vi.prepare(mesh, inflow_conformation={"feed_low": np.eye(2), "feed_high": 2 * np.eye(2)}, **kwargs)
+    inflow_held = vi.prepare(mesh, inflow_conformation={"feed_low": np.eye(2), "feed_high": np.eye(2)}, **kwargs)[4]
+    assert sorted(inflow_held) == ["feed_high", "feed_low"]
