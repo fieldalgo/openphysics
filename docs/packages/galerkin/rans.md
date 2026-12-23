@@ -77,8 +77,13 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
     power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
     of the pivoting, so a change of units by powers of two gives bit-identical results.
   - Without `initial_velocity`, the start is the Stokes flow with the boundary velocities.
-- **Stopping:** when the normalized residual of the flow and of the ν̃ equations is at most 1e-8. Otherwise
-  `RansConvergenceError` is raised; its `history` holds the residual of every step.
+- **Stopping:** when the normalized residual of each block, the momentum, the continuity and the ν̃ equations, is at
+  most 1e-8. Each block is measured against its own largest term: the momentum rows against their terms' magnitudes,
+  the continuity rows against ∫ q |u| (tr G)^½ (a speed over the cell length, in the rows' units; the rows' own
+  terms vanish in a developed flow), the ν̃ rows against theirs. Otherwise `RansConvergenceError` is raised; its
+  `history` holds the residual of every step. Until 2026-12-23 the momentum and continuity rows shared one scale,
+  although their units differ: on the laminar air plate in mm-tonne-s the iteration stopped after 3 steps with
+  c_f 34 times too large and no warning.
 
 ## Inputs
 
