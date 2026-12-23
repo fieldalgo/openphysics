@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from simcase import Document, DocumentError, run
+from simcase.thermal_regions import build_region_mesh_03
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 
@@ -176,15 +177,25 @@ def test_a_box_meshed_by_element_size_takes_no_grading_and_no_minimum_angle(make
     assert (code, path) == ("E-KEY-UNKNOWN", f"mesh.{key}") and "use mesh.controls" in said
 
 
-@pytest.mark.parametrize("name, void", [("flow_channel_post", "post"), ("electrochemistry_secondary_cell", "rod")])
-def test_an_element_size_on_a_void_is_refused(name, void):
-    """A void is not meshed: the size did nothing."""
+def triangle_count(data):
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    return len(build_region_mesh_03(doc)[0].triangles)
+
+
+@pytest.mark.parametrize("name, void, size", [("flow_channel_post", "post", "0.05 mm"),
+                                              ("electrochemistry_secondary_cell", "rod", "0.01 mm")])
+def test_an_element_size_on_a_void_beside_a_region_acts(name, void, size):
+    """It is that of the void's edge (test_region_arc_refinement.py): neither the control nor the void's own is refused or said
+    to have no effect."""
     data = example(name)
-    data["mesh"]["controls"] = [{"select": void, "element_size": "0.05 mm"}]
-    code, path, said = refusal(data)
-    assert (code, path) == ("E-CONTRACT", "mesh.controls[0].element_size") and f'"{void}"' in said and "refinement_distance" in said
-    data["mesh"]["controls"] = [{"select": void, "near": "0.02 mm", "far": "0.5 mm", "refinement_distance": "2 mm"}]
-    Document.from_dict(copy.deepcopy(data)).validate()                                      # what the refusal advises
+    before = triangle_count(data)
+    controlled, own = copy.deepcopy(data), copy.deepcopy(data)
+    controlled["mesh"]["controls"] = [{"select": void, "element_size": size}]
+    (comp,) = own["geometry"]["components"].values()
+    next(f for f in comp["features"] if f["name"] == void)["element_size"] = size
+    for changed in (controlled, own):
+        assert triangle_count(changed) > 1.2 * before and grading_warnings(changed) == []
 
 
 def test_an_element_size_on_a_selection_that_is_partly_meshed_is_taken():
@@ -229,20 +240,23 @@ def grading_warnings(data):
 
 def sizes_on_what_is_not_meshed():
     """(document, the path of the size, what it is given to)"""
-    post = example("flow_channel_post")
-    post["geometry"]["components"]["channel"]["features"][0]["element_size"] = "0.05 mm"
+    post = example("flow_channel_post")                       # a void in the post's void: no meshed region touches it
+    features = post["geometry"]["components"]["channel"]["features"]
+    assert features[0]["type"] == "circle" and features[0]["material"] is None
+    features.append({"name": "bore", "type": "circle", "cx": features[0]["cx"], "cy": features[0]["cy"],
+                     "r": features[0]["r"] / 2, "material": None, "element_size": "0.05 mm"})
     piles = example("porous_sheet_pile_seepage")
     piles["geometry"]["components"]["ground"]["features"][1]["element_size"] = "0.05 m"
     layers = example("transient_plate")
     (name, comp), = layers["geometry"]["components"].items()
     assert comp["background"]["material"] is None
     comp["background"]["element_size"] = "1 mm"
-    return {"a void feature": (post, "geometry.components.channel.features[0].element_size"),
+    return {"a buried void": (post, "geometry.components.channel.features[1].element_size"),
             "a segment": (piles, "geometry.components.ground.features[1].element_size"),
             "a void background, 3D": (layers, f"geometry.components.{name}.background.element_size")}
 
 
-@pytest.mark.parametrize("what", ["a void feature", "a segment", "a void background, 3D"])
+@pytest.mark.parametrize("what", ["a buried void", "a segment", "a void background, 3D"])
 def test_an_element_size_on_what_is_not_meshed_is_said_and_taken(what):
     data, path = sizes_on_what_is_not_meshed()[what]
     assert grading_warnings(data) == [("warning", path)]
@@ -259,7 +273,7 @@ def test_an_element_size_on_what_is_not_meshed_is_said_and_taken(what):
 def test_the_size_of_a_void_is_not_counted_in_the_mesh_estimate():
     data = example("flow_channel_post")
     data["geometry"]["components"]["channel"]["features"][0]["element_size"] = "1 um"      # counted, 2.3 million triangles
-    assert len(grading_warnings(data)) == 1
+    assert grading_warnings(data) == []
 
 
 @pytest.mark.parametrize("types", REGION_TYPES)
