@@ -25,6 +25,7 @@ from . import conjugate_heat2d as c2
 from . import flow3d
 from . import mechanics3d as m3
 from . import results_common
+from . import shared_nodes
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .diagnostics import DocumentError
@@ -558,12 +559,14 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             out[names.get(tag, tag)] = float(h * np.einsum("f,q,fq->", area, _FACE_WEIGHTS, ambient - Tq))
         reaction = np.asarray(self.heat.reaction_heat_rate, dtype=float)
         quad = QuadraticMesh3D(self.mesh) if order == 2 else None
-        claimed = set()
+        faces, sizes = {}, {}
         for tag in hk["prescribed_temperature"]:
             f = np.asarray(self.mesh.tagged_faces[tag], dtype=int)
-            dofs = set(np.unique(quad.lift_faces(f) if order == 2 else f).tolist()) - claimed
-            claimed |= dofs
-            out[names.get(tag, tag)] = float(reaction[sorted(dofs)].sum()) if dofs else 0.0
+            name = names.get(tag, tag)
+            faces[name] = np.asarray(quad.lift_faces(f) if order == 2 else f)
+            sizes[name] = shared_nodes.measures(nodes, f)
+            out[name] = float(reaction[np.unique(faces[name])].sum())
+        out.update(shared_nodes.divided(faces, sizes, reaction))        # a dof of two names is divided between them
         return out
 
     def energy_balance(self, flows=None) -> dict:
