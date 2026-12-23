@@ -476,9 +476,16 @@ export {Model3dHistory} from './workspace-model3d-history.mjs';
 
 // ---- refusals and messages -------------------------------------------------------------------
 
-/** The Messages entry of a refusal: the engine's words as written, the code and path under Details. */
+/** The engine's refusal of a component that meshes through meshloom while meshloom is not installed
+ * (geometry_engine3d.need_meshloom): Studio keeps its words and adds that Studio is restarted after the build. */
+export const MESHER_MISSING_RE=/needs meshloom, which is not installed \(build it from source: [^)]*\)/;
+export const MESHER_RESTART='Restart Studio once it is installed.';
+/** The Messages entry of a refusal: the engine's words as written, the code and path under Details; a missing
+ * meshloom adds MESHER_RESTART. */
 export function refusalMessage(refusal){
- return {text:refusal.refused,details:refusal.code?`${refusal.code}${refusal.path?' at '+refusal.path:''}`:(refusal.path||''),
+ const missing=refusal.code==='E-CONTRACT'&&MESHER_MISSING_RE.test(refusal.refused??'');
+ const text=missing?`${String(refusal.refused).replace(/\.?$/,'.')} ${MESHER_RESTART}`:refusal.refused;
+ return {text,details:refusal.code?`${refusal.code}${refusal.path?' at '+refusal.path:''}`:(refusal.path||''),
   feature:refusal.feature_index??null};
 }
 /** The refusal that blocks meshing in a check answer (the shape formed), or null. */
