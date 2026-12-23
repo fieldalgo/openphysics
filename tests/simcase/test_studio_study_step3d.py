@@ -105,6 +105,17 @@ def test_the_step_names_what_each_kind_solves(shown):
     assert [kinds for kinds in named.values() if len(kinds) > 1] == [["thermal.steady3d", "thermal.transient3d"]]
 
 
+def test_the_step_is_called_after_what_the_document_gives(shown):
+    """Its study times, its rotation speeds, its frequencies or the number of modes to find; steady without any of them."""
+    for kind in shown["kinds"]:
+        doc = shown["sent"][kind]
+        want = ("Time dependent" if "time" in doc.get("study", {}) else "Rotation speeds" if "angular_velocity" in entry(doc) else
+                "Frequency" if "frequency" in entry(doc) else "Natural frequencies" if "mode_count" in entry(doc) else "Steady")
+        said = shown["documents"][kind]
+        assert said["study"] == f"Study 1 · {want}", kind
+        assert said["sequence"]["en"].startswith(said["study"]) and "Study" not in said["sequence"]["ko"], kind
+
+
 def test_what_the_reader_needs_and_the_document_lacks_is_said(shown):
     """Listed by the page itself, or, where the model tree has no row that knows it (a property of a material, a value needed only
     beside another), said by the server's check, whose words the step shows as the reason that Run is off."""
