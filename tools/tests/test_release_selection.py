@@ -81,3 +81,10 @@ def test_the_install_check_and_the_workflow_name_the_same_distributions():
              for name in re.findall(r"(\S+)-\*", line)]
     assert sorted(moved) == sorted(name.replace("-", "_") for name in released)
     assert f"-eq {2 * len(released)}" in split
+
+
+def test_the_release_gate_does_not_count_a_pull_request_run():
+    # A pull request run of validate.yml leaves out the slow tests and the installed-package jobs.
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))["jobs"]
+    run = jobs["gate"]["steps"][0]["run"]
+    assert 'status=success' in run and 'select(.event != "pull_request")' in run and "total_count" not in run
