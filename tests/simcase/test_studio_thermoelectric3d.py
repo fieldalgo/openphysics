@@ -13,6 +13,9 @@ import copy
 import csv
 import io
 import json
+import os
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -277,3 +280,21 @@ def test_s12_records(client, solved, name):
     else:
         assert record["frames"] == [0, len(result.time) - 1]
         assert client.get(f"{API}runs/{run}/record", params={"frames": ",".join(map(str, range(1, 12)))}).status_code == 400
+
+
+def test_the_screens_module(client, solved, tmp_path):
+    """studio_model3d_thermoelectric.cjs on records of this server: S4, S5, S10 to S12."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    out = {}
+    for name in ("couple_cooler", "generator_leg", "pulse_cooling", "contact_cooling", "transient contact"):
+        run, result = solved(name)
+        out[name] = {"record": answer(client, run, "record"), "expected": json.loads(json.dumps(result.summary(), default=float))}
+        if name == "pulse_cooling":
+            out[name]["live"] = {field: answer(client, run, "surface", field=field, time=3)
+                                 for field in ("temperature", "electric_potential")}
+    (tmp_path/"records.json").write_text(json.dumps(out), encoding="utf-8")
+    done = subprocess.run([node, "--test", str(Path(__file__).with_name("studio_model3d_thermoelectric.cjs"))], text=True,
+                          capture_output=True, encoding="utf-8", env={**os.environ, "THERMO_RECORDS": str(tmp_path/"records.json")})
+    assert done.returncode == 0 and "# skipped 0" in done.stdout, done.stdout[-6000:]
