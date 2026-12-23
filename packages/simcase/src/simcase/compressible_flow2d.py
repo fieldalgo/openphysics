@@ -984,7 +984,7 @@ def run(doc, verbose=True):
             low_mach = text
         elif issubclass(w.category, RuntimeWarning) and _HELD.match(text):
             held.append((_HELD.match(text).group(1), text))
-        elif issubclass(w.category, RuntimeWarning) and text.startswith("SubsonicOutflow"):
+        elif issubclass(w.category, RuntimeWarning) and _COUNTED.match(text):
             continue                       # the ignored pressure and the backflow: from their counts, per tag, below
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
@@ -1013,6 +1013,10 @@ def run(doc, verbose=True):
 
 
 _HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
+# the engine's warnings that the kind reports from the misuse counts instead (named in full, so that any other
+# SubsonicOutflow warning still reaches the caller)
+_COUNTED = re.compile(r"SubsonicOutflow '[^']*': (the outflow was supersonic and the given pressure was not above the "
+                      r"normal-shock pressure|gas entered through the outflow)")
 
 _MISUSE_WORDS = {
     "extrapolated_inflow_edge_stages": "gas entered through this supersonic outflow, whose extrapolated ghost is not "
