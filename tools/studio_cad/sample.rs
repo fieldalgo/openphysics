@@ -2487,6 +2487,8 @@ fn build_with(
                                     lattice::torus_seam_step(&rev, a, b, s.sizing.h, s.sizing.tolerance, size).unwrap_or(step)
                                 }
                             }
+                            // test branch (not for landing): a cylinder's line along its axis at its rows' spacing
+                            (Surf::Cylinder { .. }, Curve::Line { .. }) => (lattice::AXIAL_STRETCH * step).min(s.sizing.h).max(step),
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);

@@ -695,7 +695,10 @@ pub fn fill(
     // with an even count the rows next to both of them are shifted half a step (an unshifted row
     // beside an edge would form rectangles with its samples, whose diagonals are longer than the
     // step and whose four points lie on one circle).
-    let mut rows = (((s1 - s0) / (step * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
+    // test branch (not for landing): on a cylinder the rows along the axis are spaced by AXIAL_STRETCH steps, up to
+    // the size, not by the step about the axis
+    let along = if matches!(rev.shape, Shape::Cone { .. }) { step } else { (AXIAL_STRETCH * step).min(h).max(step) };
+    let mut rows = (((s1 - s0) / (along * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
     // On a cone each row is a third of a step on from the row before it (below), so the gaps are a
     // multiple of three: the rows next to both edges are then a third of a step from them.
     let thirds = match rev.shape {
@@ -905,13 +908,17 @@ pub fn fill(
 /// is that of its own radius of curvature, min(h, sqrt(8 rho / cos(alpha) tol)), not the face's
 /// least, so a frustum's wide end is not sampled at its narrow end's step; the rows are spaced by
 /// step sqrt(3) / 2 of the local step (the gaps follow the integral of 1 / gap along the meridian).
+/// Test branch (not for landing): how many steps about the axis a cylinder's or cone's rows along it may be apart.
+pub const AXIAL_STRETCH: f64 = 1.8;
+
 fn graded_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64>, size: f64) -> Vec<(f64, f64)> {
     let local_step = |at: f64| match tolerance {
         Some(tol) => h.min((8. * rev.least_radius(at, at) * tol).sqrt()).max(1e-9 * size),
         None => h,
     };
     const SAMPLES: usize = 512;
-    let gap = |at: f64| local_step(at) * 3f64.sqrt() / 2.;
+    // test branch (not for landing): a cone's rows along its generators spaced by AXIAL_STRETCH local steps, up to h
+    let gap = |at: f64| (AXIAL_STRETCH * local_step(at)).min(h).max(local_step(at)) * 3f64.sqrt() / 2.;
     let mut u = vec![0.; SAMPLES + 1];
     for i in 1..=SAMPLES {
         let (a, b) = (s0 + (s1 - s0) * (i - 1) as f64 / SAMPLES as f64, s0 + (s1 - s0) * i as f64 / SAMPLES as f64);
