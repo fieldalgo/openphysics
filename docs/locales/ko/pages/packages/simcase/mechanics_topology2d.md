@@ -35,7 +35,7 @@ result.reason                    # "converged" 또는 "iteration_limit"
 | `relative_tolerance` | 기본 1e-2: 갱신의 최대 설계 변화가 이 값 이하이면 멈춥니다 |
 | `iteration_limit` | 0–1000, 기본 200 |
 
-하중이 하나는 있어야 합니다. `supports`(3D 키), `gauge_pressure`, 점하중, 강제 변위, 열 키는 이름을 들어 거부합니다. 메시는 삼각형 200,000개까지(`E-MESH-COUNT`), 필터가 묶는 삼각형 쌍은 메시에서 세어 5e7개까지이며, 그만큼이면 메모리를 약 6 GB 씁니다(`filter_radius`의 `E-DOMAIN`).
+하중이 하나는 있어야 합니다. `supports`(3D 키), `gauge_pressure`, 점하중, 강제 변위, 열 키는 이름을 들어 거부합니다. 메시는 삼각형 200,000개까지(`E-MESH-COUNT`), 필터가 묶는 삼각형 쌍은 메시에서 세어 2e7개까지이며, 그만큼이면 메모리를 약 2.4 GB 씁니다(`filter_radius`의 `E-DOMAIN`).
 
 ## 결과
 
