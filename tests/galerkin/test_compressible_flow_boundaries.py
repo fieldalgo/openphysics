@@ -68,8 +68,9 @@ def test_inputs_refused_before_stepping():
     for bad in ([0.005, float("nan")], [float("inf")]):
         with pytest.raises(ValueError, match="output_times"):
             cf.solve_compressible_flow_2d(mesh, **{**options, "output_times": bad})
-    with pytest.raises(TypeError, match="initial_velocity"):
-        cf.solve_compressible_flow_2d(mesh, **{**options, "initial_velocity": 2.0})
+    for bad in (2.0, (5.0,), [1.0, 2.0, 3.0]):
+        with pytest.raises(TypeError, match="initial_velocity"):
+            cf.solve_compressible_flow_2d(mesh, **{**options, "initial_velocity": bad})
     for bad in (0, -1, 2.5, True, "10"):
         with pytest.raises((TypeError, ValueError), match="max_steps"):
             cf.solve_compressible_flow_2d(mesh, **{**options, "max_steps": bad})
@@ -87,9 +88,10 @@ def test_subsonic_outflow_backflow_is_counted():
     mesh = rectangle_mesh(1.0, 0.1, 10, 2)
     bc = {"left": cf.SlipWall(), "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(),
           "top": cf.SlipWall()}
-    result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
-                                           initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
-                                           boundary_conditions=bc, end_time=0.05)
+    with pytest.warns(RuntimeWarning, match="SubsonicOutflow 'right': gas entered"):
+        result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                               initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
+                                               boundary_conditions=bc, end_time=0.05)
     assert result.outflow_backflow_edge_stages > 0
     forward = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
                                             initial_velocity=(0.3, 0.0), initial_pressure=1.0,
@@ -98,7 +100,7 @@ def test_subsonic_outflow_backflow_is_counted():
     assert forward.outflow_backflow_edge_stages == 0
 
 
-@pytest.mark.parametrize("mach,warned", [(0.05, True), (0.5, False)])
+@pytest.mark.parametrize("mach,warned", [(0.001, True), (0.05, True), (0.5, False)])
 def test_low_mach_flow_is_warned(mach, warned):
     mesh = rectangle_mesh(1.0, 1.0, 4, 4)
     side = cf.Periodic(tags=("left", "right"), translation=(1.0, 0.0))
@@ -110,3 +112,46 @@ def test_low_mach_flow_is_warned(mach, warned):
                                       boundary_conditions=bc, end_time=0.01)
     low = [w for w in caught if "Mach" in str(w.message) and issubclass(w.category, RuntimeWarning)]
     assert bool(low) == warned
+
+
+def _shock_position(result):
+    """x where the channel-mean pressure first rises halfway from the inflow pressure to its largest value."""
+    x, p = result.cell_centroids[:, 0], result.pressure[-1]
+    columns = np.unique(np.round(x, 9))
+    mean = np.array([p[np.isclose(x, c)].mean() for c in columns])
+    half = 0.5 * (1.0 + mean.max())
+    k = int(np.argmax(mean > half))
+    return float(columns[k - 1] + (columns[k] - columns[k - 1]) * (half - mean[k - 1]) / (mean[k] - mean[k - 1]))
+
+
+@pytest.mark.parametrize("factor,remedy,end", [(1.02, False, 6.0), (1.05, True, 3.0), (1.1, True, 3.0)])
+def test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream(factor, remedy, end):
+    # M 2, p 1, c 1: the normal-shock pressure is 4.5; with pb a little above it a shock forms at the exit and moves
+    # upstream at s = u - c sqrt(1 + (pb - 1)(gamma + 1)/(2 gamma)) (it leaves pb behind it). With the carbuncle
+    # remedy on, HLLE holds a shock driven by up to about 1.03 times the normal-shock pressure at the exit (the
+    # page's limitation), so 1.02 runs without it
+    pb = factor * 4.5
+    result = _tube(cf.SubsonicOutflow(pressure=pb), end_time=end, carbuncle_remedy=remedy)
+    speed = 2.0 - np.sqrt(1.0 + (pb - 1.0) * 2.4 / 2.8)
+    exact = 1.0 + speed * end
+    x = result.cell_centroids[:, 0]
+    assert result.ignored_outflow_pressure_edge_stages == 0
+    assert abs(result.pressure[-1][x > 0.975].mean() / pb - 1) <= 0.05
+    assert abs(_shock_position(result) - exact) <= 2 * 0.025
+
+
+@pytest.mark.slow
+def test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs(record_property):
+    # pb/p0 = 0.752 holds a normal shock at x = 6.93 (area 1.0369) and a subsonic exit at M 0.640 (quasi-1D
+    # theory, gamma 1.4, exit area ratio 1.156); the nozzle starts from the supersonic quasi-1D flow
+    size = 0.1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result, mesh = cc.nozzle(size, 30.0, outlet=cf.SubsonicOutflow(pressure=0.752))
+    x = result.cell_centroids[:, 0]
+    area = cc.cell_areas(mesh)
+    band = x > 10.0 - size
+    mach = float(np.sum(area[band] * result.mach_number[-1][band]) / np.sum(area[band]))
+    record_property("exit_mach", mach)
+    record_property("steps", result.step_count)
+    assert abs(mach / 0.6400 - 1) <= 5e-2
