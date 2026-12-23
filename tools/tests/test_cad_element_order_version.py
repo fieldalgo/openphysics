@@ -20,3 +20,16 @@ def test_readers_take_element_order_from_one_version():
     assert js == rs == ["16"]
     assert "grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS" in schema
     assert "grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS" in worker
+
+
+def test_readers_take_element_shape_from_one_version():
+    """Studio's reader and the worker's take ``element_shape`` (version 16 section 17.1) from the same version,
+    each from one constant: should version 16 be released first, the key moves to version 17 by these two
+    lines."""
+    schema = (ROOT / "packages/simcase/src/simcase/studio/static/workspace-cad-schema.mjs").read_text(encoding="utf-8")
+    worker = (ROOT / "tools/studio_cad/document.rs").read_text(encoding="utf-8")
+    js = re.findall(r"export const CAD_ELEMENT_SHAPE_SINCE=(\d+);", schema)
+    rs = re.findall(r"const ELEMENT_SHAPE_SINCE: u64 = (\d+);", worker)
+    assert js == rs == ["16"]
+    assert "ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE" in schema
+    assert "ordered && grammar >= ELEMENT_SHAPE_SINCE" in worker
