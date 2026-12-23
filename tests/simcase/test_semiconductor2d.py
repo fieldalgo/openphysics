@@ -170,7 +170,7 @@ def mos(oxide_h, near_h, far_h, height, gates, eps_oxide=3.9, phi_ms="0 V", life
     si = material(electron_lifetime=lifetime, hole_lifetime=lifetime)
     physics = {"recombination": ["srh"], "insulator_regions": ["oxide"],
                "doping": {"background": doping(0, 1e23), "near": doping(0, 1e23)},
-               "contacts": {"gate": {"type": "gate", "boundary": "left", "work_function_difference": phi_ms,
+               "contacts": {"gate": {"type": "gate", "boundary": "left", "gate_work_function_from_midgap": phi_ms,
                                      "voltage": {"unit": "V", "values": list(gates)}},
                             "body": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
     tree = document({"xmin": 0, "xmax": 1.01e-6, "ymin": 0, "ymax": height},
@@ -452,7 +452,7 @@ def ohmic_on_oxide():
     tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0])
     gate = tree["physics"]["dev"]["contacts"]["gate"]
     gate["type"] = "ohmic"
-    del gate["work_function_difference"]
+    del gate["gate_work_function_from_midgap"]
     return tree
 
 
@@ -463,13 +463,37 @@ def gate_on_silicon():
     comp["features"].append({"name": "top_seg", "type": "segment", "points": [[5e-7, 1e-9], [6e-7, 1e-9]]})
     comp["boundary_tags"] = [{"tag": "top_pad", "select": {"boundary": {"feature": "top_seg"}}}]
     tree["physics"]["dev"]["contacts"]["top_gate"] = {"type": "gate", "boundary": "top_pad",
-                                                      "work_function_difference": "0 V", "voltage": "0 V"}
+                                                      "gate_work_function_from_midgap": "0 V", "voltage": "0 V"}
     return tree
 
 
 def shared_node():
     tree = partial_contact_diode()
     edit(tree, F + [1, "points"], [[0.3e-6, 0], [0.6e-6, 0]])
+    return tree
+
+
+def side_named_pad():
+    """The top segment over the column tagged "top": the mesh would put the contact on the whole top side."""
+    tree = partial_contact_diode()
+    tree["geometry"]["components"]["dev"]["boundary_tags"][0]["tag"] = "top"
+    tree["physics"]["dev"]["contacts"]["well"]["boundary"] = "top"
+    return tree
+
+
+def one_tag_on_two_segments():
+    tree = partial_contact_diode()
+    tree["geometry"]["components"]["dev"]["boundary_tags"][1]["tag"] = "well_pad"
+    return tree
+
+
+def floating_silicon():
+    """The MOS strip with a second oxide between the near and far silicon: the near part touches no ohmic contact."""
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [-1.0])
+    tree["geometry"]["components"]["dev"]["features"].append(
+        {"name": "barrier", "type": "rect", "x": 2.1e-7, "y": 0, "w": 5e-8, "h": 1e-9, "material": "sio2",
+         "element_size": "1e-08 m"})
+    tree["physics"]["dev"]["insulator_regions"] = ["oxide", "barrier"]
     return tree
 
 
@@ -484,6 +508,10 @@ REFUSALS = {
     "contacts_share_a_node": (shared_node, "E-CONTACT-SPAN", "physics.dev.contacts.substrate.boundary"),
     "bias_lengths": (lambda: partial_contact_diode(substrate_volts=(0.0, 0.1, 0.2)), "E-BIAS-LENGTHS",
                      "physics.dev.contacts"),
+    "side_named_partial_segment": (side_named_pad, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
+    "one_tag_on_two_segments": (one_tag_on_two_segments, "E-CONTACT-SPAN", "geometry.components.dev.boundary_tags"),
+    "floating_semiconductor": (floating_silicon, "E-CONTACT-MATERIAL", "physics.dev.contacts"),
+    "empty_voltage_list": (lambda: strip(1e22, 1e22, volts=[]), "E-VALUE-FORM", "physics.dev.contacts.anode.voltage"),
     "polygon": (lambda: edit(pn(), F + [0], {"name": "n_side", "type": "polygon", "material": "si",
                                              "points": [[1e-6, 0], [2e-6, 0], [2e-6, 1e-8]]}),
                "E-SHAPE", "geometry.components.dev.features[0].type"),
@@ -494,8 +522,11 @@ REFUSALS = {
     "no_recombination": (lambda: edit(pn(), P + ["recombination"], delete=True), "E-KEY-MISSING",
                          "physics.dev.recombination"),
     "no_work_function": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
-                                      C + ["gate", "work_function_difference"], delete=True),
-                         "E-KEY-MISSING", "physics.dev.contacts.gate.work_function_difference"),
+                                      C + ["gate", "gate_work_function_from_midgap"], delete=True),
+                         "E-KEY-MISSING", "physics.dev.contacts.gate.gate_work_function_from_midgap"),
+    "old_work_function_key": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                           C + ["gate", "work_function_difference"], "0 V"),
+                              "E-KEY-UNKNOWN", "physics.dev.contacts.gate.work_function_difference"),
     "no_region_doping": (lambda: edit(pn(), P + ["doping", "n_side"], delete=True), "E-KEY-MISSING",
                          "physics.dev.doping.n_side"),
     "no_lifetime": (lambda: pn(recombination=["srh"]), "E-KEY-MISSING", "materials.si.electron_lifetime"),
@@ -593,3 +624,68 @@ def test_s6_w_degenerate_at_1e25_and_accepting_it():
     doc = Document.from_dict(below)
     doc.validate()
     assert not [d for d in doc.diagnostics if d.code == "W-DEGENERATE"]
+
+
+def test_a_segment_that_is_a_whole_side_may_keep_the_side_s_name():
+    from simcase.semiconductor2d import grid
+    tree = partial_contact_diode()
+    comp = tree["geometry"]["components"]["dev"]
+    comp["features"].append({"name": "left_seg", "type": "segment", "points": [[0, 0], [0, 0.9]]})
+    comp["boundary_tags"].append({"tag": "left", "select": {"boundary": {"feature": "left_seg"}}})
+    g = grid(Document.from_dict(tree))
+    assert g.spans["left"] == ("left", 0, len(g.y) - 1)
+
+
+# ----------------------------------------------------------------------------- the gate's work-function reference
+
+@pytest.mark.parametrize("body", ["p", "n"])
+def test_the_flat_band_is_at_the_midgap_work_function_plus_the_bulk_potential(body):
+    """A 1e17 cm^-3 body under a 10 nm oxide: with gate_work_function_from_midgap = phi_ms - psi_bulk for a
+    textbook phi_ms of -0.3 V (p) or +0.3 V (n), the bands are flat (surface potential = bulk potential within
+    1e-6 V) at V_g = phi_ms, that is at gate_work_function_from_midgap + psi_bulk."""
+    ni, n_doping = 1e16, 1e23
+    net = -n_doping if body == "p" else n_doping
+    psi_bulk = k * 300.0 / e * math.asinh(net / (2 * ni))
+    phi_ms = -0.3 if body == "p" else 0.3
+    from_midgap = phi_ms - psi_bulk
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [phi_ms], phi_ms=f"{from_midgap!r} V")
+    if body == "n":
+        tree["physics"]["dev"]["doping"] = {"background": doping(n_doping, 0), "near": doping(n_doping, 0)}
+    result = run(Document.from_dict(tree), verbose=False)
+    psi = result.sweep.results[0].electric_potential
+    nodes = result.mesh.nodes
+    surface = psi[np.isclose(nodes[:, 0], 1e-8, rtol=0, atol=1e-15)].mean()
+    far = psi[np.isclose(nodes[:, 0], 1.01e-6, rtol=0, atol=1e-15)].mean()
+    assert abs(surface - far) <= 1e-6, (body, surface - far)
+    assert abs(far - psi_bulk) <= 1e-6
+
+
+# ----------------------------------------------------------------------------- semiconductor meeting at a corner
+
+def quarters(oxide_quarters):
+    """0.1 x 0.1 um of n silicon with oxide rects in the given quarters ("tl", "br"), ohmic contacts on the lower
+    half of the left side and the upper half of the right side."""
+    boxes = {"tl": (0.0, 0.05), "br": (0.05, 0.0), "tr": (0.05, 0.05)}
+    features = [{"name": f"oxide_{q}", "type": "rect", "x": boxes[q][0], "y": boxes[q][1], "w": 0.05, "h": 0.05,
+                 "material": "sio2"} for q in oxide_quarters]
+    features += [{"name": "left_seg", "type": "segment", "points": [[0, 0], [0, 0.05]]},
+                 {"name": "right_seg", "type": "segment", "points": [[0.1, 0.05], [0.1, 0.1]]}]
+    physics = {"recombination": [], "insulator_regions": [f"oxide_{q}" for q in oxide_quarters],
+               "doping": {"background": doping(1e22, 0)},
+               "contacts": {"a": {"type": "ohmic", "boundary": "left_pad", "voltage": "0.1 V"},
+                            "b": {"type": "ohmic", "boundary": "right_pad", "voltage": "0 V"}}}
+    return document({"xmin": 0, "xmax": 0.1, "ymin": 0, "ymax": 0.1}, features,
+                    {"si": material(), "sio2": {"relative_permittivity": 3.9}}, physics, "0.01 um", unit="um",
+                    tags=[{"tag": "left_pad", "select": {"boundary": {"feature": "left_seg"}}},
+                          {"tag": "right_pad", "select": {"boundary": {"feature": "right_seg"}}}])
+
+
+def test_semiconductor_cells_that_meet_only_at_a_corner_are_refused(solves):
+    code, path, message = refused(quarters(["tl", "br"]), solves)
+    assert (code, path) == ("E-CONTACT-MATERIAL", "physics.dev")
+    assert "meet only at a corner" in message and "(0.05, 0.05)" in message.replace(" um", ""), message
+
+
+def test_an_l_shaped_body_joined_across_edges_still_runs():
+    result = run(Document.from_dict(quarters(["tl"])), verbose=False)
+    assert abs(result.sweep.results[0].inward_current_per_depth["left_pad"]) > 0

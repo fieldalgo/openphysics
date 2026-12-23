@@ -6,6 +6,11 @@
 //  T2  the same for a refusal with a path: the new document's selection and refusal do not change;
 //  T3  a late check answer of an earlier document is dropped, and the current document's check stands;
 //  T4  an edit of the same document during a run keeps the record (labelled out of date by the page).
+// Added with the review fix (A3), after the review found these cases:
+//  T5  a refusal that arrives after an edit marks no row of the edited document, and Run then runs the edited one;
+//  T6  after another document is opened during a run, Run runs the new document at once and the old run is cancelled;
+//      the old run's late answer leaves the new run alone;
+//  T7  a run whose start is answered after another document was opened is cancelled at once.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -17,12 +22,12 @@ const docA=()=>({openphysics:'0.3',name:'A',physics:{d:{type:'semiconductor.stea
 const docB=()=>({openphysics:'0.3',name:'B',physics:{d:{type:'semiconductor.steady2d',temperature:'310 K'}}});
 /** A view on a stubbed server: each route answers through a function the test sets. */
 function harness(){
- const routes={check:()=>({ok:true,adapter:'semiconductor2d'}),start:()=>({run:'p2d-1',status:'running'}),
+ const calls=[],routes={check:()=>({ok:true,adapter:'semiconductor2d'}),start:()=>({run:'p2d-1',status:'running'}),
   status:()=>({run:'p2d-1',status:'done',seconds:1}),record:()=>({result:P.RECORD,adapter:'semiconductor2d'})};
  const ctx={ui:{page:''},render(){},notice(){},$:()=>null,
-  async request(url,body){if(url==='/api/physics2d/check')return routes.check(body);if(url==='/api/physics2d/run')return routes.start(body);return {};},
+  async request(url,body){calls.push(url);if(url==='/api/physics2d/check')return routes.check(body);if(url==='/api/physics2d/run')return routes.start(body);return {};},
   async get(url){return url.endsWith('/record')?routes.record(url):routes.status(url);}};
- return {view:V.createPhysics2dView(ctx),routes};
+ return {view:V.createPhysics2dView(ctx),routes,calls};
 }
 
 test('T1: a record that arrives after another document was opened is not kept',async()=>{
@@ -70,4 +75,54 @@ test('T4: an edit of the same document during a run keeps the record',async()=>{
  assert.equal(view.records().length,1);
  assert.equal(view.document().name,'A edited');
  assert.equal(P.matches(view.records()[0],view.document()),false);   // the page labels it out of date
+});
+
+test('T5: a refusal after an edit marks nothing, and Run then runs the edited document',async()=>{
+ const {view,routes}=harness(),late=deferred(),ran=[];
+ view.open(docA());await tick();
+ routes.start=body=>{ran.push(body.doc.name);return {run:`p2d-${ran.length}`,status:'running'};};
+ routes.status=()=>late.promise;
+ const running=view.run();await tick();await tick();
+ view.edit(d=>({...d,name:'A edited'}));await tick();
+ const before=view.selection();
+ late.resolve({run:'p2d-1',status:'failed',error:{detail:'refused for A.',code:'E-DOMAIN',path:'physics.d.contacts'}});await running;
+ assert.equal(view.refusal(),null);
+ assert.equal(view.selection(),before);
+ assert.equal(view.status(),P.words('run_refused_edited',{detail:'refused for A.'}));
+ routes.status=()=>({run:'p2d-2',status:'done',seconds:1});
+ await view.run();
+ assert.deepEqual(ran,['A','A edited']);
+ assert.equal(view.records().length,1);
+});
+
+test('T6: after another document is opened during a run, Run runs the new one and the old run is cancelled',async()=>{
+ const {view,routes,calls}=harness(),lateA=deferred(),ran=[];
+ view.open(docA());await tick();
+ routes.start=body=>{ran.push(body.doc.name);return {run:`p2d-${body.doc.name}`,status:'running'};};
+ routes.status=url=>url.endsWith('p2d-A')?lateA.promise:{run:'p2d-B',status:'done',seconds:1};
+ routes.record=()=>({result:P.RECORD,adapter:'semiconductor2d',document:docB()});
+ const runA=view.run();await tick();await tick();
+ view.open(docB());await tick();
+ assert.ok(calls.includes('/api/physics2d/runs/p2d-A/cancel'));
+ const lateB=deferred();routes.status=url=>url.endsWith('p2d-A')?lateA.promise:lateB.promise;
+ const runB=view.run();await tick();await tick();
+ assert.deepEqual(ran,['A','B']);
+ assert.notEqual(view.status(),P.W.running);
+ lateA.resolve({run:'p2d-A',status:'cancelled'});await runA;
+ assert.notEqual(view.status(),P.W.run_elsewhere);   // B's run is going: the old one says nothing over it
+ lateB.resolve({run:'p2d-B',status:'done',seconds:1});await runB;
+ assert.equal(view.records().length,1);
+ assert.equal(view.document().name,'B');
+});
+
+test('T7: a run whose start is answered after another document was opened is cancelled at once',async()=>{
+ const {view,routes,calls}=harness(),start=deferred();
+ view.open(docA());await tick();
+ routes.start=()=>start.promise;
+ const runA=view.run();await tick();
+ view.open(docB());await tick();
+ start.resolve({run:'p2d-A',status:'running'});await runA;
+ assert.ok(calls.includes('/api/physics2d/runs/p2d-A/cancel'));
+ assert.deepEqual(view.records(),[]);
+ assert.equal(view.status(),P.W.run_elsewhere);
 });

@@ -4003,6 +4003,7 @@
   "frictional_dissipated_energy": "frictional_dissipated_energy",
   "gap": "gap",
   "gap_gradient": "gap_gradient",
+  "gate_work_function_from_midgap": "gate_work_function_from_midgap",
   "gauge_pressure": "gauge_pressure",
   "generated_heat_rate": "heat_rate",
   "generated_heat_rate_per_depth": "heat_rate_per_depth",

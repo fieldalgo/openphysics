@@ -575,6 +575,13 @@ def above_the_estimate():
     return tree
 
 
+def two_unknown_keys():
+    tree = free_bar()
+    tree["physics"]["run"]["bogus"] = 1
+    tree["physics"]["run"]["other"] = 2
+    return tree
+
+
 def penetrating():
     tree = bar()
     tree["physics"]["impact"]["contact"]["wall"]["rigid_plane"]["point"] = ["1 mm", "0 mm", "0 mm"]
@@ -590,6 +597,9 @@ REFUSALS = {
     "initial_penetration": (penetrating, "E-CONTRACT", "physics.impact.contact.wall", "start inside the surface"),
     "step_above_the_estimate": (above_the_estimate, "E-DOMAIN", "physics.run.time_step", "stable-step estimate"),
     "prescribed_twice": (twice, "E-CONTRACT", "physics.run.prescribed_velocity.bottom", None),
+    # several errors: the first, and how many more (the reader alone said "the document is refused")
+    "two_errors": (two_unknown_keys, "E-KEY-UNKNOWN", "physics.run.bogus",
+                   "(1 more error in the document; the first is shown)"),
 }
 
 

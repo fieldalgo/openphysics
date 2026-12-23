@@ -33,6 +33,11 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
     값의 최댓값)에 Venkatakrishnan 제한자, `eps^2 = (5 d/L)^3`, `d`는 셀의 내접 지름, `L`은 메시 넓이의 제곱근.
     그래서 단위를 바꿔도 아무것도 바뀌지 않습니다(판정 U1).
   - `limiter="barth_jespersen"` 또는 `"none"`.
+
+  **약한 충격파에는 Barth–Jespersen을 쓰세요.** K = 5의 Venkatakrishnan 제한자는 약한 충격파에서 거의 작동하지 않습니다.
+  1 × 0.05 띠를 지나는 p2/p1 = 1.1 충격파를 밀도 점프에 대한 비로 재면, Venkatakrishnan은 h = 1/100, 1/200, 1/400에서
+  점프 아래로 0.11, 0.14, 0.15, 위로 0.044–0.050의 진동을 남기고, 세분해도 줄지 않습니다. Barth–Jespersen은 아래 0.005,
+  위 0.014 이하입니다. K를 바꾸려면 따로 검증해야 합니다.
   - `reconstruction="constant"`는 1차 기법입니다.
 
   제한한 셀의 모서리 상태가 `rho <= 0` 또는 `p <= 0`이면 그 단계에서 그 셀의 기울기를 0으로 둡니다
@@ -71,6 +76,19 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 **`SubsonicInflow`에서 기체가 되밀 때**(모서리를 지나 밖으로 움직여 전압·전온도에 맞는 유입 속력이 없을 때) 유입 속력을
 0으로 자르고 그 모서리-단계를 `clipped_inflow_edge_stages`에 셉니다.
 
+**초음속 기체가 닿는 `SubsonicOutflow`**는 그 압력이 안쪽 상태의 수직 충격파 압력 `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`보다
+클 때만 압력을 적용합니다. 그러면 충격파가 출구에 서거나 거슬러 올라갑니다. 그보다 낮으면 출구는 초음속으로 남고 압력은
+아무 효과가 없습니다. 그 모서리-단계는 `ignored_outflow_pressure_edge_stages`에 세고, `RuntimeWarning`이 태그 이름을
+알립니다. 초음속 출구에는 `SupersonicOutflow`를 쓰세요. 노즐은 배압이 결정하는 상태에서 시작하고 경고를 확인하세요. 예전에는
+내부에 충격파가 서야 할 배압에서도 초음속으로 시작한 노즐이 초음속 출구를 유지했습니다.
+
+**`SubsonicOutflow`로 기체가 들어오면**(안쪽 상태가 음속의 1e-3보다 빠르게 안으로 움직이면) `outflow_backflow_edge_stages`에
+셉니다. **아음속 상태를 준 `SupersonicInflow`**는 태그 이름과 함께 `RuntimeWarning`을 냅니다(경계를 따라 흐르는 초음속 자유류,
+즉 원방 경계는 경고하지 않음).
+그곳에서는 모든 변수를 고정하는데, 아음속 입구에는 너무 많습니다(`SubsonicInflow`를 쓰세요).
+
+**`flow_direction`이 어느 모서리에서든 영역 안을 향하지 않는 `SubsonicInflow`**는 첫 걸음 전에 태그 이름과 함께 거부합니다.
+
 **이 조건들은 반사합니다.** 무반사 조건이 아닙니다. `SubsonicOutflow`에 닿은 음파는 압력 진폭이 뒤집혀 돌아오고
 (반사 계수 −1, 압력 고정), `SubsonicInflow`에 닿은 음파는 `−(1 − M)/(1 + M)`(M = 0.3에서 −0.54, `p0`와 `T0` 고정)으로
 돌아옵니다. 아래 B1이 둘 다 잽니다. 반사파가 빠져나가도록 경계를 충분히 멀리 두거나 충분히 오래 계산하세요.
@@ -90,8 +108,8 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `reconstruction`, `limiter` | `"linear"` 또는 `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` 또는 `"none"` |
 | `max_steps` | `end_time` 전에 닿으면 ValueError |
 
-단계를 시작하기 전에 이름 붙은 오류로 거부하는 것: 태그 없는 경계 모서리나 조건 없는 태그, 알 수 없는 조건, 0 이하의
-초기 밀도나 압력, `gamma <= 1`, 모서리가 맞지 않는 주기 쌍, 문자열, 수 자리의 불리언, 살아 있는(JAX/PyTorch) 값.
+단계를 시작하기 전에 이름 붙은 오류로 거부하는 것: 태그 없는 경계 모서리나 조건 없는 태그, 알 수 없는 조건, 유한하지 않은
+`output_times`, 수 하나만 준 `initial_velocity`, 양의 정수가 아닌 `max_steps`, 0 이하의 초기 밀도나 압력, `gamma <= 1`, 모서리가 맞지 않는 주기 쌍, 문자열, 수 자리의 불리언, 살아 있는(JAX/PyTorch) 값.
 조건과 기체의 물리량은 키워드로만 받습니다.
 
 ## 결과
@@ -108,7 +126,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 
 배열은 읽기 전용입니다.
 
@@ -142,7 +160,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | X1 | 저장된 Clawpack 5.15.0 값(HLLE, 1200 × 1200)과 비교한 Lax–Liu 배치 3, 우리 쪽 n = 50, 100, 200 분할 정사각형 | n = 200에서 L1 rel(ρ) 차이 ≤ 3.0e-2; 사다리를 따라 감소 | **6.9e-2, 6.4e-2, 6.3e-2(감소): 등록, 미충족** |
 | S1 | 거부와 양성 | 단계 전에 거부; 0 이하 상태는 위치와 함께 `CompressibleFlowPositivityError` | 모든 경우: 충족 |
 | D1 | 반복 실행 | 비트 단위 동일 | 충족 |
-| T1 | 비용, 스레드 1개 | 1/400의 R1 ≤ 120 s; 각 테스트 파일의 기본(느리지 않은) 선택 ≤ 120 s | 1/400의 R1: 혼자 84 s와 86 s(다른 실행 둘과 함께 121 s, 다섯과 함께 165 s); 각 파일의 기본 선택 ≤ 7 s(일곱 파일 25 s): 충족 |
+| T1 | 비용, 스레드 1개 | 1/400의 R1 ≤ 120 s; 각 테스트 파일의 기본(느리지 않은) 선택 ≤ 120 s | 1/400의 R1: 혼자 84 s와 86 s(다른 실행 둘과 함께 121 s, 다섯과 함께 165 s); 각 파일의 기본 선택 ≤ 30 s(2026-12-23 다시 잼: 열두 파일 중 여섯에 느리지 않은 시험이 있고, 가장 긴 `injections` 29.7 s, 모두 58.5 s): 충족 |
 | (a)–(f) | 주입 결함 | (a)–(e) 탐지 | (a) HLLC 별 속도 부호: 거부(R1이 끝나지 않음); (b) 제한자 무시: R2 L1 5.2e-2 > 5e-2; (c) SubsonicInflow 법선 뒤집기: F1 8.5e-2; (d) RK3 가중치: V1 발산; (e) γ − 1 대신 γ: 첫 단계에서 거부: 모두 탐지. (f) 대책 끔: K1 0.078 > 1e-3, 보고(대책을 켠 값도 기준을 넘음) |
 
 **K1, 미충족.** 정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다(대각선이
@@ -209,6 +227,11 @@ y = 0.28–0.64에 걸쳐 번진 평탄부입니다. 분할 정사각형에서�
 - 비점성만(점성·열전도·점착 벽 없음), 2D, 열량적 완전 이상기체 하나.
 - 전역 시간 간격의 명시적 시간 전진. 정상 상태는 시간 전진으로만.
 - 양성 보존 제한자 없음: 양성을 잃은 상태는 고치지 않고 거부합니다.
+- 기본 제한자는 약한 충격파(p2/p1 ≈ 1.1)에서 점프의 0.1–0.15만큼 진동을 남깁니다. 그곳에는 `limiter="barth_jespersen"`을
+  쓰세요(위).
+- 저마하 보정이 없습니다. 플럭스의 소산은 음속에 비례하므로 마하수가 낮아질수록 유동에 비해 커집니다. 마지막 상태에서 셀의
+  절반 넘게 마하 1e-3–0.2로 움직이면 실행 끝에 `RuntimeWarning`을 냅니다(정지한 기체는 세지 않음).
 - 아음속 경계 조건은 소리를 반사합니다(위).
 - `SupersonicOutflow`는 기체가 들어오는 곳에서 정확하지 않습니다(위, X1).
+- 초음속 출구의 수직 충격파 압력 이하인 `SubsonicOutflow` 압력은 효과가 없습니다(세고 경고함, 위).
 - 정렬된 분할 정사각형 삼각형에서 움직이는 강한 충격파는 벽 근처에 가로 속도를 만듭니다(K1).

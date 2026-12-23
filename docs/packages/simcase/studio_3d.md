@@ -956,7 +956,7 @@ with a notice that Undo answers.
 
 The 3D run also takes `mechanics.explicit_dynamics3d`. It meshes as `thermal.steady3d` (Mesh 1 is shared and reused);
 the solve runs in a child process that **Cancel** ends, through
-`simcase.mechanics_explicit3d.solve_explicit_dynamics3d` on the kept mesh. The keys, the engine's checks and its
+`simcase.solve_explicit_dynamics3d` on the kept mesh. The keys, the engine's checks and its
 limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
 
 - **Cost before the run.** The cost is the kind's own estimate, `explicit_dynamics3d_cost`: the stable step, the
@@ -976,8 +976,10 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   scale is named on the picture. The kind has no stress field, and the page says so.
 - **Histories.** Every output time, from the kind's `history.csv`: the energies (K, W, W_ext, D, E_c, D_f, W_s),
   the energy balance error with its scale and ratio, and with contact the total contact force and the smallest gap.
-  The contact-force graph notes that the sampled force on unstructured faces chatters at the penalty frequency, so
-  the values give the impulse, the change of the body's momentum over the run.
+  The contact-force graph notes that the sampled force on unstructured faces chatters at the penalty frequency. The
+  values give the change of the body's linear momentum over the run, the impulse of every force on it. That is the
+  contact's impulse only when no support, prescribed motion, load or damping acts. When the document has any of
+  them, the values name them.
 - **Run maxima.** The largest |u| and |v|, the energy check and the contact peaks come from the kind's summary and
   histories, which keep every output time, never from the instants a record keeps.
 - **Record.** `mechanics-explicit-dynamics3d-run-v1` gives `time` (`{values, unit}`, every output time) and `steps`,
@@ -993,7 +995,8 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. A line says that the absence of these
   warnings is not accuracy: they check the energy balance and the penetration only.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
-  the kind's words, with the time reached and the element.
+  the kind's words, with the time reached and the element. After the model is edited, the page says that an earlier
+  version stopped instead of showing the banner as the model's.
 - **Held runs.** A finished run counts against the server's 512 MiB of held stepped runs; the oldest is freed
   first.
 - **Identity with the engine.** The arrays of the solve child (time, interpolated, u, v, the contact force) equal
@@ -1010,10 +1013,11 @@ steps under the contact step cap, 121 outputs) 5.2 s through the route, the mesh
 (111,696 tetrahedra, 184,298,400 element-steps, just under the bound) 124 s from Run to the drawn result in the
 browser, against the kind's rough 4.3 min, its record keeping 88 of 151 times.
 
-Registered, not met (2026-12-23): a slider redraw within 100 ms at the record's 16 MiB cap. On that bar at
-1440 × 900 the median over 20 moves is 143 ms (128 to 328 ms, one at 13 ms). The cap is unchanged. How the time
-splits between decoding the kept instant and rebuilding the view's surface is not yet measured; that split is the
-next action.
+A slider redraw within 100 ms at the record's 16 MiB cap was registered, and the first version exceeded it: on that bar at
+1440 × 900 the median over 20 moves was 143 ms (128 to 328 ms, one at 13 ms). A profile split each move into about
+56 ms for colouring the surface, 23 ms for decoding the kept instant and 9 ms for the rest. The surface now maps each
+position's colour once instead of at every triangle corner, and the drawn pixels are unchanged. The median over 20
+moves is now 94 ms (80 to 133 ms, one at 11 ms), within the criterion but with a small margin. The cap is unchanged.
 
 #### On the screen (explicit dynamics)
 

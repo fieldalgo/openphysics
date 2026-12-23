@@ -189,12 +189,6 @@ def validate_regions(doc) -> None:
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
         if isinstance(value, list) and len(values) != len(times):
             _refuse(f"{where}: give one value per study time ({len(times)})", where, "E-VALUE-FORM")
-        for region, mname in used_materials(h):
-            if material_kind(doc, mname) == "phase_change":
-                solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
-                if solidus == liquidus and any(v == solidus for v in values):
-                    _refuse(f"{where}: {_plain(solidus)} K is the melting temperature of {mname!r}; a fixed node there "
-                            "has no single enthalpy. Hold it slightly above or below", where, "E-DOMAIN")
         if not isinstance(initial, dict) and not _agree(float(initial), values[0]):
             later = values[1:] if isinstance(value, list) else [values[0]] * (len(times) - 1)
             array = [_plain(float(initial))] + [_plain(v) for v in later]
@@ -207,6 +201,57 @@ def validate_regions(doc) -> None:
             _refuse("must not be negative", f"{path}.convection.{key}.heat_transfer_coefficient", "E-DOMAIN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+
+
+def mesh_time_notes(doc) -> list:
+    """``I-CHECKED-AT-RUN`` notes for ``simcase validate``: the refusals that need the mesh, and so happen only when the
+    document runs. A wall held at the isothermal melting temperature of a region (refused if the wall touches that
+    region), and two boundary names of one group, or a natural condition and a prescribed temperature, that may share
+    mesh edges (refused if they do). Two domain sides never share an edge. Empty for any other document."""
+    from physmat.units import Diagnostic
+    from .phase_change2d import PHYSICS, _plain, melting_range
+    from .thermal_regions import exterior_sides
+    try:
+        if doc.si is None or not is_region_form(doc.si):
+            return []
+        name, p, path = _entry(doc)
+    except (DocumentError, KeyError, StopIteration, TypeError, AttributeError):
+        return []
+    if p.get("type") != PHYSICS:
+        return []
+    from .thermal_regions import handoff_03
+    out = []
+    times = doc.si["study"]["time"]
+    melting = {}
+    for region, mname in used_materials(handoff_03(doc)):
+        if material_kind(doc, mname) == "phase_change":
+            solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
+            if solidus == liquidus:
+                melting.setdefault(solidus, []).append(region)
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
+        for T, regions in sorted(melting.items()):
+            if any(v == T for v in values):
+                where = f"{path}.prescribed_temperature.{key}"
+                out.append(Diagnostic("I-CHECKED-AT-RUN", where,
+                                      f"{where}: {_plain(T)} K is the melting temperature of region(s) {regions}; "
+                                      f"whether {key!r} touches them is checked against the mesh when the document "
+                                      "runs (refused there if it does)"))
+    sides = set(exterior_sides(doc)[0])
+    flux, conv = list(p.get("inward_heat_flux") or {}), list(p.get("convection") or {})
+    fixed = list(p.get("prescribed_temperature") or {})
+    pairs = [(group, a, b) for group, names in (("inward_heat_flux", flux), ("convection", conv))
+             for i, a in enumerate(names) for b in names[i + 1:]]
+    pairs += [(group, a, b) for group, names in (("inward_heat_flux", flux), ("convection", conv))
+              for a in names for b in fixed if a != b]
+    for group, a, b in pairs:
+        if a in sides and b in sides:
+            continue
+        where = f"{path}.{group}.{a}"
+        out.append(Diagnostic("I-CHECKED-AT-RUN", where,
+                              f"{where}: {a!r} and {b!r} may share mesh edges (a side and a selection on it); this is "
+                              "checked against the mesh when the document runs (refused there if they do)"))
+    return out
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -237,22 +282,31 @@ def solver_inputs(doc, mesh, region_materials) -> dict:
     document on its region mesh."""
     name, p, path = _entry(doc)
     times = np.asarray(doc.si["study"]["time"], dtype=float)
-    prescribed = {}
+    # a node on two boundaries (a corner, a side and its selection) takes their value lists when they are equal, as
+    # transient_regions does; the callables are made per node from the lists afterwards
+    sampled = {}
     for key, value in (p.get("prescribed_temperature") or {}).items():
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
-        if all(v == values[0] for v in values):
-            entry = values[0]
-        else:
-            table = dict(zip(map(float, times), values))
-
-            def entry(t, table=table):
-                return table[float(t)]
         for node in np.asarray(mesh.boundary[key], dtype=int):
             node = int(node)
-            if node in prescribed and prescribed[node] is not entry and prescribed[node] != entry:
+            if node in sampled and sampled[node] != values:
                 _refuse(f"{path}.prescribed_temperature.{key}: node {node} already carries another temperature from an "
                         "overlapping boundary", f"{path}.prescribed_temperature.{key}")
-            prescribed[node] = entry
+            sampled[node] = values
+    entries = {}
+    prescribed = {}
+    for node, values in sorted(sampled.items()):
+        lookup = tuple(values)
+        if lookup not in entries:
+            if all(v == values[0] for v in values):
+                entries[lookup] = values[0]
+            else:
+                table = dict(zip(map(float, times), values))
+
+                def entry(t, table=table):
+                    return table[float(t)]
+                entries[lookup] = entry
+        prescribed[node] = entries[lookup]
     initial = p["initial_temperature"]
     names = list(mesh.region_names)
     if isinstance(initial, dict):
@@ -269,6 +323,41 @@ def solver_inputs(doc, mesh, region_materials) -> dict:
             "lumped_mass": p.get("mass", "lumped") == "lumped"}
 
 
+def _touching(mesh) -> list:
+    """Per node, the set of region names of the triangles that hold it."""
+    tri, reg = np.asarray(mesh.triangles), np.asarray(mesh.regions)
+    names = list(mesh.region_names)
+    touching = [set() for _ in range(len(mesh.nodes))]
+    for corner in range(3):
+        for node, r in zip(tri[:, corner], reg):
+            touching[int(node)].add(names[int(r)])
+    return touching
+
+
+def wall_melting(doc, mesh, region_materials) -> None:
+    """A wall held, at some study time, at the isothermal melting temperature of a region that touches its nodes is
+    refused: a fixed node there has no single enthalpy. Regions the wall does not touch are not asked."""
+    from .phase_change2d import _plain, melting_range
+    name, p, path = _entry(doc)
+    touching = _touching(mesh)
+    names = list(mesh.region_names)
+    times = doc.si["study"]["time"]
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
+        regions = sorted(set().union(*(touching[int(i)] for i in np.asarray(mesh.boundary[key], dtype=int))),
+                         key=names.index)
+        for region in regions:
+            mname = region_materials[region]
+            if material_kind(doc, mname) != "phase_change":
+                continue
+            solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
+            if solidus == liquidus and any(v == solidus for v in values):
+                where = f"{path}.prescribed_temperature.{key}"
+                _refuse(f"{where}: {_plain(solidus)} K is the melting temperature of {mname!r} (region {region!r}, "
+                        "which the boundary touches); a fixed node there has no single enthalpy. Hold it slightly "
+                        "above or below", where, "E-DOMAIN")
+
+
 def wall_starts(doc, mesh) -> None:
     """Amendment A2: with an initial temperature per region, a prescribed value at time[0] must agree (32 eps) with
     the start of every region touching the boundary's nodes; refused with the per-time array to write."""
@@ -277,12 +366,8 @@ def wall_starts(doc, mesh) -> None:
     initial = p["initial_temperature"]
     if not isinstance(initial, dict):
         return                                   # the uniform start is checked in validate_regions
-    tri, reg = np.asarray(mesh.triangles), np.asarray(mesh.regions)
     names = list(mesh.region_names)
-    touching = [set() for _ in range(len(mesh.nodes))]
-    for corner in range(3):
-        for node, r in zip(tri[:, corner], reg):
-            touching[int(node)].add(names[int(r)])
+    touching = _touching(mesh)
     times = doc.si["study"]["time"]
     for key, value in (p.get("prescribed_temperature") or {}).items():
         values = [float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times)
@@ -307,6 +392,38 @@ def wall_starts(doc, mesh) -> None:
                 f"t = 0 and touches regions starting at {given}. {advice}", where)
 
 
+#: the region helpers' names of the boundary groups, in this kind's words
+_GROUP_NAMES = {"outward_flux_w_m2": "inward_heat_flux", "convection": "convection",
+                "dirichlet_temperature_k": "prescribed_temperature"}
+
+
+def names_on_mesh(doc, mesh) -> None:
+    """Refuse, by name, boundary data on a name without mesh edges: ``outer`` (declared for every version 1 component)
+    in a document without a void border, or an optional selection that selects nothing."""
+    name, p, path = _entry(doc)
+    for group, table in (("prescribed_temperature", mesh.boundary), ("inward_heat_flux", mesh.boundary_edges),
+                         ("convection", mesh.boundary_edges)):
+        for key in (p.get(group) or {}):
+            if key not in table:
+                _refuse(f"{path}.{group}.{key}: no mesh edge lies on {key!r} (a boundary tag without a void border, "
+                        "or a selection without mesh edges)", f"{path}.{group}.{key}")
+
+
+def doubled_edges(doc, mesh) -> None:
+    """Refuse, by name and before the solve, two boundary entries of one group on the same mesh edges (a side and a
+    selection of it would apply its flux or convection twice) and a flux or convection on edges that another name
+    holds at a prescribed temperature (``thermal_regions._refuse_doubled_edges``, the region heat kinds' check)."""
+    from .diagnostics import _LEADING_PATH
+    from .thermal_regions import _refuse_doubled_edges
+    name, p, path = _entry(doc)
+    try:
+        _refuse_doubled_edges(mesh, path, dict(p.get("inward_heat_flux") or {}), dict(p.get("convection") or {}),
+                              dict(p.get("prescribed_temperature") or {}), lambda k: _GROUP_NAMES.get(k, k))
+    except DocumentError as exc:
+        found = _LEADING_PATH.match(str(exc))
+        _refuse(str(exc), found.group(1) if found else path)
+
+
 def build_mesh(doc):
     """``(mesh, {region: material})`` of a validated region document, with the mesher's diagnostics."""
     from .thermal_regions import build_region_mesh, component_03, handoff_03, mesh_diagnostics_03
@@ -327,7 +444,10 @@ def run_regions(doc, verbose=True):
     for d in doc.diagnostics:
         if d not in given.diagnostics:
             given.diagnostics.append(d)
+    names_on_mesh(doc, mesh)
+    doubled_edges(doc, mesh)
     kw = solver_inputs(doc, mesh, region_materials)
+    wall_melting(doc, mesh, region_materials)
     wall_starts(doc, mesh)
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -350,9 +470,12 @@ def run_regions(doc, verbose=True):
         for target in (given, doc):
             target.diagnostics.append(warning)
     melted = result.region_arrays()["melted_area"][-1]
+    from .thermal_regions import covered_shapes
+    covered = covered_shapes(h, mesh)            # as the other region kinds report them
     printed = [doc.summary(), f"phase change on regions: {len(mesh.nodes)} nodes, {len(mesh.triangles)} triangles, "
                f"regions {list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted area "
                + ", ".join(f"{r} {float(a):.6g} m^2" for r, a in zip(mesh.region_names, melted)),
+               *([f"shapes fully covered by later shapes (no triangles): {covered}"] if covered else []),
                *([warning.message] if warning is not None else [])]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)

@@ -87,7 +87,7 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 
 응력은 각 삼각형 무게중심의 값입니다. 온도가 있으면 하중과 온도를 따로 풉니다. 팽창을 구속하는 지지에는 온도의 반력이
 생기는데, 이 반력은 하중과 함께 커지면 안 되기 때문입니다
-([이유](../galerkin/laminate_failure.md#열팽창이-구속될-때의-여유-계수)). `summary()["failure"]`에는 가장 낮은 배수와 그 위치가 있고, 스터디라면 첫 층 파손
+([이유](../galerkin/laminate_failure.md#열팽창이-구속될-때의-여유-계수)). `summary()["failure"]`에는 가장 낮은 배수와 그 위치가 있고(온도만 있을 때처럼 배수가 같으면 지수가 가장 큰 곳), 스터디라면 첫 층 파손
 하중 배수, 모든 단계, 경로가 어떻게 끝났는지도 있습니다. 단계 수 상한에서 멈춘 경로의 마지막 하중은 파손 하중이
 아니므로 `ultimate_load_factor`가 아니라 `last_load_factor`로 적습니다.
 
@@ -98,7 +98,7 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 | `W-ULTIMATE-LOAD-MESH` | 층이 파손된 모든 `ply_discount` 실행: 최종 하중이 메시에 따라 달라짐 |
 | `W-DEFLECTION-LARGE` | 마지막 하중 배수의 변위가 적층 두께를 넘음 |
 | `W-STRENGTH-LOW` | 강도가 너무 낮아 단위가 틀렸을 가능성이 큼 |
-| `W-LAMINATE-ENGINE` | 그 밖의 엔진 경고, 그 문구 그대로 |
+| `W-LAMINATE-ENGINE` | 그 밖의 엔진 경고, 그 문구 그대로. 예: 층의 탄성 계수보다 큰 강도 |
 
 **최종 하중은 수렴한 값이 아닙니다.** 층 강성 저감에는 길이 척도가 없어 파손이 삼각형 한 줄에 몰리고, 메시를 나눌수록
 하중이 떨어집니다. 위 예제의 값은 다음과 같습니다.
@@ -116,8 +116,8 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 
 ## 검증
 
-기준은 첫 실행 전(2026-12-23)에 등록했고 바꾸지 않았습니다. 시험: `tests/simcase/test_mechanics_laminate.py`(49개, 스레드
-하나로 약 40초). Haswell과 SkylakeX OpenBLAS 커널에서 모두 통과합니다.
+기준은 첫 실행 전(2026-12-23)에 등록했고 바꾸지 않았습니다. 시험: `tests/simcase/test_mechanics_laminate.py`(57개, 스레드
+하나로 약 45초). Haswell과 SkylakeX OpenBLAS 커널에서 모두 통과합니다.
 
 | | 검사 | 기준 | 측정 |
 |---|---|---|---|

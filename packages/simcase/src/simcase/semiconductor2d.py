@@ -100,7 +100,9 @@ def _type_slots():
             {"pattern": f"{c}.type", "kind": "enum", "values": ["ohmic", "gate"], "required": True},
             {"pattern": f"{c}.boundary", "kind": "string", "required": True},
             q(f"{c}.voltage", "electrode_potential", ("QS", "AV", "TA"), required=True),
-            q(f"{c}.work_function_difference", "work_function_difference"),
+            q(f"{c}.gate_work_function_from_midgap", "gate_work_function_from_midgap"),
+            {"pattern": f"{c}.work_function_difference", "kind": "refused", "code": "E-KEY-UNKNOWN",
+             "message": "work_function_difference is not read: its meaning was ambiguous; the key is gate_work_function_from_midgap, the gate work function minus the semiconductor's intrinsic level (over q), so that the flat band is at V_g = gate_work_function_from_midgap + psi_bulk. From a textbook phi_ms (flat band at V_g = phi_ms): gate_work_function_from_midgap = phi_ms - psi_bulk, with psi_bulk = (kT/q) asinh((N_D - N_A) / (2 ni)) of the body (negative for a p body)"},
             {"pattern": f"{p}.method", "kind": "enum", "values": list(METHODS), "default": "newton",
              "default_reason": "full Newton on psi, n and p (the engine's default)"},
             q(f"{p}.bias_step", "bias_step", default="0.05 V",
@@ -294,6 +296,7 @@ def grid(doc) -> Grid:
         cells[yi[y0]:yi[y1], xi[x0]:xi[x1]] = code
     spans = {"left": ("left", 0, len(y) - 1), "right": ("right", 0, len(y) - 1),
              "bottom": ("bottom", 0, len(x) - 1), "top": ("top", 0, len(x) - 1)}
+    tagged = {}
     for tag in comp.get("boundary_tags") or []:
         name = tag.get("tag")
         sel = tag.get("select") or {}
@@ -303,7 +306,17 @@ def grid(doc) -> Grid:
                     '({"boundary": {"feature": <segment name>}})', f"{base}.boundary_tags", "E-CONTACT-SPAN")
         side, lo, hi = segments[feature]
         index = xi if side in ("bottom", "top") else yi
-        spans[name] = (side, index[lo], index[hi])
+        span = (side, index[lo], index[hi])
+        if name in tagged:
+            _refuse(f"{base}.boundary_tags: tag {name!r} is given to segments {tagged[name]!r} and {feature!r}; a tag "
+                    "names one segment (give each its own tag and contact)", f"{base}.boundary_tags",
+                    "E-CONTACT-SPAN")
+        if name in SIDES and span != spans[name]:
+            _refuse(f"{base}.boundary_tags: tag {name!r} is the name of a whole side, but segment {feature!r} is "
+                    f"{'not that side' if side != name else 'only a part of it'}; the mesh would put the contact on "
+                    "the whole side. Give the segment another tag", f"{base}.boundary_tags", "E-CONTACT-SPAN")
+        tagged[name] = feature
+        spans[name] = span
     result = Grid(xs, ys, x, y, cells, names, spans, unit, pm_per_unit)
     doc._semiconductor_grid = (key, result)
     return result
@@ -493,15 +506,19 @@ def _contacts(doc, g: Grid, regions, insulators):
                     f"{at}.boundary", "E-CONTACT-SPAN")
         owner[tag] = cname
         kind = c["type"]
-        phi = c.get("work_function_difference")
+        phi = c.get("gate_work_function_from_midgap")
         if kind == "gate" and phi is None:
-            _refuse(f"{at}.work_function_difference: a gate needs its work-function difference (no default; write "
-                    '"0 V")', f"{at}.work_function_difference", "E-KEY-MISSING")
+            _refuse(f"{at}.gate_work_function_from_midgap: a gate needs its work function from the semiconductor's "
+                    'intrinsic level (no default; "0 V" is a midgap gate)', f"{at}.gate_work_function_from_midgap",
+                    "E-KEY-MISSING")
         if kind == "ohmic" and phi is not None:
-            _refuse(f"{at}.work_function_difference: an ohmic contact holds charge neutrality; the value would not be "
-                    "read", f"{at}.work_function_difference", "E-UNREAD")
+            _refuse(f"{at}.gate_work_function_from_midgap: an ohmic contact holds charge neutrality; the value would "
+                    "not be read", f"{at}.gate_work_function_from_midgap", "E-UNREAD")
         volts = c["voltage"]
         volts = [float(v) for v in volts] if isinstance(volts, (list, tuple)) else [float(volts)]
+        if not volts:
+            _refuse(f"{at}.voltage: an empty list of voltages names no bias point; write one voltage or a list of "
+                    "them", f"{at}.voltage", "E-VALUE-FORM")
         if len(volts) > 1:
             lengths[cname] = len(volts)
         # the materials next to the span: the cells on the boundary along it
@@ -532,7 +549,50 @@ def _contacts(doc, g: Grid, regions, insulators):
                         f"{g.node_at(i, j)}; two contacts need a grid node between them",
                         f"{path}.contacts.{cname}.boundary", "E-CONTACT-SPAN")
             nodes[n] = cname
+    _corner_joints(g, insulator_codes, path)
+    _floating_parts(g, insulator_codes, out, path)
     return out
+
+
+def _corner_joints(g: Grid, insulator_codes, path):
+    """Refuse semiconductor cells that meet at a grid node only by their corners (the two diagonal cells
+    semiconductor, the other two insulator): the mesh would join them through that one node."""
+    semi = ~np.isin(g.cells, sorted(insulator_codes))
+    a, b, c, d = semi[:-1, :-1], semi[:-1, 1:], semi[1:, :-1], semi[1:, 1:]      # around each interior node
+    bad = np.argwhere((a & d & ~b & ~c) | (b & c & ~a & ~d))
+    if len(bad):
+        j, i = (int(v) + 1 for v in bad[0])
+        cells = g.cells[j - 1:j + 1, i - 1:i + 1]
+        names = sorted({g.names[int(k)] for k in cells.ravel() if int(k) not in insulator_codes})
+        _refuse(f"{path}: semiconductor region(s) {names} meet only at a corner, at {g.node_at(i, j)}; the mesh would "
+                "conduct through that one node. Join them across an edge (a neck) or separate them (a gap)",
+                path, "E-CONTACT-MATERIAL")
+
+
+def _floating_parts(g: Grid, insulator_codes, contacts, path):
+    """Refuse a connected semiconductor part (cells joined across edges, not corners) that no ohmic contact
+    touches: its carriers have no reference, and the answer would depend on the bias path."""
+    from scipy.ndimage import label
+    semi = ~np.isin(g.cells, sorted(insulator_codes))
+    parts, count = label(semi)                       # 4-connected: across shared edges only
+    touched = set()
+    rows, cols = g.cells.shape
+    for kind, tag, _v, _phi in contacts.values():
+        if kind != "ohmic":
+            continue
+        for n in _span_nodes(g, g.spans[tag]).tolist():
+            i, j = n % len(g.x), n // len(g.x)
+            for jj in (j - 1, j):
+                for ii in (i - 1, i):
+                    if 0 <= jj < rows and 0 <= ii < cols and parts[jj, ii]:
+                        touched.add(int(parts[jj, ii]))
+    for k in range(1, count + 1):
+        if k not in touched:
+            names = sorted({g.names[c] for c in np.unique(g.cells[parts == k]).tolist()})
+            _refuse(f"{path}.contacts: the semiconductor part made of region(s) {names} touches no ohmic contact; "
+                    "its carriers would have no reference and the result would depend on the bias path (a floating "
+                    "region is not taken). Give it an ohmic contact or make it an insulator", f"{path}.contacts",
+                    "E-CONTACT-MATERIAL")
 
 
 def _heterojunction(doc, g: Grid, regions, insulators):

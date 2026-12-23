@@ -2412,7 +2412,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
-  document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way. The
+  document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
+  Opening the other document also cancels that run, so **Run** runs the new document at once. A run of a document
+  edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
+  document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
   result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
@@ -2528,9 +2531,9 @@ the time integration (BDF2 or backward Euler) and the study times (even times fr
 steps; uneven times are edited in the document). A **Time** slider, at the last instant first, shows the fields, the
 arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
 draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
-of at most 101 instants (all of them when there are no more; otherwise evenly spaced, the first and the last
-included), and the history and the values every instant; beside the slider the page then says "fields kept at N of
-M instants", and a saved session keeps the same note (the record's `time.note`). The colour range is one range over
+of at most 101 instants, with the boundary rows and the values the slider shows (all of them when there are no
+more; otherwise evenly spaced, the first and the last included), and the Over time history every instant; beside the
+slider the page then says "fields, boundary rows and values kept at N of M instants", and a saved session keeps the same note (the record's `time.note`). The colour range is one range over
 all kept instants by default; **Colour range → at this instant** gives each instant its own, and a line under the map
 says which. A run whose record would still exceed 8 MB is refused after meshing and before the solve, at
 `study.time.values`, with its estimated size and what to change (fewer study times or a coarser mesh); the document
@@ -2557,11 +2560,14 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
 - **Edit.** The tree lists:
   - the temperature, the recombination (SRH and Auger as check boxes; a per-region form is kept as written), and the
     method with its bias step;
-  - each semiconductor region's donor and acceptor concentrations. The unit is chosen (1/cm^3 or 1/m^3), the value
-    is written to the document as typed and never converted, and the row shows the other unit beside it
-    ("= 1e+23 m⁻³"). An erf-junction document edits its five values instead;
+  - each semiconductor region's donor and acceptor concentrations, each its own number and unit in any of the
+    reader's spellings (1/cm^3, 1/m^3, cm^-3, m^-3). A value is written to the document as typed and never
+    converted; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. The
+    other unit is shown beside each field as it is typed ("= 1e+23 m⁻³"). An erf-junction document edits its five
+    values instead;
   - each contact's voltage, as one value or the sweep (a comma-separated list in V), and a gate's work function
-    difference. The type and the boundary are read-only;
+    from midgap (the gate work function minus the semiconductor's intrinsic level; the field's note gives the
+    conversion from a textbook φ_ms). The type and the boundary are read-only;
   - each material's values that the kind reads, and the element size.
 - **The sweep.** The slider steps through the run's points. Point 0 reads "equilibrium (every contact at 0 V)",
   and point k reads "bias point k of M: anode 0.4 V, cathode 0 V". At most 101 points keep their fields; when more
@@ -2594,8 +2600,9 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   says so. When no point is above its scale, the graph says "every current is below its rounding scale".
 - **A sweep that stops** (`E-SOLVE-STOPPED`). The kind returns no points, and the page shows its refusal at the
   contact that moved most. Under it, the page names the point that failed and its voltages, and the last converged
-  point and its voltages, taken from the point the kind's refusal names. It gives one next step: end the sweep at or
-  below the last converged voltage. For a gate it adds that a smaller bias step does not help (strong inversion is a
+  point and its voltages, taken from the point the kind's refusal names. It gives one next step in the sweep's
+  direction, for the contact that moved most: end its sweep at or below the last converged voltage, or, for a sweep
+  towards negative voltages, at or above it. For a gate it adds that a smaller bias step does not help (strong inversion is a
   known limit of the engine). Nothing is solved again by itself.
 - **Bounds.** Each is refused after the grid is built and before the solve, with the estimate, what to change, and
   that the document still runs in full from Python and the command line:

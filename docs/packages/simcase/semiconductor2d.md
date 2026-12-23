@@ -92,7 +92,12 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
   - `type`: `"ohmic"` or `"gate"`;
   - `boundary`: a side or a tag;
   - `voltage`: one value or a list;
-  - for a gate, `work_function_difference`: required, so write `"0 V"` for none.
+  - for a gate, `gate_work_function_from_midgap`: required (`"0 V"` is a midgap gate). It is the gate's work
+    function minus the semiconductor's intrinsic level (over q): the flat band is at
+    `V_g = gate_work_function_from_midgap + psi_bulk`, `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`. From a textbook
+    `phi_ms` (flat band at `V_g = phi_ms`), write `phi_ms - psi_bulk`; in a 1e17 cm^-3 p body at 300 K,
+    `psi_bulk` is -0.417 V. The earlier key `work_function_difference` is refused with this conversion
+    (`E-KEY-UNKNOWN`).
 
   The voltage lists are the bias sweep, and all of them have one length (`E-BIAS-LENGTHS`). A single value holds
   through the sweep.
@@ -105,9 +110,13 @@ together to each point, by steps of at most `bias_step`.
 **Refusals** before any solve, each by code and path:
 - **Contacts:**
   - `E-CONTACT-MATERIAL`: an ohmic contact with a node on no semiconductor, or a gate touching a
-    semiconductor;
-  - `E-CONTACT-SPAN`: a segment that is not part of one side, or two contacts that share a node or name one
-    boundary.
+    semiconductor; a connected semiconductor part (joined across cell edges) that touches no ohmic contact, by its
+    regions; and semiconductor cells that meet only at a corner (the two diagonal cells semiconductor, the other
+    two not), by their regions and the point, since the mesh would conduct through that one node: join them
+    across an edge or separate them;
+  - `E-CONTACT-SPAN`: a segment that is not part of one side, two contacts that share a node or name one
+    boundary, a tag named after a side on a segment that is not that whole side, or one tag on two segments.
+- **`E-VALUE-FORM`:** a contact's `voltage` given as an empty list.
 - **`E-HETEROJUNCTION`:** two semiconductor regions with different ni that share a grid node, a corner included,
   at `materials.<m>.intrinsic_carrier_concentration`. The message names both regions and the node in
   `length_unit`. The engine does not model heterojunctions.

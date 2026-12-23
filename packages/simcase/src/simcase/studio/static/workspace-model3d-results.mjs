@@ -67,13 +67,17 @@ export class TemperatureView3D extends View3D{
   const v=this.view,shown=this.shownFaces(),n=this.indices.length/3;
   let m=0;for(let t=0;t<n;t++)if(shown.has(this.owner[t]))m++;
   const pos=new Float32Array(9*m),col=new Float32Array(9*m);let k=0;
+  // the colour map once per position, not per triangle corner (each position is shared by several triangles); kept
+  // in doubles, so every corner's colour is what colorOf gave it before
+  const T=this.temperature,base=new Float64Array(3*T.length);
+  for(let i=0;i<T.length;i++){const c=this.colorOf(T[i],this.tmin,this.tmax);base[3*i]=c[0];base[3*i+1]=c[1];base[3*i+2]=c[2];}
   for(let t=0;t<n;t++){
    const f=this.owner[t];if(!shown.has(f))continue;
    // X2: a selected face keeps its temperature colours (red is the scale's hot end); its outline marks it
    const s=SHADE[v.faces[f].axis];
    for(let j=0;j<3;j++){
-    const i=this.indices[3*t+j],c=this.colorOf(this.temperature[i],this.tmin,this.tmax);
-    pos.set(this.positions.subarray(3*i,3*i+3),k);col[k]=srgbToLinear(c[0]*s);col[k+1]=srgbToLinear(c[1]*s);col[k+2]=srgbToLinear(c[2]*s);k+=3;   // V8: sRGB colours as linear
+    const i=this.indices[3*t+j];
+    pos.set(this.positions.subarray(3*i,3*i+3),k);col[k]=srgbToLinear(base[3*i]*s);col[k+1]=srgbToLinear(base[3*i+1]*s);col[k+2]=srgbToLinear(base[3*i+2]*s);k+=3;   // V8: sRGB colours as linear
    }
   }
   const g=new THREE.BufferGeometry();

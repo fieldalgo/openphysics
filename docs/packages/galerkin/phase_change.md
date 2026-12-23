@@ -97,15 +97,24 @@ residual halves the step up to 20 times. If no descent is found, five steps of t
 then resumes.
 
 The iteration stops when the normalized free residual is at most 1e-12, or below 1e-8 and no longer
-halving, and when its heat balance holds within 1e-10 of its summed rates. A step may take 1000 iterations plus 8 per
-free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an isothermal front the line search can accept very short
-steps, and the residual then falls slowly but steadily. Up to 5.3 iterations per free node were measured, and 2890 in
-one step of a 400-cell ice strip in 25 steps. A step that reaches its cap, or ends above 1e-8, raises
-`PhaseChangeConvergenceError`
+halving, and when its heat balance holds within 1e-10 of its summed rates plus the rounding of the sum, at most 1e-6 of
+those rates (the rule of the other heat solves). A step takes at least one iteration unless its residual is zero. A
+step may take 1000 iterations plus 8 per free node (`MAX_ITERATIONS`, `ITERATIONS_PER_NODE`). Near an isothermal
+front the line search can accept very short steps, and the residual then falls slowly but steadily. Up to 5.3
+iterations per free node were measured, and 2890 in one step of a 400-cell ice strip in 25 steps. A step that reaches
+its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
 (a ValueError) with `time_index`, `time`, `history` and `reason`. A step can meet the residual target with the
 residual's sum still outside the balance tolerance, for example one that starts at a near-steady state. Such a step
 iterates on. If its residual reaches the rounding floor while the balance still fails, it is refused with a reason of
-its own that names the balance.
+its own that names the balance. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
+1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at
+1 W/m³ per source. Smaller sources can still be refused. Conduction and convection are computed from temperature
+differences, so a body at one temperature with nothing applied does not drift; before, its rounding left heat rates
+that did not balance, and it could be refused. The same holds in the region solve, and for a body whose convection
+ambient equals its own temperature (a room at 20 °C before the heater starts). There the net rates are rounding only,
+so a rounding term capped at 1e-6 of them refused 42 of 48 such runs. A balance is therefore also kept when its
+imbalance is within 4 eps of the convection term's own summands, h A |T| (with the law's reference temperatures, from
+which H counts) and the ambient load; this bound is not capped by the rates. The 48 runs measured at most 0.17 of it.
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
@@ -119,7 +128,7 @@ the lumped mass is the default.
 | volumetric_latent_heat | finite ≥ 0, J/m³ |
 | solidus_temperature, liquidus_temperature | finite K, solidus ≤ liquidus; equal values give an isothermal change |
 | time | 1D, at least two, nonnegative, strictly increasing seconds |
-| initial_temperature | finite (N,) K; must agree with prescribed values at time[0] within 32 eps |
+| initial_temperature | finite (N,) K; must agree with prescribed values at time[0] within 32 eps of the larger one, or, near 0, of 1 K or of the largest temperature of the problem (initial, solidus, liquidus, prescribed at any time) where that is smaller |
 | prescribed_temperature | node → K or callback(time) → K |
 | heat_source_density | `None` or a constant W/m³ |
 | inward_heat_flux | `None` or `{boundary_edges tag: q_in}`, constant W/m², positive enters |
@@ -180,7 +189,8 @@ one material per mesh region (`mesh.regions`, `mesh.region_names`). `regions` ma
   total initial heat is each region's own. The result's temperature and liquid fraction at `time[0]` are the node
   law's values for that H̄. At a shared node all regions then have one temperature, so the start moves some heat
   between regions there; the total is kept. A region's value exactly at its own isothermal melting temperature is
-  refused, and every region touching a prescribed node must start at that node's value at `time[0]` (32 eps).
+  refused, and every region touching a prescribed node must start at that node's value at `time[0]` (32 eps, near 0
+  of the problem's largest temperature where that is below 1 K, as in the one-material solve; also with a nodal start).
 - **k(T) tables.** Each is integrated exactly. In the mushy range k is linear in T between the solid value at the
   solidus and the liquid value at the liquidus, as with constants. A temperature outside a table is refused with the
   region and the temperature, at the step where it happens; it is not extrapolated.

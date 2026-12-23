@@ -23,10 +23,12 @@ Registered before the implementation (registration and amendment 1), never loose
 - K4: every refusal of the registration's sections 2 to 7, each with its code and path; those raised before the
   solve with the engine replaced by a stub that fails.
 - K5: units: the steady example written in mm, mm/s, mPa s, g/cm^3 and MPa gives the same bytes as in SI.
-- K7: W-FSI-INTERFACE-POWER. The check function on histories built by hand (a constant, a smooth and an alternating
-  mismatch). Fires on the engine's case M at p = 0.7 (slow; not reachable from a document: the case's solid load is
-  a face pressure, so the kind's check function is applied to the engine's own result). Silent on K3: registered,
-  not met (D = 5.6e-2, A = 0.80 measured 2026-12-23: the warning fires while K3's energy closes to 1.2e-4).
+- K7: W-FSI-INTERFACE-POWER, on the interface work mismatch E (post hoc; the registered D and A were not met on
+  K3: D = 5.6e-2, A = 0.80 measured 2026-12-23, the warning fired while K3's energy closes to 1.2e-4). The check
+  function on histories built by hand (an alternation that cancels, a constant offset, two scaled powers); silent on
+  K3; the fluid's stored interface power against the reaction power recomputed from the stored states; fires on the
+  engine's case M at p = 0.7 (slow; not reachable from a document: the case's solid load is a face pressure, so the
+  kind's check function is applied to the engine's own result).
 - K8: a boundary name on both sides of the interface, on the registration's Turek–Hron document (5,126 triangles):
   the fluid engine receives exactly the 21 fluid edges of ``outer`` and the solid engine the 4 clamp edges; the
   clamp nodes do not move and the fluid velocity is zero at the P2 nodes of the 21 fluid edges (slow, the solve).
@@ -275,39 +277,81 @@ def plate():
 def test_k3_plate_cavity_from_rest_conserves_energy(plate):
     defect = energy_defect(plate, 0.1, 0.1, 0.1)
     summary = plate.summary()
-    print("K3: energy defect", defect, "interface power mismatch", summary["interface_power_mismatch"],
-          "alternation", summary["interface_power_alternation"])
+    print("K3: energy defect", defect, "interface work mismatch", summary["interface_work_mismatch"])
     assert defect <= 2e-2
 
 
-def test_k7_silence_on_k3_is_reported(plate):
-    """Registered, not met: the warning is expected silent on K3 and fires (D and A printed, not asserted)."""
-    d, a = fsi2d.interface_power_check(plate.solved.interface_power_solid, plate.solved.interface_power_fluid)
-    fired = any(x.code == "W-FSI-INTERFACE-POWER" for x in plate.doc.diagnostics)
-    print("K7 on K3: D", d, "A", a, "fired", fired)
-    assert fired == fsi2d.interface_power_warns(d, a)
+def test_k7_silent_on_k3(plate):
+    """The warning is silent on K3, whose energy closes (the work mismatch is printed)."""
+    s = plate.solved
+    e = fsi2d.interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid)
+    print("K7 on K3: interface work mismatch", e)
+    assert not any(x.code == "W-FSI-INTERFACE-POWER" for x in plate.doc.diagnostics)
+    assert not fsi2d.interface_power_warns(e)
 
 
 # ----------------------------------------------------------------------------- K7
 
+def reaction_power(r, mass_density, dynamic_viscosity):
+    """The fluid's interface power recomputed from the stored states: at every step, the discrete momentum residual
+    of the stored velocity, pressure, positions and mesh velocity (BDF2 inertia, backward Euler in the first step),
+    tested with w = e on the interface degrees of freedom, gives the reaction force on them; its power is that force
+    times the stored mesh velocity there."""
+    from galerkin.fsi import _fluid_element_residual, _tag_dofs
+    from galerkin.mesh import Mesh
+    flow = r.flow
+    t, U = np.asarray(r.time), np.asarray(flow.velocity)
+    dt, edges, base = float(t[1] - t[0]), np.asarray(flow.edges), flow.mesh
+    on = _tag_dofs(base, edges, ["interface"])
+    out = np.zeros(len(t))
+    for k in range(1, len(t)):
+        mesh = Mesh(np.asarray(flow.node_coordinates[k]), base.triangles, base.boundary, base.boundary_edges)
+        w = np.asarray(flow.mesh_velocity[k])
+        w2 = np.concatenate([w, 0.5 * (w[edges[:, 0]] + w[edges[:, 1]])])
+        rate = (U[k] - U[k - 1]) / dt if k == 1 else (1.5 * U[k] - 2.0 * U[k - 1] + 0.5 * U[k - 2]) / dt
+        R, _cells = _fluid_element_residual(mesh, U[k], np.asarray(flow.pressure[k - 1]), edges, mass_density,
+                                            dynamic_viscosity, on.astype(float), advecting=U[k] - w2, rate=rate)
+        out[k] = float(np.sum(-R[on] * w2[on]))
+    return out
+
+
+def test_k7_fluid_power_is_the_reaction_power_of_the_stored_states(plate):
+    """The work measure compares the two sides' stored powers, so it cannot see a wrong traction sign or a scaled
+    force common to both: the fluid's stored interface power is checked here against the reaction power recomputed
+    from the stored fluid states (a sign error gives a relative difference of 2, a 10 % scale one of 0.1)."""
+    s = plate.solved
+    rho = plate.solver_arguments["mass_density"]
+    mu = plate.solver_arguments["dynamic_viscosity"]
+    stored, again = np.asarray(s.interface_power_fluid), reaction_power(s, rho, mu)
+    scale = float(np.max(np.abs(again)))
+    assert scale > 0
+    difference = float(np.max(np.abs(stored - again))) / scale
+    print("K7: stored fluid power against the reaction power, max relative difference", difference)
+    assert difference <= 1e-8
+
+
 def test_k7_check_function_on_built_histories():
-    k = np.arange(41)
-    base = np.sin(0.1 * k) + 2.0
+    """The interface work mismatch on hand-built histories: an alternation that cancels step to step stays below
+    the threshold, a constant offset or a scaled power that accumulates does not."""
+    t = np.linspace(0.0, 1.0, 41)
+    base = np.sin(3.0 * t) + 2.0
     base[0] = 0.0
-    constant = base - 0.03
-    constant[0] = 0.0
-    d, a = fsi2d.interface_power_check(base, constant)
-    assert d == pytest.approx(0.03 / np.max(np.abs(base[1:])), rel=1e-9) and a < 1e-12
-    flip = base + 0.05 * (-1.0) ** k
+    work = fsi2d._cumulative(t, base)[-1]
+    flip = base + 0.5 * (-1.0) ** np.arange(41)
     flip[0] = 0.0
-    d, a = fsi2d.interface_power_check(base, flip)
-    assert a > 0.95 and fsi2d.interface_power_warns(d, a)
-    smooth = base * 1.02
-    smooth[0] = 0.0
-    d, a = fsi2d.interface_power_check(base, smooth)
-    assert a < 0.1 and fsi2d.interface_power_warns(d, a) is False
-    assert fsi2d.interface_power_check(np.zeros(5), np.zeros(5)) == (0.0, 0.0)
-    assert fsi2d.interface_power_warns(0.06, 0.0) and not fsi2d.interface_power_warns(0.02, 0.4)
+    e = fsi2d.interface_power_check(t, base, flip)
+    assert e < 0.05 * 0.5 and not fsi2d.interface_power_warns(e)
+    offset = base - 0.2
+    offset[0] = 0.0
+    e = fsi2d.interface_power_check(t, base, offset)
+    assert e == pytest.approx(abs(fsi2d._cumulative(t, base - offset)[-1]) / work, rel=1e-12)
+    assert fsi2d.interface_power_warns(e)
+    e = fsi2d.interface_power_check(t, base, 1.02 * base)
+    assert e == pytest.approx(0.02 / 1.02, rel=1e-12) and not fsi2d.interface_power_warns(e)
+    e = fsi2d.interface_power_check(t, base, 1.1 * base)
+    assert e == pytest.approx(0.1 / 1.1, rel=1e-12) and fsi2d.interface_power_warns(e)
+    assert fsi2d.interface_power_check(t[:5], np.zeros(5), np.zeros(5)) == 0.0
+    assert fsi2d.interface_power_warns(0.051) and not fsi2d.interface_power_warns(0.05)
 
 
 @pytest.mark.slow
@@ -323,9 +367,9 @@ def test_k7_fires_on_the_engines_case_m():
                                       poisson_ratio=c.NU_B, solid_mass_density=c.RHO_B,
                                       prescribed_displacement={"clamp": (0.0, 0.0)}, time=np.arange(51) * 0.004,
                                       initial_displacement=u0, iteration_limit=200)
-    d, a = fsi2d.interface_power_check(r.interface_power_solid, r.interface_power_fluid)
-    print("K7 on case M: D", d, "A", a)
-    assert fsi2d.interface_power_warns(d, a)
+    e = fsi2d.interface_power_check(r.time, r.interface_power_solid, r.interface_power_fluid)
+    print("K7 on case M: interface work mismatch", e)
+    assert fsi2d.interface_power_warns(e)
 
 
 # ----------------------------------------------------------------------------- K4
@@ -660,3 +704,126 @@ def test_g_determinism(steady, tmp_path):
            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == first
+
+
+# ----------------------------------------------------------------------------- review fixes
+
+def notes_of(data):
+    doc = Document.from_dict(data)
+    doc.validate()
+    fsi2d.build(doc)
+    return {d.path: d.message for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+
+
+def test_review_1_a_clamped_side_without_a_wall_velocity_is_stated():
+    """A side named only in prescribed_displacement holds its solid edges; its open fluid edges are stress-free and
+    the note says so (decided from the meshed edges, not from the names)."""
+    assert set(notes_of(flap())) == {"physics.fsi.traction.right"}
+    data = flap()
+    del data["physics"]["fsi"]["prescribed_velocity"]["bottom"]
+    notes = notes_of(data)
+    assert set(notes) == {"physics.fsi.traction.right", "physics.fsi.traction.bottom"}
+    assert "fluid edges" in notes["physics.fsi.traction.bottom"]
+
+
+def wall_from_the_inlet(kind="fsi.steady2d", clamp=("bottom", "left"), order=("left", "bottom", "top")):
+    data = flap() if kind == "fsi.steady2d" else transient()
+    data["geometry"]["components"]["channel"]["features"] = [
+        {"name": "flap", "type": "rect", "x": 0, "y": 0, "w": 0.6, "h": 0.04, "material": "rubber"}]
+    values = {"left": ["0.1 m/s", "0 m/s"], "bottom": ["0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s"]}
+    p = data["physics"]["fsi"]
+    p["prescribed_velocity"] = {k: values[k] for k in order}
+    p["prescribed_displacement"] = {k: ["0 m", "0 m"] for k in clamp}
+    p["displacement_probes"] = {"tip": ["0.6 m", "0.04 m"]}
+    return data
+
+
+@pytest.mark.parametrize("order", [("left", "bottom", "top"), ("bottom", "top", "left")])
+def test_review_2_a_wall_from_the_inlet_side_runs(order):
+    """The interface's no-slip value wins where the inlet meets a clamped solid: the run is not refused, in either
+    order, and the overridden points are counted."""
+    r = solved(wall_from_the_inlet(order=order))
+    assert r.corner_points_taken_from["left"]["interface"] >= 1
+    assert np.all(np.isfinite(r.probes["tip"]))
+
+
+def test_review_2_a_transient_inlet_against_a_movable_solid_is_refused(monkeypatch):
+    monkeypatch.setattr(engine, "solve_transient_fsi_2d", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    data = wall_from_the_inlet("fsi.transient2d", clamp=("bottom",))
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", "physics.fsi.prescribed_velocity.left")
+
+
+def floor_named_twice(key, value):
+    data = flap()
+    data["geometry"]["components"]["channel"]["selections"] = {"floor": {"boundary": "bottom"}}
+    data["physics"]["fsi"][key]["floor"] = value
+    return data
+
+
+@pytest.mark.parametrize("key, same, other", [("prescribed_displacement", ["0 mm", "0 mm"], ["10 mm", "0 m"]),
+                                              ("prescribed_velocity", ["0 mm/s", "0 m/s"], ["0.1 m/s", "0 m/s"])])
+def test_review_3_two_names_on_the_same_edges_must_agree(key, same, other):
+    """A selection that covers the same edges as a side: equal values are accepted (whatever the unit), different
+    values are refused at the later name, naming both, instead of letting the order decide."""
+    doc = Document.from_dict(floor_named_twice(key, same))
+    doc.validate()
+    assert fsi2d.build(doc).edges_used[key]["floor"] == fsi2d.build(doc).edges_used[key]["bottom"]
+    doc = Document.from_dict(floor_named_twice(key, other))
+    doc.validate()
+    with pytest.raises(DocumentError) as info:
+        fsi2d.build(doc)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", f"physics.fsi.{key}.floor")
+    assert "'floor' and 'bottom' share" in str(info.value)
+
+
+@pytest.mark.parametrize("kind", ["fsi.steady2d", "fsi.transient2d"])
+@pytest.mark.parametrize("form", ["selection", "tag"])
+def test_review_4_a_user_name_interface_is_refused(kind, form):
+    """'interface' is the kind's own tag for the fluid–solid edges: a selection or a boundary tag of that name is
+    refused at its geometry path before the mesh, not merged with or replaced by the kind's tag."""
+    data = flap() if kind == "fsi.steady2d" else transient()
+    comp = data["geometry"]["components"]["channel"]
+    if form == "selection":
+        comp["selections"] = {"interface": {"boundary": "top"}}
+        path = "geometry.components.channel.selections.interface"
+    else:
+        comp["boundary_tags"] = [{"tag": "interface", "select": {"boundary": "top"}}]
+        path = "geometry.components.channel.boundary_tags[0].tag"
+    with pytest.raises(DocumentError) as info:
+        Document.from_dict(data).validate()
+    assert ("E-CONTRACT", path) in [(d.code, d.path) for d in info.value.diagnostics]
+
+
+def test_review_5_an_enclosed_steady_fluid_is_refused(monkeypatch):
+    """A steady fluid whose every exterior edge carries a prescribed velocity has no pressure level: refused before
+    the solve, as the transient one is."""
+    monkeypatch.setattr(engine, "solve_fsi_steady_2d", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    data = flap()
+    data["physics"]["fsi"]["prescribed_velocity"]["right"] = ["0 m/s", "0 m/s"]
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", "physics.fsi.prescribed_velocity")
+
+
+def test_review_5_a_selection_that_covers_a_side_draws_no_note():
+    """The wall velocity written on a selection of the floor covers the floor's fluid edges: no stress-free note for
+    'bottom' (the note is decided from the edges, not the names)."""
+    data = flap()
+    data["geometry"]["components"]["channel"]["selections"] = {"floor": {"boundary": "bottom"}}
+    p = data["physics"]["fsi"]
+    p["prescribed_velocity"] = {("floor" if k == "bottom" else k): v for k, v in p["prescribed_velocity"].items()}
+    assert set(notes_of(data)) == {"physics.fsi.traction.right"}
+
+
+def test_review_5_an_inverted_moved_mesh_is_e_domain(tmp_path):
+    """A steady flap too soft for its flow inverts the moved fluid mesh: E-DOMAIN at the physics entry, as the page
+    says, and nothing is written."""
+    data = flap()
+    data["materials"]["rubber"]["youngs_modulus"]["value"] = "20 Pa"
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.fsi")
+    assert "inverts" in str(info.value)
+    assert not any(tmp_path.iterdir())

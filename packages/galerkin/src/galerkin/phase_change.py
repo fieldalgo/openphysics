@@ -29,6 +29,7 @@ from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
+from ._heat_balance import balance_accepted
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
 from ._public import ResultSurface, refuse_text
@@ -48,6 +49,20 @@ RESIDUAL_TARGET = 1e-12
 FLOOR_TARGET = 1e-8
 #: the per-step heat balance the solve itself checks before accepting a step
 BALANCE_TOLERANCE = 1e-10
+#: the convection term's own cancellation: its rate h (T - T_amb) is formed from terms of size h A |T|, which round at
+#: about eps h A |T| however small the net rates are; a step's imbalance within this many eps of those terms is the
+#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat
+CONVECTION_ROUNDING = 4
+
+
+def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance):
+    """A step's heat balance holds: the heat solves' rule (``_heat_balance.balance_accepted``: tolerance x the summed
+    rates plus 4 eps x the nodal scale, at most 1e-6 of the rates), or |imbalance| <= CONVECTION_ROUNDING eps x
+    ``convective_level`` (the convection term's own summands, h A |T| and its ambient load; 0 without convection).
+    The second is not capped by the rates: a body at its ambient temperature has net rates of rounding size."""
+    if balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance):
+        return True
+    return bool(abs(float(imbalance)) <= CONVECTION_ROUNDING * np.finfo(float).eps * float(convective_level))
 #: relaxation steps taken when the Newton line search finds no descent (counted as iterations)
 RELAXATION_STEPS = 5
 
@@ -427,24 +442,30 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
 
     d0 = boundary_values(times[0], 0)
     if len(fixed):
-        tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
-        if np.any(np.abs(T0[fixed] - d0) > tol):
+        gap, rounding = np.abs(T0[fixed] - d0), 32 * np.finfo(float).eps
+        given = np.maximum(np.abs(T0[fixed]), np.abs(d0))
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller
+        if np.any(gap > rounding * given) and np.any(gap > rounding * np.maximum(given, min(1.0, max(
+                abs(Ts), abs(Tl), np.max(np.abs(T0)), *(np.max(np.abs(_sample(dirichlet, t))) for t in times))))):
             raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
     H = law.enthalpy(T0)
 
     abs_K1 = abs(K1)
     abs_M = abs(M)
     abs_Hc = abs(Hc) if Hc is not None else None
+    B0 = B - Hc @ np.full(n, T0[0]) if Hc is not None else None
 
     def residual(H, H_old, dt, side=None):
         u, du = law.kirchhoff(H, side)
         T, dT = law.temperature(H, side)
         storage = M @ (H - H_old) / dt
+        # conduction acts on differences by its edges; convection takes a common temperature out first, or it would
+        # round at the size of the absolute temperature
         R = storage + _edge_conduction(edges, u, n) + G - F
         scale = abs_M @ np.abs(H - H_old) / dt + abs_K1 @ np.abs(u) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
-            conv = Hc @ T - B
+            conv = Hc @ (T - T0[0]) - B0
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
         return R, scale, storage, conv, du, dT
@@ -487,12 +508,29 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         reaction = R[fixed].sum() if len(fixed) else 0.0
         imbalance = storage.sum() - (F.sum() + reaction - G.sum() - out_c.sum())
         bound = (np.abs(storage).sum() + np.abs(F).sum() + (np.abs(R[fixed]).sum() if len(fixed) else 0.0)
-                 + np.abs(G).sum() + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum())
+                 + np.abs(G).sum() + np.abs(out_c).sum())
         return float(imbalance), float(bound)
 
-    def balanced(R, scale, storage, conv):
+    def rounding(scale, H, H_old, dt):
+        """Each node's rounding scale of the balance: the residual's scale, and the enthalpies themselves (they round,
+        not their difference)."""
+        return scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
+
+    def kept(imbalance, bound, scale, H, H_old, dt):
+        """The rule of the other heat solves (1e-10 of the rates plus the rounding of the sum, at most 1e-6 of them),
+        or an imbalance within CONVECTION_ROUNDING eps of the convection term's own summands, uncapped: h A |T| and
+        the ambient load, which cancel to a net rate of rounding size when the body is at its ambient temperature.
+        |T| counts the law's reference temperatures too: T is recovered from an H that counts from the solidus, so it
+        is known to eps of those."""
+        level = 0.0
+        if Hc is not None:
+            T = law.temperature(H)[0]
+            level = float((abs_Hc @ (np.abs(T) + abs(float(T0[0])) + abs(law.Ts) + abs(law.Tl)) + np.abs(B)).sum())
+        return _balance_kept(imbalance, bound, rounding(scale, H, H_old, dt).sum(), level, BALANCE_TOLERANCE)
+
+    def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)
-        return abs(imbalance) <= BALANCE_TOLERANCE * bound
+        return kept(imbalance, bound, scale, H, H_old, dt)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -510,8 +548,11 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         norms, iterations, relaxing = [r], 0, 0
         cap = MAX_ITERATIONS + ITERATIONS_PER_NODE * len(free)
         # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
-        # its sum still outside the balance tolerance; it then iterates on)
-        while len(free) and (r > RESIDUAL_TARGET or not balanced(R, scale, storage, conv)):
+        # its sum still outside the balance tolerance; it then iterates on). At least one iteration unless the
+        # residual vanishes: the scale holds the conduction terms of the temperature itself, so a small source can
+        # be below the target at the start
+        while len(free) and (r > RESIDUAL_TARGET or (iterations == 0 and r > 0)
+                             or not balanced(R, scale, storage, conv, H, H_old, dt)):
             if iterations >= cap:
                 raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                                   reason=f"{cap} iterations (normalized residual {float(r):.3g})")
@@ -535,7 +576,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
                 alpha *= 0.5
             if not accepted:
                 if r <= FLOOR_TARGET:
-                    if not balanced(R, scale, storage, conv):
+                    if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = RELAXATION_STEPS    # globalize: a few relaxation steps, then Newton again
@@ -547,7 +588,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             norms.append(r_new)
             stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r
             r = r_new
-            if stalled and balanced(R, scale, storage, conv):
+            if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
         if r > FLOOR_TARGET:
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms, reason="residual above 1e-8")
@@ -567,9 +608,8 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         gen = F
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (gen.sum() + reaction.sum() - G.sum() - out_c.sum())
-        bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() \
-            + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
-        if not abs(imbalance) <= BALANCE_TOLERANCE * bound:
+        bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() + np.abs(out_c).sum()
+        if not kept(imbalance, bound, scale, H, H_old, dt):
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                               reason=f"heat balance {float(imbalance):.3g} outside "
                                                      f"{BALANCE_TOLERANCE:g} of {float(bound):.6g}")
@@ -747,16 +787,24 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     fixed = np.array(list(dirichlet), dtype=int)
     if len(fixed):
         d0 = _sample(dirichlet, times[0])
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
+        # solve_phase_change_heat compares it)
+        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
+                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
+        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
+        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
+                              *(float(np.max(np.abs(_sample(dirichlet, t)))) for t in times)]))
+        rounding = 32 * np.finfo(float).eps
         if by_region is None:
-            tol = 32 * np.finfo(float).eps * np.maximum(1.0, np.maximum(np.abs(T0[fixed]), np.abs(d0)))
-            if np.any(np.abs(T0[fixed] - d0) > tol):
+            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
+            if np.any(gap > rounding * np.maximum(given, floor)):
                 raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
         else:
             # every region that touches a prescribed node must start at the prescribed value
             for node_id, value in zip(fixed, d0):
                 touching = sorted({names[r] for r in reg[np.any(mesh.triangles == node_id, axis=1)]})
                 starts = {name: by_region[name] for name in touching}
-                tol = 32 * np.finfo(float).eps * max(1.0, abs(value), *(abs(v) for v in starts.values()))
+                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
                 if any(abs(v - value) > tol for v in starts.values()):
                     raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
                                      f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
@@ -769,7 +817,8 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     natural = bool(inward_heat_flux) or bool(convection)
     out = _regions.solve(mesh, regions, times, T0 if T0 is not None else np.zeros(n), dirichlet,
                          lambda t, i: _sample(dirichlet, t), G, Hc, B, source, lumped_mass,
-                         (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE),
+                         (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE,
+                          _balance_kept),
                          PhaseChangeConvergenceError, by_region=by_region)
     hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
     R = len(laws)

@@ -417,3 +417,33 @@ def test_s12_backward_euler_steps_reaches_the_engine():
     assert r.summary()["backward_euler_steps"] == 2 and r.solved.backward_euler_steps == 2
     assert engine_sha(r.solved) == engine_sha(direct(data, backward_euler_steps=2))
     assert engine_sha(r.solved) != engine_sha(direct(data))
+
+
+# ----------------------------------------------------------------------------- a Newton that stops
+
+def test_a_saturable_newton_that_stops_is_refused_as_stopped_at_its_step(monkeypatch):
+    """Registered 2026-12-23: the engine's saturable-iron Newton raises ValueError naming the step and time when it
+    stops, which the kind gave as E-CONTRACT ("refused the document"). It is E-SOLVE-STOPPED at the physics entry,
+    with the engine's words and one next step. Forced by tolerances the iteration cannot reach."""
+    import galerkin._magnetostatics3d_common as common
+    monkeypatch.setattr(common, "NEWTON_TOLERANCE", 0.0)
+    monkeypatch.setattr(galerkin.transient_eddy_current3d, "NEWTON_FLOOR", 0.0)
+    data = with_steps(sized(_load(INRUSH), 0), 2)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(data), verbose=False)
+    e, name = caught.value, next(iter(data["physics"]))
+    assert e.code == "E-SOLVE-STOPPED" and e.path == f"physics.{name}", (e.code, e.path, str(e))
+    assert f"physics.{name}: the saturable-iron Newton of the em.transient_eddy3d solve stopped; no result is " \
+           "returned. The engine: step 1 (t = " in str(e), str(e)
+    assert "Newton did not reach a free residual of 0" in str(e), str(e)
+    assert str(e).endswith("Next step: take more study times around that time (a smaller time step), so that the "
+                           "step starts nearer its solution"), str(e)
+
+
+def test_the_stop_words_are_told_from_a_refusal_of_the_inputs():
+    from simcase.em_transient_eddy3d import _stopped
+    assert _stopped("step 3 (t = 0.001 s): Newton did not reach a free residual of 1e-10")
+    assert _stopped("step 2 (t = 0.0005 s): nonfinite residual at Newton iteration 4")
+    assert _stopped("the line search found no decrease of the energy after 30 halvings at Newton iteration 7")
+    assert not _stopped("the cotree block is singular: the domain is not topologically trivial")
+    assert not _stopped("step 1 (t = 0.001 s): the coil current is not finite")

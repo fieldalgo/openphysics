@@ -24,7 +24,9 @@ carrier densities below that range. The other limits:
   (`solver["current_rounding_scale_per_depth"]`) next to it. That check over renumberings and bias paths does not
   see an error that is the same in every run: a solver that drops the reference voltage and stores the plain
   quasi-Fermi potential errs by 2e-2 at the biased contact with a spread of 3e-16 (Q8 (ii) under Validation). The
-  rounding scale does see it, and reports that current as below rounding.
+  rounding scale does see it, and reports that current as below rounding. On that power diode at -150 V the earlier
+  solver's anode current (-8.476e-9 A/m) disagreed with its own cathode current by 3e-3; this one's two contacts
+  agree to 4e-14 of the current (-8.5009e-9 A/m), and the earlier solver's cathode current agrees with it to 2e-10.
 - **Strong inversion does not converge.** On a MOS capacitor (1e23 m^-3, 10 nm oxide) Newton stops converging
   once the surface is strongly inverted, between 0.6 and 1.3 V of gate bias depending on the mesh and the oxide.
   The finer the mesh, the earlier it fails. The solve then raises `DriftDiffusionConvergenceError` (below).
@@ -91,7 +93,11 @@ both potentials.
 
 - **Ohmic contacts** hold charge neutrality and equilibrium: `n p = ni^2`, `n - p = N`,
   `psi = V + V_T asinh(N/(2 ni))` and `phi_n = phi_p = V`.
-- **Gates** sit on insulator nodes and hold `psi = V_g - phi_ms`.
+- **Gates** sit on insulator nodes and hold `psi = V_g - phi`. Here `phi` is the gate's work function minus the
+  semiconductor's intrinsic level (over q), and `psi` is measured from the intrinsic level, so the flat band is at
+  `V_g = phi + psi_bulk`, `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`. It is not the textbook `phi_ms` (flat band
+  at `V_g = phi_ms`): from that, `phi = phi_ms - psi_bulk`. In a 1e17 cm^-3 p body at 300 K, `psi_bulk` is
+  -0.417 V.
 - **Every other boundary** is insulated.
 - **Currents.** Contact currents come from the assembled carrier residuals at the contact nodes. They are positive
   when conventional current enters the device, and a gate carries none. Their sum vanishes to rounding.
@@ -106,8 +112,13 @@ both potentials.
   terminal currents are then zero, so any computed current is error, whatever its size.
 - **Bias ramp.** The solve starts at equilibrium (all contacts at 0 V). It then moves all contacts together,
   linearly in one parameter, to each requested bias point. No contact moves more than `bias_step` (default 0.05 V)
-  per step. A step that does not converge is halved, at most 8 times; then `DriftDiffusionConvergenceError` names
-  the bias point, the voltages, the smallest step and the largest residual (its equation and node).
+  per step. From the third step of a ramp on, each step starts from a secant predictor: `psi` and the quasi-Fermi
+  potentials extrapolated linearly from the last two converged points. In reverse bias a minority carrier's
+  `delta` grows by about `dV/V_T` per step, which Newton otherwise covers at about 1 `V_T` per iteration (a 100 um
+  power diode swept to -150 V in 1 V steps: 12 s with it, unfinished after 400 s without). A predicted step that does
+  not converge is tried again from the last converged state. A step that still does not converge is halved, at most 8
+  times; then `DriftDiffusionConvergenceError` names the bias point, the voltages, the smallest step and the largest
+  residual (its equation and node).
 - **Unknowns.** `psi/V_T` and `phi/V_T = ref + delta` for each carrier. `ref`, fixed for a bias point, is the
   applied voltage of the ohmic contact on the node's majority region: the connected set of nodes, along carrier
   edges, with the same sign of net doping. If that region touches several contacts, `ref` is the nearest one's (in
@@ -139,7 +150,7 @@ both potentials.
 | `electron_auger_coefficient`, `hole_auger_coefficient` | m^6/s; None is 0 |
 | `insulator_regions` | region names solved for Poisson only |
 | `ohmic_contacts`, `gate_contacts` | `{boundary node tag: volts or a sequence of volts}`; sequences have one length |
-| `work_function_difference` | `{gate tag: phi_ms}` V |
+| `work_function_difference` | `{gate tag: phi}` V, the gate's work function from the intrinsic level (see Contacts) |
 | `method`, `bias_step` | `"newton"` or `"gummel"`; V |
 
 Refused with a named error: a non-Delaunay mesh; no ohmic contact; an unknown tag; an ohmic contact off the

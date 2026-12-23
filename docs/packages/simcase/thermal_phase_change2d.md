@@ -189,7 +189,7 @@ illustrative, not measured data. About 34 % of the slab melts, and the run takes
 | `materials.<m>` | Either a **phase-change record** (`phase_change` and `source`, as in the rectangle form; k is one constant per phase, and a table of k by phase is refused) or an **inert record** (`thermal_conductivity` and `volumetric_heat_capacity`). An inert k may be a `temperature_table`: the engine integrates it exactly and refuses a temperature outside it. A record with both forms, or an inert record without c, is refused. |
 | `physics.<n>.material` | Refused: the regions' materials come from geometry. The refusal is at this key and at the component's `background.material`. |
 | `physics.<n>.initial_temperature` | Uniform, or one value per region: `{"background": ..., "<feature name>": ...}`, every region named. |
-| `physics.<n>.prescribed_temperature` | On exterior boundary names (domain sides, exterior tags such as `outer`, exterior selections): a constant, or one value per study time. |
+| `physics.<n>.prescribed_temperature` | On exterior boundary names (domain sides, exterior tags such as `outer`, exterior selections): a constant, or one value per study time. A node on two of these boundaries (a corner, a side and a selection of it) takes their value when the two agree at every study time; otherwise the document is refused (*already carries another temperature*). |
 | `physics.<n>.inward_heat_flux`, `convection` | Constants on exterior boundary names. |
 | `physics.<n>.heat_source_density` | One constant for the whole domain; a value per region is refused. |
 | `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`. Consistent mass is refused at `physics.<n>.mass` with the engine's reason when a node shared by regions belongs to a region with latent heat. |
@@ -208,11 +208,25 @@ region that touches the boundary's nodes. Otherwise the document is refused befo
 start at one temperature, the message gives the per-time array to write. When they start apart, it asks for one
 start.
 
+**A wall at a melting temperature.** A wall held, at any study time, at the isothermal melting temperature of a region
+that touches its nodes is refused before the solve, with the region named: a fixed node there has no single enthalpy.
+Regions the wall does not touch are not asked, so a wall on aluminium may sit at the melting temperature of a wax
+inside it.
+
 Refused by name, before the solve: an axisymmetric or 3D component, or more than one component; a boundary name that
 lies on an interface between two regions (*lies on an interface between two regions*: interface data is not taken);
-an unknown boundary name; a flux or convection on a boundary that holds a temperature; an initial temperature per
+an unknown boundary name; boundary data on a name without mesh edges, such as `outer` without a void border or an
+optional selection that selects nothing (*no mesh edge lies on*); a flux or convection on a boundary that holds a
+temperature; two names in one group on
+the same mesh edges, such as a side and a selection of all or part of it (*share mesh edges*: the flux or convection
+would act twice); a flux or convection on edges that another name holds at a temperature (*shares mesh edges with the
+prescribed-temperature boundary*); an initial temperature per
 region that leaves a region out or names an unknown one; radiation, an affine initial temperature, a time-dependent
 flux, convection or source; `results.plots`. Each refusal of the rectangle form applies too.
+
+The refusals that need the mesh (a wall at a melting temperature, names that share edges, a name without edges) are
+made by `run`, after meshing. `simcase validate` cannot see them; it notes the first two with `I-CHECKED-AT-RUN` at the
+key and still exits 0.
 
 ### Results
 
@@ -275,6 +289,8 @@ so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
   record.
 - A step near an isothermal front can need many Newton iterations, more on finer meshes. A step that reaches the
   engine's cap (1000 plus 8 per free node) is refused by name.
+- A feature fully covered by later features has no triangles. The run log names it (*shapes fully covered by later
+  shapes*), as the other region kinds do; there is no warning diagnostic.
 - No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
 
 ## Limits

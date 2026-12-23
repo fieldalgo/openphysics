@@ -125,11 +125,11 @@ def test_a_default_non_integer_order_below_one_is_refused_like_a_given_one():
 # ---- independent review, 2026-12-23, item 5: TR-BDF2 with SUPG and a velocity that varies in time --------------
 
 def test_tr_bdf2_with_supg_and_a_time_varying_velocity_is_second_order_and_closes():
-    """The SUPG weight (tau and the weighting velocity) is frozen at each step's start for both stages and the mass
-    matrix. Before, the mass matrix followed each stage's time: the review measured orders 1.87, 1.49, 0.98, 1.03,
-    and the step balance closed only to 7e-4; this case gave 2.18, 1.74, 0.76 and closures 1e-5. After the fix:
-    2.03, 1.98 (and 1.91 with one more level) and closures about 1e-14. Gates fixed after that measurement (post
-    hoc): both orders >= 1.85, closures <= 1e-10."""
+    """The SUPG weight (tau and the weighting velocity) is held for both stages and the mass matrix of a step. Before,
+    the mass matrix followed each stage's time: the review measured orders 1.87, 1.49, 0.98, 1.03, and the step
+    balance closed only to 7e-4; this case gave 2.18, 1.74, 0.76 and closures 1e-5. With the weight at the step's
+    start: 2.03, 1.98; at the middle of the step (the scheme now): 2.06, 2.04; closures about 1e-14. Gates fixed
+    after the first of those measurements (post hoc): both orders >= 1.85, closures <= 1e-10."""
     mesh = strip(0.01, 0.002, 40, 8)
 
     def velocity(x, y, t):
@@ -303,3 +303,32 @@ def test_the_closure_check_guards_the_velocity_case_too(monkeypatch):
     monkeypatch.setattr(st, "undetermined_levels", lambda *args: [])
     with pytest.raises(st.SpeciesTransportConvergenceError, match="the balance of 'B' does not close"):
         _carried(stabilization="none", reactions=[A_TO_B], prescribed_concentration={"left": {"A": 1.0}})
+
+
+# ---- second review, 2026-12-23: the SUPG weight at the middle of the step ------------------------------------------
+
+def test_tr_bdf2_with_supg_keeps_order_two_for_a_strongly_varying_velocity():
+    """u = (0.6 + 0.5 sin 6t, 0.2 cos 5t), SUPG, fixed steps on a 12 x 12 unit square. With the SUPG weight at the
+    step's start the orders were about 1 (the second review: 1.33 to 1.48); with the weight at the middle of the step
+    they are 1.90 and 2.06 here, and the step balance still closes to round-off. Gates fixed after that measurement
+    (post hoc): both orders >= 1.8, closures <= 1e-10."""
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 12, 12)
+
+    def velocity(x, y, t):
+        return np.stack([(0.6 + 0.5 * np.sin(6 * t)) * np.ones_like(x), 0.2 * np.cos(5 * t) * np.ones_like(x)],
+                        axis=-1)
+    kwargs = dict(species=[st.DilutedSpecies(name="A", diffusion_coefficient=1e-3)],
+                  reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+                  advection_velocity=velocity, prescribed_concentration={"left": {"A": 1.0}, "bottom": {"A": 1.0}},
+                  initial_concentration={"A": lambda p: np.exp(-3 * p[:, 0])}, stabilization="supg",
+                  time_stepping="fixed")
+    finals = []
+    for n in (10, 20, 40, 80):
+        result = st.solve_species_transport(mesh, time=np.linspace(0.0, 1.0, n + 1), **kwargs)
+        finals.append(result.states[-1].concentration["A"])
+        b = result.balance["A"]
+        assert abs(b["closure"]) <= 1e-10 * abs(b["production"]), (n, b["closure"])
+    d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
+    orders = [np.log2(d[0] / d[1]), np.log2(d[1] / d[2])]
+    assert min(orders) >= 1.8, orders

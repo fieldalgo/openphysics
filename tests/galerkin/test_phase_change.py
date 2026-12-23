@@ -482,7 +482,8 @@ def test_a_step_near_steady_state_iterates_until_its_heat_balance_holds():
 
 
 def test_a_balance_that_cannot_be_met_is_refused_in_its_own_words(monkeypatch):
-    monkeypatch.setattr(phase_change, "BALANCE_TOLERANCE", 0.0)
+    # every balance refused (with the rounding term of the heat solves' rule, a zero tolerance still accepts some)
+    monkeypatch.setattr(phase_change, "balance_accepted", lambda *args: False)
     with pytest.raises(PhaseChangeConvergenceError) as err:
         _slab(steps=4, t_end=1200.0)
     text = str(err.value)

@@ -49,12 +49,12 @@ export const STRINGS=Object.freeze({
   scale:'Deformation scale',scale_label:'Deformation × {s} (not to scale)',true_scale:'Deformation × 1 (true scale)',
   no_stress:'This kind gives no stress field: its fields are the displacement, the velocity and the contact force.',
   energy:'Energies',balance:'Energy balance error',ratio:'of the energy scale',contact_force:'Total contact force',gap:'Smallest gap',
-  chatter:'The sampled contact force on unstructured faces chatters at the penalty frequency; its impulse (the momentum change) is the quantity to use.',
-  impulse:'Impulse (momentum change over the run)',warning:'Warning',accepted:'acknowledged',
+  chatter:'The sampled contact force on unstructured faces chatters at the penalty frequency; read its effect from the momentum change below, which is the contact\'s impulse only when no other force acts.',
+  impulse:'Momentum change over the run (impulse of every force)',other_forces:'Other forces',not_contact:'Not the contact\'s impulse alone: {list} act as well.',force_supports:'supports',force_prescribed_displacement:'prescribed displacements',force_prescribed_velocity:'prescribed velocities',force_traction:'tractions',force_body_force_density:'the body force',force_mass_proportional_damping_coefficient:'damping',warning:'Warning',accepted:'acknowledged',
   absence:'A run without these warnings is not thereby accurate: they check the energy balance and the penetration only.',
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
   steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
-  final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',
+  final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',stopped_earlier:'An earlier version of this model stopped; the model has been edited since',
   K:'K (kinetic)',W:'W (strain)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
   fields:'Colour by',u:'|u|',v:'|v|',fc:'Contact force |f| per node',
   probe_time:'Probe at this time',probe_all:'Probe over time',export_history:'History (CSV)',export_surface:'Surface at this time (CSV)',export_probe:'Probe over time (CSV)'}),
@@ -79,12 +79,12 @@ export const STRINGS=Object.freeze({
   scale:'변형 배율',scale_label:'변형 × {s} (실제 크기 아님)',true_scale:'변형 × 1 (실제 크기)',
   no_stress:'이 종류는 응력장을 주지 않습니다. 장은 변위, 속도, 접촉력입니다.',
   energy:'에너지',balance:'에너지 수지 오차',ratio:'에너지 척도 대비',contact_force:'전체 접촉력',gap:'최소 간극',
-  chatter:'비정렬 면에서 샘플링한 접촉력은 벌칙 진동수로 떨립니다. 쓸 양은 그 충격량(운동량 변화)입니다.',
-  impulse:'충격량 (실행 동안의 운동량 변화)',warning:'경고',accepted:'확인됨',
+  chatter:'비정렬 면에서 샘플링한 접촉력은 벌칙 진동수로 떨립니다. 그 효과는 아래의 운동량 변화로 읽으며, 다른 힘이 없을 때만 그것이 접촉의 충격량입니다.',
+  impulse:'실행 동안의 운동량 변화 (모든 힘의 충격량)',other_forces:'다른 힘',not_contact:'접촉만의 충격량이 아닙니다: {list}도 작용합니다.',force_supports:'지지',force_prescribed_displacement:'정해진 변위',force_prescribed_velocity:'정해진 속도',force_traction:'표면력',force_body_force_density:'체적력',force_mass_proportional_damping_coefficient:'감쇠',warning:'경고',accepted:'확인됨',
   absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지와 침투만 확인합니다.',
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
   steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
-  final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',
+  final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',stopped_earlier:'이 모델의 이전 판이 멈췄고, 그 뒤 모델이 고쳐졌습니다',
   K:'K (운동)',W:'W (변형)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
   fields:'색 기준',u:'|u|',v:'|v|',fc:'절점별 접촉력 |f|',
   probe_time:'이 시각에서 탐침',probe_all:'시간에 따른 탐침',export_history:'이력 (CSV)',export_surface:'이 시각의 표면 (CSV)',export_probe:'시간에 따른 탐침 (CSV)'})});
@@ -324,6 +324,8 @@ export const outputTimes=r=>r?.time?.values??r?.values?.history?.x?.values??[];
 /** The kept instant of output index k, or null. */
 export const keptStep=(r,k)=>(r?.steps||[]).find(s=>s.index===k)||null;
 export const lastIndex=r=>outputTimes(r).length-1;
+/** The output index run i shows: the one chosen for it when it is one of this run's, else its last. */
+export const shownOutput=(chosen,i,r)=>{const k=chosen.get(i),last=lastIndex(r);return Number.isInteger(k)&&k>=0&&k<=last?k:last;};
 const interpolatedAt=(r,k)=>!!(r?.values?.history?.interpolated??[])[k];
 /** The slider's words at output index k: the time, the index of the count, interpolated when it is. */
 export function timeLabel(r,k){
@@ -379,8 +381,12 @@ export const scaleText=s=>Number(s)===1?W.true_scale:W.scale_label.replace('{s}'
 // ---- values, histories, warnings ----------------------------------------------------------------
 
 const q=(v,u)=>v===undefined||v===null?'—':`${sig(isObject(v)?v.value:v,6)} ${u}`;
-/** The values table: the cost against the run, the run maxima (every output), the energies, the impulse. */
-export function explicitValueRows(v){
+/** The document's entries that put a force on the body besides the contact (their impulse is in the momentum change). */
+export const OTHER_FORCES=Object.freeze(['supports','prescribed_displacement','prescribed_velocity','traction','body_force_density','mass_proportional_damping_coefficient']);
+const given=x=>x!==undefined&&x!==null&&x!==''&&!(isObject(x)&&!Object.keys(x).length)&&!(Array.isArray(x)&&!x.length);
+export const otherForces=doc=>{const e=entryOf(doc)||{};return OTHER_FORCES.filter(k=>given(e[k]));};
+/** The values table: the cost against the run, the run maxima (every output), the energies, the momentum change. */
+export function explicitValueRows(v,doc=null){
  const rows=[];
  if(v.cost)rows.push(['Cost (predicted)',`${count(v.cost.predicted_steps)} steps · ${count(v.cost.element_steps)} element-steps`]);
  if(v.step_count!==undefined)rows.push([W.steps_taken,`${count(v.step_count)} (${v.rollback_count??0} ${W.rollbacks})`]);
@@ -390,7 +396,8 @@ export function explicitValueRows(v){
  if(v.final_energy)rows.push([W.final_k,q(v.final_energy.kinetic_energy,'J')]);
  if(v.contact){rows.push([`${W.contact_force} (peak)`,`(${(v.contact.peak_total_force?.values||[]).map(x=>sig(x,4)).join(', ')}) N`]);
   rows.push([W.gap,q(v.contact.smallest_gap,'m')]);}
- if(v.impulse)rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);
+ if(v.impulse){rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);   // B4: what it is, and when it is not the contact's
+  const others=doc?otherForces(doc):[];if(others.length)rows.push([W.other_forces,W.not_contact.replace('{list}',others.map(k=>W[`force_${k}`]??k).join(', '))]);}
  return rows;
 }
 const ENERGY=[['kinetic_energy','K'],['strain_energy','W'],['external_work','W_ext'],['dissipated_energy','D'],['contact_energy','E_c'],
@@ -420,6 +427,14 @@ export function warningRows(r){
 }
 /** The Messages line of a run that stopped (E-SOLVE-STOPPED): the kind's words, with the time and the element. */
 export const stoppedBanner=error=>error?.code==='E-SOLVE-STOPPED'?`${W.stopped}: ${error.message}`:null;
+/**
+ * B5: a stopped run's words as the page shows them: `current` while the document is the one that ran, else `earlier`,
+ * which says that the model has been edited since (the stop no longer describes the model shown).
+ */
+export function stopNotice(failure,sameDocument){
+ if(!stoppedBanner(failure))return {current:null,earlier:null};
+ return sameDocument?{current:stoppedBanner(failure),earlier:null}:{current:null,earlier:`${W.stopped_earlier}: ${failure.message}`};
+}
 /** The Study row: the output times (the kind integrates over study.time). */
 export function studyRowOf(doc){
  const t=doc?.study?.time,values=Array.isArray(t?.values)?t.values.map(v=>Number(v)*({ms:1e-3,us:1e-6,'µs':1e-6}[t.unit]??1)):[];

@@ -946,10 +946,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # part; a solid one triangle thick): 102, 32 and 19 until then.
     # W-CONTACT-SPHERE-SIZE of mechanics.explicit_dynamics3d (a rigid sphere smaller than twice its faces' median
     # edge): 100 and 30 until then.
-    assert len(codes) == 123
+    # I-CHECKED-AT-RUN of simcase validate (a thermal.phase_change2d check that needs the mesh, made by run): 123 and
+    # 22 until then.
+    assert len(codes) == 124
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 49
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1577,7 +1579,7 @@ SEMICONDUCTOR_MENUS = {
     "hole_lifetime": ("ns", "us", "ms", "s"), "electron_auger_coefficient": ("m^6/s", "cm^6/s"),
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
-    "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
+    "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
     "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
@@ -2453,13 +2455,17 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
+    # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
+    # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
+    # 721 and 916 until then.
+    assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     # galerkin.mhd_duct adds the first two bases of MHD_DUCT_MENUS and the four of MHD_DUCT_OUTPUT_ONLY (axial_velocity also as
-    # a mean), the result place of pressure_gradient and the api place of volumetric_flow_rate: 721 and 916 until then.
+    # a mean), the result place of pressure_gradient and the api place of volumetric_flow_rate: 722 and 917 until then.
     assert units.quantity("pressure_gradient").places == units.quantity("volumetric_flow_rate").places == (
         "api", "result")
-    # galerkin.mhd adds spanwise_electric_field (api, result): 727 and 923 until then.
+    # galerkin.mhd adds spanwise_electric_field (api, result): 728 and 924 until then.
     assert units.quantity("spanwise_electric_field").places == ("api", "result")
-    assert len(units._ENTRIES) == 728 and len(names) == 924
+    assert len(units._ENTRIES) == 729 and len(names) == 925
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -21,7 +21,8 @@ from ._p2_geometry import edge_shape
 
 #: Gauss-Legendre points along an edge
 EDGE_POINTS = 6
-#: two values of one unknown closer than this (relative) count as the same value
+#: two values of one unknown closer than this (relative) count as the same value; near 0 relative to a floor: 1 K for
+#: a temperature, and for a displacement the size of the mesh, at most 1 m
 SAME_VALUE = 1e-12
 
 
@@ -126,23 +127,29 @@ def sample(value, points, normals, name, components=None):
     return out
 
 
-def _same(a, b):
-    return abs(a - b) <= SAME_VALUE*max(1.0, abs(a), abs(b))
+def _same(a, b, floor=1.0):
+    return abs(a - b) <= SAME_VALUE*max(floor, abs(a), abs(b))
 
 
-def held(mesh, space_, points_of_dofs, node_values, tag_values, name):
+def displacement_floor(nodes):
+    """The size (m) near 0 to which two displacements are compared: the extent of the nodes, at most 1 m."""
+    nodes = np.asarray(nodes, dtype=float)
+    return min(1.0, float(np.max(np.ptp(nodes, axis=0))))
+
+
+def held(mesh, space_, points_of_dofs, node_values, tag_values, name, floor=1.0):
     """{dof: value} of the essential data of one scalar unknown (a temperature or one displacement
     component).
 
     ``node_values`` {node: float} (node keys); ``tag_values`` [(tag, scalar or callable(points) -> (Q,))]
     (tag keys). A tag holds every node and edge unknown of its edges at the value at its point; an edge
     whose two endpoints are held and that no tag lists is held at the endpoints' mean. One unknown given
-    two different values is refused.
+    two different values is refused; near 0 they are compared to ``floor``.
     """
     out = {}
 
     def put(dof, value, where):
-        if dof in out and not _same(out[dof], value):
+        if dof in out and not _same(out[dof], value, floor):
             raise ValueError(f"{name}: {where} gives an unknown two different values")
         out.setdefault(dof, value)
 
@@ -202,6 +209,7 @@ def expand_tags(mesh, prescribed, name, key_kind):
         return prescribed
     out = dict(node_keys)
     nodes = np.asarray(mesh.nodes, dtype=float)
+    floor = 1.0 if key_kind == "scalar" else displacement_floor(nodes)
     for key, value in tag_keys:
         tag, component = (key, None) if key_kind == "scalar" else key
         if not isinstance(tag, str) or tag not in mesh.boundary_edges:
@@ -224,7 +232,7 @@ def expand_tags(mesh, prescribed, name, key_kind):
         for node, v in zip(ids, values):
             target = int(node) if component is None else (int(node), component)
             if target in out:
-                if not _same(float(np.asarray(out[target], dtype=float)), float(v)):
+                if not _same(float(np.asarray(out[target], dtype=float)), float(v), floor):
                     raise ValueError(f"{name}: tag {tag!r} gives node {int(node)} a second, different value")
                 continue
             out[target] = float(v)
