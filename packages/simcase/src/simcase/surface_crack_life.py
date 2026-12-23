@@ -12,9 +12,11 @@ so the shape follows dc/da = (beta K_B / K_A)^m, whatever the rate v and the siz
 document's ``surface_growth_ratio``.
 
 K has no value at a free surface, so K_B is extrapolated from the vertices inside (``surface_opening``). The path is
-found in ln a by Heun's method, two solves an interval, and three more solves with c longer by ``NUDGE`` give how K
-depends on c. With these K the path is integrated again in small steps (``NearPath``, ``integrate``), which costs no
-solve, and once more with K_B changed, without beta and without every other solved depth.
+found in ln a by Heun's method, two solves a step (``follow``), and three more solves with c longer by ``NUDGE`` give
+how K depends on c. A step is shortened where the surface would grow by more than ``LARGEST_STEP`` in ln c: a crack
+deeper than it is wide grows much faster along the surface than in depth. With the solved K the path is integrated again
+in small steps (``NearPath``, ``integrate``), which costs no solve, and once more with K_B changed, without beta and
+without every other solved depth (``path_and_life``).
 """
 
 from __future__ import annotations
@@ -31,6 +33,14 @@ WHERE = "results.crack_growth"
 RATIO_KEY = "surface_growth_ratio"
 #: the deepest final crack, over the thickness: the range of TP-1578's finite-element results
 DEEPEST = 0.8
+#: the largest a / c at the start: the path was compared with direct integration up to 2.8
+DEEPEST_SHAPE = 3.0
+#: the largest change of ln c in one step of the path
+LARGEST_STEP = 0.5
+#: the depths solved at most, the steps shortened at the start included
+MOST_DEPTHS = 50
+#: a relative change of the life or of c without every other solved depth above this is warned about
+ESTIMATE_WARNED = 0.01
 #: vertices needed to extrapolate K to the surface
 FEWEST_VERTICES = 4
 #: the relative step in c of the three solves that measure the sensitivity
@@ -86,11 +96,15 @@ def validate(doc, spec, record, material, crack, mouths, halves) -> None:
     if not one_load_ratio(spec["load_factor"], bool(spec["periodic"])):
         _refuse("a surface crack takes a history whose cycles all have one load ratio, because surface_growth_ratio "
                 "depends on it", f"{WHERE}.load_factor")
-    depth, _along = axes_of(mouths, halves, crack)
+    depth, along = axes_of(mouths, halves, crack)
     thickness, last = crack.upper[depth] - crack.lower[depth], float(spec["final_crack_length"])
     if last > DEEPEST * thickness * (1 + 1e-9):
         _refuse(f"a depth of {last:.6g} m is above {DEEPEST:g} of the thickness, {thickness:.6g} m; the method is "
                 "compared up to there", f"{WHERE}.final_crack_length", "E-DOMAIN")
+    axes = dict(crack.semi_axes)
+    if axes[depth] > DEEPEST_SHAPE * axes[along] * (1 + 1e-9):
+        _refuse(f"the crack is {axes[depth] / axes[along]:.3g} times as deep as its half length at the surface; the "
+                f"growth of a surface crack is taken up to {DEEPEST_SHAPE:g} times", WHERE, "E-DOMAIN")
 
 
 # ---- K at the two points ---------------------------------------------------------------------------------------------
@@ -106,9 +120,11 @@ def surface_opening(angle, opening, shape) -> tuple[float, float]:
     return value, float(weight[nearest] * opening[nearest] / value)
 
 
-def two_points(front, centre, depth, along, a, c, used) -> tuple[float, float, float]:
-    """``(K_I at the deepest point, K_I extrapolated to the surface, the leverage of the vertex nearest to it)``; for a
-    whole crack the mean K_I of its two ends and the larger leverage."""
+def two_points(front, centre, depth, along, a, c, used) -> tuple[float, float, float, float]:
+    """``(K_I at the deepest point, K_I extrapolated to the surface, the leverage of the vertex nearest to it, how far
+    the two ends differ)``; for a whole crack the mean K_I of its two ends, the larger leverage and the ends' difference
+    over the mean, which is 0 for half a crack. What makes the ends differ goes with cos(angle), which a quadratic in
+    sin(angle) sees to a third only; it cancels in the mean, and the difference is fitted with it."""
     k, x = front.opening_stress_intensity_factor[0], front.position - np.asarray(centre)
     angle = np.arctan2(np.abs(x[:, depth]) / a, np.abs(x[:, along]) / c)
     deepest = int(np.argmax(angle))
@@ -122,7 +138,13 @@ def two_points(front, centre, depth, along, a, c, used) -> tuple[float, float, f
                     f"{FEWEST_VERTICES}; use a smaller mesh.element_size", "mesh.element_size", "E-DOMAIN")
         at_surface.append(surface_opening(angle[half], k[half], a / c))
     values, leverage = zip(*at_surface)
-    return float(k[deepest]), float(np.mean(values)), float(np.max(np.abs(leverage)))
+    mean, apart = float(np.mean(values)), 0.0
+    if len(values) == 2 and mean:
+        part = ((a / c) ** 2 * np.cos(angle[used]) ** 2 + np.sin(angle[used]) ** 2) ** 0.25
+        sine, cosine = np.sin(angle[used]), np.sign(x[used, along]) * np.cos(angle[used])
+        fit = np.linalg.lstsq(np.column_stack([sine ** 0, sine, sine ** 2, cosine]), k[used] / part, rcond=None)[0]
+        apart = float(2 * abs(fit[3]) * np.sqrt(a / c) / abs(mean))
+    return float(k[deepest]), mean, float(np.max(np.abs(leverage))), apart
 
 
 # ---- the path --------------------------------------------------------------------------------------------------------
@@ -137,31 +159,59 @@ def heun(opening, a, start, ratio, power):
     ``opening(a, c)`` gives (K_A, K_B)."""
     c, rows = [float(start)], [opening(a[0], float(start))]
     for i in range(len(a) - 1):
-        step, first = np.log(a[i + 1] / a[i]), slope(a[i], c[-1], *rows[-1], ratio, power)
-        guess = c[-1] * np.exp(step * first)
-        second = slope(a[i + 1], guess, *opening(a[i + 1], guess), ratio, power)
-        c.append(float(c[-1] * np.exp(step * (first + second) / 2)))
-        rows.append(opening(a[i + 1], c[-1]))
+        _step(opening, a[i], a[i + 1], c, rows, ratio, power)
     return np.array(c), *np.array(rows).T
+
+
+def _step(opening, a, following, c, rows, ratio, power):
+    step, first = np.log(following / a), slope(a, c[-1], *rows[-1], ratio, power)
+    guess = c[-1] * np.exp(step * first)
+    second = slope(following, guess, *opening(following, guess), ratio, power)
+    c.append(float(c[-1] * np.exp(step * (first + second) / 2)))
+    rows.append(opening(following, c[-1]))
+
+
+def follow(opening, depths, start, ratio, power):
+    """``(a, c, K_A, K_B)`` of the path through ``depths`` with steps of at most ``LARGEST_STEP`` in ln c, as the slope
+    at their start tells it. More depths than ``MOST_DEPTHS`` are refused."""
+    a, c, rows = [float(depths[0])], [float(start)], [opening(float(depths[0]), float(start))]
+    for target in depths[1:]:
+        while a[-1] < target:
+            left = np.log(target / a[-1])
+            parts = max(1, int(np.ceil(slope(a[-1], c[-1], *rows[-1], ratio, power) * left / LARGEST_STEP - 1e-9)))
+            if len(a) >= MOST_DEPTHS:
+                _refuse(f"at the depth {a[-1]:.6g} m {MOST_DEPTHS} depths are solved and the final one is not reached: the "
+                        "crack grows much faster along the surface than in depth. Start from a longer crack", WHERE,
+                        "E-DOMAIN")
+            following = float(target) if parts == 1 else float(a[-1] * np.exp(left / parts))
+            _step(opening, a[-1], following, c, rows, ratio, power)
+            a.append(following)
+    return np.array(a), np.array(c), *np.array(rows).T
 
 
 class NearPath:
     """K at the two points near a solved path: ln K between the path's depths by a cubic in ln a, and for another c the
-    power laws whose exponents were measured at three depths, by a quadratic in ln a."""
+    power laws whose exponents were measured at three depths, by a quadratic in the count of depths passed (the shape
+    changes most where the depths lie close). ``surface_factor`` multiplies K_B."""
 
-    def __init__(self, a, c, deepest, surface, at, powers):
-        self.a, self.c, self.k = np.asarray(a), np.asarray(c), (np.asarray(deepest), np.asarray(surface))
-        self._at, self._powers = np.log(np.asarray(at) / a[0]), np.asarray(powers, dtype=float)
-
-    def _between(self, values, a):
+    def __init__(self, a, c, deepest, surface, at, powers, surface_factor=1.0):
         from scipy.interpolate import CubicSpline
-        x = np.log(self.a / self.a[0])
-        return np.exp(CubicSpline(x, np.log(values))(np.log(np.asarray(a) / self.a[0])))
+        self._given = a, c, deepest, surface, at, powers
+        x = self._x = np.log(np.asarray(a) / a[0])
+        self._first, self._passed, self._factor = float(a[0]), np.arange(len(x)) / (len(x) - 1), surface_factor
+        self._c, *self._k = (CubicSpline(x, np.log(v)) for v in (c, deepest, surface))
+        where = np.interp(np.log(np.asarray(at) / a[0]), x, self._passed)
+        self._powers = [np.polyfit(where, p, 2) for p in np.asarray(powers, dtype=float).T]
+
+    def with_surface(self, factor):
+        """The same with K_B times ``factor``."""
+        return NearPath(*self._given, surface_factor=factor)
 
     def __call__(self, a, c):
-        power = np.array([np.polyval(np.polyfit(self._at, p, 2), np.log(a / self.a[0])) for p in self._powers.T])
-        away = np.log(c / self._between(self.c, a))
-        return tuple(float(self._between(k, a) * np.exp(p * away)) for k, p in zip(self.k, power))
+        x = np.log(a / self._first)
+        away, passed = np.log(c) - self._c(x), np.interp(x, self._x, self._passed)
+        deepest, surface = (float(np.exp(k(x) + np.polyval(p, passed) * away)) for k, p in zip(self._k, self._powers))
+        return deepest, surface * self._factor
 
 
 def life_of(a, deepest, surface, law, toughness):
@@ -195,12 +245,40 @@ def life_of(a, deepest, surface, law, toughness):
 
 
 def integrate(near, depths, start, ratio, power, law, toughness):
-    """``(depths, c, life, where it ends)`` of the path integrated again on ``near``, ``FINER`` steps an interval."""
-    count = FINER * (len(depths) - 1)
-    a = depths[0] * (depths[-1] / depths[0]) ** (np.arange(count + 1) / count)
-    a[-1] = depths[-1]
+    """``(depths, c, life, where it ends)`` of the path integrated again on ``near``, ``FINER`` steps between two of the
+    solved ``depths``."""
+    parts = np.arange(FINER) / FINER
+    a = np.append(np.concatenate([low * (high / low) ** parts for low, high in zip(depths, depths[1:])]), depths[-1])
     c, deepest, surface = heun(near, a, start, ratio, power)
     return a, c, *life_of(a, deepest, surface, law, toughness)
+
+
+def path_and_life(opening, depths, start, ratio, law, toughness) -> dict:
+    """Everything of a ``SurfaceCrackGrowth`` that comes from the K of ``opening(a, c)`` alone, by the names of its
+    fields. ``depths`` are the depths asked for."""
+    power = law["paris_exponent"]
+    a, c, deepest, surface = follow(opening, depths, start, ratio, power)
+    at = np.array([0, (len(a) - 1) // 2, len(a) - 1])
+    powers = np.array([[np.log(new / old) / np.log1p(NUDGE) for new, old in zip(
+        opening(float(a[i]), float(c[i] * (1 + NUDGE))), (deepest[i], surface[i]))] for i in at])
+    few = np.unique(np.append(np.arange(0, len(a), 2), len(a) - 1))
+    near, coarse = (NearPath(a[i], c[i], deepest[i], surface[i], a[at], powers) for i in (slice(None), few))
+    path, half, life, ends_at = integrate(near, a, start, ratio, power, law, toughness)
+    # another K_B changes the shape and where the toughness is reached; no correction changes the shape only
+    others = {name: integrate(model, a, start, factor, power, law, toughness) for name, model, factor in (
+        ("surface K lower", near.with_surface(1 - K_BAND), ratio),
+        ("surface K higher", near.with_surface(1 + K_BAND), ratio),
+        ("no correction", near, 1.0), ("every other depth", coarse, ratio))}
+    return dict(crack_length=a, surface_half_length=c, deepest_stress_intensity_factor=deepest,
+                surface_stress_intensity_factor=surface, sensitivity_depth=a[at], sensitivity=powers,
+                path_crack_length=path, path_surface_half_length=half, life=life, ends_at=ends_at,
+                others={name: float(v[2].repeats_to_end) for name, v in others.items()},
+                half_length_change=abs(float(others["every other depth"][1][-1]) / float(half[-1]) - 1))
+
+
+def _even() -> float:
+    from .crack_life import EVEN
+    return EVEN
 
 
 # ---- the result ------------------------------------------------------------------------------------------------------
@@ -228,6 +306,7 @@ class SurfaceCrackGrowth:
     ends_at: str
     others: dict
     half_length_change: float
+    ends_differ: float
     leverage: float
     power: float
     solves: int
@@ -242,6 +321,15 @@ class SurfaceCrackGrowth:
     def interval_estimate(self) -> float:
         n = self.life.repeats_to_end
         return abs(self.others["every other depth"] / n - 1) if n else float("nan")
+
+    @property
+    def warnings(self) -> list[str]:
+        life, half = self.interval_estimate, self.half_length_change
+        if not max(np.nan_to_num(life), half) > ESTIMATE_WARNED:
+            return []
+        return [f"crack growth: without every other solved depth the life changes by {100 * np.nan_to_num(life):.2g} % and "
+                f"the half length by {100 * half:.2g} % (more than {100 * ESTIMATE_WARNED:g} %); raise "
+                f"{WHERE}.crack_length_count"]
 
     def arrays(self) -> dict:
         return {"table_crack_length": self.crack_length, "table_surface_half_length": self.surface_half_length,
@@ -269,6 +357,8 @@ class SurfaceCrackGrowth:
                 "repeats",
                 f"  1 % on K_I at the vertex nearest to the surface moves it by {self.leverage:.2g} % and the rate there by "
                 f"{self._rate_leverage():.2g} %",
+                *([f"  the K_I at the two ends differ by {100 * self.ends_differ:.2g} % at most; their mean is used (refused "
+                   f"above {100 * _even():g} %)"] if self.ends_differ else []),
                 "  without every other solved depth the life "
                 + ("has no number to compare" if np.isnan(self.interval_estimate) else
                    f"changes by {100 * self.interval_estimate:.2g} %, the half length by "
@@ -286,6 +376,7 @@ class SurfaceCrackGrowth:
                 RATIO_KEY: float(self.spec[RATIO_KEY]), "surface_growth_ratio_note": RATIO_NOTE,
                 "repeats_to_end_without_surface_correction": repeats("no correction"),
                 "surface_stress_intensity_factor_note": K_NOTE,
+                "largest_difference_of_the_two_ends": self.ends_differ,
                 "surface_stress_intensity_factor_band": K_BAND,
                 "percent_on_surface_k_for_one_percent_at_the_nearest_vertex": self.leverage,
                 "percent_on_surface_growth_rate_for_one_percent_at_the_nearest_vertex": self._rate_leverage(),
@@ -312,7 +403,7 @@ def grow(doc, spec, depths, first, at_shape, solve, law, toughness) -> SurfaceCr
     another shape and ``solve(document)`` its run."""
     from . import mechanics_crack3d as c3
     from .crack_life import EVEN, vertices_used
-    start_time, solves, sizes, leverages = time.perf_counter(), [0], {}, []
+    start_time, solves, sizes, leverages, differ = time.perf_counter(), [0], {}, [], [0.0]
     crack, mouths = c3.box_crack(doc)
     p = next(iter(doc.si["physics"].values()))
     depth, along = axes_of(mouths, c3._halves(p, mouths), crack)
@@ -336,13 +427,17 @@ def grow(doc, spec, depths, first, at_shape, solve, law, toughness) -> SurfaceCr
         if used.sum() < FEWEST_VERTICES:
             _refuse("too few vertices of the crack front have a K; use a smaller mesh.element_size", "mesh.element_size",
                     "E-DOMAIN")
-        *pair, pull = two_points(front, crack.centre, depth, along, a, c, used)
-        leverages.append(pull)
+        *pair, pull, apart = two_points(front, crack.centre, depth, along, a, c, used)
+        leverages.append(pull), differ.append(apart)
         shape = f"at the depth {a:.6g} m and half length {c:.6g} m"
         if min(pair) <= 0:
             _refuse(f"{shape} K_I is {pair[0]:.6g} at the deepest point and {pair[1]:.6g} N/m^(3/2) at the surface: the "
                     f"document's loads close the crack there. Give loads that open it, and the sign of the history in "
                     f"{WHERE}.load_factor", WHERE, "E-DOMAIN")
+        if apart > EVEN:
+            _refuse(f"{shape} K_I at the two ends of the crack differs by {100 * apart:.3g} % of its mean (at most "
+                    f"{100 * EVEN:g} %): the ends grow at rates of their own, and one half length does not describe the "
+                    "crack. Put the crack in the middle of the width", WHERE, "E-DOMAIN")
         other = max(float(np.abs(getattr(front, f"{m}_stress_intensity_factor")[0][used]).max())
                     for m in ("sliding", "tearing")) / min(pair)
         if other > EVEN:
@@ -350,19 +445,8 @@ def grow(doc, spec, depths, first, at_shape, solve, law, toughness) -> SurfaceCr
                     "would leave its plane, which this growth law does not describe", WHERE, "E-DOMAIN")
         return tuple(pair)
 
-    ratio, power = float(spec[RATIO_KEY]), law["paris_exponent"]
-    c, deepest, surface = heun(opening, depths, start, ratio, power)
-    sizes_on_path = np.array([sizes[pair] for pair in zip(depths, c)])
-    at = np.array([0, (len(depths) - 1) // 2, len(depths) - 1])
-    powers = np.array([[np.log(new / old) / np.log1p(NUDGE) for new, old in zip(
-        opening(depths[i], float(c[i] * (1 + NUDGE))), (deepest[i], surface[i]))] for i in at])
-    few = np.unique(np.append(np.arange(0, len(depths), 2), len(depths) - 1))
-    near, coarse = (NearPath(depths[i], c[i], deepest[i], surface[i], depths[at], powers) for i in (slice(None), few))
-    path, half, life, ends_at = integrate(near, depths, start, ratio, power, law, toughness)
-    others = {name: integrate(model, depths, start, factor, power, law, toughness) for name, model, factor in (
-        ("surface K lower", near, ratio * (1 - K_BAND)), ("surface K higher", near, ratio * (1 + K_BAND)),
-        ("no correction", near, 1.0), ("every other depth", coarse, ratio))}
-    change = abs(float(others["every other depth"][1][-1]) / float(half[-1]) - 1)
-    return SurfaceCrackGrowth(spec, depths, c, deepest, surface, depths[at], powers, sizes_on_path, path, half, life,
-                              ends_at, {name: float(v[2].repeats_to_end) for name, v in others.items()}, change,
-                              max(leverages), power, solves[0], time.perf_counter() - start_time)
+    found = path_and_life(opening, depths, start, float(spec[RATIO_KEY]), law, toughness)
+    on_path = zip(found["crack_length"].tolist(), found["surface_half_length"].tolist())
+    return SurfaceCrackGrowth(spec=spec, element_size=np.array([sizes[pair] for pair in on_path]), ends_differ=max(differ),
+                              leverage=max(leverages), power=law["paris_exponent"], solves=solves[0],
+                              seconds=time.perf_counter() - start_time, **found)
