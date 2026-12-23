@@ -145,3 +145,35 @@ def test_3_ra_1e7_converges_at_both_temperature_levels_to_the_same_heat_rate():
         rates.append(cases.nusselt(result)[0])
     print(f"3: Ra 1e7 heat rate at 310/290 {rates[0]:.10f}, at +-10 {rates[1]:.10f}")
     assert abs(rates[0] - rates[1]) <= 1e-9 * rates[1]
+
+
+def _air_square(prescribed_temperature, reference_temperature):
+    """The air square of the transient review, 20 mm, 8 x 8, all walls no slip (SI)."""
+    mesh = cases.square(8, width=0.02, height=0.02)
+    return solve_buoyant_flow(mesh, fluid_regions=("fluid",), mass_density={"fluid": 1.2},
+                              dynamic_viscosity={"fluid": 1.8e-5}, isobaric_expansion_coefficient={"fluid": 1 / 300},
+                              thermal_conductivity={"fluid": 0.026}, volumetric_heat_capacity={"fluid": 1200.0},
+                              reference_temperature=reference_temperature, gravitational_acceleration=(0.0, -9.81),
+                              prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "top", "bottom")},
+                              prescribed_temperature=prescribed_temperature)
+
+
+@pytest.mark.parametrize("difference, bound", [(1e-4, 1e-8), (1e-6, 1e-6)])
+def test_review_a_small_difference_at_a_kelvin_level_converges_to_the_case_at_zero(difference, bound):
+    # 300 K + 1e-4 K against 300 K stopped at 1/128 g: the heat rows were scaled by |T - 300| while their rounding is
+    # eps 300 (and the buoyancy's by eps T). With the rounding floor it converges; against the same case at 0 K, u
+    # and T - 300 agree to 2.7e-10, 5.1e-10 (1e-4 K) and 4.8e-8, 3.0e-8 (1e-6 K): the resolution of T at 300 K is
+    # eps 300 = 6.7e-14 K (measured; the bounds are post hoc)
+    hot = _air_square({"left": 300.0 + difference, "right": 300.0}, 300.0)
+    zero = _air_square({"left": difference, "right": 0.0}, 0.0)
+    assert len(hot.continuation) == 1 and hot.continuation[0][3]
+    du = np.abs(hot.velocity - zero.velocity).max() / np.abs(zero.velocity).max()
+    dt = np.abs((hot.temperature - 300.0) - zero.temperature).max() / difference
+    print(f"review: {difference:g} K at 300 K against 0 K: u {du:.1e}, T {dt:.1e}")
+    assert du <= bound and dt <= bound
+
+
+def test_review_an_isothermal_room_at_a_kelvin_level_is_at_rest_at_once():
+    result = _air_square({t: 310.0 for t in ("left", "right", "top", "bottom")}, 300.0)
+    assert len(result.continuation) == 1 and result.continuation[0][1] <= 1 and result.continuation[0][3]
+    assert np.abs(result.velocity).max() < 1e-12
