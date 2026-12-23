@@ -87,7 +87,7 @@ def assemble_blocks(mesh, blocks_of):
     return matrix
 
 
-def _applied_load(mesh, volumes, body_force_density, traction):
+def applied_load(mesh, volumes, body_force_density, traction):
     applied = np.zeros_like(mesh.nodes)
     if body_force_density is not None:
         body = load_vector(body_force_density, "body_force_density")
@@ -135,7 +135,7 @@ class QuadraticBulk:
             self.tensor = _anisotropic3d.tensor_table(mesh.linear_mesh, elasticity_tensor)
             self.shear = self.lame = None
         self.stiffness = bulk_stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
-        self.applied = _applied_load(mesh, self.volumes, body_force_density, traction)
+        self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
 
     def thermal_strain(self, delta, alpha):
         """Expansion strain at the ten local nodes of every element: (T, 10) isotropic, (T, 10, 6) for alpha (T, 6)."""
