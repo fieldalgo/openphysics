@@ -45,3 +45,22 @@ THERMOVISCOUS_MICROPHONE_GAP = _document(
     {"outward_normal_velocity": {"bottom": "-1 mm/s"}, "prescribed_acoustic_pressure": {"right": "0 Pa"},
      "frequency": {"unit": "kHz", "values": [1, 10, 100]}},
     {"element_size": "0.4 um"})
+
+FOAM = {"source": "document value: an open-cell foam", "porosity": 0.9996, "airflow_resistivity": "18709 Pa s/m^2", "tortuosity": 1.001,
+        "viscous_characteristic_length": "70.93 um", "thermal_characteristic_length": "159.07 um"}
+
+#: half of a silencer (``bottom`` is its centre plane): a duct 40 mm high, 25 mm of foam on both sides over 200 mm
+POROUS_LINED_DUCT = _document(
+    "Silencer: a duct lined with foam",
+    {"silencer": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 320, "ymin": 0, "ymax": 45},
+                  "background": {"material": "air"},
+                  "features": [
+                      {"name": "wall_before", "type": "rect", "x": 0, "y": 20, "w": 60, "h": 25, "material": None},
+                      {"name": "lining", "type": "rect", "x": 60, "y": 20, "w": 200, "h": 25, "material": "foam"},
+                      {"name": "wall_after", "type": "rect", "x": 260, "y": 20, "w": 60, "h": 25, "material": None}]}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "specific_acoustic_impedance": {"right": "413.31576 Pa s/m"},
+     "slip_walls": ["bottom", "top", "outer"], "wall_model": "boundary_layer",
+     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air"}},
+     "frequency": {"unit": "Hz", "values": [250, 500, 1000, 2000]}, "transmission": {"from": "left", "to": "right"}},
+    {"element_size": "4 mm"})
+POROUS_LINED_DUCT["materials"]["foam"] = FOAM

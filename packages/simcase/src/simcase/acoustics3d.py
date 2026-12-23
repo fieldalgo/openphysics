@@ -36,9 +36,11 @@ from __future__ import annotations
 import copy
 import math
 import time
+import warnings
 
 import numpy as np
 
+from . import _porous_absorbers as porous
 from . import mechanics3d as m3
 from . import thermal3d as t3
 from . import thermal3d_natural
@@ -112,7 +114,8 @@ def _slots(kind):
                 {"pattern": f"{p}.narrow_ducts.*.cross_section", "kind": "enum", "values": list(NARROW_SECTIONS),
                  "required": True},
                 q("narrow_ducts.*.radius", "length"), q("narrow_ducts.*.gap", "length"),
-                q("narrow_ducts.*.ambient_temperature", "ambient_temperature", required=True)]
+                q("narrow_ducts.*.ambient_temperature", "ambient_temperature", required=True),
+                *porous.slots(p, own_temperature=True)]
     else:
         out += [{"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
                  "required": True},
@@ -123,7 +126,9 @@ def _slots(kind):
                 refused("specific_acoustic_impedance", f"{MODES} solves the lossless cavity; an absorbing face "
                         f"belongs to {PRESSURE}"),
                 refused("narrow_ducts", f"{MODES} solves the lossless cavity; the losses of narrow ducts belong to "
-                        f"{PRESSURE}")]
+                        f"{PRESSURE}"),
+                refused("porous_regions", f"{MODES} solves the lossless cavity; porous absorbers belong to {PRESSURE}"),
+                refused("absorption", f"{MODES} has no drive; the absorption coefficient belongs to {PRESSURE}")]
     out += [refused("plane", f"{kind} solves the 3d fluid; plane is a 2D key"),
             refused("pml", f"{kind} does not expose the engine's perfectly matched layer; close the domain with "
                     "specific_acoustic_impedance (rho c absorbs a wave leaving along the normal)"),
@@ -138,7 +143,7 @@ def all_slots():
     """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
     out = _slots(PRESSURE) + _slots(MODES)
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {PRESSURE: list(MATERIAL_KEYS + NARROW_MATERIAL_KEYS), MODES: list(MATERIAL_KEYS)}},
+             "reads": {PRESSURE: list(MATERIAL_KEYS + NARROW_MATERIAL_KEYS + porous.PROPERTIES), MODES: list(MATERIAL_KEYS)}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
@@ -181,6 +186,8 @@ def _check_materials(doc, plan, kind):
         if solid:
             _refuse(f"{where}: {mname} gives {solid[0]}, a solid; {kind} meshes fluids only (mass_density, "
                     "speed_of_sound). A solid beside a fluid is mechanics.vibroacoustic3d", where)
+        if kind == PRESSURE and porous.is_porous(spec):                      # its gas is checked with its porous_regions entry
+            continue
         for key in MATERIAL_KEYS:
             if key not in spec:
                 _refuse(f"{where}.{key}: {mname} gives no {_WORDS[key]}; {kind} needs {key} for every material",
@@ -279,6 +286,7 @@ def _validate(doc, kind):
                         f"driven pressure belongs to {PRESSURE}", where, "E-DOMAIN")
     if kind == PRESSURE:
         _check_narrow(doc, plan, path, p)
+        porous.validate_absorption(p, path, ("outward_normal_velocity",))
         drive = (any(float(np.real(v)) != 0 for v in (p.get("outward_normal_velocity") or {}).values())
                  or any(float(np.real(v)) != 0 for v in (p.get("prescribed_acoustic_pressure") or {}).values()))
         if not drive:
@@ -293,6 +301,7 @@ def _validate(doc, kind):
                     "E-DOMAIN")
         if len(set(f)) != len(f):
             _refuse(f"{where}: each frequency once (a value is repeated)", where, "E-DOMAIN")
+        porous.validate(doc, p, path, plan.regions, f, own_temperature=True)
     else:
         count = p["mode_count"]
         if count < 1:
@@ -312,6 +321,11 @@ def validate_acoustics3d(doc) -> None:
 
 
 # ----------------------------------------------------------------------------- solver inputs
+
+def _gas_name(p, region, material):
+    """The material whose density and speed of sound a region's fluid has: a porous region's gas."""
+    return (p.get("porous_regions") or {}).get(region, {}).get("gas", material)
+
 
 def solver_inputs(doc, mesh, built):
     """``(the mesh the tags are on, keyword arguments of the engine call without the frequency)``. Each boundary
@@ -342,6 +356,7 @@ def solver_inputs(doc, mesh, built):
     load_mesh = copy.copy(mesh)
     load_mesh.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
     load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    table = {r: _gas_name(p, r, m) for r, m in table.items()}
     kwargs = {"mass_density": {r: float(materials[m]["mass_density"]) for r, m in table.items()},
               "speed_of_sound": {r: float(materials[m]["speed_of_sound"]) for r, m in table.items()},
               "prescribed_acoustic_pressure": dict(sorted(conditions["prescribed_acoustic_pressure"].items())) or None}
@@ -352,6 +367,8 @@ def solver_inputs(doc, mesh, built):
         narrow = narrow_regions(doc)
         if narrow:                     # without narrow ducts the engine is called exactly as before
             kwargs["narrow_regions"] = narrow
+        if p.get("porous_regions"):
+            kwargs["porous_regions"] = porous.materials(doc, p, t3._region_materials(doc, mesh))
     else:
         kwargs["mode_count"] = int(p["mode_count"])
     return load_mesh, kwargs
@@ -432,8 +449,45 @@ def check_acoustics3d(document, mesh) -> None:
         _check_free_nodes(doc, load_mesh, kwargs)
 
 
+def _absorption_face(doc, mesh, p, path):
+    """(faces, first cut-on in Hz, rho c) of the boundary of ``absorption``, or None without the key."""
+    if not p.get("absorption"):
+        return None
+    at = p["absorption"]["at"]
+    where, faces = f"{path}.absorption.at", mesh.tagged_faces[f"acoustic:{at}"]
+    on = np.zeros(int(mesh.num_nodes), dtype=bool)
+    on[faces] = True
+    member = {tuple(sorted(f)) for f in faces.tolist()}
+    cells = np.flatnonzero(on[mesh.tets].sum(axis=1) >= 3)
+    regions = {int(mesh.regions[t]) for t in cells for skip in range(4)
+               if tuple(sorted(np.delete(mesh.tets[t], skip).tolist())) in member}
+    table = t3._region_materials(doc, mesh)
+    names = {mesh.region_names[r] for r in regions}
+    if names & set(p.get("porous_regions") or {}) or names & set(p.get("narrow_ducts") or {}):
+        _refuse(f"{where}: {at!r} lies on a porous or narrow region; the coefficient is of the wave in the gas", where)
+    gases = {table[r] for r in names}
+    if len(gases) != 1:
+        _refuse(f"{where}: {at!r} borders the fluids {sorted(gases)}; the coefficient needs one", where)
+    gas = doc.si["materials"][gases.pop()]
+    speed = float(gas["speed_of_sound"])
+    cut_on = porous.face_cut_on(mesh.nodes, faces, speed)
+    if cut_on is None:
+        _refuse(f"{where}: {at!r} is one flat face", where)
+    return faces, cut_on, float(gas["mass_density"]) * speed
+
+
+def _absorption(doc, mesh, p, path, face, f, pressure):
+    faces, cut_on, impedance = face
+    at, q = p["absorption"]["at"], mesh.nodes[faces]
+    area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+    mean = pressure[:, faces].mean(axis=2) @ area / area.sum()
+    into = np.full(len(f), -float(np.real(p["outward_normal_velocity"][at])))
+    return porous.absorption(doc, path, at, f, pressure[:, np.unique(faces)], mean, into, impedance, cut_on)
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.acoustics3d import solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+    from galerkin.porous_acoustics import PorousMaterialWarning
     name, p = next(iter(doc.si["physics"].items()))
     kind = p["type"]
     path = f"physics.{name}"
@@ -449,9 +503,20 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if kind == PRESSURE:
         f = np.array(frequencies(p), dtype=float)
         pressure = np.zeros((len(f), int(mesh.num_nodes)), dtype=complex)
+        extra = {}
+        if p.get("porous_regions"):
+            held = t3._region_materials(doc, mesh)
+            porous.check_mesh(doc, p, held, mesh.nodes, mesh.tets, mesh.regions, mesh.region_names, f.tolist(), 1)
+            extra["porous_dissipation"] = np.zeros(len(f))
+        face = _absorption_face(doc, load_mesh, p, path)
         for j, fj in enumerate(f):
             try:
-                pressure[j] = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs).acoustic_pressure
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", PorousMaterialWarning)   # noted as W-POROUS-RANGE and W-POROUS-MESH
+                    solved = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs)
+                pressure[j] = solved.acoustic_pressure
+                if "porous_dissipation" in extra:
+                    extra["porous_dissipation"][j] = solved.porous_dissipation
             except ValueError as exc:
                 text = str(exc)
                 if "singular" in text:
@@ -464,7 +529,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             _refuse(nonfinite, path, "E-DOMAIN")
         pressure.flags.writeable = False
         f.flags.writeable = False
-        response = {"frequency": f, "acoustic_pressure": pressure}
+        if face is not None:
+            extra["absorption"] = (_absorption(doc, load_mesh, p, path, face, f, pressure), face[1])
+        response = {"frequency": f, "acoustic_pressure": pressure, **extra}
     else:
         try:
             modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
@@ -616,13 +683,26 @@ class AcousticPressure3DRunResult(_AcousticResult):
         narrow = narrow_regions(self.doc)
         if narrow:
             extra["narrow_ducts"] = self.effective_fluids()
+        p = next(iter(self.doc.si["physics"].values()))
+        if p.get("porous_regions"):
+            extra["porous_regions"] = porous.summary(self.doc, p, t3._region_materials(self.doc, self.mesh), self.frequency)
+        taken, lost = self.response.get("absorption"), self.response.get("porous_dissipation")
+        if taken is not None:
+            extra["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
+
+        def added(j):
+            out = {} if lost is None else {"porous_dissipation": vo(float(lost[j]), "porous_dissipation")}
+            if taken is not None:
+                a = taken[0][j]
+                out["sound_absorption_coefficient"] = None if a is None else vo(a, "sound_absorption_coefficient")
+            return out
         return self._summary({**extra,
             "time_convention": results_common.TIME_CONVENTION,
             "frequencies": [{"index": j + 1, "frequency": vo(float(fj), "frequency"),
                              "maximum_acoustic_pressure_amplitude": vo(float(amp[j]), "acoustic_pressure"),
                              "maximum_acoustic_pressure_node": int(node[j]),
                              "maximum_acoustic_pressure_position": results_common.tagged_array(
-                                 self.mesh.nodes[int(node[j])], "position")}
+                                 self.mesh.nodes[int(node[j])], "position"), **added(j)}
                             for j, fj in enumerate(self.frequency)]})
 
 
@@ -665,6 +745,7 @@ def summary_acoustics3d(doc) -> str:
     conditions = {key: {b: _authored(doc, f"{where}.{key}.{b}") for b in (p.get(key) or {})}
                   for key in ACOUSTIC_KEYS if p.get(key)}
     narrow = sorted((p.get("narrow_ducts") or {}))
+    absorbers = sorted((p.get("porous_regions") or {}))
     what = (f"acoustic pressure at {len(frequencies(p))} frequency(ies)" if kind == PRESSURE
             else f"{p['mode_count']} acoustic mode(s)")
     out = [f'{doc.si["name"]} (openphysics 0.3)',
@@ -673,6 +754,7 @@ def summary_acoustics3d(doc) -> str:
            f"{_authored(doc, 'mesh.element_size')}",
            f"  boundary conditions {conditions}; every other exterior face is rigid",
            *([f"  narrow ducts (viscous and thermal losses) in region(s) {', '.join(narrow)}"] if narrow else []),
+           *([f"  porous absorbers in region(s) {', '.join(absorbers)}"] if absorbers else []),
            f"  result: {RESULT_FORMAT_PRESSURE if kind == PRESSURE else RESULT_FORMAT_MODES}"]
     return "\n".join(out)
 

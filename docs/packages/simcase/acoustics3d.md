@@ -94,6 +94,11 @@ refused. A pressure document needs a drive: a nonzero velocity or prescribed pre
 (`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), the material keys on the entry, `plane`, `pml` and `element_order`.
 
+## Porous absorbers
+
+`physics.<name>.porous_regions` fills regions with foam or fibrous material and `physics.<name>.absorption` asks for the sound absorption coefficient at a driven boundary (pressure type only):
+[porous absorbers](acoustics_porous_regions.md).
+
 ## Narrow tubes and slits
 
 `physics.<name>.narrow_ducts` (pressure type only) puts the engine's
