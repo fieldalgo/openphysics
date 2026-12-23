@@ -810,8 +810,8 @@
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
-- **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: G1, 요소를 반으로 줄일 때 한계의 변화; 등록 기준: ≤ 2 %; 측정: 폭 2에서 0.5 %, 3에서 0.8 %, 1에서 4.9 %(다음 메시에서 1.7 %); 판정: **등록, 미충족**
-  - **원인:** 문서에 없음
+- **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: G1, 요소를 반으로 줄일 때 한계의 변화; 등록 기준: ≤ 2 %; 측정: 폭 2에서 0.5 %, 3에서 0.8 %, 1에서 4.9 %(다음 메시에서 1.7 %, `arc_step` 0.004에서는 2.4 %); 판정: **등록, 미충족**
+  - **원인:** "G1의 4.9 %도 대부분 이 때문입니다."
   - **다음 조치:** 문서에 없음
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "요소를 반으로 줄일 때 한계의 변화"
 - **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: H2, 그 모형들의 거친 메시 한계와 요소를 반으로 줄인 한계; 등록 기준: 5 % 넘게 높지 않음; 측정: 2.7 % 이하. 가는 보 둘 사이의 판만 5.2 %(3D 엔진에서도 5.0 %); 판정: **등록, 미충족**
@@ -822,6 +822,10 @@
   - **원인:** "혼자일 때는 한쪽에 공기가 더 많아 처음부터 기울기 때문입니다"
   - **다음 조치:** 문서에 없음
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "한 접지 위의 판 둘과 약한 판 하나만 있을 때"
+- **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: J2, 엔진의 앞선 모형에서 경고가 없음, 처음의 경계 0.9; 등록 기준: 없음; 측정: 하나, 고르지 않은 층(0.70~0.81); 판정: **등록, 미충족**
+  - **원인:** "하나, 고르지 않은 층(0.70~0.81)"
+  - **다음 조치:** "그 결과를 본 뒤 고른 경계 0.5"
+  - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "엔진의 앞선 모형에서 경고가 없음, 처음의 경계 0.9"
 - **항목** ([잔물결 한계](../packages/galerkin/electrostatic_actuation.md#잔물결-한계)): 확인: R8, 늘어난 실행 시간, 고정 보와 g = H 층; 등록 기준: ≤ 10 %; 측정: 잴 때마다 보 3~11 %, 층 8~20 %; 판정: **등록, 미충족**
   - **원인:** "잔물결 층은 메시의 모든 운동으로 구한 한계도 함께 찾느라 더 걸립니다"
   - **다음 조치:** "바꿀 계획은 없습니다. 두 한계를 함께 보는 값이 그 시간보다 큽니다."
@@ -2659,6 +2663,13 @@
   - **다음 조치:** "`element_size`를 한 번 더 반으로 줄이거나 `element_order` 2로 바꾸어 견주십시오"
   - **영향:** 구동 3D 도파관 문서(`em.driven3d`): 확립되지 않음: "경고한 58개 중 53개를 말한 크기로 다시 풂"
 
+### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
+
+- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: M10, 새 빠른 시험; 등록 기준: ≤ 6 s; 측정: 10.5 s; 판정: **등록, 미충족**
+  - **원인:** "대부분의 확인이 함께 쓰는 곡선 하나에만 4초가 듭니다."
+  - **다음 조치:** "바꿀 계획은 없습니다."
+  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "새 빠른 시험"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **항목** ([검증](../packages/simcase/em_moving_conductor3d.md#검증)): 점검: K4; 경우: 구 손실 대 ω = Ω인 선형 교류 장 속 구의 닫힌 해 손실의 두 배(회전 장은 직교하는 두 선형 장); 기준: L2에서 ≤ 2e-2, 감소; 측정: −0.61, −1.18, −0.12 %; 판정: 값 충족; **등록·미충족: 감소하지 않음**
@@ -2685,20 +2696,6 @@
   - **원인:** "예제의 축 위 점이 원점"
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정상 상태 움직이는 도체(`em.moving_conductor3d`): 확립되지 않음: "J1 축 위 점을 mm에서 바꾸지 않음"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: D4, g = H 층, 폭 4 g, 요소 8층 이상: 쓸 수 있는 한계/전압 최댓값; 등록 기준: 0.872 ± 0.01; 측정: 8층(절점 1099개)에서 0.851; 판정: **등록, 미충족**
-  - **원인:** "메시 위의 임계 운동은 요소만큼 짧고, 거기서는 전기장이 풀리지 않습니다."
-  - **다음 조치:** "요소 크기의 운동에 기대지 않는 한계"
-  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "쓸 수 있는 한계/전압 최댓값"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: M10, 새 빠른 시험; 등록 기준: ≤ 6 s; 측정: 10.5 s; 판정: **등록, 미충족**
-  - **원인:** "대부분의 확인이 함께 쓰는 곡선 하나에만 4초가 듭니다."
-  - **다음 조치:** "바꿀 계획은 없습니다."
-  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "새 빠른 시험"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
@@ -2858,13 +2855,6 @@
   - **원인:** "D12가 어긋난 것은 엔진에서 오며"
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
-
-### [mechanics_cohesive2d.md](../packages/simcase/mechanics_cohesive2d.md)
-
-- **항목** ([검증](../packages/simcase/mechanics_cohesive2d.md#검증)): 검사: D1; 경우: 같은 비교, 두 크기; 문턱: 0.125 mm의 오차가 0.25 mm보다 크지 않음; 측정값: **등록, 미충족**: 4.74 % > 4.03 %
-  - **원인:** "균열이 막 자라기 시작한 곳입니다"
-  - **다음 조치:** "새로 돌리기 전에 기준을 등록하고, 0.0625 mm를 셋째 크기로 더해 0.9 mm부터 비교합니다"
-  - **영향:** 2D 계면의 박리(`mechanics.cohesive2d`): 확립되지 않음: "0.125 mm의 오차가 0.25 mm보다 크지 않음"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
