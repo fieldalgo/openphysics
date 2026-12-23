@@ -3070,19 +3070,13 @@ example** adds the edge-cracked steel plate below cracking (load factors 0.4 and
   the component. In the shipped plate it is `top` in y: a pull in +y gives a positive load, which falls from
   347 kN/m to 3.4 kN/m when the crack runs at 1.6. The peak load depends on the length scale ℓ, and the page says
   so. A document loaded by traction only draws the first support's reaction, in the component of the first non-zero
-  traction, against the load factor, and its title says so. The curve does not mark the shown step yet.
+  traction, against the load factor, and its title says so. A marker stands on the curve at the shown step's x and
+  moves with the slider; the axis names the boundary and component ("top u_y (m)").
 - **A path that stops** after converged steps (`E-PATH-STOPPED`) keeps those steps: the warning names the stop at
   the load factors' row, the line above the map reads "stopped at load factor x of y", and **Complete** reads no.
   A stop at the first factor is a refusal at the load factors (nothing converged), and the earlier run stays.
 - **Warnings.** `W-RESOLUTION` at `mesh` (the longest triangle edge above ℓ/2) and at the load factors (a damaged
   triangle longer than ℓ/2) are shown at their rows.
-
-Registered, not met (2026-12-23): the marker of the shown step on the load–displacement curve, moving with the damage
-map as the slider moves (the browser check), and its x equal to the curve's x at each kept step (with the page's load
-path axis). The page places a history's marker at the shown instant's time, and a load path has no time, so the curve
-draws no marker. The record gives the marker's x at each kept step (`history.x.at`, checked against the curve), and
-the next step is a change of the page that reads it; the browser check prints NOT MET for the marker and checks the
-rest.
 
 The record fixture (`tests/simcase/studio_physics2d_fracture_fixtures.py`): the plate at 0.4 and 0.8, where the crack
 stays put, on a stored mesh, written under SkylakeX. Registered, not met (2026-12-23): its float64 numbers within 1e-9

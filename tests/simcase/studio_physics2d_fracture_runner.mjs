@@ -7,7 +7,8 @@
 //   edit   {doc, ops}     -> {doc} or {error}
 //   check  {record}       -> {ok} or {error}: the shell's record check
 //   paths  {doc, paths}   -> the tree row each refusal or warning path names
-//   tables {record, instant} -> the step's words, rows, values, warnings and history as the page reads them
+//   tables {record, instant} -> the step's words, rows, values, warnings, history and the history's marker as the
+//                               page reads them
 // The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
@@ -31,6 +32,7 @@ else if(a==='tables'){
  const r=P.atInstant(request.record,request.instant);
  answer={words:P.instantText(request.record,request.instant),kept:P.keptText(request.record),axis:P.axisOf(request.record),
   boundary:P.boundaryTable(r),values:P.valueRows(r),warnings:P.warningsOf(r),history:P.historyOf(r),
-  notes:r.fields.map(f=>P.fieldSpec(r,f.name).note??'')};
+  notes:r.fields.map(f=>P.fieldSpec(r,f.name).note??''),
+  mark:P.historiesOf(request.record).map(h=>P.historyMarkAt(h,request.record,request.instant))};
 }else throw new Error(`no action ${a}`);
 process.stdout.write(JSON.stringify(answer));
