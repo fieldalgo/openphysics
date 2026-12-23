@@ -484,10 +484,22 @@ def increment(system, state, start):
 
 # ------------------------------------------------------------------------------------------- factorization
 
+#: factorizations of the tangent made so far in this process: the LU of K (``Factor``, also of the Jacobi-scaled
+#: tangent of the mechanism test) and the LDLᵀ of its symmetric part (``inertia``). A cost measure, deterministic for
+#: a given path; read it with ``factorization_count``.
+_FACTORIZATIONS = [0]
+
+
+def factorization_count():
+    """The number of factorizations of a tangent made so far in this process (``_FACTORIZATIONS``)."""
+    return _FACTORIZATIONS[0]
+
+
 class Factor:
     """LU of the free tangent K_ff (dense to DENSE_LIMIT unknowns, sparse above) and its determinant's sign."""
 
     def __init__(self, kff):
+        _FACTORIZATIONS[0] += 1
         self.n = kff.shape[0]
         self.dense = self.n <= DENSE_LIMIT
         if self.dense:
@@ -556,6 +568,7 @@ def inertia(ksym):
     if n == 0:
         return 0
     if n <= DENSE_LIMIT:
+        _FACTORIZATIONS[0] += 1
         _, d, _ = la.ldl(ksym, lower=True, check_finite=False)
         sub = np.diag(d, -1)
         count, i = 0, 0
