@@ -234,7 +234,7 @@ The gates were registered before the code on 2026-12-23, with one amendment the 
 
 | Gate | Criterion | Measured |
 |---|---|---|
-| K1: the examples, a Mooney–Rivlin layer, and the plate with `"gmres"`, `load_steps` 2 and Aitken, against hand-written engine calls on the test's own mesh | every engine array and history identical bytes | identical; the probe by the test's own P2 evaluation within 1e-12 |
+| K1: the examples, a Mooney–Rivlin layer, the plate with `"gmres"`, `load_steps` 2 and Aitken, and the layer (a fluid at rest) with `"gmres"`, against hand-written engine calls on the test's own mesh; the last also against K3 (a)'s closed form (2.1e-13; it was refused as E-DOMAIN before the 3D flow solver measured continuity with the momentum's velocity scale) | every engine array and history identical bytes | identical; the probe by the test's own P2 evaluation within 1e-12 |
 | K2: Richter's plate in the half duct (CMAME 2012) as a document of L1 size (25,503 flow unknowns), the bi-parabolic inflow (peak 0.2 m/s) handed to the engine | u_x(A) and the drag on the half plate each within 5 % of the engine's own L1 result (5.7754e-5 m, 1.36275 N) | u_x(A) 5.9126e-5 m (+2.38 %), drag 1.35682 N (−0.44 %; −0.39 % when the force summed the residual, before the later check L1), in 4 coupling iterations |
 | K3 (a): a soft block under a fluid layer pressed by a traction, as a document (extrude route), against F = diag(1, 1, a), a (λ + 2μ)(a² − 1)/2 = −p | every interface vertex's u_z within 1e-6 at ν 0.3 and 0.49 | 4.4e-14 and 1.1e-13 |
 | K3 (b): F1–F4 on the examples and on K2 | F1 ≤ 1e-13, F2 ≤ 1e-9, F3 ≤ 1e-10, F4 ≤ 1e-8; the convective integral equal to the test's own within 1e-12 | K2: 0, 1.4e-14, 1.0e-11, 2.0e-11; met on both examples |
@@ -281,8 +281,6 @@ the momentum flux leaves at 0.5 m cells, and 687.0 N of 696.1 N at 0.25 m. The g
 - One fluid and one solid material. Constant properties. Steady states only.
 - Constant boundary values: a profile such as a parabolic inflow cannot be written.
 - The stability of the steady state is not checked.
-- `"gmres"` on a fluid at rest (the layer example) stalls in its first Newton steps. The run is refused
-  (`E-DOMAIN`); use `"direct"`.
 - The engine's limits apply ([galerkin.fsi3d](../galerkin/fsi3d.md)):
   - no added-mass treatment;
   - the default 1/volume mesh stiffness does not reproduce an affine motion on unequal volumes;
