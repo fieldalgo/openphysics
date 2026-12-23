@@ -6,7 +6,8 @@
 A diagnostic is ``physmat.units.Diagnostic``: ``{code, severity, path, message, fix,
 suggestions, acknowledged}``, with a code from the registry's closed list. A document keeps
 its diagnostics in one ``DiagnosticList``, which only grows: no stage clears what another
-stage found.
+stage found. A stage that is run again takes back what it found the last time itself
+(``forget``), so a warning about a solve does not outlive that solve.
 
 ``DocumentError`` and ``GeometryError`` carry diagnostics too. Built from one message, as
 every kind refusal is, ``str()`` is exactly that message and the error is one ``E-CONTRACT``
@@ -24,8 +25,8 @@ from typing import Iterable
 
 from physmat.units import DIAGNOSTIC_CODES, Diagnostic
 
-__all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "from_exception",
-           "exit_code", "render_text", "render_json", "error_lines"]
+__all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "forget",
+           "from_exception", "exit_code", "render_text", "render_json", "error_lines"]
 
 #: an info diagnostic that ``--strict`` refuses like a warning (answer 3.8)
 STRICT_INFOS = frozenset({"I-DATUM-ASSUMED"})
@@ -168,6 +169,13 @@ class DiagnosticList:
 
     def as_dicts(self) -> list[dict]:
         return [d.as_dict() for d in self._items]
+
+
+def forget(doc, *codes: str) -> None:
+    """Give ``doc`` a new ``DiagnosticList`` without the entries of ``codes``. For a stage about to run again, with
+    the codes only that stage raises; call it before the stage, so that a silent run leaves none behind."""
+    if any(d.code in codes for d in doc.diagnostics):
+        doc.diagnostics = DiagnosticList(d for d in doc.diagnostics if d.code not in codes)
 
 
 def exit_code(diagnostics: Iterable[Diagnostic], strict: bool = False) -> int:

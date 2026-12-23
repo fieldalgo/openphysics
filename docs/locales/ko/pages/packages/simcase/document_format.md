@@ -224,7 +224,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-INFLOW-NO-INLET` | 지정 농도도 물질 전달도 없는 화학종이 있는 경계로 속도가 들어오는 `species.transport2d` 문서나 결과; 그 경계의 `prescribed_concentration` 경로에서 화학종을 이름으로 댐([화학종 수송](species_transport2d.md#결과)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | `thermal.participating_radiation2d` 풀이에 대한 엔진의 경고: 얇은 매질의 P1, 경계층에 비해 거친 셀, 음의 복사, 그 밖의 것([거부와 경고](participating_radiation2d.md#거부와-경고)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | `flow.mhd_duct2d`나 `flow.mhd2d`의 풀이: Hartmann 층이나 측벽층의 칸이 모자람(더할 `mesh.controls` 항목 포함), 층류라고 확신할 수 없음, 전도도가 계산에 너무 큰 얇은 벽, 엔진의 그 밖의 경고([액체금속 문서](mhd2d.md#진단)) |
-| `W-ENCLOSURE-BALANCE` | `enclosure_radiation`이 있는 `thermal.steady3d` 결과에서, 거의 닫힌 함체가 면끼리 교환하는 열의 3 %를 넘는 열을 주변 온도와 주고받음; `physics.<name>.enclosure_radiation` 경로([면 사이 복사 교환](thermal_enclosure_radiation.md#결과)) |
+| `W-ENCLOSURE-BALANCE` | `enclosure_radiation`이 있는 `thermal.steady3d` 결과에서, 닫혔거나 거의 닫힌 함체가 면끼리 교환하는 열의 3 %를 넘는 열을 주변 온도와 주고받음; `physics.<name>.enclosure_radiation` 경로([면 사이 복사 교환](thermal_enclosure_radiation.md#결과)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
@@ -241,8 +241,9 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 ## 진단
 
-문서의 진단은 덧붙이기만 하는 목록 하나(`doc.diagnostics`)입니다. 어떤 단계도 항목을 지우거나
-바꾸지 않으며, 문서를 다시 검증하면 새 항목만 덧붙습니다. 코드는 physmat의 닫힌 목록입니다.
+문서의 진단은 덧붙이기만 하는 목록 하나(`doc.diagnostics`)입니다. 어떤 단계도 다른 단계의
+항목을 지우거나 바꾸지 않으며, 문서를 다시 검증하면 새 항목만 덧붙습니다. `thermal.steady3d` 실행은 사본(`result.doc`)에서
+이루어지며, 그 사본을 다시 실행하면 풀이 전에 지난 실행의 `W-ENCLOSURE-BALANCE`를 거둡니다. 코드는 physmat의 닫힌 목록입니다.
 **fix**는 모든 SI 값을 지키며 묻지 않고 적용해도 됩니다(`"25K"` → `"25 K"`, `"12 ppm/degC"` →
 `"12 ppm/K"`, 개수의 `2.0` → `2`, 문자 별칭 `"1 µm"` → `"1 um"`). **suggestion**은 뜻을 바꿀 수
 있어(`"10 mPa"` → `"10 MPa"`) 사람만 적용합니다.

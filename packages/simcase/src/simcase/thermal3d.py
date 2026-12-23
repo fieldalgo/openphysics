@@ -1188,14 +1188,15 @@ def _solve_noting(doc, name, solve):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
             continue
         where = f"physics.{name}.enclosure_radiation"
-        doc.diagnostics = [d for d in doc.diagnostics if d.code != "W-ENCLOSURE-BALANCE"]       # of an earlier run
         doc.diagnostics.append(Diagnostic("W-ENCLOSURE-BALANCE", where, str(w.message)))
     return solution
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
+    from .diagnostics import forget
     name, _p = doc.sole_physics()
+    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
     doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
