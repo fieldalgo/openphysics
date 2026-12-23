@@ -172,7 +172,8 @@ with `open` whatever follows, and no `repair` is offered for it. A face set with
 
 **A closed solid refused for its gaps.** A closed solid whose failures, after version 7's import repair
 (0.001 mm) or where that repair fails in the kernel, are only SmBrep's gap tests #0 to #3 ("Bad Gap") and its
-tolerance tests #5, #6, #59 and #82 (matched by class and number, the record valid, the faces kept), and whose
+tolerance tests #5, #6, #59 and #82 (matched by class, number and name as in section 4.9: the gap tests named
+"Bad Gap", the tolerance tests named "Tolerance"; the record valid, the faces kept), and whose
 largest gap the kernel's gap repair certifies when asked up to a `repair`'s largest `gap_mm` (1 mm), is handed to
 the `repair` that is the next command on its body, as an open solid is. The import keeps its `invalid` refusal
 for that body: when the `repair`'s result passes the kernel's whole check the model goes on, and when the
@@ -378,12 +379,14 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
 
 ### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
 
-**Status: built; the path that accepts a solid is not yet confirmed on a file.** Both readers take `accept` and
+**Status: built, and confirmed on a public file.** Both readers take `accept` and
 refuse another value, and Studio's import writes it; the CAD worker gives the listing's `acceptable` and the
-replay's `accepted`, and Studio's server writes the records' `accepted_bodies`, as below. No file in the
-repository fails only this section's tests (the hand-made solids tried fail other tests too, or none), so the
-import of an acceptable solid is checked on the public files the section was measured on, which are kept outside
-the repository. Some solids that read whole and closed fail the kernel's validity check only on
+replay's `accepted`, and Studio's server writes the records' `accepted_bodies`, as below. NIST FTC-11 (AP242 edition
+2) is listed acceptable with SmBrep #0 to #3, is imported with the key and meshes, to 93,082 tetrahedra at h 4.46 mm.
+No file in the repository fails only this section's tests (the hand-made solids tried fail other tests too, or
+none), so that check runs on the public file, which is kept outside the repository. The import judges acceptability
+only under `accept`, and the closed-solid hand-over of section 4.4 only when a `repair` follows; the listing judges
+both. The answers are the same either way; only the work done differs. Some solids that read whole and closed fail the kernel's validity check only on
 tests that do not change their shape for analysis: an edge that does not quite meet its corner, a cone whose
 apex is a hair off its axis, a curve with an almost sharp bend. Today such a solid is refused (`CAD_IMPORT`
 `invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every
@@ -422,7 +425,11 @@ result of that document says so.
   FTC-11, AP242 edition 2, whose small fillets the display mesh cuts coarsely), and 0.008 to 0.040 on the others: the bound holds with a margin of more than ten times, and no finer mesh was needed.
 - **Listing.** Each solid that meets both gives `acceptable`:
   `{"tests", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`, `tests` a list of `{"class", "number", "label", "count"}` in the order above, the two volumes and
-  the bound A × c; any other solid gives `null`. Studio shows the tests in words before the user imports.
+  the bound A × c; any other solid gives `null`. A test's `label` is the text the check prints after `#<n> `, its
+  name and its message, values included. The listing judges this only for a closed solid whose import report says
+  `needs_repair`, as the import reads it, and the solid's record must be valid; a solid the import's own repair
+  makes valid gives `null`, since the import does not refuse it. Studio shows the tests in words before the user
+  imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
   imported as read; a solid that is neither valid nor acceptable is refused as without the key, naming that
@@ -430,10 +437,17 @@ result of that document says so.
   `accepted` and the record no entry for it. An `import` holds one solid, so the key is decided solid by solid;
   importing a file of several solids, Studio writes it only on the imports whose solids need it. The key is part of the document, so it is
   in every mesh key and every record of a run that uses the body, as the document holds it.
-- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
+- **Accepted, then repaired.** A `repair` (section 5.1) that follows an accepted body's import repairs the body as
+  read, not the result of version 7's import repair, and decides as it does for any body: its own refusals,
+  `invalid` included, are at its own path (the import, which accepted the body, holds no refusal back, unlike the
+  hand-over of section 4.4). The body keeps `accepted` in the reply and the records even where the repair leaves it
+  passing every test, since it came in accepted.
+- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), in its `bodies` entry after
+  `repairs` and before `voids`, in part and assembly replies alike, and every record of a run
   in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was.
-  It is the record's last top-level key, on every kind of CAD record (each sweep point's record when its own
-  document holds an accepted body); `body` names the body as the record names bodies elsewhere, the qualified
+  It is the record's last top-level key, on every kind of CAD record. A sweep's record holds one `accepted_bodies`
+  at its top level: the bodies accepted in its finished points, each body once with the tests of the first point
+  that accepted it; a refused point adds none, and the point entries carry no such key; `body` names the body as the record names bodies elsewhere, the qualified
   `<instance>:<body>` in an assembly, one entry for each instance of an accepted part body. Studio shows the warning
   beside the run's results. A record of a run without the key is unchanged.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
@@ -527,7 +541,9 @@ A body that needs nothing is not refused: the feature is kept, changes nothing a
 
 The validity check of `invalid` is the kernel's whole check, with one excuse (the user's decision of
 2026-12-22, Q14). A sewn edge carries a tolerance a few times the gap it closed, so a result sewn at a gap
-above the body's own tolerance fails the kernel's tolerance-bound tests, SMLib tests #5, #6, #59 and #82.
+above the body's own tolerance fails the kernel's tolerance-bound tests, SmBrep's tests #5, #6, #59 and #82 named
+"Tolerance" (matched by class, number and name, as in section 4.9: SmBrep numbers its tests again in each table, so
+SmBrep #5 "Bad Gap" is another test).
 Those four tests are excused when every failure they report lies on an edge this `repair` sewed or on an
 end vertex of such an edge, and that edge's or vertex's tolerance is at most 4.1 times the gap the kernel
 reports it closed at that place. Where the kernel reports no gap for the place, or another test fails as
@@ -671,7 +687,8 @@ search and removes nothing.
   server with `CAD_SCHEMA` at `/defeature_survey` before the worker runs. The replay's refusals come next. A
   `<body>` that the document does not make is `CAD_ID_UNKNOWN`
   at `/defeature_survey`; a body the search cannot read (the kernel refuses its faces' classification) is
-  `CAD_DEFEATURE` `kernel` with `message`, without `failed`.
+  `CAD_DEFEATURE` `kernel` with `message`, without `failed`; a body the kernel cannot measure (its bounding box) is
+  `CAD_WORKER` with the kernel's message and no `params`.
 - **Same bytes.** The rest of the reply is byte for byte the reply of the same replay without the option.
 
 ### 5.3 Merging faces (not in this version)
@@ -876,11 +893,22 @@ its code and `params`. Two kinds are not refusals of a command: the defeature su
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors` and the open-shell keys
-of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
+replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
+of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
+solid handed over) and `acceptable` (section 4.9, `null` on any other solid), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `largest_tolerance_mm` of section
-5.1, the groups of `defeature`, the enclosure's and cavity's faces).
-Studio and the Python side check protocol 11 and the pinned kernel, as before.
+5.1, the groups of `defeature`, the enclosure's and cavity's faces, and an accepted body's `accepted`, section
+4.9). A `CAD_MESH_UNSUPPORTED` `surface` refusal (version 6 section 8) may carry `cause` `"off_surface"`, after
+`reason` and `face`: a side of the face too short to split has an end that is a sample of an edge lying farther from
+the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
+such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
+absent with any other cause, in parts and assemblies alike.
+Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
+`CAD_WORKER` with `params` `{"reason": "missing"}`. A worker of another release is refused `CAD_VERSION` with `params`
+`{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
+commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
+planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
+`{"reason": "worker_feature", "feature"}`, `feature` `"plc"` or `"edge_points"`. Each message names what to install.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
@@ -1376,9 +1404,10 @@ amount applied.
 
 ## 17. Curved second-order elements (draft)
 
-**Status: draft, not built; only the wire format is settled here.** The user decided on 2026-12-23 to develop
-second-order elements whose edges follow the CAD's round faces. Straight edges stay the default until measured
-results have been shown to the user. This section is new surface on the first unreleased document version: it
+**Status: built; the key is opt-in.** The readers take `element_shape`, the worker gives `edge_points`, the
+mesher prepares the mesh, and the server places the nodes and writes the record keys below. The user decided on
+2026-12-23 to develop second-order elements whose edges follow the CAD's round faces. Straight edges stay the default
+until measured results have been shown to the user. This section is new surface on the first unreleased document version: it
 belongs to version 16 while version 16 is unreleased, and moves unchanged to version 17 if version 16 is released
 first. Each reader takes the version of the key below from one constant, so the move changes that constant and the
 section's place, not its text.
@@ -1452,9 +1481,10 @@ is not at its exact point:
   middle node is at its exact point. A record of a study without the key has no `straight_faces`.
 - A face in the list that carries a condition is refused rather than solved, whatever its `kept` or `reason`
   (a loaded face of which only the rim went straight too), with `CAD_ELEMENT_SHAPE` (provisional name), `params`
-  `{"faces", "curve_tolerance_mm"}`: `faces` its entries of the list, `curve_tolerance_mm` a curve tolerance to run
-  with, a quarter of the largest chord gap on the faces that went straight (twice as many pieces round each
-  circle); without `curve_tolerance_mm` when a face has the reason `"no_point"`. The message and the warnings at a
+  `{"faces", "curve_tolerance_mm"}` and no `path`: `faces` its entries of the list, `curve_tolerance_mm` a curve
+  tolerance to run with, a quarter of the largest chord gap over the edges of those faces (the ones with a condition),
+  to three significant digits (twice as many pieces round each circle); without `curve_tolerance_mm` when one of them
+  has the reason `"no_point"`. The message and the warnings at a
   number follow in a later revision.
 
 ### 17.4 The record's nodes
