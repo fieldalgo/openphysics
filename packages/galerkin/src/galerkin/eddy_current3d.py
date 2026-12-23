@@ -52,6 +52,7 @@ from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (
 from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
 from .core.checks import real_array
+from .core.dissection import counts_across, dissected_factor
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d
@@ -157,7 +158,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     on the flux walls for an extra excitation (appended after the conductor columns) with all
     conductors at 0 V. At least one excitation is required.
 
-    solver: "direct" (default: the tree-cotree gauge and SuperLU, unchanged) or "hx-pcg" (COCG on every
+    solver: "direct" (default: the tree-cotree gauge and SuperLU) or "hx-pcg" (COCG on every
     edge off the flux walls with a real auxiliary-space preconditioner, galerkin._curl_iterate; needs the
     optional PyAMG dependency, galerkin[amg]). If any column is not accepted, every column is solved
     directly; ``solver_info`` says which ran.
@@ -332,8 +333,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         cot = edges
         Scc = S[cot][:, cot].tocsc()
         rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
-        lu = spla.splu(Scc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                       options={"SymmetricMode": True})
+        lu = _factor(Scc, mesh.nodes[space.edges[cot]].mean(axis=1))
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
@@ -453,6 +453,29 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     a[cot] = sol[:len(cot)]
     phi = (Pk @ sol[len(cot):]).astype(a.dtype)
     return a, phi
+
+
+#: The cotree block is factored in a nested-dissection order when its edges number at least this many across the
+#: shortest side of the mesh and in a section across the longest (``core.dissection.counts_across``). Below, making
+#: the order takes longer than it saves. On 28 boxes, bars and plates no mesh above lost more than 0.08 s, and none
+#: below gained.
+DISSECTION_THICKNESS, DISSECTION_SECTION = 7.5, 240
+
+
+def _dissects(points):
+    thickness, section = counts_across(points)
+    return thickness >= DISSECTION_THICKNESS and section >= DISSECTION_SECTION
+
+
+def _factor(matrix, points):
+    """The factor of the complex-symmetric cotree block, diagonal pivots preferred: in the nested-dissection order of
+    the edge midpoints ``points`` (``core.dissection``), and on a small, thin or slender mesh, or when that factor
+    fails its checks, in SuperLU's minimum-degree order without pivoting."""
+    if _dissects(points):
+        lu = dissected_factor(spla.splu, matrix, points)
+        if lu is not None:
+            return lu
+    return spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
 
 def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):
