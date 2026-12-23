@@ -21,7 +21,7 @@ from .core.quadrature import triangle_product_rule
 from .core.triangles import triangle_geometry
 from .materials import is_per_region, region_property
 from ._electrostatics_p2 import lump
-from ._p2_boundary import check_repeats, dof_points, edge_rule, held, numbers, sample, split_keys
+from ._p2_boundary import dof_points, edge_rule, held, numbers, sample, split_keys
 from ._p2_geometry import basis, curve, element_nodes, iso_geometry, measure, space
 
 CENTROID = np.full((1, 3), 1/3)
@@ -75,9 +75,7 @@ def solve(mesh, *, conductivity, prescribed, heat_source, outward_flux, convecti
         if number.shape != ():
             raise ValueError("prescribed_temperature values must be scalar")
         node_values[int(node)] = float(number)
-    repeats = []
-    fixed = held(mesh, sp, points_of, node_values, tag_keys, "prescribed_temperature", repeats)
-    check_repeats(repeats, fixed.values())
+    fixed = held(mesh, sp, points_of, node_values, tag_keys, "prescribed_temperature")
     if axisymmetric and fixed:
         node_fixed = [d for d in fixed if d < sp.nodes]
         if node_fixed and np.all(nodes[node_fixed, 0] == 0):
