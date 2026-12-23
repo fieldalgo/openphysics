@@ -20,7 +20,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | Argument | Meaning |
 |---|---|
 | `mass_density`, `dynamic_viscosity`, `element_order` | as in [`solve_navier_stokes`](navier_stokes.md) |
-| `time` | `(S+1,)` instants in s: strictly increasing, uniformly spaced (to `1e-12` relative), `S >= 1` |
+| `time` | `(S+1,)` instants in s: strictly increasing, uniformly spaced ([to rounding](transient_eddy_current.md#time-grid)), `S >= 1` |
 | `initial_velocity` | a `(N + E, 2)` array at the P2 degrees of freedom (as the result's `velocity[0]`), or a callback `(x, y) -> (..., 2)` interpolated there. It is used as given, not projected onto discretely divergence-free fields. |
 | `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes`](stokes.md), but every callback takes `(x, y, t)`. Constants stay constant in time. |
 

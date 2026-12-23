@@ -44,7 +44,7 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
   these cases.
-- **Time integration** is the same as the 2D module. The grid is uniform (to 1e-12 relative) and starts from rest:
+- **Time integration** is the same as the 2D module. The grid is uniform ([to rounding](transient_eddy_current.md#time-grid)) and starts from rest:
   `A = 0` at `time[0]`, and sources and wall values act from the first step. The scheme is backward Euler, or BDF2
   `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after one backward-Euler step (the default). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
