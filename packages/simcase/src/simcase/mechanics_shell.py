@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_laminate, views
+from . import mechanics_laminate, mechanics_mesh_check, views
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -345,6 +345,8 @@ def validate_shell(doc) -> None:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
     mechanics_laminate.validate(doc, p, path, kind, stack)
+    if doc.si["results"].get("mesh_check"):
+        _second_grid(doc)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
 
@@ -371,6 +373,30 @@ def surface_map(surface):
     return lambda q: np.stack([radius * np.sin(q[:, 0] / radius) * np.cos(q[:, 1] / radius),
                                radius * np.sin(q[:, 0] / radius) * np.sin(q[:, 1] / radius),
                                radius * np.cos(q[:, 0] / radius)], 1)
+
+
+def _second_grid(doc):
+    """The ``mechanics_mesh_check.SecondGrid`` of a document that asks for the check, or its refusal."""
+    name, p, path, kind = _entry(doc)
+    grid = views.rectangle_mesh(doc, "corners")
+    around = kind == SHELL and _closed(doc, p)
+
+    def on_vertices(cells):
+        forces = p.get("point_forces") or []
+        if not forces:
+            return True
+        x, y = (np.linspace(a, b, n + 1) for a, b, n in zip(grid.origin, grid.upper, cells))
+        points = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)
+        if kind == SHELL:
+            points = surface_map(p["surface"])(points)
+        reach = VERTEX_TOLERANCE * float(np.ptp(points, axis=0).max())
+        return all(np.linalg.norm(points - [float(v) for v in pf["position"]], axis=1).min() <= reach for pf in forces)
+    found = mechanics_mesh_check.second_grid(tuple(int(n) for n in grid.subdivisions), around=around,
+                                             on_vertices=on_vertices, triangle_limit=MAX_TRIANGLES)
+    if isinstance(found, str):
+        _refuse(f"results.mesh_check: there is no second grid: {found}. Change mesh.subdivision_count, or remove "
+                "mesh_check", "results.mesh_check", "E-DOMAIN")
+    return found
 
 
 def build_mesh(doc):
@@ -446,6 +472,44 @@ def _engine(function):
             "solve_shell": sh.solve_shell, "solve_laminated_shell": sh.solve_laminated_shell}[function]
 
 
+def _solve(doc):
+    """``(mesh, engine result)`` of a document's linear solve."""
+    mesh = build_mesh(doc)
+    function, kw = solver_inputs(doc, mesh)
+    return mesh, _engine(function)(mesh, **kw)
+
+
+def vertex_displacement(mesh, solved):
+    """The displacement at the vertices: (N, 3), or the deflection (N,) of an isotropic plate."""
+    n = len(mesh.nodes)
+    if not hasattr(solved, "deflection"):
+        return np.asarray(solved.displacement)[:n]
+    if hasattr(solved, "displacement"):
+        return np.column_stack([np.asarray(solved.displacement)[:n], np.asarray(solved.deflection)[:n]])
+    return np.asarray(solved.deflection)[:n]
+
+
+def _mesh_check(doc, mesh, solved, kw):
+    """The ``MeshCheck`` a document asks for, with its warning on the document; None otherwise."""
+    if not doc.si["results"].get("mesh_check"):
+        return None
+    name, p, path, kind = _entry(doc)
+    section = "shell" if kind == SHELL else "laminated_plate" if "layers" in kw else "isotropic_plate"
+    try:
+        check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
+                                         displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
+                                         linear_only="failure" in p)
+    except ValueError as exc:
+        if isinstance(exc, DocumentError):
+            raise
+        raise DocumentError(f"results.mesh_check: the second solve failed: {exc}", path="results.mesh_check",
+                            code="E-CONTRACT") from exc
+    if check.large:
+        from physmat.units import Diagnostic
+        doc.diagnostics.append(Diagnostic(mechanics_mesh_check.CODE, "mesh.subdivision_count", check.statement()))
+    return check
+
+
 def run_shell(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -465,12 +529,17 @@ def run_shell(doc, verbose=True):
     if "failure" in p:
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
-    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
+    t_solve = time.perf_counter() - t0
+    check = _mesh_check(doc, mesh, solved, kw)
+    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     peak = result.peak()
     printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
                f"strain energy {float(solved.strain_energy):.6g} J"]
     if failure is not None:
         printed += failure.lines()
+    entry = result.mesh_check_entry()
+    if entry is not None:
+        printed.append("mesh check: " + (entry["statement"] if entry["checked"] else entry["note"]))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -486,9 +555,10 @@ def run_shell(doc, verbose=True):
 class ShellRunResult:
     """The result of a ``mechanics.plate2d`` or ``mechanics.shell3d`` run: the mesh (metres), galerkin's result
     (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
-    keyword arguments, and with ``failure`` its ``mechanics_laminate.Failure``."""
+    keyword arguments, with ``failure`` its ``mechanics_laminate.Failure`` and with ``results.mesh_check`` the
+    ``mechanics_mesh_check.MeshCheck``."""
 
-    def __init__(self, doc, mesh, solved, function, inputs, timings, failure=None):
+    def __init__(self, doc, mesh, solved, function, inputs, timings, failure=None, mesh_check=None):
         self.doc = doc
         self.mesh = mesh
         self.solved = solved
@@ -496,10 +566,20 @@ class ShellRunResult:
         self.inputs = inputs
         self.timings = timings
         self.failure = failure
+        self.mesh_check = mesh_check
         self.log = []
         self.physics_type = _entry(doc)[3]
         self.result_format = RESULT_FORMATS[self.physics_type]
         self.field_layout = FIELD_LAYOUTS[self.physics_type]
+
+    def mesh_check_entry(self) -> dict | None:
+        """The summary's ``mesh_check``: the comparison, one note on a curved shell that was not checked, else None."""
+        if self.mesh_check is not None:
+            return self.mesh_check.summary()
+        p = _entry(self.doc)[1]
+        if self.physics_type == SHELL and p["surface"]["type"] != "plane":
+            return dict(mechanics_mesh_check.NOT_CHECKED)
+        return None
 
     def peak(self) -> float:
         s = self.solved
@@ -570,6 +650,9 @@ class ShellRunResult:
                                               "transverse_shear_stiffness")}
         if self.failure is not None:
             result["failure"] = self.failure.summary(self.mesh)
+        entry = self.mesh_check_entry()
+        if entry is not None:
+            result["mesh_check"] = entry
         results_common.dumps_summary(result)
         return result
 

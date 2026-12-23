@@ -272,7 +272,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`입니다. 이 모듈은 그중 16개를
 `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`,
-`mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
+`mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, 판·쉘 문서의 `W-MESH-CHANGE`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
 `I-FSI-THIN-SOLID`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
 
