@@ -20,7 +20,7 @@ import warnings
 import numpy as np
 
 from ._public import refuse_text
-from .core.checks import positive_real
+from .core.checks import finite_scalar, positive_real
 
 __all__ = ["DelanyBazleyMiki", "JohnsonChampouxAllard", "PorousMaterialWarning", "frame_resonance_frequency"]
 
@@ -42,6 +42,8 @@ PERMEABILITY_RANGE = (0.05, 1e4)
 GAS_TOLERANCE = 1e-2
 #: |k| h of an element in a porous region, k the material's wavenumber, above which a solve warns: linear, quadratic
 LARGEST_MATERIAL_STEP = {1: 0.3, 2: 1.0}
+#: of a MovingFrame; displacement elements lock where the frame hardly changes its volume
+LARGEST_POISSON_RATIO = 0.45
 #: -Im Z over Re Z of a thin layer on an absorber from which it is taken for a sheet with a mass
 SHEET_RATIO = 10.0
 
@@ -182,6 +184,69 @@ class JohnsonChampouxAllard(_Porous):
         return complex(density), complex(bulk)
 
 
+@dataclass(frozen=True, init=False)
+class MovingFrame:
+    """A porous material whose frame moves, as Biot's equations have it: ``absorber``, the JohnsonChampouxAllard of its pores without a
+    frame_mass_density, and the frame in vacuum: frame_mass_density (kg/m^3, the bulk density of the dry frame), youngs_modulus
+    (Pa), poisson_ratio (0 to 0.45) and mechanical_loss_factor (0 to 1).
+
+    For ``solve_boundary_layer_acoustics`` with coordinate_system "cartesian". Both constants of the frame belong to one frequency:
+    a foam measured at 5 Hz is stiffer at 1000 Hz."""
+    absorber: JohnsonChampouxAllard
+    frame_mass_density: float
+    youngs_modulus: float
+    poisson_ratio: float
+    mechanical_loss_factor: float
+
+    def __init__(self, *, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor):
+        if not isinstance(absorber, JohnsonChampouxAllard):
+            raise ValueError("absorber must be a JohnsonChampouxAllard: the coupling of frame and air needs its porosity")
+        if absorber.frame_mass_density is not None:
+            raise ValueError("absorber has a frame_mass_density, which makes its frame limp: give the density to MovingFrame instead")
+        object.__setattr__(self, "absorber", absorber)
+        for name, value in (("frame_mass_density", frame_mass_density), ("youngs_modulus", youngs_modulus)):
+            object.__setattr__(self, name, _positive(name, value))
+        for name, value, most in (("poisson_ratio", poisson_ratio, LARGEST_POISSON_RATIO), ("mechanical_loss_factor", mechanical_loss_factor, 1.0)):
+            refuse_text(name, value)
+            value = finite_scalar(value, name)
+            if not 0 <= value <= most:
+                raise ValueError(f"{name} must lie in 0 to {most:g}, not {value:g}" + (
+                    ": a frame that keeps its volume needs elements this solver does not have" if name == "poisson_ratio" and value > most else ""))
+            object.__setattr__(self, name, value)
+
+
+def _biot(material, density, mass_density):
+    """(r, g, lambda, N) of ``_moving_frame2d`` for a MovingFrame and the rigid-frame ``density`` of its pores in a gas of ``mass_density``."""
+    phi, nu = material.absorber.porosity, material.poisson_ratio
+    rho22 = phi ** 2 * density
+    rho12 = phi * mass_density - rho22
+    shear = material.youngs_modulus * (1 - 1j * material.mechanical_loss_factor) / (2 * (1 + nu))
+    return material.frame_mass_density - rho12 - rho12 ** 2 / rho22, phi * rho12 / rho22 - (1 - phi), 2 * nu / (1 - 2 * nu) * shear, shear
+
+
+def moving_frames(porous_regions, porous, frequency, mass_density, longest_edge, stacklevel):
+    """[(cells, r, g, lambda, N)] of the regions of ``porous`` (``region_fluids``) with a MovingFrame, with the mesh warning for their
+    three waves. For the solvers; not in ``__all__``."""
+    out, w2 = [], (2 * np.pi * frequency) ** 2
+    for name, (cells, rho, bulk) in porous.items():
+        material = porous_regions[name]
+        if not isinstance(material, MovingFrame):
+            continue
+        if material.frame_mass_density < mass_density:
+            raise ValueError(f"porous_regions[{name!r}]: frame_mass_density, {material.frame_mass_density:.3g} kg/m^3, is below the gas's, "
+                             f"{mass_density:.3g} kg/m^3: check the unit (kg/m^3)")
+        r, g, lam, n = _biot(material, rho, mass_density)
+        stiff = lam + 2 * n
+        squares = np.append(np.roots([stiff / (w2 * rho), -(stiff / bulk + r / rho + g * g), w2 * r / bulk]), w2 * r / n)
+        k, step, limit = float(np.sqrt(np.abs(squares).max())), longest_edge(cells), LARGEST_MATERIAL_STEP[2]
+        if k * step > limit * (1 + 1e-9):
+            warnings.warn(f"the longest edge in porous region {name!r}, {step:.3g} m, is {k * step:.3g} times 1/|k| of the slowest wave in "
+                          f"its moving frame, {1 / k:.3g} m (at most {limit:g}): use edges of at most {limit / k:.3g} m there",
+                          PorousMaterialWarning, stacklevel=stacklevel)
+        out.append((cells, r, g, lam, n))
+    return out
+
+
 def frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, poisson_ratio):
     """The first resonance (Hz) of the frame of a layer of ``thickness`` (m) that is bonded to a wall and free at its face:
     sqrt(P / frame_mass_density) / (4 thickness), P = E (1 - nu) / ((1 + nu) (1 - 2 nu)), in vacuum and without losses.
@@ -218,18 +283,23 @@ def sheet_text(region):
             "touches it loosely, or with a gap, there is nothing to change")
 
 
-def region_fluids(porous_regions, regions, region_names, longest_edge, frequency, fluid, order, stacklevel):
+def region_fluids(porous_regions, regions, region_names, longest_edge, frequency, fluid, order, stacklevel, moving=False):
     """{region name: (cells, rho, K)} of a solver's ``porous_regions``, checked, with the mesh warning.
 
     ``fluid(cells)`` is the (mass density, speed of sound) of the air there and ``longest_edge(cells)`` the longest element
     edge; ``stacklevel`` makes the warnings point at the solver's caller. A name that several regions share means all of
-    them. For the solvers; not in ``__all__``."""
+    them. With ``moving`` a MovingFrame stands for its absorber. For the solvers; not in ``__all__``."""
     if not isinstance(porous_regions, Mapping):
         raise ValueError("porous_regions must map region names to porous materials")
     if regions is None or region_names is None:
         raise ValueError("porous_regions needs a mesh with regions and region_names")
     names, out = list(region_names), {}
     for name, material in porous_regions.items():
+        if isinstance(material, MovingFrame):
+            if not moving:
+                raise ValueError(f"porous_regions[{name!r}]: a MovingFrame is solved by solve_boundary_layer_acoustics alone, with "
+                                 "coordinate_system='cartesian'")
+            material = material.absorber
         if not isinstance(material, _Porous):
             raise ValueError(f"porous_regions[{name!r}] must be a DelanyBazleyMiki or a JohnsonChampouxAllard")
         if name not in names:
