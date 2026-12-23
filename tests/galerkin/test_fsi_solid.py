@@ -210,3 +210,18 @@ def test_an_enclosed_fluid_is_refused():
     with pytest.raises(ValueError, match="is enclosed"):
         solve_fsi_steady_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
                             youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
+
+
+def test_a_prescribed_interface_velocity_is_refused():
+    """The coupling sets the fluid's velocity on the interface from the solid; a prescribed_velocity entry named
+    "interface" was silently overwritten, so both solvers refuse it."""
+    m = fc.benchmark_meshes(1)[0]
+    bc = dict(fc.flow_conditions(0.2), interface=(9.0, 9.0))
+    with pytest.raises(ValueError, match='must not name "interface"'):
+        solve_fsi_steady_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                            youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
+    from galerkin.fsi import solve_transient_fsi_2d
+    with pytest.raises(ValueError, match='must not name "interface"'):
+        solve_transient_fsi_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                               youngs_modulus=1e6, poisson_ratio=0.4, solid_mass_density=1000.0,
+                               prescribed_displacement={"cylinder": (0.0, 0.0)}, time=np.array([0.0, 0.01]))
