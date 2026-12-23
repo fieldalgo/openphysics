@@ -13,9 +13,61 @@ from scipy.sparse.linalg import LinearOperator, eigsh
 from . import _p2_geometry as _p2
 from .core.quadrature import triangle_symmetric_rule
 
-DENSE = 300                         # solids with fewer unknowns are solved with a dense eigensolver
+DENSE = 40                          # solids with fewer unknowns are solved with a dense eigensolver
 RESIDUAL = 1e-6
 UNRESOLVED = 0.1                    # the share of the surface motion that no mesh resolves, above which a mode is reported
+
+
+class RefinedSolve:
+    """K^-1 f by the factors of K and iterative refinement, the residual f - K x computed in twice the working precision.
+
+    The low modes of a slender solid need it: their stiffness is smaller than that of an element by (length/element)^4,
+    which at a length of 400 thicknesses leaves three digits of a plain solve, and residuals in working precision stop the
+    refinement at five. The doubled precision is Dekker's product and Knuth's sum, the same on every platform."""
+    STEPS = 12
+
+    def __init__(self, matrix, factors):
+        K = matrix.tocsr()
+        K.sum_duplicates()
+        self.factors = factors
+        count = np.diff(K.indptr)
+        inside = np.arange(count.max())[None, :] < count[:, None]
+        self.values, self.columns = np.zeros(inside.shape), np.zeros(inside.shape, dtype=int)     # rows padded with zeros
+        self.values[inside], self.columns[inside] = K.data, K.indices
+        self.high = self._high(self.values)
+        self.low = self.values - self.high
+
+    @staticmethod
+    def _high(a):
+        c = 134217729.0*a                                   # 2^27 + 1
+        return c - (c - a)
+
+    def residual(self, f, x):
+        y = x[self.columns]
+        p = self.values*y
+        high = self._high(y)
+        low = y - high
+        lost = ((self.high*high - p) + self.high*low + self.low*high) + self.low*low        # p + lost = values*y exactly
+        total, rest = f.copy(), -np.sum(lost, axis=1)
+        for q in p.T:
+            new = total - q
+            b = new - total
+            rest += (total - (new - b)) - (q + b)
+            total = new
+        return total + rest
+
+    def __call__(self, f):
+        x = self.factors.solve(f)
+        last = np.inf
+        for _ in range(self.STEPS):
+            step = self.factors.solve(self.residual(f, x))
+            size = np.max(np.abs(step))
+            if not size < 0.5*last:
+                break
+            x, last = x + step, size
+            if size <= 1e-15*np.max(np.abs(x)):
+                break
+        return x
 
 
 class Vibration:
@@ -41,20 +93,18 @@ class Vibration:
         if count > n:
             raise ValueError(f"mode_count must not exceed the number of free displacement components ({n})")
         K = model.tangent(z, beta)[0].tocsc()
-        whole = model.factor(K)
+        solve = RefinedSolve(K, model.factor(K))
 
         def inverse(x):
-            """K_c^-1 x: the full tangent solved with a load on the solid alone, and refined once. Unrefined, the square of
-            the lowest frequency of a loaded cantilever was 8e-7 off (against residuals in extended precision)."""
-            f = np.zeros((K.shape[0],) + np.shape(x)[1:])
+            """K_c^-1 x: the full tangent solved with a load on the solid alone, refined until it no longer improves."""
+            f = np.zeros(K.shape[0])
             f[s] = x
-            y = whole.solve(f)
-            return (y + whole.solve(f - K @ y))[s]
+            return solve(f)[s]
         wanted = min(n, count + 1)                          # the next one places the shift of the count below
         if n <= DENSE or 3*wanted >= n:
             # the largest eigenvalues of L^T K_c^-1 L are 1/values: the low modes keep their digits
             L = np.linalg.cholesky(self.mass.toarray())
-            C = L.T @ inverse(L)
+            C = L.T @ np.column_stack([inverse(column) for column in L.T])
             values, vectors = np.linalg.eigh(0.5*(C + C.T))
             values, vectors = 1.0/values[::-1][:count], scipy.linalg.solve_triangular(L.T, vectors[:, ::-1][:, :count])
         else:
@@ -81,11 +131,12 @@ class Vibration:
                 raise ValueError("the eigensolver missed a natural frequency; ask for another mode_count")
             values, vectors = values[:count], vectors[:, :count]
         # in displacements: the residual in forces drowns in the rounding of the stiff motions
-        error = vectors - inverse(self.mass @ vectors)*values
+        error = vectors - np.column_stack([inverse(column) for column in (self.mass @ vectors).T])*values
         residual = np.sqrt(np.sum(error*(self.mass @ error), axis=0))
         if not np.all(residual <= RESIDUAL):
-            raise ValueError(f"an eigenpair has the residual {np.max(residual):.2g}, above {RESIDUAL:g}: the state is too close to "
-                             "the loss of stability, or the mesh is badly shaped")
+            raise ValueError(f"an eigenpair has the residual {np.max(residual):.2g}, above {RESIDUAL:g}: the stiffness is too close to "
+                             "singular for double precision, because the solid is very slender, a mesh element very flat or the state very "
+                             "near the loss of stability")
         return values, vectors, residual
 
     def unresolved(self, vectors):
