@@ -1195,11 +1195,12 @@ def write_cad_msh(record, path):
 
 # ---- VTU read (standard library and numpy) ----------------------------------------------------------------
 
-#: VTK linear cell types read by ``read_vtu``: id -> (meshio name, nodes per cell)
+#: VTK cell types read by ``read_vtu``: id -> (meshio name, nodes per cell); the linear types, and the quadratic
+#: edge (21) and triangle (22) in VTK's node order (the vertices, then the midpoints of (0, 1), (1, 2), (2, 0))
 _VTK_CELLS = {1: ("vertex", 1), 3: ("line", 2), 5: ("triangle", 3), 9: ("quad", 4), 10: ("tetra", 4),
-              12: ("hexahedron", 8), 13: ("wedge", 6), 14: ("pyramid", 5)}
+              12: ("hexahedron", 8), 13: ("wedge", 6), 14: ("pyramid", 5), 21: ("line3", 3), 22: ("triangle6", 6)}
 _VTK_REFUSED = {2: "VTK_POLY_VERTEX", 4: "VTK_POLY_LINE", 6: "VTK_TRIANGLE_STRIP", 7: "VTK_POLYGON", 8: "VTK_PIXEL",
-                11: "VTK_VOXEL", 21: "VTK_QUADRATIC_EDGE", 22: "VTK_QUADRATIC_TRIANGLE", 23: "VTK_QUADRATIC_QUAD",
+                11: "VTK_VOXEL", 23: "VTK_QUADRATIC_QUAD",
                 24: "VTK_QUADRATIC_TETRA", 25: "VTK_QUADRATIC_HEXAHEDRON", 26: "VTK_QUADRATIC_WEDGE",
                 27: "VTK_QUADRATIC_PYRAMID", 42: "VTK_POLYHEDRON", 68: "VTK_LAGRANGE_CURVE",
                 69: "VTK_LAGRANGE_TRIANGLE", 71: "VTK_LAGRANGE_TETRAHEDRON"}
@@ -1211,7 +1212,8 @@ class VtuData:
     """A VTU file's mesh and arrays as ``read_vtu`` gives them and ``write_vtu`` takes them.
 
     ``points`` (N, 3); ``cells`` a list of ``(type, (n, k) array)`` blocks of consecutive cells of one type
-    (meshio's names: vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid), in file order;
+    (meshio's names: vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid, line3, triangle6), in file
+    order;
     ``point_data`` {name: (N,) or (N, c)}; ``cell_data`` {name: [one array per block]}; ``field_data``
     {name: value}: the ``units`` and ``conventions`` blocks of our exports as their JSON values, any other
     FieldData array as an array. Arrays keep the numeric type stored in the file, in native byte order; names
@@ -1239,9 +1241,11 @@ def read_vtu(path):
 
     One ``Piece``; ``ascii``, ``binary`` and ``appended`` (``raw`` or ``base64``) arrays; ``UInt32`` or
     ``UInt64`` headers; no compressor or ``vtkZLibDataCompressor``; ``LittleEndian`` or ``BigEndian``; the
-    linear cell types of ``VtuData``. The ``units`` and ``conventions`` FieldData of our exports come back as
-    JSON values. Refused by name (``ValueError``): another ``VTKFile`` type, several pieces, the LZ4 and
-    LZMA compressors, polygon, polyhedron, quadratic and other cell types, damaged base64 or zlib data,
+    linear cell types of ``VtuData`` and the quadratic edge (21) and triangle (22), whose nodes keep VTK's order
+    (vertices, then the midpoints of the edges (0, 1), (1, 2), (2, 0)). The ``units`` and ``conventions``
+    FieldData of our exports come back as JSON values. Refused by name (``ValueError``): another ``VTKFile``
+    type, several pieces, the LZ4 and LZMA compressors, polygon, polyhedron, the other quadratic and higher-order
+    cell types and other cell types, damaged base64 or zlib data,
     sizes that disagree with ``NumberOfPoints``/``NumberOfCells``, offsets that do not end at the
     connectivity length and node numbers out of range. Needs no extra (``write_vtu`` needs meshio).
     """
@@ -1414,7 +1418,7 @@ def read_vtu(path):
     for code in np.unique(types).tolist():
         if code not in _VTK_CELLS:
             _vtu_refuse(path, f"cell type {_VTK_REFUSED.get(code, f'VTK cell type {code}')} ({code}) is not read; "
-                              f"read types are the linear {', '.join(n for n, _ in _VTK_CELLS.values())}")
+                              f"read types are {', '.join(n for n, _ in _VTK_CELLS.values())}")
     sizes = np.array([_VTK_CELLS[t][1] for t in types.tolist()], dtype=np.int64)
     if n_cells and (not np.array_equal(offsets, np.cumsum(sizes)) or offsets[-1] != len(connectivity)):
         _vtu_refuse(path, f"offsets do not match the cell types or do not end at the connectivity length "
