@@ -398,12 +398,6 @@ def solver_arguments(doc, plain, route, built) -> tuple:
 
 # ----------------------------------------------------------------------------- the run
 
-def _advice(exc) -> str:
-    if exc.separated:
-        return "End the path before the parts separate, or give the loose part a support"
-    return "Refine the interface or give smaller steps"
-
-
 def _engine_solve(mesh, kwargs) -> tuple:
     """``(result, the engine's RuntimeWarning texts, None or its CohesiveConvergenceError)``; a path that stopped
     gives the result of its converged steps. The warnings go to the log and the summary, and are given on."""
@@ -451,9 +445,9 @@ def _solve(doc, plain, route, built, mesh_seconds, verbose):
     if exc is not None:
         if solution is None:
             _refuse(f"{where}: the path stopped before its first step ({exc}); nothing converged, so nothing is kept. "
-                    f"{_advice(exc)}", where, "E-PATH-STOPPED")
+                    f"{c2.stop_advice(exc)}", where, "E-PATH-STOPPED")
         k, steps = int(exc.step_index), kwargs["control_displacement"]
-        stopped = (steps[k - 1], steps[k], str(exc), _advice(exc))
+        stopped = (steps[k - 1], steps[k], str(exc), c2.stop_advice(exc))
     result = Cohesive3DRunResult(doc, mesh, solution, kwargs, strips, t3._region_materials(doc, plain), route,
                                  {"mesh": mesh_seconds, "solve": time.perf_counter() - t0}, stopped and stopped[:3], notes)
     # softening_zone_element_count is infinite while nothing softens
