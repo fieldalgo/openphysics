@@ -3539,6 +3539,7 @@
   "inward_species_flux": "species_flux",
   "inward_species_rate_per_depth": "species_rate_per_depth",
   "inward_volumetric_flux": "volumetric_flux",
+  "isobaric_expansion_coefficient": "isobaric_expansion_coefficient",
   "isotropic_hardening_modulus": "isotropic_hardening_modulus",
   "iteration_count": "iteration_count",
   "iteration_limit": "iteration_limit",
