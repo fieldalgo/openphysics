@@ -306,31 +306,56 @@ def refusal(tensor) -> str:
 
 
 def test_hm11_turned_axes_are_found_and_named():
+    entry = homogenized_material(Result(PLY)).material
     rng = np.random.default_rng(23)
     for _ in range(100):
         r = rotation(rng)
         turned = rotate_elasticity_tensor(elasticity_tensor=PLY, orientation=r)
-        axes, share, determined = effective.turned_axes(turned)
-        assert determined and share <= 1e-9 and np.linalg.det(axes) == pytest.approx(1, abs=1e-12)
+        axes, share = effective.turned_axes(turned)
+        assert share <= 1e-9 and np.linalg.det(axes) == pytest.approx(1, abs=1e-12)
         match = np.abs(axes.T @ r)                                    # the same three lines, in some order
         assert np.sin(np.arccos(np.clip(match.max(axis=0), 0, 1))).max() <= 1e-6
         text = refusal(turned)
         assert "It is orthotropic along turned axes" in text
         one, two = (json.loads(v) for v in re.findall(r"axis_\d (\[[^]]*\])", text))
-        assert np.allclose(np.column_stack([one, two]), axes[:, :2], atol=1e-5)
+        assert np.array_equal(np.column_stack([one, two]), axes[:, :2])
+        Document.from_dict(slab({"cell": entry}, [("block", 1, "cell")],                # a document takes them as printed
+                                material_axes={"block": {"axis_1": one, "axis_2": two}})).validate()
 
 
-def test_hm11_no_axes_and_undetermined_axes():
+def test_hm11_no_axes_and_equal_principal_values():
     rng = np.random.default_rng(5)
     other = rotate_elasticity_tensor(elasticity_tensor=PLY, orientation=rotation(rng))
     text = refusal(PLY + other)
-    assert "Turning does not help" in text and "It is orthotropic" not in text
+    assert "No turned axes were found" in text and "It is orthotropic" not in text
     tetragonal = orthotropic_elasticity_tensor(youngs_modulus=(50e9, 50e9, 9e9), poisson_ratio=(0.1, 0.3, 0.3),
                                                shear_modulus=(3e9, 4e9, 4e9))
     c, s = np.cos(np.pi / 6), np.sin(np.pi / 6)
     text = refusal(rotate_elasticity_tensor(elasticity_tensor=tetragonal,
                                             orientation=np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])))
-    assert "is undecided" in text and "Turning does not help" not in text and "It is orthotropic" not in text
+    assert "It is orthotropic along turned axes (15 degrees" in text     # its mirror planes are 45 degrees apart
+
+
+@pytest.mark.parametrize("name", ["ply", "nearly tetragonal", "nearly cubic"])
+def test_a_small_coupling_does_not_hide_the_turned_axes(name):
+    """Review of 2026-12-23: the contractions' axes turn by coupling / eigenvalue gap, so a cell a little off an
+    orthotropic one, and turned, was refused as having no axes. The axes it was made with are within the limit."""
+    base = {"ply": PLY, "nearly tetragonal": orthotropic_elasticity_tensor(
+                youngs_modulus=(50e9, 50.9e9, 9e9), poisson_ratio=(0.1, 0.3, 0.3), shear_modulus=(3e9, 4e9, 4.1e9)),
+            "nearly cubic": orthotropic_elasticity_tensor(
+                youngs_modulus=(50e9,) * 3, poisson_ratio=(0.3,) * 3, shear_modulus=(22e9, 20e9, 21e9))}[name]
+    rng = np.random.default_rng(7)
+    scale = np.sqrt(np.outer(np.diag(base), np.diag(base)))
+    for share in (0.003, 0.0099):
+        for _ in range(15):
+            coupling = np.zeros((6, 6))
+            for i, j in COUPLINGS:
+                coupling[i, j] = coupling[j, i] = rng.normal() * scale[i, j]
+            cell = base + coupling * share / effective.deviation(base + 1e-6 * coupling, base) * 1e-6
+            assert effective.deviation(cell, effective.record_part(cell)) == pytest.approx(share, rel=1e-6)
+            turned = rotate_elasticity_tensor(elasticity_tensor=cell, orientation=rotation(rng))
+            axes, found = effective.turned_axes(turned / 2 + turned.T / 2)
+            assert found <= effective.DEVIATION_LIMIT and np.allclose(axes.T @ axes, np.eye(3), atol=1e-13)
 
 
 # --------------------------------------------------------------------------- conductivity, refusals
@@ -395,6 +420,28 @@ def test_folders_and_documents_refused(saved, tmp_path):
     assert (code, out) == (2, "") and "exists" in err
     code, out, err = command(folder, "--name", "b")
     assert (code, out) == (2, "") and "go together" in err
+
+
+@pytest.mark.parametrize("damage", ["empty", "cut", "no archive"])
+def test_a_damaged_fields_file_is_refused(saved, tmp_path, damage):
+    _result, folder = saved
+    whole = (folder / "fields.npz").read_bytes()
+    (tmp_path / "summary.json").write_bytes((folder / "summary.json").read_bytes())
+    for cut in {"empty": [0], "cut": [len(whole) // 4, len(whole) // 2, len(whole) - 30], "no archive": [None]}[damage]:
+        (tmp_path / "fields.npz").write_bytes(b"nothing of the kind" if cut is None else whole[:cut])
+        with pytest.raises(HomogenizedMaterialError, match="no elasticity_tensor in fields.npz"):
+            homogenized_material(tmp_path)
+
+
+@pytest.mark.parametrize("key", ["name", "cell_size"])
+def test_a_summary_without_its_cell_is_refused(saved, tmp_path, key):
+    _result, folder = saved
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    del summary[key]
+    (tmp_path / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (tmp_path / "fields.npz").write_bytes((folder / "fields.npz").read_bytes())
+    with pytest.raises(HomogenizedMaterialError, match="the cell's name and cell_size"):
+        homogenized_material(tmp_path)
 
 
 def test_the_public_names():
