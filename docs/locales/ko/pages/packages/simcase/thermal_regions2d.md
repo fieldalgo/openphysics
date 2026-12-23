@@ -131,7 +131,8 @@ simcase run examples/simcase/thermal_regions.json -o heated_plate
   [버전 1 형상 블록](geometry_document.md)은 더 많은 경계에 이름을 붙일 수 있습니다([이름 붙은 경계](#이름-붙은-경계)).
 - `mesh`: `element_size`(길이, 필수), `minimum_angle`(기본 `"28 deg"`, 최대 33도);
   `element_count_limit`(기본 600000)보다 추정 요소 수가 큰 메시는 거부합니다(`E-MESH-ESTIMATE`).
-  `subdivision_count`와 `grading`은 거부합니다. 버전 1 블록은 `mesh.controls`(선택마다 `element_size`,
+  `subdivision_count`는 거부합니다. `em.modes2d`만 읽는 `grading`은 쓰지 않으며 경고
+  `W-MESH-GRADING-UNUSED`를 냅니다. 버전 1 블록은 `mesh.controls`(선택마다 `element_size`,
   `refinement_distance`, `circle_segment_count`)를 더할 수 있습니다.
 - `study` `{"type": "single"}`; `results.plots`는 false여야 합니다. `results.mesh_check`(정상 열, 축대칭 제외)는 문서를 더 고운
   메시에서 다시 풉니다: [메시가 충분히 고운가?](mesh_check.md).
