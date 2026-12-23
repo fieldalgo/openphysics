@@ -526,8 +526,8 @@ def _engine_warnings(doc, caught):
     if closing:
         steps = sorted({int(i) for w in closing for i in w.step_indices})
         doc.diagnostics.append(Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
-            f"at load steps {steps} a crack closes under compression, and the split keeps too little of it across "
-            f"the broken band; the reaction there is wrong: use split 'spectral' ({closing[0]})")))
+            f"at load steps {steps} a crack is pressed shut and the split drops part of its contact; the reaction "
+            f"there is too low: use split 'spectral' ({closing[0]})")))
     for w in caught:
         if isinstance(w.message, (PhaseFieldResolutionWarning, PhaseFieldLoadStepWarning,
                                   PhaseFieldCrackClosureWarning)):

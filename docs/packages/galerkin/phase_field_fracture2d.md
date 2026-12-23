@@ -142,21 +142,24 @@ node (h_e the longest edge).
   (the body-wide share above then misses it). With k = 0 the share is taken for k = 1e-6: a crack pressed shut
   (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
   displacement solve fails is named in the error.
-- `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when at least 10 %
-  (`CLOSURE_SHARE`) of the broken area (triangles of mean d ≥ 0.9) is compressed across the crack (the smaller
-  principal strain negative, larger in size than the larger one, and more than twice, `CLOSURE_STRAIN`, the largest
-  principal strain of the intact body, so the band interpenetrates): those splits lose the contact of a closing
-  crack (`"none"` all of it, `"volumetric-deviatoric"` its deviatoric part), so the reaction there is wrong. A plate
-  with a through crack and free sides pressed by a displacement carries 0 (none), 0.21 (volumetric-deviatoric) and
-  0.83 (spectral) of the intact plate's reaction; an independent 3D check of a block gave −0.94, −1.11 and −2.00 N
-  against 2.10 N. A broken band left unloaded after a full break is not counted. Use `"spectral"` where a crack
-  closes. The two thresholds were chosen post hoc, after the shipped example (its first form, without
-  `CLOSURE_STRAIN`, warned there after the full break); on cases not seen then, with predictions written first (an
-  oblique crack pressed, a half-width crack pressed, a through crack pressed and sheared, and an oblique crack opened
-  as the control), the warning came where predicted in every case. Spectral is not exact under closure either: it
-  carries 0.81 to 0.89 of the intact reaction in those cases (its band keeps the compressive principal strains, not
-  the shear and the lateral coupling across it), and the warning stays silent for it because it keeps the contact
-  itself.
+- `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when a crack is
+  pressed shut and the split drops part of its contact: in the broken triangles (mean d ≥ 0.9) with negative
+  volumetric strain, the compressive energy the split drops against the spectral split's, Σ area ·
+  max(ψ⁻_spectral − ψ⁻_split, 0), is at least `CLOSURE_LOSS` (1 %) of the strain energy of the step. The reaction
+  there is too low (or, under a traction, the displacement too large). Use `"spectral"`; on the shipped example
+  its displacement solve needs `residual_stiffness` 1e-4 (17,060 against 16,970 N/m at the first factor), and the
+  warning says so. Measured in 2D (reaction over the intact plate's, volumetric-deviatoric / spectral): a through
+  crack with a 0.05 mm punch 0.83 / 0.97, an inner crack with a 0.2 mm punch 0.83 / 0.97 and with a 0.05 mm punch
+  0.86 / 0.97, a beam with a crack on its pressed side 0.97 / 1.00, a side-held through crack pressed uniformly
+  0.92 / 1.00; volumetric-deviatoric warns in all five, spectral in none. An open crack (positive volumetric strain
+  in the band) is not counted: spectral keeps compressive principal energy across an open band too, which is no
+  lost contact. The rule and its 1 % were set post hoc, after the cases above and after a first form (the share of
+  the broken area compressed beyond twice the body's largest strain) stayed silent where the reaction was 6–17 %
+  low; the restriction to negative volumetric strain was added after an opened oblique crack warned. Spectral is
+  not exact under closure either: it carries 0.97 to 1.00 of the intact reaction in these cases and 0.81 to 0.89 with an oblique, a
+  half-width and a sheared crack pressed (its band keeps
+  the compressive principal strains, not the shear and the lateral coupling across it), and it stays silent
+  because it keeps the contact itself.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
