@@ -79,8 +79,7 @@ The product `K V` itself subtracts numbers of the size `eps V` and loses as many
 ratio has. The solve is corrected once with its own factor and keeps the potential as a sum of two arrays until
 the fields, charges and energy are formed. A layered plate with a permittivity ratio of `1e6` gives its exact
 capacitance to `1e-15`, with the dense layer on either conductor; the product lost up to `7e-9` there and the
-checks above refused it. [2D electrostatics](electrostatics.md) and the
-[open boundary](electrostatics_3d_open.md) still form the product.
+checks above refused it. The [open boundary](electrostatics_3d_open.md) still forms the product.
 
 A real permittivity gives a symmetric positive definite system, factored by SuperLU with a symmetric
 minimum-degree ordering and no pivoting. A complex one keeps the default ordering with partial pivoting.

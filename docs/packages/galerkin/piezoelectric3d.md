@@ -216,3 +216,6 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
   unknowns) takes about 35 s and about 1 GB in SuperLU on one thread. There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or
   stiffness of its own.
+- Electrode charges lose digits when permittivities differ greatly and no check reports it. Two dielectric layers in
+  series without piezoelectric coupling, the dense one on the driven electrode (four cells a layer): relative charge
+  error up to `2e-11` at a ratio of `1e4`, `5e-9` at `1e6` and `4e-7` at `1e8`.
