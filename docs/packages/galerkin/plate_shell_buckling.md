@@ -82,7 +82,8 @@ together, more so on fine meshes, and such a run then stalls; the solver moves b
 invert) instead. **Either way the factors are counted:** the negative pivots of K + λK_σ are as many as the factors
 between 0 and λ, and that count, taken just above the last factor returned, must agree. The factor of the reversed load is
 counted in the same way. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
-accepts a positive θ above the smallest |θ| of its set. A prestress that is nowhere compressive
+accepts a positive θ above the smallest |θ| of its set, and is counted too. If factors are missing then, or cannot be
+counted, the model is refused rather than answered in part. A prestress that is nowhere compressive
 is refused at once. The model is scaled as for the [frequencies](plate_shell_modes.md#method).
 
 ## Speed
@@ -102,7 +103,8 @@ because the count needs a second factorization. The frequencies use the same ord
 
 The answers changed in the last digits: over all test cases, load factors by at most 7.4e-10, frequencies by 4.3e-10 and
 the shapes of separate modes by 2.6e-7 (up to their sign). A mode whose largest value occurs with both signs may come out with
-the opposite sign.
+the opposite sign. **Shapes of nearly equal factors may mix**: any combination of them is as good an answer, and the one you get can
+change with the mesh, the machine or the version. Compare the space they span, not one shape with another.
 
 ## Validation
 
