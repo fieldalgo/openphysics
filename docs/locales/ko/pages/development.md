@@ -241,6 +241,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`)하고, 이어서 3D 모델 빌더, 열, 브라우저 복구 검사(`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 각각 자기 Studio에 대고 실행(아래 Studio 3D 면 브라우저 검사) |
+| `studio-browser-fast` | Ubuntu 24.04; Studio나 그 브라우저 검사를 바꾸는 pull request; `tests`가 기다리지 않음 | 가장 빠른 Studio 브라우저 검사 다섯을 로컬 Studio 하나에 대고 60초 안에(`tools/studio_browser/run_checks.py --fast`; 아래 Studio 빠른 브라우저 검사) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
 | `geometry3d-full-*`(`main-only.yml`의 job 열다섯 개: `g1-boxes`, `g1p-prisms-1`, `g1p-prisms-2`, `footprint`, `curved-builders`, `g1c-curved`, `rings-gaps`, `rings-reproduction`, `surface-spheres`, `surface-hold-out`, `surface-rest`, `cavity`, `estimate`, `grading`, `count-transient`) | Ubuntu 24.04, job 열다섯 개를 동시에; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1과 G1-P 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`와 `tests/simcase/test_geometry_engine3d_extrude.py`를 실행(시드 고정 상자 집합 200개와 프리즘 집합 200개 모두, 프리즘 집합은 시드별로 `g1p-prisms-1`과 `-2`에 나뉨, pull request에서는 소스 부분이 각각 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5, `tests/simcase/test_cavity3d_mesh_route_main.py`의 QE3, QE4, QE-M([요소 크기로 메시한 공동](packages/simcase/cavity3d.md#meshelement_size를-쓰는-3d-구성-요소), 이 job에서만 정의), `tests/simcase/test_mesh3d_count_limit.py`의 사면체 수 거부 A1도 실행(pull request에서는 건너뜀), `tests/simcase/test_thermal_transient3d_main.py`의 3D 과도 열 검사 TH3와 TH3t도 실행([3D 구성 요소의 과도 열](packages/simcase/thermal_transient3d.md#검증)), `tests/galerkin/test_thermal3d_p2_order.py`의 이차 3D 열 풀이 Q4의 쌍 8→16도 실행(`count-transient`에서; pull request는 파일의 나머지), `tests/simcase/test_geometry_curved3d.py`의 곡면 특징 G1c 200개 전체와 P6, X1(`g1c-curved`), `tests/simcase/test_studio_model3d_curved_agreement.py`의 D1′ 문서 일곱 개(`curved-builders`에서), `tests/simcase/test_geometry_engine3d_footprint.py`의 footprint 층 G1-L 200개 전체(`footprint`; pull request는 각각 25개), `tests/simcase/test_geometry_curved3d_rings.py`의 중첩 표본 표면을 job 두 개에서, `tests/simcase/test_geometry_curved3d_surface_estimate.py`의 표면 추정 band를 job 세 개에서(가장 긴 행은 따로), `tests/simcase/test_geometry_display3d_fixes.py`의 표시 수정 N1, N2, 먼 문서 전체(`curved-builders`에서), 거리 등급의 `tests/simcase/test_mesh3d_estimate_grading.py`, `test_mesh3d_estimate_work.py`, `test_mesh3d_grading_visibility.py`와 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py`의 scikit-fem 대조 X3(`grading`), `tests/simcase/test_reference_geometry3d_slice6.py`의 슬라이스 6 저장 참조 사다리도 실행(`curved-builders`에서; pull request는 h = 0.2 m 등급만), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `heat3d-solver-gates`, `heat3d-solver-hard` | Ubuntu 24.04, job 두 개를 동시에; main push와 수동 dispatch에서만 | 자유 미지수 10,000개를 넘는 `thermal.steady3d`의 반복 풀이: `OPENPHYSICS_HEAT3D_SOLVER_GATES=1`로 `tests/simcase/test_thermal_steady3d_solver_gates.py`를 실행, `heat3d-solver-gates`에서 아홉 사례를 G1–G5에 대고, `heat3d-solver-hard`에서 어려운 사례 H1–H5를(로컬 한 프로세스에서 970.5초, 2026-12-02, 그래서 둘로 나눔), `meshloom-v26-wheel`의 abi3 wheel로([3D 열](packages/galerkin/thermal3d.md)) |
@@ -294,6 +295,21 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 `python -m simcase.studio --no-browser --port 8765 &`와
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`(또는 새 서버에 대고
 `model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`)를 실행합니다.
+
+**Studio 빠른 브라우저 검사** (`studio-browser-fast`). `packages/simcase/src/simcase/studio`나
+`tools/studio_browser`를 바꾸는 pull request에서 이 job은 `python tools/studio_browser/run_checks.py --fast`를
+돌립니다. Studio 서버 하나를 띄우고 `studio_vendor_three_browser.mjs`, `geometry_lab_browser.mjs`,
+`model3d_view_browser.mjs`, `model3d_boundary_keys_gate.mjs`, `model3d_p_browser.mjs`를 차례로 그 서버에 대고
+실행하며, 다섯의 예산은 합쳐 60초입니다(클라우드 컨테이너, 스레드 하나에서 35초). 넘으면 돌던 검사를 멈추고 job이
+실패합니다. 다른 pull request에서는 단계를 건너뜁니다. `tests`가 기다리는 job이 아닙니다.
+
+**다른 Studio 브라우저 검사는 모두** 저장소 루트에서 `(cd tools/studio_browser && npm ci && npx playwright install chromium)`
+다음 명령 하나로 손으로 돌립니다: `python tools/studio_browser/run_checks.py --all --out out-dir`(자기 Studio를 설치하는
+검사에는 `--chrome <path>`). 페이지 검사마다 자기 Studio 서버를 띄워 돌리고, 이어서 그런 검사
+(`model3d_tutorial_browser.mjs`, `studio_multiphysics_browser.mjs`, `studio_multiphysics_session_browser.mjs`,
+`studio_project_browser.mjs`, `studio_workspace_browser.mjs`의 두 묶음)를 그것을 돌리는 인터프리터로 돌립니다.
+클라우드 컨테이너에서 두 시간쯤 걸립니다. 검사가 Python을 `-I`로 띄우므로 인터프리터는 `PYTHONPATH` 없이 이
+checkout의 패키지를 가져와야 합니다(편집 가능 설치). `cad_browser.mjs`에는 CAD worker가 필요합니다.
 
 **main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은
 `.github/workflows/main-only.yml`(`on: workflow_call`)에만 적혀 있습니다. `validate.yml`은 이것을 job `main-only`로

@@ -265,7 +265,7 @@ def test_ubuntu_packages_come_from_the_one_action():
                                             for step in job.get("steps", [])), file
         users[file.stem] = {name for name, job in load(file).get("jobs", {}).items() for step in job.get("steps", [])
                             if step.get("uses") == "./.github/actions/gmsh-libraries"}
-    assert users["validate"] == {"linux-py312", "installed-tests", "studio-3d-faces-browser"}
+    assert users["validate"] == {"linux-py312", "installed-tests", "studio-3d-faces-browser", "studio-browser-fast"}
     assert users["latest-deps"] and users["python-versions"] and users["python-full-suite"]
     assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-tests")]
     gmsh, = action("gmsh-libraries")
