@@ -724,6 +724,7 @@ def region_mesh_um(doc, limits=None):
         # a boundary selection names its nodes for Dirichlet data; an exterior one also tags its
         # edges for flux and convection, beside the side or outer tag the same edges carry
         _tags, outside, _inside = boundary_names(doc)
+        listed = {tuple(sorted(e)): e for edges in boundary_edges.values() for e in np.asarray(edges, dtype=int).reshape(-1, 2).tolist()}
         on_axis = (np.asarray(tri.nodes, dtype=float)[:, 0] == 0.0) if 'axis' in exterior_sides(doc)[0] else None
         for name, edges in selections.items():
             edges = np.asarray(edges, dtype=int).reshape(-1, 2)
@@ -739,7 +740,8 @@ def region_mesh_um(doc, limits=None):
                 raise DocumentError(f'selection {name!r} shares its name with a mesh tag')
             boundary[name] = nodes                                       # Dirichlet nodes, interior too
             if name in outside:
-                boundary_edges[name] = edges                             # flux and convection
+                # flux and convection; each edge in the direction its side lists it, which gives the wall shear its sign
+                boundary_edges[name] = np.array([listed.get(tuple(sorted(e)), e) for e in edges.tolist()], dtype=int).reshape(-1, 2)
     mesh = Mesh(views.handback_m(tri.nodes), tri.triangles,
                 boundary=boundary, boundary_edges=boundary_edges,
                 regions=np.asarray(tri.regions), region_names=list(tri.region_names),

@@ -208,7 +208,8 @@ flow over the inlet's v A 1.0
 
 요약에는 `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, `prescribed_flow`, 최소·최대 압력, 경계 태그마다 바깥
 체적 유량(`volumetric_flow_rate_per_depth` m²/s와 깊이에 대한 `volumetric_flow_rate`; 축대칭은 회전 전체 m³/s),
-속도 지정 이름마다 벽 전단 응력의 최소·최대(`wall_shear_stress_range`, Pa), 점성 소산, [관과 채널](#관과-채널의-레이놀즈-수)의
+속도 지정 이름마다 벽 전단 응력의 최소·최대(`wall_shear_stress_range`, Pa. 벽을 옆면으로 부르든 선택으로 부르든 부호가 같습니다.
+2026-12-23에 바로잡기 전에는 선택으로 부른 벽의 부호가 변마다 다를 수 있었습니다), 점성 소산, [관과 채널](#관과-채널의-레이놀즈-수)의
 `duct_flow`, 축대칭이면 지정 이름별 축 방향 `reaction_force`가 더해집니다. Studio는 이 문서를
 [2D 물리](workspace.md#2d-물리) 화면에서 실행합니다(고치기, 실행, 취소, 장 지도, 화살표, 유선, 경계 유량과 힘). `export_fields`는 배치를 이름으로 거부합니다.
 
