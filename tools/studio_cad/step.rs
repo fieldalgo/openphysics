@@ -234,7 +234,8 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
         .bodies
         .iter()
         .zip(places)
-        .map(|(b, (occurrence, names))| {
+        .enumerate()
+        .map(|(index, (b, (occurrence, names)))| {
             // The placed solid's measures: exact volume and area, and the exact axis-aligned box of
             // its faces, edges and vertices (SMLib's tight box); none for a body the kernel cannot
             // measure.
@@ -260,6 +261,16 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
             // cad_document_v16.md section 4.4: what a solid that is not closed is, and what is missing
             if let (Some(out), Value::Object(open)) = (solid.as_object_mut(), open_report(text, b.source_item, b.closed, &b.body)) {
                 out.extend(open);
+            }
+            // v16 section 4.4: a closed solid the kernel's check fails only for its tolerance tests, after
+            // the import's own repair, can be handed to a `repair`; only such a solid has these keys
+            if b.closed && !measure_reliable {
+                let (body, face_origin) = settled(imp, index);
+                let known = smlib_passed(imp, index, b.source_item, &body);
+                if let Closed::Invalid { tolerance: Some((_, _, _, names)), .. } = read_closed(body, face_origin, known) {
+                    solid["hand_over"] = json!("tolerance");
+                    solid["checks"] = json!(names);
+                }
             }
             solid
         })
@@ -684,6 +695,10 @@ pub struct Imported {
     pub body: kernel::Body,
     pub face_origin: Vec<u64>,
     pub repaired: Value,
+    /// A closed solid handed to a following `repair` for its tolerance tests alone (v16 section 4.4): the
+    /// import's `invalid` refusal's params (`checks`, `message`), which that `repair` gives when its body
+    /// still fails the check; `None` for any other import.
+    pub deferred: Option<Value>,
 }
 
 /// What this request has made of each text, by the text's SHA-256: made once, however many commands import
@@ -801,7 +816,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     let (body, face_origin) = settled(&imp, index);
     // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
     if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
-        return Ok(Imported { body, face_origin, repaired: Value::Null });
+        return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None });
     }
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
@@ -817,6 +832,48 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     // import's check job holds, and nothing healed or moved it since. Its verdict stands then, and
     // only the record's own checks, which the import does not run, run here.
     let smlib_known = smlib_passed(&imp, index, item, &body);
+    match read_closed(body, face_origin, smlib_known) {
+        Closed::Valid(imported) => Ok(imported),
+        Closed::Invalid { failed, message, tolerance: Some((body, face_origin, repaired, _)) } if open_ok => {
+            Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})) })
+        }
+        Closed::Invalid { failed, message, .. } => Err(invalid_refusal(&json!({"checks": failed, "message": message}))),
+    }
+}
+
+/// The import's `invalid` refusal (section 4) from its params (`checks`, `message`): the refusal itself, or
+/// the one a `repair` gives for a closed solid it was handed (v16 section 4.4) and could not make valid.
+pub fn invalid_refusal(params: &Value) -> Error {
+    let message = params["message"].as_str().unwrap_or_default().to_string();
+    refused("invalid", message, params.clone())
+}
+
+/// What the import's own repair (section 4) makes of a closed solid.
+enum Closed {
+    Valid(Imported),
+    /// Still failing the kernel's check: the `invalid` refusal's checks and message, and, where the only
+    /// failures of the repaired body are SmBrep's tolerance tests (v16 section 4.4), that body with its face
+    /// origin and what the repair did, and the failing tests' names.
+    Invalid { failed: Vec<&'static str>, message: String, tolerance: Option<(kernel::Body, Vec<u64>, Value, Vec<String>)> },
+}
+
+/// The names of the tests SMLib's check fails on `body`, in its order, when every one is a tolerance test
+/// of section 5.1's Q14 (SmBrep's #5, #6, #59 and #82, by class and number) and the record itself is valid;
+/// else `None`.
+fn tolerance_only(body: &kernel::Body) -> Option<Vec<String>> {
+    if kernel::validity(body).record.is_err() {
+        return None;
+    }
+    let failure = kernel::failing_check(body).ok()??;
+    let names: Vec<String> = failure.tests.iter().map(|t| t.name.clone()).collect();
+    let only = !failure.tests.is_empty()
+        && failure.tests.iter().all(|t| crate::repair::brep_number(&t.name, t.number).is_some_and(|n| crate::repair::TOLERANCE_TESTS.contains(&n)));
+    only.then_some(names)
+}
+
+/// The import's checks and own repair (section 4) of closed solid `body`; `smlib_known` when the import's
+/// check already passed SMLib's whole check on this very body (only the record's checks run then).
+fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool) -> Closed {
     let checks = |b: &kernel::Body, smlib_known: bool, stage: &'static str| -> (Vec<&'static str>, String) {
         #[cfg(test)]
         tests::CHECKS_RUN.with(|run| run.borrow_mut().push((stage, smlib_known)));
@@ -837,12 +894,11 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     };
     let (failed, message) = checks(&body, smlib_known, "import");
     if failed.is_empty() {
-        return Ok(Imported { body, face_origin, repaired: Value::Null });
+        return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None });
     }
     // Vertex gaps within the repair's gap closed first (section 4): a vertex moved to where its
     // edges' curves meet. A valid result is accepted with what was moved.
     const GAP_MM: f64 = 1e-3;
-    let invalid = |failed: Vec<&str>, message: String| refused("invalid", message.clone(), json!({"checks": failed, "message": message}));
     let snapped = snap::snap_vertices(&body, GAP_MM);
     let moved = snapped.as_ref().map_or(0, |s| s.moved);
     let snap_gap = snapped.as_ref().map(|s| s.largest);
@@ -855,7 +911,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
                     "moved_vertices": s.moved, "grown_vertices": 0, "grown_edges": 0,
                     "largest_gap_mm": s.largest,
                 });
-                return Ok(Imported { body: s.body, face_origin, repaired });
+                return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None });
             }
             if s.body.face_count() == face_origin.len() { s.body } else { body }
         }
@@ -863,15 +919,16 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     };
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
-    let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
+    // A repair that fails in the kernel hands nothing over (the coordinator's decision of 2026-12-23: the
+    // import names no reason the user could fix).
+    let Ok((repaired_body, report)) = kernel::repair(&body, &options) else {
+        return Closed::Invalid { failed, message, tolerance: None };
+    };
     let (still, after) = checks(&repaired_body, false, "repair");
-    if !still.is_empty() {
-        return Err(invalid(still, after));
-    }
     // Repair keeps the faces of the body it repairs, in order, unless it rebuilt them; the STEP
     // face of each face follows when the count is kept.
-    if repaired_body.face_count() != face_origin.len() {
-        return Err(invalid(failed, "Repair changed the faces of the solid, so its face references would not hold".into()));
+    if still.is_empty() && repaired_body.face_count() != face_origin.len() {
+        return Closed::Invalid { failed, message: "Repair changed the faces of the solid, so its face references would not hold".into(), tolerance: None };
     }
     let repaired = json!({
         "rebuilt": report.rebuilt.len(), "refused": report.refused.len(), "sewn": report.sewn.len(),
@@ -884,7 +941,15 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
             (a, b) => a.or(b),
         },
     });
-    Ok(Imported { body: repaired_body, face_origin, repaired })
+    if !still.is_empty() {
+        // v16 section 4.4: a solid failing only the tolerance tests can be handed to a following `repair`
+        let tolerance = match tolerance_only(&repaired_body) {
+            Some(names) if repaired_body.face_count() == face_origin.len() => Some((repaired_body, face_origin, repaired, names)),
+            _ => None,
+        };
+        return Closed::Invalid { failed: still, message: after, tolerance };
+    }
+    Closed::Valid(Imported { body: repaired_body, face_origin, repaired, deferred: None })
 }
 
 // ---- Open shells and face sets (cad_document_v16.md section 4.4) ------------------------------

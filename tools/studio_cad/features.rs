@@ -56,6 +56,9 @@ pub struct Features {
     imports: HashMap<String, Value>,
     /// The solids imported so far, for a document that imports one of them again.
     imported: step::Reads,
+    /// A closed solid handed to the `repair` that follows its import for its tolerance tests alone
+    /// (version 16 section 4.4): its body → the import's command index and its `invalid` refusal's params.
+    deferred: HashMap<String, (usize, Value)>,
     /// What each `repair` on a body did, in command order (version 16 section 5.1), for its reply entry.
     repairs: HashMap<String, Vec<Value>>,
     /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
@@ -353,6 +356,13 @@ impl Features {
     /// The solid of body `id`, for the features of other modules (repair.rs, region.rs).
     pub fn solid(&self, id: &str) -> Option<&Solid> {
         self.body(id)
+    }
+
+    /// The import's deferred `invalid` refusal of body `id`, at the import's path, when its import handed
+    /// it to the `repair` that follows (version 16 section 4.4); taken once.
+    pub fn take_deferred(&mut self, id: &str) -> Option<Error> {
+        let (index, params) = self.deferred.remove(id)?;
+        Some(at(&format!("/commands/{index}"), step::invalid_refusal(&params)))
     }
 
     /// Body `id` replaced by `solid`, in its place (a feature that changes a body in place).
@@ -1125,6 +1135,9 @@ impl Features {
             entry["surfaces"] = s;
         }
         self.imports.insert(body.clone(), entry);
+        if let Some(params) = imported.deferred {
+            self.deferred.insert(body.clone(), (index, params));
+        }
         self.bodies.push((body, faces::Solid { body: imported.body, sources }));
         Ok(())
     }

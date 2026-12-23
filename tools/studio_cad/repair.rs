@@ -188,7 +188,7 @@ fn no_history(message: String) -> Error {
 }
 
 /// The kernel's tolerance-bound tests (SMLib's), the ones section 5.1's Q14 excuse may excuse.
-const TOLERANCE_TESTS: [u32; 4] = [5, 6, 59, 82];
+pub const TOLERANCE_TESTS: [u32; 4] = [5, 6, 59, 82];
 /// How wide a sewn edge's or vertex's tolerance may be against the gap it closed (Q14).
 const EXCUSE_FACTOR: f64 = 4.1;
 
@@ -257,7 +257,7 @@ fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) 
 /// A failed test's number when it is one of SmBrep's tests (`SmBrep::Test #59 Tolerance: ...`), the class
 /// Q14's four belong to, else `None`: another class numbers its own tests (`SmSurface::Test #5 Bad Surf Pole
 /// Approximation` is not SmBrep's #5, the face tolerance), and such a failure is no tolerance test.
-fn brep_number(name: &str, number: Option<u32>) -> Option<u32> {
+pub fn brep_number(name: &str, number: Option<u32>) -> Option<u32> {
     number.filter(|_| name.starts_with("SmBrep::"))
 }
 
@@ -530,7 +530,16 @@ pub fn repair(
         .solid(&body)
         .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/body"), "Unknown body"))?
         .clone();
-    let (solid, made, reply) = repaired(&target, &id, &body, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| at(&path, e))?;
+    // A closed solid handed over for its tolerance tests alone (section 4.4): a result that still fails
+    // the kernel's check is refused with the import's own `invalid`, as without this repair.
+    let deferred = model.take_deferred(&body);
+    let (solid, made, reply) = repaired(&target, &id, &body, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| {
+        let invalid = e.code == "CAD_REPAIR" && e.params.as_ref().is_some_and(|p| p["reason"] == "invalid");
+        match deferred {
+            Some(import) if invalid => import,
+            _ => at(&path, e),
+        }
+    })?;
     model.replace_solid(&body, solid);
     model.record_repair(id, &body, made, reply);
     Ok(())
