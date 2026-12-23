@@ -16,13 +16,14 @@
 전단 변형률은 공학 변형률(γ = 2ε)입니다.
 
 ```sh
-python -m simcase run examples/simcase/homogenization_fiber_composite.json -o fiber
+python -m simcase example homogenization_fiber_composite > fiber.json
+python -m simcase run fiber.json -o fiber
 ```
 
 ```python
 from simcase import Document, run
 
-result = run(Document.load("examples/simcase/homogenization_fiber_composite.json"))
+result = run(Document.load("fiber.json"))
 result.tensor                 # (3, 3) Pa
 result.solution.stress        # (3, T, 3) Pa, 단위 변형률마다 한 행
 ```
@@ -61,6 +62,22 @@ result.solution.stress        # (3, T, 3) Pa, 단위 변형률마다 한 행
 - `thermal_conductivity`, `temperature`(단위 기울기마다 요동 하나), 요소별 `heat_flux`.
 
 `summary.json`에는 행별 텐서, `component_order`, 셀 크기, 영역별 재료와 분율, `relative_asymmetry`(max |C − Cᵀ| / max |C|)가 더 있습니다. 정확한 텐서는 대칭이므로 이 값은 반올림의 크기를 보여 줍니다. 아래 검사에서는 1e-12보다 작고, 재료 차이가 아주 크면 커집니다(1e10:1에서 1.2e-5를 봄).
+
+**공학 상수.** 실행은 영률이 아니라 텐서를 줍니다. 3D 셀의 영률은 그 역행렬인 유연도에 있습니다. 층 적층을 `-o stack`으로 실행했을 때:
+
+```python
+import json
+import numpy as np
+
+s = json.load(open("stack/summary.json"))
+C = np.array([row["values"] for row in s["elasticity_tensor"]])
+S = np.linalg.inv(C)
+print("E_x, E_y, E_z", 1 / np.diag(S)[:3] / 1e9, "GPa")
+print("nu_xy, nu_xz", -S[1, 0] / S[0, 0], -S[2, 0] / S[0, 0])
+print("G_yz, G_xz, G_xy", 1 / np.diag(S)[3:] / 1e9, "GPa")
+```
+
+33.0, 33.0, 8.67 GPa, 푸아송 비 0.344와 0.386, 1.91, 1.91, 12.3 GPa가 나옵니다. 면내 영률, ν_xy, 세 전단 탄성률은 층판의 정확해와 같습니다. 축 방향으로 직교 이방성이 아닌 셀은 상수가 이보다 많습니다. 2D 셀에서 3 × 3 텐서의 역행렬은 평면 응력이면 판의 E_x, E_y, G_xy를 주고, 평면 변형률이면 재료의 영률이 아니라 구속된 값을 줍니다.
 
 ## 검증
 
