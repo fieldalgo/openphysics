@@ -2681,6 +2681,13 @@
   - **다음 조치:** "요소 크기의 운동에 기대지 않는 한계"
   - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "쓸 수 있는 한계/전압 최댓값"
 
+### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
+
+- **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: M10, 새 빠른 시험; 등록 기준: ≤ 6 s; 측정: 10.5 s; 판정: **등록, 미충족**
+  - **원인:** "대부분의 확인이 함께 쓰는 곡선 하나에만 4초가 듭니다."
+  - **다음 조치:** "바꿀 계획은 없습니다."
+  - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "새 빠른 시험"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **항목** ([검증](../packages/simcase/em_transient_eddy2d.md#검증)): 등록은 연구 시각의 둘째 형식 `{"start", "stop", "steps"}`도 적었습니다: 등록, 미충족. 모든 과도 종류가 같이 쓰는 연구 스키마가 태그 붙은 시각 배열만 받으므로 구현하지 않았고, 문서는 시각을 나열합니다(예제는 모두 적어 둡니다).
