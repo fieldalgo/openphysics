@@ -98,7 +98,17 @@ of nodes below zero.
     the three stage times, filtered by `(M + βJ)⁻¹`, in the weighted RMS norm with `concentration_tolerance` (default
     1e-12 mol/m³) and `relative_tolerance` (default 1e-6) times the largest |c|. A step is accepted when the norm is
     at most 1; the next step is `h · min(5, max(0.2, 0.9 err^(−1/3)))`, a failed Newton solve halves it, and every
-    output time is hit exactly.
+    output time is hit exactly. No step is longer than `max_step` (s), by default `MAX_STEP_SHARE` (1/8, read at
+    call time) of the output interval it lies in. Before this bound the controller grew its steps from the initial
+    state's small error to 5.1 s over outputs [0, 10], and a uniform source of 1 for 5 ≤ t ≤ 6 s added nothing
+    (independent review, 2026-12-23); it now adds 1.0000024.
+  - With `"fixed"`, `max_step` splits each interval into equal steps of at most `max_step`.
+  - `time_breakpoints` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
+    of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load
+    switched there). The pulse above with breakpoints [5, 6] adds 1 to 1e-12, adaptive or fixed.
+  - **What can still be missed:** a load that changes within a step and not at a breakpoint is seen only at the
+    step's three stage times, so a pulse shorter than the step it falls in can be missed or counted in full (with
+    `max_step=2` the pulse above adds 0). Give its switching times as `time_breakpoints`.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
   - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;
@@ -117,7 +127,8 @@ of nodes below zero.
 solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None, temperature=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
-    relative_tolerance=None, concentration_tolerance=None, stabilization="none")
+    relative_tolerance=None, concentration_tolerance=None, stabilization="none", max_step=None,
+    time_breakpoints=None)
 ```
 
 - Records: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
