@@ -33,6 +33,7 @@ class ChabochePlasticity3DResult(ResultSurface):
 
     The fields are those of ``J2Plasticity3DResult``, except back_stress (T, M, 3, 3), which holds the
     M back stresses separately; their sum over axis 1 is the centre of the yield surface.
+    stopping_correction_history is that of J2Plasticity3DResult.
     """
 
     displacement: np.ndarray
@@ -52,6 +53,7 @@ class ChabochePlasticity3DResult(ResultSurface):
     residual_history: tuple
     geometry_nodes: np.ndarray
     load_case_names: tuple = ()
+    stopping_correction_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -59,7 +61,8 @@ class ChabochePlasticity3DResult(ResultSurface):
         "equivalent_plastic_strain": "1", "von_mises_stress": "Pa", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m",
         "equivalent_plastic_strain_history": "1", "reaction_force_history": "N", "residual_history": "N",
-        "geometry_nodes": "m"})
+        "geometry_nodes": "m",
+        "stopping_correction_history": "1"})
 
 
 def _plastic_increment(trial, back, p, shear, yield_stress, modulus, recovery, saturation, rate, active):
