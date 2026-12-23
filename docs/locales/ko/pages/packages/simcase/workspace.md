@@ -1973,8 +1973,8 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
 어댑터가 값, 장, 경계 행을 주고, 화면은 그것을 같은 방식으로 그립니다. 이번 릴리스의 어댑터는 `/api/physics2d/run`으로
-실행하는 여섯입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
-축대칭); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
+실행하는 일곱입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
+축대칭); 시간에 따른 유동 `flow.transient_navier_stokes2d`([아래](#2d-화면의-시간에-따른-유동)); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
 `flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)); 반도체
 `semiconductor.steady2d`([아래](#2d-화면의-반도체)); 전기화학 `electrochemistry.secondary2d`, `electrochemistry.tertiary2d`
 ([아래](#2d-화면의-전기화학)); 2D 접촉 `mechanics.contact2d`([아래](#2d-화면의-접촉)). 처음에는 기둥이 있는 채널 예제가 열립니다.
@@ -2046,6 +2046,40 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   틀을 그대로 지나가는지.
 - `studio_physics2d.cjs`: 낱말, 오래된 결과 표시, 시험 어댑터가 화면 틀을 지나가는지, 설정자, 세션.
 - `tools/studio_browser/physics2d_browser.mjs`: 로컬 브라우저 검사.
+
+### 2D 화면의 시간에 따른 유동
+
+**Problem types**에는 시간에 따른 나비에–스토크스 유동 `flow.transient_navier_stokes2d`([과도 유동](transient_flow.md))도
+있으며, `simcase.transient_flow2d_mesh`와 `simcase.solve_transient_flow2d`로 풉니다. **Open example**에 체적력으로 움직이는
+채널 유동의 출발 예제가 더해지며, 제목에 그 연구 간격(0.025 s, 2.5 s까지 100단계)을 적습니다. 정상 종류와 이 종류 사이를
+바꿔도 조건은 남습니다. 정상 종류에는 연구 시각과 초기 속도가 없고, 새 과도 연구는 0 s부터 0.1 s 간격 20단계로 시작합니다.
+
+- **고치기.** 트리에 **Initial velocity**(주지 않으면 정지)와 **Study times**(시작, 간격, 단계 수)가 더해집니다. 엔진의
+  규칙대로 늘 고른 격자입니다. 고르지 않은 시각과 속도·견인력 성분의 시간 표는 적힌 그대로 보이고 남으며("a time table
+  (N points), kept as written"), 문서에서 고칩니다.
+- **실행.** 검사는 삼각형 수와 풀이 시간의 추정(삼각형 × 단계, 한 기계에서 잰 실행에 맞춤, 추정이라고 밝힘)을 줍니다.
+  엔진은 고르지 않은 격자를 풀 때, 곧 메싱 뒤에 제 말로 거부합니다. 기록이 8 MB를 넘을 실행은 메싱 뒤 풀기 전에
+  `study.time.values`에서 추정 크기와 함께 거부하며, 문서는 Python과 명령줄에서 모든 순간을 남긴 채 엔진의 한도(순간
+  20,001개, 저장 장 2 GiB) 안에서 그대로 풀린다고 말합니다.
+- **순간.** 압력은 time[1:]에만 있습니다(`pressure[k]`는 `time[k + 1]`의 것). time[0]은 초기 속도입니다. 기록은 이
+  순간마다 꼭짓점의 |u|, u_x, u_y, p와 P2 속도, 경계 행, 값을 101개까지 남기고, 그보다 많으면 처음과 끝을 넣어 고르게
+  101개를 남기며 슬라이더 옆에 그렇다고 적습니다. **Time** 슬라이더는 마지막 순간에서 시작합니다.
+- **경계.** 이름마다 깊이당 바깥 방향 유량, 지정 속도 이름마다 엔진의 깊이당 벽 힘(그 모서리에서 속도의 일관된 반력에
+  음수를 붙인 것). 두 이름이 나누는 모서리는 둘 다에 들어가므로 만나는 이름들을 더해도 합친 이름이 되지 않으며, 표 옆의
+  알림이 그 모서리를 댑니다. 관성과 운동량 유속을 더해야 하므로 힘의 균형은 보이지 않습니다.
+- **값.** 순간마다 단계, 그 끝의 뉴턴 잔차, 질량 수지 잔차, 압력 범위, 가장 큰 속력. **Over time**은 모든 순간에서
+  이름마다 바깥 방향 유량을 그립니다.
+- **유선**은 그 순간의 속도를 따릅니다. 순간 유선이며 경로선이 아닙니다.
+
+등록했으나 미달(2026-12-23): 모든 커널에서 기록 고정물의 float64 수가 각 값 자체 크기의 1e-9 이내. 정규화한 잔차 둘(뉴턴
+잔차 약 1e-12, 질량 수지 잔차 약 1e-16)은 반올림 오차이며, Haswell, Sandybridge, Nehalem, Prescott에서 고정물(SkylakeX)과
+제 크기의 1.0–3.25배 다릅니다. 다른 수는 모두 2.4e-14 안에서, float32 지도는 5.6e-15 안에서 같습니다. 사후로 정규화
+척도(1)에 견주면 잔차는 1.9e-12 안에서 같습니다.
+
+검사: `tests/simcase/test_studio_physics2d_transient_flow.py`(경로와 `simcase.run`, 남긴 순간마다 기록과 결과, 남길 순간,
+표로 주는 균일 유동, 출발 예제와 급수(u_max의 6e-3 이내), 거부, 기록 한도, 취소, 기록 고정물)와
+`studio_physics2d_transient_flow.cjs`(설정자, 남는 표, 낱말, 슬라이더의 순간),
+`tools/studio_browser/physics2d_transient_flow_browser.mjs`(로컬 브라우저 검사).
 
 ### 2D 화면의 공액 열전달
 

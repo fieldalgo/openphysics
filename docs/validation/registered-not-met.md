@@ -2811,6 +2811,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([Flow in time on the 2D page](../packages/simcase/workspace.md#flow-in-time-on-the-2d-page)): Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off, and under Haswell, Sandybridge, Nehalem and Prescott they differ from the fixture's (SkylakeX) by 1.0 to 3.25 times their own size; every other number agrees within 2.4e-14, the float32 maps within 5.6e-15. Measured against their normalization (1), post hoc, the residuals agree within 1.9e-12.
+  - **Cause:** "The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the record fixture's float64 numbers within 1e-9 of each value's own size under every kernel"
 - **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs: the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered, not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound 5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest is sending and reading its answer;
   - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
   - **Next action:** not documented

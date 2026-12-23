@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The 2D physics page's flow adapter (``physics2d_runs.ADAPTERS['flow2d']``): ``flow.stokes2d`` and
-``flow.navier_stokes2d`` through the public simcase API (``Document``, ``flow2d_mesh``, ``solve_flow2d``).
+``flow.navier_stokes2d`` through the public simcase API (``Document``, ``flow2d_mesh``, ``solve_flow2d``), and
+``flow.transient_navier_stokes2d`` (``transient_flow2d_mesh``, ``solve_transient_flow2d``; the transient record below).
 
 - Fields: the speed |u|, the velocity components (at the nodes, from the P2 velocity) and the pressure (P1, at the
   nodes); the vector field ``velocity`` at the nodes and the edge midpoints (P2), which the page's arrows and
@@ -24,6 +25,17 @@
   the domain, ρ and μ the background material's), labelled as an estimate; nothing is refused for it. Also the
   estimated triangle count (4 A / h², A the domain's area, h the element size) and solve time (3.5e-5 T^1.25 s for
   Stokes, 8.5 times that for Navier–Stokes; measured on the shipped channel and cavity with one thread).
+
+A transient run's record (``flow.transient_navier_stokes2d``) has the shell's ``time`` and ``steps``. Its instants are
+time[1:], the instants with a pressure (``pressure[k]`` belongs to ``time[k + 1]``; time[0] is the document's initial
+velocity): all of them up to ``MAX_FIELD_INSTANTS``, otherwise that many evenly spaced, the first and the last
+included. At each kept instant: |u|, u_x, u_y and p at the vertices, the P2 velocity as the vector; each name's outward
+flow rate per depth and, for each prescribed-velocity name, the engine's wall force per depth (minus the consistent
+reactions on its edges; a corner two names share counts in both, and the note says so when names meet); the values
+(the step's last Newton residual, the mass-balance residual, the pressure range, the largest speed). The history is
+each name's outward flow rate against every instant. No force balance: inertia and the momentum flux would have to be
+added. ``bound`` refuses, after meshing and before the solve, a run whose record would exceed the shell's size, at
+``study.time.values``.
 """
 from __future__ import annotations
 
@@ -39,8 +51,13 @@ from .physics2d_runs import b64
 
 ID = "flow2d"
 TITLE = "Steady flow (Stokes, Navier–Stokes)"
-TYPES = ("flow.stokes2d", "flow.navier_stokes2d")
+TRANSIENT = "flow.transient_navier_stokes2d"
+TYPES = ("flow.stokes2d", "flow.navier_stokes2d", TRANSIENT)
 MAX_TRIANGLES = 40_000
+#: the most instants whose fields a transient record keeps (the Darcy adapter's rule)
+MAX_FIELD_INSTANTS = 101
+#: a transient run's seconds per triangle and time step, one thread (fitted on the start-up channel; an estimate)
+SECONDS_PER_TRIANGLE_STEP = 2.0e-5
 GAUSS = ((0.5 - math.sqrt(15) / 10, 5 / 18), (0.5, 8 / 18), (0.5 + math.sqrt(15) / 10, 5 / 18))
 
 
@@ -50,8 +67,12 @@ def read(doc: dict) -> Document:
     return d
 
 
+def _transient(document) -> bool:
+    return _entry(document)["type"] == TRANSIENT
+
+
 def mesh(document):
-    return simcase.flow2d_mesh(document)
+    return simcase.transient_flow2d_mesh(document) if _transient(document) else simcase.flow2d_mesh(document)
 
 
 def triangles(meshed) -> int:
@@ -59,6 +80,8 @@ def triangles(meshed) -> int:
 
 
 def solve(document, meshed):
+    if _transient(document):
+        return simcase.solve_transient_flow2d(document, meshed)
     return simcase.solve_flow2d(document, meshed)
 
 
@@ -72,7 +95,7 @@ def check_extra(document) -> dict:
     component = next(iter(document.si["geometry"]["components"].values()))
     background = (component.get("background") or {}).get("material")
     material = (document.si.get("materials") or {}).get(background) or {}
-    speeds = [math.hypot(*(float(c) for c in v)) for v in (p.get("prescribed_velocity") or {}).values()]
+    speeds = [math.hypot(*(_largest(c) for c in v)) for v in (p.get("prescribed_velocity") or {}).values()]
     d = component["domain"]
     extent = min(float(d["xmax"]) - float(d["xmin"]), float(d["ymax"]) - float(d["ymin"]))   # SI: metres
     area = (float(d["xmax"]) - float(d["xmin"])) * (float(d["ymax"]) - float(d["ymin"]))
@@ -80,7 +103,10 @@ def check_extra(document) -> dict:
     out = {}
     if size:
         estimated = int(round(4 * area / float(size) ** 2))
-        seconds = 3.5e-5 * estimated ** 1.25 * (8.5 if p["type"] == "flow.navier_stokes2d" else 1.0)
+        if p["type"] == TRANSIENT:
+            seconds = SECONDS_PER_TRIANGLE_STEP * estimated * max(len(_times(document)) - 1, 1)
+        else:
+            seconds = 3.5e-5 * estimated ** 1.25 * (8.5 if p["type"] == "flow.navier_stokes2d" else 1.0)
         out = {"estimated_triangles": estimated, "estimated_seconds": seconds}
     mu, rho = material.get("dynamic_viscosity"), material.get("mass_density")
     if mu is None or rho is None or not speeds:
@@ -89,6 +115,63 @@ def check_extra(document) -> dict:
     return {**out, "reynolds": float(rho) * max(speeds) * extent / float(mu),
             "reynolds_note": "estimate ρ U L / μ of the background material: U the largest prescribed speed, L the "
                              "smallest extent of the domain"}
+
+
+def _largest(component) -> float:
+    """A velocity component's magnitude: a constant, or a time table's largest value."""
+    if isinstance(component, dict):
+        return max((abs(float(v)) for v in component.get("values") or []), default=0.0)
+    return abs(float(component))
+
+
+def _times(document) -> list:
+    times = document.si["study"]["time"]
+    return list(times["values"] if isinstance(times, dict) else times)
+
+
+def kept_instants(count) -> list:
+    """The instants whose fields the record keeps: all when there are at most MAX_FIELD_INSTANTS, otherwise evenly
+    spaced indices, the first and the last included (the Darcy adapter's rule)."""
+    if count <= MAX_FIELD_INSTANTS:
+        return list(range(count))
+    return sorted({int(round(i * (count - 1) / (MAX_FIELD_INSTANTS - 1))) for i in range(MAX_FIELD_INSTANTS)})
+
+
+#: bytes of a transient record, before base64: per kept instant |u|, u_x, u_y and p (float32 per vertex) and the P2
+#: velocity (two float32 per vertex and per edge); the mesh once (float64 vertices, uint32 triangles and edges); the
+#: last instant again at the top level; per kept instant its rows as JSON
+BYTES_PER_VERTEX, BYTES_PER_P2_NODE = 16, 8
+MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE = 16, 12, 8
+JSON_BYTES_PER_INSTANT, JSON_BYTES_PER_NAME = 900, 160
+RECORD_MARGIN = 1.05
+
+
+def record_bytes(vertices, triangles_, edges, instants, names) -> int:
+    """The estimated size of a transient flow record (base64 4/3, its rows per instant, a margin)."""
+    per_instant = BYTES_PER_VERTEX * vertices + BYTES_PER_P2_NODE * (vertices + edges)
+    raw = (instants + 1) * per_instant
+    raw += MESH_BYTES_PER_VERTEX * vertices + MESH_BYTES_PER_TRIANGLE * triangles_ + MESH_BYTES_PER_EDGE * edges
+    return int((raw * 4 / 3 + (JSON_BYTES_PER_INSTANT + JSON_BYTES_PER_NAME * names) * instants) * RECORD_MARGIN)
+
+
+def bound(document, meshed):
+    """A transient run whose record would exceed the shell's size is refused before the solve."""
+    if not _transient(document):
+        return None
+    from .physics2d_runs import RECORD_BYTES
+    region = meshed[0]
+    tris = np.asarray(region.triangles)[:, :3]
+    pairs = np.sort(tris[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    edges = len(np.unique(pairs, axis=0))
+    instants = len(kept_instants(len(_times(document)) - 1))
+    size = record_bytes(len(region.nodes), len(tris), edges, instants, len(region.boundary_edges))
+    if size <= RECORD_BYTES:
+        return None
+    return {"detail": f"the record of {instants} instants on this mesh ({len(tris)} triangles) would hold about "
+                      f"{size / 1e6:.3g} MB; Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer study times or a "
+                      "coarser mesh); the document still runs in full, every instant kept, from Python and the command "
+                      "line, within the engine's own limits (20,001 instants and 2 GiB of saved fields)",
+            "code": "E-MESH-COUNT", "path": "study.time.values"}
 
 
 def _owner_and_midpoints(arrays):
@@ -181,6 +264,8 @@ def digests(result) -> dict:
 
 
 def record(result) -> dict:
+    if result.physics_type == TRANSIENT:
+        return transient_record(result)
     a = result.arrays()
     s = result.summary()
     x, tris, edges, vel, pres = (a["node_coordinates"], a["triangles"], a["edges"], a["velocity"], a["pressure"])
@@ -280,3 +365,108 @@ def record(result) -> dict:
                         "unit": rate_unit},
             "history": ({"title": "Nonlinear residual (normalized)", "values": list(s["newton_residuals"]),
                          "log": True} if "newton_residuals" in s else None)}
+
+
+def _shared_points(result) -> list:
+    """The prescribed-velocity names that share a mesh vertex with another name: [(name, other), ...]."""
+    edges = {t: set(np.asarray(e, dtype=int).ravel().tolist()) for t, e in result.mesh.boundary_edges.items()}
+    prescribed = sorted(result.wall_force)
+    return [(a, b) for a in prescribed for b in sorted(edges) if b != a and edges.get(a, set()) & edges[b]]
+
+
+def transient_record(result) -> dict:
+    a = result.arrays()
+    s = result.summary()
+    x_all = np.asarray(a["node_coordinates"], dtype=np.float64)
+    tris6 = np.asarray(a["triangles"], dtype=np.int64)
+    edges = np.asarray(a["edges"], dtype=np.int64)
+    vertices = int(s["mesh"]["vertices"])
+    x, tris = x_all[:vertices], tris6[:, :3]
+    times = np.asarray(a["time"], dtype=np.float64)
+    velocity = np.asarray(a["velocity"], dtype=np.float64)          # (instants, P2 nodes, 2): vertices, then edges
+    pressure = np.asarray(a["pressure"], dtype=np.float64)          # (instants - 1, vertices): time[k + 1]
+    steps = len(times) - 1
+    kept = kept_instants(steps)                                     # indices into time[1:]
+    speed = np.hypot(velocity[..., 0], velocity[..., 1])
+    speed_scale = float(speed.max()) if speed.size else 0.0
+    mu = max(float(v) for v in result.solver_arguments["dynamic_viscosity"].values())
+    extent = float(min(np.ptp(x[:, 0]), np.ptp(x[:, 1])))
+    body = result.solver_arguments.get("body_force_density")
+    body_size = float(np.hypot(*np.asarray(body, float))) if body is not None and not callable(body) else 0.0
+    speed_scale = max(speed_scale, body_size * extent ** 2 / mu if mu else 0.0)
+    p_scale = max(float(np.abs(pressure).max()) if pressure.size else 0.0, mu * speed_scale / extent if extent else 0.0,
+                  body_size * extent)
+    last = steps - 1
+    names = ("speed", "velocity_x", "velocity_y")
+    of = {"speed": speed, "velocity_x": velocity[..., 0], "velocity_y": velocity[..., 1]}
+    fields = [{"name": n, "title": t, "unit": "m/s", "where": "nodes", "values": b64(of[n][last + 1, :vertices], "f4"),
+               "scale": speed_scale} for n, t in zip(names, ("|u|", "u_x", "u_y"))]
+    fields.append({"name": "pressure", "title": "p", "unit": "Pa", "where": "nodes", "values": b64(pressure[last], "f4"),
+                   "note": "the pressure at each instant (no gauge is fixed: a traction boundary sets its level)",
+                   "scale": p_scale})
+    steps_fields = {n: [b64(of[n][k + 1, :vertices], "f4") for k in kept] for n in names}
+    steps_fields["pressure"] = [b64(pressure[k], "f4") for k in kept]
+    rates = s["volumetric_flow_rate_per_depth"]
+    forces = s.get("wall_force_per_depth") or {}
+    tags = sorted(result.mesh.boundary_edges)
+
+    def rows_at(k):
+        out = []
+        for t in tags:
+            row = {"name": t, "flow_rate": rates[t]["values"][k + 1] if t in rates else None,
+                   "force_x": None, "force_y": None}
+            if t in forces:
+                row["force_x"], row["force_y"] = (float(v) for v in forces[t]["values"][k])
+            out.append(row)
+        return out
+
+    newton = list(s["newton_residuals"])
+    mass = list(s["mass_balance_residual"]["values"])
+
+    def values_at(k):
+        return [["Engine", s["physics_type"], None],
+                ["Mesh", f"{s['mesh']['vertices']} vertices, {s['mesh']['triangles']} triangles "
+                         f"({s['split_corner_triangles']} corner triangles split)", None],
+                ["Time integration", s["time_integration"], None],
+                ["Step", f"{k + 1} of {steps} (to t = {times[k + 1]:.6g} s)", None],
+                ["Newton residual (normalized, end of the step)", float(newton[k]), None],
+                ["Mass balance residual", float(mass[k + 1]), None],
+                ["Pressure minimum", float(pressure[k].min()), "Pa"],
+                ["Pressure maximum", float(pressure[k].max()), "Pa"],
+                ["Largest speed |u|", float(speed[k + 1].max()), "m/s"]]
+
+    rows = [rows_at(k) for k in kept]
+    values = [values_at(k) for k in kept]
+    shared = _shared_points(result)
+    note = ("Per metre of depth, outward positive, at the shown instant. The wall force is the engine's: minus the "
+            "consistent reactions of the velocity on the name's edges.")
+    if shared:
+        note += (" A corner two names share counts in both (" + ", ".join(f"{a} and {b}" for a, b in shared)
+                 + "), so names that meet do not add up to their union.")
+    note += " No force balance is shown: inertia and the momentum flux would have to be added."
+    columns = [{"key": "flow_rate", "title": "outward flow rate per depth", "unit": "m^2/s"},
+               {"key": "force_x", "title": "wall force x, per depth", "unit": "N/m"},
+               {"key": "force_y", "title": "wall force y, per depth", "unit": "N/m"}]
+    time = {"values": [float(times[k + 1]) for k in kept], "unit": "s", "of": steps}
+    if len(kept) < steps:
+        time["note"] = (f"fields, boundary rows and values kept at {len(kept)} of {steps} instants (evenly spaced); "
+                        "the Over time history has every instant")
+    return {"mesh": {"nodes": b64(x, "f8"), "node_count": int(vertices), "triangles": b64(tris, "u4"),
+                     "triangle_count": int(len(tris)), "edges": b64(edges, "u4"), "edge_count": int(len(edges)),
+                     "boundary": {t: b64(np.asarray(e, dtype=int).reshape(-1, 2), "u4")
+                                  for t, e in sorted(result.mesh.boundary_edges.items())},
+                     "coordinates": ["x", "y"], "axisymmetric": False},
+            "fields": fields, "default_field": "speed",
+            "vector": {"name": "velocity", "title": "u", "unit": "m/s", "interpolation": "p2", "components": ["x", "y"],
+                       "values": b64(velocity[last + 1], "f4")},
+            "values": values[-1],
+            "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note},
+            "balance": None,
+            "warnings": [],
+            "time": time,
+            "steps": {"fields": steps_fields, "vector": [b64(velocity[k + 1], "f4") for k in kept],
+                      "boundary_rows": rows, "values": values},
+            "history": {"title": "Outward flow rate per depth of each named boundary", "unit": "m²/s",
+                        "x": {"values": [float(t) for t in times], "unit": "s"},
+                        "series": [{"name": t, "values": [float(v) for v in rates[t]["values"]]} for t in tags
+                                   if t in rates]}}
