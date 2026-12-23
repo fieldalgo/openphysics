@@ -7,10 +7,10 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
-let P,F,Z,S,V;
+let P,F,Z,A,S,V;
 test.before(async()=>{
  P=await import(root+'workspace-physics2d.mjs');F=await import(root+'workspace-physics2d-flow.mjs');
- Z=await import(root+'workspace-physics2d-solids.mjs');
+ Z=await import(root+'workspace-physics2d-solids.mjs');A=await import(root+'workspace-physics2d-actuation.mjs');
  S=await import(root+'workspace-physics2d-session.mjs');V=await import(root+'workspace-physics2d-view.mjs');
 });
 const hangul=/[\uac00-\ud7a3]/;
@@ -101,7 +101,7 @@ test('the adapters of the page are those the server names (test_the_types_route_
   ['flow2d',['flow.stokes2d','flow.navier_stokes2d']],['conjugate2d',['thermal.conjugate2d']],
   ['porous2d',['flow.darcy2d','flow.darcy_transient2d','mechanics.poroelasticity2d']],['semiconductor2d',['semiconductor.steady2d']],
   ['topology2d',['mechanics.topology2d']],
-  ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']]]);
+  ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']],['actuation2d',['em.electrostatic_actuation2d']]]);
 });
 
 test('a key the document leaves out stays out when another value is edited, and its menu says so',()=>{

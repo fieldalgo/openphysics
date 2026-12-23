@@ -25,7 +25,12 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is computed from the vector.
   Optional: ``tables`` (``title``, ``unit``, ``columns``, ``rows`` of ``name`` and ``values``, ``note``) and ``values_note``; of a
   field ``range`` (the colour bar's fixed ends), ``ramp`` (``density``: white 0 to black 1) and ``labels`` (the names of
-  the values 0, 1, …); of the history ``start`` (the number of its first step, else 1).
+  the values 0, 1, …); of the history ``start`` (the number of its first step, else 1). For problems with several
+  states: of the mesh ``parts`` ({name: triangle indices}); of a field ``part`` (only that part of the mesh is painted,
+  read and ranged; elsewhere the field has no value), ``group`` (the index in ``groups`` it belongs to) and ``quantity``
+  (what stays selected when the group changes); ``groups`` (``title``, ``available``, ``status``); ``curve`` (``x``,
+  ``y`` and ``columns`` of ``title``, ``unit``, ``values``, ``solid`` per point, ``marks`` of ``kind``, ``x`` or None,
+  ``y``); and a block of the adapter's own under a name of its own, which its page module checks and draws.
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
@@ -68,7 +73,8 @@ ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.s
            "porous2d": "simcase.studio.physics2d_porous",
            "semiconductor2d": "simcase.studio.physics2d_semiconductor",
            "topology2d": "simcase.studio.physics2d_topology",
-           "homogenization2d": "simcase.studio.physics2d_homogenization"}
+           "homogenization2d": "simcase.studio.physics2d_homogenization",
+           "actuation2d": "simcase.studio.physics2d_actuation"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
