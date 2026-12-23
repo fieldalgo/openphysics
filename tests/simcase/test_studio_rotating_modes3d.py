@@ -11,6 +11,7 @@ import copy
 import csv
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -143,7 +144,10 @@ def test_rs9_the_warnings_of_the_reader_and_of_the_solve_are_kept(client):
     run_id, direct = done_beside_simcase(client, data)
     want = [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": d.acknowledged}
             for d in direct.doc.diagnostics if d.severity == "warning"]
-    assert [w["code"] for w in want] == ["W-PRESTRESS-SUPPORT-RELEASED", "W-P1-LOCKING", "W-LARGE-STATIC-DEFORMATION"]   # the reader's, the mesh's, the solve's
+    # the reader's, the mesh's (a blade 10 mm thick and 200 mm long on linear tetrahedra), the solve's
+    assert [w["code"] for w in want] == ["W-PRESTRESS-SUPPORT-RELEASED", "W-P1-LOCKING", "W-LARGE-STATIC-DEFORMATION"]
+    # the page words the mesh's from these two numbers (coarseWords of workspace-model3d-rotating.mjs)
+    assert re.search(r"about [\d.e+-]+ elements across.*element_size of at most [\d.e+-]+ mm\b", want[1]["message"])
     assert client.get(f"/api/model3d/runs/{run_id}/record").json()["warnings"] == want
     for name in ("campbell.csv", "critical_speeds.csv"):       # a file that holds a frequency says what is wrong with it
         text = client.get(f"/api/model3d/runs/{run_id}/export/{name}").text

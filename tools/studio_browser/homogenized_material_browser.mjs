@@ -12,7 +12,7 @@
 // bit for bit; no console error beside the refused request, no CSP violation, no horizontal scroll.
 // The whole path by keyboard: the cell's document run, every load and quantity drawn, the tensors the summary's to six
 // digits, the run kept as a material, the part opened and given it, its reactions the command line's bit for bit. A cell left
-// behind while it runs: its run is cancelled within 2 s and gives the part nothing. A coupled cell is refused in words.
+// while it runs: the part does not open before the run is cancelled, which takes at most 2 s, and gets nothing of it. A coupled cell is refused in words.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -159,9 +159,10 @@ async function studio(browser, [width, height], lang) {
   const left = await run(false), status = () => page.evaluate(async i => (await (await fetch(`/api/model3d/runs/${i}`)).json()), left);
   for (let i = 0; i < 400 && (await status()).step !== 'solve'; i++) await page.waitForTimeout(25);
   await page.waitForTimeout(700);
-  const since = Date.now(); await page.setInputFiles('#session-file', at('part.json')); if (await page.$('#leave-go:visible')) await press('#leave-go');
+  await page.setInputFiles('#session-file', at('part.json')); await page.waitForFunction(() => document.querySelector('#file-status').dataset.held !== undefined, null, {timeout: 5000});
+  const since = Date.now(); await press('#m3-run-cancel');
   while ((await status()).status === 'running' && Date.now() - since < 10000) await page.waitForTimeout(25);
-  detail.left = {status: (await status()).status, ms: Date.now() - since};
+  detail.left = {status: (await status()).status, ms: Date.now() - since}; await page.waitForSelector('#m3-run'); await open('part.json');
   await page.waitForTimeout(600);
   detail.nothing = await page.$('#m3-result-canvas') === null && await page.$$eval('[data-m3-node^="run:"]', r => r.length) === 0;
   detail.errors = errors.slice();
