@@ -2492,8 +2492,9 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has six adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
-flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
+release has seven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
+`flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
 `flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
 semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); electrochemistry,
@@ -2579,6 +2580,47 @@ Checks:
   the shown numbers; the setters' units against the reader; sessions; an adapter of the test's own through the shell.
 - `studio_physics2d.cjs`: words, out-of-date labels, the test's adapter through the page shell, setters, sessions.
 - `tools/studio_browser/physics2d_browser.mjs`: a local browser check.
+
+### Flow in time on the 2D page
+
+**Problem types** also offers Navier–Stokes flow in time, `flow.transient_navier_stokes2d` ([transient
+flow](transient_flow.md)), solved through `simcase.transient_flow2d_mesh` and `simcase.solve_transient_flow2d`. **Open
+example** adds the start-up of channel flow driven by a body force, with its own study step in its title (0.025 s,
+100 steps to 2.5 s). Switching between the steady types and this one keeps the conditions; a steady type has no study
+times or initial velocity, and a new transient study starts from 0 s in 20 steps of 0.1 s.
+
+- **Edit.** The tree adds the **Initial velocity** (at rest when none is given) and the **Study times** as a start, a
+  step and a number of steps: always a uniform grid, the engine's rule. Uneven times and a time table on a velocity
+  or traction component are shown and kept as written ("a time table (N points), kept as written"); they are edited in
+  the document.
+- **Run.** The check gives an estimated triangle count and solve time (triangles × steps, fitted to runs on one
+  machine, labelled as an estimate). The engine refuses an uneven grid when it solves, after meshing, in its words.
+  A run whose record would exceed 8 MB is refused after meshing and before the solve at `study.time.values`, with
+  its estimated size; the words say that the document still runs in full, every instant kept, from Python and the
+  command line, within the engine's limits (20,001 instants and 2 GiB of saved fields).
+- **Instants.** Only time[1:] has a pressure (`pressure[k]` belongs to `time[k + 1]`); time[0] is the initial
+  velocity. The record keeps |u|, u_x, u_y and p at the vertices, the P2 velocity, the boundary rows and the values at
+  each of these instants up to 101, otherwise at 101 evenly spaced ones, the first and the last included, and says so
+  beside the slider. The **Time** slider starts at the last instant.
+- **Boundaries.** Per name, the outward flow rate per depth and, for each prescribed-velocity name, the engine's wall
+  force per depth (minus the consistent reactions of the velocity on its edges). A corner that two names share counts
+  in both, so names that meet do not add up to their union; the note beside the table names the corners. No force
+  balance is shown: inertia and the momentum flux would have to be added.
+- **Values.** At each instant the step, the Newton residual at its end, the mass-balance residual, the pressure range
+  and the largest speed. **Over time** draws each name's outward flow rate at every instant.
+- **Streamlines** at an instant follow that instant's velocity: they are instantaneous streamlines, not path lines.
+
+Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under
+every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about
+1e-16) are round-off, and under Haswell, Sandybridge, Nehalem and Prescott they differ from the fixture's (SkylakeX)
+by 1.0 to 3.25 times their own size; every other number agrees within 2.4e-14, the float32 maps within 5.6e-15.
+Measured against their normalization (1), post hoc, the residuals agree within 1.9e-12.
+
+Checks: `tests/simcase/test_studio_physics2d_transient_flow.py` (the route against `simcase.run`, the record against
+the result at every kept instant, the kept instants, uniform flow from a table, the start-up example against the
+series within 6e-3 of u_max, the refusals, the record bound, Cancel, the record fixture) and
+`studio_physics2d_transient_flow.cjs` (the setters, tables kept, words, the slider's instants);
+`tools/studio_browser/physics2d_transient_flow_browser.mjs` (a local browser check).
 
 ### Conjugate heat on the 2D page
 
