@@ -215,6 +215,8 @@ def _surface_load(geo, gauge_pressure, traction):
                 raise ValueError("gauge_pressure callable must return finite values of shape (Q,)")
             p = p.reshape(ntri, len(w7))
         else:
+            if not np.isfinite(float(gauge_pressure)):
+                raise ValueError("gauge_pressure must be finite")
             p = np.full((ntri, len(w7)), float(gauge_pressure))
         normal_load = -p[..., None] * geo.frame[:, None, 2, :]              # (T, Q, 3)
         fe = np.einsum("q,tqc,qa->tac", w7, normal_load, l7) * geo.area[:, None, None]
@@ -227,6 +229,8 @@ def _surface_load(geo, gauge_pressure, traction):
             s = s.reshape(ntri, len(w7), 3)
         else:
             s = np.broadcast_to(np.asarray(traction, dtype=float).reshape(3), (ntri, len(w7), 3))
+            if not np.all(np.isfinite(s)):
+                raise ValueError("traction must be finite")
         fe = np.einsum("q,tqc,qa->tac", w7, s, l7) * geo.area[:, None, None]
         np.add.at(f, geo.tri, fe)
     return f
@@ -268,6 +272,9 @@ def _constraint_rows(mesh, geo, held, prescribed, held_vertices):
             out.add(nn + edge_index[key])
         return sorted(out)
 
+    for name, value in (("held", held), ("prescribed", prescribed), ("held_vertices", held_vertices)):
+        if value is not None and not isinstance(value, Mapping):
+            raise ValueError(f"{name} must be a mapping, such as held={{'left': 'clamped'}}, not {type(value).__name__}")
     fixed = {}                                   # global dof -> value
     for tag, comps in (held or {}).items():
         comps = COMPONENTS if comps == "clamped" else ((comps,) if isinstance(comps, str) else tuple(comps))
@@ -622,7 +629,13 @@ class FacetLaminates:
                                      np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)], axis=1)
         self.operator = self.to_material @ operator
         self.map = _local_operator(self.geo)
-        self.formed = {}
+        self.formed, self._nonzero = {}, None
+
+    def _driven(self):
+        if self._nonzero is None:
+            self._nonzero = bool(self.loads[4]) and any(
+                v != 0.0 for v in _constraint_rows(self.mesh, self.geo, None, self.loads[4], None)[1].values())
+        return self._nonzero
 
     def _elements(self, slot, a, b, d, shear):
         """The element stiffness of the given sections, kept per ``slot``."""
@@ -642,7 +655,8 @@ class FacetLaminates:
     def solve(self, stacks, state, slot="present"):
         """dict: strains (e, k) (T, 3) of the ``mechanical`` and the ``thermal`` part in material axes with
         engineering shear, their ``displacement`` (N + E, 3) and total ``reaction`` (3,) pairs, the ``applied``
-        vertex forces, the mechanical strain ``energy`` and whether the ``prescribed`` values are nonzero."""
+        vertex forces, the mechanical strain ``energy``, whether the ``prescribed`` values alone load the shell and
+        whether any of them is nonzero on its own boundary (``driven``)."""
         geo, (c, s) = self.geo, self.axis
         ntri, npts = len(geo.tri), geo.n_p2
         a, b, d = (np.zeros((ntri, 3, 3)) for _ in range(3))
@@ -672,7 +686,7 @@ class FacetLaminates:
                     displacement=(values[:, :3], x2.reshape(npts, 6)[:, :3]),
                     reaction=(total(stiffness @ x) - fv.sum(axis=0),
                               total(stiffness @ x2 - (0.0 if heat is None else heat))),
-                    applied=fv, energy=0.5 * float(x @ (stiffness @ x)),
+                    applied=fv, energy=0.5 * float(x @ (stiffness @ x)), driven=self._driven(),
                     prescribed=bool(np.any(x) and not np.any(fv)))
 
 

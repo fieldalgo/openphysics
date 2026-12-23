@@ -198,7 +198,9 @@ def laminate_ply_stresses(layers, *, membrane_force_per_width=None, moment_per_w
     [M_xx, M_yy, M_xy] (N m/m, the integral of z sigma), temperature_change (K) and temperature_gradient (K/m).
 
     Leading axes of the resultants, and the shapes of the temperatures, are sections and broadcast together."""
-    return _stresses(_layers(layers), _resultant("membrane_force_per_width", membrane_force_per_width),
+    layers = _layers(layers)
+    _warn_expansion(layers, (temperature_change, temperature_gradient), 3)
+    return _stresses(layers, _resultant("membrane_force_per_width", membrane_force_per_width),
                      _resultant("moment_per_width", moment_per_width),
                      _temperature("temperature_change", temperature_change),
                      _temperature("temperature_gradient", temperature_gradient))
@@ -238,6 +240,7 @@ def recover_ply_stresses(result, layers, *, material_axis=None, temperature_chan
     elif material_axis is not None:
         raise ValueError("material_axis belongs to shells; a plate's ply rotations are measured from x")
     _same_section(layers, n, m, e, k, dt, dg)
+    _warn_expansion(layers, (dt, dg), 3)
     return _stresses(layers, n, m, dt, dg)
 
 
@@ -484,6 +487,16 @@ def _warn_units(layers, strengths, stacklevel):
                 return
 
 
+def _warn_expansion(layers, temperatures, stacklevel):
+    """Warn when a temperature is given and a ply has no expansion coefficient, so that it would count as zero."""
+    if not any(callable(v) or np.any(np.asarray(v, dtype=float)) for v in temperatures if v is not None):
+        return
+    bare = [i for i, ply in enumerate(layers) if ply.linear_expansion_coefficient is None]
+    if bare:
+        warnings.warn(f"ply {', '.join(map(str, bare))} has no linear_expansion_coefficient, so the temperature strains "
+                      "it as if the coefficient were zero", UserWarning, stacklevel=stacklevel)
+
+
 def ply_failure(stresses, strengths, *, criterion) -> PlyFailure:
     """Failure index, mechanical reserve factor and mode of every point of ``stresses`` (a PlyStresses).
 
@@ -661,6 +674,7 @@ def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retent
         _resultant("moment_per_width", moment_per_width)
     dt, dg = _temperature("temperature_change", temperature_change), \
         _temperature("temperature_gradient", temperature_gradient)
+    _warn_expansion(layers, (dt, dg), 3)
     if n.shape != (3,) or m.shape != (3,) or dt.shape or dg.shape:
         raise ValueError("progressive_failure takes one section: resultants of shape (3,) and scalar temperatures")
     load = np.concatenate([n, m])
@@ -763,6 +777,7 @@ def solve_progressive_shell(mesh, *, layers, strengths, criterion, material_axis
                            temperature_change=temperature_change, temperature_gradient=temperature_gradient,
                            held=held, prescribed=prescribed, held_vertices=held_vertices,
                            caller="solve_progressive_shell")
+    _warn_expansion(layers, (temperature_change, temperature_gradient), 3)
     dt, dg = shell.centroid
     count = (len(dt), len(layers))
     matrix_failed, ended = np.zeros(count, dtype=bool), np.zeros(count, dtype=bool)
@@ -776,8 +791,7 @@ def solve_progressive_shell(mesh, *, layers, strengths, criterion, material_axis
     flags, state, stacks, now = solve(matrix, fiber)
     if not np.any(now["applied"]) and not now["prescribed"]:
         raise ValueError("solve_progressive_shell needs a load or a nonzero prescribed value to scale")
-    if np.any(now["applied"]) and any(np.any(np.asarray(f(shell.geo.p2_points()))) for pair in
-                                      (prescribed or {}).values() for f in pair):
+    if np.any(now["applied"]) and now["driven"]:
         raise ValueError("solve_progressive_shell scales either loads or nonzero prescribed values, not both")
     intact, steps, level, end = now["energy"], [], 0.0, "all_plies"
     while not np.all(ended):
