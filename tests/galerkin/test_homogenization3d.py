@@ -8,6 +8,7 @@ studies; OPENPHYSICS_HOMOGENIZATION_FULL=1 defines n = 24 and 32, the nested mon
 finest-level bulk error.
 """
 import os
+from functools import lru_cache
 
 import meshine
 import numpy as np
@@ -246,19 +247,26 @@ def test_t4_equal_shear_deviatoric_exact_and_bulk_upper_bound():
         assert (rows[32][1] - exact) / exact <= 5e-3
 
 
+@lru_cache(maxsize=None)
+def _cube_elasticity(n):
+    """The composite cube cell and its homogenized elasticity: T5 reads the tensor, T6 its fields."""
+    m = _cube_cell(n)
+    return m, homogenize_elasticity(m, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
+                                    poisson_ratio={"matrix": 0.35, "inclusion": 0.22})
+
+
 def test_t5_bounds():
     lo, hi = ref.wiener_conductivity_bounds_3d(thermal_conductivity=(1.0, 10.0), length=(1.0, 0.5))
     reuss, voigt = ref.voigt_reuss_stiffness_3d(youngs_modulus=(3e9, 70e9), poisson_ratio=(0.35, 0.22),
                                                 length=(1.0, 0.5))
     kxx = {}
     for n in LEVELS:
-        m = _cube_cell(n)
+        m, elastic = _cube_elasticity(n)
         k = homogenize_conductivity(m, thermal_conductivity={"matrix": 1.0, "inclusion": 10.0}).thermal_conductivity
         ev = np.linalg.eigvalsh((k + k.T) / 2)
         assert lo <= ev.min() and ev.max() <= hi
         kxx[n] = k[0, 0]
-        c = homogenize_elasticity(m, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
-                                  poisson_ratio={"matrix": 0.35, "inclusion": 0.22}).elasticity_tensor
+        c = elastic.elasticity_tensor
         cs, n2 = (c + c.T) / 2, np.linalg.norm(c, 2)
         assert min(np.linalg.eigvalsh(cs - reuss).min(), np.linalg.eigvalsh(voigt - cs).min()) >= -1e-12 * n2
     if FULL:
@@ -283,8 +291,7 @@ def _check_heat(m, k):
     assert np.abs(red).max() <= 1e-12 * abs(a).sum(axis=1).max() * np.linalg.norm(m.nodes.max(0) - m.nodes.min(0))
 
 
-def _check_elastic(m, e, nu):
-    r = homogenize_elasticity(m, youngs_modulus=e, poisson_ratio=nu)
+def _check_elastic(m, r):
     c = r.elasticity_tensor
     vol = _volumes(m)
     assert np.linalg.norm(c - c.T) <= 1e-12 * np.linalg.norm(c) and np.linalg.eigvalsh((c + c.T) / 2).min() > 0
@@ -295,10 +302,11 @@ def test_t6_consistency():
     _check_heat(box_mesh(2, 1.25, 0.8, 4, 3, 2), np.array([[2, .5, .2], [.5, 1, .1], [.2, .1, 1.5]]))
     stripes, _ = _laminate("stripes45")
     _check_heat(stripes, dict(zip(L, K3)))
-    _check_elastic(stripes, dict(zip(L, E3)), dict(zip(L, NU3)))
-    cube = _cube_cell(16)
+    _check_elastic(stripes, homogenize_elasticity(stripes, youngs_modulus=dict(zip(L, E3)),
+                                                  poisson_ratio=dict(zip(L, NU3))))
+    cube, elastic = _cube_elasticity(16)
     _check_heat(cube, {"matrix": 1.0, "inclusion": 10.0})
-    _check_elastic(cube, {"matrix": 3e9, "inclusion": 70e9}, {"matrix": 0.35, "inclusion": 0.22})
+    _check_elastic(cube, elastic)
 
 
 # ------------------------------------------------------------------------------------------- T7
