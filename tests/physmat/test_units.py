@@ -926,7 +926,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
-    # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
+    # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
     assert len(codes) == 100
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
