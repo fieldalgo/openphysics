@@ -69,6 +69,33 @@ def dcb(steps, nt=4, length=30e-3, a0=10e-3, cohesive=None):
     return mesh, interface, result
 
 
+def test_the_path_ends_where_an_arm_that_nothing_holds_comes_off():
+    """Only the lower arm is held, along its lower side. The upper one is lifted by its cracked end until the last
+    points part; its position is undetermined from there on, with or without a coarser path before.
+
+    Long before that the solver must not jump to an upper arm that floats away with no force. 6571.872 N/m is the force of the
+    module's first solver, which accepted a residual by the relative tolerance only."""
+    mesh, interface = split_mesh_at_interface(two_arms(10e-3, 4), lower_region="lower", upper_region="upper")
+    p = mesh.nodes
+    bottom = np.flatnonzero(p[:, 1] == p[:, 1].min())
+    lift = {("top_end", 1): 1.0}
+    stops = []
+
+    def solve(steps):
+        return solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
+                                      cohesive_law=law(), load_pattern=lift, control_pattern=lift, control_displacement=steps,
+                                      prescribed_displacement={(int(n), c): 0.0 for n in bottom for c in (0, 1)},
+                                      initial_damage=precrack(mesh, interface, 3e-3))
+    for step in (10e-6, 5e-6):
+        steps = step * np.arange(1, round(2e-3 / step) + 1)
+        assert solve(steps[steps < 92e-6]).force_per_depth[-1] == pytest.approx(6571.872, rel=1e-6)
+        with pytest.raises(CohesiveConvergenceError, match="separates a part of the body that no support holds") as caught:
+            solve(steps)
+        assert caught.value.separated and "np.float64" not in str(caught.value)
+        stops.append(steps[caught.value.step_index])
+    assert abs(stops[0] - stops[1]) <= 10e-6 * (1 + 1e-9)
+
+
 # ------------------------------------------------------------------------------------------------ the law
 
 def test_mixed_mode_area_is_the_bk_toughness_and_the_peak_is_k_delta0():
@@ -331,8 +358,9 @@ def test_dissipation_control_stays_on_the_loading_path():
 
 def test_a_dissipation_control_that_finds_no_path_ends_in_a_named_error(monkeypatch):
     monkeypatch.setattr("galerkin._cohesive.RELEASED_FRACTION", 1e9)           # no substep is ever accepted
-    with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control"):
+    with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control") as caught:
         dcb(UP)
+    assert f"(control_displacement {float(UP[caught.value.step_index])!r} m)" in str(caught.value)       # no np.float64(...)
 
 
 def test_a_step_too_large_for_the_work_integral_warns():

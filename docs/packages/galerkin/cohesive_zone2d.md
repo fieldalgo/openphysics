@@ -365,6 +365,11 @@ error of the internal forces is accepted. The results are therefore not bit-iden
 | Every solve of the test file: force, damage, interface traction | 1.2e-10, 5.1e-10, 1.1e-9 | tests unchanged |
 | One of them, a 60 mm DCB reloaded from zero with a long crack: external work | 2.5e-5 | 125 dissipation-controlled substeps instead of 124; force within 1.5e-11 |
 
+A path now ends where a part of the body that no support holds comes off, with `CohesiveConvergenceError.separated` true, by the rule of the
+[3D module](cohesive_zone3d.md#solution). Paths whose supports hold both arms are not affected. Without this rule the
+shared solver took an upper arm that floats away for a solution where only the lower arm is held: no force from 0.09 mm on, instead of
+6,572 N/m. With it, eight such runs agree with the module's first solver to 5e-12 of the largest force up to the separation.
+
 The module now also gives a `RuntimeWarning` when fewer than 2 interface elements lie across the softening zone, by the count of the
 [3D page](cohesive_zone3d.md#solution). In the runs above the fewest are 5.6 (DCB, n_t = 4), 10.7 (n_t = 8), 12 and 23 (ENF), so none
 warns. The jump to another equilibrium described above has 6 and does not warn either.
