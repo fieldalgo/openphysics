@@ -18,6 +18,10 @@ from .core.solve import solve as _sparse_solve
 from .core.sparse import CooMatrix
 
 EPS = np.finfo(float).eps
+#: amendment 1: the corner-frequency search bracket (Hz), grid density and bisection tolerance
+CORNER_BRACKET = (1.0, 1e13)
+CORNER_POINTS_PER_DECADE = 20
+CORNER_TOLERANCE = 1e-9
 #: the rounding scale counts this many roundings per term, as the steady contact currents do
 ROUNDING_FACTOR = 64.0
 
@@ -130,6 +134,39 @@ class Linearisation:
                 sr[i, j] += left
                 si[i, j] += left
         return Y, sr, si
+
+    def diagonal(self, name, frequency):
+        """Y_kk of a driven contact at ``frequency`` (Hz)."""
+        s = -2j * np.pi * frequency
+        x, _ = self.solve(s, self.boundary[name].astype(complex))
+        return self.terminal(x, s)[name][0]
+
+    def corners(self, name):
+        """Every frequency in CORNER_BRACKET where -Im Y_kk = Re Y_kk, found on a logarithmic grid of
+        CORNER_POINTS_PER_DECADE points per decade and refined by bisection in log f to CORNER_TOLERANCE."""
+        lo, hi = np.log10(CORNER_BRACKET[0]), np.log10(CORNER_BRACKET[1])
+        grid = np.logspace(lo, hi, int(round((hi - lo) * CORNER_POINTS_PER_DECADE)) + 1)
+
+        def g(f):
+            y = self.diagonal(name, f)
+            return -y.imag / y.real - 1.0 if y.real != 0 else np.inf
+
+        values = [g(f) for f in grid]
+        found = []
+        for k in range(len(grid) - 1):
+            a, b = values[k], values[k + 1]
+            if not (np.isfinite(a) and np.isfinite(b)) or (a < 0) == (b < 0):
+                continue
+            f_lo, f_hi, g_lo = grid[k], grid[k + 1], a
+            while f_hi / f_lo - 1.0 > CORNER_TOLERANCE:
+                mid = np.sqrt(f_lo * f_hi)
+                g_mid = g(mid)
+                if (g_mid < 0) == (g_lo < 0):
+                    f_lo, g_lo = mid, g_mid
+                else:
+                    f_hi = mid
+            found.append(float(np.sqrt(f_lo * f_hi)))
+        return tuple(found)
 
     def quasi_static(self):
         """(G, C) at omega -> 0 by the two real solves ``J x0 = b``, ``J x1 = -M x0``: Y = G - i omega C + O(omega^2)."""
