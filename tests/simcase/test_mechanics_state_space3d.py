@@ -14,6 +14,7 @@
 import copy
 import json
 import zipfile
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -301,6 +302,27 @@ def test_e7_every_warning_travels_into_every_file(code, reason, tmp_path):
         assert load_state_space(folder / name).notes == result.model.notes
     with zipfile.ZipFile(folder / "state_space.fmu") as unit:
         assert note[:60] in unit.read("modelDescription.xml").decode()
+
+
+def test_an_output_that_cannot_move_and_an_input_that_moves_nothing(tmp_path):
+    """Both ended in a bare ValueError about nan after the whole reduction (review of 2026-12-23)."""
+    result = solve(document(interfaces=None, supports={"left": "fixed", "z0": "roller"},
+                            inputs={"push": {**PUSH, "direction": [1, 0, 0]}, "lift": {"type": "traction", "boundary": "z0", "direction": [0, 0, 1]}},
+                            outputs={"middle": {**MIDDLE, "direction": [1, 0, 0]}, "root": {**MIDDLE, "position": ["0 mm", "10 mm", "2.5 mm"]}}))
+    found = [d for d in result.doc.diagnostics if d.severity == "warning"]
+    assert [(d.code, d.path) for d in found] == [("W-NO-EFFECT", f"{ARM}.inputs.lift"), ("W-NO-EFFECT", f"{ARM}.outputs.root")]
+    assert found[0].message.startswith("input lift: ") and found[1].message.startswith("output root: ")
+    errors = np.asarray(result.model.estimated_relative_error)
+    assert 0 < errors[0, 0] < 1e-4 and np.all(errors[1] == 0) and np.all(errors[:, 1] == 0)
+    assert np.all(result.model.input_matrix[:, 1] == 0) and np.all(result.model.output_matrix[1] == 0)
+    assert len(json.loads((result.save(tmp_path / "result") / "summary.json").read_text(encoding="utf-8"))["warnings"]) == 2
+
+
+def test_an_error_that_is_no_number_is_refused(example):
+    broken = replace(example.model, estimated_relative_error=np.where(np.eye(7), np.nan, 0.0))
+    with pytest.raises(DocumentError, match="could not be estimated") as error:
+        kind._engine_warnings(example.doc.copy(), "arm", [], broken)
+    assert error.value.path == ARM
 
 
 def test_a_clean_model_has_no_warning(example):

@@ -38,6 +38,8 @@ RANK, UNCOUPLED = 1e-9, 1e-8
 CORRECTIONS, CORRECTED = 8, 1e-12
 #: a loaded history shorter than this many periods of the frequency limit warns
 SHORT = 0.2
+#: a load or a reading whose part on what can move is below this fraction of it is rounding: it has no effect
+NO_EFFECT = 1e-12
 _AXES = "xyz"
 FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
 MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
@@ -346,6 +348,22 @@ class _Structure:
         return np.concatenate([row.ravel(), np.zeros(self.count)])
 
 
+class NoEffectWarning(UserWarning):
+    """A named input moves nothing, or a named output cannot move, because supports hold every node that it acts on."""
+
+
+def _effective(body, vectors, group, names, what):
+    """The loads or readings ``vectors`` with exact zeros where only rounding reaches a free component, and a warning for each."""
+    out = []
+    for name, vector in zip(names, vectors):
+        moving = body.arms.T @ vector[:body.size]
+        if max(np.abs(vector[body.free]).max(initial=0.0), np.abs(moving).max(initial=0.0)) <= NO_EFFECT * np.abs(vector).max():
+            warnings.warn(f"{group}[{name!r}]: {what}", NoEffectWarning, stacklevel=3)
+            vector = np.zeros_like(vector)
+        out.append(vector)
+    return out
+
+
 class _Differences:
     """The stiffness acting on the differences between nodes: the force at node i is the sum over j of K_ij (v_j - v_i).
 
@@ -386,9 +404,14 @@ def _corrected(factors, product, load):
 
 def _relative_errors(reduced, full, inputs):
     """(output, input) largest difference over the frequencies, relative to the geometric mean of the largest responses of the input and of the
-    output to themselves. Rows and columns of both arrays are all inputs, then all outputs, taken as loads and as readings."""
+    output to themselves. Rows and columns of both arrays are all inputs, then all outputs, taken as loads and as readings. An input without
+    effect and an output that cannot move have the error 0 where the model also gives 0."""
     own = np.sqrt(np.abs(np.einsum("aaf->af", full)).max(axis=1))
-    return (np.abs(reduced - full).max(axis=2) / np.outer(own, own))[inputs:, :inputs]
+    difference, scale = np.abs(reduced - full).max(axis=2), np.outer(own, own)
+    errors = np.divide(difference, scale, out=np.where(difference == 0, 0.0, np.inf), where=scale != 0)[inputs:, :inputs]
+    if not np.all(np.isfinite(errors)):
+        raise ValueError("the error of the reduction cannot be estimated: a response of the full problem or of the model is not a finite number")
+    return errors
 
 
 def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, rigid_interfaces, mode_count, inputs=None, outputs=None,
@@ -434,6 +457,8 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density)).tocsr()
     loads = [body.load(record, f"inputs[{name!r}]") for name, record in inputs.items()]
     rows = [body.reading(record, f"outputs[{name!r}]") for name, record in outputs.items()]
+    loads = _effective(body, loads, "inputs", inputs, "it moves nothing, because supports hold every node it acts on in its direction")
+    rows = _effective(body, rows, "outputs", outputs, "it is always 0, because supports hold this point in its direction")
     ports = np.vstack([np.zeros((body.size, body.count)), np.eye(body.count)])
     load = np.column_stack([ports, *loads])
     sense = np.vstack([ports.T, *rows])
