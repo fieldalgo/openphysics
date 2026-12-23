@@ -13,6 +13,8 @@ moves at the inlet, and a fluid solve that fails. Criteria registered before the
 - a fluid solve that fails is ``E-DOMAIN`` at ``physics.<name>`` and writes nothing.
 """
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -107,6 +109,58 @@ def test_the_reynolds_number_is_that_of_the_flow_document():
     for key in ("reynolds_number", "mean_speed", "hydraulic_diameter"):
         assert coupled[key] == pytest.approx(flow[key], rel=1e-6)
     assert coupled["shape"] == flow["shape"] == "plane channel"
+
+
+def divided(data, bottom, low=0.2, high=0.35):
+    """The channel with a wall over the middle of both ends: three strips of fluid at each end, whose outer edges have
+    names, the middle ones at rest. ``bottom``: where the fluid starts."""
+    strips, y = [], [bottom, low, high, HEIGHT]
+    for end, x in (("in", 0.0), ("out", 1.9)):
+        for k in range(3):
+            strips.append({"name": f"{end}{k}", "type": "rect", "x": x, "y": y[k], "w": 0.1, "h": round(y[k + 1] - y[k], 10),
+                           "material": "fluid"})
+    component = data["geometry"]["components"]["channel"]
+    component["features"] = [*component["features"], *strips]
+    component["selections"] = {**{f"in{k}_edge": {"boundary": f"in{k}.left"} for k in range(3)},
+                               "out1_edge": {"boundary": "out1.right"}}
+    (_name, entry), = data["physics"].items()
+    velocity = entry["prescribed_velocity"]
+    inflow, still = velocity.pop("left"), ["0 m/s", "0 m/s"]
+    velocity.update(in1_edge=still, out1_edge=still, in0_edge=inflow, in2_edge=inflow)
+    return data
+
+
+def test_an_end_divided_by_a_wall_is_one_end():
+    """Registered for the second review: the flows of both openings join in the channel, as ``flow.navier_stokes2d`` counts."""
+    alone = channel(400.0, size=0.05)
+    component = alone["geometry"]["components"]["channel"]
+    component["domain"]["ymin"], component["features"] = LAYER, []
+    del alone["materials"]["rubber"]
+    still = ["0 m/s", "0 m/s"]
+    alone["physics"] = {"flow": {"type": "flow.navier_stokes2d", "prescribed_velocity": {
+        "bottom": still, "top": still, "left": [f"{SPEED} m/s", "0 m/s"]}}}
+    flow, r = solved(divided(alone, LAYER)).duct_flow(), solved(divided(channel(400.0, size=0.05), LAYER))
+    for key in ("reynolds_number", "mean_speed", "hydraulic_diameter"):
+        assert r.duct_flow[key] == pytest.approx(flow[key], rel=1e-6), key
+    assert flow["hydraulic_diameter"] == pytest.approx(2 * OPEN, rel=1e-9)
+    assert not warned(r, "W-LAMINAR-LIMIT")
+    ends = openings(divided(channel(400.0, size=0.05), LAYER))
+    assert len(ends) == 2 and all(len(crossed) < len(every) for crossed, every in ends)
+
+
+def test_a_divided_channel_above_the_limit_is_warned_about():
+    """At 3,000 each opening alone carries 1,500, below the limit."""
+    r = solved(divided(channel(3000.0 / 0.95, size=0.05), LAYER, 0.29, 0.31))              # 0.38 m of 0.4 m is open
+    assert r.duct_flow["reynolds_number"] == pytest.approx(3000.0, rel=1e-6)
+    assert [d.path for d in warned(r, "W-LAMINAR-LIMIT")] == ["physics.fsi"]
+
+
+def test_channels_a_solid_keeps_apart_are_refused():
+    """A plate from end to end leaves two fluids: the engine takes one, so no document has a Reynolds number for each."""
+    data = channel(100.0, held=("left", "right"))
+    data["geometry"]["components"]["channel"]["features"][0].update(y=0.1, h=0.1)
+    data["physics"]["fsi"]["prescribed_velocity"]["bottom"] = ["0 m/s", "0 m/s"]
+    assert "must be connected" in str(refused(data))
 
 
 def flap(reynolds, **velocities):
@@ -219,11 +273,29 @@ def test_a_steady_fluid_that_does_not_converge_is_e_domain(tmp_path):
     data = channel(2e5)
     found = refused(data)
     assert (found.code, found.path) == ("E-DOMAIN", "physics.fsi")
-    assert "the fluid solve of the coupling did not converge" in str(found)
+    assert "the fluid solve of the coupling did not converge" in str(found) and "normalized residual" in str(found)
+    assert "initial_velocity" not in str(found)                        # the engine's advice, which no document takes
     assert isinstance(found.__cause__, NavierStokesConvergenceError)
     (tmp_path / "case.json").write_text(json.dumps(data), encoding="utf-8")
     assert main(["run", str(tmp_path / "case.json"), "--out", str(tmp_path / "out")]) != 0
     assert not (tmp_path / "out" / "summary.json").exists()
+
+
+def test_a_refusal_does_not_advise_what_no_document_takes(monkeypatch):
+    """galerkin's own message after its last step, stopped after one here, advises ``initial_velocity``."""
+    import galerkin.navier_stokes as solver
+    monkeypatch.setattr(solver, "_NEWTON_STEPS", 1)
+    data = channel(2000.0)
+    alone = copy.deepcopy(data)
+    alone["geometry"]["components"]["channel"].update(features=[])
+    del alone["materials"]["rubber"]
+    still = ["0 m/s", "0 m/s"]
+    alone["physics"] = {"flow": {"type": "flow.navier_stokes2d", "prescribed_velocity": {
+        "bottom": still, "top": still, "left": [f"{SPEED} m/s", "0 m/s"]}}}
+    for document in (data, alone):
+        found = refused(document)
+        assert found.code == "E-DOMAIN" and "initial_velocity" in str(found.__cause__)
+        assert "initial_velocity" not in str(found) and "and 1 Newton steps (normalized residual" in str(found)
 
 
 def test_a_transient_fluid_error_is_e_domain(monkeypatch):
