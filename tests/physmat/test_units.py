@@ -1138,8 +1138,6 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-INLET-TEMPERATURE of the same kinds (fluid that enters partly at a solid's temperature): 275 and 180 until then.
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95 until
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
-    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE of their core loss: 97 until
-    # then.
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     assert len(codes) == 283
