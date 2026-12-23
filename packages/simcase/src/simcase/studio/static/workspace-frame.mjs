@@ -277,11 +277,11 @@ export function edit(doc,op){
  }
 }
 /** What removing a member does: {loads: its member loads, which go with it; loose: the nodes that no member then
- * holds, in the document's order}. The supports, springs and loads of its nodes stay. */
+ * holds, those of earlier removals too, in the document's order}. The supports, springs and loads of its nodes stay. */
 export function memberRemoval(doc,name){
  const members=getAt(doc,[...BLOCK,'members'])??{},m=members[name],{e}=entryOf(doc);if(!m)fail(`There is no member named ${name}.`);
  const others=Object.entries(members).filter(([n])=>n!==name).flatMap(([,x])=>[x.start,x.end]);
- return {loads:(Array.isArray(e.member_loads)?e.member_loads:[]).filter(l=>l?.member===name).length,loose:[...new Set([m.start,m.end])].filter(n=>!others.includes(n))};
+ return {loads:(Array.isArray(e.member_loads)?e.member_loads:[]).filter(l=>l?.member===name).length,loose:Object.keys(getAt(doc,[...BLOCK,'nodes'])??{}).filter(n=>!others.includes(n))};
 }
 export const applyEdits=(doc,ops)=>ops.reduce((d,op)=>edit(d,op),doc);
 
