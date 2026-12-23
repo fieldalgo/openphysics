@@ -158,6 +158,33 @@ the registered cost table was not measured. The AMG-CG solve keeps its iteration
 258); above 60,000 free unknowns the forced direct solve is 9 times slower at 197k tetrahedra and uses 2.4 times
 the memory.
 
+### Measured runs
+
+The runs of this page, one thread (OpenBLAS, Linux, a core often shared with other runs, so the times may be
+high); staggered iterations summed over the steps:
+
+| Case | Tetrahedra | Steps (solves) | Staggered iterations | Linear solver | Wall time | Per iteration |
+|---|---|---|---|---|---|---|
+| T1 thin prism, AT1 none, full path | 9,600 | 5 | 189 | direct | not recorded (3D alone) | – |
+| T1 thin prism, AT2 none, full path | 9,600 | 5 | 141 | direct | not recorded (3D alone) | – |
+| T1 thin prism, AT1 spectral, full path | 9,600 | 5 | 193 | direct | not recorded (3D alone) | – |
+| T1 thin prism, AT2 spectral, full path | 9,600 | 5 | 153 | direct | not recorded (3D alone) | – |
+| T4 amendment 4, AT2, seed 0.9 | 3,840 | 60 | not recorded (largest step 67) | direct | 29.5 s | – |
+| T4 amendment 4, AT1, seed 0.9 | 3,840 | 60 | not recorded (largest step 79) | direct | 33.4 s | – |
+| T6 notched block against scikit-fem, AT2 spectral | 2,880 | 10 | 69 | direct | 10.4 s (the test, with its zero-load solve) | – |
+| cost: unit cube below cracking, none | 48,000 | 1 | 8 | direct | 81.0 s | 10.1 s |
+| cost: the same | 196,608 | 1 | 6 | AMG-CG | 113.7 s | 19.0 s |
+| cost: the same, direct forced | 196,608 | 1 | 6 | direct | 1,072.9 s | 178.8 s |
+| cost: the same, spectral | 196,608 | 1 | 4 | AMG-CG | 120.8 s | 30.2 s |
+| cost: the same | 511,104 | 1 | 5 | AMG-CG | 599.9 s | 120.0 s |
+| T5 post hoc, 2 a body: the elastic reference (three sharp-crack solves) | 72,900 | 3 elastic | – | direct | 10.7 s | – |
+| T5 post hoc, 4 a body: the elastic reference | 93,636 | 3 elastic | – | direct | 14.2 s | – |
+| T5 post hoc, 4 a body: timing runs at 0.9 σ_c, AT1 | 93,636 | 1 | 2 and 6 (stopped there) | direct | 150.4 s and 387.4 s | 59 s (the difference of the two) |
+
+The time per iteration grows with the tetrahedron count and with the spectral split (see the cost table above);
+the iteration count grows near a crack's onset (hundreds to thousands in one step). Estimate a run as iterations
+× time per iteration from the rows nearest in size, split and solver.
+
 ## Limits
 
 - 3D, P1 tetrahedra, small strain, quasi-static, one isotropic material; no dynamics, plasticity, cohesive or
