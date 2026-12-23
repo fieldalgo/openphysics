@@ -50,10 +50,17 @@ _THICKNESS = 1.5                  # eps = 1.5 h
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": True, "redistance_shift": 0.0,
-          "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True}
+          "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True,
+          "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None}
 
 _SURFACE_TENSION_SCHEMES = ("explicit", "semi_implicit")
-_REDISTANCING = ("geometric", "interface_preserving")
+_REDISTANCING = ("geometric", "interface_preserving", "p2_closest")
+_SURFACE_TENSION_FORCES = ("laplace_beltrami", "balanced")
+_REDISTANCE_WHEN = ("always", "gradient")
+_CLOSEST_BAND = 3.0               # p2_closest: dofs within 3 eps of the contour
+_CLOSEST_ITERATIONS = 8
+_GRADIENT_RANGE = 0.2             # redistance_when="gradient": redistance when max | |grad phi| - 1 | in band > this
+_NORMAL_FLOOR = 1e-8              # relative to the median |grad phi| in the band
 _NEWTON_JACOBIANS = ("exact", "reused")
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
@@ -66,13 +73,16 @@ class LevelSetAdvectionResult(ResultSurface):
     """An advected level set, per metre of depth.
 
     time (S+1,) s; level_set (S+1, N+E) m at the P2 dofs (the nodes, then the midpoints of ``edges``); edges (E, 2);
-    area (S+1,) m^2 of the inside phase (phi < 0). Arrays are read-only.
+    area (S+1,) m^2 of the inside phase (phi < 0); redistance_fallbacks: with ``redistancing="p2_closest"``, the
+    number of dofs that fell back to the polygon distance in each redistancing (empty otherwise). Arrays are
+    read-only.
     """
 
     time: np.ndarray
     level_set: np.ndarray
     edges: np.ndarray
     area: np.ndarray
+    redistance_fallbacks: tuple = ()
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -87,8 +97,8 @@ class TwoPhaseFlowResult(ResultSurface):
     time (S+1,) s; velocity (S+1, N+E, 2) m/s at the P2 dofs; pressure (S, N) Pa at the nodes, where pressure[k]
     belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
     centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
-    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,).
-    Arrays are read-only.
+    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,);
+    redistance_fallbacks as in LevelSetAdvectionResult. Arrays are read-only.
     """
 
     time: np.ndarray
@@ -101,6 +111,7 @@ class TwoPhaseFlowResult(ResultSurface):
     mean_velocity: np.ndarray
     circularity: np.ndarray
     newton_residuals: tuple
+    redistance_fallbacks: tuple = ()
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -201,11 +212,13 @@ class _Space:
         self.h_element = edges.max(axis=1)
         self.h = float(self.h_element.max())
         self.vertices = p[tri]                                          # (T, 3, 2)
+        self.lambda_gradients = grad                                    # (T, 3, 2)
         cells = self.space.cells
         self.sub_dofs = cells[:, _SUB].reshape(-1, 3)                   # (4T, 3)
         self.sub_parent = np.repeat(np.arange(len(tri)), 4)
         self.sub_bary = np.tile(_LOCAL_BARY[_SUB], (len(tri), 1, 1))    # (4T, 3, 3) parent barycentrics
         self.mass = self.matrix(np.einsum("tq,qi,qj->tij", self.weights, self.values, self.values))
+        self._mass_lu = None
         extent = np.ptp(p, axis=0)
         self.extent = float(extent.min())
 
@@ -258,6 +271,30 @@ class _Space:
     def segments(self, phi):
         _parent, _tri, seg_parent, seg = self.pieces(phi)
         return self.physical(seg_parent, seg)
+
+    def curvature(self, phi):
+        """kappa_h (T, Q): the divergence of the L2 projection onto P2 of the unit normal grad phi / |grad phi|. The
+        normal is set to zero where |grad phi| is below 1e-8 times its median over the band |phi| < eps (a drop's
+        centre, far corners), so no non-finite or large value enters the projection."""
+        g = self.gradient_at_quadrature(phi)
+        norm = np.linalg.norm(g, axis=2)
+        band = np.abs(self.at_quadrature(phi)) < _THICKNESS*self.h
+        if INJECT["normal_floor"]:
+            scale = float(np.median(norm[band])) if band.any() else 1.0
+            ok = norm > _NORMAL_FLOOR*scale
+            n = np.where(ok[..., None], g/np.where(ok, norm, 1.0)[..., None], 0.0)
+        else:
+            n = g/norm[..., None]
+        if self._mass_lu is None:
+            self._mass_lu = splu(self.mass.tocsc())
+        cells = self.space.cells
+        div = np.zeros(self.weights.shape)
+        for d in range(2):
+            rhs = np.bincount(cells.ravel(), weights=np.einsum("tq,qi,tq->ti", self.weights, self.values,
+                                                               n[..., d]).ravel(), minlength=self.n2)
+            nd = self._mass_lu.solve(rhs)
+            div += np.einsum("tqi,ti->tq", self.gradients[..., d], nd[cells])
+        return div
 
 
 def _clip(parent, bary, vals):
@@ -312,8 +349,98 @@ def _distance(points, segments, chunk=4096):
     return out
 
 
-def _redistance(space, phi, method="geometric"):
-    d = _distance(space.coords, space.segments(phi))
+def _closest_p2(space, phi, band):
+    """The distance of every dof to the zero curve of the P2 field: closest-point Newton (Chopp 2001) on the quadratic
+    of the element holding the nearest point of the piecewise-linear contour, for dofs nearer than ``band``; the
+    polygon distance elsewhere and wherever Newton fails. Returns (distance, number of fallbacks)."""
+    _p, _t, seg_parent, seg = space.pieces(phi)
+    if not len(seg_parent):
+        raise ValueError("the level set has no zero contour (only one phase): it cannot be redistanced")
+    ends = space.physical(seg_parent, seg)                                  # (S, 2, 2)
+    x = space.coords
+    a, ab = ends[:, 0], ends[:, 1] - ends[:, 0]
+    l2 = np.maximum(np.einsum("sd,sd->s", ab, ab), np.finfo(float).tiny)
+    dist = np.empty(len(x))
+    start_point = np.empty_like(x)
+    element = np.empty(len(x), dtype=int)
+    for first in range(0, len(x), 2048):
+        xx = x[first:first + 2048, None, :]
+        s_ = np.clip(np.einsum("csd,sd->cs", xx - a[None], ab)/l2[None], 0.0, 1.0)
+        near = a[None] + s_[..., None]*ab[None]
+        d2 = np.sum((xx - near)**2, axis=2)
+        k = np.argmin(d2, axis=1)
+        rows = np.arange(len(k))
+        dist[first:first + 2048] = np.sqrt(d2[rows, k])
+        start_point[first:first + 2048] = near[rows, k]
+        element[first:first + 2048] = seg_parent[k]
+    sel = np.flatnonzero(dist < band)
+    if not len(sel):
+        return dist, 0
+    e = element[sel]
+    V = space.vertices[e]                                                   # (P, 3, 2)
+    Jinv = np.linalg.inv(np.stack([V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]], axis=2))
+    dlam = space.lambda_gradients[e]                                        # (P, 3, 2)
+    coef = phi[space.space.cells[e]]                                        # (P, 6)
+    xs, p0 = x[sel], start_point[sel]
+
+    def value_gradient(q):
+        l12 = np.einsum("pab,pb->pa", Jinv, q - V[:, 0])
+        lam = np.stack([1 - l12[:, 0] - l12[:, 1], l12[:, 0], l12[:, 1]], axis=1)
+        N = np.concatenate([lam*(2*lam - 1)] + [4*lam[:, [i]]*lam[:, [j]] for i, j in _p2.LOCAL_EDGES], axis=1)
+        G = [(4*lam[:, [i]] - 1)*dlam[:, i] for i in range(3)]
+        G += [4*(lam[:, [j]]*dlam[:, i] + lam[:, [i]]*dlam[:, j]) for i, j in _p2.LOCAL_EDGES]
+        return np.sum(coef*N, axis=1), np.einsum("pk,pkd->pd", coef, np.stack(G, axis=1))
+
+    # Newton on p - x + mu grad phi(p) = 0, phi(p) = 0; the element Hessian of a quadratic is constant
+    hess = [4*np.einsum("pa,pb->pab", dlam[:, i], dlam[:, i]) for i in range(3)]
+    hess += [4*(np.einsum("pa,pb->pab", dlam[:, i], dlam[:, j]) + np.einsum("pa,pb->pab", dlam[:, j], dlam[:, i]))
+             for i, j in _p2.LOCAL_EDGES]
+    H = np.einsum("pk,kpab->pab", coef, np.array(hess))                     # (P, 2, 2)
+    p = p0.copy()
+    f, g = value_gradient(p)
+    mu = np.sum((xs - p)*g, axis=1)/np.maximum(np.sum(g*g, axis=1), np.finfo(float).tiny)
+    eye = np.eye(2)[None]
+    for _ in range(_CLOSEST_ITERATIONS):
+        J = np.zeros((len(p), 3, 3))
+        J[:, :2, :2] = eye + mu[:, None, None]*H
+        J[:, :2, 2] = g
+        J[:, 2, :2] = g
+        rhs = -np.concatenate([p - xs + mu[:, None]*g, f[:, None]], axis=1)
+        ok = np.abs(np.linalg.det(J)) > np.finfo(float).tiny
+        step = np.zeros_like(rhs)
+        step[ok] = np.linalg.solve(J[ok], rhs[ok][..., None])[..., 0]
+        p = p + step[:, :2]
+        mu = mu + step[:, 2]
+        f, g = value_gradient(p)
+    r = xs - p
+    rn = np.linalg.norm(r, axis=1)
+    gn = np.maximum(np.linalg.norm(g, axis=1), np.finfo(float).tiny)
+    tangential = np.abs(r[:, 0]*g[:, 1] - r[:, 1]*g[:, 0])/np.maximum(rn*gn, np.finfo(float).tiny)
+    good = (np.abs(f) <= 1e-10*space.h) & ((rn <= 1e-12) | (tangential <= 1e-8)) \
+        & (np.linalg.norm(p - p0, axis=1) <= space.h) & np.all(np.isfinite(p), axis=1)
+    if INJECT["closest_fallback_all"]:
+        good[:] = False
+    dist[sel[good]] = rn[good]
+    return dist, int(np.count_nonzero(~good))
+
+
+def _needs_redistancing(space, phi):
+    """redistance_when="gradient": True when max | |grad phi| - 1 | over the band |phi| < eps exceeds 0.2."""
+    eps = _THICKNESS*space.h
+    band = np.abs(space.at_quadrature(phi)) < eps
+    if not band.any():
+        return True
+    g = np.linalg.norm(space.gradient_at_quadrature(phi), axis=2)
+    return bool(np.abs(g[band] - 1).max() > _GRADIENT_RANGE)
+
+
+def _redistance(space, phi, method="geometric", fallbacks=None):
+    if method == "p2_closest":
+        d, failed = _closest_p2(space, phi, _CLOSEST_BAND*_THICKNESS*space.h)
+        if fallbacks is not None:
+            fallbacks.append(failed)
+    else:
+        d = _distance(space.coords, space.segments(phi))
     out = np.where(phi < 0, -d, d)
     if method == "interface_preserving" and INJECT["preserve_interface"]:
         # keep every dof of the sub-triangles the zero contour cuts: the piecewise-linear contour is then unchanged
@@ -399,7 +526,8 @@ def _velocity_callback(velocity, space):
 
 
 def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reinitialization_interval=0,
-                     area_correction=False, redistancing="geometric") -> LevelSetAdvectionResult:
+                     area_correction=False, redistancing="geometric",
+                     redistance_when="always") -> LevelSetAdvectionResult:
     """Advect a P2 level set in a given velocity, in SI; returns a LevelSetAdvectionResult.
 
     time: (S+1,) instants in s, uniformly spaced. advection_velocity: a callback (x, y, t) -> (..., 2) m/s, read at the
@@ -407,33 +535,39 @@ def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reini
     phases present. reinitialization_interval: redistance every that many steps (0: never). area_correction: after
     each redistancing, restore the initial inside area by a constant shift. redistancing: "geometric" (every dof gets
     the signed distance; the default) or "interface_preserving" (the dofs of the sub-triangles that the zero contour
-    cuts keep their values, so redistancing leaves the contour and the area unchanged).
+    cuts keep their values, so redistancing leaves the contour and the area unchanged) or "p2_closest" (the
+    distance to the zero curve of the P2 field itself, by closest-point Newton for dofs within 3 eps of the contour,
+    with the cut sub-triangles kept as in "interface_preserving"; a dof falls back to the polygon distance when Newton
+    does not converge, and the result counts those). redistance_when: "always" (the default) or "gradient", which
+    skips a redistancing while max | |grad phi| - 1 | over the band |phi| < eps stays at or below 0.2.
     """
     _refuse(time=time, advection_velocity=advection_velocity, initial_level_set=initial_level_set)
     t, dt = _times(time)
     every = _count(reinitialization_interval, "reinitialization_interval")
     correct = _flag(area_correction, "area_correction")
     method = _choice(redistancing, "redistancing", _REDISTANCING)
+    when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
     space = _Space(mesh)
     phi = _initial_level_set(space, initial_level_set)
     at = _velocity_callback(advection_velocity, space)
     target = space.measures(phi)[0]
-    out, areas = [phi], [target]
+    out, areas, fallbacks = [phi], [target], []
     for step in range(1, len(t)):
         phi = _advection_step(space, phi, at(0.5*(t[step - 1] + t[step])), dt)
-        if every and step % every == 0:
-            phi = _redistance(space, phi, method)
+        if every and step % every == 0 and (when == "always" or _needs_redistancing(space, phi)):
+            phi = _redistance(space, phi, method, fallbacks)
             if correct:
                 phi = _correct_area(space, phi, target)
         out.append(phi)
         areas.append(space.measures(phi)[0])
     return LevelSetAdvectionResult(readonly_copy(t), readonly_copy(np.array(out)),
-                                   readonly_copy(space.space.edges), readonly_copy(np.array(areas)))
+                                   readonly_copy(space.space.edges), readonly_copy(np.array(areas)), tuple(fallbacks))
 
 
 def redistance_level_set(mesh, *, level_set, redistancing="geometric") -> np.ndarray:
     """The signed distance (N+E,) m to the zero contour of a P2 level set's piecewise-linear interpolant on the
-    4 sub-triangles of each triangle, at the P2 dofs, with the level set's sign kept. Read-only."""
+    4 sub-triangles of each triangle (or, with redistancing="p2_closest", to the zero curve of the P2 field), at the
+    P2 dofs, with the level set's sign kept. Read-only."""
     _refuse(level_set=level_set)
     method = _choice(redistancing, "redistancing", _REDISTANCING)
     space = _Space(mesh)
@@ -547,6 +681,27 @@ class _TwoPhase(_ns_common.NavierStokes):
                 out += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
         return out
 
+    def balanced_load(self, space, phi, sigma, eps):
+        """sigma int kappa_h grad I_h . v, I_h the P1 interpolant of 1 - H_eps(phi) on the pressure nodes (on P2 under
+        the "indicator_on_p2" injection). With constant kappa it equals sigma kappa B^T I_h, a discrete gradient."""
+        out = np.zeros(2*self.n2)
+        if not sigma:
+            return out
+        kappa = space.curvature(phi) if INJECT["exact_curvature"] is None else \
+            np.full(space.weights.shape, float(INJECT["exact_curvature"]))
+        cells = space.space.cells
+        if INJECT["indicator_on_p2"]:
+            inside = 1 - heaviside(phi, eps)[0]
+            grad_i = np.einsum("tqid,ti->tqd", space.gradients, inside[cells])            # (T, Q, 2)
+        else:
+            inside = 1 - heaviside(phi[:space.n1], eps)[0]
+            grad_i = np.einsum("ta,tad->td", inside[space.mesh.triangles], space.lambda_gradients)[:, None, :]
+        w = space.weights*kappa*sigma
+        for d in range(2):
+            local = np.einsum("tq,tq,qi->ti", w, np.broadcast_to(grad_i[..., d], w.shape), space.values)
+            out += np.bincount((cells + d*self.n2).ravel(), weights=local.ravel(), minlength=2*self.n2)
+        return out
+
     def surface_matrix(self, scale, delta_q, normal_q):
         """scale int delta (grad N_j)^T P grad N_i, P = I - n n, on both velocity components (block diagonal)."""
         w = (self.weights*delta_q*scale)[:, :, None]
@@ -633,7 +788,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                          gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
                          initial_velocity=None, reinitialization_interval=1,
                          area_correction=False, surface_tension_scheme="explicit", redistancing="geometric",
-                         newton_jacobian="exact") -> TwoPhaseFlowResult:
+                         newton_jacobian="exact", surface_tension_force="laplace_beltrami",
+                         redistance_when="always") -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
 
@@ -652,7 +808,13 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         moved the interface): the implicit part of the interface displaced by the new velocity; it vanishes when
         u = u*. It delays the growth of spurious currents above the explicit capillary bound and does not stop it:
         keep the step below that bound beyond a few tens of steps.
-    redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set.
+    redistancing: "geometric" (the default), "interface_preserving" or "p2_closest", as in advect_level_set;
+    redistance_when as there.
+    surface_tension_force: "laplace_beltrami" (the default, the form above) or "balanced":
+        ``sigma int kappa_h grad I_h . v`` with I_h the P1 interpolant of the inside indicator 1 - H_eps(phi) on the
+        pressure nodes and kappa_h the divergence of the L2-projected unit normal. With a constant kappa_h the
+        pressure sigma kappa I_h balances it exactly, so a resting circle stays at rest to rounding; the remaining
+        spurious currents come from the error of kappa_h, which is first order in h.
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
@@ -675,6 +837,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     scheme = _choice(surface_tension_scheme, "surface_tension_scheme", _SURFACE_TENSION_SCHEMES)
     method = _choice(redistancing, "redistancing", _REDISTANCING)
     jacobian = _choice(newton_jacobian, "newton_jacobian", _NEWTON_JACOBIANS)
+    force = _choice(surface_tension_force, "surface_tension_force", _SURFACE_TENSION_FORCES)
+    when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
     if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
@@ -697,7 +861,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         raise ValueError(f"initial_velocity must be finite ({n2}, 2) values at the P2 dofs or a callback")
     target = space.measures(phi)[0]
     velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
-    levels, pressures, finals = [phi], [], []
+    levels, pressures, finals, fallbacks = [phi], [], [], []
 
     def measure(phi_, u_):
         area, centroid, mean_u, length = space.measures(phi_, np.stack([u_[:n2], u_[n2:]], axis=1))
@@ -711,8 +875,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         u_q = np.stack([np.einsum("qi,ti->tq", space.values, u_star[:n2][space.space.cells]),
                         np.einsum("qi,ti->tq", space.values, u_star[n2:][space.space.cells])], axis=-1)
         phi = _advection_step(space, phi, u_q, dt)
-        if every and step % every == 0:
-            phi = _redistance(space, phi, method)
+        if every and step % every == 0 and (when == "always" or _needs_redistancing(space, phi)):
+            phi = _redistance(space, phi, method, fallbacks)
             if correct:
                 phi = _correct_area(space, phi, target)
         # 2. the flow with the new phase
@@ -724,7 +888,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         grad = space.gradient_at_quadrature(phi)
         norm = np.linalg.norm(grad, axis=2)
         normal = grad/np.maximum(norm, np.finfo(float).tiny)[..., None]
-        load = flow.loads(rho_q, g, sigma, delta, normal)
+        if force == "balanced":
+            load = flow.loads(rho_q, g, 0.0, delta, normal) + flow.balanced_load(space, phi, sigma, eps)
+        else:
+            load = flow.loads(rho_q, g, sigma, delta, normal)
         if scheme == "semi_implicit" and sigma:
             implicit = flow.surface_matrix(INJECT["semi_implicit_sign"]*dt*sigma, delta, normal)
             flow.A = flow.A + implicit                    # + dt sigma S u in the system ...
@@ -783,4 +950,5 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
-                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals))
+                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals),
+                              tuple(fallbacks))
