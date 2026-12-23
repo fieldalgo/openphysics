@@ -315,10 +315,12 @@ def _row(result, length):
     if variation > EVEN:
         _refuse(f"{at} K_I differs along the front by {100 * variation:.3g} % of its mean, from {k1[used].min():.6g} to "
                 f"{k1[used].max():.6g} N/m^(3/2) (at most {100 * EVEN:g} %): the front does not keep its shape, so one "
-                f"length does not describe the growth. Without {WHERE} the run gives K along the front", WHERE, "E-DOMAIN")
+                f"length does not describe the growth. A shorter final_crack_length may still be taken. Without {WHERE} "
+                "the run gives K along the front", WHERE, "E-DOMAIN")
     if other > EVEN:
         _refuse(f"{at} K_II or K_III reaches {100 * other:.3g} % of the mean K_I (at most {100 * EVEN:g} %): the crack "
-                "would leave its plane, which this growth law does not describe", WHERE, "E-DOMAIN")
+                "would leave its plane, which this growth law does not describe. A shorter final_crack_length may still be "
+                "taken", WHERE, "E-DOMAIN")
     return mean, float(k1[used].max()), variation, other
 
 
@@ -336,7 +338,8 @@ def prepare(doc) -> list:
         except DocumentError as exc:
             path = f"{WHERE}.final_crack_length"
             raise DocumentError(f"{path}: at the crack length {a:.6g} m, with elements of "
-                                f"{longer.si['mesh']['element_size']:.3g} m at the front: {exc}",
+                                f"{longer.si['mesh']['element_size']:.3g} m at the front: {exc}. A shorter "
+                                "final_crack_length may be enough: elements shrink as the front nears a side",
                                 path=path, code=exc.code) from exc
     return out
 

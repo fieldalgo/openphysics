@@ -80,12 +80,16 @@ def _grown(start, end, step):
     return [start + f[:, None] * (end - start) for f in _fractions(ratio, count)[1:]]
 
 
+def _per_quarter(small, h):
+    """Elements along a quarter of an ellipse with the smaller semi-axis ``small``. An even count: the ray at 45 degrees
+    ends on the edge of the box, which would be cut off without it."""
+    return max(MINIMUM_PER_QUARTER, 2 * int(np.ceil(np.pi / 2 * small / (4 * h) - 1e-9)))
+
+
 def _ellipse_plane(room, axes, h):
     """(points (N, 2), triangles, vertices inside the crack, front vertices) around an ellipse at the origin; ``room``
     ((left, right), (below, above)) are the distances to the box's sides, 0 where the centre lies on one."""
-    small = min(axes)
-    # an even count: the ray at 45 degrees ends on the edge of the box, which would be cut off without it
-    per_quarter = max(MINIMUM_PER_QUARTER, 2 * int(np.ceil(np.pi / 2 * small / (4 * h) - 1e-9)))
+    small, per_quarter = min(axes), _per_quarter(min(axes), h)
     # the quarters whose two sides both leave room, as one run of angles
     quarters = [k for k, (i, j) in enumerate(((1, 1), (0, 1), (0, 0), (1, 0))) if room[0][i] > 0 and room[1][j] > 0]
     whole = len(quarters) == 4
@@ -135,9 +139,8 @@ def _straight_plane(behind, ahead, below, above, h):
     return points, triangles, np.arange(first), first + np.arange(ny)
 
 
-def box_crack_mesh(crack: BoxCrack, h: float):
-    """``(galerkin.Mesh3D, front vertices)``: element size ``h`` (m) at the front."""
-    from galerkin import Mesh3D
+def _plane_and_layers(crack, h):
+    """``(plane mesh of the crack plane, positions along the normal, the crack plane's axes)``."""
     p, q = crack.plane_axes
     low, high, centre = (np.asarray(v, dtype=float) for v in (crack.lower, crack.upper, crack.centre))
     size = float((high - low).max())
@@ -154,6 +157,25 @@ def box_crack_mesh(crack: BoxCrack, h: float):
         points = points * [crack.direction, 1.0]
         points = points if grow == p else points[:, ::-1]
     z = np.concatenate([-graded(h, room[2, 0])[::-1], graded(h, room[2, 1])[1:]])
+    return (points, triangles, inside, front), z
+
+
+def vertex_count(crack: BoxCrack, h: float, most: int) -> int:
+    """How many vertices ``box_crack_mesh`` would make, without the copies along the crack and without making the
+    tetrahedra. Above ``most`` it may be only a lower bound."""
+    if crack.across is None and _per_quarter(min(v for _a, v in crack.semi_axes), h) > most:
+        return _per_quarter(min(v for _a, v in crack.semi_axes), h)
+    plane, z = _plane_and_layers(crack, h)
+    return len(plane[0]) * len(z)
+
+
+def box_crack_mesh(crack: BoxCrack, h: float):
+    """``(galerkin.Mesh3D, front vertices)``: element size ``h`` (m) at the front."""
+    from galerkin import Mesh3D
+    (points, triangles, inside, front), z = _plane_and_layers(crack, h)
+    p, q = crack.plane_axes
+    low, high, centre = (np.asarray(v, dtype=float) for v in (crack.lower, crack.upper, crack.centre))
+    size = float((high - low).max())
     middle, n = int(np.flatnonzero(z == 0)[0]), len(points)
     ordered = np.sort(triangles, axis=1)
     tets = []

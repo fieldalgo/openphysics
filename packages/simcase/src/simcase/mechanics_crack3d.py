@@ -51,6 +51,8 @@ MAXIMUM_FACTORED_UNKNOWNS = 140_000
 #: the largest count of displacement unknowns the run takes. Above ``MAXIMUM_FACTORED_UNKNOWNS`` only the iteration
 #: solves; in a compact box it solved 350,000 in 13 minutes (1.4 GB) and failed on 760,000 after 25
 MAXIMUM_UNKNOWNS = 360_000
+#: a lower bound of the nodes of the quadratic mesh for each vertex of the linear one (6.4 to 7.5 were counted)
+NODES_PER_VERTEX = 6
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
 #: loads are balanced along a free motion within this part of the largest nodal force sum
@@ -380,13 +382,18 @@ def build_mesh(doc):
         _refuse(f"mesh.element_size: {h:.6g} m is too coarse for this crack: the integration tubes start "
                 f"{inner:.6g} m from the front, and the first layer of elements must stay inside. Give at most "
                 f"{0.98 * inner / np.sqrt(2):.3g} m", "mesh.element_size", "E-DOMAIN")
+    def check(count, about=""):
+        if count > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {about}{count:,} displacement unknowns; the limit is {MAXIMUM_UNKNOWNS:,}, about the "
+                    "largest model the iterative solve was seen to finish. Use a larger mesh.element_size, symmetry "
+                    "planes or a smaller box", "mesh.element_size", "E-MESH-COUNT")
+    # ten-node tetrahedra from these prisms have more than NODES_PER_VERTEX nodes a vertex; a mesh far too large for the
+    # memory is refused before it is made
+    vertices = crack_mesh3d.vertex_count(crack, h, MAXIMUM_UNKNOWNS)
+    check(3 * NODES_PER_VERTEX * vertices, "more than ")
     mesh, front = crack_mesh3d.box_crack_mesh(crack, h)
     quadratic = QuadraticMesh3D.from_mesh(mesh)
-    count = 3 * int(quadratic.num_nodes)
-    if count > MAXIMUM_UNKNOWNS:
-        _refuse(f"mesh.element_size: {count:,} displacement unknowns; the limit is {MAXIMUM_UNKNOWNS:,}, about the largest "
-                "model the iterative solve was seen to finish. Use a larger mesh.element_size, symmetry planes or a "
-                "smaller box", "mesh.element_size", "E-MESH-COUNT")
+    check(3 * int(quadratic.num_nodes))
     return quadratic, front
 
 
