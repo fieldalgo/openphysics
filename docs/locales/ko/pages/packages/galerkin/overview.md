@@ -87,6 +87,7 @@
 | 정상·과도 2D 열전도(평면·축대칭)와 정상·과도 3D 열전도의 주변으로의 표면 복사 emissivity sigma (T^4 - T_amb^4), 같은 변·면의 대류와 함께, 정확한 접선의 Newton | `solve_steady_heat(..., radiation=)`, `solve_transient_heat(..., radiation=)`, `solve_steady_heat_3d(..., radiation=)`, `solve_transient_heat_3d(..., radiation=)` | [계약과 검증](thermal_radiation.md) | — |
 | 정상 2D(평면·축대칭)와 정상 3D 열전도의 온도 의존 계수 자연 대류 h0 \|T − T_amb\|^n(기본 n = 1/4), 단독 또는 같은 변·면의 복사·대류와 함께, 정확한 접선의 Newton | `solve_steady_heat(..., natural_convection=)`, `solve_steady_heat_3d(..., natural_convection=)` | [계약과 검증](thermal_radiation.md#자연-대류-ht-정상-2d) | — |
 | 2D 평면 정상 열전도의 회색 확산면 사이 복사 교환: 가림을 포함한 시야 인자(교차 줄, 조각별 Gauss), radiosity, 주변으로 닫는 열린 함체; 정확한 접선의 Newton | `solve_steady_heat(..., enclosure_radiation=)`, `enclosure_view_factors` | [계약과 검증](enclosure_radiation.md) | — |
+| 흡수·방출·산란하는 회색 매질의 열복사, 평면 2D 정상: P1 근사 또는 구분종좌표(불연속 1차 요소), 회색 벽, 복사 평형 또는 주어진 온도, Newton으로 전도와 연성; 굴절률 1 | `galerkin.participating_radiation.solve_radiative_transfer`, `solve_conduction_radiation` | [계약과 검증](participating_radiation.md) | — |
 | 3D 정상 열전도의 회색 확산면 사이 복사 교환: 정확한 점-다각형 인자와 광선 가림의 시야 인자, radiosity, 주변으로 닫는 열린 함체; 정확한 접선의 Newton | `solve_steady_heat_3d(..., enclosure_radiation=)`, `enclosure_view_factors_3d` | [계약과 검증](enclosure_radiation_3d.md) | — |
 | 정상 2D 열전도(평면·축대칭)와 정상 3D 열전도의 온도 의존 열전도도 k(T), 복사·자연 대류와 함께도; 정확한 접선의 Newton | `solve_steady_heat(..., thermal_conductivity=ThermalConductivityModel(...))` | [계약과 검증](thermal_nonlinear_conductivity.md) | — |
 | JAX·PyTorch에서 재료·열원·경계값에 대한 미분: 정상·과도 열, 정상 전기 전도, 탄성, 열탄성, 도파관 고유값과 필드, 길이에 대한 PEC 상자 공진 | JAX·PyTorch 입력을 준 `solve_steady_heat`, `solve_steady_electric`, `solve_transient_heat`, `solve_elasticity`, `solve_thermoelasticity`, `solve_waveguide_modes`(커널 `galerkin.kernels.solve_modes`, 필드는 `eval_edge_field`로), `solve_cavity_box` | [계약과 검증](differentiation.md) | — |
@@ -238,6 +239,9 @@ src/galerkin/
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
+  participating_radiation.py # 2D radiation in absorbing, emitting and scattering media (P1, discrete ordinates), alone or with conduction
+  _participating_inputs.py # its directions and input checks (package-private)
+  _participating_transfer.py # its P1 and discontinuous transport operators, GMRES and preconditioner (package-private)
   _porous_common.py # Spaces, assembly, boundary data and the equilibrated, refined solve behind porous_flow and poroelasticity (package-private)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
@@ -490,6 +494,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 
 [2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
+
+[2D 참여 매질의 열복사: P1, 구분종좌표, 전도 연성, 검증](participating_radiation.md).
 
 [2D 다공 탄성(Biot): Terzaghi, Mandel, 비배수 극한, 검증](poroelasticity.md).
 

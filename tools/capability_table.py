@@ -124,6 +124,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "steady", "linear; nonlinear k(T), radiation, natural convection", G + "thermal3d.md#validation"),
     Row("heat", "Transient heat conduction", "과도 열전도", ("transient_heat3d",), ("thermal.transient3d",),
         "3D", "transient", "linear; nonlinear k(T), radiation", S + "thermal_transient3d.md#validation"),
+    Row("heat", "Radiation in participating media", "참여 매질의 열복사", ("participating_radiation",), (),
+        "2D", "steady", "nonlinear", G + "participating_radiation.md#validation"),
     Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), ("thermal.phase_change2d",),
         "2D", "transient", "nonlinear", G + "phase_change.md#validation"),
     Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",),

@@ -1138,6 +1138,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Panel electrostatics: the public SI API: not established: "**not met** at four threads: the time goal was at most 0.6 times and the memory limit 1.5 times"
 
+### [participating_radiation.md](../packages/galerkin/participating_radiation.md)
+
+- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: B2; Case and reference: The same at κL = 10, 32 × 32 cells; Measured: **7.5e-2, NOT MET**: the corner's boundary layer is thinner than the cells (1.4e-1 on 16 × 16); Gate value: 2e-2
+  - **Cause:** "the corner's boundary layer is thinner than the cells"
+  - **Next action:** not documented
+  - **Impact:** Thermal radiation in participating media (2D): not established: "**7.5e-2, NOT MET**"
+- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: D4; Case and reference: The sixth case, black walls at N = 1; Measured: 3 steps (4 on the Haswell kernels), but **no order to observe, NOT MET**: conduction dominates and the start is already within 1e-5; Gate value: ≥ 1.8
+  - **Cause:** "conduction dominates and the start is already within 1e-5"
+  - **Next action:** not documented
+  - **Impact:** Thermal radiation in participating media (2D): not established: "**no order to observe, NOT MET**"
+- **Item** ([Validation](../packages/galerkin/participating_radiation.md#validation)): Gate: E1; Case and reference: The same at βL = 1e4; Measured: **up to 7.8e-9 (S_N) and 1.3e-9 (P1), NOT MET**: κ (4E − G) is a small difference of large numbers, and the direct P1 solve shows it too; Gate value: 1e-10
+  - **Cause:** "κ (4E − G) is a small difference of large numbers, and the direct P1 solve shows it too"
+  - **Next action:** not documented
+  - **Impact:** Thermal radiation in participating media (2D): not established: "**up to 7.8e-9 (S_N) and 1.3e-9 (P1), NOT MET**"
+
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 
 - **Item** ([Validation](../packages/galerkin/phase_change.md#validation)): Gate: P1; Case: one phase, k = c = 1, L = 10 (St = 1), n = 25 … 400; Threshold: finest e_s, L2 ≤ 5e-3, max ≤ 2e-2; orders ≥ 0.8; Measured: e_s 3.1e-7, L2 1.3e-4, max 2.3e-4; e_s orders 1.56, 2.04, 0.789, 9.76; L2 orders 1.79, 0.38, −0.15, 1.41; **registered, not met**: orders 0.789 (e_s) and −0.154 (L2); the magnitudes pass
