@@ -475,6 +475,62 @@ def test_a_symmetry_plane_through_the_bolt_gives_the_whole_joint():
     assert set(half.reaction_force_by_support()) == {"z0", "y1"}
 
 
+@pytest.mark.parametrize("held", ["support", "held point", "spring to ground"])
+@pytest.mark.parametrize("kind", ["mechanics.elasticity3d", "mechanics.modes3d"])
+def test_a_slender_part_warns_however_it_is_held(held, kind):
+    """Two elements through a bar 10 mm thick and 100 mm long: too stiff in bending. A link holds it as a support does."""
+    entry = {"type": kind, "supports": {}}
+    links = {}
+    if held == "support":
+        entry["supports"] = {"x0": "fixed"}
+    else:
+        links["root"] = {"type": "rigid", "boundaries": ["x0"], "position": ["0 mm", "5 mm", "5 mm"]}
+    if held == "held point":
+        links["root"]["held"] = ["ux", "uy", "uz", "rx", "ry", "rz"]
+    if kind == "mechanics.elasticity3d":
+        links["tip"] = {"type": "distributing", "boundaries": ["x1"], "position": ["100 mm", "5 mm", "5 mm"],
+                        "force": ["0 N", "0 N", "10 N"]}
+    else:
+        entry["mode_count"] = 1
+        links["tip"] = {"type": "distributing", "boundaries": ["x1"], "position": ["100 mm", "5 mm", "5 mm"]}
+    entry["connections"] = {"links": links}
+    if held == "spring to ground":
+        entry["connections"]["springs"] = {"foot": {"between": ["root", "ground"],
+                                                    "translational_spring_stiffness": ["1e9 N/m"]*3,
+                                                    "rotational_spring_stiffness": ["1e6 N m"]*3}}
+    material = {} if kind == "mechanics.elasticity3d" else {"mass_density": "7800 kg/m^3"}
+    result = solve(document([box("bar", (0, 100), (0, 10), (0, 10))], (0, 100, 0, 10, 0, 10), entry, 0.3, "5 mm", **material))
+    (said,) = [d.message for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "10 mm thick" in said and "reaches 100 mm from its supports" in said
+
+
+def test_short_parts_joined_into_a_long_one_warn_as_one_body():
+    """Five bars 18 mm long and 10 mm thick, joined end to end by rigid links: none is slender, the row is."""
+    bars = [box(f"b{i}", (22*i, 22*i + 18), (0, 10), (0, 10)) for i in range(5)]
+    links = {f"l{i}": {"type": "rigid", "boundaries": [f"b{i}.x1", f"b{i + 1}.x0"], "position": [f"{22*i + 20} mm", "5 mm", "5 mm"]}
+             for i in range(4)}
+    links["l3"]["force"] = ["0 N", "0 N", "1 N"]
+    entry = {"type": "mechanics.elasticity3d", "supports": {"b0.x0": "fixed"}, "connections": {"links": links}}
+    (said,) = [d.message for d in solve(document(bars, (0, 106, 0, 10, 0, 10), entry, 0.3, "5 mm")).doc.diagnostics
+               if d.code == "W-P1-LOCKING"]
+    assert "10 mm thick" in said and "reaches 106 mm from its supports" in said and "count as one body" in said
+
+
+def test_two_solves_of_a_bolted_document_warn_of_a_solid_once():
+    data = example(size="6 mm")
+    part, entry = data["geometry"]["components"]["joint"], data["physics"]["load"]
+    for feature in part["features"]:                       # plates 24 mm thick together, 124 mm long, held at one end
+        if feature["name"] in ("lower", "upper"):
+            feature["xmax"] = 112
+        if feature["name"] == "lug":
+            feature.update(xmin=112, xmax=120)
+    part["domain"]["xmax"] = 125
+    entry["connections"]["links"]["rope"]["position"][0] = "130 mm"
+    entry["supports"] = {"lower.x0": "fixed", "upper.x0": "fixed"}
+    (said,) = [d.message for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "separate bodies" not in said
+
+
 def test_springs_and_held_points_can_replace_the_supports():
     data = clamped()
     entry = data["physics"]["load"]

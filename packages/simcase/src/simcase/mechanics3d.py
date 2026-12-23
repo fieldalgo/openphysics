@@ -1853,7 +1853,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
             solid = solve_elasticity_3d(load_mesh, traction=traction or None,
                                         direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
         else:
-            tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
+            with mesh3d_locking.from_solver(doc, _unlocked(doc, ELASTIC_UNLOCKED)):
+                tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
             supports, solve_mesh = model.by_key, model.mesh
             tied = [*model.fixed, *((n, c) for n in model.touched.tolist() for c in range(3))]
     except DocumentError:
@@ -2233,10 +2234,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
     model = _connect(doc, mesh, built, axes)
-    if quadratic is not None:
+    if quadratic is not None:                    # linear tetrahedra are judged by the solve
         mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
-    elif model is not None:                      # without connections linear tetrahedra are judged by the modes themselves
-        mesh3d_locking.warn(doc, mesh, fixed)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -2246,7 +2245,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
             modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
         else:
             from galerkin.structural_connections3d import solve_connected_modes_3d
-            modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
+            with mesh3d_locking.from_solver(doc, _unlocked(doc, MODES_UNLOCKED)):
+                modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
         if model is not None:
             raise connected.engine_refusal(exc, f"physics.{name}", p, nonfinite) from exc
