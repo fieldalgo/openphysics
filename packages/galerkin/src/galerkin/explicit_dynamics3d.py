@@ -1423,8 +1423,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     if touch is not None:
         cs.update(pair=pair_force, stick=stick, gap=min_gap)
     if pairs is not None:
-        cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][pair_state["status"] != 0]))
-                                 if np.any(pair_state["status"] != 0) else np.inf))
+        # the gap of the outside and formed pairs only, as at every step (a rejected pair is no penetration: a block
+        # above a plate 2 mm thick read -0.0021 at the first output)
+        seen = (pair_state["status"] == _pair_contact.OUTSIDE) | (pair_state["status"] == _pair_contact.PAIRED)
+        cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][seen])) if seen.any() else np.inf))
         # the pairs formed at the start act from t0, and their energy is in the starting books
         cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
     start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
