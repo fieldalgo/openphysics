@@ -30,7 +30,7 @@ from .laminate_failure import PlyStrength
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .shell import DamagedFacets
 
-__all__ = ["PlyFractureEnergy", "CrackBandFailure", "solve_crack_band_shell"]
+__all__ = ["PlyFractureEnergy", "CrackBandFailure", "CrackBandExperimentalWarning", "solve_crack_band_shell"]
 
 MODES = ("fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")
 #: stiffness left to a family after its last tooth
@@ -45,8 +45,15 @@ PATIENCE = 10
 BALANCE = 1e-6
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
+_EXPERIMENTAL = ("experimental: against tests of coupons with 6 and 10 mm holes the calculated strength was 19 to 28 % too "
+                 "high, and a shear crack that crosses the mesh lines cost up to 7 times its energy. Do not use the "
+                 "ultimate load for allowables (docs/packages/galerkin/laminate_crack_band.md, Validation)")
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
               "transverse_compressive_strength", "in_plane_shear_strength")
+
+
+class CrackBandExperimentalWarning(UserWarning):
+    """Every result with damage: the method missed registered criteria, on the unsafe side for larger open holes."""
 
 
 def _plain(name, value):
@@ -332,6 +339,10 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
                            prescribed=None, held_vertices=None) -> CrackBandFailure:
     """Damage of a laminated shell up to and beyond its ultimate load, its loads growing in proportion.
 
+    Experimental, and a result with damage says so with ``CrackBandExperimentalWarning``: for coupons with 6 and 10 mm
+    holes the strength came out 19 to 28 % above the tests, so do not use it for allowables. A shear crack that crosses
+    the mesh lines cost up to 7 times its energy: let the mesh lines follow the fibres where a ply may split.
+
     Loads, supports and temperatures as in galerkin.shell.solve_laminated_shell; either loads or nonzero prescribed
     values are scaled. ``strengths`` (PlyStrength) and ``fracture_energies`` (PlyFractureEnergy): one for all plies
     or one per ply. ``criterion``: "hashin_rotem" (fibre |s11| = X; matrix (s22/Y)^2 + (s12/S)^2 = 1) or
@@ -490,6 +501,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
             work += level * float(shell.load @ (after - x))
         x = after
         force_before = level if loaded else state(level)[2]
+    if rows:
+        warnings.warn(_EXPERIMENTAL, CrackBandExperimentalWarning, stacklevel=2)
     path = np.array(rows, dtype=float).reshape(-1, 7)
     step, facet, ply, kind = (np.concatenate(v) if events else np.empty(0, dtype=int)
                               for v in (zip(*events) if events else ((),) * 4))

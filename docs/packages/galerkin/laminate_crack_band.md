@@ -7,6 +7,10 @@ Each ply softens over a strain that depends on the size of the triangle, so that
 on every mesh that is fine enough. With [ply discount](laminate_failure.md#a-whole-shell) that cost falls with the
 element size, and so does the ultimate load.
 
+> **Experimental.** For coupons with 6 and 10 mm holes the calculated strength is 19 to 28 % above the tests, and a shear
+> crack that crosses the mesh lines costs up to 7 times its energy (see [Validation](#validation) and [Limits](#limits)).
+> Every result with damage gives `CrackBandExperimentalWarning`. Do not use the ultimate load for allowables.
+
 You give five strengths and five fracture energies per ply. OpenPhysics ships no values for either.
 
 ```python

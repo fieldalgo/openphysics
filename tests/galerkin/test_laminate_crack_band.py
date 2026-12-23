@@ -121,6 +121,13 @@ def test_maximum_stress_dissipates_the_mix_when_both_stresses_reach_their_streng
         assert abs(r.dissipated_energy[-1] / (mix * size * T) - 1) <= 1e-5
 
 
+def test_a_result_with_damage_warns_that_the_method_is_experimental():
+    kw = dict(prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
+              held={"bottom": "clamped"}, step_limit=1)
+    with pytest.warns(cb.CrackBandExperimentalWarning, match="19 to 28 % too high.*Do not use the ultimate load"):
+        solve(flat(8, 8, 4e-3, 4e-3), [ply()], **kw)
+
+
 def test_m1_a_strip_dissipates_g_per_crack_area(monkeypatch):
     """12 mm wide, a middle row of 2 % less strength, pulled across the fibres until it is broken."""
     mesh, sized = flat(24, 9, 12e-3, 4.5e-3), cb._sized
@@ -281,6 +288,7 @@ def test_a_large_facet_is_refused_or_lowered():
     assert abs(r.size_ratio[0, 2] / want - 1) <= 1e-12
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.simplefilter("ignore", cb.CrackBandExperimentalWarning)
         fine = solve(flat(8, 8, 4e-3, 4e-3), [ply()], **kw)
     assert fine.lowered_facets == 0 and fine.size_ratio.max() < 1
 
