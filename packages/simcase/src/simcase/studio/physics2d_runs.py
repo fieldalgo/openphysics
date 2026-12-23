@@ -69,7 +69,8 @@ ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.s
            "electrochem2d": "simcase.studio.physics2d_electrochem",
            "contact2d": "simcase.studio.physics2d_contact",
            "acoustics2d": "simcase.studio.physics2d_acoustics",
-           "species2d": "simcase.studio.physics2d_species"}
+           "species2d": "simcase.studio.physics2d_species",
+           "fracture2d": "simcase.studio.physics2d_fracture"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
