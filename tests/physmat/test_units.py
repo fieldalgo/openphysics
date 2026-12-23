@@ -990,9 +990,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 160
+    # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 160 and 82 until then.
+    assert len(codes) == 161
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 82
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 83
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1370,8 +1371,10 @@ CIRCUIT_MENUS = {"capacitance": ("pF", "nF", "uF", "F")}
 CIRCUIT_OUTPUT_ONLY = {"element_current": "A", "element_electric_potential": "V", "element_electric_power": "W",
                        "node_electric_potential": "V", "numerical_dissipation": "J"}
 # galerkin.core_loss: the loss densities (reference_ role for the three given ones), the exponents and the output gap.
-CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
-                   "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
+# kW/m^3 is how the data sheets of ferrites write it (added 2026-12-23).
+LOSS_DENSITIES = ("W/m^3", "kW/m^3", "W/cm^3")
+CORE_LOSS_MENUS = {"core_loss_density": LOSS_DENSITIES, "hysteresis_loss_density": LOSS_DENSITIES,
+                   "excess_loss_density": LOSS_DENSITIES, "frequency_exponent": ("1",),
                    "flux_density_exponent": ("1",)}
 CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1",
                          "core_loss": "W", "core_loss_per_depth": "W/m"}      # the totals of simcase's core_loss block
@@ -2973,7 +2976,6 @@ P2_COMPOUNDS = [  # (text, quantity, reading, SI value as written)
     ("5 MW/m^3", "heat_source_density", "megawatt per cubic metre", 5e6),
     ("10 mW/(m^2 K)", "heat_transfer_coefficient", "milliwatt per square metre kelvin", 0.01),
     ("2 V/cm", "electric_field", "volt per centimetre", 200.0),
-    ("3 kW/m^3", "heat_source_density", "kilowatt per cubic metre", 3000.0),
     ("1 MV/m", "electric_field", "megavolt per metre", 1e6),
     ("1 mS/cm", "electrical_conductivity", "millisiemens per centimetre", 0.1),
     ("2 kA/m^2", "current_density", "kiloampere per square metre", 2000.0),
@@ -2991,6 +2993,19 @@ def test_p2_r25_compound_refusals_name_their_reading(text, name, reading, si):
     assert f"As written it is {units._num(si)}" in err.message, err.message
     for s in err.suggestions:                                    # re-expressions keep the value
         assert s.si_after == si or s.si_before == si, s
+
+
+def test_kilowatts_per_cubic_metre_and_watts_per_kilogram():
+    """kW/m^3 is a unit of the core-loss densities since 2026-12-23. A heat source still refuses it with its reading, its
+    value and the same value in a menu unit, now in the words for a unit of another menu."""
+    err = convert("3 kW/m^3", "heat_source_density").error
+    assert err.code == "E-UNIT-NOT-ACCEPTED" and "kilowatt per cubic metre (3000 W/m^3)" in err.message
+    assert [(s.value, s.si_before, s.si_after) for s in err.suggestions] == [("3000 W/m^3", 3000.0, 3000.0)]
+    for name in ("core_loss_density", "hysteresis_loss_density", "excess_loss_density"):
+        assert convert("3 kW/m^3", name).value == convert("3000 W/m^3", name).value == 3000.0
+        err = convert("1.3 W/kg", name).error
+        assert err.code == "E-UNIT-DIMENSION" and err.message.count("mass density") == 1, err.message
+        assert "dimension of" not in err.message
 
 
 def _render(factors: list) -> str:

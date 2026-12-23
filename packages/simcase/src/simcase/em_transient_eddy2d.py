@@ -356,6 +356,7 @@ def validate(doc) -> None:
         if not float(materials[mname].get("electrical_conductivity", 0.0)) >= 0:
             _refuse(f"{at}.electrical_conductivity: must not be negative", f"{at}.electrical_conductivity",
                     "E-DOMAIN")
+    core.refuse_conducting(doc, h, p, path)
     _sources(doc, h, p, path, axisymmetric)
     allowed, axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
@@ -432,6 +433,7 @@ def _refuse_after_meshing(doc, mesh):
             at = f"{path}.{KEY}.{tag}"
             _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
                     "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    core.refuse_thick_sheets(p, path, mesh)
     key = "coils" if doc.component.dimension == "axisymmetric" else "conductors"
     for name, spec in (p.get(key) or {}).items():
         if spec["region"] not in mesh.region_names:

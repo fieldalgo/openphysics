@@ -664,6 +664,8 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
             msg += f", a unit of {_or(takers[:4])}; {qo.name} needs {qo.unit}."
             if _hinted(takers[0], qo):
                 msg += f" Did you mean {takers[0]}?"
+        elif refused is not None and "note" in refused:  # what to do says more than the names of its dimension
+            msg += f"; {qo.name} needs {qo.unit}. {refused['note']}."
         else:                                            # refused, or on no menu: name the dimension only
             group = _hint_order(_SAME_DIM.get((dim, angle), []), qo)
             msg += f", which has the dimension of {_or(group[:3])}" if group else ", which no registry quantity takes"
