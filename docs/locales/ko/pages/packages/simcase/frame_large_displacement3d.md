@@ -97,7 +97,7 @@ lee.arrays()["displacement"]                   # (S, N, 3) m, 상태마다 한 �
 | `held` | `{절점: ["clamped"] 또는 ["pinned"] 또는 성분}`, 0으로 잡음, `mechanics.frame3d`와 같음; 회전 성분 하나만은 거부 |
 | `nodal_loads` | 전역 축의 `[{"node": n, "force": [..], "moment": [..]}]`, 절점마다 한 항목: 경로 λ q의 기준 하중 q. 필수, 0이 아님 |
 | `path` | 필수: `{"control": "load", "load_factors": [λ₁, λ₂, ...]}` 또는 `{"control": "arc_length", "arc_length": {...}}` |
-| `critical_points` | 임계점을 찾고 위치를 정함(없으면 `true`) |
+| `critical_points` | 임계점을 찾고 위치를 정함(없으면 `true`); `false`이면 요약의 `critical_point_search`와 실행의 첫 줄이 "none"이 아니라 "not searched"라고 말함 |
 
 **하중 제어.** `load_factors`는 0보다 큰 하중 계수의 증가하는 목록입니다(문자열 숫자 목록이나 태그 배열
 `{"values": [...]}`). 각 계수는 앞서 수렴한 상태에서 Newton으로 풉니다.
@@ -162,6 +162,9 @@ q의 크기와 상관없습니다. `minimum`은 Δs₀/1000, `maximum`은 10 Δs
 - 경로 순서의 `critical_points`: `kind`, `load_factor`, `after_step`(단계가 시작한 상태), `refined`(엔진의 허용 오차까지
   위치를 정함), `bracket`(마지막 구간 두 끝의 하중 계수와, 엔진의 스케일된 변위로 잰 그 `length`, m), 그곳에서 가장 많이
   움직이는 절점의 변위;
+- `critical_point_search`: `"placed"`(호장법), `"not placed under load control"`(엔진이 하중 계수마다 지표를 확인하여
+  `W-CRITICAL-POINT-PASSED`를 내지만 임계점의 위치를 정하거나 나열하지 않음), `"not searched"`(`critical_points`가
+  false). 첫 줄은 임계점을 보이거나, 위치를 정했는데 없을 때만 `none`을, 아니면 이 말을 씁니다;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: 모든 부재, 두 끝, 단면점, 경로 전체에서 가장 큰 |σ| = |N/A + My z/Iy − Mz y/Iz|, 그 상태·하중
   계수·부재·절점·단면점과 함께. 엔진의 끝단력에서, `mechanics.frame3d`가 가장 큰 수직 응력에 쓰는 단면점에서 계산합니다.

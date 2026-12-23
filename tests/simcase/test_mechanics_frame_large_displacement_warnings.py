@@ -161,3 +161,24 @@ def test_a_bifurcation_below_the_full_load_warns_without_saying_the_load_is_not_
     assert s["full_load_reached"] is True and s["complete"] is True
     assert s["bifurcation_below_full_load"] == {"load_factor": {"value": points[0].load_factor, "unit": "1"},
                                                 "after_step": points[0].after_step}
+
+
+# ------------------------------------------------------------------------------------------- the critical-point search
+
+@pytest.mark.parametrize("path, search", [
+    ({**OVER_EULER_ARC, "critical_points": False}, "not searched"),
+    ({**OVER_EULER, "critical_points": False}, "not searched"),
+    (OVER_EULER, "not placed under load control"),
+    (OVER_EULER_ARC, "placed"),
+])
+def test_the_headline_and_summary_say_how_critical_points_were_looked_for(path, search):
+    path = dict(path)
+    doc = cases.column_at({k: v for k, v in path.items() if k != "critical_points"}, 3.0)
+    if "critical_points" in path:
+        doc["physics"]["frame"]["critical_points"] = path["critical_points"]
+    result = _run(doc)
+    s = result.summary()
+    assert s["critical_point_search"] == search
+    shown = "bifurcation 0.33" if search == "placed" else search
+    assert f"critical points: {shown}" in result.headline()
+    assert "critical points: none" not in result.headline()
