@@ -187,7 +187,7 @@ def _check_materials(doc, plan, kind):
                     "E-MATERIAL-UNKNOWN")
         spec = materials[mname]
         solid = [k for k in SOLID_KEYS if k in spec]
-        if solid:
+        if solid and not (kind == PRESSURE and porous.is_porous(spec)):          # an absorber's frame: not read, and noted so
             _refuse(f"{where}: {mname} gives {solid[0]}, a solid; {kind} meshes fluids only (mass_density, "
                     "speed_of_sound). A solid beside a fluid is mechanics.vibroacoustic3d", where)
         if kind == PRESSURE and porous.is_porous(spec):                      # its gas is checked with its porous_regions entry

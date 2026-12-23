@@ -74,6 +74,37 @@
   경고합니다(검사하려면 `outward_normal_velocity`로 구동하십시오).
 - 단면의 첫 차단 주파수(요약의 `absorption.cut_on_frequency`)보다 높으면 값과 함께 경고합니다. 이것은 **모델에 있는** 단면의 차단 주파수입니다. 절반 모델에는 전체 덕트의 반대칭 파동이 없으며, 그 파동은 이 주파수의 절반부터 진행합니다.
 
+## 움직이는 골격
+
+기본으로 흡음재의 골격은 멈춰 있고, 재료에 `frame_mass_density`가 있으면 공기와 함께 떠다닙니다. 평면 [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서에서는 골격에 강성도 줄 수 있습니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 필름을 떠받칩니다
+([언제 중요한가](../galerkin/porous_acoustics.md#골격이-중요할-때), [모델](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../../../../examples/simcase/bonded_film_absorber.json)은 표면에 필름을 붙인 단단한 폼 50 mm입니다.
+
+```json
+{
+  "materials": {
+    "foam": {"porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54,
+             "viscous_characteristic_length": "24.6 um", "thermal_characteristic_length": "73.8 um",
+             "frame_mass_density": "46 kg/m^3", "poisson_ratio": 0.3, "mechanical_loss_factor": 0.115,
+             "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam"}}}},
+  "physics": {"sound": {
+    "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
+    "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
+    "bonded_sheets": {"face": {"surface_mass_density": "0.5 kg/m^2"}}}}
+}
+```
+
+200, 367, 1000 Hz에서 소리의 0.042, 0.962, 0.235를 흡수하고, 필름이 없으면 0.264, 0.285, 0.752입니다.
+
+| 키 | 뜻 |
+|---|---|
+| `porous_regions.<영역>.frame` | `rigid`, `limp`, `moving`. 없으면 `frame_mass_density`가 있을 때 무른 골격, 아니면 강체입니다. **`moving`은 재료만 보고 정하지 않습니다.** `youngs_modulus`만 적으면 아무것도 바뀌지 않고 그 사실을 알립니다(`I-UNUSED-PROPERTY`). 그래서 한 재료를 세 경우에 모두 쓸 수 있습니다 |
+| `frame_mounting` {경계: `bonded` 또는 `sliding`} | 움직이는 골격이 닿는 **모든** 벽에 어떻게 놓이는지 적습니다. 빠진 벽은 이름을 들어 거부합니다. `bonded`는 접착되어 벽의 `outward_normal_velocity`를 따라가고, `sliding`은 대칭선에서처럼 법선 방향으로만 따라갑니다. 벽 자체의 조건과 따로 적습니다 |
+| `bonded_sheets.<선택>.surface_mass_density` | 골격의 기체 쪽 면에 접착된, 공기가 통하지 않는 늘어진 시트. 그냥 얹혀 있는 필름은 [`acoustic_screens`](acoustic_screens.md)로 놓으십시오 |
+
+- `moving`에는 `frame_mass_density`, `youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `youngs_modulus`의 통상 범위는 고체의 것이라 폼의 값에는 `W-MAGNITUDE`가 나옵니다. 위처럼 값에서 확인하십시오.
+- 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
+- 축대칭과 3D 문서는 `moving`을 거부하고, 움직이는 골격 위의 판과 스크린도 거부합니다.
+
 ## 경고와 거절
 
 - `W-POROUS-RANGE`: `delany_bazley_miki`의 frequency / airflow_resistivity가 0.01 m³/kg보다 낮거나 1보다 높음, 점성 길이가 열 길이보다 김, 또는 단위가 잘못된 듯한 매개변수([기준](../galerkin/porous_acoustics.md#모델이-다루지-않는-것)). 0.0065 m³/kg보다 낮으면 모델의 밀도가 물리적이지 않으므로 거절합니다(`E-DOMAIN`). 메시를 만들기 전에 문서의
@@ -108,6 +139,20 @@
 - 흡음 덕트에 흔히 쓰는 단일 모드 전달 행렬은 여기서 2.23, 4.55, 10.60, 17.84 dB를 줍니다. 250 Hz에서 0.1 dB, 2000 Hz에서 1.1 dB 다릅니다.
 - 코드에 넣은 오류 열 가지는 저마다 검사 하나 이상에서 걸립니다.
 
+움직이는 골격의 기준도 코드를 쓰기 전에 정했습니다. 비교 대상은 두 변위로 따로 쓴 Biot 식이며, 측정과는 비교하지 않았습니다.
+
+| 검사 | 기준 | 측정값 |
+|---|---|---|
+| D1, D13 `run`과 엔진 직접 호출: 필름, 접착된 모서리와 미끄러지는 모서리 | 바이트 일치 | 일치 |
+| D5, D7 맨 폼과 필름을 붙인 폼의 흡음 계수 | 1e-3 | 5.5e-7 |
+| D5 폼 아래에서 진동하는 벽의 소리 | 0.02 dB | 5.3e-6 dB |
+| D6 `rigid`와 `limp`를 적은 문서와 `frame`이 없는 문서 | 바이트 일치 | 일치 |
+| D8 파워 수지 | 1e-10 | 충족 |
+| D9 kPa, g/cm³, g/m²와 Pa, kg/m³, kg/m² | 1e-10 | 충족 |
+| D10 모든 거부와 경고; 크기 제한은 변위까지 셈 | 정확히 일치 | 모두 |
+
+코드에 일부러 넣은 오류 열세 개가 모두 검사에 걸립니다.
+
 ## 한계
 
-타공판은 [따로](acoustics_perforated_plates.md) 놓습니다. Studio 화면, 탄성 골격, 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.
+타공판은 [따로](acoustics_perforated_plates.md) 놓습니다. Studio 화면과 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.
