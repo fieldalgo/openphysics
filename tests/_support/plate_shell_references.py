@@ -112,9 +112,9 @@ def plate_factor(function, orders=9, **section):
 
 # -- unit square, Legendre Ritz ----------------------------------------------------------------------------------
 
-def ritz_square(*, h, clamped, load=None, order=16, e=1.0, nu=0.3, rho=1.0, kappa=5 / 6, count=4):
+def ritz_square(*, h, clamped, load=None, pressure=None, order=16, e=1.0, nu=0.3, rho=1.0, kappa=5 / 6, count=4):
     """Angular frequencies (load None) or positive load factors of N = load [N_x, N_y, N_xy] of a square plate with
-    all edges clamped or hard simply supported."""
+    all edges clamped or hard simply supported; with a uniform ``pressure``, its static deflection at the centre."""
     x, w = legendre.leggauss(order + 6)
     basis = [legendre.Legendre.basis(i) for i in range(order + 1)]
     p, dp = np.array([b(x) for b in basis]), np.array([b.deriv()(x) for b in basis])
@@ -137,6 +137,11 @@ def ritz_square(*, h, clamped, load=None, order=16, e=1.0, nu=0.3, rho=1.0, kapp
     xy = nu * d * form(bx, dx, by, dy) + g * form(bx, dy, by, dx)
     k = np.block([[ww, wx, wy], [wx.T, xx, xy], [wy.T, xy.T, yy]])
     n1, n2 = len(ww), len(ww) + len(xx)
+    if pressure is not None:
+        mean, middle = (zero[0] * w).sum(1) / 2, np.array([b(0.0) for b in basis[:-1]])
+        force = np.zeros(len(k))
+        force[:n1] = pressure * np.kron(mean, mean)
+        return float(np.linalg.solve(k, force)[:n1] @ np.kron(middle, middle))
     other = np.zeros_like(k)
     if load is None:
         other[:n1, :n1] = rho * h * form(ws, o, ws, o)
@@ -161,3 +166,16 @@ def sphere_mode(n, *, e=1.0, nu=0.3, h, radius=1.0, rho=1.0, kappa=5 / 6):
     shear = np.array([[-1 / radius, 1 / radius, -1.0]])
     k += kappa * gh * c * shear.T @ shear
     return float(_angular(k, rho * h * np.diag([c, 1.0, c * h * h / 12]))[0])
+
+
+def pressed_plate(function, pressure, terms=199, **section):
+    """The static deflection at the centre of a simply supported plate under a uniform pressure (Navier series)."""
+    out = 0.0
+    for m in range(1, terms + 1, 2):
+        for n in range(1, terms + 1, 2):
+            k = function(m, n, **section)[0]
+            row = len(k) - 3                                                     # W, whether or not U and V are kept
+            force = np.zeros(len(k))
+            force[row] = 16 * pressure / (np.pi ** 2 * m * n)
+            out += np.linalg.solve(k, force)[row] * np.sin(m * np.pi / 2) * np.sin(n * np.pi / 2)
+    return out

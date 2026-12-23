@@ -71,6 +71,7 @@ roof.summary()["strain_energy"]
 | `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side; or an object with values, `{"ux": "0.1 mm", "ry": "0.5 deg"}`, which leaves the components it does not name free. **The run does not check that the values are small**: the theory is linear, so keep rotations below about 0.1 rad (6 deg) and deflections below about half the thickness |
 | `accept` | both | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory) |
 | `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
+| `mesh.cell_diagonals` | plate | `"one_direction"` (absent) or `"alternating"`: how the grid cells are cut into triangles, see [the plate's grid](#the-plates-grid) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
 | `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |
 
@@ -115,10 +116,31 @@ Refused before any solve, each with one error diagnostic:
   on an isotropic shell, or a laminated shell without it;
 - other keys: the other type's keys (`supports` on shells, `held`, `traction`, `surface` on plates),
   `element_order`, `prescribed_displacement`, `body_force_density`, `frequency`; a mesh key other than
-  `subdivision_count`.
+  `subdivision_count` and, on plates, `cell_diagonals`.
 
 Supports that leave a rigid motion free are refused by the engine; the message comes back as `E-CONTRACT` at the
 physics entry.
+
+## The plate's grid
+
+Each cell of a `mechanics.plate2d` grid is cut into two triangles, all along the same diagonal by default. With
+`"mesh": {"subdivision_count": [16, 16], "cell_diagonals": "alternating"}` neighbouring cells use opposite diagonals, as the grids
+of shells and of the [modes and buckling types](mechanics_shell_modes.md) always do (they refuse the key).
+
+- **What it changes:** a mirrored load gives the mirrored answer when the numbers of cells are even. With one direction it does not quite.
+- **What it does not change:** it is not more accurate in general. Below, the two are within 7 % of each other's error for the
+  isotropic plates, and the alternating grid is the less accurate one for the [45/−45] laminate.
+
+The default stays as it was, so documents without the key give the same results, to the bit. The cases of this table were fixed before any of its
+values was computed (2026-12-23). Relative errors for 8, 16, 32 and 64 cells along each side:
+
+| Case | Reference | One direction | Alternating |
+|---|---|---|---|
+| T1 simply supported, uniform pressure, h/a = 0.01, centre | Mindlin Navier series | 2.0e-2, 5.2e-3, 1.3e-3, 3.3e-4 | 2.0e-2, 5.3e-3, 1.3e-3, 3.3e-4 |
+| T2 clamped, uniform pressure, h/a = 0.1, centre | Legendre Ritz solution | 1.02e-1, 2.9e-2, 7.8e-3, 2.0e-3 | 9.7e-2, 2.9e-2, 7.8e-3, 2.0e-3 |
+| T3 clamped [45/−45], uniform pressure, deflection | stored scikit-fem values | 4.9e-2, 1.5e-2, 4.2e-3, 1.1e-3 | 5.7e-2, 2.0e-2, 5.9e-3, 1.6e-3 |
+| T3, in-plane displacement | same | 5.7e-2, 1.2e-2, 3.0e-3, 7.6e-4 | 1.1e-1, 1.5e-2, 3.2e-3, 7.8e-4 |
+| T4 simply supported, a point force at (1/4, 1/4) or (3/4, 1/4) | each other's mirror image | 3.4e-2, 9.7e-3, 2.6e-3, 6.5e-4 | ≤ 5e-14 |
 
 ## Results
 
@@ -231,6 +253,15 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | K5 | `closed` on a plane, an end more than 1 % off, one closed end, `"closed": false` almost closed | refused, code and path | met |
 | post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
+| D1 | plates with `cell_diagonals` absent and `"one_direction"` | SHA-256 equal, and equal to the engine on its one-direction grid | equal |
+| D2 | `"alternating"` against the engine on an alternating grid built in the test | SHA-256 equal | equal |
+| D3 | T1 and T2 of [the table](#the-plates-grid), alternating | 5e-3 at 64 cells, order ≥ 1.8 | 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95) |
+| D4 | T3 at 64 cells, alternating | w ≤ 5e-3, u ≤ 1e-2 | 1.6e-3, 7.8e-4 |
+| D5 | T4, alternating, even numbers of cells | ≤ 1e-9 | ≤ 5e-14 |
+| D7 | an unknown value; the key in any other type | refused, code and path | met |
+
+D1 to D7: `tests/simcase/test_plate_cell_diagonals.py`, about 14 s; T3 at 32 and 64 and T4 at 64 cells run only with
+`OPENPHYSICS_PLATE_SHELL_FULL=1` (not in CI; last run by hand on Linux, 2026-12-23).
 
 Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
 thick, 12 × 32 cells) written with ±3.14159265 m deflected 75 times as much under a sideways traction and 917 times
@@ -251,7 +282,7 @@ Natural frequencies and linear buckling are
 - One section for the whole plate or shell.
 - A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice
   the `subdivision_count` in both directions and compare ([measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)).
-- A plate's grid has all its cell diagonals in one direction, so on a coarse mesh a mirrored load does not give exactly the
+- By default a plate's grid has all its cell diagonals in one direction ([the plate's grid](#the-plates-grid)), so on a coarse mesh a mirrored load does not give exactly the
   mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
   [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
   cells. A shell on a plane has alternating diagonals.

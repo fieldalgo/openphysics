@@ -612,9 +612,10 @@ def _mesh() -> list[dict]:
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),
-           _leaf("mesh.cell_diagonals", "enum", values=["alternating", "one_direction"],
-                 read_types=["mechanics.elasticity2d"],
-                 unread_message="read by mechanics.elasticity2d rectangles only; remove it"),
+           _leaf("mesh.cell_diagonals", "enum", values=["one_direction", "alternating"],
+                 read_types=["mechanics.elasticity2d", "mechanics.plate2d"],
+                 unread_message="read by mechanics.elasticity2d rectangles and by mechanics.plate2d only (the other plate and "
+                                "shell types always alternate the diagonals); remove it"),
            _q("mesh.element_count_limit", "element_count_limit", ("BC",), default=600000, default_if="element_size",
               default_reason="count default: the E-MESH-ESTIMATE limit"),
            _obj("mesh.grading"), _q("mesh.grading.position", "position", ("SL", "TA"), required=True),

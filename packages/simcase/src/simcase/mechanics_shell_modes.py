@@ -261,16 +261,7 @@ def _warn_holds(doc, p, path):
 def build_mesh(doc):
     """The ``ShellMesh`` of a shell, or a plate's ``galerkin.Mesh`` with alternating cell diagonals."""
     kind = _entry(doc)[3]
-    if kind not in PLATES:
-        return shell.shell_mesh(doc)
-    from galerkin.mesh import Mesh, parametric_shell_mesh
-
-    from . import views
-    grid = views.rectangle_mesh(doc, "corners")
-    (x0, y0), (x1, y1) = grid.origin, grid.upper
-    nx, ny = grid.subdivisions
-    flat = parametric_shell_mesh(shell.surface_map({"type": "plane"}), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
-    return Mesh(flat.nodes[:, :2], flat.triangles, {}, flat.boundary_edges)
+    return shell.alternating_rectangle(doc) if kind in PLATES else shell.shell_mesh(doc)
 
 
 def solver_inputs(doc, mesh):

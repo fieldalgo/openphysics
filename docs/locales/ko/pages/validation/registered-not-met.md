@@ -3305,6 +3305,13 @@
   - **다음 조치:** "이 결과를 본 뒤 시험의 봉을 100 mm로 바꾸었고, 거기서는 같은 커널 넷에서 차이가 1.7e-10 이하입니다."
   - **영향:** 정적 하중을 받는 3D 구성 요소의 조화 응답 (`mechanics.prestressed_harmonic3d`): 확립되지 않음: "좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보"
 
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_shell.md#검증)): D3; 검사: [표](../packages/simcase/mechanics_shell.md#판의-격자)의 T1과 T2, 번갈아; 기준: 64칸에서 5e-3, 차수 ≥ 1.8; 측정: 3.3e-4와 2.0e-3; T1 1.94~2.00; T2는 16칸부터 1.89, 1.95. **등록, 미충족: T2의 8칸에서 16칸 사이 차수 1.75.** 가장 거친 격자가 아직 점근 영역에 들지 않습니다. 차수는 메시를 줄일 때마다 오르고, 기본 격자도 같습니다(1.80, 1.91, 1.95)
+  - **원인:** "가장 거친 격자가 아직 점근 영역에 들지 않습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`): 확립되지 않음: "T2의 8칸에서 16칸 사이 차수 1.75"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

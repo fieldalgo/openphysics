@@ -204,7 +204,7 @@ def check_rectangle(doc, kind):
     if "subdivision_count" not in mesh:
         _refuse(f"mesh.subdivision_count: a {kind} rectangle needs [nx, ny]", "mesh.subdivision_count",
                 "E-KEY-MISSING")
-    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count"})
+    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count", "cell_diagonals"})
     if extra:
         _refuse(f"mesh: a {kind} rectangle takes subdivision_count only, got {extra}", f"mesh.{extra[0]}",
                 "E-KEY-UNKNOWN")
@@ -559,9 +559,25 @@ def build_mesh(doc):
     """The plate's ``galerkin.Mesh`` or the shell's ``ShellMesh`` of a validated document."""
     name, p, path, kind = _entry(doc)
     if kind == PLATE:
+        if alternating(doc):
+            return alternating_rectangle(doc)
         from .mechanics import build_rectangle
         return build_rectangle(doc)
     return shell_mesh(doc)
+
+
+def alternating(doc) -> bool:
+    return (doc.si.get("mesh") or {}).get("cell_diagonals") == "alternating"
+
+
+def alternating_rectangle(doc):
+    """The document's rectangle as a ``galerkin.Mesh`` whose cell diagonals alternate, as a shell's do."""
+    from galerkin.mesh import Mesh, parametric_shell_mesh
+    grid = views.rectangle_mesh(doc, "corners")
+    (x0, y0), (x1, y1) = grid.origin, grid.upper
+    nx, ny = grid.subdivisions
+    flat = parametric_shell_mesh(surface_map({"type": "plane"}), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
+    return Mesh(flat.nodes[:, :2], flat.triangles, {}, flat.boundary_edges)
 
 
 def shell_mesh(doc):
@@ -879,6 +895,8 @@ class ShellRunResult:
                            "edges": int(len(s.edges))},
                   "study": dict(doc.si["study"]),
                   **self.values()}
+        if self.physics_type == PLATE and alternating(doc):
+            result["mesh"]["cell_diagonals"] = "alternating"
         if "surface" in p:
             result["surface"] = dict(p["surface"])
             if kind == SHELL:
