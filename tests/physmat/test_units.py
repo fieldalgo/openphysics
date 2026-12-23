@@ -957,10 +957,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
     # W-BUOYANT-ENGINE of thermal.buoyant2d (an engine warning with no code of its own, carried in its own words):
     # 129 and 53 until then.
-    assert len(codes) == 130
+    # W-OPEN-BOUNDARY, W-THERMAL-LAYER and I-ITERATIVE-SOLVE of thermal.buoyant3d (fluid faces left open, wall cells
+    # thicker than the thermal layer, the coupled system solved with GMRES by size): 130, 54 and 24 until then.
+    assert len(codes) == 133
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 54
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 56
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

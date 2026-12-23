@@ -62,6 +62,7 @@ BUILTIN = {
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
     "em.modes2d": {"em.modes2d"},
+    "thermal.buoyant3d": {"thermal.buoyant3d"},
 }
 
 
@@ -134,6 +135,7 @@ def test_stage_refusals_keep_their_messages():
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "em.modes2d": None,
+        "thermal.buoyant3d": "{stage} is not a buoyant flow stage; use run(document)",
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
@@ -150,7 +152,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "fsi2d",
         "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.buoyant3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -218,8 +220,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 63 until mechanics.contact2d, 64 until thermal.phase_change2d, 65 until mechanics.explicit_dynamics3d,
     # 66 until species.transport2d, 67 until mechanics.phase_field_fracture2d,
     # 68 until flow.thin_film2d, 69 until thermal.participating_radiation2d,
-    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types
-    assert len(listed) == 74
+    # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types,
+    # 74 until thermal.buoyant3d
+    assert len(listed) == 75
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
@@ -244,13 +247,14 @@ def isolated(monkeypatch):
 
 
 def test_register_refuses_a_second_claim_and_a_second_fallback(isolated):
-    base = registry.kinds()[-1]
+    # the fallback kind (em.modes2d), by its flag: it was the last by precedence until thermal.buoyant3d (101)
+    (base,) = [k for k in registry.kinds() if k.fallback]
     with pytest.raises(ValueError, match="already claimed"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "fallback": False}))
     with pytest.raises(ValueError, match="both the fallback"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "types": frozenset()}))
     registry.register(base)                                  # same name: a reload replaces it
-    assert registry.kinds()[-1] is base
+    assert [k for k in registry.kinds() if k.fallback] == [base] and base in registry.kinds()
 
 
 class _EchoResult:

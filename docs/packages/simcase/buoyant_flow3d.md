@@ -1,0 +1,222 @@
+# Natural convection in 3D documents (`thermal.buoyant3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/buoyant_flow3d.md)
+
+[Documentation home](../../README.md)
+
+`thermal.buoyant3d` solves steady laminar natural convection in 3D. A fluid in material regions is moved by its
+own buoyancy (Boussinesq), and solid regions conduct; the flow and the temperature are solved together, as one
+system. It is the 3D form of [`thermal.buoyant2d`](buoyant_flow.md): the same keys, meanings, defaults, refusals,
+codes and summary, on the geometry, mesh and boundary route of [`thermal.conjugate3d`](conjugate_heat.md). The
+engine is `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`: Taylor–Hood flow on the fluid regions, a P2
+temperature on every region, Newton's method with gravity continuation. Fluid regions that share no face (two
+air gaps with a glass pane between them) are separate parts, each with its own pressure level. Heat rates are
+totals in W.
+
+The limits are the engine's: laminar, steady, Boussinesq (constant properties at the reference temperature), 3D.
+A document that asks for more is refused by name (see [Keys](#keys)).
+
+Two examples:
+
+- [`examples/simcase/buoyant_cube3d.json`](../../../examples/simcase/buoyant_cube3d.json): a 20 mm air cube,
+  its `left` face (x = 0) at 299.15 K and its `right` face at 287.15 K, the other four insulated, gravity along
+  −z. Air's density, viscosity and specific heat come from physmat's dry air table at the reference temperature
+  293.15 K. The Rayleigh number on the side is 1.006e4 and the Nusselt number is 1.927 (2.018 at 5 mm: the
+  mesh is coarse, chosen for a short run). 6 mm elements, 4,553 unknowns, a few seconds.
+- [`examples/simcase/buoyant_double_glazing3d.json`](../../../examples/simcase/buoyant_double_glazing3d.json):
+  the layers of the 2D double glazing across z, two 20 mm air gaps on either side of a 4 mm pane (physmat's
+  fused silica), 40 mm tall along y with gravity along −y and 20 mm deep along x, the indoor face `z0` at
+  293.15 K and the outdoor face `z1` at 273.15 K. Two enclosed fluid parts; 0.0202 W crosses the unit, a Nusselt
+  number of 2.16. 10 mm elements, 4,639 unknowns, a few seconds.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/buoyant_cube3d.json"))
+s = result.summary()
+s["inward_heat_rate"]                    # {"left": {"value": 0.01244, "unit": "W"}, "right": ...}
+s["nusselt_number"]                      # 1.927: Q L / (k A ΔT) between the two walls
+s["solver"]                              # {"name": "direct", "unknowns": 4553, "direct_limit": 100000, ...}
+s["continuation"]                        # the gravity steps Newton took, with their stalled linear solves
+```
+
+## Keys
+
+The geometry is a version 1 block with one `3d` component, meshed at the required `mesh.element_size` on the
+route of the 3D heat kinds: a lone slab `layers` feature takes the extrude route, whose faces are `left`,
+`right`, `bottom`, `top` (the footprint's sides) and `z0`, `z1`; any other component takes meshloom (the tags
+`x0` to `z1`, `boundary_tags`, `selections` and provenance names) or the builder shapes. A boundary name that is
+not a face tag of the mesh is added as a `selection:` tag. Fluid tetrahedra whose four vertices all carry a
+prescribed velocity are split at their centroid (the summary counts them). The fluid–solid border is a no-slip
+wall the kind adds by itself, named `interface`; a document cannot use that name, as a boundary, a selection or a
+tag.
+
+`materials.<m>`: as in [`thermal.buoyant2d`](buoyant_flow.md#keys). A material that gives `dynamic_viscosity` is
+a fluid; every other material is a solid. A material with `isobaric_expansion_coefficient` but no
+`dynamic_viscosity` is refused (`E-PROPERTY-MISSING`). A solid that gives `mass_density` or a heat capacity is
+noted (`I-UNUSED-PROPERTY`).
+
+- A solid needs `thermal_conductivity`, a local value or a physmat material by name (`"physmat:fused_silica"`);
+  a constant library value is taken at physmat's own temperature, with `I-LIBRARY-TEMPERATURE` when that is
+  more than 1 K from the reference temperature.
+- A fluid needs `mass_density`, `dynamic_viscosity`, `thermal_conductivity`, `isobaric_expansion_coefficient`
+  and either `volumetric_heat_capacity` or `specific_heat_capacity` (not both). `mass_density`,
+  `dynamic_viscosity` and `specific_heat_capacity` may name a physmat temperature table, evaluated at the
+  reference temperature and never extrapolated (`E-OUTSIDE-VALID` outside it).
+- The expansion coefficient is always a number; without it the run is refused and the message gives the number
+  for an ideal gas at the document's reference temperature. `linear_expansion_coefficient` and
+  `volumetric_expansion_coefficient` on a fluid are refused, naming `isobaric_expansion_coefficient`.
+
+`physics.<n>`:
+
+| Key | Meaning |
+|---|---|
+| `type` | `thermal.buoyant3d` |
+| `reference_temperature` | required, no default: T_ref of the buoyancy rho beta (T − T_ref) g and of the fluid properties |
+| `gravitational_acceleration` | required, no default: `[x, y, z]` in m/s², such as `["0 m/s^2", "0 m/s^2", "-9.80665 m/s^2"]` |
+| `flow.prescribed_velocity` | `{boundary: [x, y, z]}`; a wall is `[0, 0, 0] m/s`. Every border of the fluid other than the fluid–solid interface needs a wall here or an open boundary in `flow.traction`; a fluid bounded by solids only takes an empty map `{}`; a border with neither is refused by name (`E-KEY-MISSING`), never open by default |
+| `flow.traction` | `{boundary: [x, y, z]}`, an open boundary (a zero traction is open) |
+| `flow.body_force_density` | `[x, y, z]` in N/m³, a force besides the buoyancy |
+| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | as a steady 3D heat document |
+| `stabilization` | `"supg"` (default) or `"none"` |
+| `load_step_count` | the largest number of gravity steps (default 8: Newton at full gravity first, then g/2^(n−1) … g) |
+| `iteration_limit` | Newton iterations per gravity step (default 30) |
+
+There is no solver key: the solver is chosen by size (see [The solver](#the-solver)).
+
+Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.model`, `radiation`,
+`enclosure_radiation`, `natural_convection`, `turbulence`, `initial_temperature`, material keys on the entry,
+`results.plots`, and a study other than `single`. A `2d` component is refused at its `dimension` (it is
+`thermal.buoyant2d`'s).
+
+<a id="adjacent-walls"></a>Adjacent faces at different temperatures (`left` at 299.15 K and `bottom` at 287.15 K)
+are refused (`E-CONTRACT`, "conflicting corner temperatures"): the edge they share would hold two temperatures.
+
+Two names on the same mesh faces are refused (`E-CONTRACT`), naming both. In 3D a mesh face carries one name, so
+this holds for any two names, a flow name and a heat name too: a wall selection and a temperature on one of its
+sides need the temperature's faces as their own selection, and a flux and a convection on the same faces are
+given under one name.
+
+## The solver
+
+The coupled system is solved with sparse LU (`"direct"`) up to the direct limit of 100,000 unknowns, and above
+it with flexible GMRES (`"gmres"`, with the engine's block preconditioner) up to the engine's iterative limit of
+1,000,000. The summary's `solver` gives the name, the reason, the unknowns and the limit; above the direct limit
+`I-ITERATIVE-SOLVE` says so, at `mesh.element_size`, with the unknowns and the limit.
+
+The direct limit is interim: it is the engine's own direct limit. The registered limit is the size above which
+`"gmres"` is faster than `"direct"` within the memory, taken from measured time and peak-memory rows of both
+solvers on the side-heated cube; those rows are not measured yet, and this page will give the number and its
+source once they are.
+
+Refused before the solve, `E-MESH-COUNT` at `mesh.element_size`: above the iterative limit ("use a larger
+mesh.element_size"), and above the direct limit without PyAMG, which `"gmres"` needs ("install galerkin[amg]",
+or a larger element size).
+
+The kind never switches solver by itself. When a `"gmres"` solve stops with stalled linear solves on a system
+the direct solve would fit (at most the engine's direct limit, which happens only when the kind's limit is below
+it), `E-CONTINUATION-STOPPED` says so: "the direct solve would fit this size (N unknowns): solve with a larger
+mesh.element_size, or below the direct size limit". The memory that size would take is not stated: no measured
+memory rows exist yet, and the message gives no estimate rather than an unmeasured one.
+
+## Diagnostics and errors
+
+| Code | When |
+|---|---|
+| `I-CONTINUATION` | Newton did not converge at full gravity at once, so gravity was ramped; the message lists the steps (fraction of g, iterations, residual and, when there were any, the stalled linear solves) |
+| `I-ITERATIVE-SOLVE` | the coupled system is above the direct limit, so it is solved with `"gmres"`; at `mesh.element_size`, with the unknowns and the limit |
+| `W-NON-BOUSSINESQ` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 (the engine's warning); at `reference_temperature` |
+| `W-TURBULENCE-LIKELY` | a fluid region's Rayleigh estimate exceeds 1e8 (the engine's warning); at `gravitational_acceleration` |
+| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state. A document has no initial state, so no document key reaches the convective state; the message names the Python route: `galerkin.buoyant_flow3d.solve_buoyant_flow_3d` with a body force of one roll, then `initial=` |
+| `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level: resolved to about eps T0 / dT, with or without convection; when Newton stopped above the rounding of its terms, the message says where it stopped and states STOP_ERROR × eps T0 / dT instead; at `prescribed_temperature` |
+| `W-OPEN-BOUNDARY` | the engine's warning that fluid faces with neither a velocity nor a traction are open, with their count; at `flow`. A document does not reach it, because such a border is refused by name before the solve; the code keeps the engine's words if it ever comes |
+| `W-THERMAL-LAYER` | the engine's warning that the fluid cells at a heated or cooled wall are thicker than the thermal layer of its Rayleigh estimate; at `mesh.element_size`. Not given yet: the engine's factor is not calibrated, and until it is the engine never warns |
+| `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
+| `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
+| `W-BUOYANT-ENGINE` | any other warning of the engine, one with no code of its own: the message is the engine's own words, at the physics entry |
+| `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
+| `E-MESH-COUNT` | the coupled system is above the iterative limit, or above the direct limit without PyAMG (see [The solver](#the-solver)) |
+| `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with `"gmres"`, the count of stalled linear solves; the error carries `fraction`, `residual`, `steps` (fraction, iterations, residual, converged, stalled linear solves) and `stalls`. No result is written |
+
+Each warning the engine is known to give maps to its own code. A warning with no code of its own is never dropped
+and never stops the run: it becomes `W-BUOYANT-ENGINE`. A stop at rounding below the warning level is recorded in
+the engine's result (`stopped_at_rounding`) but not in the summary.
+
+## Results
+
+The arrays are those of [`thermal.conjugate3d`](conjugate_heat.md) (node coordinates, tetrahedra, regions, the P2
+temperature with its edges, heat flux, cell Peclet number, the flow sub-mesh and its velocity and pressure), plus
+`flow_node_part`, the fluid part of each flow node.
+
+The summary holds:
+
+- the heat entering through each boundary (`inward_heat_rate`, W), `temperature_agreement`,
+  `relative_energy_balance` and `plain_energy_balance`. `relative_energy_balance` is the engine's published
+  balance: heat in minus enthalpy out minus the term −∫ rho c_p T div u, over the gross heat.
+  `plain_energy_balance` is the same without that term; Taylor–Hood's discrete divergence makes it nonzero (on
+  the cube at 10 mm the published balance is 2.4e-12 and the plain one 3.3e-2). `W-ENERGY-BALANCE` reads the
+  published one;
+- the heat carried by the fluid across each of its borders (`outward_enthalpy_flow`), `volumetric_flow_rate`,
+  and `energy_balance` (source, conductive heat in, enthalpy out);
+- `rayleigh_number` per fluid region, the engine's estimate g beta dT L³ / (nu alpha), with dT the region's
+  temperature range and L its extent along g;
+- `nusselt_number`, only when exactly two prescribed-temperature boundaries are parallel planes and together
+  carry all the heat: the hot one takes in at least 99.9 % of the heat entering (every positive inward rate,
+  source and enthalpy carried in) and the cold one gives off at least 99.9 % of the heat leaving. It is then
+  Q L / (k_fluid A ΔT), with Q the hot plane's intake, L the distance between the planes, A the hot plane's area,
+  ΔT between the two temperatures and k_fluid the fluid's conductivity (one number for every fluid region). With
+  solid layers between the planes (the double glazing) it compares the unit with conduction through air of its
+  whole thickness. Otherwise it is absent, and `nusselt_number_note` says why;
+- `fluid_parts` (regions, flow nodes, enclosed), `continuation` (every gravity step tried, with its stalled
+  linear solves), `newton_residuals`, `material_values`, `maximum_speed`, `temperature_by_region`,
+  `maximum_cell_peclet_number`;
+- `solver` (name, reason, unknowns, direct limit) and, with `"gmres"`, `gmres` (mean and maximum iterations per
+  linear solve, the linear solves and the stalled ones);
+- `pressure_note`: each enclosed part's pressure has zero mean over that part, so the pressure levels of two
+  enclosed parts cannot be compared; a part with an open boundary is not shifted; the hydrostatic rho g · x at
+  T_ref is not included.
+
+## Validation
+
+`tests/simcase/test_buoyant_flow3d_documents.py` holds the registered criteria K1–K11 (registered before the
+code, with two amendments). Measured on Linux, 2026-12-23.
+
+| Criterion | Case | Gate | Measured |
+|---|---|---|---|
+| K1 engine identity | the cube and the double-glazing examples against a direct `solve_buoyant_flow_3d` call on the run's mesh, inputs taken by the test from physmat | velocity, pressure, temperature and heat rates bit for bit (SHA-256) | equal, with the continuation record |
+| K1 energy row | the cube at 10 mm | `W-ENERGY-BALANCE` reads the published balance | published 2.4e-12, plain 3.3e-2: no warning |
+| K2 solver switch | the cube at 2 mm and 1.9 mm (counted, not solved); `"gmres"` by a lowered limit at n = 2 (default) and n = 6 (slow set); without PyAMG; above the iterative limit | the solver and `I-ITERATIVE-SOLVE` as stated; `"gmres"` within 1e-7 of `"direct"`; `E-MESH-COUNT` with the install hint | 99,695 unknowns: direct; 108,948: gmres with the code; n = 2: velocity 8.0e-12, pressure 1.2e-11, temperature 7.3e-13 (33 FGMRES iterations per solve); n = 6 (18,283 unknowns): 1.1e-14, 1.3e-13, 5.7e-16 (73 per solve); refusals as required |
+| K3 codes | each engine warning forced: an open face, beta max\|T − T_ref\| 0.3, 1e-10 K at 593 K, the turbulence and thermal-layer thresholds lowered, heated from below at n = 3; an unknown text | each its code at its path, none `W-BUOYANT-ENGINE`; the unknown one `W-BUOYANT-ENGINE` | as required |
+| K4 Kelvin | the cube at T + 300 K in every temperature (the tables written as constants) | velocity, T − T_ref and heat rates within 1e-9; codes identical | n = 2: 4.6e-16, 9.5e-15, 6.4e-15; the example's 6 mm (slow set): 1.3e-15, 9.5e-15, 1.3e-14 |
+| K5 Nusselt rule | the side-heated cube; a third heated face (1 W/m² into `top`); convection only | Nu equal to the engine-derived Q L / (k A ΔT) within 1e-12; absent with its note | equal to the last digit (1.92728141225415); absent with the notes |
+| K6 refusals | every refused key, missing fluid properties, beta as a table, both c_p forms, a 2D component, an `interface` boundary, plots, a non-single study, a border without a flow condition, adjacent faces at different temperatures | the stated code and path | as required |
+| K7 continuation | ten times the cube's gravity at n = 2; a stalled linear solve forced with `"gmres"` | `I-CONTINUATION` with the 5-field steps; `E-CONTINUATION-STOPPED` carries the stall count | ramp 1 → 0.25, 0.5, 1 g; a stall recorded in its step and in the refusal, with the direct-fit sentence |
+| K8 injections | the prefix map with one entry removed (each in turn); the energy code reading the plain balance; the Nusselt rule without its 99.9 % test | K3, K1's energy row and K5 each fail | each caught |
+| K9 2D unchanged | `thermal.buoyant2d`'s examples and S-tests | results bit-identical; its tests unchanged | bit-identical; the one test of the uncoded warning changes with amendment 1 |
+| K10 docs and examples | the two 3D examples as JSON equal to their dicts; the EN and KO pages | the example-table and link tests pass | as required |
+| K11 rounding | the cube at n = 2, at 593.15 K with wall differences of 1e-6 K and 1e-10 K, against the engine at 0 K with the same differences (a document refuses 0 K) | 1e-6 K: within 1e-7, no warning; 1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error | 1e-6 K: 5.7e-16, no warning; 1e-10 K: the code, stated 1.3e-3 against 3.8e-12 |
+
+Notes:
+
+- The continuation keys are `load_step_count` and `iteration_limit`, the registry's names for the engine's
+  `continuation_steps` and `newton_iterations`.
+- Both examples converge at full gravity at once, so they carry no `I-CONTINUATION`.
+- The meshes of K2 (light), K3, K4 (light), K5, K7 and K11 are the cube at 10 mm (n = 2), chosen after the
+  registration to keep the default tests short; K4 on the example's own 6 mm mesh and K2 at n = 6 are in the
+  slow set.
+
+## Limits
+
+- The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature,
+  Taylor–Hood's divergence term in the energy balance, the spurious flow of a fluid at rest on a coarse mesh (at
+  n = 2 the cube heated from below carries 1.3 % more heat than conduction, so the rest warning needs n = 3).
+- The direct limit is interim (the engine's own), until measured rows set it.
+- `W-THERMAL-LAYER` is not live until the engine's thermal-layer factor is calibrated.
+- A prescribed temperature on an inlet that meets a wall: the edge they share takes the inlet's temperature when
+  the wall is insulated; a wall held at another temperature is refused ("conflicting corner temperatures"),
+  because the shared edge would hold two. The kind has no rule that gives such an edge a temperature of its own.
+- A mesh face carries one name (see [Keys](#keys)).
+- On the extrude route, regions are named by their material: two gaps of one material are one region with two
+  fluid parts, and `rayleigh_number` has one entry for both.
+- Fluid properties are taken at the reference temperature only.
+- Headless: Python and the CLI only.

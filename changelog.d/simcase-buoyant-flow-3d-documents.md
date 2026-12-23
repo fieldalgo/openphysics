@@ -1,0 +1,19 @@
+# Added
+
+## English
+
+- `simcase`: **natural convection documents in 3D, `thermal.buoyant3d`.** A `3d` component solves steady laminar Boussinesq convection in its fluid regions together with conduction in its solids, on `galerkin.buoyant_flow3d`. The keys, meanings, defaults, refusals, codes and summary are those of `thermal.buoyant2d`, with heat rates in W; the geometry, mesh and boundary route is that of `thermal.conjugate3d` (a required `mesh.element_size`, the extrude, meshloom or builder route, `selection:` tags, corner tetrahedra split, the reserved `interface`). There is no solver key: sparse LU up to 100,000 unknowns, an interim limit equal to the engine's, and GMRES above it, which needs PyAMG; above the iterative limit, or above the direct one without PyAMG, the document is refused with `E-MESH-COUNT`. The Nusselt number is reported only when two parallel prescribed-temperature planes carry at least 99.9 % of the heat. New codes:
+  - `I-ITERATIVE-SOLVE`: the system was solved with GMRES because of its size;
+  - `W-OPEN-BOUNDARY`: the engine's open-face warning (a document's unnamed fluid border is refused before the solve);
+  - `W-THERMAL-LAYER`: the engine's thermal-layer warning, given only once the engine's factor is calibrated.
+  
+  `E-CONTINUATION-STOPPED` carries the count of stalled linear solves. Examples: a 20 mm side-heated air cube (Ra 1.0e4, Nu 1.93 on its 6 mm mesh) and a double-glazing unit with two 20 mm gaps. A run equals the direct engine call bit for bit; at 300 K more the cube's flow moves by 2e-15. See [natural convection in 3D documents](docs/packages/simcase/buoyant_flow3d.md).
+
+## 한국어
+
+- `simcase`: **3D 자연 대류 문서 `thermal.buoyant3d`.** `3d` 구성 요소가 `galerkin.buoyant_flow3d`로 유체 영역의 정상 층류 Boussinesq 대류와 고체의 전도를 함께 풉니다. 키, 뜻, 기본값, 거부, 코드, 요약은 `thermal.buoyant2d`의 것이며 열률은 W입니다. 형상, 메시, 경계의 경로는 `thermal.conjugate3d`의 것입니다(필수인 `mesh.element_size`, 압출·meshloom·빌더 경로, `selection:` 태그, 모서리 사면체 나누기, 예약된 `interface`). 해석기 키는 없습니다: 미지수 100,000개까지 희소 LU(엔진의 한도와 같은 임시 한도), 그 위로는 PyAMG가 필요한 GMRES입니다. 반복 한도 위이거나 PyAMG 없이 직접 풀이 한도 위이면 `E-MESH-COUNT`로 거부합니다. Nusselt 수는 평행한 지정 온도 평면 둘이 열의 99.9 % 이상을 나를 때만 알립니다. 새 코드:
+  - `I-ITERATIVE-SOLVE`: 크기 때문에 GMRES로 풂;
+  - `W-OPEN-BOUNDARY`: 엔진의 열린 면 경고(문서에서 이름 없는 유체 경계는 풀이 전에 거부);
+  - `W-THERMAL-LAYER`: 엔진의 열 경계층 경고, 엔진의 계수를 보정한 뒤에만 나옴.
+  
+  `E-CONTINUATION-STOPPED`가 멈춘 선형 풀이 수를 가집니다. 예제: 옆면을 데운 20 mm 공기 정육면체(Ra 1.0e4, 6 mm 메시에서 Nu 1.93)와 20 mm 공기층 둘의 이중 유리. 실행은 직접 부른 엔진과 비트 단위로 같고, 300 K를 더해도 정육면체의 유동은 2e-15만 움직입니다. [3D 문서의 자연 대류](packages/simcase/buoyant_flow3d.md) 참고.

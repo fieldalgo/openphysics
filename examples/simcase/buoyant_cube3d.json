@@ -1,0 +1,107 @@
+{
+  "openphysics": "0.3",
+  "name": "Side-heated air cube, 20 mm (3D natural convection)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cube": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": 0,
+          "ymax": 20,
+          "zmin": 0,
+          "zmax": 20
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "cube",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "air",
+                "thickness": 20,
+                "material": "air"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "mass_density": "physmat:dry_air_vs_temperature",
+      "dynamic_viscosity": "physmat:dry_air_vs_temperature",
+      "specific_heat_capacity": "physmat:dry_air_vs_temperature",
+      "thermal_conductivity": "0.0257 W/(m K)",
+      "isobaric_expansion_coefficient": "0.003411 1/K",
+      "source": "density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at reference_temperature; thermal conductivity near 20 C and beta = 1/T_ref (an ideal gas): document values"
+    }
+  },
+  "physics": {
+    "convection": {
+      "type": "thermal.buoyant3d",
+      "reference_temperature": "293.15 K",
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "0 m/s^2",
+        "-9.80665 m/s^2"
+      ],
+      "flow": {
+        "prescribed_velocity": {
+          "left": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "right": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "bottom": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "top": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "z0": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "z1": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "left": "299.15 K",
+        "right": "287.15 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "6 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

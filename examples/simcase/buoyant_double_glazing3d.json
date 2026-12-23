@@ -1,0 +1,117 @@
+{
+  "openphysics": "0.3",
+  "name": "Double glazing: two 20 mm air gaps and a glass pane (3D natural convection)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "glazing": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": 0,
+          "ymax": 40,
+          "zmin": 0,
+          "zmax": 44
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "unit",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "inner_gap",
+                "thickness": 20,
+                "material": "air"
+              },
+              {
+                "name": "pane",
+                "thickness": 4,
+                "material": "physmat:fused_silica"
+              },
+              {
+                "name": "outer_gap",
+                "thickness": 20,
+                "material": "air"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "mass_density": "physmat:dry_air_vs_temperature",
+      "dynamic_viscosity": "physmat:dry_air_vs_temperature",
+      "specific_heat_capacity": "physmat:dry_air_vs_temperature",
+      "thermal_conductivity": "0.0257 W/(m K)",
+      "isobaric_expansion_coefficient": "0.003532 1/K",
+      "source": "density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at reference_temperature; thermal conductivity near 10 C and beta = 1/T_ref (an ideal gas): document values"
+    }
+  },
+  "physics": {
+    "convection": {
+      "type": "thermal.buoyant3d",
+      "reference_temperature": "283.15 K",
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "-9.80665 m/s^2",
+        "0 m/s^2"
+      ],
+      "flow": {
+        "prescribed_velocity": {
+          "left": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "right": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "bottom": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "top": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "z0": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ],
+          "z1": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "z0": "293.15 K",
+        "z1": "273.15 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "10 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
