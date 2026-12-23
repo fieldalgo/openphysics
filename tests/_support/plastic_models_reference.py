@@ -186,8 +186,39 @@ def drucker_prager_sphere(E, nu, c, constants, a, b, plastic_radius):
     return -radial(a), inner, elastic(b)
 
 
-def chaboche_sphere(m, a, b, pressures, elements=400):
-    """u(a) and u(b) after every inner pressure of ``pressures``, with backward Euler steps between them."""
+def tension_then_shear(E, nu, sy, tau):
+    """J2, perfect plasticity, axial strain sy/E held while the shear stress grows to tau: sigma, gamma, the axial
+    plastic strain and p. The stress moves on the yield surface: sigma = sy cos t, tau = sy/sqrt(3) sin t."""
+    t = np.arcsin(np.sqrt(3)*tau/sy)
+    log = np.log((1 + np.sin(t))/np.cos(t))
+    gamma = tau*2*(1 + nu)/E + np.sqrt(3)*sy/E*(log - np.sin(t))
+    return sy*np.cos(t), gamma, sy/E*(1 - np.cos(t)), -sy/E*np.log(np.cos(t))
+
+
+def triaxial(E, nu, c, friction, dilation, confinement, axial):
+    """Confining pressure, then the axial strain changed by ``axial`` (compression < 0 < extension) beyond
+    yield, matching cone: Mohr-Coulomb strength, lateral strain and axial plastic strain."""
+    sign = np.sign(axial)
+    etabar = cone(friction, dilation, "compression" if sign < 0 else "tension")[2]
+    strength = 2*(c*np.cos(friction) + confinement*np.sin(friction))/(1 + sign*np.sin(friction))
+    plastic = axial - sign*strength/E
+    ratio = (-sign/(2*np.sqrt(3)) + etabar/3)/(sign/np.sqrt(3) + etabar/3)     # plastic, lateral over axial
+    lateral = -confinement*(1 - 2*nu)/E - nu*sign*strength/E + ratio*plastic
+    return -confinement + sign*strength, lateral, plastic
+
+
+def confined_sphere(E, nu, c, constants, a, b, plastic_radius, confinement):
+    """Inner pressure, u(a) and u(b): both faces under ``confinement``, then the inner pressure raised. The
+    uniform stress only shifts the cohesion."""
+    eta, xi, _ = constants
+    more, inner, outer = drucker_prager_sphere(E, nu, c + eta*confinement/xi, constants, a, b, plastic_radius)
+    uniform = -confinement*(1 - 2*nu)/E
+    return confinement + more, inner + uniform*a, outer + uniform*b
+
+
+def chaboche_sphere(m, a, b, pressures, elements=400, outer=None):
+    """u(a) and u(b) after every inner pressure of ``pressures``, with backward Euler steps between them.
+    ``outer`` gives the pressure on the outer face at the same steps."""
     points, weights = np.polynomial.legendre.leggauss(3)
     x = np.linspace(a, b, 2*elements + 1)
     conn = np.arange(3) + 2*np.arange(elements)[:, None]
@@ -197,7 +228,8 @@ def chaboche_sphere(m, a, b, pressures, elements=400):
     B, T, W = slope[None]/jac[..., None], shape[None]/r[..., None], weights*jac*r*r
     C, g, G = m.C[:, None], m.g[:, None], m.G
     e, X, p = np.zeros(r.size), np.zeros((len(m.C), r.size)), np.zeros(r.size)
-    u, out, size = np.zeros(x.size), [], np.max(np.abs(pressures))*a*a
+    outer = np.zeros(len(pressures)) if outer is None else outer
+    u, out, size = np.zeros(x.size), [], max(np.max(np.abs(pressures))*a*a, np.max(np.abs(outer))*b*b)
 
     def update(ed):
         """t = sigma_theta - sigma_r from ed = eps_theta - eps_r, by bisection."""
@@ -214,7 +246,7 @@ def chaboche_sphere(m, a, b, pressures, elements=400):
         h = 3*G + ((C - g*d*Xn)/(1 + g*dp)).sum(0) + m.Q*m.b*np.exp(-m.b*(p + dp))
         return t0 - 3*G*d*dp, np.where(on, 2*G*(1 - 3*G/h), 2*G), (e + 1.5*d*dp, Xn, p + dp)
     D, V = T - B, B + 2*T
-    for pressure in pressures:
+    for pressure, back in zip(pressures, outer):
         last = np.inf
         for _ in range(60):
             t, ct, new = update(np.einsum("eqn,en->eq", D, u[conn]).ravel())
@@ -222,6 +254,7 @@ def chaboche_sphere(m, a, b, pressures, elements=400):
             force = np.zeros(x.size)
             np.add.at(force, conn, 2/3*np.einsum("eq,eqn->en", W*t, D) + np.einsum("eq,eqn->en", W*mean, V))
             force[0] -= pressure*a*a
+            force[-1] += back*b*b
             norm = np.linalg.norm(force)/size
             if norm < 1e-12 or (norm < 1e-10 and norm >= last/2):
                 break
