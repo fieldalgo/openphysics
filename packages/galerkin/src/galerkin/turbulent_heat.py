@@ -27,6 +27,7 @@ from scipy.sparse.linalg import spsolve
 from . import _electrostatics_p2 as _p2
 from . import _conjugate_heat_solve as _chs
 from .conjugate_heat import ConjugateHeatResult
+from .rans import CONSTANTS as RANS_CONSTANTS
 from .core.checks import finite_scalar, readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
@@ -72,7 +73,9 @@ class TurbulentHeatResult(ConjugateHeatResult):
     them), at wall_heat_flux_points {tag: (D, 2) m}. wall_heat_flux_near_an_end {tag: (D,) bool} marks the values
     within END_CELLS edges of an end where the tag meets a boundary of no prescribed temperature: there the
     recovered flux oscillates (on the validation plate's finest mesh P1 is 0.03 to 2.5 and P2 0.81 to 1.12 of a
-    power-law fit within three cells of the end), so do not read it there."""
+    power-law fit within three cells of the end), so do not read it there. wall_corner_dofs (C,) are the temperature
+    dofs that two tags of prescribed_temperature gave different values and that took the value of the tag that is a
+    wall (zero velocity at all its dofs), such as the corner of a channel's inlet and its heated wall."""
     turbulent_prandtl_number: float
     turbulent_conductivity: np.ndarray
     fluid_prandtl_number: float
@@ -80,11 +83,12 @@ class TurbulentHeatResult(ConjugateHeatResult):
     wall_heat_flux: dict
     wall_heat_flux_points: dict
     wall_heat_flux_near_an_end: dict
+    wall_corner_dofs: np.ndarray
 
     UNITS = MappingProxyType({**ConjugateHeatResult.UNITS, "turbulent_prandtl_number": "1",
                               "turbulent_conductivity": "W/(m K)", "fluid_prandtl_number": "1",
                               "largest_wall_y_plus": "1", "wall_heat_flux": "W/m^2", "wall_heat_flux_points": "m",
-                              "wall_heat_flux_near_an_end": "1"})
+                              "wall_heat_flux_near_an_end": "1", "wall_corner_dofs": "1"})
 
 
 def _wall_y_plus(flow, density, viscosity):
@@ -154,6 +158,30 @@ def _wall_heat_flux(mesh, heat, prescribed_temperature, order):
                 near[index[dofs[k]]] = True
         fluxes[tag], points[tag], ends[tag] = q, coords[used], near
     return fluxes, points, ends
+
+
+def _flow_density(flow, viscosity):
+    """The flow's density from its eddy viscosity mu_t = rho nt f_v1(rho nt / mu) and its working variable nt (the
+    Spalart-Allmaras form of galerkin.rans), at the dof of the largest mu_t; nan without nt or without mu_t > 0."""
+    nt = np.asarray(getattr(flow, "spalart_allmaras_working_variable", np.zeros(0)), dtype=float)
+    mu_t = np.asarray(flow.eddy_viscosity, dtype=float)
+    if nt.shape != mu_t.shape or not len(mu_t) or float(np.max(mu_t)) <= 0:
+        return np.nan
+    i = int(np.argmax(mu_t))
+    cv1 = RANS_CONSTANTS["c_v1"]
+
+    def mu_t_of(rho):
+        chi3 = (rho * nt[i] / viscosity) ** 3
+        return rho * nt[i] * chi3 / (chi3 + cv1 ** 3)
+    low, high = 0.0, 1.0
+    while mu_t_of(high) < mu_t[i]:
+        high *= 2.0
+    for _step in range(200):                                  # bisection: mu_t_of increases with rho
+        mid = 0.5 * (low + high)
+        low, high = (mid, high) if mu_t_of(mid) < mu_t[i] else (low, mid)
+        if high - low <= 4 * np.finfo(float).eps * high:
+            break
+    return 0.5 * (low + high)
 
 
 def _flow_viscosity_ratio(flow, viscosity):
@@ -281,13 +309,19 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
             raise ValueError(f"dynamic_viscosity {mu:.6g} Pa s is not the flow's: its wall shear stress gives "
                              f"{ratio * mu:.6g} Pa s; give the viscosity the flow was solved with")
         y_plus = _wall_y_plus(flow, float(rho_fluid[0]), mu)
+    rho_flow = _flow_density(flow, mu)
+    if np.isfinite(rho_flow) and abs(rho_flow / float(rho_fluid[0]) - 1) > 1e-6:
+        raise ValueError(f"the fluid density volumetric_heat_capacity / specific_heat_capacity = "
+                         f"{float(rho_fluid[0]):.6g} kg/m^3 is not the flow's: its eddy viscosity and working "
+                         f"variable give {rho_flow:.6g} kg/m^3; give rho c_p of the flow's fluid")
         if np.isfinite(y_plus) and y_plus > WALL_Y_PLUS_LIMIT:
             warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g}, above "
                           f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and the wall heat flux loses "
                           "accuracy; refine the mesh at the wall", TurbulentHeatResolutionWarning, stacklevel=2)
 
-    heat = _chs.solve(mesh, k, rho_c, u_local, int(element_order), stabilization, prescribed_temperature,
-                  heat_source_density, inward_heat_flux, convection, added_conductivity=added)
+    heat, corners = _chs.solve(mesh, k, rho_c, u_local, int(element_order), stabilization, prescribed_temperature,
+                               heat_source_density, inward_heat_flux, convection, added_conductivity=added,
+                               wall_corners=True, inflow_needs_temperature=True)
     added.setflags(write=False)
     q, q_points, q_ends = _wall_heat_flux(mesh, heat, prescribed_temperature, int(element_order))
     frozen = lambda d: MappingProxyType({k: readonly_copy(v) for k, v in d.items()})          # noqa: E731
@@ -295,4 +329,5 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
                                turbulent_prandtl_number=pr_t, turbulent_conductivity=added,
                                fluid_prandtl_number=fluid_prandtl, largest_wall_y_plus=y_plus,
                                wall_heat_flux=frozen(q), wall_heat_flux_points=frozen(q_points),
-                               wall_heat_flux_near_an_end=frozen(q_ends))
+                               wall_heat_flux_near_an_end=frozen(q_ends),
+                               wall_corner_dofs=readonly_copy(np.asarray(corners, dtype=int)))

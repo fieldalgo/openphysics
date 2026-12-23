@@ -32,10 +32,11 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 | 입력 | 뜻 |
 |---|---|
 | `flow` | `mesh` 또는 그 부분 메시(`region_submesh(mesh, ["fluid"])`)에서 푼 RANS 결과로, P2 `velocity`(m/s)와 `eddy_viscosity`(Pa s)를 가집니다. 그 밖에서는 속도와 μ_t가 0이고, 유체–고체 경계면은 미끄럼 없는 벽이어야 합니다. `wall_distance`와 `wall_shear_stress`가 있으면(`galerkin.rans`처럼) 벽 y⁺를 확인합니다. |
-| `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | `conjugate_heat`처럼 스칼라 또는 `{영역: 값}`. 유체의 ρc_p를 c_p로 나눈 값이 그 밀도입니다. |
+| `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | `conjugate_heat`처럼 스칼라 또는 `{영역: 값}`. 유체의 ρc_p를 c_p로 나눈 값이 그 밀도입니다. Spalart–Allmaras 유동(`spalart_allmaras_working_variable`)이면 유동의 것이 아닌 밀도를 거부합니다. 유동의 ρ는 μ_t = ρ ν̃ f_v1(ρν̃/μ)에서 반올림 수준으로 되찾습니다. |
 | `specific_heat_capacity` c_p, `dynamic_viscosity` μ | 유체의 값. c_p μ_t / Pr_t, Prandtl 수 μ c_p / k, 벽 y⁺에 씁니다. `wall_shear_stress`가 있는 유동에서는 유동의 것이 아닌 μ를 거부합니다. 유동의 벽 전단을 μ와 그 속도 기울기의 곱에 견주면 드러납니다(k와 μ를 모두 열 배로 주면 Pr은 같지만 Stanton 수가 바뀝니다). |
 | `turbulent_prandtl_number` Pr_t | 0보다 큰 상수, 기본 0.85. |
-| 그 밖 | `conjugate_heat`와 같음: 태그나 자유도별 온도, 열원, 들어오는 열유속, 대류, P1 또는 P2, SUPG 또는 없음. |
+| `prescribed_temperature` | `conjugate_heat`와 같되 하나가 다릅니다. 두 태그가 공유한 모서리 자유도에 다른 온도를 주고 그중 하나만 벽(모든 자유도에서 속도 0)이면 벽의 값이 그 자유도를 갖습니다. 가열 수로의 입구와 벽이 만나는 모서리가 그렇습니다. `wall_corner_dofs`가 그런 자유도를 알려 줍니다. 두 벽이 다르면 거부합니다. 유동이 들어오는 외곽 변은 모든 자유도에 온도가 지정되어야 하며, 아니면 그 변의 태그를 알리며 거부합니다. |
+| 그 밖 | `conjugate_heat`와 같음: 자유도별 온도, 열원, 들어오는 열유속, 대류(두 태그의 변이나 온도를 지정한 변의 하중은 거부), P1 또는 P2, SUPG 또는 없음. |
 
 경고:
 - `TurbulentHeatExperimentalWarning`: 호출마다.
@@ -54,6 +55,7 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 - `largest_wall_y_plus`;
 - `wall_heat_flux` `{tag: (D,)}` W/m²: `prescribed_temperature`의 각 태그의 온도 자유도에서 영역으로 들어가는 열유속.
   반력에서 일관되게 복원합니다(태그의 경계 질량 행렬을 반력에 대해 풂). 위치는 `wall_heat_flux_points` `{tag: (D, 2)}` m;
+- `wall_corner_dofs` `(C,)`: 모서리에서 벽의 값을 받은 온도 자유도(입력 참고);
 - `wall_heat_flux_near_an_end` `{tag: (D,)}`: 태그가 온도를 지정하지 않은 경계를 만나는 끝에서 `END_CELLS` = 3개 변 안이면
   True. 거기서는 복원한 열유속이 진동합니다([평판](#평판testsgalerkintest_turbulent_heat_platepy-slow) 참고). 표시된 곳에서는 읽지 마십시오.
 
@@ -122,6 +124,18 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
   맞춤에 대해 P2는 약 ±10 %, P1은 ±5 %입니다(M2의 P2는 끝을 빼면 1 % 안). 위의 Stanton 수는 이 값을 측정점에서 읽은 것이므로,
   M3에서는 그 흔들림을 지닙니다. M3 벽의 운동량 수지에도 같은 종류의 어긋남이 있습니다(벽 반력이 속도 기울기로 읽은 전단보다
   5–7 % 큼). 둘 다 아직 설명하지 못했습니다.
+
+**St를 읽는 방법(사후, 2026-12-23).** 같은 해를 세 가지로 읽었습니다. (a) 등록한 대로 측정점에서 복원한 열유속, (b) 측정점에
+가장 가까운 판 변 2개 또는 4개에서 적분한 열유속, (c) 판 평균을 Lienhard의 판 평균에 견준 값. M3의 P2:
+
+| 검사 | (a) 점 | (b) 변 2개 | (b) 변 4개 | (c) 판 평균 |
+|---|---|---|---|---|
+| T1 St 대 Lienhard(±11 %) | +8.5 ~ +11.8 % | +1.5 ~ +4.2 % | +1.8 ~ +5.6 % | +1.8 % |
+| T2 s 대 행진(±3 %) | +3.0 ~ +5.5 % | −1.8 ~ −3.3 % | −1.5 ~ −2.5 % | — |
+| T3 St(0.97), M1→M2, M2→M3(줄고, 마지막 ≤ 2 %) | −6.3, +6.7 % | −3.9, +1.2 % | +2.6, −1.0 % | +1.6, +0.2 % |
+
+P2에서 T1과 T3의 결과는 읽는 방법에 달려 있습니다. 점 읽기로는 벗어나고, 평균한 읽기로는 모두 맞습니다. T2는 변 4개 평균에서만
+범위 안입니다. 위의 등록 판정은 점 읽기를 쓰며 그대로 둡니다. P1에서는 T3이 모든 읽기에서 벗어납니다.
 
 벽 해상(W1): 등록한 M3를 기준으로 두고 첫 간격을 늘립니다.
 

@@ -86,17 +86,43 @@ def tag_edges(mesh, exterior_oriented, exterior_key, tag, name):
 
 
 def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges):
+    """{dof: K} of prescribed_temperature; a dof that two entries give different values is refused."""
+    return prescribed_temperatures_with_walls(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges)[0]
+
+
+def prescribed_temperatures_with_walls(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges,
+                                       wall_dofs=None):
+    """({dof: K}, wall corners) of prescribed_temperature. With ``wall_dofs`` (a set of temperature dofs where the
+    velocity is zero), a dof shared by two tags of different values takes the value of the tag that is a wall (all
+    its dofs in wall_dofs) when the other is not: the heated channel's inlet at 300 K meeting its wall at 310 K. The
+    dofs so decided are returned sorted. Two walls, two tags that are not walls, or a dof entry of its own that
+    disagree are refused, as without wall_dofs."""
     if not isinstance(prescribed, Mapping):
         raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
-    fixed, origin = {}, {}
+    fixed, origin, tag_dofs = {}, {}, {}
+    walls = set() if wall_dofs is None else set(int(d) for d in wall_dofs)
+    corners = set()
+
+    def is_wall(source):
+        return wall_dofs is not None and source in tag_dofs and tag_dofs[source] <= walls
 
     def put(dofs, value, source):
         for dof in dofs:
-            if fixed.setdefault(dof, value) != value:
-                raise ValueError(f"prescribed_temperature gives dof {dof} two temperatures: {fixed[dof]!r} K from "
-                                 f"{origin[dof]} and {value!r} K from {source}")
-            origin.setdefault(dof, source)
+            if dof not in fixed:
+                fixed[dof], origin[dof] = value, source
+                continue
+            if fixed[dof] == value:
+                continue
+            first, second = is_wall(origin[dof]), is_wall(source)
+            if first != second:                     # exactly one of the two tags is a wall: its value holds the dof
+                if second:
+                    fixed[dof], origin[dof] = value, source
+                corners.add(dof)
+                continue
+            raise ValueError(f"prescribed_temperature gives dof {dof} two temperatures: {fixed[dof]!r} K from "
+                             f"{origin[dof]} and {value!r} K from {source}")
 
+    entries = []
     for key, value in prescribed.items():
         if is_live(value):
             raise TypeError("prescribed_temperature: galerkin.conjugate_heat takes NumPy values only")
@@ -108,13 +134,16 @@ def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edge
             dofs = rows[:, :2].ravel().tolist()
             if order == 2:
                 dofs += [space.edge_dof[(min(a, b), max(a, b))] for a, b in rows[:, :2].tolist()]
-            put(sorted(set(dofs)), value, f"tag {key!r}")
+            tag_dofs[f"tag {key!r}"] = set(dofs)
+            entries.append((sorted(set(dofs)), value, f"tag {key!r}"))
             continue
         if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
             raise ValueError("prescribed_temperature keys must be boundary tags (str) or dof indices (int)")
         if not 0 <= key < n_dof:
             raise ValueError(f"prescribed_temperature dof {key} is outside the {n_dof} temperature dofs")
-        put([int(key)], value, "its own entry")
+        entries.append(([int(key)], value, "its own entry"))
+    for dofs, value, source in entries:
+        put(dofs, value, source)
     if order == 2 and fixed and not any(isinstance(k, str) for k in prescribed) and max(fixed) < space.nodes:
         member = np.zeros(space.nodes, dtype=bool)
         member[list(fixed)] = True
@@ -125,7 +154,7 @@ def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edge
                              f"(e.g. ({a}, {b})) "
                              "and no midpoint dof; with element_order=2 give the tag ({'left': 300.0}) or the midpoint "
                              "dofs (N + the edge's index in result.edges) as well")
-    return fixed
+    return fixed, sorted(corners)
 
 
 def supg_tau(speed, h, rho_c, k, order):

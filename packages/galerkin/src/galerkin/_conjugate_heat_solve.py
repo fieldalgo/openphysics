@@ -21,7 +21,7 @@ from .core.triangles import triangle_geometry
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
-                                     prescribed_temperatures as _prescribed, source_values as _source,
+                                     prescribed_temperatures_with_walls as _prescribed, source_values as _source,
                                      tag_edges as _tag_edges, supg_tau as _tau)
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
@@ -81,11 +81,14 @@ def map_flow_fields(mesh, result, fields, p, t, space, name="the prescribed_velo
 
 
 def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
-           inward_heat_flux, convection, added_conductivity=None):
+           inward_heat_flux, convection, added_conductivity=None, wall_corners=False, inflow_needs_temperature=False):
     """The conjugate heat solve on checked inputs: k and rho_c (T,), u_local (T, 6, 2). added_conductivity
     (T, 6) is an optional conductivity field (W/(m K)) at every triangle's P2 points added to k (galerkin.turbulent_heat:
     c_p mu_t / Pr_t); the diffusion, the SUPG residual (with its grad k . grad T term) and the heat flux then use
-    k + added. Without it the solve is the conjugate heat solve of solve_conjugate_heat."""
+    k + added. Without it the solve is the conjugate heat solve of solve_conjugate_heat. With wall_corners a dof that
+    two tags give different temperatures takes the wall's value (prescribed_temperatures_with_walls, the walls being
+    where the velocity is zero) and the solve returns (result, those dofs); with inflow_needs_temperature an exterior
+    edge through which the velocity enters without a prescribed temperature at all its dofs is refused."""
     from .conjugate_heat import ConjugateHeatResult   # here, not at the top: conjugate_heat imports this module
     p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
     space = _p2.space(mesh)
@@ -221,7 +224,15 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
             B += np.bincount(dofs.ravel(), weights=(h * ambient * length[:, None]
                                                     * (_EDGE_WEIGHTS @ edge_shape)[None, :]).ravel(), minlength=n_dof)
 
-    fixed_values = _prescribed(mesh, prescribed_temperature, order, space, n_dof, exterior_oriented[:, :2], tag_edges)
+    wall_dofs = None
+    if wall_corners:
+        speed = np.zeros(n_dof)
+        np.maximum.at(speed, cells.ravel(), np.linalg.norm(u_local[:, :nb], axis=2).ravel())
+        wall_dofs = np.flatnonzero(speed <= _NO_SLIP * float(speed.max(initial=0.0)))      # 1e-12 of the largest
+    fixed_values, corner_dofs = _prescribed(mesh, prescribed_temperature, order, space, n_dof,
+                                            exterior_oriented[:, :2], tag_edges, wall_dofs)
+    if inflow_needs_temperature:
+        _refuse_open_inflow(mesh, p, t, u_local, order, cells, tri_index, local_index, fixed_values)
     held_tags = tuple(key for key in prescribed_temperature if isinstance(key, str))
     for name, loads in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
         edges = lambda tag: tag_edges(tag, name)[:, :2]
@@ -304,7 +315,7 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
     def ro(a):
         return None if a is None else readonly_copy(a)
 
-    return ConjugateHeatResult(
+    result = ConjugateHeatResult(
         temperature=ro(temperature), edges=ro(space.edges) if order == 2 else None, element_order=order,
         stabilization=stabilization, heat_flux=ro(heat_flux), generated_heat_rate_per_depth=ro(F),
         residual_heat_rate_per_depth=ro(residual), reaction_heat_rate_per_depth=ro(reaction),
@@ -313,3 +324,42 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
         outward_enthalpy_flow_per_depth=MappingProxyType(by_tag), exterior_enthalpy_outflow_per_depth=exterior_total,
         velocity_divergence_heat_rate_per_depth=divergence, interior_jump_heat_rate_per_depth=jump,
         peclet_number=ro(peclet))
+    return (result, corner_dofs) if wall_corners else result
+
+
+def _refuse_open_inflow(mesh, p, t, u_local, order, cells, tri_index, local_index, fixed_values):
+    """Refuse exterior edges through which the velocity enters (int u . n ds below -1e-9 of the exterior's
+    int |u . n| ds, 5-point Gauss) while some of their temperature dofs are not prescribed: the inflowing temperature
+    is then undetermined (a reversed flow gave 1.5e12 K, an outlet cutting a recirculation 324 K for 304 K)."""
+    s = _EDGE_POINTS
+    vertex_bary = np.eye(3)
+    flux = np.zeros(len(tri_index))
+    for n_, (k_, e) in enumerate(zip(tri_index.tolist(), local_index.tolist())):
+        i, j = _p2.LOCAL_EDGES[e]
+        b = (1 - s)[:, None] * vertex_bary[i] + s[:, None] * vertex_bary[j]
+        a_, b_ = t[k_, i], t[k_, j]
+        tangent = p[b_] - p[a_]
+        normal = np.array([tangent[1], -tangent[0]])                                # outward, |n| = length
+        flux[n_] = float(_EDGE_WEIGHTS @ (np.einsum("qi,ic->qc", _p2.basis(b), u_local[k_]) @ normal))
+    scale = float(np.sum(np.abs(flux)))
+    if scale == 0.0:
+        return
+    held = set(fixed_values)
+    open_edges = []
+    for n_, (k_, e) in enumerate(zip(tri_index.tolist(), local_index.tolist())):
+        if flux[n_] >= -1e-9 * scale:
+            continue
+        i, j = _p2.LOCAL_EDGES[e]
+        dofs = [int(t[k_, i]), int(t[k_, j])] + ([int(cells[k_, 3 + e])] if order == 2 else [])
+        if not set(dofs) <= held:
+            open_edges.append((int(t[k_, i]), int(t[k_, j])))
+    if not open_edges:
+        return
+    edge_tags = {}
+    for tag, edges in mesh.boundary_edges.items():
+        for a, b in np.asarray(edges, dtype=int).reshape(-1, 2).tolist():
+            edge_tags.setdefault((min(a, b), max(a, b)), []).append(tag)
+    tags = sorted({tag for a, b in open_edges for tag in edge_tags.get((min(a, b), max(a, b)), ["(untagged)"])})
+    raise ValueError(f"the velocity enters through {len(open_edges)} exterior edge(s) of {', '.join(map(repr, tags))} "
+                     "without a prescribed temperature there: the temperature of the inflow is undetermined; "
+                     "prescribe it on those edges (an outlet must not cut a recirculation)")

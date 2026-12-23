@@ -19,7 +19,7 @@ import pytest
 
 import galerkin._electrostatics_p2 as p2
 import galerkin.turbulent_heat as th
-from galerkin.mesh import rectangle_mesh
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.rans import solve_rans_spalart_allmaras_2d
 from galerkin.turbulent_heat import END_CELLS, solve_turbulent_heat_2d
 
@@ -64,7 +64,7 @@ def _heat(channel, order=2, mu=MU, k=K):
     mesh, flow = channel
     return solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=k, volumetric_heat_capacity=RHO * CP,
                                    specific_heat_capacity=CP, dynamic_viscosity=mu,
-                                   prescribed_temperature={"top": 0.0, "bottom": 1.0}, element_order=order)
+                                   prescribed_temperature={"left": 0.0, "top": 0.0, "bottom": 1.0}, element_order=order)
 
 
 @pytest.mark.parametrize("order", [1, 2])
@@ -72,10 +72,9 @@ def test_2_the_wall_heat_flux_is_in_the_result_and_its_open_end_is_marked(channe
     r = _heat(channel, order)
     q, points, near = r.wall_heat_flux["bottom"], r.wall_heat_flux_points["bottom"], r.wall_heat_flux_near_an_end["bottom"]
     assert q.shape == near.shape == points.shape[:1]
-    # the bottom wall meets the natural "left" and "right" at both ends: both are open
+    # the bottom wall meets the held inlet "left" at x = 0 (not an open end) and the natural "right" at x = 4 (open)
     cell = 4.0 / 16
-    assert np.all(near == ((points[:, 0] <= END_CELLS * cell + 1e-9) | (points[:, 0] >= 4.0 - END_CELLS * cell - 1e-9)))
-    assert not r.wall_heat_flux_near_an_end["top"].all()
+    assert np.all(near == (points[:, 0] >= 4.0 - END_CELLS * cell - 1e-9))
     # the flux balances the reactions: int q ds over the wall equals their sum
     reaction = np.asarray(r.reaction_heat_rate_per_depth)
     total = float(np.sum(reaction[np.unique(_wall_dofs(channel[0], order))]))
@@ -129,3 +128,78 @@ def test_5_refusals_name_the_flow():
     with pytest.raises(ValueError, match="^flow's mesh is not a sub-mesh"):
         solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
                                 specific_heat_capacity=CP, dynamic_viscosity=MU, prescribed_temperature={"left": 0.0})
+
+
+# ----------------------------------------------------------------------------- the second review (2026-12-23):
+# silent wrong answers from inputs that disagree with the flow, from an inflow without a temperature and from a heat
+# load given twice; and the heated channel's inlet corner, which was refused
+
+@pytest.fixture(scope="module")
+def turbulent_plate():
+    """A small turbulent channel (nu 1e-4, nt = 30 nu at the inflow) solved by galerkin.rans: mu_t > 0 inside."""
+    mesh = rectangle_mesh(4.0, 1.0, 16, 8)
+    nu = 1e-4
+    flow = solve_rans_spalart_allmaras_2d(
+        mesh, mass_density=1.0, dynamic_viscosity=nu, wall_tags=("bottom", "top"),
+        prescribed_velocity={"left": lambda x, y: np.stack([6 * y * (1 - y), 0 * y], axis=-1)},
+        prescribed_spalart_allmaras_working_variable={"left": lambda x, y: 30 * nu * 4 * y * (1 - y)},
+        initial_velocity=(1.0, 0.0))
+    return mesh, flow
+
+
+def _plate_heat(turbulent_plate, rho_c=1.0, mu=1e-4):
+    mesh, flow = turbulent_plate
+    return solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=1e-4 / 0.71, volumetric_heat_capacity=rho_c,
+                                   specific_heat_capacity=1.0, dynamic_viscosity=mu,
+                                   prescribed_temperature={"left": 0.0, "bottom": 1.0, "top": 1.0}, element_order=2)
+
+
+def test_6_a_density_other_than_the_flows_is_refused(turbulent_plate):
+    _plate_heat(turbulent_plate)                                         # the flow's rho = 1 runs
+    with pytest.raises(ValueError, match="is not the flow's: its eddy viscosity"):
+        _plate_heat(turbulent_plate, rho_c=10.0)                         # rho 10 with the flow's mu
+
+
+def test_6_the_flow_density_is_recovered(turbulent_plate):
+    assert float(np.max(turbulent_plate[1].eddy_viscosity)) > 1e-4                 # turbulent: mu_t above mu
+    assert th._flow_density(turbulent_plate[1], 1e-4) == pytest.approx(1.0, rel=1e-12)
+
+
+def test_7_an_inflow_without_a_temperature_is_refused(channel):
+    mesh, flow = channel
+    with pytest.raises(ValueError, match="enters through .* of 'left' without a prescribed temperature"):
+        solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
+                                specific_heat_capacity=CP, dynamic_viscosity=MU,
+                                prescribed_temperature={"top": 0.0, "bottom": 1.0}, element_order=2)
+
+
+def test_8_a_heat_flux_given_twice_on_an_edge_is_refused(channel):
+    mesh, flow = channel
+    twice = Mesh(mesh.nodes, mesh.triangles, {**mesh.boundary, "bottom2": mesh.boundary["bottom"]},
+                 {**mesh.boundary_edges, "bottom2": mesh.boundary_edges["bottom"]})
+    with pytest.raises(ValueError, match="bottom2|share"):
+        solve_turbulent_heat_2d(twice, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
+                                specific_heat_capacity=CP, dynamic_viscosity=MU, prescribed_temperature={"left": 0.0},
+                                inward_heat_flux={"bottom": 10.0, "bottom2": 10.0}, element_order=2)
+
+
+def test_9_the_inlet_corner_takes_the_walls_temperature(channel):
+    mesh, flow = channel
+    r = solve_turbulent_heat_2d(mesh, flow=flow, thermal_conductivity=K, volumetric_heat_capacity=RHO * CP,
+                                specific_heat_capacity=CP, dynamic_viscosity=MU,
+                                prescribed_temperature={"left": 300.0, "bottom": 310.0, "top": 300.0}, element_order=2)
+    corner = int(np.flatnonzero(np.all(np.isclose(np.asarray(mesh.nodes), [0.0, 0.0]), axis=1))[0])
+    assert r.wall_corner_dofs.tolist() == [corner]
+    assert r.temperature[corner] == 310.0
+
+
+def test_9_two_walls_that_disagree_at_a_corner_are_refused():
+    from galerkin._conjugate_heat_common import prescribed_temperatures_with_walls
+    rows = {"a": np.array([[0, 1, 0]]), "b": np.array([[1, 2, 0]])}
+    edges = lambda tag, name: rows[tag]                                  # noqa: E731
+    with pytest.raises(ValueError, match="two temperatures"):
+        prescribed_temperatures_with_walls(None, {"a": 300.0, "b": 310.0}, 1, None, 3, np.zeros((0, 2), int), edges,
+                                           wall_dofs={0, 1, 2})
+    fixed, corners = prescribed_temperatures_with_walls(None, {"a": 300.0, "b": 310.0}, 1, None, 3,
+                                                        np.zeros((0, 2), int), edges, wall_dofs={1, 2})
+    assert fixed[1] == 310.0 and corners == [1]                          # only "b" is a wall

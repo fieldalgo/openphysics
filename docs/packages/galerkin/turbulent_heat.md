@@ -34,10 +34,11 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 | Input | Meaning |
 |---|---|
 | `flow` | A RANS result with P2 `velocity` (m/s) and `eddy_viscosity` (Pa s) on `mesh` or on a sub-mesh of it (`region_submesh(mesh, ["fluid"])`). Outside it the velocity and μ_t are zero, and the fluid–solid interface must be a no-slip wall. With `wall_distance` and `wall_shear_stress` (as `galerkin.rans` gives) the wall y⁺ is checked. |
-| `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | Scalars or `{region: value}`, as in `conjugate_heat`. The fluid's ρc_p over c_p is its density. |
+| `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | Scalars or `{region: value}`, as in `conjugate_heat`. The fluid's ρc_p over c_p is its density; with a Spalart–Allmaras flow (`spalart_allmaras_working_variable`), a density that is not the flow's is refused: the flow's ρ is recovered from μ_t = ρ ν̃ f_v1(ρν̃/μ) to rounding. |
 | `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. With a flow that has `wall_shear_stress`, a μ that is not the flow's is refused: the flow's wall shear against μ times its velocity gradient tells (k and μ both ten times too large keep Pr but change the Stanton number). |
 | `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85. |
-| others | As `conjugate_heat`: temperatures by tag or dof, a heat source, inward heat fluxes, convection, P1 or P2, SUPG or none. |
+| `prescribed_temperature` | As `conjugate_heat`, with one difference: where two tags give a shared corner dof different temperatures and exactly one of them is a wall (zero velocity at all its dofs), the wall's value holds the dof, as at the corner of a heated channel's inlet and wall; `wall_corner_dofs` lists such dofs. Two walls that disagree are refused. Every exterior edge through which the flow enters must have a prescribed temperature at all its dofs, otherwise the solve is refused with the edge's tag. |
+| others | As `conjugate_heat`: dof temperatures, a heat source, inward heat fluxes, convection (a load on edges of two tags or of a prescribed temperature is refused), P1 or P2, SUPG or none. |
 
 Warnings:
 - `TurbulentHeatExperimentalWarning`: on every call.
@@ -57,6 +58,7 @@ and also:
 - `wall_heat_flux` `{tag: (D,)}` W/m²: the heat flux into the domain at the temperature dofs of every tag of
   `prescribed_temperature`, recovered consistently from the reactions (the tag's boundary mass matrix solved against
   them), at `wall_heat_flux_points` `{tag: (D, 2)}` m;
+- `wall_corner_dofs` `(C,)`: the temperature dofs that took a wall's value at a corner (see Inputs);
 - `wall_heat_flux_near_an_end` `{tag: (D,)}`: True within `END_CELLS` = 3 edges of an end where the tag meets a
   boundary without a prescribed temperature. The recovered flux oscillates there (see [the plate](#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): do not read it
   where it is marked.
@@ -130,6 +132,20 @@ The references:
   P2 is within 1 % away from the ends). The Stanton numbers above are read from it at the stations, so on M3 they
   carry that alternation. The momentum balance at the wall of M3 shows the same kind of disagreement (its wall
   reaction is 5–7 % above the velocity gradient's shear). Neither is yet explained.
+
+**The readout of St (post hoc, 2026-12-23).** The same solutions read three ways: (a) the recovered flux at the
+station, as registered; (b) the flux integrated over the 2 or the 4 plate edges nearest the station; (c) the plate
+mean against the plate mean of Lienhard. With P2 on M3:
+
+| check | (a) point | (b) 2 edges | (b) 4 edges | (c) plate mean |
+|---|---|---|---|---|
+| T1 St vs Lienhard (±11 %) | +8.5 to +11.8 % | +1.5 to +4.2 % | +1.8 to +5.6 % | +1.8 % |
+| T2 s vs marching (±3 %) | +3.0 to +5.5 % | −1.8 to −3.3 % | −1.5 to −2.5 % | — |
+| T3 St(0.97), M1→M2, M2→M3 (fall, last ≤ 2 %) | −6.3, +6.7 % | −3.9, +1.2 % | +2.6, −1.0 % | +1.6, +0.2 % |
+
+With P2 the outcomes of T1 and T3 depend on the readout: the point readout misses them, every averaged one
+meets them; T2 is within its band only with the 4-edge average. The registered verdicts above use the point readout and
+stay. With P1, T3 misses in every readout.
 
 Wall resolution (W1): the registered M3 is the base, and its first spacing is stretched.
 
