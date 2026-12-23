@@ -117,6 +117,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | Python only | no | [page](packages/galerkin/fsi.md#validation) |
+| Fluid-structure interaction | 3D | steady | nonlinear | `fsi3d` | Python only | no | [page](packages/galerkin/fsi3d.md#validation) |
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | Python only | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | Python only | no | [page](packages/galerkin/buoyant_flow.md#validation) |
 | **Chemistry** | | | | | | | |
