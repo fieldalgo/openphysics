@@ -73,7 +73,7 @@ face is stress-free. Before 2026-12-24 the runs left it open too, against this r
 a zero `flow.traction` there, and gives the earlier result with it. The fluid–solid
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
 insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split;
-an inlet edge beside a wall carries the flow rate it prescribes, in 2D).
+an inlet beside a wall carries the flow rate it prescribes).
 
 A boundary through which fluid enters needs a `prescribed_temperature`, under its own name or that of a selection which holds it; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
