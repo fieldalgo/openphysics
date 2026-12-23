@@ -58,6 +58,7 @@ rotating frame, and `prestress_displacement` gives other supports for the static
 | `whirl` | +1 for circles in the sense of the spin, −1 against it, 0 for motion along a line (rotating frame) |
 | `relative_residual` | unbalanced force of each mode over the sum of its forces; above 1e-6 the call fails |
 | `displacement` | static displacement `(node, 3)` in m under the centrifugal force and the other loads |
+| `unstable_static_modes` | with `prestress_displacement`: how many modes of the static state have buckled on those supports |
 
 An unstable solid is returned, not refused. A growing mode has a decaying twin, which is left out; growth
 rates below 1e-6 |ω| are round-off. A Campbell diagram has the arrays `(speed, mode)`; each speed is sorted on
@@ -69,6 +70,12 @@ unbalance, is in resonance. For a rotor that is axisymmetric, or bends equally i
 planes, this is the forward synchronous whirl. A rotor with unequal bending stiffness
 is unstable between the critical speeds of its two planes. If fewer critical speeds exist than asked for, or
 none, as for a blade that can only flap, the call raises a `ValueError`.
+
+`unstable_static_modes` is counted only when the static solve has supports of its own, and is 0 otherwise. It is the number
+of negative eigenvalues, on the components which that solve leaves free, of K + K_σ, or of the tangent K_T with
+`static_deformation="large"`. Above 0 the solid cannot keep that static state, and the modes belong to no real one; the call
+does not refuse it. The spin softening K_c is left out: above a critical speed K + K_σ − K_c has negative eigenvalues
+although nothing has buckled. The other two functions return one count per speed. Each takes one more factorization.
 
 ### Fixed-frame frequencies
 
