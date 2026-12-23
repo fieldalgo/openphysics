@@ -114,9 +114,11 @@ updated damage and the consistent tangent at given separations.
   step continues under dissipation control, the arc-length method of Gutiérrez (Commun. Numer.
   Meth. Eng. 20 (2004) 19) and Verhoosel, Remmers and Gutiérrez (Int. J. Numer. Meth. Eng. 77
   (2009) 1290): the constraint (P₀ f · u − P f · u₀)/2 = τ fixes the energy the substep
-  releases. When the path rises again in the controlled displacement (past the snap-back), Newton
-  tries the step's control value from the more damaged state (from the last rising state below
-  the target once the path has passed it). `substep_count` and `dissipation_control_substep_count` report both.
+  releases. The constraint also holds near the origin, where the interface has only unloaded, so a
+  substep is taken only if its damage releases at least a tenth of τ (`RELEASED_FRACTION`), and one that passes the
+  step's target is not taken: τ is halved instead, down to 1e-7 of its first value, then the step ends in a
+  `CohesiveConvergenceError`. When the path rises again in the controlled displacement (past the snap-back), Newton
+  tries the step's control value from the more damaged state. `substep_count` and `dissipation_control_substep_count` report both.
 - An indirect control follows a snap-back of the load-point displacement as long as the
   controlled quantity keeps growing: in an end-notched flexure test the crack-mouth sliding
   does, while the load-point deflection falls.
@@ -285,6 +287,34 @@ With a law that does not depend on the mixity (S = N, G_IIc = G_Ic) the old form
 rows' runs (10 µm), so the mixity is what it lost. The mixity of the previous substep would not do in place of the one where the
 damage last grew: after an unloading it belongs to a closed point.
 
+### Dissipation control that left the path
+
+Found while the dissipated energy was checked, and corrected on 2026-12-23. The dissipation control could converge
+to an almost unloaded state, go on to a reversed load, pass the step's target and unload back to it, and the
+solver returned that state without an error. In a 30 mm DCB (n_t = 8) with only the upper arm loaded and controlled, in 5 µm
+steps, the force was too low from 0.555 mm (by 18.5 %) to 0.61 mm and the crack up to 1.75 mm too long; from 0.65 mm the force was
+right again. With the two rules above:
+
+| Run (dissipation-controlled substeps) | Before | After |
+|---|---|---|
+| Upper arm, n_t = 8, 5 µm: P at 0.56 mm; the run in 10 µm steps gives 13 991.6 N/m | 11 674.3 N/m | 13 991.6 N/m |
+| The same: work balance at 0.85 mm, in % of the dissipated energy | −56.8 % | −0.064 % (19) |
+| Registered DCB, n_t = 4, 5 µm (60) and ENF, n_t = 4 and 8 (none) | | every field bit-identical |
+| Registered DCB, n_t = 8, 5 µm (48): force, in 11 of the 441 steps | up to 0.21 % too low | |
+| The same: D3 (registered ≤ 2 %) | 2.25 % | 2.07 %, still not met |
+| The same: D2, delaminated length of every step | 0.916 | 0.916, identical |
+| Registered DCB, n_t = 8, 2.5 µm (128): D7, force against the 5 µm steps (registered ≤ 0.1 %) | 0.061 % | 2.6e-8 % |
+
+D3's rest is the sawing of the propagation curve at 15 elements per cohesive zone; use about 30 of them.
+
+The registered table above keeps the first engine's numbers. The registered run at 60 MPa (n_t = 16, 468 such substeps, part of
+criterion L) has not been judged again.
+
+The least share of τ hardly matters: 0.03, 0.1 and 0.3 give the same result to every printed digit in the upper-arm run.
+
+A `RuntimeWarning` now names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
+final dissipated energy (`WORK_BALANCE_WARNING`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 %, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+
 ## Limits
 
 - 2D, P1 triangles, plane strain or plane stress, isotropic linear elastic regions.
@@ -300,11 +330,6 @@ damage last grew: after an unloading it belongs to a closed point.
   thermal or moisture loads, no fatigue.
 - The dissipation-controlled fallback follows a snap-back of the controlled displacement;
   a turning point of the dissipation itself is not followed.
-- The dissipation-controlled fallback can leave the path without an error: its constraint also holds after an elastic
-  unloading to near zero, and a state past the step's target can be unloaded back to it. In a 30 mm DCB (n_t = 8) with the upper
-  arm loaded and controlled in 5 µm steps, the force is up to 18.5 % too low between 555 and 610 µm and right again from 650 µm; in 10 µm
-  steps it is not. External work minus strain and dissipated energy is then −56 % of the dissipated energy: check that
-  balance when `dissipation_control_substep_count` is not zero.
 - Supports are homogeneous; the load enters only through the load pattern.
 - `external_work_per_depth` is a trapezoidal sum over the substeps, so one large step that both reloads and adds
   damage makes it wrong: from zero to 1.05 times the largest earlier displacement in one step, by 2.0 % to 5.6 %
