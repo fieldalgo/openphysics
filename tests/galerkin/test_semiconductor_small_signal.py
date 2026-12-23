@@ -86,8 +86,10 @@ def test_without_frequencies_the_steady_solve_is_unchanged(bar):
 
 from scipy.constants import epsilon_0, k  # noqa: E402
 
+from test_semiconductor import partial_contact_diode  # noqa: E402
+
 from galerkin import _drift_diffusion as dd  # noqa: E402
-from galerkin.mesh import layered_rectangle_mesh  # noqa: E402
+from galerkin.mesh import Mesh, layered_rectangle_mesh  # noqa: E402
 
 VT = k * T / e
 
@@ -160,6 +162,42 @@ def test_s14_find_corner_frequency_needs_frequencies_and_a_bool(bar):
         _solve(bar, find_corner_frequency=True)
     with pytest.raises(TypeError, match="True or False"):
         _solve(bar, frequencies=1e6, find_corner_frequency=1)
+
+
+# ---- S3: reciprocity, passivity and Foster monotonicity at equilibrium ------------------------------------
+
+def three_contact_diode():
+    """G5's diode with a third ohmic contact on the left edge, 0.5 um to 1.0 um above the bottom (p side)."""
+    mesh, inputs = partial_contact_diode()
+    left = mesh.boundary["left"]
+    y = mesh.nodes[left, 1]
+    boundary = dict(mesh.boundary, side=left[(y >= 0.5e-6 - 1e-15) & (y <= 1.0e-6 + 1e-15)])
+    return Mesh(mesh.nodes, mesh.triangles, boundary, mesh.boundary_edges), inputs
+
+
+def test_s3_at_equilibrium_the_admittance_is_reciprocal_passive_and_foster():
+    mesh, inputs = three_contact_diode()
+    omegas = np.logspace(2, 14, 15)
+    sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
+                                  frequencies=list(omegas / (2 * np.pi)), **inputs)
+    ss = sweep[0].small_signal
+    Y, scale = ss.admittance_per_depth, ss.admittance_rounding_scale_per_depth
+    skipped = []
+    for y, sc in zip(Y, scale):
+        biggest = np.max(np.abs(y))
+        below = np.abs(y) < np.abs(sc)                               # amendment 1, item 7
+        off = ~np.eye(3, dtype=bool)
+        skipped.append(int(np.sum(below)))
+        assert np.sum(below & off) <= np.sum(off) / 2, "S3 not decidable at this frequency"
+        pair = ~(below | below.T)
+        assert np.all(np.abs(y - y.T)[pair] <= 1e-10 * biggest)
+        assert np.linalg.eigvalsh((y + y.conj().T) / 2).min() >= -1e-12 * biggest - np.max(np.abs(sc))
+    print("S3 entries below their rounding scale, per frequency:", skipped)
+    for k in range(3):
+        g, c = Y[:, k, k].real, -Y[:, k, k].imag / omegas
+        g_scale, c_scale = scale[:, k, k].real, scale[:, k, k].imag / omegas
+        assert np.all(np.diff(g) >= -(g_scale[1:] + g_scale[:-1])), k             # Re Y_kk does not decrease
+        assert np.all(np.diff(c) <= c_scale[1:] + c_scale[:-1]), k                  # C_kk does not increase
 
 
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
