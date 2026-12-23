@@ -454,7 +454,8 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         evaluated at the new time level (constants are constant in time).
     prescribed_temperature: {tag: K or a callback (x, y, t)} or {dof index: K}, evaluated at the new time level.
     heat_source_density: W/m^3, a scalar, {region: value} or a callback (points (Q, 2), t) -> (Q,).
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative, or to the rounding of the
+        instants: 4 eps max|t| and 1e-9 of a step, as np.linspace(600, 660, 601)), S >= 1.
     initial_temperature: K, a scalar, an (N + E,) array at the P2 dofs of mesh (as the result's temperature) or a
         callback (x, y) -> (...,); initial_velocity: None (rest), an (n_f + e_f, 2) array at the fluid_mesh's P2
         dofs (as the result's velocity) or a callback (x, y) -> (..., 2). Both are used as given, the prescribed dofs
