@@ -263,6 +263,13 @@ _VIEW = [
     ("view_factors_2d", "strips_with_cylinder_enclosure", dict(length=2.0, separation=1.0, radius=0.2,
                                                                position=(0.0, 0.0))),
 ]
+_PARTICIPATING = [
+    ("participating_radiation", "isothermal_square_flux", dict(optical_side=1.0, position=0.5)),
+    ("participating_radiation", "equilibrium_slab", dict(optical_thickness=1.0, emissivity=(1.0, 0.5), intervals=20)),
+    ("participating_radiation", "conduction_radiation_slab",
+     dict(length=1.0, absorption_coefficient=0.5, scattering_coefficient=0.5, thermal_conductivity=50.0,
+          temperature=(1000.0, 500.0), emissivity=(1.0, 0.5), intervals=20)),
+]
 _EC3 = dict(radius=1e-2, electrical_conductivity=5.8e7, frequency=1e3, magnetic_flux_density=1e-3,
             relative_permeability=1.0)
 _EDDY3D = [
@@ -583,7 +590,7 @@ _SPECIES = [
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _POROELASTICITY + _PIEZO
-                + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D + _HOMOGENIZATION
+                + _MAGNET + _ACOUSTICS + _VIEW + _PARTICIPATING + _ELASTICITY3D + _EDDY3D + _STOKES3D + _HOMOGENIZATION
                 + _TM0 + _EDDYAX + _MINDLIN + _SPECIES}
 STRING_CASES.update(_LAMINATED)
 

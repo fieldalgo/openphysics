@@ -1567,6 +1567,24 @@ def _darcy():
                              gravitational_acceleration=(0.0, -9.81))
 
 
+def _radiative_transfer():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.participating_radiation import solve_radiative_transfer
+    return solve_radiative_transfer, dict(
+        mesh=rectangle_mesh(1.0, 1.0, 2, 2), absorption_coefficient=3.0, scattering_coefficient=0.5,
+        temperature=400.0, wall_radiation={k: (0.8, 300.0) for k in ("left", "right", "bottom", "top")}, method="p1")
+
+
+def _conduction_radiation():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.participating_radiation import solve_conduction_radiation
+    return solve_conduction_radiation, dict(
+        mesh=rectangle_mesh(1.0, 1.0, 2, 2), thermal_conductivity=1.0, absorption_coefficient=3.0,
+        scattering_coefficient=0.5, prescribed_temperature={"left": 300.0}, heat_source_density=1.0,
+        inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)},
+        wall_radiation={k: 0.8 for k in ("left", "right", "bottom", "top")}, method="p1")
+
+
 def _transient_darcy():
     from galerkin.porous_flow import solve_transient_darcy
     solve, arguments = _darcy()
@@ -2650,6 +2668,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
+                "galerkin.participating_radiation:solve_radiative_transfer": _radiative_transfer,
+                "galerkin.participating_radiation:solve_conduction_radiation": _conduction_radiation,
                 "galerkin.porous_flow:solve_darcy": _darcy,
                 "galerkin.porous_flow:solve_transient_darcy": _transient_darcy,
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
