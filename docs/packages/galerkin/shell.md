@@ -255,6 +255,38 @@ SkylakeX give identical digits).
     | R Δθ / Δx | 1.57 | 3.14 | 6.28 | 25.1 | 12.6 | 3.14 |
     | error against w = pR²/A₂₂ | 5.91e-3 | 2.05e-3 | 7.84e-4 | 5.48e-3 | 1.82e-3 | 3.75e-4 |
 
+## How large the facet error can be
+
+On a coarse mesh of a thin curved shell the local error can be tens of per cent and more, and **the solver gives no
+warning**. Solve again with twice the cells in both directions and compare, before you use a displacement or a stress.
+
+The table gives the largest error over all vertices, in per cent, against closed forms (2026-12-23, ν = 0.3; bending ν = 0).
+Its columns are χ = θ d/h, with θ the angle between two neighbouring facets, d the distance between their centroids across
+the common edge and h the thickness (95 % of the mesh by area lies at or below it). On square cells of side L and
+radius R, χ is two thirds of L²/(R h). Each entry spans two or three runs with different R/h (25 to 800) and 8, 16 or 32
+cells a side.
+
+| Load and shape | Triangle pattern | χ = 0.16 | 0.32 | 0.64 | 1.28 |
+|---|---|---|---|---|---|
+| Pressure, quarter cylinder | square cells, alternating diagonals | 0.5–0.7 | 1.9–2.1 | 7.2–8.2 | 26–27 |
+| | the same, one diagonal direction | 15–25 | 37–65 | 57–148 | 137–347 |
+| | cells five times longer around than along | 0.05–0.12 | 0.2 | 0.5–0.8 | 1.7–2.0 |
+| | triangles of a mesher (meshine) | 19–35 | 11–130 | 36–250 | 125–797 |
+| Pressure, sphere away from the pole | alternating diagonals | 0.2–0.3 | 0.5–0.7 | 1.9–2.9 | 6.9–8.2 |
+| | one diagonal direction | 5.4–5.5 | 11 | 22–23 | 42 |
+| Pressure, sphere octant with its pole | alternating diagonals | 7.5 | 15 | 29–30 | 59–62 |
+| Pure bending, quarter cylinder | either diagonals | 0.03–0.13 | 0.03–0.13 | 0.03–0.5 | 0.03–0.5 |
+
+- **Neither geometry nor thickness decides the error.** At the same χ it depends on the load and on the triangle pattern. A
+  warning from χ alone was registered and tried: it warned in 16 of 64 accurate runs (error below 5 %) and missed 7 of 31
+  with more than 10 %, one of them with 130 %. It was not built.
+- **Twice the cells tell.** In 60 pairs of runs with n and 2n cells (the cylinder and sphere cases with square cells, and
+  bending; errors at n from 0.1 % to 4000 %) the displacement moved by more than 8 % of its largest value whenever the error
+  at n was above 10 %, and by at most 3.1 % whenever it was below 5 %.
+- **The change is not the error.** It can be much smaller: 8 % in one run whose error was 102 %. When the answer moves by more
+  than a few per cent, refine again until it does not.
+- **Use alternating diagonals.** `parametric_shell_mesh` does. A mesh you bring yourself may not.
+
 ## Limits
 
 - Flat facets: a curved shell needs facets of small angle where bending varies quickly. Keep
