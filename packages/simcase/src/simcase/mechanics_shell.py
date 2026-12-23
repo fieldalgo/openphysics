@@ -255,6 +255,21 @@ def plies(doc):
     return [_ply(doc, where, layer) for where, layer in mechanics_laminate.stack(doc, p, path)]
 
 
+def _check_expansion(doc, p, stack):
+    """Refuse a temperature load on a ply without an expansion coefficient: the engine would take 0 for it."""
+    load = next((k for k in ("temperature_change", "temperature_gradient") if p.get(k)), None)
+    if load is None:
+        return
+    for _where, layer in stack:
+        mname = layer["material"]
+        m, mpath = doc.si["materials"][mname], f"materials.{mname}"
+        if "orthotropic" in m:
+            m, mpath = m["orthotropic"], f"{mpath}.orthotropic"
+        if "linear_expansion_coefficient" not in m:
+            _refuse(f"{load} needs the expansion coefficient of every ply, and {mname} gives none (write 0 for a ply that "
+                    "does not expand)", f"{mpath}.linear_expansion_coefficient", "E-PROPERTY-MISSING")
+
+
 def validate_shell(doc) -> None:
     if doc.si is None:
         _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
@@ -276,6 +291,7 @@ def validate_shell(doc) -> None:
                         "isotropic section)", f"{path}.{key}")
         mechanics_laminate.check_materials(doc, stack)
         plies(doc)
+        _check_expansion(doc, p, stack)
     else:
         if "layers" in p:
             _refuse("give at least one layer, or no layers for an isotropic section", f"{path}.layers", "E-DOMAIN")
