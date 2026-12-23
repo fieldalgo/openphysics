@@ -202,7 +202,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index",
-              "seepage_active"}   # flow.richards2d: true at an active seepage node
+              "seepage_active",   # flow.richards2d: true at an active seepage node
+              "atmospheric_state"}   # flow.richards2d: 0 flux, 1 ponded, -1 limited at an atmospheric node
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
