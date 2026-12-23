@@ -1200,10 +1200,16 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
-  structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000, at order 2
-  while the factorization of section 15.4 would fit the memory limit), the estimate also gives
-  `memory_iterative_mb` and `memory_factor_mb`, the advice of each path rounded up as `memory_advice_mb` is,
-  right after it; `memory_advice_mb` is the larger of the two. Otherwise neither key is given, and every
+  structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000; at order 2
+  always, since the factorization of section 15.4 runs wherever its check fits the limit, which only the mesh
+  decides), the estimate also gives `memory_iterative_mb` and `memory_factor_mb`, the advice of each path
+  rounded up as `memory_advice_mb` is, right after it; `memory_advice_mb` is the larger of the two. At order 2
+  the factorization's memory is its model of section 15.4 at most the memory limit: where the model is above
+  the limit, `memory_factor_mb` equals `limits.memory_mb` and means "up to the limit": the run factors only
+  where its check fits, and may then use as much as that or much less (an imported part of 215,313 unknowns:
+  29 GB by the model, 1,742 MB measured). A reader shows it as such, beside `memory_iterative_mb`, the memory
+  when the iteration is accepted. That term never refuses: `memory_mb` exceeds the limit only by the structure's
+  line, as before. Otherwise neither key is given, and every
   existing key keeps its value. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
   estimate before a run does not show the order 2 counts yet.
 
