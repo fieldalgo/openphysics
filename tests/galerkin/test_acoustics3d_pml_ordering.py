@@ -1,4 +1,5 @@
-"""The nested-dissection factor of acoustic solves with a perfectly matched layer, and its way back to SciPy's
+"""The nested-dissection factor of acoustic solves (always with a perfectly matched layer, without one
+unless the mesh is small or slender), and its way back to SciPy's
 default ordering and partial pivoting (galerkin.acoustics3d._direct_factor)."""
 
 import numpy as np
@@ -6,7 +7,8 @@ import pytest
 from scipy.sparse.linalg import splu
 
 from galerkin import acoustics3d as ac
-from test_acoustics3d import K_TUBE, RHO_C, tube_solve
+from galerkin.mesh3d import box_mesh
+from test_acoustics3d import C, K_TUBE, RHO, RHO_C, V0, space, tube_solve
 from test_acoustics3d_pml import FREQUENCY_C, pml_solve
 
 CASES = [("a", 2, 1), ("c", 1, 1), ("c", 1, 2)]                          # (case, m, order)
@@ -58,7 +60,51 @@ def test_a_failed_factor_goes_back_to_the_default_ordering(fail, monkeypatch):
     assert seen == ["NATURAL", "default"]
 
 
-def test_a_solve_without_a_layer_keeps_the_default_ordering(monkeypatch):
+def _box(n, order):
+    """A 1 x 0.8 x 0.7 m box driven at x0, absorbing at x1, with a pressure prescribed at z1: no layer."""
+    mesh = space(box_mesh(1.0, 0.8, 0.7, n, n, n), order)
+    return ac.solve_acoustic_pressure_3d(mesh, frequency=300.0, mass_density=RHO, speed_of_sound=C,
+                                         outward_normal_velocity={"x0": -V0},
+                                         specific_acoustic_impedance={"x1": 2*RHO_C},
+                                         prescribed_acoustic_pressure={"z1": 1.0 + 0.5j}).acoustic_pressure
+
+
+@pytest.mark.parametrize("n,order", [(17, 1), (9, 2)])
+def test_without_a_layer_a_large_solve_agrees_with_the_default_ordering(n, order, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(ac, "dissected_factor", lambda *args, **options: None)
+        before = _box(n, order)
+    seen = _options(monkeypatch)
+    pressure = _box(n, order)
+    assert seen == ["NATURAL"]
+    difference = np.max(np.abs(pressure - before))/np.max(np.abs(before))
+    print(f"P{order}, n = {n}: largest difference {difference:.1e} of the largest pressure")
+    assert difference <= 1e-10
+
+
+@pytest.mark.parametrize("fail", ["zero pivot", "residual"])
+def test_without_a_layer_a_failed_factor_goes_back_to_the_default_ordering(fail, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(ac, "dissected_factor", lambda *args, **options: None)
+        before = _box(17, 1)
+    seen = _options(monkeypatch, fail)
+    assert np.array_equal(_box(17, 1), before)
+    assert seen == ["NATURAL", "default"]
+
+
+def test_a_small_or_slender_mesh_without_a_layer_keeps_the_default_ordering(monkeypatch):
     seen = _options(monkeypatch)
     tube_solve(20, 1, K_TUBE, RHO_C)
-    assert seen == ["default"]
+    _box(12, 1)
+    duct = box_mesh(20.0, 0.1, 0.1, 1000, 2, 2)                               # 9,009 nodes
+    ac.solve_acoustic_pressure_3d(duct, frequency=300.0, mass_density=RHO,
+                                  speed_of_sound=C, outward_normal_velocity={"x0": -V0},
+                                  specific_acoustic_impedance={"x1": RHO_C})
+    assert seen == ["default"]*3
+
+
+@pytest.mark.parametrize("scale", [1e-6, 1.0, 1e3])
+def test_the_section_count_of_a_box(scale):
+    points = box_mesh(4.0, 1.0, 0.5, 40, 10, 5).nodes*scale
+    assert ac._section_nodes(points) == pytest.approx((41*11*6/2.0)**(2/3)*0.5, rel=1e-12)
+    assert ac._section_nodes(points[:0]) == ac._section_nodes(0*points) == 0

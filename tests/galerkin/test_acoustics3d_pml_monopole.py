@@ -196,7 +196,7 @@ def system(kind, order, m):
 def factorize(kind, mesh, matrix, fixed):
     """The solver's own factor of the free block, with its pivot check."""
     free = np.flatnonzero(~fixed)
-    return ac._direct_factor(matrix[free][:, free].tocsc(), mesh.nodes[free] if kind == "pml" else None), free
+    return ac._direct_factor(matrix[free][:, free].tocsc(), mesh.nodes[free], kind == "pml"), free
 
 
 def peak_rss_bytes():
