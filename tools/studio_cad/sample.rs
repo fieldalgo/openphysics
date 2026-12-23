@@ -2649,6 +2649,22 @@ fn build_with(
                 }
                 let fine = sides.iter().filter(|&&j| j != l && chord(j) >= 0.5 * chord(l)).map(|&j| s.line_step[j]).fold(f64::INFINITY, f64::min);
                 if 3. * fine < own {
+                    // diagnostic (not for landing): each band side the rule narrows, with the fan's predicted
+                    // smallest angle at the coarse side (a piece `fine` seen across `width` from half a step away)
+                    if std::env::var_os("OPENPHYSICS_CAD_DIAG_BAND").is_some() {
+                        let half = own / 2.;
+                        let predicted = (fine * width / (half * half + width * width)).atan().to_degrees();
+                        eprintln!(
+                            "diag band: {} side {l} length {:.3} width {:.4} step {:.3} finest other {:.4} ratio {:.1} predicted {:.3} deg",
+                            s.pieces[piece].tag,
+                            chord(l),
+                            width,
+                            own,
+                            fine,
+                            own / fine,
+                            predicted
+                        );
+                    }
                     narrowed.push((l, width));
                 }
             }
