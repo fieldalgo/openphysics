@@ -557,6 +557,12 @@ fn main() {
         let reply = extra
             .and_then(|()| read_input(&mut raw))
             .and_then(|()| document::read(&raw))
+            .map(|doc| {
+                // the same limits as a replay's (a defeature's removal that would end past the server's limit
+                // is refused by name rather than cut off)
+                limit_request(started, &doc);
+                doc
+            })
             .and_then(|doc| match doc.kind {
                 // Version 13 section 9: an assembly is not exported as STEP; nothing is written.
                 document::Kind::Assembly => Err(Error::new("CAD_EXPORT", "/kind", "An assembly cannot be exported as STEP.")
@@ -612,14 +618,7 @@ fn main() {
     };
     let result = survey_form.and_then(|()| plc::Request::parse(others)).and_then(|request| {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
-            // the server's limit on this request, which bounds the defeature's search (defeature.rs)
-            let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
-            let limit_s = step::request_limit_s(text);
-            defeature::set_time_limit(started, limit_s);
-            // and an import's second read (analytic.rs)
-            analytic::set_time_limit(started, limit_s);
-            // and the samplings again that lift a refusal of a face (sample.rs)
-            plc::set_time_limit(started, limit_s);
+            limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
             let kept = mesh_input::MeshInput::of(geometry, request.as_ref().filter(|_| survey.is_none()));
             Ok((doc, keys, kept))
@@ -640,6 +639,19 @@ fn main() {
         "{}",
         result.unwrap_or_else(|e| e.reply())
     );
+}
+
+/// The server's limit on a request that replays `doc`, started at `started` (cad_document_v7.md section 10,
+/// [`step::request_limit_s`]), given to every step that bounds its own work by it: a defeature's search
+/// (defeature.rs), an import's second read (analytic.rs) and the samplings again that lift a refusal of a face
+/// (sample.rs). Each such step then ends with its own answer before the server stops the request. Every entry
+/// point that replays a document calls it (`every_replaying_entry_point_sets_the_request_s_limits`).
+fn limit_request(started: std::time::Instant, doc: &document::Document) {
+    let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
+    let limit_s = step::request_limit_s(text);
+    defeature::set_time_limit(started, limit_s);
+    analytic::set_time_limit(started, limit_s);
+    plc::set_time_limit(started, limit_s);
 }
 
 /// Whether command `c` names body `b` (as its own body, a Boolean tool, an enclosure's `around`, `"all"`
@@ -667,5 +679,33 @@ fn names_body(c: &Command, b: &str) -> bool {
         | Command::Draft { body, .. }
         | Command::Repair { body, .. }
         | Command::Defeature { body, .. } => body == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every worker option in `main` whose block replays a document (`replay(`, `replay_keyed(`, or an
+    /// assembly's `placement::replay(`) sets the request's limits first ([`super::limit_request`]): a step that
+    /// bounds its own work by the server's limit (a defeature's removal, an import's second read, a sampling
+    /// again) otherwise gets its own fixed budget, and the server cuts the request off with no reason given (the
+    /// STEP export did, after an import of 25 s).
+    #[test]
+    fn every_replaying_entry_point_sets_the_request_s_limits() {
+        let source = include_str!("replay.rs");
+        let start = source.find("\nfn main() {").expect("main");
+        let end = start + source[start..].find("\n/// The server's limit on a request that replays").expect("the end of main");
+        let main = &source[start..end];
+        let blocks: Vec<&str> = main.split("if std::env::args().nth(1).as_deref() == Some(\"").collect();
+        let mut replaying = 0;
+        for block in &blocks {
+            let replays = ["replay(doc", "replay_keyed(", "placement::replay("].iter().any(|r| block.contains(r));
+            if replays {
+                replaying += 1;
+                let option = block.split('"').next().unwrap_or("the default path");
+                assert!(block.contains("limit_request(started, &doc)"), "{option} replays without the request's limits");
+            }
+        }
+        // the STEP export and the default path (--plc, the replay itself) at least
+        assert!(replaying >= 2, "{replaying} replaying blocks found");
     }
 }
