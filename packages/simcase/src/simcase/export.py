@@ -988,6 +988,30 @@ def _cad_field(record):
     return field, nodes, tets, regions
 
 
+#: a ten-node tetrahedron's edges in galerkin's order, which is VTK's (VTK_QUADRATIC_TETRA, meshio "tetra10")
+_TET10_EDGES = np.array([(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)])
+
+
+def _cad_cells(field, nodes, tets):
+    """``(points, cells)`` of a CAD field for meshio: the linear tetrahedra on ``nodes``, or, for a record at
+    element_order 2 (``field.quadratic_edges``, cad_document_v16.md section 15.5), the vertices then the
+    midpoint of each edge and ten-node tetrahedra ("tetra10", VTK type 24) whose edge nodes are found by their
+    vertex pairs, so that the node arrays of every node apply."""
+    if "quadratic_edges" not in field:
+        return nodes, [("tetra", tets)]
+    edges = _unpacked(field["quadratic_edges"], "<u4", 2).astype(np.int64)
+    keys = edges[:, 0] * len(nodes) + edges[:, 1]
+    order = np.argsort(keys, kind="stable")
+    pairs = np.sort(tets[:, _TET10_EDGES], axis=2)
+    wanted = pairs[:, :, 0] * len(nodes) + pairs[:, :, 1]
+    at = np.searchsorted(keys[order], wanted)
+    if np.any(at >= len(keys)) or np.any(keys[order][np.minimum(at, len(keys) - 1)] != wanted):
+        raise ValueError("the record's quadratic_edges do not hold every edge of its tetrahedra")
+    a, b = nodes[edges[:, 0]], nodes[edges[:, 1]]
+    points = np.vstack([nodes, (a + b) / 2])
+    return points, [("tetra10", np.column_stack([tets, len(nodes) + order[at]]))]
+
+
 def _cad_arrays(field, count, frame=None):
     """Point and cell data of a CAD field; ``frame`` picks one saved time of an array kept at every saved time
     (a transient temperature, and in a coupled record, cad_coupled_studies.md, the displacement and stresses
@@ -1074,7 +1098,8 @@ def export_cad_record(record, output, *, time_index=None):
     point_data, cell_data = _cad_arrays(field, len(tets), frame)
     cell_data[_CAD_REGIONS] = [regions]
     meshio = _meshio()
-    mesh = meshio.Mesh(nodes, [("tetra", tets)], point_data=point_data, cell_data=cell_data)
+    points, cells = _cad_cells(field, nodes, tets)
+    mesh = meshio.Mesh(points, cells, point_data=point_data, cell_data=cell_data)
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
     inject_field_data(output, *_cad_metadata([*point_data, *cell_data]))
     return output
@@ -1126,7 +1151,7 @@ def export_cad_xdmf(record, output):
         point_data, cell_data = _cad_arrays(field, len(tets), index if saved else None)
         cell_data[_CAD_REGIONS] = [regions]
         frames.append((time, point_data, cell_data))
-    return _write_xdmf(output, nodes, [("tetra", tets)], frames, _cad_metadata)
+    return _write_xdmf(output, *_cad_cells(field, nodes, tets), frames, _cad_metadata)
 
 
 def _cad_series(record, output_dir, name, width=None):
