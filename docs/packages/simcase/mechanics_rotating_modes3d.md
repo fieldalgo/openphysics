@@ -130,7 +130,8 @@ of the length and hold the axial component on the middle face, as above (`x1` is
 
 > **Half a model leaves out critical speeds.** It has only the modes symmetric about the middle. The second, fourth, …
 > critical speeds of the whole shaft are missing from the result, and nothing in the list shows the gap. Do not choose an
-> operating range from such a list alone.
+> operating range from such a list alone. The static loads must be symmetric about the middle too: half a model cannot hold
+> any other load.
 
 ## A static state of its own supports
 
