@@ -31,6 +31,9 @@ pub struct Request {
     /// `--edge-points` (cad_document_v16.md section 17.2): the PLC gives each locked facet edge's point
     /// on the exact geometry.
     pub edge_points: bool,
+    /// `--contact-pairs` (cad_document_v16.md section 18.2.1): each contact gives the area of each of its pairs of
+    /// faces, and the PLC the pair each contact facet lies on.
+    pub contact_pairs: bool,
 }
 
 /// The curve tolerance a meshing request without one is sampled with (cad_document_v9.md section 7,
@@ -50,10 +53,14 @@ impl Request {
             Some("--plc") => {}
             Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
         }
-        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false };
+        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false, contact_pairs: false };
         for arg in args {
             if arg == "--edge-points" {
                 request.edge_points = true;
+                continue;
+            }
+            if arg == "--contact-pairs" {
+                request.contact_pairs = true;
                 continue;
             }
             let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
@@ -125,6 +132,17 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+}
+
+impl Contact {
+    /// The pairs of faces it lies on (the first body's face, the second's), each once and in order: the reply's
+    /// `faces`, whose positions `facet_pairs` gives.
+    pub fn pairs(&self) -> Vec<(usize, usize)> {
+        let mut pairs: Vec<(usize, usize)> = self.pieces_a.iter().map(|p| (p.face, p.other)).collect();
+        pairs.sort();
+        pairs.dedup();
+        pairs
+    }
 }
 
 impl Meeting {
@@ -1005,16 +1023,17 @@ pub fn tag(a: &str, b: &str) -> String {
 /// that meet in it, named by `name(body position, kernel face)`. Protocol 10 (stage 7c section 1.1)
 /// adds `patches`, one per piece of the first body in the order of its faces: area, centroid, normal
 /// (null where a curved patch's mean normal cancels) and surface kind.
-pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String) -> Value {
+///
+/// With `areas` (`--contact-pairs`, version 16 section 18.2.1) each contact also gives `pair_areas_mm2`: for each pair of
+/// `faces` the sum of its pieces' areas.
+pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String, areas: bool) -> Value {
     Value::Array(
         meeting
             .contacts
             .iter()
             .map(|c| {
-                let mut faces: Vec<(usize, usize)> = c.pieces_a.iter().map(|p| (p.face, p.other)).collect();
-                faces.sort();
-                faces.dedup();
-                let faces: Vec<_> = faces.iter().map(|&(fa, fb)| json!([name(c.a, fa), name(c.b, fb)])).collect();
+                let pairs = c.pairs();
+                let faces: Vec<_> = pairs.iter().map(|&(fa, fb)| json!([name(c.a, fa), name(c.b, fb)])).collect();
                 let mut order: Vec<&Piece> = c.pieces_a.iter().collect();
                 order.sort_by_key(|p| p.face);
                 let patches: Vec<_> = order
@@ -1025,8 +1044,13 @@ pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize
                             "normal": q.normal.map(|n| [n.x, n.y, n.z]), "surface": q.surface})
                     })
                     .collect();
-                json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
-                    "patches":patches})
+                let mut entry = json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
+                    "patches":patches});
+                if areas {
+                    let on = |&pair: &(usize, usize)| c.pieces_a.iter().filter(|p| (p.face, p.other) == pair).map(|p| p.area).sum::<f64>();
+                    entry["pair_areas_mm2"] = json!(pairs.iter().map(on).collect::<Vec<f64>>());
+                }
+                entry
             })
             .collect(),
     )

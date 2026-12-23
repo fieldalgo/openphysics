@@ -505,7 +505,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
     reply["unresolved_sources"] = json!(replayed.iter().flat_map(|r| r.part.unresolved_sources.iter().map(move |s| format!("{}:{}", r.id, s))).collect::<Vec<_>>());
     let prescribed: Map<String, Value> = fixed.iter().map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin)))).collect();
     reply["prescribed_temperature"] = Value::Object(prescribed);
-    reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
+    reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
     for (k, b) in out.iter_mut().enumerate() {
         for (face, covered, whole) in plc::covered(&meeting, k) {
             if let Some(n) = tables[k].iter().position(|f| f.0 == face) {
@@ -559,7 +559,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
                     .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
             }
         }
-        let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
+        let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
         return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
             Ok(built) => {
                 reply["bodies"] = json!(out);

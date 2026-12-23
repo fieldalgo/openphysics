@@ -871,7 +871,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 다른 릴리스의 작업기는 `params` `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`와 함께
 `CAD_VERSION`으로 거부됩니다: 작업기의 응답이 주는 대로의 프로토콜과 커널 커밋(주지 않으면 `null`), 그다음 이 서버의 것입니다.
 답하지만 평면 경계 어댑터나 휘어진 모서리의 점이 없는 작업기는 `{"reason": "worker_feature", "feature"}`와 함께
-`CAD_VERSION`으로 거부되며, `feature`는 `"plc"`나 `"edge_points"`입니다. 메시지마다 무엇을 설치할지 말합니다.
+`CAD_VERSION`으로 거부되며, `feature`는 `"plc"`, `"edge_points"`, `"contact_pairs"` 가운데 하나입니다. 메시지마다 무엇을 설치할지 말합니다.
 
 **가져오기 캐시.** 버전 7의 STEP 읽기 캐시([버전 7 10절](cad_document_v7.md))는 그곳의 규칙대로
 적용되며, 어떤 결과도 그것에 기대지 않습니다. 캐시가 있으면 서버는
