@@ -94,7 +94,6 @@ def write(result, out: Path) -> None:
 
 
 def held_from(workdir: str, mesh_arrays: dict, doc: dict, component: str) -> Held:
-    from galerkin.mesh3d import Mesh3D
     out = Path(workdir)
     with np.load(out / "result.npz", allow_pickle=False) as f:
         arrays = {k: f[k] for k in f.files}
@@ -103,8 +102,8 @@ def held_from(workdir: str, mesh_arrays: dict, doc: dict, component: str) -> Hel
     mesh = getattr(mesh, "mesh", mesh)
     source = arrays.pop("split_source", None)
     if source is not None:
-        mesh = Mesh3D(arrays.pop("split_nodes"), arrays.pop("split_tets"), regions=mesh.regions,
-                      region_names=mesh.region_names)
+        mesh = type(mesh)(arrays.pop("split_nodes"), arrays.pop("split_tets"), regions=mesh.regions,
+                          region_names=mesh.region_names)
     return Held(mesh, arrays, summary, source)
 
 
