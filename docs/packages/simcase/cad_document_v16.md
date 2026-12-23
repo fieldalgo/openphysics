@@ -808,7 +808,9 @@ with its implementation; the worker does not implement it yet.
 - **Second-order elements.** A study without `element_order`, or with 1, runs and records as in
   version 15 bit for bit; section 15 gives the rest.
 - **Records.** A run of a version 16 document that uses none of the new features gives the records of
-  version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
+  version 15 bit for bit apart from the embedded document's `version`, and apart from a structural record whose
+  surface splits a node at a bonded contact's rim into one vertex per body, each with its own body's stress
+  (version 11 section 10, `analysis_adapter` 3; the user's decision). A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key

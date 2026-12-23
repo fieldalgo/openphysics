@@ -246,7 +246,9 @@ section 15).
 
 **Record.** A structural run saves `{"result": "cad-structural-v1", "run", "document", "study",
 "settings", "mesh_key", "mesh", "versions", "values", "maps", "field", "surface"}`, as version 10's
-records do, `versions` with `analysis_adapter` (2 from this version).
+records do, `versions` with `analysis_adapter` (2 from this version; 3 in a record whose surface does split a
+node into one vertex per body, below, and 2 in every other record, a record without its surface included;
+readers accept 2 and 3).
 
 **Values.** For a `structural` study, `values` holds the structure part below; for `thermo_structural`,
 `{"heat", "structure"}` with the heat part of the heat solve exactly as version 10 records it (steady:
@@ -291,9 +293,13 @@ node), `von_mises_pa` and `principal_stress_pa` (one and three numbers per tetra
 stresses in decreasing order), and for `thermo_structural` `temperature_k` (the load, one nodal array).
 `surface` adds `displacement` (three numbers per vertex in m, packed as 32-bit floats like the surface
 temperature, for a deformed view drawn as `positions` plus a scale times `displacement`), `von_mises`,
-`principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra
+`principal_max` and `principal_min` (per vertex in Pa, the volume-weighted mean of the tetrahedra of that body
 around the node), and the ranges of these vertex values `von_mises_min`, `von_mises_max`, `principal_min_min` and
-`principal_max_max` (`{"value", "unit": "Pa"}`); for `thermo_structural` also `temperature` (one array:
+`principal_max_max` (`{"value", "unit": "Pa"}`). The stress jumps across a bonded contact, so in a structural
+record a node that the exposed faces of several bodies share (the rim of the contact) is one surface vertex of
+each of them: the same position, displacement and temperature, each with its own body's stress, and each triangle
+has the vertices of its own body. The surface can therefore have more vertices than the mesh has nodes (only in such records). Records
+of `analysis_adapter` 2 have one vertex there, with the mean over the tetrahedra of every body around it; for `thermo_structural` also `temperature` (one array:
 the load, at `load_time_s`) and its `temperature_min` and `temperature_max`.
 
 **Checks.** The record is refused at the solve with `CAD_STRUCTURE` `reason` `balance` and the ratio in
