@@ -675,7 +675,7 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
 | P2 | the thick cylinder (8 × 16 cells, H = 0.05 E, to 4 times the first-yield displacement) against `solve_finite_strain_j2_plasticity_3d` on the same mesh, plain variant | within 1 % from 1.5 times first yield | 0.12 % at most over 26 displacements |
 | P3 | the limit load, perfect plasticity, nodal volume | a: p/p_L within 1 % at 8 × 16 and 16 × 32, inner strain 1 %; b: pressure RMS ≤ 0.05 σ_y at 8 × 16, decreasing; c: plain variant reported | a: 1.0019, 1.0018 (1.0035 at 4 × 8); b: 0.051, 0.018, 0.008; c: 1.133, 1.038, 1.011, RMS 0.88, 0.46, 0.23 |
 | P4 | uniaxial-strain plastic waves, a steel bar 0.5 m long at 20 m/s on a rigid plane, h = 2.5, 1.25, 0.625 mm | plateau within 1 %, both wave speeds within 2 % on the finest; each error decreasing | plateau +0.047 %, c_e −0.25 %, c_p +0.13 %; c_e decreasing (−0.77, −0.45, −0.25 %); **registered, not met** for the decrease of the plateau (−0.025, −0.0008, +0.047 %) and c_p (−0.27, −0.015, +0.13 %) |
-| P5 | the Taylor bar (L0 32.4 mm, R0 3.2 mm, 227 m/s, the ANSYS demonstration problem), at 80 µs | final length within 7 % of 21.66 mm and foot radius within 5 % of 7.02 mm on the finest mesh, decreasing changes | R0/h = 4: L 21.51 mm (−0.69 %), foot 7.29 mm (+3.83 %); finer meshes below |
+| P5 | the Taylor bar (L0 32.4 mm, R0 3.2 mm, 227 m/s, the ANSYS demonstration problem), at 80 µs | final length within 7 % of 21.66 mm and foot radius within 5 % of 7.02 mm on the finest mesh, decreasing changes | R0/h = 4: L 21.51 mm (−0.69 %), foot 7.29 mm (+3.83 %); R0/h = 8 and 12 running, not judged |
 | P6 | the energy balance | ≤ 1e-3 of the external work (P1-b, P3) or of K0 (P4, P5) | P1-b ≤ 4.8e-8; P2 1.2e-8; P3 ≤ 5.8e-8; P4 1.1e-4, 7.8e-5, 3.5e-5; P5 (R0/h = 4) 7.8e-4 |
 | P7 | the estimate at plastic states against the finite-difference tangent (with the closed contact springs) | Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; the frozen map bounded at 0.99, growing at 1.01 | cylinder at collapse 0.412; Taylor bar at 40 µs **registered, not met**, 0.367; both bounded at 0.99 and growing at 1.01 |
 | P8 | the elastic and contact paths | bit-identical to the base | one digest over a contact bar at a rigid plane and two damped cubes (Hencky, Mooney–Rivlin) equal to the base's; the stage-1 and contact tests pass unchanged |
@@ -712,11 +712,13 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
   of K0. The plastic work is 0.99 of K0, the largest ep 3.59.
 - The contact step cap set the step for part of the run. With the cap switched off the same mesh takes 9,737 steps
   and the energy error is 9.5e-3 of K0, above the bound; L and the foot radius move by −0.05 % and +0.9 %.
+- R0/h = 8 and 12 are still running, so P5 is not judged: its bound applies to the finest mesh.
 - The Abaqus benchmark variant at R0/h = 4 (reported, not bounded): shortening 13.11 mm against 12.71–13.18 mm,
   radial spread 6.12 mm against 5.52–6.06 mm, energy 5.4e-4.
 
 **P11, measured.**
-- The non-slow plasticity tests take 9.8 s (8.5 s and 1.3 s).
+- The non-slow plasticity tests take 9.8 s (8.5 s and 1.3 s). With the two post hoc checks of P9 they take 11.2 s
+  (9.9 s and 1.4 s), measured beside four other runs.
 - The slow files take 1,100 s in all: the ladders 411 s, the Taylor file 688 s. They ran on four cores with three
   one-thread studies running beside them.
 - One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12) takes 0.58 s, setup included.
@@ -725,8 +727,9 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
 - The finest P3 and P5 meshes run longer than a test may, so they are studies, not tests.
 
 **P7, measured.** On the Taylor bar at 40 µs (R0/h = 4, two thirds of the elements plastic, 11 contact nodes
-closed) the estimate is 0.367 of the true step. The bound is on the safe side and costs steps: it uses the elastic
-deviatoric tangent, and plastic flow has made the material softer. Next: a bound with the plastic tangent would
+closed) the estimate is 0.367 of the true step. The bound is on the safe side, and a plastic run costs up to 2.7
+times the steps it needs: the bound uses the elastic deviatoric tangent, and plastic flow has made the material
+softer. Next: a bound with the plastic tangent would
 be closer; it is not planned while the estimate stays on the safe side.
 
 **Injections (P9).** Each was applied to a copy of the code in one run:
@@ -746,8 +749,12 @@ be closer; it is not planned while the estimate stays on the safe side.
     the true step, at 0.66 of it; P7 asks only for safety and for at least 0.4.
   - (e): the safeguarded Newton converges to the same root, and the results are identical. A wrong derivative
     changes only the iterates, which no criterion sees.
-- Next: a case where the volumetric part sets the bound for (d), and a criterion on the Newton iteration count for
-  (e).
+- Post hoc, after the judgement, two checks catch them:
+  - (d): on an elastic box at ν = 0.45 the volumetric stiffness sets the top frequency. The clean estimate is 0.52
+    of the true step; with (d) it is 1.69, above it.
+  - (e): the hardening slope against the central difference of the flow stress, within 1e-6, for the three rules.
+    With (e) the Voce slope is off by 1.0 of itself.
+  - Both are fast tests, and each fails with its injection applied.
 
 ## Speed
 
