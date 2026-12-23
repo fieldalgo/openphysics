@@ -41,7 +41,7 @@ from . import _magnetostatics_common as _common
 from . import _magnetostatics_force as _force
 from .core.backend import is_live
 from .core.checks import readonly_copy, uniform_step
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "RotorStepWarning", "solve_rotating_machine",
@@ -361,6 +361,7 @@ def _materials(rotor_mesh, stator_mesh, relative_permeability, permanent_magnet,
     out = {}
     for side, mesh in (("rotor", rotor_mesh), ("stator", stator_mesh)):
         regions, region_names = _common.region_ids(mesh)
+        refuse_untagged(regions)
         m = len(mesh.triangles)
         mu = np.ones(m)
         sigma = np.zeros(m)
