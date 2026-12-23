@@ -837,6 +837,8 @@ export function createModel3dView(ctx){
    `${live&&r.result===DRIVEN_RECORD?`<a href="/api/model3d/runs/${esc(live)}/export/scattering.csv" download>S-parameters (CSV)</a> · `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
  }
  // X1: explicit dynamics: its settings, the cost before the run, the run page with the output-time slider
+ // B5: a stop in Messages reads as the model's only while the document is the one that ran; after an edit, an earlier one's
+ const noticeText=n=>{if(!n.stop)return n.text;const same=!!heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc),w=exStopNotice(heat.failure,same);return w.current??w.earlier??n.text;};
  const exShownTime=i=>shownOutput(heat.exTime,i,heat.records[i]);   // B3: an index another model or run left is not this run's
  const exFieldOf=r=>{const f=heat.exField;return exQuantitiesOf(r).some(q=>q.field===f)?f:'displacement_magnitude';};
  function explicitSettings(){
@@ -1601,7 +1603,7 @@ export function createModel3dView(ctx){
    if(row.poll){const box=globalThis.document.querySelector('.m3-run-job');if(box)box.outerHTML=runJob();else if(shown)ctx.render();pollRun(id);return;}
    if(row.record){await runDone(id);return;}
    const run=heat.run;heat.run=null;
-   if(row.failure){heat.failure={document:run.document,message:s.error?.message||'unknown error',code:s.error?.code??null};lastNotice=stoppedBanner(s.error)?{text:stoppedBanner(s.error),undo:false}:null;}   // X1: a stopped explicit run keeps nothing
+   if(row.failure){heat.failure={document:run.document,message:s.error?.message||'unknown error',code:s.error?.code??null};lastNotice=stoppedBanner(s.error)?{text:stoppedBanner(s.error),undo:false,stop:true}:null;}   // X1: a stopped explicit run keeps nothing
    else if(row.ask){heat.confirm={document:run.document,replace:run.replace};lastNotice={text:s.error?.message||'',undo:false};
     ctx.render();globalThis.document.getElementById('m3-run-confirm')?.focus();return;}
    else lastNotice={text:runProgress(s),undo:false};
@@ -1952,7 +1954,7 @@ export function createModel3dView(ctx){
     (check.run.code?`<details><summary>Details</summary><code>${esc(check.run.code)}</code></details>`:'')+`</div>`);
   if(heat.failure&&runReason({check,doc,failure:heat.failure},WORDS)===heat.failure.message)
    parts.push(`<div class="mp-message error" data-m3-run-failure><p>${esc(heat.failure.message)}</p><div class="mp-message-actions"><button type="button" data-m3-show="heat">Show</button></div></div>`);
-  if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p>${esc(lastNotice.text)}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
+  if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p>${esc(noticeText(lastNotice))}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
   for(const t of facesInTwo(doc,routeNow(),lastGood,check))parts.push(`<div class="mp-message warning" data-m3-face-twice><p>${esc(t)}</p></div>`);      // a face held twice, said as the model opens
   if(drafts.size)parts.push(`<div class="mp-message warning"><p>${esc(blockReason({drafts:drafts.size}))}</p></div>`);
   box.innerHTML=parts.join('')||(checking?'<p class="muted">Checking the geometry…</p>':'<p class="muted">No problems: the geometry passes the check.</p>');
