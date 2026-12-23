@@ -19,7 +19,8 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
   another one of the document is at least 250 K;
-- ``W-MESH-GRADING-UNUSED``: ``mesh.grading`` in a document none of whose physics reads it.
+- ``W-MESH-INPUT-UNUSED``: a mesh input without effect: ``mesh.grading`` in a document none of whose physics reads
+  it, and the ``element_size`` of a void feature, a void background or a segment (``unmeshed_sizes``).
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -37,7 +38,7 @@ from physmat.units import Diagnostic, Suggestion
 from .diagnostics import acknowledge
 
 SPEED_OF_LIGHT = 299792458.0
-GRADING_UNUSED = "W-MESH-GRADING-UNUSED"
+MESH_INPUT_UNUSED = "W-MESH-INPUT-UNUSED"
 
 
 def _g(x) -> str:
@@ -149,7 +150,7 @@ def _version_1(result) -> list[_Component]:
                 area = (_m(d["w"]) + _m(d["w_top"])) / 2 * _m(d["h"])
             side = _feature_extent(f)
             shapes.append((area, None if side is None else _m(side),
-                           None if f.mesh_size is None else _m(f.mesh_size), f.region))
+                           None if f.mesh_size is None or f.material is None else _m(f.mesh_size), f.region))   # a void is not meshed
         bg = comp.background.get("mesh_size")
         numbers = [k for p, k in model.pm_values.items() if p.startswith(path + ".")
                    and ".element_size" not in p]
@@ -360,6 +361,24 @@ def _accepted(result, path: str, d: Diagnostic) -> Diagnostic:
     return acknowledge(d, reason) if reason is not None and d.severity != "error" else d
 
 
+def unmeshed_sizes(result) -> list[Diagnostic]:
+    """The ``element_size`` that a version 1 component gives to what is not meshed."""
+    model = result.geometry_model if components(result) else None
+    out = []
+    for name, comp in (model.components.items() if model is not None else ()):
+        at = f"geometry.components.{name}"
+        around = "to refine the mesh around it, give a mesh.controls entry with near, far and refinement_distance"
+        for i, f in enumerate(comp.features):
+            if f.mesh_size is not None and (f.material is None or f.type == "segment"):
+                what = "a segment, which has no area to mesh" if f.type == "segment" else "void, which is not meshed"
+                out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.features[{i}].element_size",
+                                      f"{f.name!r} is {what}, so its element_size has no effect; remove it, or {around}"))
+        if comp.background.get("mesh_size") is not None and comp.background.get("material", "") is None:
+            out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.background.element_size",
+                                  "the background is void, which is not meshed, so its element_size has no effect; remove it"))
+    return out
+
+
 def cross_checks(result, doc) -> None:
     """Append the extent lines (``result.extent``) and the cross-check diagnostics."""
     found: list[Diagnostic] = []
@@ -414,9 +433,11 @@ def cross_checks(result, doc) -> None:
                     f"depth over the in-plane diagonal is {_g(ratio)}, outside 1e-6..1e6; check the depth's unit")))
     found += _celsius_as_kelvin(result)
     if mesh.get("grading") and not reads_grading(result.kind) and not result.diagnostics.errors:
-        found.append(Diagnostic(GRADING_UNUSED, "mesh.grading", (
+        found.append(Diagnostic(MESH_INPUT_UNUSED, "mesh.grading", (
             "no physics of this document reads mesh.grading (em.modes2d does), so the mesh is not graded; remove it. "
             "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
+    if not result.diagnostics.errors:
+        found += unmeshed_sizes(result)
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)
