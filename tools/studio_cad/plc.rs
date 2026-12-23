@@ -727,13 +727,22 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         }
     }
     // x's pieces toward y from a group: x's own group pass with y in it, else y's with x in it where
-    // x's side came back as whole faces
+    // x's side came back as whole faces. A group's answer is taken only where every piece is a whole face
+    // of x with x's own area for it, to the bit: imprinted with the partners joined, a face that the tool
+    // splits can measure differently in the last place than imprinted with y alone, so such a pair is asked
+    // on its own below, as it was before groups, and the reply is the same to the byte.
+    let whole_of_x = |x: usize, found: Vec<Piece>| -> Option<Vec<Piece>> {
+        found
+            .iter()
+            .all(|p| matches!(bodies[x].face_area(p.face), Ok(Some(full)) if full.to_bits() == p.area.to_bits()))
+            .then_some(found)
+    };
     let from_group = |x: usize, y: usize| -> Option<Vec<Piece>> {
         if let Some(&(g, k)) = place.get(&(x, y)) {
-            return grouped[g].0.as_ref().ok().map(|found| found[k].0.clone());
+            return grouped[g].0.as_ref().ok().and_then(|found| whole_of_x(x, found[k].0.clone()));
         }
         let &(g, k) = place.get(&(y, x))?;
-        grouped[g].0.as_ref().ok().and_then(|found| found[k].1.clone())
+        grouped[g].0.as_ref().ok().and_then(|found| found[k].1.clone()).and_then(|found| whole_of_x(x, found))
     };
     let cleared = |i: usize, j: usize| [(i, j), (j, i)].iter().any(|key| place.get(key).is_some_and(|&(g, _)| grouped[g].1));
     // The kernel calls of the pairs that no group answered, on up to as many threads as the machine
