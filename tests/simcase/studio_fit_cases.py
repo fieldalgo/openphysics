@@ -35,6 +35,8 @@ K = {"name": "k", "path": "materials.wall.thermal_conductivity", "lower": "0.5 W
 Q_FLUX = {"name": "q", "path": "physics.heat.inward_heat_flux.right", "lower": "0 W/m^2", "upper": "1e5 W/m^2",
           "start": "5e4 W/m^2"}
 SLAB_SPEC = {"parameters": [K, Q_FLUX], "data": {"result": "derived.T"}}
+#: the slab's spec started at the truth: for the cases whose assertions do not depend on the search's path, fewer runs
+NEAR_SPEC = {"parameters": [{**K, "start": "2 W/(m K)"}, {**Q_FLUX, "start": "2e4 W/m^2"}], "data": {"result": "derived.T"}}
 BAR = {"openphysics": "0.3", "name": "bar",
        "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 2},
                     "background": {"material": "steel"}},
