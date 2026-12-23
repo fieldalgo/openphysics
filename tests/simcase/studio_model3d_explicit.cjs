@@ -22,7 +22,8 @@
 //      this kind and refuses a pair with another kind;
 //  X8  the English and Korean words have equal key sets, the Korean entries in Hangul;
 //  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K;
-//  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's.
+//  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's;
+//  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -193,4 +194,13 @@ test('X10: a cut answer of a field takes the server\'s unit, not a temperature\'
  const cut=F.fieldCut({field:'velocity_magnitude',location:'points',values,minimum:{value:0.25,unit:'m/s'},maximum:{value:0.75,unit:'m/s'},time_index:60});
  assert.deepEqual([cut.temperature_min,cut.temperature_max],[{value:0.25,unit:'m/s'},{value:0.75,unit:'m/s'}]);
  assert.equal(cut.temperature,values);
+});
+
+test('X11: the output a run shows is the one chosen for it only while it is one of its own, else its last',()=>{
+ const r=record(),last=X.lastIndex(r);assert.ok(last>3);
+ assert.equal(X.shownOutput(new Map(),0,r),last);
+ assert.equal(X.shownOutput(new Map([[0,2]]),0,r),2);
+ // another model's index (26 of a run with fewer outputs), a negative one and a non-integer are not this run's
+ for(const k of [last+1,26+last,-1,1.5,NaN])assert.equal(X.shownOutput(new Map([[0,k]]),0,r),last,String(k));
+ assert.equal(X.shownOutput(new Map([[1,2]]),0,r),last);
 });

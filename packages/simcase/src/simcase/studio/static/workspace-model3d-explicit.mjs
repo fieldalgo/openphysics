@@ -324,6 +324,8 @@ export const outputTimes=r=>r?.time?.values??r?.values?.history?.x?.values??[];
 /** The kept instant of output index k, or null. */
 export const keptStep=(r,k)=>(r?.steps||[]).find(s=>s.index===k)||null;
 export const lastIndex=r=>outputTimes(r).length-1;
+/** The output index run i shows: the one chosen for it when it is one of this run's, else its last. */
+export const shownOutput=(chosen,i,r)=>{const k=chosen.get(i),last=lastIndex(r);return Number.isInteger(k)&&k>=0&&k<=last?k:last;};
 const interpolatedAt=(r,k)=>!!(r?.values?.history?.interpolated??[])[k];
 /** The slider's words at output index k: the time, the index of the count, interpolated when it is. */
 export function timeLabel(r,k){
