@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The 3D model's moisture kinds: Moisture diffusion (moisture.transient3d) and Swelling stress
 // (mechanics.hygrothermal3d), solved by the run route (simcase.studio.moisture3d_runs, hygrothermal3d_runs).
-// Studio opens, runs and shows these documents; it has no setters for them, so their values are edited in the file.
+// Their inputs are edited by workspace-model3d-moisture-edit.mjs; here are the names, tree rows, records and results.
 // workspace-model3d-wave.mjs hands these kinds' rows, records, values and words here.
 // The record keeps every menu entry (a stored time, at most twelve): time_node_fields (entries x fields x surface
 // nodes) and time_triangle_fields (entries x fields x surface triangles). A stress component is not in the record.
@@ -28,8 +28,8 @@ export const STRINGS=Object.freeze({
   no_value:'takes up no moisture',grey:'Grey: nodes of materials that take up no moisture.',
   concentration_note:'The mean in each tetrahedron; the concentration jumps between materials.',
   what_moisture:'How the solid takes up moisture (moisture.transient3d): Fick\'s law for the relative humidity in the material, from the humidity held on its outer faces. Impermeable materials take up none.',
-  what_hygrothermal:'The same diffusion, then the stress of the swelling at every stored time (mechanics.hygrothermal3d), with a uniform temperature change when the file gives one.',
-  read_only:'Studio runs this type and shows its results. Its values are edited in the JSON file; open the file again after a change.',
+  what_hygrothermal:'The same diffusion, then the stress of the swelling at every stored time (mechanics.hygrothermal3d), with a uniform temperature change when one is given.',
+  add_moisture:'Add Moisture diffusion',add_hygrothermal:'Add Swelling stress',no_support:'no support yet',stress_free_humidity:'Humidity without swelling',
   orthotropic:'orthotropic, as the file has it',orthotropic_note:'An orthotropic material keeps the values and the material axes the file gives; edit them there.',
   von_mises_note:'von Mises stress is a measure for isotropic materials: it does not judge the failure of the orthotropic materials here.',
  }),
@@ -47,8 +47,8 @@ export const STRINGS=Object.freeze({
   no_value:'수분을 흡수하지 않음',grey:'회색: 수분을 흡수하지 않는 재료의 절점입니다.',
   concentration_note:'사면체마다의 평균입니다. 농도는 재료 사이에서 뜁니다.',
   what_moisture:'고체가 수분을 흡수하는 과정(moisture.transient3d): 바깥 면에 유지하는 습도에서 재료 속 상대 습도를 Fick 법칙으로 풉니다. 불투과 재료는 흡수하지 않습니다.',
-  what_hygrothermal:'같은 확산을 푼 뒤 저장 시각마다 팽윤 응력을 풉니다(mechanics.hygrothermal3d). 파일에 있으면 균일한 온도 변화를 함께 넣습니다.',
-  read_only:'Studio는 이 형식을 실행하고 결과를 보입니다. 값은 JSON 파일에서 고친 뒤 파일을 다시 여세요.',
+  what_hygrothermal:'같은 확산을 푼 뒤 저장 시각마다 팽윤 응력을 풉니다(mechanics.hygrothermal3d). 온도를 주면 균일한 온도 변화를 함께 넣습니다.',
+  add_moisture:'수분 확산 추가',add_hygrothermal:'팽윤 응력 추가',no_support:'지지가 아직 없습니다',stress_free_humidity:'팽윤이 없는 습도',
   orthotropic:'직교이방성, 파일에 적힌 대로',orthotropic_note:'직교이방성 재료는 파일의 값과 재료 축을 그대로 씁니다. 파일에서 고치세요.',
   von_mises_note:'von Mises 응력은 등방 재료의 척도입니다. 여기의 직교이방성 재료가 파손되는지는 판단하지 못합니다.',
  })});
@@ -81,7 +81,7 @@ export function markedMoistureRows(path){
  const marks=new Set();
  let m=/^physics\.[^.]+\.(prescribed_relative_humidity|supports|material_axes)\.([^.\[]+)/.exec(path);
  if(m)marks.add(`wave:${({prescribed_relative_humidity:'humidity',supports:'support',material_axes:'axes'})[m[1]]}:${m[2]}`);
- m=/^physics\.[^.]+\.(initial_relative_humidity|element_order|temperature|stress_free_temperature)$/.exec(path);
+ m=/^physics\.[^.]+\.(initial_relative_humidity|stress_free_relative_humidity|element_order|temperature|stress_free_temperature)$/.exec(path);
  if(m)marks.add(`wave:${m[1]==='stress_free_temperature'?'temperature':m[1]}`);
  if(/^physics\.[^.]+(\.(prescribed_relative_humidity|supports|material_axes))?$/.test(path))marks.add('wave');
  if(/^materials/.test(path))marks.add('wave:material');
@@ -100,20 +100,30 @@ export function storedTimesWords(study){
  const n=(t.values||[]).length;
  return `${n} · ${n?`${t.values[0]} to ${t.values[n-1]} ${t.unit??''}`.trim():''} · ${t.maximum_step?`${W.step} ${t.maximum_step}`:W.no_step}`;
 }
-/** The tree rows of a moisture document, one per value the file gives; row(key,label,level,note,problem) adds one. */
-export function moistureRows(doc,e,row){
+/** Whether a material the geometry uses lacks a value the kind needs. */
+function lacksValues(m,stress){
+ if(!isObject(m))return true;
+ const need=[...(m.impermeable?[]:['diffusion_coefficient','saturated_moisture_concentration',...(stress?['hygroscopic_expansion_coefficient']:[])]),
+  ...(stress&&!isObject(m.orthotropic)?['youngs_modulus','poisson_ratio']:[])];
+ return need.some(k=>m[k]===undefined);
+}
+/** The tree rows of a moisture document, one per value it gives; row(key,label,level,note,problem) adds one. `used`
+ * are the materials the geometry names: one without a value the kind needs marks the row. */
+export function moistureRows(doc,e,row,used=[]){
  const stress=e.type===HYGROTHERMAL,held=Object.entries(e.prescribed_relative_humidity||{});
- row('wave',moistureName(e.type),2,held.length?W.other_faces_sealed:W.no_humidity,!held.length);
+ const loose=stress&&!Object.keys(e.supports||{}).length;
+ row('wave',moistureName(e.type),2,!held.length?W.no_humidity:loose?W.no_support:W.other_faces_sealed,!held.length||loose);
  row('wave:initial_relative_humidity',W.initial,3,String(e.initial_relative_humidity??'—'),e.initial_relative_humidity===undefined);
  for(const [b,v] of held)row(`wave:humidity:${b}`,W.prescribed,3,`${b} · ${v}`);
  if(stress){
   for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
+  if(e.stress_free_relative_humidity!==undefined)row('wave:stress_free_relative_humidity',W.stress_free_humidity,3,String(e.stress_free_relative_humidity));
   if(e.temperature!==undefined)row('wave:temperature',W.temperature,3,`${e.temperature} · ${W.stress_free} ${e.stress_free_temperature??'—'}`);
   for(const [r,a] of Object.entries(e.material_axes||{}))row(`wave:axes:${r}`,W.axes,3,`${r} · 1 (${(a?.axis_1||[]).join(', ')}), 2 (${(a?.axis_2||[]).join(', ')})`);
   row('wave:element_order',W.element_order,3,String(e.element_order??1));
  }
- row('wave:material',W.materials,3,Object.entries(doc.materials||{}).map(([n,m])=>`${n} ${materialWords(m,stress)}`).join(' · '));
- row('wave:study',W.study,3,storedTimesWords(doc.study));
+ row('wave:material',W.materials,3,[...new Set([...Object.keys(doc.materials||{}),...used])].map(n=>`${n} ${materialWords(doc.materials?.[n],stress)}`).join(' · ')||'—',used.some(n=>lacksValues(doc.materials?.[n],stress)));
+ row('wave:study',W.study,3,storedTimesWords(doc.study),!((doc.study?.time?.values||[]).length));
 }
 
 // ---- results -------------------------------------------------------------------------------------

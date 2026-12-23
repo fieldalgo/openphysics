@@ -12,6 +12,7 @@
    "tests/simcase/test_missing_study.py": 5.0,
    "tests/simcase/test_moisture3d_documents.py": 11.5,
    "tests/simcase/test_studio_moisture3d.py": 14.5,
+   "tests/simcase/test_studio_moisture_editing.py": 2.5,
    "tests/simcase/test_studio_run_warnings.py": 18.0,
    "tests/simcase/test_tracing3d.py": 35.0
   }
