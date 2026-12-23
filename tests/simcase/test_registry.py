@@ -73,6 +73,7 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "cohesive3d": {"mechanics.cohesive3d"},
     "crack3d": {"mechanics.crack3d"},
     "em.modes2d": {"em.modes2d"},
 }
@@ -158,6 +159,7 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -171,7 +173,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "moisture3d", "cohesive2d",
-        "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "crack3d",
+        "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d", "crack3d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
@@ -252,7 +254,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
     # modes and buckling types, 94 until mechanics.crack3d
-    assert len(listed) == 95
+    # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
+    assert len(listed) == 96
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
