@@ -80,7 +80,18 @@ class System:
 
     #: the factors of the last direct ``solve``, released before the next computes its own, and what the state of
     #: the last ``residual`` leaves of the equations
-    factors, defect, keep_factors = (), None, False
+    factors, defect, estimate, keep_factors = (), None, None, False
+
+    def error(self):
+        """The estimated errors (velocity at the free components, pressure) of that state, or None without factors."""
+        if self.estimate is None and self.factors:
+            self.estimate = self.factors[-1].error(self.defect)
+        return self.estimate
+
+    @property
+    def at_rest(self):
+        """Whether the last solve accepted its answer as a fluid at rest."""
+        return bool(self.factors) and self.factors[-1].at_rest
 
     def solve(self, matrix, rhs):
         """Velocity (with the prescribed values), pressure and multiplier of [[matrix, B^T], [B, 0]] x = [rhs, 0]."""
@@ -111,7 +122,7 @@ class System:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
-        self.defect = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0)
+        self.defect, self.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
         return _flow_residual.normalized(parts, scales)
 
 

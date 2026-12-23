@@ -77,7 +77,7 @@ class Stokes:
         if components != 1:
             raise ValueError("the mesh must be connected")
         self.mesh, self.t = mesh, t
-        self.factors, self.last_matrix, self.defect = [], None, None                  # of the last solve, see error()
+        self.factors, self.last_matrix, self.defect, self.estimate = [], None, None, None     # of the last solve, see error()
         self.space = _p2.space(mesh)
         n1, n2 = len(p), self.space.size
         self.n1, self.n2 = n1, n2
@@ -330,7 +330,7 @@ class Stokes:
                                  + rounded_mesh_hint(flux, self.swept(u)))
         A, B = (self.A if matrix is None else matrix), self.B
         self.factors.clear()                                 # the last solve's, before the next are computed
-        self.defect = None
+        self.defect = self.estimate = None
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
@@ -345,12 +345,18 @@ class Stokes:
     def error(self):
         """The estimated errors (velocity, pressure) of the solution, computed minus exact, or None: of the last
         ``solve``, or of the state whose nonlinear residual was evaluated last (``defect``)."""
-        estimate = self.factors[-1].error(self.defect) if self.factors else None
-        if estimate is None:
-            return None
-        du = np.zeros(2 * self.n2)
-        du[self.free] = estimate[0]
-        return du, estimate[1]
+        if self.estimate is None and self.factors:
+            estimate = self.factors[-1].error(self.defect)
+            if estimate is not None:
+                du = np.zeros(2 * self.n2)
+                du[self.free] = estimate[0]
+                self.estimate = du, estimate[1]
+        return self.estimate
+
+    @property
+    def at_rest(self):
+        """Whether the last solve accepted its answer as a fluid at rest."""
+        return bool(self.factors) and self.factors[-1].at_rest
 
     def pressure_error(self, solver, u, pressure, reaction=None, viscosity=None, stacklevel=3):
         """The estimated pressure error at the nodes (read-only) or None, after the warning it may call for.
