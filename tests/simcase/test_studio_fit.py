@@ -407,6 +407,24 @@ def test_g4_cancel_during_a_jacobian_ends_the_child_and_keeps_nothing(client):
     assert status["status"] == "done" and record["fit"]["status"] == "converged"
 
 
+def test_g4_cancel_leaves_no_temp_folder(client, tmp_path, monkeypatch):
+    import tempfile
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    doc = copy.deepcopy(c.SLAB)
+    doc["mesh"]["element_size"] = "0.1 mm"
+    run_id = client.post("/api/fit/run", json=c.body(doc, c.SLAB_SPEC, c.SLAB_CSV)).json()["run"]
+    start = time.monotonic()
+    while client.get(f"/api/fit/runs/{run_id}").json()["runs"] < 2:
+        assert time.monotonic() - start < 120
+        time.sleep(0.02)
+    assert client.post(f"/api/fit/runs/{run_id}/cancel").json()["status"] == "cancelled"
+    asked = time.monotonic()
+    while list(tmp_path.glob("studio-fit-*")) and time.monotonic() - asked < 10:
+        time.sleep(0.05)
+    assert list(tmp_path.glob("studio-fit-*")) == []
+
+
 # -- G5, G7, G12a, G14: the page module on the records -------------------------------------------------
 
 def test_g5_a_session_reopens_with_its_records_byte_for_byte(client):
