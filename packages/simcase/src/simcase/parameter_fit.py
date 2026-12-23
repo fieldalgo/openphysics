@@ -25,9 +25,12 @@ callable): sqrt(noise) forward, noise^(1/3) central. All the runs of one Jacobia
 together.
 
 At the optimum the covariance is the linearized one: (J^T J)^-1 with sigma given, s^2 (J^T J)^-1 with
-s^2 = 2 cost / (m - n) without. The singular values of the range-scaled Jacobian say what the data
-cannot determine. A parameter at a bound gets no interval; a geometry parameter is refused (it remeshes,
-so the residual jumps). A failed run ends the fit with ``run_failed``; no penalty value replaces it.
+s^2 = 2 cost / (m - n) without. The singular values of the Jacobian with unit-length columns, against a
+threshold that grows with the step's noise (max(1e-6, 10 noise / step)), say what the data cannot determine.
+A parameter on a bound or within one standard error of it gets no interval, and the others' intervals are
+conditional on it. The goodness of fit (the reduced chi-square and its probability with sigma, the residual
+standard deviation without) is returned, and a probability below 0.01 is said in the report. A geometry
+parameter is refused (it remeshes, so the residual jumps). A failed run ends the fit with ``run_failed``; no penalty value replaces it.
 
 docs/packages/simcase/fit.md has the rules.
 """
@@ -58,8 +61,11 @@ SCHEMES = ("forward", "central")
 #: how a fit ends
 STATUSES = ("converged", "not_converged", "run_failed")
 DEFAULT_LEVEL = 0.95
-#: a direction whose singular value is below this fraction of the largest is not determined by the data
+#: the floor of the not-determined threshold: a direction whose singular value is below the threshold times
+#: the largest is not determined by the data
 NOT_DETERMINED = 1e-6
+#: the threshold is at least this many times the relative noise of a difference column, output_noise / step
+NOISE_FACTOR = 10
 #: a parameter whose weight in a direction that is not determined is above this is in that direction
 DIRECTION_WEIGHT = 1e-3
 #: a pair whose correlation exceeds this in magnitude is reported as strongly correlated
@@ -68,6 +74,9 @@ STRONG_CORRELATION = 0.99
 DIRECT_NOISE = 1e-12
 #: the output noise taken for a relative_tolerance slot that states no default
 UNSTATED_TOLERANCE = 1e-6
+#: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
+MISFIT_PROBABILITY = 0.01
+MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
 #: the float64 machine epsilon: a callable's output noise, and the floor of every noise level
 EPS = 2.220446049250313e-16
 #: the largest step, in the scaled coordinates
@@ -307,10 +316,14 @@ def _csv_rows(entry: dict, base) -> list[dict]:
     if base is not None and not path.is_absolute():
         path = base / path
     try:
-        with path.open(newline="", encoding="utf-8") as f:
+        with path.open(newline="", encoding="utf-8-sig") as f:      # a leading byte-order mark is taken
             table = list(csv.DictReader(f))
     except OSError as exc:
         raise FitError("data.csv", f"cannot read {str(path)!r}: {exc}") from None
+    except UnicodeDecodeError as exc:
+        raise FitError("data.csv", f"{str(path)!r} is not UTF-8 text (byte {exc.start}: "
+                                   f"{exc.object[exc.start:exc.start + 1]!r}); save the CSV file as UTF-8",
+                       code="E-CONTRACT") from None
     listed = entry.get("result")
     rows = []
     for i, line in enumerate(table):
@@ -772,63 +785,107 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
                       "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
 
 
-def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settings: dict) -> dict:
+def _bound_side(p: _Parameter, u: float, se: float | None) -> int:
+    """-1 or 1 when the parameter at scaled ``u`` is on its lower or upper bound or within one standard error
+    of it (exactly on it when it has no standard error), else 0."""
+    theta = p.si(u)
+    below, above = float(theta - p.lower), float(p.upper - theta)
+    reach = 0.0 if se is None else se
+    if min(below, above) > reach:
+        return 0
+    return -1 if below <= above else 1
+
+
+def _covariance(J, free: list, norms, r, absolute: bool):
+    """(covariance in SI of the ``free`` columns, s^2 or None), the columns scaled to unit length for the solve."""
+    import numpy as np
+    Jn = J[:, free] / norms[free]
+    cov = np.linalg.inv(Jn.T @ Jn) / np.outer(norms[free], norms[free])
+    if absolute:
+        return cov, None
+    scale = float(r @ r / (len(r) - len(free)))
+    return cov * scale, scale
+
+
+def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settings: dict, jac: dict) -> dict:
     """The linearized covariance, intervals and identifiability at the optimum ``x`` (scaled)."""
     import numpy as np
     from scipy import stats
     n, m = len(parameters), len(rows)
+    names = [p.name for p in parameters]
     _, r = model.cache[model.key(x)]
-    J = jacobian_at(x)                                # of r in the scaled parameters
     ranges = np.array([p.range for p in parameters])
-    free = [j for j in range(n) if active[j] == 0]
-    out = {"free": [parameters[j].name for j in free],
-           "conditional_on": [parameters[j].name for j in range(n) if active[j] != 0],
-           "covariance": [[None] * n for _ in range(n)], "correlation": [[None] * n for _ in range(n)],
-           "singular_values": [], "not_determined": [], "strongly_correlated": [],
-           "standard_error": [None] * n, "in_undetermined": set(), "dof": m - len(free), "scale": None,
-           "quantile": None, "sigma": "absolute" if settings["absolute"] else "estimated"}
+    J = jacobian_at(x) / ranges                       # of r in the SI parameters
+    norms = np.linalg.norm(J, axis=0)
+    tau = max(NOT_DETERMINED, NOISE_FACTOR * jac["output_noise"] / jac["step"])
+    out = {"covariance": [[None] * n for _ in range(n)], "correlation": [[None] * n for _ in range(n)],
+           "singular_values": [], "not_determined": [], "strongly_correlated": [], "standard_error": [None] * n,
+           "in_undetermined": set(), "side": [0] * n, "conditional_on": [], "scale": None, "quantile": None,
+           "sigma": "absolute" if settings["absolute"] else "estimated",
+           "identifiability": {"matrix": "the Jacobian in SI with unit-length columns", "ratio": None,
+                               "threshold": tau, "output_noise": jac["output_noise"], "step": jac["step"],
+                               "factor": NOISE_FACTOR, "floor": NOT_DETERMINED}}
+    live = [j for j in range(n) if norms[j] > 0]
+    for j in range(n):
+        if norms[j] == 0:                             # the data do not see this parameter at all
+            out["in_undetermined"].add(names[j])
+            out["not_determined"].append({"ratio": 0.0, "threshold": tau, "scaled": {names[j]: 1.0},
+                                          "si": {names[j]: 1.0}, "parameters": [names[j]]})
+    if live:
+        _, s, vt = np.linalg.svd(J[:, live] / norms[live], full_matrices=False)
+        out["singular_values"] = [float(v) for v in s]
+        out["identifiability"]["ratio"] = float(s[-1] / s[0])
+        for k in np.flatnonzero(s < tau * s[0]):
+            v = vt[k]
+            v = v * (1.0 if v[np.argmax(np.abs(v))] >= 0 else -1.0)
+            w = v / norms[live]
+            w = w / np.linalg.norm(w)
+            members = [names[live[j]] for j in range(len(live)) if abs(v[j]) > DIRECTION_WEIGHT]
+            out["in_undetermined"].update(members)
+            out["not_determined"].append({"ratio": float(s[k] / s[0]), "threshold": tau,
+                                          "scaled": {names[live[j]]: float(v[j]) for j in range(len(live))},
+                                          "si": {names[live[j]]: float(w[j]) for j in range(len(live))},
+                                          "parameters": members})
+    determined = [j for j in range(n) if names[j] not in out["in_undetermined"]]
+    first = _covariance(J, determined, norms, r, settings["absolute"])[0] if determined else None
+    for j in range(n):
+        se = math.sqrt(first[determined.index(j), determined.index(j)]) if j in determined else None
+        side = _bound_side(parameters[j], float(x[j]), se)
+        out["side"][j] = side
+    withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
+    free = [j for j in range(n) if j not in withheld]
+    out["conditional_on"] = [names[j] for j in withheld]
+    out["dof"] = m - len(free)
     if settings["absolute"]:
         out["quantile"] = float(stats.norm.ppf(0.5 + settings["level"] / 2))
     elif out["dof"] > 0:
         out["quantile"] = float(stats.t.ppf(0.5 + settings["level"] / 2, out["dof"]))
+    chi_square = float(r @ r)
+    dof = out["dof"]
+    if settings["absolute"]:
+        out["goodness_of_fit"] = {
+            "dof": dof, "chi_square": chi_square,
+            "reduced_chi_square": chi_square / dof if dof > 0 else None,
+            "probability": float(stats.chi2.sf(chi_square, dof)) if dof > 0 else None,
+            "residual_standard_deviation": None}
+    else:
+        out["goodness_of_fit"] = {"dof": dof, "chi_square": None, "reduced_chi_square": None, "probability": None,
+                                  "residual_standard_deviation": math.sqrt(chi_square / dof) if dof > 0 else None}
     if not free:
         return out
-    Js = J[:, free]                                    # range-scaled columns: the identifiability matrix
-    _, s, vt = np.linalg.svd(Js, full_matrices=False)
-    out["singular_values"] = [float(v) for v in s]
-    largest = s[0] if len(s) else 0.0
-    determined = s > NOT_DETERMINED * largest if largest > 0 else np.zeros(len(s), dtype=bool)
-    for k in np.flatnonzero(~determined):
-        v = vt[k]
-        v = v * (1.0 if v[np.argmax(np.abs(v))] >= 0 else -1.0)
-        w = v * ranges[free]
-        w = w / np.linalg.norm(w)
-        members = [parameters[free[j]].name for j in range(len(free)) if abs(v[j]) > DIRECTION_WEIGHT]
-        out["in_undetermined"].update(members)
-        out["not_determined"].append({"ratio": float(s[k] / largest) if largest > 0 else 0.0,
-                                      "scaled": {parameters[free[j]].name: float(v[j]) for j in range(len(free))},
-                                      "si": {parameters[free[j]].name: float(w[j]) for j in range(len(free))},
-                                      "parameters": members})
-    vd, sd = vt[determined], s[determined]
-    cov_scaled = (vd.T / sd ** 2) @ vd                # (J^T J)^-1 on the determined directions
-    cov = cov_scaled * np.outer(ranges[free], ranges[free])
-    if not settings["absolute"]:
-        out["scale"] = float(r @ r / out["dof"])
-        cov = cov * out["scale"]
-    shown = [j for j in range(len(free)) if parameters[free[j]].name not in out["in_undetermined"]]
-    for a in shown:
-        for b in shown:
+    cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"])
+    for a in range(len(free)):
+        for b in range(len(free)):
             out["covariance"][free[a]][free[b]] = float(cov[a, b])
-    for a in shown:
+    for a in range(len(free)):
         out["standard_error"][free[a]] = math.sqrt(cov[a, a])
-    for a in shown:
-        for b in shown:
+    for a in range(len(free)):
+        for b in range(len(free)):
             sa, sb = out["standard_error"][free[a]], out["standard_error"][free[b]]
             rho = float(cov[a, b] / (sa * sb)) if sa > 0 and sb > 0 else None
             out["correlation"][free[a]][free[b]] = rho
             if a < b and rho is not None and abs(rho) > STRONG_CORRELATION:
-                out["strongly_correlated"].append({"pair": [parameters[free[a]].name, parameters[free[b]].name],
-                                                   "correlation": rho})
+                out["strongly_correlated"].append({"pair": [names[free[a]], names[free[b]]], "correlation": rho})
     return out
 
 
@@ -859,6 +916,10 @@ class FitResult:
     history: list[dict]
     timings: dict = field(compare=False)
     document: dict | None = field(default=None, repr=False)
+    #: the ratio judged, its threshold and what the threshold came from
+    identifiability: dict = field(default_factory=dict)
+    #: dof, chi_square, reduced_chi_square and probability (sigma given) or residual_standard_deviation
+    goodness_of_fit: dict | None = None
 
     @property
     def converged(self) -> bool:
@@ -871,8 +932,8 @@ class FitResult:
                 "strongly_correlated": self.strongly_correlated, "conditional_on": self.conditional_on,
                 "residuals": self.residuals, "cost": self.cost, "level": self.level, "sigma": self.sigma,
                 "dof": self.dof, "scale": self.scale, "quantile": self.quantile, "jacobian": self.jacobian,
-                "starts": self.starts, "evaluations": self.evaluations, "history": self.history,
-                "timings": self.timings}
+                "identifiability": self.identifiability, "goodness_of_fit": self.goodness_of_fit, "starts": self.starts, "evaluations": self.evaluations,
+                "history": self.history, "timings": self.timings}
 
     def save(self, out) -> Path:
         """Write fit.json and, for a document model with an optimum, the fitted document as model.json."""
@@ -901,8 +962,23 @@ class FitResult:
             if p["flags"]:
                 line += f"; {'; '.join(p['flags'])}"
             lines.append(line)
+        gof = self.goodness_of_fit
+        if gof is not None and gof["reduced_chi_square"] is not None:
+            lines.append(f"  goodness of fit: chi-square {gof['chi_square']:.6g} with {gof['dof']} degrees of freedom, "
+                         f"reduced {gof['reduced_chi_square']:.4g}, probability {gof['probability']:.3g}")
+            if gof["probability"] < MISFIT_PROBABILITY:
+                lines.append(f"  {MISFIT_WORDS}")
+        elif gof is not None and gof["residual_standard_deviation"] is not None:
+            lines.append(f"  goodness of fit: residual standard deviation s = {gof['residual_standard_deviation']:.6g} "
+                         f"with {gof['dof']} degrees of freedom")
+        idf = self.identifiability
+        if idf.get("ratio") is not None:
+            lines.append(f"  identifiability: singular value ratio {idf['ratio']:.3g} of the unit-column Jacobian, "
+                         f"threshold {idf['threshold']:.3g} (max({idf['floor']:g}, {idf['factor']} x output noise / "
+                         f"step))")
         if self.conditional_on:
-            lines.append(f"  the covariance is conditional on {', '.join(self.conditional_on)} held at the bound")
+            lines.append(f"  the others' covariance is conditional on {', '.join(self.conditional_on)} held at the "
+                         "fitted value")
         for d in self.not_determined:
             combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
             lines.append(f"  not determined by the data: {combo} (scaled; singular value ratio {d['ratio']:.2g})")
@@ -978,7 +1054,7 @@ def fit(spec, model=None, workers=None) -> FitResult:
                     got = m.evaluate([x, *pts])
                     best["jacobians"][key] = combine(got[0], got[1:])
                 return best["jacobians"][key]
-            uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings)
+            uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings, jac)
     finally:
         m.close()
     return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
@@ -1001,17 +1077,17 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
     for j, p in enumerate(parameters):
         entry = {"name": p.name, "path": p.path, "unit": p.unit, "value": None, "value_si": None, "text": None,
                  "standard_error": None, "standard_error_si": None, "interval": None, "interval_si": None,
-                 "at_bound": None, "flags": []}
+                 "at_bound": None, "conditional_on": [], "flags": []}
         if x is not None:
             si = p.si(float(x[j]))
             entry["value_si"] = float(si)
             entry["value"] = float(p.in_unit(si))
             entry["text"] = p.text(si) if p.path is not None else None
-            side = best["active"][j]
-            if side != 0:
-                entry["at_bound"] = "lower" if side < 0 else "upper"
-                entry["flags"].append(f"at the {entry['at_bound']} bound")
             if unc is not None:
+                side = unc["side"][j]
+                if side != 0:
+                    entry["at_bound"] = "lower" if side < 0 else "upper"
+                    entry["flags"].append(f"at the {entry['at_bound']} bound")
                 if p.name in unc["in_undetermined"]:
                     entry["flags"].append("not determined")
                 se = unc["standard_error"][j]
@@ -1030,6 +1106,9 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                     if p.name in c["pair"]:
                         other = c["pair"][1] if c["pair"][0] == p.name else c["pair"][0]
                         entry["flags"].append(f"strongly correlated with {other}")
+                if se is not None and unc["conditional_on"]:
+                    entry["conditional_on"] = list(unc["conditional_on"])
+                    entry["flags"].append(f"conditional on {', '.join(unc['conditional_on'])}")
         out_params.append(entry)
     if x is not None:
         model_values, r = m.cache[m.key(x)]
@@ -1051,4 +1130,5 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      None if unc is None else unc["dof"], None if unc is None else unc["scale"],
                      None if unc is None else unc["quantile"], [] if unc is None else unc["conditional_on"],
                      dict(jac), starts, m.runs, m.history,
-                     {"total_seconds": total, "run_seconds": m.run_seconds}, document)
+                     {"total_seconds": total, "run_seconds": m.run_seconds}, document,
+                     {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"])
