@@ -3006,13 +3006,16 @@ tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with 
   otherwise evenly spaced, the first and the last included). State 0 is the initial state, and every state is at a
   study time. **Over time** draws each species' total amount Σ wᵢ cᵢ in mol per metre of depth (wᵢ the lumped nodal
   area) at every study time.
-- **Not yet.** The run's progress (simulated time, accepted steps) is not shown while it runs. The species list and
-  the stoichiometry, orders, Arrhenius records, surface reactions, per-element balances and the flow block are
-  edited in the document.
+- **Progress.** A run in time shows its progress beside **Cancel** (the shell's progress line): the time reached of
+  the last study time, the accepted and rejected steps and the seconds so far, reported by the kind's solve after
+  each accepted step (it only reads; the result is the same without it). A steady run shows none.
+- **In the document.** The species list and the stoichiometry, orders, Arrhenius records, surface reactions,
+  per-element balances and the flow block are edited in the document.
 
 Checks: `tests/simcase/test_studio_physics2d_species.py` (the route against `simcase.run`, the record against the
 result at every kept instant, the kept instants, the bound and the size estimate, nine refusals and a solve that does
-not converge, Cancel, the record fixtures), `tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
+not converge, Cancel, the progress of a run in time through the status route, the record fixtures),
+`tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
 setters' units against the reader, a refusal and a warning at their rows, sessions and an older Studio's refusal) and
 `studio_physics2d_species.cjs` (the setters write the shipped tube, each setter and its removal, the refusals, what is
 kept as written, words). The record fixtures, the steady tube and three instants of the filling tube on stored
