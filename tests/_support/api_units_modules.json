@@ -49,6 +49,8 @@
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
       "galerkin.fracture",
+      "galerkin.fracture3d",
+      "galerkin.crack_growth",
       "galerkin.adaptive",
       "galerkin.adaptive3d",
       "galerkin.semiconductor",
