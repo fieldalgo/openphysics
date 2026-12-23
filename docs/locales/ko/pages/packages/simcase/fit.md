@@ -206,6 +206,18 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
 적은 행(σ가 없으면 많지 않은 행), 호출 가능 객체에 준 `workers`. 첫 실행에서는 결과가 `summary.json`의
 스칼라 하나가 아니거나, 단위가 그 결과의 물리량의 단위가 아닌 행을 거부합니다.
 
+## 맞춤 없는 검사와 차분
+
+프런트엔드를 위해(Studio의 [맞춤 페이지](studio_fit.md)는 이것들과 `fit`만 씁니다):
+
+- `fit_check(spec, model)`: 실행 없는 맞춤 자신의 검사. `{"rows", "parameters"}`(각각 `name`, `path`, `unit`,
+  `quantity`, 범위, `range`와 사상 `si(u)`, `scaled(si)`, `text(si)`), 아니면 그 경로의 `FitError`.
+- `fit_parameter(tree, path)`: 잎 하나의 판정 `{"value", "quantity", "refusal"}`, 값이 없으면 `None`.
+- `fit_difference_points(x0, step, scheme)`: 축척한 점에서 야코비안 하나의 점들(맞춤의 규칙),
+  `combine(f0, values)`와 한쪽 차분 표시.
+- `fit_read(summary, result)`: 실행 요약에서 데이터 행의 `(value, unit)`.
+- `fit(..., on_run=f)`: 문서 실행마다 `f(point, summary)`(실패한 실행은 `summary`가 `None`).
+
 ## 작업자 프로세스
 
 `fit(spec, workers=N)`은 문서 모델의 모든 실행을 N개의 작업자 프로세스에서 돌립니다. 작업자는

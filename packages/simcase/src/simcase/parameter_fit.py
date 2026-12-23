@@ -53,7 +53,8 @@ from physmat import units
 
 from .diagnostics import DocumentError
 
-__all__ = ["fit", "FitResult", "FitError", "SCHEMES", "STATUSES", "FORMAT"]
+__all__ = ["fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
+           "SCHEMES", "STATUSES", "FORMAT"]
 
 FORMAT = "simcase-fit-v1"
 #: finite-difference schemes of the Jacobian
@@ -713,6 +714,8 @@ class _Model:
         self.runs = 0
         self.run_seconds = 0.0
         self.bound = False
+        #: called with (point, summary or None) after each document run (``fit``'s ``on_run``)
+        self.on_run = None
         #: without sigma, every residual is divided by this data scale: the spread of the data in SI (their rms when
         #: they do not spread, else 1); 1 with sigma
         self.data_scale = 1.0
@@ -818,6 +821,8 @@ class _Model:
                     out.append(("ok", optimization._run_point(point, self.max_nodes)))
                 except Exception as exc:              # noqa: BLE001 - recorded and reported, never hidden
                     out.append(("failed", f"{type(exc).__name__}: {exc}"))
+                if self.on_run is not None:
+                    self.on_run(point, out[-1][1] if out[-1][0] == "ok" else None)
             return out
         from .points import WorkerPool
         if self.pool is None:
@@ -827,6 +832,9 @@ class _Model:
         def finish(entry: dict) -> None:
             found[entry["index"]] = ("ok", entry["summary"]) if entry["status"] == "ok" else ("failed", entry["error"])
         self.pool.run(points, self.max_nodes, finish)
+        if self.on_run is not None:
+            for point, (status, value) in zip(points, found):
+                self.on_run(point, value if status == "ok" else None)
         return found
 
     def close(self) -> None:
@@ -1216,7 +1224,7 @@ class FitResult:
 
 # -- the driver -------------------------------------------------------------------------------------
 
-def fit(spec, model=None, workers=None) -> FitResult:
+def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
     """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
     CSV are relative to it).
 
@@ -1250,6 +1258,7 @@ def fit(spec, model=None, workers=None) -> FitResult:
     first = [p.scaled(p.start) for p in parameters]
     points = [first] + (starts[2] if starts is not None else [])
     m = _Model(tree, function, parameters, rows, max_nodes, workers, settings["absolute"])
+    m.on_run = on_run
     searches = []
     try:
         for i, u in enumerate(points):
@@ -1375,3 +1384,70 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      dict(jac), starts, m.runs, m.history,
                      {"total_seconds": total, "run_seconds": m.run_seconds}, document,
                      {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning)
+
+
+# -- the public helpers of a fit's checks and differences (the Studio page uses only these) -----------------
+
+def fit_check(spec, model=None) -> dict:
+    """The fit's own checks of ``spec`` (and its data file) without a run: ``{"rows": m, "parameters": [...]}``,
+    each parameter with ``name``, ``path``, ``unit``, ``quantity``, ``lower``, ``upper`` (SI), ``range`` and the
+    maps ``si(u)``, ``scaled(si)``, ``text(si)`` between the scaled box and the document; or ``FitError`` at its
+    path, as ``fit`` would refuse it before any run."""
+    from .optimization import OptimizationError, _starts
+    spec, tree, _function, _nodes, base = _load(spec, model)
+    parameters = _parameters(spec, tree)
+    rows = _rows(spec, tree is None, base)
+    _settings(spec, parameters, rows)
+    _jacobian(spec, tree)
+    try:
+        _starts(spec, len(parameters))
+    except OptimizationError as exc:
+        raise FitError(exc.spec_path, _words(exc)) from None
+    return {"rows": len(rows), "parameters": parameters}
+
+
+def fit_parameter(tree: dict, path: str) -> dict | None:
+    """A document leaf as a fit parameter: ``{"value": its text, "quantity": the quantity it is read as or None,
+    "refusal": None or the DocumentError ``fit`` refuses the path with (a geometry value, a leaf the sweep
+    refuses, a value without a known quantity; a FitError at ``parameters[0].path``)}``; ``None`` when the path
+    holds no value. The bounds are not judged (the leaf's own value is both)."""
+    from .optimization import tree_value
+    from .uncertainty_analysis import UncertaintyError, _resolve
+    try:
+        value = tree_value(tree, path)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+    text = value if isinstance(value, str) else repr(value)
+    out = {"value": text, "quantity": None, "refusal": None}
+    try:
+        _parameters({"parameters": [{"name": "p", "path": path, "lower": text, "upper": text}]}, tree)
+    except FitError as exc:
+        if exc.spec_path.endswith(".path"):
+            out["refusal"] = exc
+    except DocumentError as exc:
+        out["refusal"] = exc
+    if out["refusal"] is None:
+        try:
+            out["quantity"] = _resolve(tree, path, "parameters[0].path")[1]
+        except (UncertaintyError, DocumentError):
+            pass
+    return out
+
+
+def fit_difference_points(x0, step: float, scheme: str):
+    """``(points, combine, one_sided)`` of one Jacobian at the scaled point ``x0``, by the fit's own rule (SciPy's
+    steps, at the bounds of the box [0, 1]): ``combine(f0, values)`` gives the columns; ``one_sided[j]`` says
+    whether column j is a one-sided difference (always so for ``"forward"``)."""
+    import numpy as np
+    x0 = np.asarray(x0, dtype=float)
+    points, combine = _difference_points(x0, step, scheme)
+    if scheme == "forward":
+        one_sided = np.ones(len(x0), dtype=bool)
+    else:
+        _h, one_sided = _steps(x0, np.full(len(x0), step), 1, "2-sided", np.zeros(len(x0)), np.ones(len(x0)))
+    return points, combine, one_sided
+
+
+def fit_read(summary: dict, result: str) -> tuple[float, str]:
+    """``(value, unit)`` of a data row's ``result`` path in a run's summary, as the fit reads it."""
+    return _read(summary, result, "result")
