@@ -109,7 +109,8 @@ The criteria were registered before the code. Measured on Linux, Python 3.12, Nu
   of the graded mesh family; on levels 1, 2 and 3 the last change is 3.5e-4, above the 1e-4. B2 uses level 3, because
   on uniform meshes the clamp-corner error hides the slenderness effect; ν = 0 was added next to 0.3.
 - **B3.** The cantilever's difference is of first order: the real fringe field at the tip, which the beam equation lacks.
-- **Not a gate.** No published static 2D pull-in value could be confirmed at its source, so none is used.
+- **Not a gate.** No published static 2D pull-in value could be confirmed at its source when the criteria were set, so none is used here.
+  A comparison with another program's solution came later: [a microresonator pulled by an electrode](verification_collection.md#a-microresonator-pulled-by-an-electrode).
 
 Fault injections: a reversed force, an unmoved gap, ν left out and linear strain in place of Green–Lagrange fail the column
 check. Leaving the interior-mesh part out of the force on the solid is caught by B4 only: it changes the cantilever's
