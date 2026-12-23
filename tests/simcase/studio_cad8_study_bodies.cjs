@@ -74,7 +74,9 @@ test('both bodies: a shared vertex takes the volume-weighted mean of both, as th
 test('which bodies are shown, and when the map is partial',()=>{
  const hidden=new Set(['body6','gone']);
  assert.deepEqual(M.shownBodies(record,hidden),{bodies:['body3','body6'],shown:['body3'],partial:true});
- assert.deepEqual([...hidden],['body6'],'a name the record does not have is dropped');
+ // stage 8 (item 9, step d): one set for every result shown; a name this record lacks is kept and ignored here
+ assert.deepEqual([...hidden],['body6','gone'],'a name the record does not have is kept for the other runs');
+ assert.deepEqual(M.shownBodies(record,new Set(['gone'])),{bodies:['body3','body6'],shown:['body3','body6'],partial:false},'and is not a partial map');
  assert.deepEqual(M.shownBodies({...record,field:undefined},new Set(['body3'])),{bodies:[],shown:[],partial:false});
  assert.deepEqual(M.partialScaleText(['body3'],'0–2 V'),{en:' · colour scale over the surface of the bodies shown (body3); the whole run: 0–2 V',
   ko:' · 색 범위: 보이는 바디(body3)의 표면; 실행 전체: 0–2 V'});
