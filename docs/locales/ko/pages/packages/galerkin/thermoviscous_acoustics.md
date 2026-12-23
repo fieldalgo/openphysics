@@ -68,6 +68,8 @@ Berggren, Bernland, Noreland, *J. Comput. Phys.* **371**, 633 (2018)의 식 (26b
 
 - 한 태그에는 조건 하나만 주며, 조건이 있는 두 태그가 같은 변을 가질 수 없습니다. 구동이 점착 벽과 공유하는 모서리에서는 벽을 따르는
   성분이 남고 벽을 향하는 성분은 막히므로, 피스톤은 부피 속도를 온전히 전달합니다. 구동은 미끄럼 벽보다 우선합니다. 전달된 흐름은 `acoustic_volume_velocity`에 있습니다.
+- 전체 모델의 임피던스 끝은 고른 속도를 요구하지만, 끝이 점착 벽과 만나는 모서리에서 기체는 멈춰 있습니다. 풀이가 그 모서리 요소의 흐름을 메우므로, 끝에서
+  이어진 조각마다 고른 압력 p가 어떤 메시에서나 평균 속도 p/Z를 만듭니다.
 - `coordinate_system="axisymmetric"`은 메시를 (r, z)로 읽습니다. 축 r = 0에는 조건이 필요 없습니다. 파워는 깊이 1 m당
   값(`viscous_dissipation_per_depth`, W/m)이 아니라 한 바퀴 전체의 합(`viscous_dissipation`, W)입니다.
 - `bulk_viscosity` μ_B를 생략하면 0입니다. `isobaric_expansion_coefficient` α를 생략하면 이상 기체의 1/T0를 씁니다. 이 값이 어떤 기체에도 없는

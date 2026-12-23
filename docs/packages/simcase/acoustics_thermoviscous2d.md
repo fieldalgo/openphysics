@@ -33,7 +33,7 @@ The slit's physics and mesh:
 }
 ```
 
-`python -m simcase run examples/simcase/thermoviscous_slit.json` gives transmission losses of 0.363, 0.470 and 0.745 dB.
+`python -m simcase run examples/simcase/thermoviscous_slit.json` gives transmission losses of 0.363, 0.471 and 0.746 dB.
 
 > **The microphone gap is thinner than the model likes.** At 2 µm the mean free path of air (0.067 µm) is no longer small, and
 > the gas slips along the walls. First-order slip multiplies the viscous flow of a slit of height h by 1 + 6·0.067 µm/h: 1.05 at
@@ -114,9 +114,9 @@ from the solver.
 | Check | Threshold | Measured |
 |---|---|---|
 | D1 `run` against a direct engine call, every example | identical bytes | identical |
-| D2 slit input impedance against a transmission line | 2e-2 | 8.1e-3 |
+| D2 slit input impedance against a transmission line | 2e-2 | 1.3e-3 |
 | D2b slit wavenumber from two lengths, 1, 3, 10 kHz: K, Im K | 5e-3, 1e-2 | 1.5e-4, 4.5e-4 |
-| D3 slit viscous and thermal loss, each | 3e-2 | 9.1e-3 |
+| D3 slit viscous and thermal loss, each | 3e-2 | 1.8e-2 |
 | D4 mean pressure of the squeezed gap, 1, 10, 100 kHz | 1e-2 | 2.2e-3 |
 | D5 resonator, `boundary_layer` against `resolved`: resonance, Q | 1 %, 10 % | 0.09 %, 1.5 % |
 | D7 power identity | 1e-10 | 8.6e-12 |
@@ -125,7 +125,7 @@ from the solver.
 | D9 the same slit in µm; twice the drive | 1e-10; 1e-12 | 0; 0 |
 | D10 to D12 warnings, refusals, saved files | exact | all |
 
-- D2 keeps the effect of the slit's ends, which the transmission line lacks. D2b compares two lengths, each with two end impedances, so the ends cancel.
+- D2 and D3 keep the effect of the slit's ends, which the transmission line lacks: the flat velocity at the impedance end costs extra viscous loss. D2b compares two lengths, each with two end impedances, so the ends cancel.
 - Eight registered errors put into the code each fail a check. A reversed velocity fails D4 but not D2, whose example has no velocity drive.
 - `tests/simcase/test_acoustics_thermoviscous2d.py` runs D2b at two frequencies and D5 at three, on a coarser wall mesh. The registered runs are
   `document_slit` and `document_resonator` of `studies/thermoviscous_acoustics_judgement.py`.
