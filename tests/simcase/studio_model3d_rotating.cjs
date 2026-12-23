@@ -46,6 +46,20 @@ test('the document opens on the 3D page; a value keeps the form it is written in
  assert.deepEqual(e(R.setValue(doc,'mode_count','4')).traction,e(doc).traction);
 });
 
+test('supports by component are shown, count as supports and stay as the file has them',()=>{
+ const doc=document({prescribed_displacement:{x0:{y:'0 mm',z:'0 mm'},x1:{x:'0 mm'}},prestress_displacement:{'stack.sub.x1':{x:'0 mm'}}});delete doc.physics.rotor.supports;
+ const rows=V.waveRows(doc),of=k=>rows.find(r=>r.key===k);
+ assert.equal(of('wave').note,'');assert.ok(rows.every(r=>!r.problem));                    // not "not set: add a support"
+ assert.deepEqual(rows.filter(r=>/component/.test(r.key)).map(r=>[r.key,r.label,r.note]),[['wave:component_support:x0',R.STRINGS.en.component_support,'x0 · y, z'],
+  ['wave:component_support:x1',R.STRINGS.en.component_support,'x1 · x'],['wave:static_component:stack.sub.x1',R.STRINGS.en.static_component,'stack.sub.x1 · x']]);
+ for(const key of ['prescribed_displacement','prestress_displacement'])assert.ok(R.KEPT.includes(key),key);
+ const held=d=>[d.physics.rotor.prescribed_displacement,d.physics.rotor.prestress_displacement];
+ for(const next of [R.setValue(doc,'mode_count','4'),R.setSupport(doc,'z1','fixed'),R.removeSupport(R.setSupport(doc,'z1','fixed'),'z1')])assert.deepEqual(held(next),held(doc));
+ for(const [path,key] of [['prescribed_displacement.x0.y','component_support:x0'],['prescribed_displacement.x1','component_support:x1'],['prestress_displacement.stack.sub.x1.x','static_component:stack.sub.x1'],['prescribed_displacement','']])
+  assert.deepEqual([...R.markedRotatingRows(`physics.rotor.${path}`)],[key?`wave:${key}`:'wave'],path);
+ const bare=document();delete bare.physics.rotor.supports;assert.equal(V.waveRows(bare).find(r=>r.key==='wave').problem,true);
+});
+
 test('RS10: the refused value is marked in the tree',()=>{
  const doc=document({prestress_supports:{z1:'fixed'},traction:{z1:['1 Pa','0 Pa','0 Pa']}}),marked=path=>V.waveRows(doc,{run:{ok:false,path}}).filter(r=>r.problem).map(r=>r.key);
  assert.ok(V.waveRows(doc).every(r=>!r.problem));
