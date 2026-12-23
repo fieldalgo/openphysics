@@ -35,6 +35,8 @@ NO_LOAD = 1e-13
 IMBALANCE = 1e-9
 #: shift for a free wheel, relative to the Rayleigh quotient of a uniform dilatation
 SHIFT = 1e-4
+#: an elastic eigenvalue below this fraction of the same quotient is a mechanism, not a vibration
+MECHANISM = 1e-10
 
 
 @dataclass(frozen=True, eq=False)
@@ -383,7 +385,8 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     """The ``mode_count`` lowest natural frequencies and modes in each harmonic index of a wheel of equal sectors.
 
     Geometry, materials and supports are those of ``solve_cyclic_elasticity_3d``; supports are zero and may be left out. Rigid
-    motions of a free or partly held wheel count as modes and come first, with frequency exactly 0. ``harmonic_indices``
+    motions of a free or partly held wheel count as modes and come first, with frequency exactly 0; more of them than a
+    connected wheel has, from parts that share no node, are refused. ``harmonic_indices``
     selects indices from 0 to N/2 (default: all). Every index other than 0 and N/2 stands for two wheel modes of equal
     frequency. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
     """
@@ -422,6 +425,11 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         k, m = _cyclic3d.hermitian(basis, stiffness), _cyclic3d.hermitian(basis, mass)
         weight = np.asarray(abs(basis).power(2).sum(axis=0)).ravel()
         motions = sector.free_motions(n, held)
+        expected = sector.free_motions(n, held, one_body=True).shape[1]
+        if motions.shape[1] > expected:
+            raise ValueError(f"harmonic index {n} has {motions.shape[1]} rigid motions where a connected wheel with these supports "
+                             f"has {expected}: the sector mesh has {sector.part_count} parts that share no node; join them, or "
+                             "solve them separately")
         rigid = (_cyclic3d.adjoint(basis) @ motions) / weight[:, None]
         if sector.is_real(n):
             rigid = rigid.real
@@ -430,6 +438,9 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         except _pencil3d.Singular as exc:
             raise ValueError(f"the stiffness of harmonic index {n} is singular beyond its rigid motions ({exc}): a part can "
                              "move without strain, for example about nodes shared by two parts") from None
+        if np.any(eigenvalues[rigid_count[row]:] < MECHANISM * shift / SHIFT):
+            raise ValueError(f"harmonic index {n} has a motion without strain beyond its rigid ones: two parts can turn about "
+                             "nodes they share, such as a common line")
         elastic, inertial = k @ vectors, (m @ vectors) * eigenvalues
         scale = np.linalg.norm(abs(k) @ np.abs(vectors), axis=0)
         residual[row] = np.linalg.norm(elastic - inertial, axis=0) / np.where(

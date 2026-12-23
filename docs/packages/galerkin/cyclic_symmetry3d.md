@@ -95,6 +95,7 @@ accuracy against a closed form.
 - Heat conduction has constant conductivity: no radiation, natural convection or thermal contact.
 - Linear elasticity, small displacements, no damping. Prestress and gyroscopic effects are not included.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
-- Two parts that share only nodes along a line can form a hinge. It is refused as a singular system.
+- Parts of a sector that share no node are refused in modes, with the number of extra rigid motions. Two parts that share only
+  nodes along a straight line form a hinge and are refused too.
 
 [Structural modes](structural_modes3d.md) · [Elasticity](elasticity3d.md) · [Substructuring](substructuring3d.md)
