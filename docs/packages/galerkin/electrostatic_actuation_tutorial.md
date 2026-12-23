@@ -42,10 +42,17 @@ python examples/galerkin/beam_pull_in.py --output beam_pull_in.png
 | 1152 triangles (drawn) | 135.48 V | 41.0% of the gap |
 | Stiff plate on a spring | 120.5 V | 33.3% of the gap |
 
-The last row is the textbook estimate `V = √(8 k g³ / (27 ε₀))`, with `k` the beam's stiffness under an even load. It is 11% low
-here, mainly for two reasons. Only the middle of a real beam comes close to the plate, and a clamped beam is stretched as it bends.
+The last row is the textbook estimate `V = √(8 k g³ / (27 ε₀))`. It replaces the beam by a flat, stiff plate on a spring; `k` is the
+spring's stiffness per area, chosen so that an even load moves the plate as far as the middle of the beam, and `g` is the gap.
 
-`stability_limit_electric_potential` is the voltage up to which the solver found the states stable. Here it equals pull-in. With a
+**Why is the estimate 11% low?** The plate comes down as a whole, so the gap closes everywhere at once and the pull grows over the
+whole area. The beam is held at its ends: only its middle comes close to the ground, and near the clamps the gap stays almost open. At
+the same drop of the middle the beam is therefore pulled less than the plate, and it takes more voltage to make it snap. A separate
+thin-beam calculation, not part of the script, puts numbers on this: the bent shape alone raises 120.5 V to 133.8 V. The beam also gets
+longer as it bends, which stiffens it, and that adds only about 2 V more.
+
+A state is **stable** when the beam returns to it after a small push. `stability_limit_electric_potential` is the voltage up to which
+the solver found the states stable. Here it equals pull-in. With a
 soft, thick layer it can be lower, and then it is the one to use.
 
 ## 3. Change one input
@@ -55,11 +62,19 @@ Edit one constant at the top of a copy of the script. These values are from the 
 | Change | Pull-in voltage | Plate on a spring |
 |---|---|---|
 | Original | 135.7 V | 120.5 V |
-| `GAP = 0.5e-6` (half the gap) | 38.3 V | 42.6 V |
+| `GAP = 0.5e-6` (half the gap) | 47.5 V | 42.6 V |
 | `LENGTH = 200e-6` (twice the length) | 34.0 V | 30.1 V |
 
-Twice the length needs only a quarter of the voltage. With half the gap the estimate is too high instead of too low, so do not rely
-on it for the direction of the error.
+Twice the length needs only a quarter of the voltage, and half the gap about a third. The estimate stays 10 to 11% low, because the
+bent shape of the beam is nearly the same in all three cases.
+
+**What can go wrong**
+
+- **The edge between the regions misses the mesh lines.** The solver takes whole triangles as beam or gap. If the mesh has no line at
+  the height of the gap, the model silently gets another gap. In a trial, half the gap on evenly spaced rows gave 38.3 V instead of
+  47.5 V, without any message. The script stretches its rows to fit; check this first in your own mesh.
+- **A voltage above pull-in.** Asking `solve_electrostatic_actuation_2d` for one raises `PullInError`. That is the answer, not a failure.
+- **Reading the dashed part as a safe state.** Use only the solid part of the curve, and keep a margin to its end.
 
 ## 4. Know the limits
 
