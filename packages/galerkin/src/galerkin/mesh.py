@@ -81,6 +81,7 @@ class Mesh:
     def region_names(self) -> list[str] | None:
         """The name of each region number, each name once; assigning checks that too, a change inside the list does not."""
         return self.__dict__["region_names"]
+        """The name of each region number, each name once; assigning checks that too."""
 
     @region_names.setter
     def region_names(self, names):
