@@ -113,11 +113,20 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   `generated_heat_rate_per_depth`, `prescribed_heat_rate_per_depth`(질량 항을 포함한, 모든 지정 온도 자유도의 일관
   반력 합), `reaction_heat_rate_per_depth` {태그: (S,)}(태그마다의 같은 합; 두 태그에 걸친 자유도는 둘 다에 셈),
   `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`,
-  `advective_heat_rate_per_depth`(int rho_c u . grad T: Taylor–Hood의 발산 결함, 0이 아니며 보고만 함),
+  `advective_heat_rate_per_depth`(int rho_c u . grad T. 이것은 `enthalpy_outflow_per_depth`(경계에서의
+  int rho_c T u . n, 바깥 방향)와 `divergence_heat_defect_per_depth`(−int rho_c T div u: Taylor–Hood 속도는 P1에
+  대해서만 발산이 없으므로 이 가짜 열원은 0이 아님)의 합),
   `residual_heat_rate_per_depth`(자유 온도 행 잔차의 합, Newton이 남긴 것), `heat_rate_imbalance_per_depth`와
   `relative_energy_balance`(저장에서 다른 항을 뺀 것을 가장 큰 항이나 총 반력·총 저장·총 대류 열로 나눈 값. 알짜 항이
-  사라지는 대칭 문제를 그 반올림에 대어 재지 않으려는 것). 자유 행 잔차가 항의 하나이므로, 이 항등식은 Newton이
-  어디서 멈추든 반올림까지 성립합니다.
+  사라지는 대칭 문제를 그 반올림에 대어 재지 않으려는 것). 자유 행 잔차와 발산 결함이 모두 항에 들어 있으므로, 이
+  항등식은 Newton이 어디서 멈추든, 발산 결함이 얼마든 반올림까지 성립하며 어느 것도 보여 주지 못합니다.
+  `relative_heat_defect`가 보여 줍니다: 저장 열을 경계를 지나는 열(발생, 반력, 열유속, 대류, 엔탈피 유출)과 견준 것,
+  곧 결함과 자유 행 잔차를 합친 것을 가장 큰 항으로 나눈 값입니다. 이 값이 1e-3을 넘는 단계는 둘을 함께 알리는
+  "heat balance" 경고를, 자유 행이 가장 큰 항의 1e-3을 넘는 총 잔차(|잔차| 합의 절반)를 남긴 단계는 "Newton's
+  residual" 경고를 냅니다(대칭 공동에서는 알짜 합이 상쇄됨). SUPG 없는 8 × 8, Ra 1e6의 닫힌 공동을 T = 0에서 시작하면
+  결함이 저장 열의 8.5 %입니다(relative_heat_defect 0.17, relative_energy_balance 7.7e-15).
+  `newton_tolerance=0.5`, dt 0.01이면 한 번씩 푼 5단계 뒤 속도가 478 % 틀리는데 수지는 1.5e-14입니다. 둘 다 경고되고,
+  T1a, T3b(i), 이 문서의 예제는 경고되지 않습니다(1e-14). 1e-3이라는 수준은 이 측정 뒤에 골랐습니다.
 - `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,)(time[1:]에서)를
   P2/P1 필드에서 계산합니다(유체 밖의 탐침은 속도 0, 압력 NaN). `fields_at(points, level)`은 저장한 수준을 같은
   방식으로 계산합니다(상태를 다른 메시로 넘길 때 씀).
