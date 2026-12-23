@@ -3732,6 +3732,13 @@
   - **다음 조치:** "다음 걸음은 galerkin의 그 엔진 변경이며, 판정 전에 새 사례로 기준을 등록합니다; 위 T3b의 기록은 그대로 둡니다."
   - **영향:** 3D 몸체의 접촉, 마찰 없음 또는 Coulomb 마찰(`mechanics.contact3d`): 확립되지 않음: "마지막 1e-4 이하"
 
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_crack3d.md#검증)): 검사: C3; 경우: 같음, h를 줄이면 줄어듦; 문턱: 줄어듦; 측정: **등록, 미충족**: 0.45 % 다음 0.47 %
+  - **원인:** TODO
+  - **다음 조치:** TODO
+  - **영향:** TODO
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_explicit3d.md#검증)): 검사: G4; 경우: 1 m/s로 강체벽에 던진 1000 × 50 × 50 mm 자유 강철 막대, 12.5 mm 메시(사면체 13,704개); 기준: 접촉 시간 2 L/c의 1.5 % 이내; 반발 1 % 이내; 접촉 충격량이 ρcVA의 1 % 이내; 측정: +0.00 % / +0.00 %(출력 간격 0.5 %); 반발은 접촉 간격 상한 아래에서 **등록했으나 미충족**: 0.98886 / 0.98934(아래); 충격량 **등록했으나 미충족**: −1.95 % / −1.93 %(아래)
@@ -4350,3 +4357,10 @@
   - **항목이 아닌 이유:** 미충족·판정 불가 기준을 한곳에 모은 등록부 페이지로 가는 안내 문장이며, 결과 항목 자체가 아닙니다.
 
 <!-- register:end -->
+
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_crack3d.md#검증)): 검사: C3; 경우: 같음, h를 줄이면 줄어듦; 문턱: 줄어듦; 측정: **등록, 미충족**: 0.45 % 다음 0.47 %
+  - **원인:** "두 오차 모두 상자 크기가 유한한 영향에 이미 가깝습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 상자 안 균열의 응력 확대 계수(`mechanics.crack3d`): 확립되지 않음: "0.45 % 다음 0.47 %"

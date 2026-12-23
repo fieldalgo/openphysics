@@ -120,7 +120,7 @@ def _refuse(message: str, path: str, code: str = CODE):
 #: the types whose documents must name a background material, so the void background of ``layers_hint`` is refused
 BACKGROUND_TYPES = frozenset({"em.driven3d", "em.cavity3d"})
 #: the types that lay a grid of their own on the component's box: they run without meshloom
-OWN_GRID_TYPES = frozenset({"flow.mhd3d"})
+OWN_GRID_TYPES = frozenset({"flow.mhd3d", "mechanics.crack3d"})
 
 
 def layers_hint(comp, document=None) -> str:
