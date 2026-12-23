@@ -4,7 +4,7 @@
 
 The given field is not changed by the currents. Taylor-Hood velocity and pressure on tetrahedra are solved
 together with the current, which is linear in each tetrahedron, exactly divergence free in it and continuous across
-the faces, by one direct solve per step: small meshes only, so Hartmann numbers of some tens.
+the faces, by one direct solve per step: small meshes only, so Hartmann numbers up to about 100.
 Walls insulate, conduct along themselves (thin walls) or are perfect conductors.
 Not covered: meshed solid walls (only the fully developed ``galerkin.mhd_duct`` has them), heat, turbulence, time.
 Equations, limits and measured errors: docs/packages/galerkin/mhd.md. 2D: ``galerkin.mhd``.
@@ -22,16 +22,18 @@ from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
 from ._mhd_common import (Electrode, FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
+from ._mhd_ordering import MhdFactorizationWarning, Ordering
 from ._mhd_layers import THROUGH, MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["MhdConvergenceError", "MhdFlow3DResult", "MhdLayerWarning", "MhdWallWarning", "solve_mhd_flow_3d"]
+__all__ = ["MhdConvergenceError", "MhdFactorizationWarning", "MhdFlow3DResult", "MhdLayerWarning", "MhdWallWarning",
+           "solve_mhd_flow_3d"]
 
-#: measured at this size: 8.8 GB for a cube, 7.6 GB for a long duct; 1.48e5 unknowns did not fit in 14.5 GB
-MAX_UNKNOWNS = 120_000
+#: measured up to 2.86e5: at most 11.8 GB; 3.4e5 did not fit in 14.8 GB
+MAX_UNKNOWNS = 280_000
 #: the rule of the coupling terms (degree 7): exact for a field that is linear in space
 POINTS, WEIGHTS = _stokes.duffy(4)
 
@@ -49,6 +51,7 @@ class MhdFlow3DResult(ResultSurface):
     share, not part of ``joule_power``. ``charge_imbalance`` is the largest net current of a tetrahedron over sigma
     max|u| max|B| times the largest face, and ``power_imbalance`` the gap in the balance of boundary work, supplied
     electric power, viscous and Joule power and convected kinetic energy over the largest of them.
+    ``factorization`` tells which direct solve gave it, "nested dissection" or "partial pivoting".
     ``newton_residuals`` has every step, Picard first. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells
     across the layer} as in ``galerkin.mhd_duct``.
     """
@@ -73,6 +76,7 @@ class MhdFlow3DResult(ResultSurface):
     side_layer_cells: dict
     newton_residuals: tuple
     iteration_count: int
+    factorization: str
 
     BASIS = "3d"
     PER_DEPTH_KIND = "flow rates, currents and powers"
@@ -212,7 +216,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     system, problem = _flow.System(setup, density), setup.problem
     inertia = bool(np.any(density > 0))
     flow = FlowSystem(problem.A, problem.B, setup.load, setup.u, setup.free, problem.mean, setup.enclosed,
-                      system.oseen if inertia else None, system.newton_part if inertia else None)
+                      system.oseen if inertia else None, system.newton_part if inertia else None, Ordering(mesh.nodes))
     if initial_velocity is not None:
         start = real_array(initial_velocity, "initial_velocity")
         if start.shape != (mesh.num_nodes, 3):
@@ -262,6 +266,12 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     except (ValueError, MhdConvergenceError):
         warn_layers(layers, stacklevel=3)
         raise
+    if flow.ordering.failed is not None:
+        failed = flow.ordering.failed if np.isfinite(flow.ordering.failed) else None
+        reason = "broke down" if failed is None else f"left a residual of {failed:.1e}, above its limit"
+        warnings.warn(MhdFactorizationWarning(
+            f"the solve without pivoting {reason}, and the slower one with partial pivoting gave this result; check "
+            "that every electrode, wall and outlet is as intended", failed), stacklevel=3)
     if moves_the_flow(linear.nodes, electric.current(solution[0], solution[2]), field, solution[0], problem.viscosity):
         warn_layers(layers, stacklevel=3)
     return mesh, setup, flow, electric, field, layers, solution
@@ -292,7 +302,8 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     initial_velocity: (N + E, 3) m/s as ``MhdFlow3DResult.velocity``, or None to start from the flow without inertia.
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
-    and for JAX or PyTorch values, ValueError for other bad input and above 120,000 unknowns; ``MhdLayerWarning`` names
+    and for JAX or PyTorch values, ValueError for other bad input and above 280,000 unknowns, or where the
+    residual of the linear solve is too large above 120,000 equations; ``MhdLayerWarning`` names
     walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
     """
     mesh, setup, flow, electric, field, layers, (u, p, trace, history) = _solve(
@@ -317,4 +328,4 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
         MappingProxyType(_sheets(mesh.linear_mesh, electric, trace, wall_sheet_conductance)), wall_joule,
         float(supplied), electric.imbalance(current, speed*float(np.max(np.linalg.norm(field, axis=-1)))),
         power_imbalance(flow, electric, u, p, trace, joule+wall_joule, supplied), MappingProxyType(layers.hartmann),
-        MappingProxyType(layers.side), tuple(history), len(history))
+        MappingProxyType(layers.side), tuple(history), len(history), flow.ordering.used)
