@@ -356,6 +356,7 @@
     "tests/galerkin/test_hexahedra_thermoelastic.py": 76.4,
     "tests/galerkin/test_homogenization2d.py": 3.5,
     "tests/galerkin/test_homogenization3d.py": 26.4,
+    "tests/galerkin/test_homogenized_expansion3d.py": 10.0,
     "tests/galerkin/test_hyperelastic_models3d.py": 50.8,
     "tests/galerkin/test_hyperelastic_svk3d.py": 2.0,
     "tests/galerkin/test_hyperelasticity3d.py": 9.9,
