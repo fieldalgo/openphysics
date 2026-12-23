@@ -520,7 +520,7 @@ one side (FV16, 0.05 m). **Compared with the NAFEMS values quoted by the Abaqus 
 | P3-b: FV22 within 2 % | 2.30 % at most | **registered, not met** | 1.12 % at most |
 | P3-c: the shell gives the plate's frequencies on FV16 to 1e-3 | 2·10⁻¹⁰ | met | unchanged |
 
-**Mind the triangles.** Our first mesh cut the rhombus along its long diagonal, so every triangle had an angle of 135°. Cut along the short diagonal, the same number of unknowns gives half the
+**Mind the triangles.** Our first mesh cut the rhombus along its long diagonal, so every triangle had an angle of 135°. For FV15 the bound itself also leaves almost no room for a mesh: a Ritz solution of the plate with shear, which needs none, converges to 7.900, 12.812, 17.838, 18.911, 23.660 and 27.590 Hz, up to 1.45 % below the quoted values. Cut along the short diagonal, the same number of unknowns gives half the
 error; the script does that now, and `solve(n, short_diagonal=False)` is the first model. This plate element is too soft on a coarse mesh and comes from below, slowly: on 64 × 64 cells with the short
 diagonal the six frequencies of FV15 are 7.887, 12.789, 17.803, 18.860, 23.612 and 27.507 Hz, still up to 1.65 % low. Extrapolated from 16, 32 and 64 cells, modes 4 to 6 are 1.0 to 1.3 % below the quoted
 values. The test runs 8 and 16 cells with the short diagonal and allows 5 % (FV15), 1.5 % (FV16) and 3 % (FV22).
@@ -590,7 +590,7 @@ solver of the document type `mechanics.response_spectrum3d`. The test runs 4 cel
 ### Boron fibres in aluminium: effective constants
 
 A square array of boron fibres (379.3 GPa, ν = 0.1) fills 47 % of an aluminium matrix (68.3 GPa, ν = 0.3). `homogenize_elasticity` gives the stiffness of the composite from one periodic cell.
-**Compared with the values of Sun and Vaidya (1996) quoted in arXiv:1703.03930, Table 3.** Axis 1 lies along the fibres.
+**Compared with the values of Sun and Vaidya (1996) quoted in arXiv:1703.03930, Table 3.** Axis 1 lies along the fibres here. The table has the fibres along axis 3, so its G23 is our G12 (54.2 GPa) and its G12 our G23 (45.7 GPa).
 
 | Constant | Quoted | 16 cells around the fibre | 32 | 64 | Difference |
 |---|---|---|---|---|---|
