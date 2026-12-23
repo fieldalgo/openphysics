@@ -401,7 +401,8 @@ def upgrade(doc):
 _SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
-def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False, defeature_survey=None):
+def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False, defeature_survey=None,
+           face_geometry=None):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
@@ -411,6 +412,10 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
     ``defeature_survey`` (version 16 section 5.2, "The sizes a body has") names a body whose holes, fillets and
     chamfers the replay lists without removing any (the worker's ``--defeature-survey``). A value that is not of a
     body ID's form is refused with ``CAD_SCHEMA`` at ``/defeature_survey`` before the worker runs.
+
+    ``face_geometry`` (version 16 section 10, "Face geometry") true asks for each plane, cylinder, cone and sphere
+    face-table row's ``geometry`` (the worker's ``--face-geometry``); false or None is a plain replay. Any other value
+    is refused with ``CAD_SCHEMA`` at ``/face_geometry`` before the worker runs.
     """
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
@@ -419,6 +424,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
                                              and _SURVEY_BODY.fullmatch(defeature_survey)):
         return dict(ok=False, code="CAD_SCHEMA", path="/defeature_survey",
                     refused="A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -.")
+    if face_geometry is not None and not isinstance(face_geometry, bool):
+        return dict(ok=False, code="CAD_SCHEMA", path="/face_geometry", refused="face_geometry is true or false.")
     problem = check_document(doc)
     if problem:
         return problem
@@ -434,6 +441,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         args = [worker]
         if defeature_survey is not None:
             args.append(f"--defeature-survey={defeature_survey}")
+        if face_geometry is True:
+            args.append("--face-geometry")
         if for_mesh:
             args.append("--plc")
             if h_mm is not None:
