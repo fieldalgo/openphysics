@@ -306,6 +306,30 @@ def _straight_rows(mesh, solid, tags):
     return np.unique(np.array(rows, dtype=int).reshape(-1, 3), axis=0)
 
 
+_STRAIGHT_ASPECT = 2.0               # the straight interface warns above this aspect ratio of a wetted solid triangle
+
+
+def _warn_straight_aspect(solid):
+    """Warn when a solid triangle with an interface edge has an aspect ratio (longest over shortest edge) above
+    _STRAIGHT_ASPECT: the straight interface ties its edges to a linear trace, which stiffens elongated wetted
+    elements (a plate of 4:1 cells with every edge wetted is 22 % stiffer)."""
+    import warnings
+    tri = np.asarray(solid.triangles)
+    nodes = np.asarray(solid.nodes)
+    wet = {tuple(e) for e in np.sort(np.asarray(solid.boundary_edges["interface"]), axis=1).tolist()}
+    worst = 0.0
+    for t in tri.tolist():
+        edges = [tuple(sorted((t[i], t[(i + 1) % 3]))) for i in range(3)]
+        if not any(e in wet for e in edges):
+            continue
+        lengths = [float(np.hypot(*(nodes[b] - nodes[a]))) for a, b in edges]
+        worst = max(worst, max(lengths) / min(lengths))
+    if worst > _STRAIGHT_ASPECT:
+        warnings.warn(f"straight_interface: a wetted solid triangle has aspect ratio {worst:.3g} (longest over shortest "
+                      f"edge) above {_STRAIGHT_ASPECT:g}; the straight trace stiffens elongated wetted elements, so refine "
+                      "the solid near the interface towards square cells", UserWarning, stacklevel=3)
+
+
 def _held_displacement(solid, prescribed):
     if not isinstance(prescribed, Mapping) or not prescribed:
         raise ValueError("prescribed_displacement must map at least one boundary tag to a displacement (m)")
@@ -1031,6 +1055,8 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     iface_s = np.array([s_of[int(fmap[k])] for k in iface_f.tolist()], dtype=int)
     straight = _flag(straight_interface, "straight_interface")
     pairs = _interface_maps(fluid, fmap, solid, smap)[2]
+    if straight:
+        _warn_straight_aspect(solid)
     fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for t, e in fluid.boundary_edges.items()]))
     other_f = np.setdiff1d(fixed_f, iface_f)
     velocity_bc = dict(prescribed_velocity)
@@ -1678,6 +1704,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{sorted(exterior)} has a prescribed velocity, and the deforming solid closes the rest; an "
                          "incompressible fluid there has no solution for a moving interface. Leave one boundary "
                          "without data (stress free)")
+    if _flag(straight_interface, "straight_interface"):
+        _warn_straight_aspect(solid)
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                         initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,

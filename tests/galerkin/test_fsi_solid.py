@@ -251,3 +251,48 @@ def test_straight_edges_keep_the_midpoints_on_their_chords():
     assert abs(Kr - Kr.T).max() <= 1e-13 * abs(Kr).max()
     with pytest.raises(ValueError, match="straight_edges"):
         solve_st_venant_kirchhoff_2d(mesh, **kw, straight_edges=("lid",))
+
+
+@pytest.mark.parametrize("straight", [False, True])
+def test_a_uniform_pressure_through_the_interface_compresses_the_block_exactly(straight):
+    """The fluid's consistent P2 forces of a uniform pressure on the interface (1/6, 2/3, 1/6 of p L per edge), handed
+    to a quadratic solid block by the coupling's transfer, give the plane-strain uniaxial compression exactly: with the
+    default transfer each force goes to the same quadratic node; with straight_interface the midpoint forces go to the
+    vertices and the solid's interface midpoints are tied, which a linear displacement field satisfies. The exact field
+    is prescribed on the other sides; strain 1e-8."""
+    import galerkin.fsi as fsi
+    E, nu, p = 1e6, 0.3, 1e-2
+    base = rectangle_mesh(1.0, 2.0, 4, 8)
+    cent = np.asarray(base.nodes)[np.asarray(base.triangles)].mean(axis=1)
+    mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges,
+                regions=np.where(cent[:, 1] < 1.0, 1, 0), region_names=["fluid", "solid"])
+    fluid, fmap = region_submesh(mesh, "fluid")
+    solid, smap = region_submesh(mesh, "solid")
+    iface_f, iface_s, pairs = fsi._interface_maps(fluid, fmap, solid, smap)
+    fspace, sspace = p2.space(fluid), p2.space(solid)
+    fn = np.asarray(fluid.nodes)
+    F = np.zeros((fspace.size, 2))
+    for a, b in np.sort(np.asarray(fluid.boundary_edges["interface"]), axis=1).tolist():
+        L = abs(fn[b, 0] - fn[a, 0])
+        F[a, 1] -= p * L / 6
+        F[b, 1] -= p * L / 6
+        F[fspace.edge_dof[(a, b)], 1] -= 2 * p * L / 3
+    load = fsi._to_solid(F, sspace.size, iface_f, iface_s, pairs, straight)
+    ex, ey = nu * (1 + nu) * p / E, -(1 - nu ** 2) * p / E
+
+    def exact(x, y):
+        return np.stack(np.broadcast_arrays(ex * x, ey * y), axis=-1)
+    r = solve_st_venant_kirchhoff_2d(solid, youngs_modulus=E, poisson_ratio=nu, force_per_depth=load,
+                                     prescribed_displacement={k: exact for k in ("bottom", "left", "right")},
+                                     straight_edges=("interface",) if straight else None)
+    nodes = np.asarray(solid.nodes)
+    allpts = np.concatenate([nodes, 0.5 * (nodes[sspace.edges[:, 0]] + nodes[sspace.edges[:, 1]])])
+    want = exact(allpts[:, 0], allpts[:, 1])
+    assert np.max(np.abs(np.asarray(r.displacement) - want)) <= 1e-6 * abs(ey)
+    if not straight:
+        # the contrast: the midpoint forces moved to the vertices of an untied quadratic solid load it at points;
+        # the interface dents and the field is wrong by far more than the tolerance
+        lumped = fsi._to_solid(F, sspace.size, iface_f, iface_s, pairs, True)
+        bad = solve_st_venant_kirchhoff_2d(solid, youngs_modulus=E, poisson_ratio=nu, force_per_depth=lumped,
+                                           prescribed_displacement={k: exact for k in ("bottom", "left", "right")})
+        assert np.max(np.abs(np.asarray(bad.displacement) - want)) > 1e-2 * abs(ey)

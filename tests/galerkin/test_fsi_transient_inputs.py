@@ -200,6 +200,20 @@ def test_g1_on_a_straight_step_the_booked_fluid_power_is_the_solids(cavity, monk
     assert abs(booked - solid_side) <= 1e-12 * float(np.sum(np.abs(seen[-1] * w_v)))
 
 
+def test_the_straight_interface_warns_on_elongated_wetted_cells(cavity):
+    """The plate cavity's plate has 0.05 x 0.0125 cells (aspect ratio about 4) with every edge wetted: the straight
+    interface warns, naming the ratio; the default transfer does not."""
+    import warnings
+    mesh, kw = _base(cavity, time=np.arange(2) * 0.01)
+    kw["initial_displacement"] = c.plate_start(mesh, straight=True)[1]
+    with pytest.warns(UserWarning, match="aspect ratio 4"):
+        solve_transient_fsi_2d(mesh, **kw, straight_interface=True)
+    mesh, kw = _base(cavity, time=np.arange(2) * 0.01)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        solve_transient_fsi_2d(mesh, **kw)
+
+
 @pytest.mark.parametrize("straight", [False, True])
 def test_the_coupled_state_pickles(cavity, straight):
     """A coupled state can be pickled (a checkpoint), with or without the straight interface; the solid's cached mass
