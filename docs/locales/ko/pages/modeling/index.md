@@ -26,6 +26,7 @@ JSON 문서로 묶고, Python 경로에서는 각 패키지 API를 직접 조합
 - [버전 1 형상 읽기(1단계)](../packages/simcase/geometry_reader.md)
 - [meshloom을 거치는 3D 상자와 판 층(5단계, 실험 단계)](../packages/simcase/geometry_engine3d.md)
 - [layers 구성 요소를 Wavebit RCWA 스택으로(3단계 첫 변환, 실험 단계)](../packages/simcase/geometry_wavebit.md)
+- [정형 메시의 칸 대각선](../packages/galerkin/mesh_diagonals.md)
 - [튜토리얼: 내 도파관 해석하기](../packages/simcase/waveguide_tutorial.md)
 
 
