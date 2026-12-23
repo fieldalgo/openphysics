@@ -112,6 +112,13 @@ equations again and compared them with 3D elasticity. The tests run coarser mesh
 registered ones with `OPENPHYSICS_PLATE_SHELL_FULL=1`: `tests/galerkin/test_plate_shell_modes.py`,
 `tests/galerkin/test_reference_plate_shell_modes.py`; tables: `studies/plate_shell_modes.py`.
 
+**CI does not run the registered meshes**, only the coarser default tests. To run them (about four minutes on
+one core; last run by hand on Linux, 2026-12-23, all passed):
+
+```bash
+OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_shell_modes.py tests/galerkin/test_reference_plate_shell_modes.py
+```
+
 | Case | Reference | Criterion | Result |
 |---|---|---|---|
 | M1 (seen) square plate, hard simple support, h/a = 0.2, 0.1, 0.01, 0.001, six modes, n = 16, 32, 64 | Mindlin Navier solution with rotary inertia | 1e-3 at n = 64, order ≥ 1.8, h/a = 0.001 at most 1.5 times the error of 0.1 | met: ≤ 7.2e-4, order 2.03–2.08, ratio 0.82 |
