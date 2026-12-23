@@ -58,7 +58,8 @@ cogging.torque                     # (9,) N m, 코깅 주기 15° 한 번
   `"one_direction"`. [아래](#칸의-대각선)를 보세요.
 - **미끄럼 원의 공기.** 미끄럼 원에 닿는 층은 양쪽 모두 공기입니다: 섹터 없음, μr = 1, σ = 0(엔진의 규칙).
 - **섹터.** 섹터는 중심 각도가 `centre ± width/2` 안에 있는 요소를 가집니다. 나머지 요소는 `remainder`(기본: 층
-  이름)를 가집니다.
+  이름)를 가집니다. 섹터가 고리를 다 채우면 나머지가 없어 거부하므로,
+  하나를 뺀 섹터만 적고 마지막 하나는 `remainder`의 이름으로 적습니다.
 - **반복.** `repeat: {count, step, alternate}`는 `<name>0`, `<name>1`, … 사본을 만들고, `alternate`이면 자석 사본의
   부호가 번갈아 바뀝니다.
 - **영역 이름.** 회전자와 고정자 전체에서 고유합니다.
@@ -108,6 +109,31 @@ cogging.torque                     # (9,) N m, 코깅 주기 15° 한 번
 
 재료는 `relative_permeability`(실수, > 0; 기본 1)와 `electrical_conductivity`(기본 0)를 줍니다. 권선의 재료는 전도하지
 않습니다. 연구는 태그 붙은 시각 배열(균일)의 공유 과도 연구이고, 훑기는 `{"type": "single"}`입니다.
+
+## 회로
+
+`physics.<n>.circuit`을 주면 `em.rotating_machine2d`의 권선을 집중 소자 회로에 잇고,
+[`galerkin.circuit_rotating_machine`](../galerkin/circuit_rotating_machine.md)이 자기장과 회로를 함께 풉니다. 정류기를 단 발전기, 구형파로
+전환하는 구동, 단락환에 저항이 있는 농형 회전자에 씁니다. 소자, 부호, 거부, 경고, 회로의 배열은
+[`em.transient_eddy2d`](em_transient_eddy2d.md#회로)와 같습니다.
+
+```json
+"windings": {"a": {"sides": {...}, "nodes": ["x", "0"]}},
+"initial_state": "magnetostatic",
+"circuit": {"elements": {
+  "r": {"element": "resistor", "nodes": ["x", "y"], "resistance": "1 Ohm"},
+  "l": {"element": "inductor", "nodes": ["y", "0"], "inductance": "1 mH"}}}
+```
+
+- 권선은 모두 `current`, `electric_potential`, `resistance` 대신 `nodes`([양, 음])를 적습니다. 권선의 저항은 회로의 저항 소자로 적습니다. 전도 영역은
+  `electric_field` 대신 `conductors: {region: {"nodes": [...]}}`를 적으면 회로에 들어가고, 나머지 전도 영역은 전과 같이 단락입니다.
+- **시작.** `"magnetostatic"`은 어느 권선에도 전류가 없을 때 자석이 만드는 자기장, 곧 그때까지 단자가 열려 있던 기계입니다. (회로가 없으면 첫 시각의 구동
+  전류도 들어갑니다.) `"rest"`에서는 자석의 자기장이 첫 걸음 안에 나타나므로 그 걸음의 전압과 전류는 걸음 길이를 따라가며, 이를 알리는 경고는 없습니다.
+- **스위치.** 다른 길이 없는 전류는 스위치의 경로에서 `E-INTERRUPTED-CURRENT`로 거부합니다. 회전자가 돌면 0을 지나는 때 가까이에서 여는 스위치도 거부될 수
+  있습니다. [끊긴 전류](../galerkin/circuit_rotating_machine.md#결과)를 보십시오.
+- **걸음.** 맥동을 믿기 전에 커패시터와 권선의 주기 2π√(LC)를 걸음과 견주십시오.
+- 배치는 `em-rotating-machine2d-circuit-p1-rotor-stator-v1`입니다. `induced_voltage`는 없습니다. 권선의 `electric_potential`이 dλ/dt입니다.
+- `em.rotating_machine_static2d`는 회로를 거부하고, Studio는 회로가 있는 문서를 아직 돌리지 않습니다.
 
 ## 결과
 
@@ -172,6 +198,18 @@ Arkkio 띠 공식입니다. [칸의 대각선](#칸의-대각선)이 `"one_direc
 
 **두 방향을 모두 세분하십시오.** 각도 분할만 4배, 8배로 하면 최댓값이 0.331, 0.332 N m으로 가는데, 22 % 큰 틀린
 극한입니다. 층의 두께가 요소 하나에서 넷 그대로이기 때문입니다.
+
+`tests/simcase/test_em_rotating_machine2d_circuit.py`는 회로의 확인을 담습니다. 코드보다 먼저 등록했고(2026-12-23), Linux에서 OpenBLAS 커널 둘로 쟀습니다.
+
+| 확인 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| D6 | R과 L에 건 발전기, 6펄스 정류기, 단락환으로 이은 회전자 막대 둘을, 메시와 소자를 따로 만들어 부른 엔진과 비교 | 모든 배열의 SHA-256이 같음 | 셋 다 같음 |
+| D7 | 회로가 없는 문서, 바꾸기 전과 후 | 바이트까지 같음 | 같음 |
+| P3 | 전원과 저항의 회로와 권선의 `electric_potential`·`resistance`, 자석과 회전 포함, 같은 시작 상태 | 전류와 토크 ≤ 1e-10 | 1.1e-13 |
+| P4 | 1 Ω에 건 슬롯 없는 발전기의 둘째 주기 전류 진폭과 닫힌 식의 위상자, N = 192(맹검이 아님) | ≤ 5e-3 | 1.06e-3 |
+| P5 | 흡수 전력의 합 | 가장 큰 전력의 1e-10 이하 | 7.7e-16 |
+| X3 | 길 없는 차단; 떨리는 다이오드 | 소자의 경로에서 해당 코드 | 충족 |
+| R3 | 거부 아홉 | 코드와 경로, 메시 전 | 충족 |
 
 ## 한계
 
