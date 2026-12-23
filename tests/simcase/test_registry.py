@@ -57,6 +57,8 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "em.eddy_current2d": {"em.eddy_current2d"},
+    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -122,6 +124,9 @@ def test_stage_refusals_keep_their_messages():
         "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
+        "em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
+        "em.induction_heating_axisymmetric":
+            "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -136,7 +141,8 @@ def test_stage_refusals_keep_their_messages():
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
         "frame3d", "structural_dynamics3d", "tracing3d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d",
         "cohesive2d",
-        "em.electrostatic_actuation2d"]
+        "em.electrostatic_actuation2d",
+        "em.eddy_current2d", "em.induction_heating_axisymmetric"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -202,8 +208,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 57 until mechanics.finite_strain_plasticity3d
     # 65 until the two thermoelectric types, 67 until the two moisture types, 69 until the delamination one,
     # 70 until em.electrostatic_actuation2d, 71 until the three tracing types, 74 until the prestressed modes, 75 until the
-    # rotating ones
-    assert len(listed) == 76
+    # rotating ones, 76 until em.eddy_current2d and em.induction_heating_axisymmetric
+    assert len(listed) == 78
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
