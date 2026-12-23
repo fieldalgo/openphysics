@@ -51,6 +51,8 @@ result.maximum_displacement_amplitude    # (3,) m, the largest |u| over the node
 result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "reaction_force_by_support": ...}
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+
 ## Keys
 
 | Key | Meaning |
@@ -58,6 +60,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or `prescribed_displacement` is required |
 | `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: components held at zero [one by one](mechanics_modes3d.md#holding-single-components) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the load amplitudes, as in `mechanics.elasticity3d`, all in phase; at least one is required |
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
@@ -204,7 +207,7 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` resonances of slender
   parts come out high. On linear tetrahedra the example's first natural frequency is 559 Hz at 2.5 mm (45 % too stiff),
   458.6 Hz at 1.25 mm and 445 Hz at 1 mm (about 1 min), against 415.7 Hz on ten-node tetrahedra of 2.5 mm. Use
-  `element_order: 2` where a part bends.
+  `element_order: 2` where a part bends. The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every

@@ -10,6 +10,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _solid_elasticity3d
 from .core.checks import real_array, sample_indices as _sample_indices
 from .elasticity3d import Elasticity3DResult
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["ThermoelasticityHistory3DResult", "solve_thermoelasticity_history_3d"]
 
@@ -65,6 +66,7 @@ def solve_thermoelasticity_history_3d(
         interface_normal_stiffness=interface_normal_stiffness, interface_tangential_stiffness=interface_tangential_stiffness,
     )
     steps = tuple(Elasticity3DResult(**fields) for fields in snapshots)
+    warn_slender_solids(mesh, prescribed_displacement)
     selected_times = times[list(indices)]
     selected_times.flags.writeable = False
     return ThermoelasticityHistory3DResult(selected_times, indices, steps)
