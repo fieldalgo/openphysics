@@ -58,10 +58,21 @@ def hexed(value):
     return value
 
 
+_RUNS: dict = {}
+
+
+def run_once(data):
+    """``run`` of a document, solved once per document in this file; the tests only read the result."""
+    key = json.dumps(data)
+    if key not in _RUNS:
+        _RUNS[key] = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    return _RUNS[key]
+
+
 def saved(data, out):
     data = copy.deepcopy(data)
     data["results"] = dict(data.get("results") or {}, plots=False)
-    result = run(Document.from_dict(data), verbose=False)
+    result = run_once(data)
     path = result.save(out)
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
     with np.load(path / "fields.npz", allow_pickle=False) as archive:
@@ -172,7 +183,7 @@ def test_p2_6_depth_leaves_an_em_result_bitwise_unchanged():
     for depth in (None, "1 m", "40 mm"):
         data = example("vector_slab")
         data["geometry"]["depth"] = depth
-        result = run(Document.from_dict(data), verbose=False)
+        result = run_once(data)
         summary = {k: v for k, v in result.summary().items() if k not in TEXTUAL + ("name",)}
         runs[depth] = ({k: v.tobytes() for k, v in result.arrays().items() if isinstance(v, np.ndarray)},
                        json.dumps(summary, sort_keys=True))

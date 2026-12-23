@@ -76,6 +76,19 @@ def held(run_id):
     return model3d_api.runs.get(run_id)
 
 
+_TOPOLOGY: list = []
+
+
+def topology_run(client):
+    """The id of the topology document's finished run, solved once for the two tests that ask for its fields; the
+    client fixture empties the store between them, so the run is put back."""
+    if not _TOPOLOGY:
+        _TOPOLOGY.append(held(done(client, document("topology"))))
+    with model3d_api.runs.lock:
+        model3d_api.runs.runs[_TOPOLOGY[0].id] = _TOPOLOGY[0]
+    return _TOPOLOGY[0].id
+
+
 def answer(client, run_id, what, **params):
     reply = client.get(f"/api/model3d/runs/{run_id}/{what}", params=params)
     assert reply.status_code == 200, reply.text
@@ -151,7 +164,7 @@ def test_n3_a_pressure_record_without_narrow_ducts_has_no_narrow_values(client):
 
 
 def test_s3_the_topology_fields_at_the_surface_are_numpy_s(client):
-    run_id = done(client, document("topology"))
+    run_id = topology_run(client)
     res = held(run_id).result
     kept = held(run_id).kept
     tri_tets = np.asarray(model3d_api.runs._tri_tets(held(run_id)))
@@ -168,7 +181,7 @@ def test_s3_the_topology_fields_at_the_surface_are_numpy_s(client):
 
 
 def test_topology_refuses_a_menu_entry_and_answers_the_probe(client):
-    run_id = done(client, document("topology"))
+    run_id = topology_run(client)
     reply = client.get(f"/api/model3d/runs/{run_id}/surface", params={"mode": 2})
     assert reply.status_code == 400
     probe = client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": [1.5, 0.5, 0.25]})

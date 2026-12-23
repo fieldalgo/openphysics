@@ -13,6 +13,7 @@ V2b mesh convergence of the coupled n_eff against an independent 1D P1 FEM refer
 V3  controls: dn/dT = 0, and a uniform T_ref, give the uncoupled result bit for bit.
 """
 import copy
+import json
 import math
 
 import numpy as np
@@ -32,9 +33,15 @@ N_CORE, N_CLAD, DNDT_CORE, DNDT_CLAD = 3.48, 1.444, 1.8e-4, 1.0e-5
 K_CORE, K_CLAD = 148.0, 1.38                  # W/(m K)
 
 
+_COUPLED: dict = {}
+
+
 def coupled(tree):
-    result = multiphysics.run(Document.from_dict(tree), verbose=False)
-    return result, result.results["modes1"]
+    """The coupled run and its modes, solved once per document in this file; the tests only read them."""
+    key = json.dumps(tree)
+    if key not in _COUPLED:
+        _COUPLED[key] = multiphysics.run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    return _COUPLED[key], _COUPLED[key].results["modes1"]
 
 
 def neff(modes):

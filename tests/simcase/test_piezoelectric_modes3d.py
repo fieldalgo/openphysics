@@ -16,6 +16,7 @@ check. Checks registered before the implementation (2026-12-20):
   mode-count refusal mapped; SE: explain; S: the saved files.
 """
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -170,6 +171,7 @@ def test_i2_the_same_body_in_metres_gives_the_same_frequencies(example):
 
 # ----------------------------------------------------------------------------- TM1, TM2
 
+@functools.lru_cache(maxsize=None)
 def thickness_errors(h_mm, order):
     result = run(Document.from_dict(sized(resonator(), h_mm, order)), verbose=False)
     fr, fa, kt = thickness_closed_form()

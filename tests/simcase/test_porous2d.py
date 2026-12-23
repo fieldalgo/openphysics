@@ -14,6 +14,7 @@ the document (the region mesher the kind uses), a rectangle by galerkin.rectangl
 tags and values are typed in, not taken from the converter.
 """
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -43,6 +44,12 @@ def example(name):
 
 def solved(data):
     return run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+
+
+@functools.lru_cache(maxsize=None)
+def example_run(name):
+    """The run of a shipped example, solved once; the determinism check K8 solves its own."""
+    return solved(example(name))
 
 
 def region_mesh(data):
@@ -84,7 +91,7 @@ BIOT_FIELDS = ("pore_pressure", "darcy_velocity", "displacement", "effective_str
 
 
 def test_k1_terzaghi_document_equals_the_engine(record_property):
-    result = solved(example("porous_terzaghi_column"))
+    result = example_run("porous_terzaghi_column")
     assert_same(result, terzaghi_api(), BIOT_FIELDS, record_property)
 
 
@@ -107,9 +114,9 @@ def layer_api(top):
 
 
 def test_k1_drained_layer_documents_equal_the_engine(record_property):
-    assert_same(solved(example("porous_drained_layer_step")), layer_api(0.0), ("pore_pressure", "darcy_velocity"))
+    assert_same(example_run("porous_drained_layer_step"), layer_api(0.0), ("pore_pressure", "darcy_velocity"))
     table = layer_api(lambda t: float(np.interp(t, [0.0, 20.0], [1e4, 0.0])))
-    assert_same(solved(example("porous_drained_layer")), table, ("pore_pressure", "darcy_velocity"), record_property)
+    assert_same(example_run("porous_drained_layer"), table, ("pore_pressure", "darcy_velocity"), record_property)
 
 
 def region_biot_document():
@@ -196,7 +203,7 @@ def test_k1_region_transient_darcy_document_with_a_tensor_equals_the_engine():
 # -- K2 ------------------------------------------------------------------------------------------------------------
 
 def test_k2_terzaghi_document_against_the_closed_form(record_property):
-    result = solved(example("porous_terzaghi_column"))
+    result = example_run("porous_terzaghi_column")
     p0 = terzaghi_consolidation([[0.0, 0.5]], time=0.0, length=H, traction=(0.0, -SIGMA), **TERZAGHI)
     tc = H**2 / p0.consolidation_coefficient
     top = result.summary()["mean_displacement"]["top"]["values"]
@@ -266,7 +273,7 @@ def series(xi, t, height, p0, c, terms=2000):
 
 
 def test_k4_drained_layer_against_the_series(record_property):
-    result = solved(example("porous_drained_layer_step"))
+    result = example_run("porous_drained_layer_step")
     c = 1e-13 / (1e-3 * 2e-8)                     # 5e-3 m^2/s
     out = {}
     for tv, bound in ((0.05, 3e-3), (0.2, 1.5e-3)):
@@ -371,7 +378,7 @@ def test_k7_refusals(label, name, edit, code):
 # -- K8 ------------------------------------------------------------------------------------------------------------
 
 def _saved(tmp, name):
-    folder = solved(example(name)).save(tmp / name)
+    folder = example_run(name).save(tmp / name)
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     summary.pop("timing", None)
     with np.load(folder / "fields.npz", allow_pickle=False) as z:
@@ -393,7 +400,7 @@ def test_k8_determinism(tmp_path):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_k9_balances_of_every_example(name):
-    s = solved(example(name)).summary()
+    s = example_run(name).summary()
     if "balance_residual" in s:
         assert abs(s["balance_residual"]["value"]) <= 1e-10
     else:

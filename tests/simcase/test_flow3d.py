@@ -28,6 +28,7 @@ pull-request tier; the corner split's count and volume in the rigid-translation 
 """
 
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -80,6 +81,12 @@ def solve(doc):
     return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
 
 
+@functools.lru_cache(maxsize=None)
+def solved(name):
+    """The run of a shipped document, solved once; the tests only read it."""
+    return solve(shipped(name))
+
+
 def sha(a):
     a = np.ascontiguousarray(np.asarray(a))
     return hashlib.sha256(a.dtype.str.encode() + str(a.shape).encode() + a.tobytes()).hexdigest()
@@ -101,7 +108,7 @@ BOTH = [flow3d.STOKES, flow3d.NAVIER_STOKES]
 @pytest.mark.parametrize("name", ["flow_duct_stokes3d",
                                   pytest.param("flow_duct_navier_stokes3d", marks=pytest.mark.slow)])
 def test_f1_run_equals_a_direct_galerkin_call(name):
-    r = solve(shipped(name))
+    r = solved(name)
     q = QuadraticMesh3D(r.mesh)
     if r.physics_type == flow3d.NAVIER_STOKES:
         direct = galerkin.navier_stokes3d.solve_navier_stokes_3d(q, **r.solver_arguments)
@@ -205,7 +212,7 @@ def test_duct_constant_is_the_known_value():
 
 
 def test_f3_stokes_duct_at_h_quarter_mm():
-    r = solve(shipped("flow_duct_stokes3d"))
+    r = solved("flow_duct_stokes3d")
     error = duct_error(r, 1e-3)
     print(f"F3 h=0.25 mm: dp/dz relative error {error:.4e}")
     assert abs(error) <= 2e-2
@@ -216,7 +223,7 @@ def test_f3_stokes_duct_at_h_quarter_mm():
 
 @pytest.mark.slow
 def test_f3_stokes_duct_converges_at_h_eighth_mm():
-    coarse = duct_error(solve(shipped("flow_duct_stokes3d")), 1e-3)
+    coarse = duct_error(solved("flow_duct_stokes3d"), 1e-3)
     doc = shipped("flow_duct_stokes3d")
     doc["mesh"]["element_size"] = "0.125 mm"
     r = solve(doc)
@@ -229,7 +236,7 @@ def test_f3_stokes_duct_converges_at_h_eighth_mm():
 
 @pytest.mark.slow
 def test_f4_navier_stokes_duct_developed_gradient():
-    r = solve(shipped("flow_duct_navier_stokes3d"))
+    r = solved("flow_duct_navier_stokes3d")
     assert r.solved.iteration_count >= 1 and r.solved.newton_residuals[-1] <= 1e-10
     error = duct_error(r, 1e-2, window=(3e-3, 6e-3))
     print(f"F4 Re=10 h=0.25 mm: dp/dz relative error {error:.4e}; steps {r.solved.iteration_count}")
