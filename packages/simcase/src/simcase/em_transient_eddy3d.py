@@ -428,6 +428,14 @@ def solve_transient_eddy3d(doc, mesh, verbose=False):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def _stopped(message):
+    """Whether galerkin's ValueError is its saturable-iron Newton stopping (no tolerance within the iterates, a
+    nonfinite residual, or a line search without decrease), not a refusal of the inputs."""
+    body = message.split("): ", 1)[1] if message.startswith("step ") and "): " in message else message
+    return body.startswith(("Newton did not reach", "nonfinite residual at Newton iteration",
+                            "the line search found no decrease"))
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, _p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -440,6 +448,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         solved = solve_engine(inputs)
     except ValueError as exc:
+        if inputs.curves and _stopped(str(exc)):
+            raise DocumentError(
+                f"{path}: the saturable-iron Newton of the {TYPE} solve stopped; no result is returned. The engine: "
+                f"{exc}. Next step: take more study times around that time (a smaller time step), so that the "
+                "step starts nearer its solution", path=path,
+                code="E-SOLVE-STOPPED") from exc
         raise DocumentError(f"{path}: the {TYPE} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
     result = TransientEddy3DRunResult(doc, mesh, inputs, solved, route,
