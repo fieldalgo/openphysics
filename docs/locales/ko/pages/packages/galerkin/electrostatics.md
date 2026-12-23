@@ -91,7 +91,8 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 풀이는 자기 분해로 한 번 보정합니다. 곱 `K V`를 그대로 구하면 유전율 비의 자릿수만큼 정밀도를 잃습니다. 그래서
 전에는 올바른 평행판도 `element_order=2`에서는 비 `1e3`부터, 1차 요소에서는 `1e5`부터 거절했습니다. 이제 비
 `1e6`에서 유전율이 큰 층이 어느 도체에 닿아도, 두 차수 모두, 평면과 축대칭에서 정확한 값과 `1e-10` 안에서
-맞습니다. `open_boundary`의 경계 항은 상수에서 0이 되지 않으므로 여전히 곱으로 구합니다.
+맞습니다. 확장 정밀도 참값과의 오차는 비 `1e8`까지 `2e-12`보다 작습니다. 비 `1e10`에서 `1e12`까지는 받아들인 답이
+최대 `1e-10` 틀렸고, `1e12`에서는 문제 165개 중 23개를 여전히 거절했습니다. `open_boundary`의 경계 항은 상수에서 0이 되지 않으므로 여전히 곱으로 구합니다.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")`는 도체
 `{name: node ids}`의 사전 순서대로, 필수이며 비어 있지 않은 `ground`에 대한
@@ -115,7 +116,7 @@ Maxwell 정전용량 행렬(F/m, `capacitance_per_depth`)을 돌려줍니다. �
 자유 잔차·수지·경로 검사는 수치 스냅샷을 읽습니다. live 풀이도 NumPy처럼 한 번만 분해하고, 미분할 때 다시 분해합니다. 미분도 전위 차로
 구하므로, 평행판 정전용량의 미분은 비 `1e6`에서 두 차수 모두 정확한 값과 `1e-8` 안에서 맞습니다. 복소 live 유전율은
 `TypeError`입니다. 복소 유전율은 NumPy 전용입니다. `ElementPermittivity` 값은
-NumPy입니다.
+NumPy입니다. 2차 미분은 두 라이브러리 모두에서 이름을 들어 거절합니다.
 
 ## 예제
 
