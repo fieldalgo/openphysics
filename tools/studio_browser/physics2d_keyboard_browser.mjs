@@ -6,6 +6,9 @@
 // The start-up of channel flow (in time, with velocity arrows) opened and run with Enter on Run, at 1440 and 390 pixels:
 //  K1 focus stays on its control through every redraw: Run while the run starts (Cancel) and once it ends (Run), Colour
 //     by, Colour range, History, Arrows (each changed by the keyboard), and Apply of a properties form.
+//  K2 the map with the keyboard: focused, it draws a cross at its middle (gone on blur); Enter there reads a value with
+//     "A click: reads a value" (the probe line names the shown field, no streamline is drawn), and places a streamline seed
+//     with the seed choice.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -65,6 +68,21 @@ async function check(browser, v) {
     d.changes['[data-p2d-history-range]'] === 'select data-p2d-history-range' && d.changes['[data-p2d-arrows]'] === 'input data-p2d-arrows' &&
     /^button in data-/.test(d.afterApply) && !seen.pageErrors.length;
   record(`K1 focus kept ${v.name}`, ok, {...d, ...seen});
+  // K2: probe mode is the default choice
+  const k = {};
+  await page.focus('[data-p2d-canvas]'); await settle(page);
+  k.centre = await page.getAttribute('[data-p2d-canvas]', 'data-p2d-centre');
+  await page.keyboard.press('Enter'); await settle(page, 500);
+  k.probe = await page.textContent('[data-p2d-probe]');
+  k.clearAfterProbe = await page.$eval('[data-p2d-clear]', b => b.disabled);
+  await page.check('[data-p2d-click][value="seed"]'); await page.focus('[data-p2d-canvas]'); await page.keyboard.press('Enter'); await settle(page, 500);
+  k.seeded = await page.textContent('[data-p2d-probe]');
+  k.clearAfterSeed = await page.$eval('[data-p2d-clear]', b => b.disabled);
+  await page.focus('[data-p2d-field]'); await settle(page);
+  k.centreAfterBlur = await page.getAttribute('[data-p2d-canvas]', 'data-p2d-centre');
+  const ok2 = k.centre === 'shown' && /^u_x = [-\d.e]+ m\/s; u = \(/.test(k.probe ?? '') && k.clearAfterProbe === true &&
+    /streamline/i.test(k.seeded ?? '') && k.clearAfterSeed === false && k.centreAfterBlur === '' && !seen.pageErrors.length;
+  record(`K2 map by keyboard ${v.name}`, ok2, k);
   await page.close();
 }
 
