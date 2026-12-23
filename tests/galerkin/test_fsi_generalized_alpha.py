@@ -7,7 +7,9 @@ stage 4).
   the argument (the stage-3 coupled arrays are checked bit-identical by the study records and by the other test
   files, which pass unchanged).
 - D1: the stage-2 E2 manufactured motion (exact in space with P2, so the error is the time error) at dt = 1/20,
-  1/40, 1/80: order >= 1.8 at rho_inf = 1, 0.8, 0.5 and 0.
+  1/40, 1/80: order >= 1.8 at rho_inf = 1, 0.8, 0.5 and 0. rho_inf = 0.8 (the re-judging value, and below 1, where the first-order
+  error below was seen) runs by default; 1, 0.5 and 0 are marked slow (about 15 s each) to keep the default run
+  short.
 - D2 (the part that holds): the highest mode of a small clamped bar, linearized at u = 0, started from rest with an
   acceleration along that mode (displacement about 1e-7 m: linear), at omega dt = 1000 and 20. The modal
   acceleration follows the exact one-step recurrence of the scheme for that mode, written before the run, to 1e-4
@@ -57,7 +59,8 @@ def test_d0_none_is_the_newmark_step():
     assert a.newton_iterations == b.newton_iterations
 
 
-@pytest.mark.parametrize("rho", [1.0, 0.8, 0.5, 0.0])
+@pytest.mark.parametrize("rho", [pytest.param(1.0, marks=pytest.mark.slow), 0.8,
+                                 pytest.param(0.5, marks=pytest.mark.slow), pytest.param(0.0, marks=pytest.mark.slow)])
 def test_d1_second_order_at_every_spectral_radius(rho, record_property):
     errors, pts = [], None
     for n in (20, 40, 80):
