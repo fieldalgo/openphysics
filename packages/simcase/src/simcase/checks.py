@@ -9,7 +9,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
 (rule 2.2), each at the component's path:
 
 - ``E-MESH-ESTIMATE``: the estimated triangle count, N = 2A/h^2 over the domain plus the same
-  for every shape, feature or mesh control with its own size, plus the radial grading,
+  for every shape, feature or mesh control with its own size, plus the radial grading where the kind reads it,
   exceeds ``mesh.element_count_limit``; the message names a ``length_unit`` that would give
   a sane count;
 - ``W-GEOMETRY-SCALE``: N below 10; the millimetres-as-metres pattern (``length_unit`` m,
@@ -18,7 +18,8 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
-  another one of the document is at least 250 K.
+  another one of the document is at least 250 K;
+- ``W-MESH-GRADING-UNUSED``: ``mesh.grading`` in a document none of whose physics reads it.
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -36,6 +37,7 @@ from physmat.units import Diagnostic, Suggestion
 from .diagnostics import acknowledge
 
 SPEED_OF_LIGHT = 299792458.0
+GRADING_UNUSED = "W-MESH-GRADING-UNUSED"
 
 
 def _g(x) -> str:
@@ -180,6 +182,13 @@ def _mesh(result) -> dict:
     return mesh if isinstance(mesh, dict) else {}
 
 
+def reads_grading(kind) -> bool:
+    """Whether ``kind`` grades its mesh by ``mesh.grading``: of the built-in kinds only em.modes2d. A kind
+    of another provider may read it, so nothing is said about that one."""
+    from . import providers, registry
+    return kind.name == "em.modes2d" or registry._OWNERS.get(kind.name) != providers.BUILTIN
+
+
 class _NoEstimate(Exception):
     """The estimate's arithmetic failed in doubles; ``diagnostic`` is the refusal."""
 
@@ -254,7 +263,7 @@ def _estimate(result, comp: _Component) -> float | None:
             select = control.get("select")
             areas = [a for a, _s, _h, name in comp.shapes if name == select and a is not None]
             n += _count(result, sum(areas) if areas else comp.area, size, ["mesh", "controls", i, "element_size"])
-    grading = mesh.get("grading")
+    grading = mesh.get("grading") if reads_grading(result.kind) else None        # a mesh that ignores it is not graded
     if isinstance(grading, dict) and all(isinstance(grading.get(k), float) for k in ("near", "far",
                                                                                       "refinement_distance")):
         a, far, d = grading["near"], grading["far"], grading["refinement_distance"]
@@ -404,6 +413,10 @@ def cross_checks(result, doc) -> None:
                 found.append(Diagnostic("W-DEPTH-RATIO", f"{comp.path}.depth", (
                     f"depth over the in-plane diagonal is {_g(ratio)}, outside 1e-6..1e6; check the depth's unit")))
     found += _celsius_as_kelvin(result)
+    if mesh.get("grading") and not reads_grading(result.kind) and not result.diagnostics.errors:
+        found.append(Diagnostic(GRADING_UNUSED, "mesh.grading", (
+            "no physics of this document reads mesh.grading (em.modes2d does), so the mesh is not graded; remove it. "
+            "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)
