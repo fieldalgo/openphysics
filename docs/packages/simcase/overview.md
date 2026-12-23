@@ -1002,6 +1002,7 @@ script / CLI  ->  runs the document      simcase.run
 | Package overview | [Overview](overview.md) | [한국어](../../locales/ko/pages/packages/simcase/overview.md) |
 | Physics providers | [Contract](providers.md) | [한국어](../../locales/ko/pages/packages/simcase/providers.md) |
 | MCP server for AI agents | [Guide](mcp_server.md) | [한국어](../../locales/ko/pages/packages/simcase/mcp_server.md) |
+| Comparing two meshes | [Guide](comparing_two_meshes.md) | [한국어](../../locales/ko/pages/packages/simcase/comparing_two_meshes.md) |
 | Design optimization | [Guide](optimization.md) | [한국어](../../locales/ko/pages/packages/simcase/optimization.md) |
 | Uncertainty and sensitivity analysis | [Guide](uncertainty.md) | [한국어](../../locales/ko/pages/packages/simcase/uncertainty.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
