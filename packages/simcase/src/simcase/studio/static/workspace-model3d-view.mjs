@@ -905,7 +905,7 @@ export function createModel3dView(ctx){
    `<p id="m3-deformation" class="m3-picture-label">${esc(exScaleText(heat.exScale))}</p>`+
    `<p class="muted" id="m3-ex-no-stress">${esc(XW.no_stress)}</p>`+
    exWarningRows(r)+
-   `<table class="m3-values" id="m3-values"><tbody>${explicitValueRows(r.values).map(([a,b])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`+
+   `<table class="m3-values" id="m3-values"><tbody>${explicitValueRows(r.values,r.document).map(([a,b])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`+
    historyGraphs(r,k)+solidRunFoot(i,r,live,u,same).replace('<button type="submit">Probe</button>',`<button type="submit">${esc(XW.probe_time)}</button><button type="button" data-m3-probe-all>${esc(XW.probe_all)}</button>`)+
    (heat.probe?.series?`<figure id="m3-graph-probe">${lineGraph({'|u|':heat.probe.series.time.values.map((x,j)=>[x,heat.probe.series.displacement_magnitude.values[j]])},{title:'|u| at the probe',yUnit:'m',times:t,marker:t[k]})}</figure>`:'')+
    `<p class="m3-exports">Export: ${live?`<a id="m3-ex-history" href="/api/model3d/runs/${esc(live)}/export/history.csv" download>${esc(XW.export_history)}</a> · `+
