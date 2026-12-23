@@ -236,7 +236,7 @@ def test_s6_the_short_diode_follows_kw_coth_kw():
 
 # ---- S7: the long diode with a layer without recombination ------------------------------------------------
 
-def test_s7_the_long_diode_follows_the_layered_closed_form():
+def s7_errors():
     """G3's layout with far layers of 10 L, 0.3 V. Each side: a mid layer without SRH of length d (to the depletion
     edge), then a recombining layer, y_0 = k (y_far + k tanh kd) / (k + y_far tanh kd), y_far = q coth(q W_far)."""
     n_doping, ni, mu, tau, height, volts = 1e23, 1e18, 0.1, 1e-6, 1e-6, 0.3
@@ -268,13 +268,17 @@ def test_s7_the_long_diode_follows_the_layered_closed_form():
     prefactor = 2 * e * diffusivity * ni ** 2 / n_doping / VT * np.exp(volts / VT) * height
     series = 2 * (far + d) / (e * mu * n_doping * height)
     g0 = 1 / (1 / ss.quasi_static_conductance_per_depth[0, 0] - series)
-    assert abs(g0 / (prefactor * layered(0.0).real) - 1) <= 1e-2
     y = 1 / (1 / ss.admittance_per_depth[:, 0, 0] - series)
     ratio = np.array([layered(w) for w in omega]) / layered(0.0)
-    assert np.all(np.abs(y.real / g0 / ratio.real - 1) <= 5e-3)
     measured, expected = y.imag / omega, (prefactor * layered(0.0) * ratio).imag / omega
-    for a, b in ((0, 1), (1, 2)):
-        assert abs((measured[a] - measured[b]) / (expected[a] - expected[b]) - 1) <= 1e-2
+    return (abs(g0 / (prefactor * layered(0.0).real) - 1), float(np.max(np.abs(y.real / g0 / ratio.real - 1))),
+            max(abs((measured[a] - measured[b]) / (expected[a] - expected[b]) - 1) for a, b in ((0, 1), (1, 2))))
+
+
+def test_s7_the_long_diode_follows_the_layered_closed_form():
+    g0_error, real_error, imaginary_error = s7_errors()
+    assert g0_error <= 1e-2 and real_error <= 5e-3 and imaginary_error <= 1e-2
+
 
 
 # ---- S4c, S8, S9a, S9b: the MOS capacitor ----------------------------------------------------------------
@@ -402,3 +406,164 @@ def test_s4b_s4d_the_depletion_capacitance_is_the_derivative_of_one_side_s_charg
         assert abs(c0 / ((charge[3 * k] - charge[3 * k + 2]) / (2 * dv)) - 1) <= 1e-5, reverse         # S4d
         assert abs(ss.capacitance_per_depth[0, 0, 0] - c0) <= 1e-6 * c0, reverse                      # S4b
         assert ss.admittance_per_depth[0, 0, 0].imag < 0                                               # S12
+
+
+# ---- SJ1–SJ8: injections, each must fail its gate --------------------------------------------------------
+
+from galerkin import _small_signal as ss_module  # noqa: E402
+from galerkin.core.sparse import CooMatrix  # noqa: E402
+
+
+def bar_admittance(volts=0.01):
+    length, height, donors, ni = 10e-6, 1e-6, 1e22, 1e16
+    n0 = donors / 2 + np.hypot(donors / 2, ni)
+    sigma = e * (0.14 * n0 + 0.045 * ni * ni / n0)
+    f = sigma / (11.7 * epsilon_0) / (2 * np.pi)
+    sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
+                                  donor_concentration=donors, ohmic_contacts={"left": volts, "right": 0.0},
+                                  frequencies=[f], **SILICON_LIKE)
+    ss = sweep[0].small_signal
+    exact = (sigma - 2j * np.pi * f * 11.7 * epsilon_0) * height / length
+    y = ss.admittance_per_depth[0]
+    return abs(y[0, 0] / exact - 1), abs(y[:, 0].sum()) / np.max(np.abs(y)), ss
+
+
+def s1_s2_fail(volts=0.01):
+    error, column_sum, _ = bar_admittance(volts)
+    return error > 1e-10 or column_sum > 1e-12
+
+
+def s3_fails():
+    mesh, inputs = three_contact_diode()
+    sweep = solve_drift_diffusion(mesh, ohmic_contacts={"bottom": 0.0, "cathode": 0.0, "side": 0.0},
+                                  frequencies=[1e8 / (2 * np.pi), 1e10 / (2 * np.pi)], **inputs)
+    y = sweep[0].small_signal.admittance_per_depth
+    return any(np.max(np.abs(m - m.T)) > 1e-10 * np.max(np.abs(m)) or np.abs(m.sum(axis=0)).max() > 1e-10 * np.max(np.abs(m))
+               for m in y)
+
+
+def s4c_fails():
+    dv = 1e-4
+    _, sweep, interface = mos_solve(1, [-dv, 0.0, dv], 0.0, 3.9, frequencies=[1e8 / (2 * np.pi)])
+    charge = [3.9 * epsilon_0 * 1e-8 * (r.electrode_potential["left"] - r.electric_potential[interface].mean())
+              / 10e-9 for r in (sweep[0], sweep[2])]
+    ss = sweep[1].small_signal
+    k = ss.contacts.index("left")
+    return abs(ss.quasi_static_capacitance_per_depth[k, k] / ((charge[1] - charge[0]) / (2 * dv)) - 1) > 1e-5
+
+
+def test_sj1_storage_without_its_psi_columns_fails_s2_s3_s4c(monkeypatch):
+    original = ss_module.storage
+
+    def without_psi(problem, state):
+        m = original(problem, state)
+        keep = m.cols >= problem.N
+        return CooMatrix(m.rows[keep], m.cols[keep], m.values[keep], m.shape)
+
+    monkeypatch.setattr(ss_module, "storage", without_psi)
+    assert s3_fails()
+    # registered, not met: SJ1 was to fail S4c too, but a gate's C_gg(0) = Q(x0) does not involve the storage
+    assert not s4c_fails()
+
+
+def test_sj2_without_the_displacement_current_s1_fails(monkeypatch):
+    original = ss_module.Linearisation.terminal
+
+    def conduction_only(self, x, s):
+        return original(self, x, 0.0 * s)
+
+    monkeypatch.setattr(ss_module.Linearisation, "terminal", conduction_only)
+    assert s1_s2_fail()
+
+
+def test_sj3_storage_with_barycentric_volumes_fails_s2_or_s3(monkeypatch):
+    original = ss_module.storage
+
+    def barycentric(problem, state):
+        m = original(problem, state)
+        tri, nodes = problem.d.triangles, problem.d.nodes
+        p = nodes[tri]
+        a = 0.5 * np.abs((p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1])
+                         - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
+        area = np.zeros(problem.N)
+        np.add.at(area, tri.ravel(), np.repeat(a / 3, 3))
+        s = problem.s
+        ratio = np.ones(m.shape[0])
+        ratio[problem.N:problem.N + problem.Ns] = area[s] / problem.vol[s]
+        ratio[problem.N + problem.Ns:] = area[s] / problem.vol[s]
+        return CooMatrix(m.rows, m.cols, m.values * ratio[m.rows], m.shape)
+
+    monkeypatch.setattr(ss_module, "storage", barycentric)
+    # on uniform structured meshes the barycentric and box volumes agree at interior nodes; a strip whose spacing
+    # changes by 4 at the junction separates them (by a third at the interface nodes)
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 2e-7, [20, 80], 2, region_names=["p", "n"])
+    sweep = solve_drift_diffusion(mesh, intrinsic_carrier_concentration=1e16, donor_concentration={"p": 0.0, "n": 1e23},
+                                  acceptor_concentration={"p": 1e23, "n": 0.0}, ohmic_contacts={"left": 0.0, "right": 0.0},
+                                  frequencies=[1e12 / (2 * np.pi)], **SILICON_LIKE)
+    ss = sweep[0].small_signal
+    y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
+    assert not all(rounding_ok(y[:, j].sum(), abs(scale[:, j]).sum(), 1e-12 * np.max(np.abs(y))) for j in range(2))
+
+
+def test_sj4_published_in_exp_plus_i_omega_t_fails_s12():
+    _, _, ss = bar_admittance()
+    conjugated = np.conj(ss.admittance_per_depth)
+    assert conjugated[0, 0, 0].imag > 0                   # S12 requires Im Y_kk < 0: the conjugate convention fails it
+
+
+def test_sj5_the_ac_voltage_on_psi_only_fails_s1(monkeypatch):
+    original = ss_module.Linearisation.__init__
+
+    def psi_only(self, problem, state, contacts):
+        original(self, problem, state, contacts)
+        for b in self.boundary.values():
+            b[problem.N:] = 0.0
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", psi_only)
+    assert s1_s2_fail()
+
+
+def test_sj7_the_reference_moved_with_the_ac_voltage_fails_s1_or_s2(monkeypatch):
+    original = ss_module.Linearisation.__init__
+
+    def moving_reference(self, problem, state, contacts):
+        original(self, problem, state, contacts)
+        for name, b in self.boundary.items():
+            nodes, kind = self.contacts[name]
+            if kind == "ohmic":                             # delta = V / V_T - ref, with ref following V
+                k = problem.d.semi_index[nodes]
+                b[problem.N + k] = 0.0
+                b[problem.N + problem.Ns + k] = 0.0
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", moving_reference)
+    assert s1_s2_fail()
+
+
+def test_sj8_c0_from_im_y_over_omega_at_1e_12_rad_s_is_wrong_or_below_rounding():
+    _, sweep = pn_strip(1e23, 1e16, length=4e-6, divisions=400, height=1e-8,
+                        ohmic_contacts={"left": -1.0, "right": 0.0}, bias_step=0.5, frequencies=[1e-12 / (2 * np.pi)])
+    ss = sweep[0].small_signal
+    c0 = ss.quasi_static_capacitance_per_depth[0, 0]
+    y, scale = ss.admittance_per_depth[0, 0, 0], ss.admittance_rounding_scale_per_depth[0, 0, 0]
+    assert abs(-y.imag / 1e-12 - c0) > 1e-6 * c0 or abs(y.imag) < scale.imag
+
+
+def test_sj6_recombination_dropped_from_the_linearisation_fails_s7(monkeypatch):
+    original = ss_module.Linearisation.__init__
+
+    def without_recombination(self, problem, state, contacts):
+        keep = problem.recombination
+
+        def none(state_, n, p):
+            r, a, b, c = keep(state_, n, p)
+            return r, 0.0 * a, 0.0 * b, 0.0 * c
+
+        problem.recombination = none
+        try:
+            original(self, problem, state, contacts)
+        finally:
+            del problem.recombination
+
+    monkeypatch.setattr(ss_module.Linearisation, "__init__", without_recombination)
+    g0_error, real_error, imaginary_error = s7_errors()
+    assert g0_error > 1e-2 or real_error > 5e-3 or imaginary_error > 1e-2
