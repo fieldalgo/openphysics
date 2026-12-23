@@ -9,6 +9,11 @@
 ## API와 단위
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.thermal import solve_steady_heat
+
+mesh = rectangle_mesh(0.1, 0.02, 20, 4)
+prescribed_node_temperatures = {int(n): 350.0 for n in mesh.boundary["left"]}
 result = solve_steady_heat(
     mesh, thermal_conductivity=2.5, prescribed_temperature=prescribed_node_temperatures,
     heat_source_density=5.0,

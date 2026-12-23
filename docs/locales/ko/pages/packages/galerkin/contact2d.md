@@ -10,11 +10,17 @@
 반력과 능동 집합의 이력입니다.
 
 ```python
+import numpy as np
 from galerkin.contact2d import (ContactPair2D, ElasticBody2D, RigidSurface2D,
                                 solve_frictionless_contact_2d)
+from galerkin.mesh import rectangle_mesh
 
-block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3,
-                      prescribed_displacement={(node, 0): 0.0, ...})
+mesh = rectangle_mesh(0.02, 0.01, 40, 20)
+held = {(int(node), 1): 0.0 for node in mesh.boundary["bottom"]}      # (절점, 성분): m
+held.update({(int(node), 0): 0.0 for node in mesh.boundary["left"]})
+block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held)
+x = np.linspace(0.03, -0.01, 81)                                      # 오른쪽에서 왼쪽으로: 강체 쪽이 블록을 향함
+nodes = np.column_stack([x, 0.01 + x**2 / (2 * 0.05)])                # 모서리 위의 반지름 50 mm 원통
 punch = RigidSurface2D(nodes, prescribed_displacement=(0.0, -1e-4))   # 꺾은선 (M, 2), m
 result = solve_frictionless_contact_2d([block], [ContactPair2D((0, "top"), punch)], plane="strain")
 result.contact[0].contact_pressure      # slave 노드의 Pa, 압축이 양수

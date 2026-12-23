@@ -11,6 +11,12 @@ composites. NumPy values only; numpy and scipy are the only dependencies.
 
 ```python
 from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity, mirror_quarter_cell
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.5, 0.5, 16, 16)           # a quarter of a cell, with a square inclusion at the cell's centre
+inclusion = (grid.nodes[grid.triangles].mean(axis=1) > 0.25).all(axis=1)
+quarter_mesh = Mesh(grid.nodes, grid.triangles, grid.boundary, grid.boundary_edges,
+                    inclusion.astype(int), ["matrix", "inclusion"])
 cell = mirror_quarter_cell(quarter_mesh)          # any mesh of the lower-left quarter, e.g. from meshine
 k = homogenize_conductivity(cell, thermal_conductivity={"matrix": 0.3, "inclusion": 400.0})
 k.thermal_conductivity                            # (2, 2) W/(m K): mean heat flux = -K mean gradient

@@ -8,6 +8,27 @@ sphere around the structure, and the exterior is accounted for exactly. A
 grounded wall at a finite distance is no longer needed.
 
 ```python
+import numpy as np
+from galerkin.electrostatics import capacitance_matrix, solve_electrostatics
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(1.0, np.pi, 8, 24)                   # bent into the (r, z) half plane between two spheres
+radius, angle = 1.0 + grid.nodes[:, 0], grid.nodes[:, 1]
+nodes = np.column_stack([radius*np.sin(angle), -radius*np.cos(angle)])
+nodes[np.isin(angle, (0.0, np.pi)), 0] = 0.0               # the axis r = 0 exactly
+tags = {"sphere": "left", "outer": "right"}                # a conductor of radius 1 m; the mesh ends at 2 m
+mesh = Mesh(nodes, grid.triangles, {new: grid.boundary[old] for new, old in tags.items()},
+            {new: grid.boundary_edges[old] for new, old in tags.items()}, grid.regions, grid.region_names)
+sphere = mesh.boundary["sphere"]
+result = solve_electrostatics(mesh, relative_permittivity=1.0, conductors={"ball": (sphere, 1.0)},
+                              coordinate_system="axisymmetric", open_boundary="outer")
+C = capacitance_matrix(mesh, relative_permittivity=1.0, conductors={"ball": sphere},
+                       coordinate_system="axisymmetric", open_boundary="outer")
+```
+
+The arguments:
+
+```text
 solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, ...,
                      coordinate_system="axisymmetric", open_boundary="outer")
 capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None,
