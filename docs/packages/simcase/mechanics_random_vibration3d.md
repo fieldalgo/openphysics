@@ -1,0 +1,146 @@
+# RMS response of a 3D component to random base vibration (`mechanics.random_vibration3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_random_vibration3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.random_vibration3d` finds the RMS displacement, acceleration and stress of one supported `3d`
+component whose supports are shaken by a random acceleration, as on a shaker table, and the response
+densities at points you name. The solve superposes the lowest natural modes:
+[`galerkin.random_vibration3d.solve_random_vibration_3d`](../galerkin/random_vibration3d.md) holds the method
+and its limits. Geometry, mesh routes, boundary names, supports and materials are those of
+[`mechanics.modes3d`](mechanics_modes3d.md). Studio does not open this type.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cantilever on a shaker",
+  "geometry": {"version": 1, "components": {"beam": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 120, "ymin": 0, "ymax": 18, "zmin": 0, "zmax": 12},
+    "background": {"material": "aluminium"}}}},
+  "materials": {"aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3"}},
+  "physics": {"shaker": {
+    "type": "mechanics.random_vibration3d",
+    "supports": {"x0": "fixed"},
+    "excitation_direction": [0, 0, 1],
+    "frequency": {"unit": "Hz", "values": [20, 80, 350, 2000]},
+    "base_acceleration_spectral_density": {"unit": "m^2/s^3", "values": [0.9617, 3.847, 3.847, 0.6732]},
+    "modal_damping_ratio": 0.02,
+    "mode_count": 6,
+    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
+  "mesh": {"element_size": "4 mm"}
+}
+```
+
+```sh
+python -m simcase example random_vibration_cantilever > shaker.json
+python -m simcase run shaker.json
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("shaker.json"))
+result.rms_displacement                       # (N, 3) m, relative to the base
+result.rms_acceleration                       # (N, 3) m/s^2, absolute
+result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz at the tip, along z
+```
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`; every held component moves with the base |
+| `physics.<name>.mode_count` | required: how many of the lowest modes, 1 to 100 |
+| `physics.<name>.excitation_direction` | required: three bare numbers, the direction the base moves in; normalized |
+| `physics.<name>.frequency` | required: at least two breakpoints of the density, strictly increasing and above 0 |
+| `physics.<name>.base_acceleration_spectral_density` | required: the one-sided density at each breakpoint, above 0, in `m^2/s^3`, which is (m/s²)²/Hz |
+| `physics.<name>.modal_damping_ratio` | one number, or `{"values": […]}` with one per mode |
+| `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
+| `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `mesh.element_size` | required |
+
+A density in g²/Hz is multiplied by 9.80665² = 96.17 to give m²/s³; `g^2/Hz` itself is refused, because `g` is
+the gram here. Between breakpoints the density is a straight line on log-log axes, and it is zero outside
+them.
+
+Damping is required: give the ratio or at least one positive Rayleigh coefficient, not both.
+
+**Response points are mesh nodes.** The corners of the geometry are always nodes. A point that is not a node,
+within 1e-9 of the largest extent of the mesh, is refused before the solve with the position of the nearest
+node. It is not moved there.
+
+**Too few modes.** When the highest mode lies below the last breakpoint, the run warns with
+`W-MODES-INCOMPLETE`: modes inside the band may be missing. Ask more modes. With `--strict` the unacknowledged
+warning gives exit code 3. The absence of the warning does not show convergence: compare the effective masses
+with `all_mode_effective_mass`, and repeat with more modes.
+
+Loads, a design spectrum, `response_nodes` and `element_order` are refused by name.
+
+## Results
+
+The result format is `mechanics.random_vibration3d-result-v1`, layout
+`random-vibration3d-p1-node-tet-regions-v1`. `fields.npz` holds the mesh, the held components and the engine's
+arrays, unchanged:
+
+- `frequency` (F,), the integration grid, and `base_acceleration_spectral_density` (F,) on it;
+- per mode: `modal_frequency` (the engine's `natural_frequency`), `modal_damping_ratio`,
+  `participation_factor`, `effective_mass`;
+- `rms_displacement` (N, 3), `rms_acceleration` (N, 3), `rms_stress` (T, 3, 3);
+- with response points: `response_node_ids` (P,), `displacement_spectral_density` (F, P, 3) and
+  `acceleration_spectral_density` (F, P, 3), in the order of the document.
+
+The grid has 8 points across the half-power bandwidth of the least damped mode, galerkin's default, and the
+breakpoints. A grid of more than two million points is refused at `frequency`. Densities of the element
+stresses are not saved; the RMS stress is.
+
+`summary.json` has the envelope, field maps, route, regions, materials, mesh and supports of the 3D mechanics
+types, and:
+
+| Summary key | Meaning |
+|---|---|
+| `base_excitation` | the breakpoints as read and the RMS of the input over the band |
+| `modes` | per mode: frequency, damping ratio, participation factor, effective mass and its ratio |
+| `total_mass`, `all_mode_effective_mass` | kg: the body, and what every mode together would carry |
+| `largest_rms_displacement_by_axis`, `largest_rms_acceleration_by_axis` | per axis: the value, its node and position |
+| `response_points` | per point: node, position, RMS displacement and acceleration |
+
+Displacement is relative to the base and acceleration is absolute. An RMS is one standard deviation, not a
+peak. A run and the direct engine call on the same mesh give identical arrays.
+`simcase.solve_random_vibration3d(doc, mesh)` solves on an existing mesh or its read-back, and
+`simcase.check_random_vibration3d` refuses what `run` refuses before the solve. Export to other formats
+refuses this layout; read `fields.npz`.
+
+## Validation
+
+`tests/simcase/test_mechanics_random_vibration3d.py` holds the checks fixed before implementation (2026-12-23).
+Measured on Linux, Python 3.12, one OpenBLAS thread, with the Haswell and SkylakeX kernels; both give the same
+verdicts. All are met.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| B1–B3 | The example through `simcase.run`, on an existing mesh, on its read-back and as saved, against `solve_random_vibration_3d` called with SI inputs written in the test | every array identical, with dtype and shape | identical |
+| RV1 | One mode, a flat density over [f₁/100, 100 f₁]: RMS tip displacement against Miles' formula and an adaptive quadrature, with the mode of a `mechanics.modes3d` document and a mass matrix written in the test | 1e-3 and 1e-5 | 1.3e-4 and 2.1e-6 |
+| RV2 | RMS of the example's input against the closed form of its power laws | 1e-4 | 1.4e-6 |
+| U1 | The example in m, Pa, kHz | 1e-9 | identical |
+| W2 | The highest mode below and above the end of the band | the warning only below | passes |
+| Densities at a point (added before measuring) | Displacement and absolute acceleration densities at the tip against a superposition written in the test, with a ratio per mode and with Rayleigh damping | 1e-9 of the largest value | ≤ 8.1e-15 |
+
+Eight deliberate mistakes each make the test file fail: the direction or the damping ignored, the Rayleigh
+coefficients swapped, another node taken, a point moved to the nearest node, a coarser grid, and the warning
+given always or never.
+
+## Limitations
+
+- One translational base input in one direction. No rotations, correlated axes or several inputs.
+- Only the modes asked respond; there is no correction for the rest. Absolute acceleration and stress near the
+  supports converge slowly with `mode_count`.
+- No von Mises RMS, peak factor or fatigue from a density.
+- Linear tetrahedra are stiff in bending; see the [measurements of
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations).
+- The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
+- Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
+- Headless only: Studio does not open this type. No multiphysics coupling.
+- Verified on Linux.
