@@ -100,3 +100,9 @@ def test_spinning_blade(tmp_path):
     assert values["frequency"][:, 0] == pytest.approx(values["beam"], rel=0.03)
     assert values["crossing"][2] == pytest.approx(53.1, rel=0.03)  # turns/s, the finest mesh of the guide
     assert values["growth"] < 1e-3
+
+
+def test_beam_pull_in(tmp_path):
+    (values,) = quick("beam_pull_in", tmp_path)
+    assert values["pull_in_voltage"] == pytest.approx(135.5, rel=0.01)  # the finest mesh of the guide
+    assert values["usable_voltage"] == pytest.approx(values["pull_in_voltage"], rel=1e-9)
