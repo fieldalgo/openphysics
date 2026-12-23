@@ -224,8 +224,11 @@ Reported, not gated: ngspice 42 with an exponential diode differs by at most 0.4
   per period, 50 for about 2 %.** In a series R-L-C circuit at damping ratio 0.1, started by a voltage step, the largest current
   error with BDF2 is 0.60, 0.29, 0.09 and 0.02 of the peak at 6, 12, 25 and 50 steps per period. With less damping the phase error grows with
   every period: without any, 0.63 of the peak after six periods at 25 steps.
-- `CircuitStepWarning` names the capacitor, the period and the step to use below 25 steps, once per solve; the result is not changed.
-  The periods are the complex eigenvalues of the coupled system, for each set of diode and switch states that occurred. A
-  capacitor that never holds 1 % of the largest stored energy is left out, so a parasitic one does not raise it.
+- `CircuitStepWarning` names the capacitor, the period, the error and the step to use when the ringing makes a current wrong by 5 % of its
+  largest value or more, once per solve; the result is not changed. The error is computed, not assumed: the ringing modes of the coupled
+  system are integrated exactly from the force that the computed solution satisfies, within each run of steps with the same diode and switch
+  states. In 16 R-L-C runs (damping ratio 0.02 to 0.7, 6 to 50 steps per period) it agreed with the closed form within 0.01 wherever the error was below 1. A ringing that nothing
+  excites, a slow source or a parasitic capacitor, does not raise it. Eddy currents enter with their response to one step size, and an error
+  carried over from before a change of diode or switch states is not counted.
 - An overdamped circuit has a fast start: resolve its short time constant (E2, damping ratio 3).
 - macOS and Windows were not measured.
