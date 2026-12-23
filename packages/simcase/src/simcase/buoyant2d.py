@@ -454,7 +454,8 @@ class _FlowView:
 
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
-                 ("at rest above onset", "W-REST-ABOVE-ONSET"))
+                 ("at rest above onset", "W-REST-ABOVE-ONSET"),
+                 ("temperature outside its data", "W-TEMPERATURE-OUTSIDE-DATA"))
 
 
 def warning_code(text):
@@ -488,7 +489,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         for text in engine.warnings:
             code = warning_code(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
-                     "W-REST-ABOVE-ONSET": f"{path}.flow"}.get(code, f"{path}.gravitational_acceleration")
+                     "W-REST-ABOVE-ONSET": f"{path}.flow", "W-TEMPERATURE-OUTSIDE-DATA": "mesh.element_size"}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
         for tag, v in self.backflow(self.boundary_flows()).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",

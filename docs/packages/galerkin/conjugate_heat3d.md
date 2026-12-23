@@ -184,6 +184,16 @@ Finer graded meshes are the next setup to register.
 
 - Steady, one-way coupling: no buoyancy (Boussinesq), no time dependence, radiation or `k(T)`; NumPy only, no
   derivatives; straight-sided tetrahedra; direct sparse LU only, refused above 300,000 unknowns.
+- **A cell Péclet number `rho_c |u| h / (2 k)` above 1 needs smaller cells or quadratic elements.** The linear default does not
+  resolve a thin layer there, with or without SUPG. A 300 K stream over a 400 K plate falls to 273, 276, 280, 293 and
+  299.96 K at cell Péclet numbers 50, 25, 12.5, 4 and 2 (one cell in depth). Quadratic elements give 279, 285, 290, 299.9 and
+  300.0 K: they reduce the undershoot but do not remove it.
+- `ConjugateHeat3DResolutionWarning`, issued once per solve, says so in two cases; the result is not changed. (1) Linear elements, a cell
+  Péclet number above 1 and a temperature that changes by at least a tenth of its range inside such a cell: it names the number and
+  the cell size to use. (2) A temperature more than 1 % of the range below every prescribed and ambient temperature without a heat sink, or above
+  them without a heat source. A flow almost along its isotherms is not reported.
+  A field outside its data does not always spoil the wall flux: the Graetz case V2c at cell Péclet number 187 overshoots by 1.5 % of its range
+  and is reported, while its Nusselt number is right to 0.5 %. At cell Péclet number 1 a linear element is still 5 to 10 % off in a thin layer. No warning does not mean a converged result.
 - Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer (V5 P1
   without SUPG dips to 115 K against inlet and ambient temperatures of 300 and 290 K).
 - SUPG adds streamline diffusion only; P1 SUPG loses accuracy where the solution has curvature at cell Péclet numbers

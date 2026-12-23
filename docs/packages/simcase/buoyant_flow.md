@@ -89,6 +89,7 @@ Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.m
 | `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state; the message gives the recipe (a body force of one roll, then `initial=` in Python) |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
+| `W-TEMPERATURE-OUTSIDE-DATA` | the temperature leaves the range of the prescribed and ambient ones by more than 1 % of its range without a source for it: a layer is not resolved (the engine's warning) |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
 | `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. No result is written |
 
