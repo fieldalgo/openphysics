@@ -81,6 +81,6 @@ closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is th
 
 ## Limitations
 
-- One way, constant properties, steady state. Temperature-dependent conductivity in 3D: [3D induction heating](../galerkin/induction_heating_3d.md) (Python).
+- One way, constant properties, steady state, and nothing melts: too large a current gives a temperature no solid reaches. The log and `summary.json` say so beside the temperatures; check the maximum against the melting points. Temperature-dependent conductivity in 3D: [3D induction heating](../galerkin/induction_heating_3d.md) (Python).
 - The coils are stranded: they carry no loss, and their winding resistance is not modelled.
 - No radiation, and no heat source besides the induced loss. Linear magnetic materials; P1 triangles.

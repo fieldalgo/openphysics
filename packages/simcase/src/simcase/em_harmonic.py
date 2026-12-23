@@ -18,6 +18,9 @@ import numpy as np
 
 from . import em_axisymmetric as common
 
+#: said beside the temperatures of the induction heating kinds
+COUPLING = ("one way: the temperature does not change the electrical conductivity or any other property, and nothing melts; "
+            "check the maximum temperature against the melting points")
 PHASE = ("peak phasors, not rms, in the public exp(-i omega t) convention: a quantity X is Re(X exp(-i omega t)) in time; "
          "amplitude and phase of an input mean amplitude cos(2 pi f t + phase)")
 

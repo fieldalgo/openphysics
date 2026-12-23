@@ -49,6 +49,10 @@ CYCLES = 1e-6
 STEPS_PER_CYCLE = 20
 #: B that varies by less than this part of its size over the window is constant: rounding, not a waveform
 CONSTANT = 1e-9
+#: the classical part of a Bertotti law assumes sheets thinner than the skin depth; a sheet of this many skin depths under
+#: a sine, or a waveform with the same error, is reported
+SKIN_DEPTHS = 1.0
+LINEAR = "relative_permeability is constant: the core does not saturate (electrical steel does near 2 T, ferrite near 0.4 T)"
 NOTE = "beside the Joule loss, not part of it; no stacking factor is applied"
 
 
@@ -86,6 +90,18 @@ def laws(p) -> dict:
     return {region: _law(spec) for region, spec in p[KEY]["regions"].items()}
 
 
+def refuse_conducting(doc, h, p, path):
+    """Refuse a core region that conducts. Called before the conductors are checked: they ask for every conducting region
+    to be named as one, which is no way out for a core."""
+    regions = harmonic.region_materials(h)
+    for region in (p.get(KEY) or {}).get("regions") or {}:
+        if region in regions and common.material_value(doc, regions[region], "electrical_conductivity", 0.0) > 0:
+            at = f"{path}.{KEY}.regions.{region}"
+            common.refuse(f"{at}: region {region!r} conducts (material {regions[region]!r}): the solve already gives its eddy "
+                          "loss, which a loss law contains too. Give a laminated or ferrite core a material with "
+                          "electrical_conductivity 0; the conductivity of its sheets belongs in a bertotti law", at)
+
+
 def validate(doc, h, p, path):
     """The regions, laws and coefficients of the block (nothing to do without one)."""
     if KEY not in p:
@@ -101,10 +117,6 @@ def validate(doc, h, p, path):
             common.refuse(f"{at}: {region!r} is not a material region of the component, or later "
                           f"features cover it (its regions: {sorted(regions)})", at,
                           "E-SELECTION-UNKNOWN")
-        if common.material_value(doc, regions[region], "electrical_conductivity", 0.0) > 0:
-            common.refuse(f"{at}: region {region!r} conducts (material {regions[region]!r}): the solve already gives its eddy "
-                          "loss, which a loss law contains too. Give a laminated or ferrite core a material with "
-                          "electrical_conductivity 0", at)
         keys = LAWS[spec["law"]]
         extra = sorted(set(spec) - set(keys) - {"law"})
         if extra:
@@ -116,6 +128,98 @@ def validate(doc, h, p, path):
             _law(spec)
         except ValueError as exc:
             common.refuse(f"{at}: {exc}", at, "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- sheets against the skin depth
+
+def skin_factor(ratio):
+    """The classical loss of a sheet ``ratio`` skin depths thick over that of the thin-sheet term, at the same mean flux
+    density: ``3 (sinh x - sin x) / (x (cosh x - cos x))``, 1 for a thin sheet and ``3 / x`` for a thick one."""
+    x = np.asarray(ratio, dtype=float)
+    y = np.clip(x, 0.1, 50.0)                                                  # the differences cancel below, exp overflows above
+    exact = 3 * (np.sinh(y) - np.sin(y)) / (y * (np.cosh(y) - np.cos(y)))
+    return np.where(x < 0.1, 1 - x ** 4 / 630, np.where(x > 50.0, 3 / np.maximum(x, 50.0), exact))
+
+
+def _sheets(doc, p, region_materials):
+    """``(region, spec, relative permeability, frequency at which the sheet is one skin depth thick)`` of each region
+    with a Bertotti law."""
+    from scipy.constants import mu_0
+    for region, spec in p[KEY]["regions"].items():
+        if spec["law"] == "bertotti" and region in region_materials:
+            mu = float(np.real(common.material_value(doc, region_materials[region], "relative_permeability", 1.0)))
+            yield region, spec, mu, 1 / (np.pi * mu_0 * mu * float(spec["electrical_conductivity"])
+                                         * float(spec["thickness"]) ** 2)
+
+
+def _warn_thick(doc, path, region, spec, mu, limit, what, excess):
+    large = f"{excess:.3g} times too large" if excess >= 2 else f"{100 * (excess - 1):.3g} % too large"
+    harmonic.warn(doc, "W-LAMINATION-THICK", f"{path}.{KEY}.regions.{region}.thickness", (
+        f"region {region!r}: {what}. The classical part of the bertotti law assumes a sheet thinner than the skin depth; at "
+        f"this relative_permeability ({mu:.6g}) it comes out {large}, and the hysteresis and excess parts "
+        f"leave out the uneven flux too. The law fits below about {limit:.4g} Hz here; for higher frequencies use "
+        "a thinner sheet, or a steinmetz law fitted at these frequencies"))
+
+
+def check_sheets(doc, h, p, path, frequencies):
+    """``W-LAMINATION-THICK`` of a time-harmonic document, at its highest frequency (found before the solve)."""
+    if KEY not in p:
+        return
+    top = max(frequencies)
+    for region, spec, mu, limit in _sheets(doc, p, harmonic.region_materials(h)):
+        ratio = float(np.sqrt(top / limit))
+        if ratio > SKIN_DEPTHS:
+            d = float(spec["thickness"])
+            _warn_thick(doc, path, region, spec, mu, limit, f"its sheets are {d:.4g} m thick, {ratio:.3g} times the skin depth "
+                        f"at {top:.6g} Hz ({d / ratio:.3g} m)", 1 / float(skin_factor(ratio)))
+
+
+def waveform_excess(b, period, weight, limit) -> float:
+    """How many times too large the classical part is for one period of ``b`` (S+1, M, 2), uniform steps, in elements of
+    volume ``weight``: the thin-sheet loss of each harmonic is weighed with its own ``skin_factor``."""
+    harmonics = np.fft.rfft(b[:-1], axis=0)[1:]
+    order = np.arange(1, len(harmonics) + 1)
+    loss = order ** 2 * ((np.abs(harmonics) ** 2).sum(axis=2) @ weight)
+    true = float(loss @ skin_factor(np.sqrt(order / (period * limit))))
+    return float(loss.sum()) / true if true > 0 else 1.0
+
+
+def _check_sheets_in_time(doc, p, path, mesh, window, axisymmetric):
+    """``W-LAMINATION-THICK`` from the solved flux density of the last period."""
+    materials = harmonic.region_materials(_handoff(doc))
+    points = np.asarray(mesh.nodes)[np.asarray(mesh.triangles)]
+    side = points[:, 1:] - points[:, :1]
+    weight = np.abs(side[:, 0, 0] * side[:, 1, 1] - side[:, 0, 1] * side[:, 1, 0])
+    if axisymmetric:
+        weight = weight * points[:, :, 0].mean(axis=1)
+    period = float(p[KEY]["period"])
+    for region, spec, mu, limit in _sheets(doc, p, materials):
+        mine = _used(mesh, [region])
+        excess = waveform_excess(window[:, mine], period, weight[mine], limit)
+        if excess > 1 / float(skin_factor(SKIN_DEPTHS)):
+            d = float(spec["thickness"])
+            _warn_thick(doc, path, region, spec, mu, limit, f"its sheets are {d:.4g} m thick and the skin depth at the "
+                        f"{1 / period:.6g} Hz of the period is {d * np.sqrt(limit * period):.3g} m, less at its harmonics",
+                        excess)
+
+
+def _handoff(doc):
+    from .thermal_regions import handoff_03
+    return handoff_03(doc)
+
+
+def refuse_thick_sheets(p, path, mesh):
+    """Refuse a sheet thicker than its meshed region is wide (the shorter side of the box around it): a thickness in the
+    wrong unit, found before the solve."""
+    for region, spec in ((p.get(KEY) or {}).get("regions") or {}).items():
+        if spec["law"] != "bertotti" or region not in mesh.region_names:
+            continue
+        nodes = np.asarray(mesh.nodes)[np.unique(np.asarray(mesh.triangles)[_used(mesh, [region])])]
+        width, d = float(np.ptp(nodes, axis=0).min()), float(spec["thickness"])
+        if d > width * (1 + WHOLE):
+            at = f"{path}.{KEY}.regions.{region}.thickness"
+            common.refuse(f"{at}: one sheet is {d:.6g} m thick and region {region!r} is only {width:.6g} m wide. Give the "
+                          "thickness of one lamination, not of the stack, and check its unit", at, "E-DOMAIN")
 
 
 def _drives(p):
@@ -222,6 +326,8 @@ class CoreLoss:
     results: list
     axisymmetric: bool
     depth: float | None
+    #: the largest flux density in the regions with a law (T), at any instant
+    peak: float
     window: dict | None = None
 
     @property
@@ -264,7 +370,8 @@ class CoreLoss:
         out = totals(None)
         out["regions"] = {r: totals(r, law="steinmetz" if type(law).__name__ == "SteinmetzLoss" else "bertotti")
                           for r, law in self.laws.items() if r in self.mesh.region_names}
-        out["note"] = NOTE
+        out["maximum_magnetic_flux_density"] = results_common.value_object(self.peak, "magnetic_flux_density")
+        out["note"], out["material"] = NOTE, LINEAR
         if self.window is not None:
             out["window"] = self.window
         return out
@@ -272,20 +379,24 @@ class CoreLoss:
     def result_lines(self) -> list:
         unit = "W" if self.axisymmetric else "W/m"
         values = ", ".join(f"{self.total(r.core_loss_density):.8g}" for r in self.results)
+        peak = f"largest flux density in the core regions {self.peak:.4g} T; {LINEAR}"
         if self.window is None:
-            return [f"core loss {values} {unit} (sinusoidal, not in the Joule loss)"]
+            return [f"core loss {values} {unit} (sinusoidal, not in the Joule loss)", peak]
         w = self.window
         before = w["change_from_previous_period"]
         return [f"core loss {values} {unit} (not in the Joule loss), over {w['start']['value']:.8g} s to "
                 f"{w['end']['value']:.8g} s; ends of B differ by {w['largest_periodicity_gap']:.3g} of its range; " + (
-                    "settling not checked" if before is None else f"{before:.3g} from the period before")]
+                    "settling not checked" if before is None else f"{before:.3g} from the period before"), peak]
 
 
 def time_harmonic(p, mesh, solved, depth) -> CoreLoss:
     from galerkin.core_loss import sinusoidal_core_loss
     table = laws(p)
+    b = np.stack([np.asarray(s.magnetic_flux_density) for s in solved])[:, _used(mesh, table)]
+    # the semi-major axis of the ellipse that B traces
+    peak = np.sqrt((np.sum(np.abs(b) ** 2, axis=2) + np.abs(np.sum(b ** 2, axis=2))) / 2).max(initial=0.0)
     return CoreLoss(mesh, table, [sinusoidal_core_loss(magnetic_flux_density=s.magnetic_flux_density, frequency=s.frequency,
-                                                       loss=table, mesh=mesh) for s in solved], False, depth)
+                                                       loss=table, mesh=mesh) for s in solved], False, depth, float(peak))
 
 
 def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
@@ -304,7 +415,9 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
     except ValueError as exc:
         common.refuse(f"{where}: the last {float(p[KEY]['period']):.9g} s of the run are not one period: {exc}. Run longer, "
                       "or correct the period", where)
-    out = CoreLoss(mesh, table, [last], axisymmetric, depth, {})
+    peak = float(np.sqrt(np.sum(b[:, used] ** 2, axis=2)).max(initial=0.0))
+    out = CoreLoss(mesh, table, [last], axisymmetric, depth, peak, {})
+    _check_sheets_in_time(doc, p, path, mesh, window, axisymmetric)
     # the elements the engine judges: those whose B varies by more than NEGLIGIBLE_RANGE of the largest variation
     judged = used & (span > NEGLIGIBLE_RANGE * span[used].max(initial=0.0))
     gap, total = float(np.max(last.periodicity_gap[judged], initial=0.0)), out.total(last.core_loss_density)

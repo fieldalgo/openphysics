@@ -37,7 +37,6 @@ RESULT_FORMAT = "em.induction_heating_axisymmetric-result-v1"
 FIELD_LAYOUT = "em-induction-axisymmetric-p1-v1"
 KEY = "prescribed_magnetic_vector_potential"
 APPLIED = "applied_magnetic_flux_density"
-COUPLING = "one way: the temperature does not change the electrical conductivity or any other property"
 _ONE_WAY = f"{TYPE} is one way at constant properties"
 _REFUSED = {
     "heat_source_density": f"{TYPE} is heated by its induced loss only; an additional heat source is not taken",
@@ -325,7 +324,8 @@ class InductionHeatingAxisymmetricRunResult:
                  "not rms, exp(-i omega t)",
                  f"Joule loss {self.joule_power:.8g} W (" + ", ".join(
                      f"{r} {v:.6g} W" for r, v in self.region_power.items() if v) + ")",
-                 f"heat out {float(self.solved.outward_heat_rate):.8g} W; temperature {t.min():.8g} K to {t.max():.8g} K"]
+                 f"heat out {float(self.solved.outward_heat_rate):.8g} W; temperature {t.min():.8g} K to {t.max():.8g} K "
+                 "(constant properties, nothing melts)"]
         for name, (depth, _size, ratio) in self.skin.items():
             lines.append(f"{name}: skin depth {depth:.6g} m, {ratio:.3g} elements per skin depth at the surface")
         return lines
@@ -341,7 +341,7 @@ class InductionHeatingAxisymmetricRunResult:
                **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
                **results_common.field_maps(self.field_specs()),
-               "coordinate_system": "axisymmetric", "coupling": COUPLING, "phase_convention": harmonic.PHASE,
+               "coordinate_system": "axisymmetric", "coupling": harmonic.COUPLING, "phase_convention": harmonic.PHASE,
                "time_convention": results_common.TIME_CONVENTION,
                "region_names": list(self.mesh.region_names),
                "regions": {r: {"material": self.region_materials[r], "triangles": int(np.sum(regions == i)),
