@@ -7410,6 +7410,66 @@
    "places": ["result"],
    "description": {"en": "Area of a cohesive interface surface that is partly damaged, 0 < damage < 1 (output).", "ko": "응집 계면 중 부분 손상된(0 < 손상 < 1) 넓이(출력)."}
   },
+  "delaminated_length_increase": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Delaminated length less the initial crack (output).", "ko": "박리 길이에서 초기 균열을 뺀 값(출력)."}
+  },
+  "delaminated_area_increase": {
+   "dimension": {"L": 2},
+   "unit": "m^2",
+   "menu": ["m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Delaminated area less the initial crack (output).", "ko": "박리 넓이에서 초기 균열을 뺀 값(출력)."}
+  },
+  "front_spread": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Largest less smallest delaminated length among the strips across the width of a delamination (output).", "ko": "박리 폭을 나눈 띠들의 박리 길이 가운데 최댓값에서 최솟값을 뺀 값(출력)."}
+  },
+  "strip_edges": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Positions along the width of the edges of the strips in which a delamination front is reported (output).", "ko": "박리 앞면을 보고하는 띠들의 경계가 폭 방향으로 놓인 위치(출력)."}
+  },
+  "strip_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "Number of equal strips across the width in which a delamination front is reported.", "ko": "박리 앞면을 보고하는, 폭을 고르게 나눈 띠의 수."}
+  },
   "dissipated_energy_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "J/m",

@@ -76,6 +76,7 @@ def test_the_frozen_table_equals_its_generator():
                               "em.electroquasistatic2d": ["em.electroquasistatic2d"],
                               "em.transient_electroquasistatic3d": ["em.transient_electroquasistatic3d"],
                               "em.electroquasistatic3d": ["em.electroquasistatic3d"],
+                              "cohesive3d": ["mechanics.cohesive3d"],
                               "homogenization": ["mechanics.homogenization2d", "mechanics.homogenization3d",
                                                  "thermal.homogenization2d", "thermal.homogenization3d"],
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],

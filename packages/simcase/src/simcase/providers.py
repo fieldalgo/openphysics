@@ -477,6 +477,10 @@ _BUILTIN_MANIFEST = {
     "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("displacement", "displacement", "m", "node"),
                              _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
+    # 3D delamination: the displacement at the end of the path on the ten-node mesh and the forces per step
+    "cohesive3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("displacement", "displacement", "m", "node"),
+                             _out("force", "force", "N", "scalar")]},
     # a box with one planar crack: ten-node displacement (the crack faces' nodes twice) and K along the front
     "crack3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("displacement", "displacement", "m", "node")]},
