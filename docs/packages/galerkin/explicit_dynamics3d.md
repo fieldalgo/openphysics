@@ -850,9 +850,21 @@ are those of the judged runs.
 - **Step.** Every step the Gershgorin bound of the formed pairs' springs is computed. A step above the element
   estimate with it added (Weyl), or above `contact_step_limit` over it, is cut and redone from the last check; a
   fixed `time_step` is refused by name.
-- **Search.** Every step a uniform grid (galerkin._contact_search) finds the nodes in the capture boxes of the
-  triangles over the step, inflated by the largest nodal motion, 1e-3 of the reference length and the largest
-  current penetration. The candidates per triangle stay constant with the surface size (D9-b).
+- **Search.** The candidates of a step are the nodes in the capture boxes of the triangles over the step,
+  inflated by the largest nodal motion, 1e-3 of the reference length and the largest current penetration. The
+  candidates per triangle stay constant with the surface size (D9-b).
+  - A uniform grid (galerkin._contact_search) searches the boxes widened by a skin: 0.1 of the smallest reference
+    length of the paired tags plus the largest current penetration (the search interval, registered in the
+    second amendment).
+  - The steps that follow test those candidates again against their own boxes, which gives exactly the pairs of
+    a new search while the step's inflation and penetration plus twice the largest nodal displacement since the
+    search stay within the widened ones. Past that the boxes are searched again. The rule uses the displacement
+    since the search, not the registered accumulated speed times step, which bounds it.
+  - Gate (met): on D1 at 40 cells and D4 (3 × 3 on 4 × 4), the pairs, weights, forces, stick forces and
+    frequency of every step are the same to the bit as with a search every step, with 2 searches against 2,391
+    and 2,780.
+  - On the D13 model the search was not the cost: 2 searches against 49, and the step took 0.154 s either way.
+    The closest points, the frames of the tags and the boxes take the time.
 
 ### Validation of contact between deformable bodies
 
@@ -921,7 +933,8 @@ pole, graded beyond.
   with D4-g, 68 s against 30 s.
 - D2: **registered, not met**, 147 s, 580 s and 2,435 s against 300 s; the finest runs as a study.
 - One step at 90,000 tetrahedra with 10,000 pair triangles: 0.187 s against 0.111 s without the pair, 1.69 times
-  (bound 2), with the pairs formed.
+  (bound 2), with the pairs formed. With the search skin, measured after the judgement with a second run beside
+  it: 0.154 s against 0.106 s, 1.46 times, and 1.48 times with a search every step.
 - The D4 test relaxes five mesh pairs for 60 axial transit times each; D2 needs thousands of steps on a mesh whose
   smallest cell is a*/16.
 - Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh

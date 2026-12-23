@@ -1419,7 +1419,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             if pairs is not None:
                 try:
                     pstate_new, f_p, e_p, d_pair, g_p, omega_p = pairs.step(u.reshape(-1, 3), u_new.reshape(-1, 3),
-                                                                            cs["pstate"])
+                                                                            cs["pstate"], _pair_contact.SKIN_SEARCH)
                 except _pair_contact.PairTooDeep as exc:
                     raise ExplicitDynamicsError(
                         f"contact node {exc.node} went {exc.depth:.3g} m into a paired surface in the step from "
