@@ -62,7 +62,7 @@ from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffnes
 from .core.checks import refuse_live
 from .core.tets import tet_gradients as _tet_gradients
 
-__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticTimeStepWarning",
+__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
            "PMLBox", "NarrowDuct",
            "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d"]
 
@@ -76,8 +76,8 @@ class AcousticPressure3DResult(ResultSurface):
     UNITS = MappingProxyType({"acoustic_pressure": "Pa"})
 
 
-class AcousticTimeStepWarning(UserWarning):
-    """The time step delays the waves of a transient acoustic result noticeably; the result is unchanged."""
+class AcousticDispersionWarning(UserWarning):
+    """The time step delays or the cells advance the waves of a transient result noticeably; the result is unchanged."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -648,31 +648,101 @@ def _velocity_history(value, times, name):
     return np.full(len(times), float(value))
 
 
-PHASE_ERROR = 0.1           # the estimated part of the pressure in error from which the time step is reported
-_AIM = 0.05                 # and the one that the step named by the warning leaves
+PHASE_ERROR = 0.1           # the estimated part of the pressure in error from which the drift of the waves is reported
+_AIM = 0.05                 # and the one that the step and the cells named by the warning leave
 _JUDGED_NODES = 50
+_JUDGED_TIMES = 50
+_JUDGED_CELLS = 2000
+_TAIL = 2e-3                # share of the energy, at the highest frequencies, that cannot reach PHASE_ERROR by itself
 
 
-def _phase_error(pressure, dt, travelled):
-    """The part of the pressure (T, N) that the delay of its waves puts in error after ``travelled`` s, as a function of a
-    factor on the time step.
+def _mesh_dispersion(linear, corners, order, rho, c, pressure):
+    """b with which the cells make a wave of angular frequency w run ahead by the phase b w^(2 order + 1) per second.
+
+    A Rayleigh quotient is too high by the energy of the error of the discrete wave, here the error of the nodal
+    interpolant of the plane wave's first term that the cell does not hold: (d.x)^2/2 on linear and (d.x)^3/6 on
+    quadratic tetrahedra. In 1D that is the known lead (k h)^2/24 or (k h)^4/1440 per radian. The directions d are those
+    of the computed pressure: its gradients' principal axes with their shares, and every combination of signs, which is
+    exact for one plane wave and for the modes of a box. Up to 2000 cells count by the gradient energy that passed them.
+    """
+    grad, volume = _tet_gradients(linear)                                                         # (T, 4, 3), (T,)
+    times = np.unique(np.linspace(0, len(pressure) - 1, _JUDGED_TIMES).astype(int))
+    second, passed = np.zeros((3, 3)), np.zeros(len(volume))
+    for p in pressure[times]:
+        g = np.einsum("ti,tid->td", p[corners], grad)
+        g_energy = volume/rho*np.sum(g*g, axis=1)
+        passed += g_energy
+        second += (g*(volume/rho)[:, None]).T @ g
+    if not passed.sum() > 0:
+        return 0.0
+    share, axes = np.linalg.eigh(second/np.trace(second))
+    share = np.sqrt(np.maximum(share, 0))
+    cells = np.unique(np.linspace(0, len(volume) - 1, _JUDGED_CELLS).astype(int))
+    x, grad, passed, c = linear.nodes[linear.tets[cells]], grad[cells], passed[cells], c[cells]
+    if not passed.sum() > 0:
+        return 0.0
+    lead = np.zeros(len(cells))
+    signs = [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)]
+    for sign in signs:
+        direction = axes @ (share*np.array(sign))
+        s = (x - x.mean(axis=1, keepdims=True)) @ direction                                       # (T, 4)
+        if order == 1:
+            v = (s[:, :, None] - s[:, None])**2 @ grad
+            lead += (np.sum(v.sum(axis=1)**2, axis=1) + np.sum(v**2, axis=(1, 2)))/80
+            continue
+        for point, weight in zip(*_GM5):
+            slope = np.einsum("ti,i,tid->td", s**3/6, 4*point - 1, grad)
+            for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)):
+                middle = ((s[:, a] + s[:, b])/2)**3/6
+                slope += 4*middle[:, None]*(point[a]*grad[:, b] + point[b]*grad[:, a])
+            lead += weight*np.sum(((s @ point)[:, None]**2/2*direction - slope)**2, axis=1)
+    return float(np.sum(passed*lead/len(signs)/2/c**(2*order))/passed.sum())
+
+
+def _phase_errors(pressure, dt, travelled, dispersion, order):
+    """Two functions: the part of the pressure (T, N) that the time step, and the part that the cells put in error after
+    ``travelled`` s, each by a factor on the step or on the cell size.
 
     The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so it lags by
-    (w - that) travelled, about w^3 dt^2 travelled/12. The errors 2 sin(lag/2) are averaged in the mean square over the
-    spectrum, a cosine transform in time summed over up to 50 nodes: from rest the even extension has no jump.
+    (w - that) travelled, about w^3 dt^2 travelled/12; the cells make it lead (_mesh_dispersion). The errors
+    2 sin(phase/2) are averaged in the mean square over the spectrum, a cosine transform in time summed over up to 50
+    nodes: from rest the even extension has no jump.
     """
     steps = len(pressure) - 1
     nodes = np.unique(np.linspace(0, pressure.shape[1] - 1, _JUDGED_NODES).astype(int))
     energy = np.sum(dct(pressure[:, nodes], type=1, axis=0)**2, axis=1)
     energy[[0, -1]] /= 2
     total = energy.sum()
+    energy[np.cumsum(energy[::-1])[::-1] <= _TAIL*total] = 0    # the far tail a wave leaks when the record cuts it
     computed = np.pi*np.minimum(np.arange(steps + 1)/steps, 0.98)/dt
     true = 2*np.tan(computed*dt/2)/dt
 
-    def error(factor):
-        lag = (true - 2*np.arctan(true*factor*dt/2)/(factor*dt))*travelled
-        return float(np.sqrt(np.sum(energy*(2*np.sin(np.minimum(lag, np.pi)/2))**2)/total)) if total > 0 else 0.0
-    return error
+    def part(phase):
+        return float(np.sqrt(np.sum(energy*(2*np.sin(np.minimum(phase, np.pi)/2))**2)/total)) if total > 0 else 0.0
+    return (lambda factor: part((true - 2*np.arctan(true*factor*dt/2)/(factor*dt))*travelled),
+            lambda factor: part(dispersion*factor**(2*order)*true**(2*order + 1)*travelled))
+
+
+def _report_drift(lag, lead, dt, order):
+    """One AcousticDispersionWarning when the step's or the cells' part reaches PHASE_ERROR; they have opposite signs."""
+    parts = (lag(1.0), lead(1.0))
+    if max(parts) < PHASE_ERROR:
+        return
+    factors = []
+    for error in (lag, lead):
+        factor = 1.0
+        while error(factor) > _AIM and factor > 1e-3:
+            factor *= 0.9
+        factors.append(factor)
+    advice = [f"steps of {factors[0]*dt:.2g} s or less"] if factors[0] < 1 else []
+    if factors[1] < 1:
+        advice.append(f"cells {factors[1]:.2g} times as long along the waves" + (" or quadratic ones" if order == 1 else ""))
+    larger = "time step" if parts[0] >= parts[1] else "mesh"
+    warnings.warn(
+        f"the waves drift from their true phase, more the longer the record; the {larger} dominates. At the end the time step "
+        f"delays them by about {100*min(parts[0], 1):.0f} % of the pressure and the cells advance them by about "
+        f"{100*min(parts[1], 1):.0f} %. The two partly cancel, so refining only one can make the result worse. "
+        f"{' and '.join(advice).capitalize()} leave about {100*_AIM:.0f} % each", AcousticDispersionWarning, stacklevel=3)
 
 
 def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, initial_acoustic_pressure=None,
@@ -692,8 +762,8 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     frequency-domain system (K - omega^2 M - i omega C) P = i omega F), is integrated once in time,
     M p' + C p + K Phi = -F(t) + C p(0) + F(0) with Phi' = p, and stepped with the trapezoidal rule (Crank-Nicolson,
     Newmark's average acceleration): second order, unconditionally stable, one sparse LU factorization of
-    M/dt + C/2 + dt K/4 reused at every step. Returns an AcousticTransient3DResult. Issues one AcousticTimeStepWarning
-    when the delay of the waves puts 10 % of the pressure in error.
+    M/dt + C/2 + dt K/4 reused at every step. Returns an AcousticTransient3DResult. Issues one
+    AcousticDispersionWarning when the time step or the cells put 10 % of the pressure in error by the phase of the waves.
     """
     linear, quad, order = _space(mesh)
     times, dt = _uniform_time(time)
@@ -747,14 +817,10 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     if not np.all(np.isfinite(pressure)):
         raise ValueError("the transient acoustic solve produced non-finite values")
     # a wave is delayed as long as it stays: the record, or the mean time until the absorbing faces have taken it
-    error = _phase_error(pressure, dt, min(times[-1] - times[0], energy.sum()/absorbed if absorbed > 0 else np.inf))
-    if error(1.0) >= PHASE_ERROR:
-        factor = 1.0
-        while error(factor) > _AIM and factor > 1e-3:
-            factor *= 0.9
-        warnings.warn(f"the time step delays the waves: about {100*min(error(1.0), 1):.0f} % of the pressure is in error at "
-                      f"the end, more the longer the record. Steps of {factor*dt:.2g} s or less leave about "
-                      f"{100*_AIM:.0f} %", AcousticTimeStepWarning, stacklevel=2)
+    travelled = min(times[-1] - times[0], energy.sum()/absorbed if absorbed > 0 else np.inf)
+    corners = linear.tets if quad is None else quad.tets[:, :4]
+    dispersion = _mesh_dispersion(linear, corners, order, rho, c, pressure)
+    _report_drift(*_phase_errors(pressure, dt, travelled, dispersion, order), dt, order)
     for array in (times, pressure, energy):
         array.flags.writeable = False
     return AcousticTransient3DResult(time=times, acoustic_pressure=pressure, acoustic_energy=energy)

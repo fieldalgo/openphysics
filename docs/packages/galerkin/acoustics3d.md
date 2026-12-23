@@ -601,10 +601,16 @@ The R3 runs used OpenBLAS one thread on Linux.
   0.06 after 10 periods at 60. For N steps per period and M periods the part is about 21 M/N²: a short record can do with 20 steps per
   period, a long one in a closed room cannot. A sin² pulse eight elements long is off by 0.39, 0.12 and 0.03 of its largest value after one round
   trip at `h/(2c)`, `h/(4c)` and `h/(8c)`; for one half as long `h/(8c)` still leaves 0.11.
-- `AcousticTimeStepWarning` states that part from 0.1 on and names a step that leaves about 0.05, once per solve; the result is not changed. The
-  delay is averaged over the spectrum of the computed pressure, for the length of the record or, with absorbing faces, the mean time
-  until they have taken the energy. Compared with exact solutions it was within 25 % for standing waves and above the error for most
-  pulses, whose delay the mesh partly offsets. The error of the mesh itself is not in it.
+- **The cells do the opposite: they advance the waves.** In 1D linear cells of length h lead by (kh)²/24 per radian travelled, quadratic ones by
+  (kh)⁴/1440. The two errors partly cancel, so **refining only the time step can make the result worse**. Linear tetrahedra with 8 cells per
+  wavelength over 10 wavelengths are wrong by 0.53 of the amplitude at 15 steps per period and by 1.32 at 100. Refine both, or use
+  `QuadraticMesh3D`: with 8 quadratic cells per wavelength and 100 steps the same wave is wrong by 0.015.
+- `AcousticDispersionWarning` states both parts when either reaches 0.1, says which dominates, and names the step and the cell length that
+  leave about 0.05 each, once per solve; the result is not changed. They are averaged over the spectrum of the computed
+  pressure, for the length of the record or, with absorbing faces, the mean time until they have taken the energy. The part of the
+  cells is computed along the directions in which the waves of the result travel. Compared with exact solutions the part of the step was within 25 %
+  for standing waves; that of the cells was up to 30 % too high for modes of a box, and up to twice for quadratic cells in a thin duct or on a Gmsh mesh.
+  The local error of the field between the nodes is not in it: modes with 4 to 5 quadratic cells per wavelength were off by 0.11 to 0.15 at single nodes with a drift below 0.1.
   **Nor is that of a source switched on abruptly:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
   and 0.11 at 48, without a warning. Raise such a source over a few periods, or compare two time steps.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
