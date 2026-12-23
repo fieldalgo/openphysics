@@ -793,7 +793,7 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false){
   return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
- // version 16 section 17.5: on curved edges, each body's largest von Mises read at the nodes and where, after the mean's
+ // version 16 section 17.4: on curved edges, each body's largest von Mises read at the nodes and where, after the mean's
  const bodyKeys=['volume_mm3','max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
   'min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
  if(!exactly(v.bodies,bodies)||!bodies.every(b=>{

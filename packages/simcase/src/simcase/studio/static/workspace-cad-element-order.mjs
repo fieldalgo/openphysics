@@ -101,7 +101,7 @@ export function orderNotes(doc,study,reply,stats,shaped=false){
 export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the largest listed is the largest mean: not a peak at a point or a node. At a stress concentration a tool that extrapolates the stress to the nodes reports more.',
  ko:'응력은 사면체마다의 평균이며, 표의 최댓값은 가장 큰 평균입니다. 한 점이나 절점의 최댓값이 아닙니다. 응력 집중부에서는 응력을 절점으로 외삽하는 도구가 더 큰 값을 보입니다.'};
 
-/** What the structural results of a run on curved edges say of their two stresses (version 16 section 17.5). */
+/** What the structural results of a run on curved edges say of their two stresses (version 16 section 17.4). */
 export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; the value read at the nodes averages, at each node, the stress of the body\'s elements that meet there, and is the one to compare with a peak stress. The colours on the surface still come from the element means, so their largest value is the mean\'s, lower than the nodal one.',
  ko:'요소 평균은 사면체마다의 평균이고, 절점에서 읽은 값은 각 절점에서 그 바디의 요소들의 응력을 평균한 것으로, 최대 응력과 견줄 값입니다. 표면의 색은 여전히 요소 평균에서 나오므로 색의 최댓값은 평균의 값이며 절점 값보다 낮습니다.'};
 
