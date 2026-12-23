@@ -9,7 +9,8 @@
 // Registered checks (B, 2026-12-22), at 1440 × 900, 1280 × 800 and 390 × 844:
 //  the start-up example opened (its title names its study step); the initial velocity and the study grid edited
 //  through their rows; run: the slider at the last instant; Home and End move it by keyboard (its words, the map, the
-//  left boundary's row and the history's mark change); every field painted at two instants (|u|, u_x and p differ
+//  left boundary's row and the history's mark change); Over time draws three histories (flow rates, wall forces,
+//  the Newton residual) and History → from the shown instant draws fewer points, all instants as before; every field painted at two instants (|u|, u_x and p differ
 //  between them; u_y is zero by symmetry); Over time draws one series per
 //  name; a run cancelled while it solves keeps no record; Save and Open keep the run; no horizontal scroll; no
 //  console error or CSP violation.
@@ -103,6 +104,17 @@ async function check(browser, v) {
   await page.focus('[data-p2d-time]'); await page.keyboard.press('End'); await settle(page, 400);
   d.back = await state();
   d.series = await page.$$eval('svg.p2d-history polyline', ps => ps.length);
+  d.histories = await page.$$eval('[data-p2d-history-title]', ps => ps.map(p => p.textContent));
+  const points = () => page.$$eval('svg.p2d-history polyline', ps => ps.map(p => p.getAttribute('points').trim().split(' ').length));
+  d.pointsAll = await points();
+  // the history from the shown instant: the slider at instant 26 (t = 1.3 s), then all instants again
+  await page.$eval('[data-p2d-time]', i => { i.value = '25'; i.dispatchEvent(new Event('input', {bubbles: true})); }); await settle(page, 400);
+  await page.selectOption('[data-p2d-history-range]', 'from'); await settle(page, 400);
+  d.from = await page.textContent('[data-p2d-history-from]').catch(() => null);
+  d.pointsFrom = await points();
+  await page.selectOption('[data-p2d-history-range]', 'all'); await settle(page, 400);
+  d.pointsAgain = await points();
+  d.fromAfterAll = await page.$('[data-p2d-history-from]').then(Boolean);
   d.note = await page.textContent('[data-p2d-boundary-note]').catch(() => page.textContent('[data-p2d-boundaries] + p').catch(() => null));
   d.noScroll = await noScroll(page);
   await page.screenshot({path: join(out, `transient-${v.name}.png`), fullPage: true});
@@ -121,7 +133,10 @@ async function check(browser, v) {
     d.first.row !== d.last.row && d.first.at !== d.last.at && d.back.label === d.last.label &&
     fields.join() === 'speed,velocity_x,velocity_y,pressure' &&
     Object.values(d.fields).every(f => f.last > 1000 && f.first > 1000) &&
-    ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 && d.noScroll &&
+    d.histories.length === 3 && /flow rate/.test(d.histories[0]) && /Wall force/.test(d.histories[1]) && /Newton/.test(d.histories[2]) &&
+    /^from t = 1\.3 s$/.test(d.from ?? '') && d.pointsAll.join() === d.pointsAgain.join() && !d.fromAfterAll &&
+    d.pointsFrom.length === d.pointsAll.length && d.pointsFrom.every((n, i) => n < d.pointsAll[i]) &&
+    ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'flow2d' && d.reopened === 'Run 1 matches the model' &&
     JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '49', '49']) &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
