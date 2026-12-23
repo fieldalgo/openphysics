@@ -35,7 +35,7 @@ def _options(monkeypatch, fail=None):
 
 def _default(monkeypatch, *case):
     with monkeypatch.context() as patch:
-        patch.setattr(ac, "dissected_factor", lambda *args: None)
+        patch.setattr(ac, "dissected_factor", lambda *args, **options: None)
         return pml_solve(*case, FREQUENCY_C)[1]
 
 
