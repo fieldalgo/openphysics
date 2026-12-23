@@ -300,20 +300,22 @@ class Setup:
         self.problem, self.keys, self.u, self.free, self.enclosed, self.load = problem, keys, u, free, enclosed, load
 
 
-def pressure_error(solver, problem, u, pressure, error, stacklevel=3):
-    """``error``, the estimated pressure error at the vertices or None, read-only, after the warning it may call for."""
-    if error is None:
+def pressure_error(solver, problem, u, pressure, errors, stacklevel=2):
+    """The estimated pressure error at the vertices (read-only) from the estimates ``errors`` (velocity, pressure), or None
+    without one, after the warning they may call for."""
+    if not errors:
         return None
+    pressures = [dp for _du, dp in errors]
     mesh = problem.mesh
     _, deriv = adapter.tet10_basis(GAUSS2)
     grad = np.einsum("qnk,tki->tqni", deriv, problem.gradients)
     local = u.reshape(-1, 3)[mesh.tets]
     scales = _pressure_error.element_scales(local, np.einsum("tqni,tnc->tqci", grad, local), problem.viscosity)
     linear = mesh.linear_mesh
-    found = _pressure_error.findings(pressure, error, linear.tets, linear.nodes, problem.volumes, *scales,
+    found = _pressure_error.findings(pressure, pressures, linear.tets, linear.nodes, problem.volumes, *scales,
                                      *_pressure_error.regions_of(linear, len(linear.tets)))
     _pressure_error.warn(solver, found, stacklevel=stacklevel + 1)
-    error = np.array(error)
+    error = np.array(_pressure_error.largest(pressures))
     error.setflags(write=False)
     return error
 
