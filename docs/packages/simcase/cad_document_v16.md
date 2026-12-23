@@ -175,11 +175,14 @@ with `open` whatever follows, and no `repair` is offered for it. A face set with
 tolerance tests #5, #6, #59 and #82 (matched by class and number, the record valid, the faces kept), and whose
 largest gap the kernel's gap repair certifies when asked up to a `repair`'s largest `gap_mm` (1 mm), is handed to
 the `repair` that is the next command on its body, as an open solid is. The import keeps its `invalid` refusal
-for that body: when the `repair`'s result passes the kernel's whole check the model goes on, and when it does
-not, the reply is the import's own `invalid` at the import's path, the same as without the `repair`. No test is
-relaxed, and without a `repair` nothing changes. The listing gives such a solid `"hand_over": "tolerance"`,
-`checks` (the failing tests' names as the check reports them) and `hand_over_gap_mm`, that largest gap rounded up
-to the next 1e-6 mm, as `repairable_at_mm`. A `repair` whose kernel repair did only the gap step gives its face
+for that body: when the `repair`'s result passes the kernel's whole check the model goes on, and when the
+`repair` is refused `invalid` (its result fails that check), the reply is the import's own `invalid` at the
+import's path, the same as without the `repair`; the `repair`'s other refusals (`unsupported`, `history`,
+`display`, `kernel`) are its own, at its path. No test is relaxed, and without a `repair` nothing changes. The
+listing gives such a solid, after the keys above, `"hand_over": "tolerance"`, `checks` (a list of the failing
+tests' names as the kernel's check reports them, not the categories of an `invalid` refusal's `checks`) and
+`hand_over_gap_mm` (a number: that largest gap rounded up to the next 1e-6 mm, as `repairable_at_mm`); on every
+other solid the three keys are absent, not `null`. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
@@ -370,7 +373,9 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
 
 ### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
 
-**Status: draft, not built.** Some solids that read whole and closed fail the kernel's validity check only on
+**Status: draft; only the key's grammar is built.** Both readers take `accept` and refuse another value, and
+Studio's import writes it; the listing's `acceptable`, the replay's `accepted` and the records' `accepted_bodies`
+are not built in this version, so a solid this section would accept is still refused `invalid`. Some solids that read whole and closed fail the kernel's validity check only on
 tests that do not change their shape for analysis: an edge that does not quite meet its corner, a cone whose
 apex is a hair off its axis, a curve with an almost sharp bend. Today such a solid is refused (`CAD_IMPORT`
 `invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every
@@ -855,9 +860,10 @@ close the gap so that the bodies touch, or set a mesh size that fits the gap.
 A gap meant to be there, such as a thin clearance or a film between two parts, is refused all the same:
 thin-film and gap elements are out of scope in this version.
 
-Every new refusal is at `/commands/<i>` of the part (or part definition) that holds the feature, with
-`params.reason`, and leaves the model editable, as version 7's feature refusals do. Studio words each from
-its code and `params`.
+Every new refusal of a command is at `/commands/<i>` of the part (or part definition) that holds the feature,
+with `params.reason`, and leaves the model editable, as version 7's feature refusals do. Studio words each from
+its code and `params`. Two kinds are not refusals of a command: the defeature survey's (section 5.2): `CAD_ID_UNKNOWN` at
+`/defeature_survey` with `params` `{"body"}`, and `CAD_DEFEATURE` `kernel` with no path; and `CAD_ELEMENT_SHAPE` (section 17.3), whose `params` carry no `reason`.
 
 ## 10. Worker protocol 11
 
@@ -888,7 +894,7 @@ of it change together, in one change.
 
 **Face geometry (draft).** Studio's face list shows each face's surface, which a part reply's face table gives only
 as its kind and centroid; an assembly reply's rows already carry `geometry` (version 13 section 9). A replay takes the
-option `--face-geometry` (the server's replay request key `"face_geometry": true`, passed on), and with it each
+option `--face-geometry` (the server's replay request key `"face_geometry": true` is meant to pass it on; the server does not take that key yet and refuses a request that carries it), and with it each
 face-table row of a plane, cylinder, cone or sphere in a part or an assembly reply carries `geometry` in the body's
 coordinates: a plane `{"point_mm", "normal"}` (the face's outward unit normal), a cylinder
 `{"axis_point_mm", "axis", "radius_mm"}`, a cone `{"axis_point_mm", "axis", "half_angle_deg"}` (its axis point the
@@ -1238,8 +1244,9 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   elastic system of {n} second-order unknowns was not solved: its iteration ({preconditioner} preconditioner)
   would not finish within the run's time: after {k} iterations in {e} s it needed at least {b} s." followed by
   the advice above, and, only where `factor_check` is absent or `"referee"` and the machine's physical memory holds
-  `factor_mb`, " With a memory limit of at least {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it
-  would be factored instead." Nothing changes in records or at order 1.
+  `factor_mb` (a memory the server cannot read, as on Windows, does not), " With a memory limit of at least
+  {factor_mb} MB (the server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead." Nothing changes in
+  records or at order 1.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. While the
   structure's solver path is open (at order 1 when its free unknowns from above exceed 10,000; at order 2
