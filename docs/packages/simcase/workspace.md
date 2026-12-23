@@ -3012,10 +3012,13 @@ tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with 
 
 Checks: `tests/simcase/test_studio_physics2d_species.py` (the route against `simcase.run`, the record against the
 result at every kept instant, the kept instants, the bound and the size estimate, nine refusals and a solve that does
-not converge, Cancel), `tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
+not converge, Cancel, the record fixtures), `tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
 setters' units against the reader, a refusal and a warning at their rows, sessions and an older Studio's refusal) and
 `studio_physics2d_species.cjs` (the setters write the shipped tube, each setter and its removal, the refusals, what is
-kept as written, words).
+kept as written, words). The record fixtures, the steady tube and three instants of the filling tube on stored
+meshes, agree under the SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels with one thread within 2.6e-13
+of each float64 number's scale and exactly in float32; the adaptive steps (41 accepted, none rejected) were the same
+under all five, which is reported, not tested.
 
 ## 3D frames
 
