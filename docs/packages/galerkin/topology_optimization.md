@@ -107,5 +107,6 @@ are not in the test suite.
 - Each update factorizes the stiffness anew: a 120 × 40 beam (9600 triangles) takes about 0.1 s per update.
 - Results are local optima of a nonconvex problem for p > 1; they depend on the filter radius, the move
   limit and the start.
-- NumPy only: no JAX or PyTorch inputs. No simcase document kind yet.
+- NumPy only: no JAX or PyTorch inputs. JSON documents:
+  [`mechanics.topology2d`](../simcase/mechanics_topology2d.md) (`optimize_compliance` only).
 - Not verified on macOS or Windows.

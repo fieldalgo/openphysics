@@ -1,0 +1,86 @@
+# Topology optimization of a 2D component (`mechanics.topology2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_topology2d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.topology2d` finds the stiffest layout of one solid material in one `2d` component: the minimum compliance
+under its loads with a prescribed volume fraction, in plane stress or plane strain. It calls
+[`galerkin.topology_optimization.optimize_compliance`](../galerkin/topology_optimization.md) on P1 triangles, per metre
+of depth. Every meshed region is the design domain; a void feature (`"material": null`) is a hole the design cannot
+fill. It runs from Python and the command line; Studio does not open it. The 3D type is
+[`mechanics.topology3d`](mechanics_topology3d.md).
+
+The example [`topology_cantilever2d.json`](../../../examples/simcase/topology_cantilever2d.json) is a steel plate
+200 × 100 × 5 mm with a 30 mm hole, clamped on the left and pulled down by 10 MPa on the right, with 40 % of the material
+and a filter radius of 8 mm (4,599 triangles, about 2 s). It stops at its limit of 60 updates; the compliance falls from
+3,089.6 to 569.67 J per metre of depth.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/topology_cantilever2d.json"))
+result.filtered_density          # (T,) one value per triangle, 0 void to 1 solid
+result.compliance_per_depth      # (n + 1,) J/m, at the start and after every update
+result.reason                    # "converged" or "iteration_limit"
+```
+
+## Keys
+
+`materials.<m>` gives `youngs_modulus` and `poisson_ratio`; every region names the same material. `mesh.element_size` is
+required. `physics.<n>`:
+
+| Key | Meaning |
+|---|---|
+| `plane` | required: `"stress"` or `"strain"` |
+| `prescribed_displacement` | required: the supports, `{boundary: {"x": "0 mm", "y": "0 mm"}}`. Every value is zero; one component alone is a roller or a symmetry line |
+| `traction` | `{boundary: [x, y]}` in Pa |
+| `body_force_density` | `[x, y]` in N/m³, constant (not scaled by the density) |
+| `volume_fraction` | required: in (0, 1), the area-weighted mean of the filtered density every design keeps |
+| `filter_radius` | required: a length > 0 |
+| `penalization_exponent` | p ≥ 1, default 3 |
+| `minimum_stiffness_ratio` | default 1e-9 |
+| `move_limit` | default 0.2 |
+| `relative_tolerance` | default 1e-2: the run stops when an update's largest design change is at most this |
+| `iteration_limit` | 0 to 1000, default 200 |
+
+A document needs a load. `supports` (a 3D key), `gauge_pressure`, point loads, imposed motion and heat keys are refused
+by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple about 5e7 pairs of triangles
+(`E-DOMAIN` at `filter_radius`).
+
+## Results
+
+`fields.npz` holds the mesh, `design_density` and `filtered_density` (T,), `displacement` (N, 2) of the last design,
+`compliance_per_depth` and `volume_fraction` (n + 1,) and `relative_update` (n,). `summary.json` adds the settings, the
+iteration count, the `reason` and the initial and final compliance per depth. With a component `depth` it also gives the
+totals `initial_compliance` and `compliance` in J.
+
+Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
+while the compliance has settled.
+
+## Validation
+
+Registered before the implementation (2026-12-23); tests in `tests/simcase/test_topology2d_documents.py` and
+`tests/simcase/test_crosscheck_skfem_topology2d_documents.py`. Measured on Linux, Python 3.12.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| C1 | the example: `simcase.run`, the command line's `fields.npz` and the engine called by the test on the saved mesh; a half beam on component supports in plane strain | SHA-256 of every array identical | identical |
+| C2 | the example twice in one process and once in a new one | bit-identical | identical |
+| C3 | refusals by code and path, before any solve | all | all |
+| T1 | a strip 2 × 0.5 m under its own axial body force (ν = 0, p = 1, f = 0.5, r = 2h), h = 0.05 and 0.025 m, against the lower bound C_LB(V) and the optimum C* = b²HL³/(4E₀f) | C ≥ C_LB(1 − 1e-12) at every iterate; \|C/C* − 1\| ≤ 1e-2, the finer error no larger; L1 of the density ≤ 5e-2 | holds; 4.2e-5, 2.1e-5; 8.7e-4, 3.1e-4 |
+| T2 | no update: C against the external work W of the same plate as `mechanics.elasticity2d`, W / [ε + fᵖ(1 − ε)], at ε = 1e-9 and 0.1 | ≤ 1e-9 | 1.1e-14, 1.3e-13 |
+| T3 | the example: volume at every iterate; the compliance never rises | \|V − f\| ≤ 1e-6; ≤ 1e-9 relative | 1.7e-16; always falls |
+| T4 | the example at 4 mm and 2 mm with r fixed | final compliances within 5e-2 | 1.72e-2 |
+| T5 | the example's final design against scikit-fem 12.0.2 on the saved mesh (its own assembly and solve; the filter rewritten from its definition) | ≤ 1e-9 | 4.3e-14 |
+
+C1 needs the loaded edges in the order of the mesh's tag. The load adds edge by edge; another order changes its last bit
+(1.2e-16 relative), and the updates carry that into every array (compliance 4e-13 relative).
+
+## Limitations
+
+- One solid material, zero displacements, P1 triangles, linear elasticity, compliance only, one load case. No projection
+  to 0 and 1, no stress limit.
+- Both runs of T4 stop at 60 updates, not at the design tolerance; the engine's own page keeps its convergence check open
+  on a finer mesh.
+- Not run on macOS or Windows.
