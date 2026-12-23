@@ -82,11 +82,18 @@ def test_bad_friction_and_initial_penetration_are_refused():
         ed.SurfacePair3D(friction_coefficient=-0.1)
     with pytest.raises(TypeError):
         ed.SurfacePair3D(friction_coefficient="0.3")
-    # an overlap within 0.25 of the shortest face edge (2.5 mm here) is a first detection and forms pairs; a deeper
-    # one would be ignored, so it is refused
+    # a starting overlap within 1e-3 of the face's reference length forms pairs, which act from t0 with their energy
+    # in the books; a deeper one is refused with its depth (review of 2026-12-23, point 3: 0.2 of a cell threw the
+    # bodies apart with 22 times the kinetic energy, outside the books)
+    mesh, off = two_bars(cells=2, gap=-1e-6)
+    r = _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 0.0, off, 1e-6, outputs=3)
+    assert r.minimum_gap[0] < -9e-7 and r.contact_energy[0] > 0
+    # the starting pairs also set the first step (measured: 3.9e-3 of the starting contact energy; 0.35 when the
+    # first step ignored them and released the springs in one step)
+    assert np.max(np.abs(r.energy_balance_error)) <= 1e-2*r.contact_energy[0]
     mesh, off = two_bars(cells=2, gap=-1e-4)
-    r = _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 0.0, off, 1e-7, outputs=2)
-    assert r.minimum_gap[0] < -9e-5 and np.max(r.contact_energy) > 0
+    with pytest.raises(ValueError, match=r"overlaps a paired surface .* above 0.001\); its penalty springs"):
+        _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 0.0, off, 1e-7, outputs=2)
     mesh, off = two_bars(cells=2, gap=-1e-3)
     with pytest.raises(ValueError, match="inside the other body of a pair"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
@@ -275,3 +282,11 @@ def test_the_patch_warning_counts_the_pass_that_formed_and_sees_an_edge_landing(
     flat = box_mesh(0.05, 0.05, 0.05, 2, 2, 2)
     mesh, (_, of) = cases.join((plate, (0, 0, 0), "p"), (flat, (0.075, 0.075, 0.05 + 1e-4), "f"))
     assert _patch_warnings(mesh, {("f_z0", "p_z1"): ed.SurfacePair3D()}, of) == []
+
+
+def test_a_small_starting_overlap_that_would_throw_the_bodies_apart_is_refused():
+    # review of the contact (2026-12-23), point 3: cubes overlapping by 0.2 of a cell left at 4.67 m/s from 1 m/s
+    a, b = box_mesh(0.1, 0.1, 0.1, 4, 4, 4), box_mesh(0.1, 0.1, 0.1, 4, 4, 4)
+    mesh, (_, off) = cases.join((a, (0, 0, 0), "a"), (b, (0.1 - 0.2*0.025, 0, 0), "b"))
+    with pytest.raises(ValueError, match="deepest 0.005 m"):
+        _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)

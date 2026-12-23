@@ -1349,7 +1349,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         # the initial state is a first detection: searched to the largest edge, a node inside the other body within
         # FIRST_DEPTH of its face's shortest edge forms a pair; deeper ones would be ignored, so they are refused
         try:
-            pair_state, _, _, _, pair_gap, pair_omega_sq = pairs.step(u3, u3, pairs.initial_state(pairs.initial_reach))
+            pair_state, pair_force0, pair_energy0, _, pair_gap, pair_omega_sq = pairs.step(
+                u3, u3, pairs.initial_state(pairs.initial_reach))
         except _pair_contact.PairTooDeep as exc:
             raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
                              "with the paired bodies apart, touching or overlapping by less than "
@@ -1369,6 +1370,18 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                              f"a pair beyond {_pair_contact.FIRST_DEPTH:g} of the face's reference length (its shortest "
                              f"edge, or the element's height): node(s) {shown}{depth}; start with the paired bodies "
                              "apart, touching or overlapping by less")
+        # a formed starting pair deeper than INITIAL_DEPTH of its face's reference length stores a spring energy
+        # that throws the bodies apart (0.2 of a cell gave 22 times the kinetic energy): refused with the amount;
+        # a shallower one (a pressed start) has its force and energy at t0 and is booked in the balance
+        formed0 = pair_state["status"] == _pair_contact.PAIRED
+        deep0 = formed0 & (-pair_state["gap"] > _pair_contact.INITIAL_DEPTH*pair_state["reference"])
+        if deep0.any():
+            worst = int(np.argmax(np.where(deep0, -pair_state["gap"]/pair_state["reference"], -np.inf)))
+            raise ValueError(f"the initial state overlaps a paired surface at {len(np.unique(pairs.node[deep0]))} "
+                             f"node(s), deepest {-float(pair_state['gap'][worst]):.3g} m at node {int(pairs.node[worst])} "
+                             f"({-float(pair_state['gap'][worst]/pair_state['reference'][worst]):.3g} of its face's "
+                             f"reference length, above {_pair_contact.INITIAL_DEPTH:g}); its penalty springs would "
+                             f"start with {pair_energy0:.3g} J: start with the paired bodies apart or touching")
     contact_on = touch is not None or pairs is not None
     pair_omega_sq = pair_omega_sq + face_omega_sq
     pair_cap = [np.inf]
@@ -1384,6 +1397,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
 
     if check_step and fixed_step is not None and fixed_step > estimate:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
+    # pairs (and face points) formed at the start set the step from the first step on: a pressed start released in
+    # one step is never cut afterwards
+    if pair_omega_sq > 0:
+        if check_step and fixed_step is not None and fixed_step > pair_allowed(pair_omega_sq)*(1 + 1e-12):
+            raise ValueError(f"time_step {fixed_step:.6g} s is above the step the paired surfaces allow at the start "
+                             f"{pair_allowed(pair_omega_sq):.6g} s (omega_c {np.sqrt(pair_omega_sq):.6g} 1/s)")
+        pair_cap[0] = pair_allowed(pair_omega_sq)
     if check_step and fixed_step is not None and fixed_step > contact_cap:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the contact step cap {contact_cap:.6g} s "
                          f"(contact_step_limit {contact_step_limit:g} over omega_c {omega_c:.6g} 1/s)")
@@ -1405,7 +1425,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     if pairs is not None:
         cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][pair_state["status"] != 0]))
                                  if np.any(pair_state["status"] != 0) else np.inf))
-    start_energy = 0.5*float(mass @ (v*v)) + energy
+        # the pairs formed at the start act from t0, and their energy is in the starting books
+        cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
+    start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
     last_dt = [0.0]
 
     def balance(kin, energy, contact_energy):

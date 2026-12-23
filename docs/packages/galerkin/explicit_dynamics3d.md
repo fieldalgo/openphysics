@@ -826,7 +826,11 @@ are those of the judged runs.
     declared twice (in either order);
   - mu < 0, text and live inputs;
   - an initial overlap deeper than 0.25 of the face's reference length (below): a node that lies in an element of
-    the other body and has no pair, at any depth. A shallower overlap is a first detection and forms pairs; a node
+    the other body and has no pair, at any depth;
+  - a starting pair deeper than 1e-3 of its face's reference length, with the depth and the spring energy it would
+    start with in the message (a review found that 0.2 of a cell threw two cubes apart at 4.67 m/s from 1 m/s,
+    22 times the kinetic energy, outside the books). A shallower overlap (a pressed start) forms its pairs: their
+    force acts from t0, their energy is in the starting books and their frequency sets the first step; a node
     beyond a thin body's other face lies in none of its elements and is no overlap. (A review found that the first
     version took any rejection deeper than the element's height for the body's other side, so cubes overlapping by
     more than a cell passed through each other in silence.)
