@@ -169,6 +169,7 @@ q의 크기와 상관없습니다. `minimum`은 Δs₀/1000, `maximum`은 10 Δs
 | `maximum_normal_stress` | (S,) | Pa: 각 상태에서 가장 큰 섬유 응력 자리의 σ(단면점이 있는 단면이 없으면 없음) |
 | `critical_point_load_factor`, `critical_point_kind` | (C,) | 경로 순서: λ와 `"limit"` 또는 `"bifurcation"` |
 | `critical_point_displacement` | (C, N, 3) | m, 전역 축: 각 임계점의 절점 변위, 하중 계수처럼 그 구간 안에서 보간함(엔진의 `FrameCriticalPoint.displacement`) |
+| `negative_eigenvalue_count` | (S,) | 1: 각 상태에서 대칭 접선의 음의 고유값 수(엔진의 개수; 0은 안정 평형, 그보다 크면 불안정). 계산하지 않았거나(`critical_points` false) 확인할 수 없는 곳은 −1 |
 
 **요약**에는 다음이 있습니다:
 - `control`, `complete`(경로가 멈추면 `stopped`도), `state_count`, `last_load_factor`, `full_load_reached`(λ ≥ 1인
@@ -180,6 +181,10 @@ q의 크기와 상관없습니다. `minimum`은 Δs₀/1000, `maximum`은 10 Δs
 - `critical_point_search`: `"placed"`(호장법), `"not placed under load control"`(엔진이 하중 계수마다 지표를 확인하여
   `W-CRITICAL-POINT-PASSED`를 내지만 임계점의 위치를 정하거나 나열하지 않음), `"not searched"`(`critical_points`가
   false). 첫 줄은 임계점을 보이거나, 위치를 정했는데 없을 때만 `none`을, 아니면 이 말을 씁니다;
+- `end_state`: 마지막 상태가 안정한지: `stability`는 `"stable"`(대칭 접선의 음의 고유값 없음), `"unstable"`,
+  `"not determined"`(개수를 계산하지 않았거나 확인할 수 없음; 안정으로 세지 않음)이며, `state`와
+  `negative_eigenvalue_count`(정해지지 않으면 null)가 함께 있습니다. 첫 줄도 같은 말로 끝나고, 노트(주제 `end_stable`,
+  `end_unstable`, `end_not_determined`)가 영어와 한국어로 말합니다;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: 모든 부재, 두 끝, 단면점, 경로 전체에서 가장 큰 |σ| = |N/A + My z/Iy − Mz y/Iz|, 그 상태·하중
   계수·부재·절점·단면점과 함께. 엔진의 끝단력에서, `mechanics.frame3d`가 가장 큰 수직 응력에 쓰는 단면점에서 계산합니다.
@@ -214,6 +219,15 @@ reaches a limit point at load factor λ_c (< 1) ..."). 경로가 나중에 λ = 
 
 이분법이 들어가지 못하는 임계점은 단계가 다른 가지로 건너갔다는 뜻일 수 있습니다: 더 작은 `maximum`으로 경로를 다시
 풀고 비교하십시오.
+
+**불안정한 상태에서 끝나는 호장법 경로: `W-PATH-END-UNSTABLE`**, `physics.<e>.path`에서. 호장법 경로가 멈춤 조건이나
+전체 하중(λ ≥ 1)에, 변형 전 상태에는 없던 대칭 접선의 음의 고유값이 있는 상태로 이르면, 경고는 "마지막 상태가
+불안정함: 이 하중을 받는 실제 구조는 그 상태에 머물지 않음. 경로가 가지를 바꾸었을 수도 있음"이라고 말하고(메시지는
+영어), 상태·하중 계수·개수를 덧붙입니다. 결과가 틀렸다고 말하지는 않습니다: 불안정한 끝은 맞을 수 있습니다. 예를 들어
+극한점을 지나 내려가는 가지에서 멈춘 경로입니다(시험의 8현 아치를 정점 변위 −80 mm에서 멈춤). 임계점을 찾았지만 끝의
+개수를 확인할 수 없으면, 경고는 대신 마지막 상태의 안정성이 정해지지 않았다고 말합니다. 이 경고는 끝 상태만 봅니다:
+가지를 떠났다가 안정한 가지로 돌아오는 경로에서는 나오지 않습니다. 하중 제어에서는 내지 않습니다: 그곳에서는 임계점을
+지난 상태가 `W-CRITICAL-POINT-PASSED`를 냅니다.
 
 **멈춘 경로: `E-PATH-STOPPED`**, `mechanics.finite_strain_plasticity3d`와 같습니다. 엔진이 한 단계를 끝내지 못하거나,
 호장법이 멈춤 조건 전에 `max_steps`를 다 쓰면, 실행은 `E-PATH-STOPPED`로

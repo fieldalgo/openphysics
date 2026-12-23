@@ -184,6 +184,7 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
 | `maximum_normal_stress` | (S,) | Pa: σ at the place of the largest fibre stress of each state (absent when no section has section points) |
 | `critical_point_load_factor`, `critical_point_kind` | (C,) | in path order: λ and `"limit"` or `"bifurcation"` |
 | `critical_point_displacement` | (C, N, 3) | m, global axes: the nodal displacement at each critical point, interpolated in its bracket as its load factor is (the engine's `FrameCriticalPoint.displacement`) |
+| `negative_eigenvalue_count` | (S,) | 1: the engine's count of negative eigenvalues of the symmetric tangent at each state (0 a stable equilibrium, more unstable); −1 where it was not computed (`critical_points` false) or could not be verified |
 
 **The summary** holds:
 - `control`, `complete` (and `stopped` when the path stopped), `state_count`, `last_load_factor` and
@@ -196,6 +197,10 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
   indicators at each load factor, `W-CRITICAL-POINT-PASSED`, but places and lists no point) or `"not searched"`
   (`critical_points` false). The headline prints the points, `none` only when they were placed and there are none,
   or these words;
+- `end_state`: whether the last state is stable: `stability` `"stable"` (no negative eigenvalue of the symmetric
+  tangent), `"unstable"` or `"not determined"` (the count was not computed or could not be verified; never counted
+  as stable), with `state` and `negative_eigenvalue_count` (null when not determined). The headline ends with the
+  same words, and a note (topic `end_stable`, `end_unstable` or `end_not_determined`) says it in English and Korean;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: the largest |σ| = |N/A + My z/Iy − Mz y/Iz| over every member, both ends and the section
   points, over the whole path, with its state, load factor, member, node and section point. It is computed from the
@@ -236,6 +241,17 @@ texts as well:
 
 A critical point that the bisection cannot enter can mean that the step crossed to another branch: run the path
 again with a smaller `maximum` and compare.
+
+**An arc-length path that ends on an unstable state: `W-PATH-END-UNSTABLE`** at `physics.<e>.path`. When an
+arc-length path reaches its stop condition or the full load (λ ≥ 1) on a state whose symmetric tangent has negative
+eigenvalues, while the undeformed state had none, the warning says: "the final state is unstable: a real structure
+held by this load would not stay there; the path may also have changed branch", with the state, its load factor and
+the count. It does not say that the result is wrong: an unstable end can be right, for example a path stopped on a
+descending branch past a limit point (the 8-chord arch of the tests stopped at a crown displacement of −80 mm). When
+the critical points were searched but the end count could not be verified, the warning says instead that the final
+state's stability was not determined. The warning reads the end state only: a path that leaves its branch and comes
+back to a stable one does not raise it. Under load control it is not raised: there a state past a critical point
+raises `W-CRITICAL-POINT-PASSED`.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
 a step, or arc length uses `max_steps` before its stop condition, the run **raises**
