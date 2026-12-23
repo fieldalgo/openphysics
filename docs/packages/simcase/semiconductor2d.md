@@ -201,5 +201,5 @@ Injected faults, each run against its registered check. Each is caught:
   50,000): registered, not met.
 - **Engine limits.** Boltzmann statistics only (`W-DEGENERATE` gives silicon's threshold); constant mobility; one
   temperature; steady state; no heterojunctions or tunnelling.
-- **Studio:** headless only; Studio refuses the type with its coded headless refusal.
+- **Studio:** the [2D physics page](workspace.md#semiconductors-on-the-2d-page) runs it, with the sweep as its slider, n and p on a log scale and the current–voltage graph; Studio's other routes refuse it.
 - **No study loops.** The study is `{"type": "single"}`; the bias sweep is the contacts' voltage lists.

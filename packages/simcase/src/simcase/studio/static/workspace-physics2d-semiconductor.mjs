@@ -1,0 +1,233 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// 2D physics, the semiconductor adapter (server side physics2d_semiconductor.py): semiconductor.steady2d, steady
+// drift–diffusion with Boltzmann statistics and a bias sweep. Its setters change values only (regions and contact
+// segments are edited in the document) and refuse in named words before the document changes:
+//  - the temperature, the recombination mechanisms (SRH, Auger), the method and the bias step;
+//  - each region's donor and acceptor concentration, in 1/cm^3 or 1/m^3, written as typed (never converted), or the
+//    erf junction's five values;
+//  - each contact's voltage (one value, or the sweep as a comma-separated list in V) and a gate's work function
+//    difference; a contact's type and boundary are read-only;
+//  - each material's values that the kind reads, and the element size.
+// The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
+
+export const ID='semiconductor2d';
+export const TYPE='semiconductor.steady2d';
+export const TYPES=Object.freeze([TYPE]);
+export const METHODS=Object.freeze(['newton','gummel']);
+export const MECHANISMS=Object.freeze(['srh','auger']);
+export const EXAMPLES_URL='/static/physics2d-semiconductor-examples.json';
+
+export const STRINGS=Object.freeze({
+ en:Object.freeze({title:'Semiconductor (drift–diffusion)',kind:'Semiconductor (drift–diffusion)',temperature:'Temperature',
+  recombination:'Recombination',srh:'SRH (Shockley–Read–Hall)',auger:'Auger',none:'none',method:'Method',newton:'Newton',gummel:'Gummel',
+  bias_step:'Bias step',doping:'Doping',donors:'Donor concentration',acceptors:'Acceptor concentration',unit:'Unit',
+  profile:'Doping profile (erf junction)',peak:'Peak net concentration',junction:'Junction',transition:'Transition length',
+  axis:'Axis',donor_side:'Donors',above:'above',below:'below',contacts:'Contacts',contact_type:'Type',boundary:'Boundary',
+  voltage:'Voltage (one value, or the sweep: a comma-separated list in V)',work_function:'Work function difference',
+  materials:'Materials',element_size:'Element size',insulator:'insulator',same_as:'= {value}',
+  read_only:'the type and boundary are edited in the document',points:'{n} bias point(s)'}),
+ ko:Object.freeze({title:'반도체(드리프트–확산)',kind:'반도체(드리프트–확산)',temperature:'온도',
+  recombination:'재결합',srh:'SRH(쇼클리–리드–홀)',auger:'오제',none:'없음',method:'방법',newton:'뉴턴',gummel:'거멜',
+  bias_step:'바이어스 걸음',doping:'도핑',donors:'도너 농도',acceptors:'억셉터 농도',unit:'단위',
+  profile:'도핑 분포(erf 접합)',peak:'최대 순 농도',junction:'접합 위치',transition:'전이 길이',
+  axis:'축',donor_side:'도너 쪽',above:'위',below:'아래',contacts:'접점',contact_type:'종류',boundary:'경계',
+  voltage:'전압(한 값, 또는 훑기: 쉼표로 나눈 V 목록)',work_function:'일함수 차',
+  materials:'재료',element_size:'요소 크기',insulator:'절연체',same_as:'= {value}',
+  read_only:'종류와 경계는 문서에서 고칩니다',points:'바이어스 점 {n}개'}),
+});
+export const W=STRINGS.en;
+const fail=message=>{throw new Error(message);};
+const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const copy=doc=>JSON.parse(JSON.stringify(doc));
+export function entryOf(doc){
+ const physics=doc?.physics;
+ if(!isObject(physics)||Object.keys(physics).length!==1)fail('A semiconductor document has one physics entry.');
+ const [name,e]=Object.entries(physics)[0];
+ if(!isObject(e)||e.type!==TYPE)fail(`The semiconductor adapter runs ${TYPE}; this entry's type is ${JSON.stringify(e?.type)}.`);
+ return {name,e};
+}
+export const kindWords=()=>W.kind;
+
+// the reader's spellings, the first the default; the factor to SI
+export const UNITS=Object.freeze({
+ concentration:{'1/cm^3':1e6,'1/m^3':1},temperature:{K:1},voltage:{V:1,mV:1e-3},length:{um:1e-6,nm:1e-9,m:1},
+ mobility:{'cm^2/(V s)':1e-4,'m^2/(V s)':1},lifetime:{s:1,us:1e-6,ns:1e-9},auger:{'cm^6/s':1e-12,'m^6/s':1}});
+const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
+/** "<number> <unit>" of a kind: {text, si, value, unit}; refused in named words. */
+export function quantity(raw,kind,what,{sign='any'}={}){
+ const m=QNUM.exec(String(raw??'')),units=UNITS[kind],first=Object.keys(units)[0];
+ if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${first}.`);
+ const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
+ const u=(m[2]??'').trim();
+ if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
+ if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
+ if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
+ if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
+ return {text:`${m[1]} ${u}`,si:v*units[u],value:v,unit:u};
+}
+const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
+/** A concentration in the other unit: "1e16 1/cm^3" → "1e+22 m⁻³" (shown beside the row, never written). */
+export function otherUnit(text){
+ const e=v=>{const x=sig(v);return x!==0&&(Math.abs(x)>=1e5||Math.abs(x)<1e-3)?x.toExponential():String(x);};
+ try{const q=quantity(text,'concentration','a concentration');
+  return q.unit==='1/cm^3'?`${e(q.si)} m⁻³`:`${e(q.si/1e6)} cm⁻³`;}catch{return '';}
+}
+const shownValue=v=>Array.isArray(v)?`[${v.join(', ')}]`:isObject(v)&&Array.isArray(v.values)?`[${v.values.join(', ')}] ${v.unit??''}`.trim():String(v??'—');
+const componentOf=doc=>{const c=Object.values(doc?.geometry?.components??{});if(c.length!==1)fail('A semiconductor document has one geometry component.');return c[0];};
+
+/** The region names: the background and each named rect. */
+export function regionNames(doc){
+ const c=componentOf(doc);return ['background',...(c.features??[]).filter(f=>f.name).map(f=>f.name)];
+}
+export const insulatorsOf=doc=>entryOf(doc).e.insulator_regions??[];
+export const semiconductorRegions=doc=>regionNames(doc).filter(r=>!insulatorsOf(doc).includes(r));
+
+export function setTemperature(doc,raw){
+ const out=copy(doc);entryOf(out).e.temperature=quantity(raw,'temperature','the temperature',{sign:'positive'}).text;return out;
+}
+/** The mechanisms on every semiconductor region (the list form); a per-region object is kept as written. */
+export function setRecombination(doc,list){
+ if(!Array.isArray(list)||list.some(m=>!MECHANISMS.includes(m)))fail(`The recombination mechanisms are ${MECHANISMS.join(' and ')}.`);
+ const out=copy(doc),{e}=entryOf(out);
+ if(isObject(e.recombination))fail('The recombination is given per region; it is edited in the document.');
+ e.recombination=MECHANISMS.filter(m=>list.includes(m));return out;
+}
+export function setMethod(doc,method,step){
+ if(!METHODS.includes(method))fail(`The method is ${METHODS.join(' or ')}.`);
+ const out=copy(doc),{e}=entryOf(out);e.method=method;
+ e.bias_step=quantity(step,'voltage','the bias step',{sign:'positive'}).text;return out;
+}
+/** A region's donor and acceptor concentrations, each a number in the chosen unit (written as typed). */
+export function setDoping(doc,region,{donors,acceptors,unit}){
+ if(!(unit in UNITS.concentration))fail(`The doping unit is ${Object.keys(UNITS.concentration).join(' or ')}.`);
+ const out=copy(doc),{e}=entryOf(out);
+ if(!isObject(e.doping))fail('This document gives its doping as a profile; edit the profile.');
+ if(!semiconductorRegions(out).includes(region))fail(`${region} is not a semiconductor region (${semiconductorRegions(out).join(', ')}).`);
+ const q=(raw,what)=>quantity(`${String(raw??'').trim()} ${unit}`,'concentration',what,{sign:'nonnegative'}).text;
+ e.doping[region]={donor_concentration:q(donors,`the donor concentration of ${region}`),acceptor_concentration:q(acceptors,`the acceptor concentration of ${region}`)};
+ return out;
+}
+const numberOf=text=>{const m=QNUM.exec(String(text??''));return m?m[1]:'';};
+const unitOf=text=>{const m=QNUM.exec(String(text??''));return (m?.[2]??'').trim();};
+export function setProfile(doc,{peak,unit,junction,transition,axis,donors}){
+ const out=copy(doc),{e}=entryOf(out);
+ if(!isObject(e.doping_profile))fail('This document gives its doping per region; edit each region.');
+ if(!['x','y'].includes(axis))fail('The axis is x or y.');
+ if(!['above','below'].includes(donors))fail('The donors are above or below the junction.');
+ e.doping_profile={type:'erf_junction',peak_net_concentration:quantity(`${String(peak??'').trim()} ${unit}`,'concentration','the peak net concentration',{sign:'positive'}).text,
+  junction:quantity(junction,'length','the junction').text,transition_length:quantity(transition,'length','the transition length',{sign:'positive'}).text,axis,donors};
+ return out;
+}
+/** A contact's voltage: one value ("0.6 V" or "0.6") or the sweep, a comma-separated list in V. */
+export function setVoltage(doc,contact,raw){
+ const out=copy(doc),{e}=entryOf(out),c=e.contacts?.[contact];if(!isObject(c))fail(`No contact named ${contact}.`);
+ const text=String(raw??'').trim();
+ if(text.includes(',')){
+  const values=text.split(',').map(x=>x.trim().replace(/\s*V$/,''));
+  if(values.some(v=>v===''||!Number.isFinite(Number(v))))fail('Enter the sweep as numbers in V separated by commas, such as -0.5, 0, 0.6.');
+  c.voltage={unit:'V',values:values.map(Number)};
+ }else c.voltage=quantity(/^\s*[-+.\d]/.test(text)&&!/[a-zA-Z]/.test(text)?`${text} V`:text,'voltage',`the voltage of ${contact}`).text;
+ return out;
+}
+export function setWorkFunction(doc,contact,raw){
+ const out=copy(doc),{e}=entryOf(out),c=e.contacts?.[contact];if(!isObject(c))fail(`No contact named ${contact}.`);
+ if(c.type!=='gate')fail(`${contact} is an ohmic contact; only a gate has a work function difference.`);
+ c.work_function_difference=quantity(raw,'voltage','the work function difference').text;return out;
+}
+const MATERIAL_KINDS={intrinsic_carrier_concentration:'concentration',electron_mobility:'mobility',hole_mobility:'mobility',
+ electron_lifetime:'lifetime',hole_lifetime:'lifetime',electron_auger_coefficient:'auger',hole_auger_coefficient:'auger'};
+/** A material's values: the relative permittivity (a number) and each carrier property it already gives. */
+export function setMaterial(doc,name,values){
+ const out=copy(doc),m=out.materials?.[name];if(!isObject(m))fail(`No material named ${name}.`);
+ for(const [key,raw] of Object.entries(values)){
+  if(key==='relative_permittivity'){const v=Number(String(raw).trim());if(!(v>0))fail('The relative permittivity is a number above 0.');m[key]=v;continue;}
+  if(!(key in MATERIAL_KINDS))fail(`${key} is not a material value of this kind.`);
+  if(!(key in m))fail(`${name} gives no ${key}; add it in the document.`);
+  m[key]=quantity(raw,MATERIAL_KINDS[key],key.replaceAll('_',' '),{sign:'positive'}).text;
+ }
+ return out;
+}
+export function setElementSize(doc,raw){
+ const out=copy(doc);(out.mesh??={}).element_size=quantity(raw,'length','the element size',{sign:'positive'}).text;return out;
+}
+export const setType=(doc,type)=>{if(type!==TYPE)fail(`The semiconductor type is ${TYPE}.`);return copy(doc);};
+
+const voltageText=v=>isObject(v)&&Array.isArray(v.values)?`${v.values.join(', ')} ${v.unit??'V'}`:String(v??'—');
+const sweepLength=e=>Math.max(1,...Object.values(e.contacts??{}).map(c=>isObject(c.voltage)&&Array.isArray(c.voltage.values)?c.voltage.values.length:1));
+/** The tree rows ([key, label, text]); a row whose path the refusal names is marked. */
+export function treeRows(doc,refusal=null){
+ const {name,e}=entryOf(doc),rows=[['type',W.kind,`${TYPE} · ${words('points',{n:sweepLength(e)})}`]];
+ const mark=path=>refusal?.path&&String(refusal.path).startsWith(path)?' ⚠':'';
+ rows.push(['temperature',W.temperature,`${e.temperature??'—'}${mark(`physics.${name}.temperature`)}`]);
+ rows.push(['recombination',W.recombination,`${Array.isArray(e.recombination)?(e.recombination.join(', ')||W.none):JSON.stringify(e.recombination)}${mark(`physics.${name}.recombination`)}`]);
+ rows.push(['method',W.method,`${e.method??'newton'}, ${W.bias_step} ${e.bias_step??'0.05 V'}${mark(`physics.${name}.bias_step`)}${mark(`physics.${name}.method`)}`]);
+ if(isObject(e.doping_profile))rows.push(['profile',W.profile,`${e.doping_profile.peak_net_concentration}, ${e.doping_profile.axis} = ${e.doping_profile.junction}${mark(`physics.${name}.doping_profile`)}`]);
+ else for(const r of semiconductorRegions(doc)){const d=e.doping?.[r]??{};
+  rows.push([`doping.${r}`,`${W.doping}: ${r}`,`Nd ${d.donor_concentration??'—'}, Na ${d.acceptor_concentration??'—'}${mark(`physics.${name}.doping.${r}`)}${r===semiconductorRegions(doc)[0]&&refusal?.path===`physics.${name}.doping`?' ⚠':''}`]);}
+ for(const [c,v] of Object.entries(e.contacts??{}))rows.push([`contacts.${c}`,`${W.contacts}: ${c}`,`${v.type} on ${v.boundary}, ${voltageText(v.voltage)}${mark(`physics.${name}.contacts.${c}`)}`]);
+ for(const m of Object.keys(doc.materials??{}))rows.push([`materials.${m}`,`${W.materials}: ${m}`,`εr ${doc.materials[m].relative_permittivity??'—'}${mark(`materials.${m}`)}`]);
+ rows.push(['mesh',W.element_size,`${doc.mesh?.element_size??'—'}${mark('mesh')}`]);
+ return rows;
+}
+const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+/** The tree row a document path names. */
+export function rowOfPath(doc,path){
+ const parts=String(path??'').split('.').map(x=>x.replace(/\[.*$/,''));
+ if(parts[0]==='materials'&&parts[1])return `materials.${parts[1]}`;
+ if(parts[0]==='mesh'||parts[0]==='geometry')return 'mesh';
+ if(parts[0]==='physics'){
+  const key=parts[2]??'',{e}=entryOf(doc);
+  if(key==='temperature'||key==='statistics')return 'temperature';
+  if(key==='recombination')return 'recombination';
+  if(key==='method'||key==='bias_step')return 'method';
+  if(key==='doping_profile')return 'profile';
+  if(key==='doping'){const r=parts[3]&&semiconductorRegions(doc).includes(parts[3])?parts[3]:semiconductorRegions(doc)[0];return isObject(e.doping_profile)?'profile':`doping.${r}`;}
+  if(key==='contacts'){const c=parts[3]&&e.contacts?.[parts[3]]?parts[3]:Object.keys(e.contacts??{})[0];return c?`contacts.${c}`:'type';}
+ }
+ return 'type';
+}
+
+/** The settings of a tree row: HTML from the shell's helpers ({esc, input, select, form, refusedAt}). */
+export function settingsOf(doc,selection,h){
+ const {e}=entryOf(doc),[group,...rest]=selection.split('.'),key=rest.join('.'),out=[];
+ if(group==='temperature')out.push(h.form('data-sc-temperature',W.temperature,h.input('temperature',W.temperature,e.temperature??''))+h.refusedAt('temperature'));
+ else if(group==='recombination'){const list=Array.isArray(e.recombination)?e.recombination:[];
+  out.push(h.form('data-sc-recombination',W.recombination,MECHANISMS.map(m=>`<label><input type="checkbox" name="${m}"${list.includes(m)?' checked':''}> ${h.esc(W[m])}</label>`).join(' '))+h.refusedAt('recombination'));}
+ else if(group==='method')out.push(h.form('data-sc-method',W.method,h.select('method',W.method,METHODS.map(m=>[m,W[m]]),e.method??'newton')+h.input('bias_step',W.bias_step,e.bias_step??'0.05 V'))+h.refusedAt('method'));
+ else if(group==='doping'){const d=e.doping?.[key]??{},unit=unitOf(d.donor_concentration)||'1/cm^3';
+  out.push(h.form(`data-sc-doping="${h.esc(key)}"`,`${W.doping}: ${key}`,h.select('unit',W.unit,Object.keys(UNITS.concentration).map(u=>[u,u]),unit)+
+   h.input('donors',W.donors,numberOf(d.donor_concentration))+`<span class="note" data-sc-other="donors">${h.esc(words('same_as',{value:otherUnit(d.donor_concentration)}))}</span>`+
+   h.input('acceptors',W.acceptors,numberOf(d.acceptor_concentration))+`<span class="note" data-sc-other="acceptors">${h.esc(words('same_as',{value:otherUnit(d.acceptor_concentration)}))}</span>`)+h.refusedAt(`doping.${key}`));}
+ else if(group==='profile'){const p=e.doping_profile??{};
+  out.push(h.form('data-sc-profile',W.profile,h.select('unit',W.unit,Object.keys(UNITS.concentration).map(u=>[u,u]),unitOf(p.peak_net_concentration)||'1/cm^3')+
+   h.input('peak',W.peak,numberOf(p.peak_net_concentration))+`<span class="note" data-sc-other="peak">${h.esc(words('same_as',{value:otherUnit(p.peak_net_concentration)}))}</span>`+
+   h.input('junction',W.junction,p.junction??'')+h.input('transition',W.transition,p.transition_length??'')+
+   h.select('axis',W.axis,[['x','x'],['y','y']],p.axis??'x')+h.select('donors',W.donor_side,[['above',W.above],['below',W.below]],p.donors??'above'))+h.refusedAt('profile'));}
+ else if(group==='contacts'){const c=e.contacts?.[key]??{};
+  out.push(h.form(`data-sc-contact="${h.esc(key)}"`,`${W.contacts}: ${key}`,`<p class="note">${h.esc(W.contact_type)}: ${h.esc(c.type)} · ${h.esc(W.boundary)}: ${h.esc(c.boundary)} (${h.esc(W.read_only)})</p>`+
+   h.input('voltage',W.voltage,voltageText(c.voltage))+(c.type==='gate'?h.input('work_function',W.work_function,c.work_function_difference??''):''))+h.refusedAt(`contacts.${key}`));}
+ else if(group==='materials'){const m=doc.materials?.[key]??{};
+  const keys=['relative_permittivity',...Object.keys(MATERIAL_KINDS).filter(k=>k in m)];
+  out.push(h.form(`data-sc-material="${h.esc(key)}"`,`${W.materials}: ${key}`,keys.map(k=>h.input(k,k.replaceAll('_',' '),m[k]??'')).join(''))+h.refusedAt(`materials.${key}`));}
+ else if(group==='mesh')out.push(h.form('data-sc-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('mesh'));
+ return out.join('');
+}
+/** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
+export function bindSettingsOf(host,edit){
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+ on('[data-sc-temperature]',(f,d)=>edit(x=>setTemperature(x,d.get('temperature'))));
+ on('[data-sc-recombination]',(f,d)=>edit(x=>setRecombination(x,MECHANISMS.filter(m=>d.get(m)))));
+ on('[data-sc-method]',(f,d)=>edit(x=>setMethod(x,d.get('method'),d.get('bias_step'))));
+ on('[data-sc-doping]',(f,d)=>edit(x=>setDoping(x,f.dataset.scDoping,{donors:d.get('donors'),acceptors:d.get('acceptors'),unit:d.get('unit')})));
+ on('[data-sc-profile]',(f,d)=>edit(x=>setProfile(x,{peak:d.get('peak'),unit:d.get('unit'),junction:d.get('junction'),transition:d.get('transition'),axis:d.get('axis'),donors:d.get('donors')})));
+ on('[data-sc-contact]',(f,d)=>edit(x=>{let y=setVoltage(x,f.dataset.scContact,d.get('voltage'));if(d.has('work_function'))y=setWorkFunction(y,f.dataset.scContact,d.get('work_function'));return y;}));
+ on('[data-sc-material]',(f,d)=>edit(x=>setMaterial(x,f.dataset.scMaterial,Object.fromEntries([...d.entries()]))));
+ on('[data-sc-size]',(f,d)=>edit(x=>setElementSize(x,d.get('element_size'))));
+}
+/** The check's lines: the grid's nodes and node-steps (estimates before the run). */
+export const checkLines=checked=>checked?.ok&&Number.isInteger(checked.nodes)?[`Grid: ${checked.nodes} nodes; about ${checked.node_steps} node-steps (Studio solves at most 20000 nodes and 400000 node-steps).`]:[];
+
+/** The adapter as the shell registers it. */
+export const SEMICONDUCTOR_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
+ rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,opensExampleForType:true});
