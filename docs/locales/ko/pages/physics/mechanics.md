@@ -106,6 +106,7 @@
 - [과도 열전도에서 준정적 역학으로](../packages/galerkin/transient_thermal_mechanical.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
+- [토양의 2D 변포화 유동(Richards 방정식)](../packages/galerkin/richards.md)(Python 전용; van Genuchten·Gardner 토양, 침출면)
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [2D 정상 자연 대류(Boussinesq)](../packages/galerkin/buoyant_flow.md)(층류; 유체·고체 영역에서 유동과 열을 함께 풂)
