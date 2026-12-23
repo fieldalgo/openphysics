@@ -40,7 +40,9 @@ galerkin's [`solve_navier_stokes`](../galerkin/navier_stokes.md): Picard steps f
 then Newton steps to a normalized residual of 1e-10. The summary adds `newton_residuals` (every step,
 Picard first) and `iteration_count`. An iteration that does not converge is refused, `E-DOMAIN` at
 `physics.<n>`, with the number of steps and the last residual; lower the Reynolds number. There is
-no continuation from a lower Reynolds number in a document. `examples/simcase/flow_lid_cavity.json`
+no continuation from a lower Reynolds number in a document. A converged result is a steady laminar solution: there is
+no turbulence model and no warning at a Reynolds number where the real flow would be unsteady or turbulent (water at
+5 m/s in a 1 mm channel, Re about 5000, still converges), so check Re = ρUL/μ yourself. `examples/simcase/flow_lid_cavity.json`
 is the lid-driven cavity at Re = ρUL/μ = 100 (element L/32; 6 steps, last residual 7.7e-15). A
 `flow.stokes2d` document reports a `mass_density` as unused (`I-UNUSED-PROPERTY`).
 
