@@ -22,6 +22,7 @@ from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from .core import kernels
+from ._heat_balance import balance_accepted
 
 __all__ = ["NodeLaw", "RegionLaw", "solve"]
 
@@ -560,12 +561,13 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         reaction = R[fixed] if len(fixed) else np.zeros(0)
         imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
-            np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
+            np.abs(out_c).sum()
         return float(imbalance), float(bound)
 
     def balanced(R, scale, storage, conv):
+        # the rule of the other heat solves: 1e-10 of the rates plus the rounding of the sum (at most 1e-6 of them)
         imbalance, bound = balance(R, scale, storage, conv)
-        return abs(imbalance) <= balance_tolerance * bound
+        return balance_accepted(imbalance, bound, scale.sum(), balance_tolerance)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -583,8 +585,9 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         norms, iterations, relaxing = [r], 0, 0
         cap = max_iterations + per_node * len(free)
         # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
-        # its sum still outside the balance tolerance; it then iterates on)
-        while len(free) and (r > TARGET or not balanced(R, scale, storage, conv)):
+        # its sum still outside the balance tolerance; it then iterates on). At least one iteration unless the
+        # residual vanishes: a small source can be below the target at the start
+        while len(free) and (r > TARGET or (iterations == 0 and r > 0) or not balanced(R, scale, storage, conv)):
             if iterations >= cap:
                 raise error(i, time=times[i], history=norms,
                             reason=f"{cap} iterations (normalized residual {float(r):.3g})")
@@ -653,8 +656,8 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
-            np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
-        if not abs(imbalance) <= balance_tolerance * bound:
+            np.abs(out_c).sum()
+        if not balance_accepted(imbalance, bound, scale.sum(), balance_tolerance):
             raise error(i, time=times[i], history=norms, reason=f"heat balance {float(imbalance):.3g} outside "
                                                                 f"{balance_tolerance:g} of {float(bound):.6g}")
         for key, v in (("T", T), ("H", H.copy()), ("d", d), ("storage", storage), ("residual", R),

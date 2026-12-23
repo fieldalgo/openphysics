@@ -29,6 +29,7 @@ from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
+from ._heat_balance import balance_accepted
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
 from ._public import ResultSurface, refuse_text
@@ -490,12 +491,13 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         reaction = R[fixed].sum() if len(fixed) else 0.0
         imbalance = storage.sum() - (F.sum() + reaction - G.sum() - out_c.sum())
         bound = (np.abs(storage).sum() + np.abs(F).sum() + (np.abs(R[fixed]).sum() if len(fixed) else 0.0)
-                 + np.abs(G).sum() + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum())
+                 + np.abs(G).sum() + np.abs(out_c).sum())
         return float(imbalance), float(bound)
 
     def balanced(R, scale, storage, conv):
+        # the rule of the other heat solves: 1e-10 of the rates plus the rounding of the sum (at most 1e-6 of them)
         imbalance, bound = balance(R, scale, storage, conv)
-        return abs(imbalance) <= BALANCE_TOLERANCE * bound
+        return balance_accepted(imbalance, bound, scale.sum(), BALANCE_TOLERANCE)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -513,8 +515,11 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         norms, iterations, relaxing = [r], 0, 0
         cap = MAX_ITERATIONS + ITERATIONS_PER_NODE * len(free)
         # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
-        # its sum still outside the balance tolerance; it then iterates on)
-        while len(free) and (r > RESIDUAL_TARGET or not balanced(R, scale, storage, conv)):
+        # its sum still outside the balance tolerance; it then iterates on). At least one iteration unless the
+        # residual vanishes: the scale holds the conduction terms of the temperature itself, so a small source can
+        # be below the target at the start
+        while len(free) and (r > RESIDUAL_TARGET or (iterations == 0 and r > 0)
+                             or not balanced(R, scale, storage, conv)):
             if iterations >= cap:
                 raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                                   reason=f"{cap} iterations (normalized residual {float(r):.3g})")
@@ -570,9 +575,8 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         gen = F
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (gen.sum() + reaction.sum() - G.sum() - out_c.sum())
-        bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() \
-            + np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
-        if not abs(imbalance) <= BALANCE_TOLERANCE * bound:
+        bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() + np.abs(out_c).sum()
+        if not balance_accepted(imbalance, bound, scale.sum(), BALANCE_TOLERANCE):
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                               reason=f"heat balance {float(imbalance):.3g} outside "
                                                      f"{BALANCE_TOLERANCE:g} of {float(bound):.6g}")
