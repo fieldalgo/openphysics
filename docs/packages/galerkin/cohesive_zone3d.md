@@ -98,7 +98,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   (a) it ends on the returning part of a snap-back, where the damage would grow with a falling displacement, or (b) sound points begin to soften and
   the increment repeated in two halves does not balance within 2 % or leads to a load that differs by more than 1e-3. With 4 elements or more, the
   balance is asked for only where points also separate. The repeated halves are not in the counts of iterations and substeps. These bounds were
-  set after wrong cases were seen. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
+  set after wrong cases were seen. The rules overlap: five of them can each be switched off without any test of the module failing, so the tests do not show
+  that each one is needed. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
   converges, it is let go at the same displacement. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gave 36.7 N at an
   opening of 0.3 mm before; it gives 53.9 N in 1, 3 and 8 load steps. The same holds for eight more such
   models with random sizes and toughness: each has the same load and number of separated points for the three step counts. The loads of such coarse meshes follow the path of the coarse model; they still saw, and the
@@ -226,7 +227,9 @@ What the numbers say:
 - On coarser meshes the force could also depend on the load steps. In a 14 mm DCB with N = 90 MPa and G_Ic = 150 N/m, about 1.4 elements of 1 mm
   per cohesive zone, the last force was 12.9 N in 6 steps and 28.6 N in 24 and in 72 before the increments were checked: the solution had moved to
   another equilibrium. The checks do not replace a finer mesh. A step can also stop: with G_IIc = 300 N/m such a DCB ends in a
-  `CohesiveConvergenceError` at an opening of about 0.27 mm, where Newton's method does not converge with two points softening together.
+  `CohesiveConvergenceError` at an opening of about 0.27 mm, where Newton's method does not converge with two points softening together. A path taken
+  in a single load step can stop too: in a short DCB that separates as soon as it softens, even 1/1024 of the step may not balance within 2 %. An
+  independent review saw this in 2 of 191 random 2D models. Divide the path into two or more load steps; both then finish.
 - D5 as registered compares the mean over a strip of the interface with the reference at a point, which overstates the bow near the free edge.
   Compared strip by strip (post hoc) the front follows the reference within 0.03 mm over the whole half width, and the ratio is 1.07 to
   1.09 on mesh B.
