@@ -28,7 +28,7 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/fit
 4. **Settings:** the level, forward or central differences, the number of starts (at most 4) and the most runs per
    start (at most 400; by default the fit's 100 (n + 1), at most 400).
 5. **Fit.** Every edit is checked by the fit's own checks before a run; a refusal names the fit's path, its words
-   and, for a CSV row, the CSV line (row i is line i + 2). One fit runs at a time, in a child process, serially;
+   and, for a CSV row, the CSV line (the row's line in the file, blank lines counted). One fit runs at a time, in a child process, serially;
    **Cancel** ends it and nothing is kept: the server creates the run's temp folder and deletes it when the child
    has ended, after a result, a failure or a Cancel.
 
