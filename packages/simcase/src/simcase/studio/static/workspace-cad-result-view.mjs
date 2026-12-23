@@ -5,7 +5,7 @@
 // Show model goes back to the model; a colour bar under it gives the range the colours span. The model tree and
 // the ribbon stay as they are while a result is shown.
 import {temperatureColor} from './workspace-model3d.mjs';
-import {acceptedWarning} from './workspace-cad-accept.mjs';
+import {acceptedWarning,repairedAccepted} from './workspace-cad-accept.mjs';
 
 const sig=v=>Number(Number(v).toPrecision(6));
 
@@ -24,9 +24,12 @@ export function staleResultText(status){
  * section 4.9), once per body. The slot also holds later warnings about how a result came about.
  */
 export function resultWarnings(records){
- const seen=new Set(),bodies=[];
- for(const r of records??[])for(const b of Array.isArray(r?.accepted_bodies)?r.accepted_bodies:[])if(!seen.has(b.body)){seen.add(b.body);bodies.push(b);}
- const accepted=bodies.length?acceptedWarning({accepted_bodies:bodies}):null;
+ const seen=new Set(),bodies=[],repaired=new Set();
+ for(const r of records??[]){
+  for(const b of Array.isArray(r?.accepted_bodies)?r.accepted_bodies:[])if(!seen.has(b.body)){seen.add(b.body);bodies.push(b);}
+  for(const b of repairedAccepted(r?.document))repaired.add(b);
+ }
+ const accepted=bodies.length?acceptedWarning({accepted_bodies:bodies},undefined,{repaired}):null;
  return accepted?[{kind:'accepted',...accepted}]:[];
 }
 
