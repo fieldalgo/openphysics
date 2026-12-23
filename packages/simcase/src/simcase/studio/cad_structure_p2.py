@@ -8,6 +8,9 @@ A study with ``element_order`` 2 lifts its kept mesh once to straight-sided ten-
 exposed faces is held (section 15.4); the rigid-motion check is that of order 1, on the vertices of the same
 faces. The values of section 15.5 integrate with the five-point degree-3 rule of galerkin's ten-node fields,
 so that the stress work is the work of the internal forces. Order 1 never enters this module.
+
+With ``element_shape`` "curved" (section 17) the edges follow the CAD's round faces: ``cad_curved`` places the nodes of the
+kept mesh, before contacts split them, and the integrals here run over the curved elements and faces.
 """
 import math
 
@@ -24,11 +27,21 @@ _POINTS = np.vstack((np.full(4, 1 / 4), (1 + 2 * np.eye(4)) / 6))
 _WEIGHTS = np.array([-4 / 5, 9 / 20, 9 / 20, 9 / 20, 9 / 20])
 _EDGES = np.array([(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)])
 _CHUNK = 4096
+# the eight-point degree-3 rule of galerkin's curved ten-node elements (two orbits of (a, a, a, 1 - 3 a)): in a curved
+# element det J times the gradient of a shape function is a cubic
+_ORBITS = ((0.3280546967114266, 0.1385279665118621), (0.1069522739329308, 0.1114720334881379))
+_CURVED_POINTS = np.vstack([np.full((4, 4), a) + (1 - 4 * a) * np.eye(4) for a, _ in _ORBITS])
+_CURVED_WEIGHTS = np.repeat([w for _, w in _ORBITS], 4)
 
 
 def element_order(study):
     """A study's ``element_order`` (section 15.1): 1 when absent."""
     return int(study.get("element_order", 1))
+
+
+def curved(study):
+    """Whether the study's second-order edges follow the CAD's round faces (section 17.1)."""
+    return study.get("element_shape") == "curved" and element_order(study) == 2
 
 
 def _basis(bary):
@@ -43,6 +56,7 @@ def _basis(bary):
 
 
 _N, _D = _basis(_POINTS)
+_CURVED_N, _CURVED_D = _basis(_CURVED_POINTS)
 
 
 def _geometry(nodes, tets):
@@ -55,17 +69,27 @@ def _geometry(nodes, tets):
 
 
 class Lifted:
-    """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it."""
+    """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it. ``placed``
+    (``cad_curved.Placed``) gives the edge nodes of a curved study, whose ``mesh`` holds the moved vertices."""
 
-    def __init__(self, mesh):
-        from simcase import quadratic_mesh3d
-        self.mesh = mesh
+    def __init__(self, mesh, placed=None):
+        from simcase import curved_mesh3d, quadratic_mesh3d
+        self.mesh, self.placed = mesh, placed
         self.q = quadratic_mesh3d(mesh.galerkin)
+        if placed is not None:
+            self.q = curved_mesh3d(self.q, placed.middles(mesh.source[np.asarray(self.q.edges)]))
         if not np.array_equal(self.q.tets[:, :4], mesh.cells):
             raise RuntimeError("the ten-node mesh's corners differ from the kept mesh's tetrahedra")
         self.nodes, self.tets = np.asarray(self.q.nodes), np.asarray(self.q.tets)
-        self.grads, self.vol = _geometry(self.nodes, self.tets)
         self.edges = np.asarray(self.q.edges)
+        self.curved = placed is not None
+        if self.curved:
+            self.basis, self.vol = _CURVED_N, np.asarray(self.q.volumes())
+            self.body_vol = self.vol
+        else:
+            self.basis = _N
+            self.grads, self.vol = _geometry(self.nodes, self.tets)
+            self.body_vol = mesh.vol
 
     @property
     def quadratic_nodes(self):
@@ -74,6 +98,19 @@ class Lifted:
     @property
     def unknowns(self):
         return 3 * len(self.nodes)
+
+    def points(self, s):
+        """Gradients (t, Q, 10, 3) of the shape functions and volumes (t, Q) of the points of the curved
+        tetrahedra ``s``."""
+        jacobian = np.einsum("tni,qnk->tqik", self.nodes[self.tets[s]], _CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1])
+        grad = (_CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1]) @ np.linalg.inv(jacobian)
+        return grad, np.linalg.det(jacobian) * _CURVED_WEIGHTS / 6
+
+    def area_vectors(self, triangles):
+        """``(vectors (F, 3), areas (F,))``: the integrals of the outward normal and of 1 over the faces of the
+        outward-wound ``triangles``, for the loads of a curved study."""
+        faces = self.lift(triangles)
+        return self.q.face_area_vectors(faces), self.q.face_shape_areas(faces).sum(axis=1)
 
     def face_nodes(self, triangles):
         """Every vertex and edge node of the outward-wound ``triangles`` (F, 3), ascending."""
@@ -117,25 +154,34 @@ def integrals(lifted, u, shear, lame, theta=None):
     eye = np.eye(3)
     for first in range(0, T, _CHUNK):
         s = slice(first, first + _CHUNK)
-        tets, vol = lifted.tets[s], lifted.vol[s]
-        grad = _D @ lifted.grads[s, None]                              # (t, q, 10, 3)
+        tets = lifted.tets[s]
+        if lifted.curved:
+            grad, volume = lifted.points(s)
+        else:
+            vol = lifted.vol[s]
+            grad = _D @ lifted.grads[s, None]                          # (t, q, 10, 3)
         ue = u[tets]
         grad_u = np.einsum("tai,tqaj->tqij", ue - ue[:, :1], grad)
         strain = (grad_u + grad_u.swapaxes(-1, -2)) / 2
         elastic = strain
         if theta is not None:
             th = theta[s]
-            point = th[:, :1] + (th - th[:, :1]) @ _N.T                # (t, q)
+            point = th[:, :1] + (th - th[:, :1]) @ lifted.basis.T      # (t, q)
             elastic = strain - point[:, :, None, None] * eye
         trace = np.trace(elastic, axis1=-2, axis2=-1)
         stress = 2 * shear[s, None, None, None] * elastic + lame[s, None, None, None] * trace[:, :, None, None] * eye
-        work[s] = vol * np.einsum("q,tqij,tqij->t", _WEIGHTS, stress, strain)
+        work[s] = np.einsum("tq,tqij,tqij->t", volume, stress, strain) if lifted.curved else \
+            vol * np.einsum("q,tqij,tqij->t", _WEIGHTS, stress, strain)
         if theta is not None:
             bulk3 = 3 * lame[s] + 2 * shear[s]
             sigma = bulk3[:, None] * point                             # (t, q): the thermal stress σ_th = 3K θ I
-            per_node = np.einsum("q,tq,tqaj->taj", _WEIGHTS, sigma, grad) * vol[:, None, None]
+            if lifted.curved:
+                per_node = np.einsum("tq,tq,tqaj->taj", volume, sigma, grad)
+                twork[s] = np.abs(np.einsum("tq,tq,tq->t", volume, sigma, np.trace(strain, axis1=-2, axis2=-1)))
+            else:
+                per_node = np.einsum("q,tq,tqaj->taj", _WEIGHTS, sigma, grad) * vol[:, None, None]
+                twork[s] = np.abs(vol * np.einsum("q,tq,tq->t", _WEIGHTS, sigma, np.trace(strain, axis1=-2, axis2=-1)))
             force[s] = np.linalg.norm(per_node, axis=2).sum(axis=1)
-            twork[s] = np.abs(vol * np.einsum("q,tq,tq->t", _WEIGHTS, sigma, np.trace(strain, axis1=-2, axis2=-1)))
     return work, force, twork
 
 
@@ -222,7 +268,8 @@ def overlaps(lifted, u, contacts):
             continue
         la, lb = lifted.lift(ta), lifted.lift(tb)
         p = nodes[la[:, :3]]
-        area_normal = 0.5 * np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        area_normal = lifted.q.face_area_vectors(la) if lifted.curved else \
+            0.5 * np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
         normal = np.zeros((len(nodes), 3))
         np.add.at(normal, la, np.repeat(area_normal[:, None], 6, axis=1))
         position = {tuple(np.round(nodes[n] * 1e12).astype(np.int64)): n for n in np.unique(lb)}
@@ -256,7 +303,7 @@ def structure_values(lifted, inputs, el, solved, load_time):
     for i, b in enumerate(mesh.bodies):
         mine = mesh.regions == i
         nodes = np.unique(lifted.tets[mine])
-        entry = dict(volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
+        entry = dict(volume_mm3=float(lifted.body_vol[mine].sum()) * 1e9,
                      max_displacement_mm=float(np.linalg.norm(u[nodes], axis=1).max()) * 1e3,
                      max_von_mises_pa=float(vm[mine].max()), min_principal_pa=float(principal[mine, 2].min()),
                      max_principal_pa=float(principal[mine, 0].max()))
@@ -273,13 +320,39 @@ def structure_values(lifted, inputs, el, solved, load_time):
     return structure, u, vm, principal
 
 
-def run(mesh, inputs, el, report, kept):
+def place(volume_mesh, inputs):
+    """``(volume_mesh, placed)`` of a curved study: the kept mesh with its inner vertices where ``cad_curved.place``
+    moved them, and the placed nodes; or a refusal when a face that carries a condition of the study cannot
+    follow its geometry (section 17.3)."""
+    from . import cad_curved, cad_mesh, cad_replay
+    built = cad_mesh.unpack_mesh(volume_mesh)
+    points = built["edge_points"]
+    placed = cad_curved.place(built["nodes_m"], built["tetrahedra"], built["faces"],
+                              (points["edges"], points["points_m"]), points["round_faces"])
+    heat, s = inputs.get("heat") or {}, inputs["structure"]
+    loaded = {f for sup in s["supports"] for f in sup["faces"]} | {f for load in s["loads"] for f in load["faces"]}
+    if inputs["kind"] == "thermo_structural":
+        loaded |= {*heat["fixed"], *heat["flux"], *heat["convection"]}
+    stay = [f for f in placed.straight_faces if f["face"] in loaded]
+    if stay:
+        # twice the pieces in a circle bring its chords four times as close; none where the CAD gives no point
+        gap = np.linalg.norm(points["points_m"] - built["nodes_m"][points["edges"]].mean(axis=1), axis=1)
+        mine = np.isin(points["edges"], np.unique(np.concatenate([built["faces"][f["face"]] for f in stay]))).all(axis=1)
+        finer = {} if any(f["reason"] == "no_point" for f in stay) else \
+            dict(curve_tolerance_mm=float(f"{gap[mine].max() * 1e3 / 4:.3g}"))
+        advice = f"a curve tolerance of {finer['curve_tolerance_mm']:g} mm" if finer else "straight edges"
+        return dict(ok=False, code="CAD_ELEMENT_SHAPE", params=dict(faces=stay, **finer),
+                    refused=f"{len(stay)} of the faces with a condition cannot follow the CAD's round faces at this mesh: "
+                    "an element would fold, or the CAD gives no exact point there. Try " + advice + "."), None
+    return dict(volume_mesh, nodes_m=cad_replay._packed(placed.nodes, "<f8")), placed
+
+
+def run(mesh, inputs, el, report, kept, lifted):
     """``cad_structure.solve`` at order 2: ``{solver_version, values, field, surface, mesh}`` or a refusal. A
     thermo_structural study solves its own steady heat on the same ten-node mesh first (section 15.1)."""
     from . import cad_replay
     from . import cad_study as study_runs
     from .cad_structure import _elastic_refusal, _maps
-    lifted = Lifted(mesh)
     lifted.factorization_forbidden = bool(inputs.get(RETRY_KEY))
     values, temperature = {}, None
     if inputs["kind"] == "thermo_structural":
@@ -300,10 +373,14 @@ def run(mesh, inputs, el, report, kept):
                                         by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
+    shape = {}
+    if lifted.curved:                                    # section 17.4
+        out["field"]["edge_nodes_m"] = cad_replay._packed(lifted.nodes[len(mesh.nodes):], "<f8")
+        shape = dict(moved=lifted.placed.moved, straight_faces=lifted.placed.straight_faces)
     # section 15.5: what the elastic solve did (the record of order 2 only)
     path = solved[0].solver_path
     return dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
-                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes),
+                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
                 solver=None if path is None else dict(path))
 
 
@@ -424,7 +501,14 @@ def _natural(lifted, sides, b, heat, T, residual):
     """Subtract the flux and convection loads of body b's six-node faces at temperature T from ``residual``."""
     from simcase import FACE_LOAD_P2, FACE_MASS_P2
     for tag, faces in sides.get(b, {}).items():
-        if tag in heat["flux"]:
+        if lifted.curved and tag in heat["flux"]:
+            np.add.at(residual, faces, -heat["flux"][tag] * lifted.q.face_shape_areas(faces))
+        elif lifted.curved and tag in heat["convection"]:
+            h, ambient = heat["convection"][tag]
+            load = h * (ambient * lifted.q.face_shape_areas(faces)
+                        - np.einsum("fij,fj->fi", lifted.q.face_shape_products(faces), T[faces]))
+            np.add.at(residual, faces, -load)
+        elif tag in heat["flux"]:
             area = _areas(lifted.nodes, faces)
             np.add.at(residual, faces, -heat["flux"][tag] * area[:, None] * FACE_LOAD_P2)
         elif tag in heat["convection"]:
@@ -434,10 +518,10 @@ def _natural(lifted, sides, b, heat, T, residual):
             np.add.at(residual, faces, -load)
 
 
-def held_rates(nodes, sides, bodies, residuals, held, bonded):
+def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
     """``cad_heat.held_rates`` on six-node faces (``sides``: each body's (F, 6) faces by tag) over every node,
     with ``heat_rates_by_name_p2``: the rate into the solid through each held face and out of body a through
-    each bonded contact, by the same shares."""
+    each bonded contact, by the same shares; ``curved`` is the ten-node mesh when its faces are curved."""
     from simcase import heat_rates_by_name_p2
     from . import cad_mesh
     R = np.zeros(len(nodes))
@@ -457,10 +541,10 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded):
         share = np.where(reach[b], np.where(count > 1, residuals[b], R), 0.0)
         faces = {t: f for t, f in sides.get(b, {}).items() if t in held}
         if faces:
-            into.update(heat_rates_by_name_p2(nodes, faces, share))
+            into.update(heat_rates_by_name_p2(nodes, faces, share, curved))
         keys = {t: f for t, f in sides.get(b, {}).items() if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
         if keys:
-            rates = heat_rates_by_name_p2(nodes, keys, residuals[b] - share)
+            rates = heat_rates_by_name_p2(nodes, keys, residuals[b] - share, curved)
             contacts.update((t, -float(x)) for t, x in rates.items())
     return into, contacts
 
@@ -478,7 +562,7 @@ def steady_heat(lifted, inputs):
     for tag, kelvin in heat["fixed"].items():
         for node in lifted.face_nodes(mesh.exposed[tag]):
             prescribed[int(node)] = kelvin
-    solution, _ = solve_steady_heat3d_p2(mesh.galerkin, dict(sorted(prescribed.items())), k,
+    solution, _ = solve_steady_heat3d_p2(lifted.q if lifted.curved else mesh.galerkin, dict(sorted(prescribed.items())), k,
                                          heat_source_density=q if q.any() else None,
                                          inward_heat_flux=dict(heat["flux"]) or None,
                                          convection={t: tuple(v) for t, v in heat["convection"].items()} or None)
@@ -494,6 +578,7 @@ def steady_values(lifted, inputs, T, q):
     sides = {b: {t: lifted.lift(tri) for t, tri in mesh.sides.get(b, {}).items()} for b in mesh.bodies}
     outward, interfaces, per_body, generated, residuals = {}, {}, {}, {}, {}
     weights = np.repeat([-1 / 20, 1 / 5], [4, 6])          # ∫ N_a dV / V of the ten shape functions
+    shapes = np.asarray(lifted.q.shape_volumes()) if lifted.curved else None
     for i, b in enumerate(mesh.bodies):
         mine = np.flatnonzero(mesh.regions == i)
         residual = np.zeros(len(nodes))
@@ -501,17 +586,24 @@ def steady_values(lifted, inputs, T, q):
         for first in range(0, len(mine), _CHUNK):
             s = mine[first:first + _CHUNK]
             tets, vol = lifted.tets[s], lifted.vol[s]
+            if lifted.curved:
+                grad, volume = lifted.points(s)
+                gradient = np.einsum("ta,tqaj->tqj", T[tets], grad)
+                np.add.at(residual, tets, conductivity * np.einsum("tq,tqaj,tqj->ta", volume, grad, gradient)
+                          - q[s][:, None] * shapes[s])
+                continue
             grad = _D @ lifted.grads[s, None]                                   # (t, q, 10, 3)
             gradient = np.einsum("ta,tqaj->tqj", T[tets], grad)
             local = conductivity * vol[:, None] * np.einsum("q,tqaj,tqj->ta", _WEIGHTS, grad, gradient)
             np.add.at(residual, tets, local - (q[s] * vol)[:, None] * weights)
         _natural(lifted, sides, b, heat, T, residual)
         residuals[b] = residual
-        generated[b] = float((q[mine] * mesh.vol[mine]).sum())
+        generated[b] = float((q[mine] * lifted.body_vol[mine]).sum())
         body_nodes = np.unique(lifted.tets[mine])
-        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(mesh.vol[mine].sum()) * 1e9,
+        per_body[b] = dict(generated_w=generated[b], volume_mm3=float(lifted.body_vol[mine].sum()) * 1e9,
                            minimum_k=float(T[body_nodes].min()), maximum_k=float(T[body_nodes].max()))
-    into, contact_out = held_rates(nodes, sides, mesh.bodies, residuals, set(heat["fixed"]), set(heat["bonded"]))
+    into, contact_out = held_rates(nodes, sides, mesh.bodies, residuals, set(heat["fixed"]), set(heat["bonded"]),
+                                   lifted.q if lifted.curved else None)
     for b in mesh.bodies:
         for tag, faces in sides[b].items():
             if tag in mesh.contact_tags:
@@ -520,6 +612,11 @@ def steady_values(lifted, inputs, T, q):
                 continue
             if tag in into:
                 rate = -float(into[tag])
+            elif lifted.curved and tag in heat["flux"]:
+                rate = -heat["flux"][tag] * float(lifted.q.face_shape_areas(faces).sum())
+            elif lifted.curved and tag in heat["convection"]:
+                h, ambient = heat["convection"][tag]
+                rate = h * float((lifted.q.face_shape_areas(faces) * (T[faces] - ambient)).sum())
             elif tag in heat["flux"]:
                 rate = -heat["flux"][tag] * float(_areas(nodes, faces).sum())
             elif tag in heat["convection"]:
