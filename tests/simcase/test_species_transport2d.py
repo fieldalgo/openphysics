@@ -8,6 +8,7 @@ the same SI results; K4 the Danckwerts closed form through the document; K5 refu
 warning.
 """
 import copy
+import json
 
 import numpy as np
 import pytest
@@ -675,3 +676,26 @@ def test_a_negative_concentration_from_the_engine_is_w_negative_concentration():
     found = [d for d in doc.diagnostics if d.code == "W-NEGATIVE-CONCENTRATION"]
     assert [d.path for d in found] == ["physics.s.species.A"], doc.diagnostics
     assert "below zero" in found[0].message
+
+
+def test_w_negative_concentration_is_refused_by_strict_and_taken_with_accept(tmp_path, capsys):
+    """``run --strict`` exits 3 on the undershoot with the results written, and exits 0 once ``physics.s.accept``
+    gives the code a reason; the summary carries the code both times (it exited 0 before: not a late warning)."""
+    from simcase.cli import main
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-7 m^2/s"}}
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -2}, "forward_rate_constant": "1 m^3/(mol s)"}]
+    entry["initial_concentration"] = {"A": "0 mol/m^3"}
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1]}}
+    for out, reason, code in (("a", None, 3), ("b", "coarse strip of a test", 0)):
+        if reason:
+            entry["accept"] = {"W-NEGATIVE-CONCENTRATION": reason}
+        path = tmp_path / f"{out}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert main(["run", "--strict", str(path), "-o", str(tmp_path / out)]) == code
+        capsys.readouterr()
+        summary = json.loads((tmp_path / out / "summary.json").read_text(encoding="utf-8"))
+        found = [d for d in summary["diagnostics"] if d["code"] == "W-NEGATIVE-CONCENTRATION"]
+        assert [d["path"] for d in found] == ["physics.s.species.A"] and found[0]["acknowledged"] == reason

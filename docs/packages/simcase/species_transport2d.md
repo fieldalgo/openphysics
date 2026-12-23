@@ -162,8 +162,9 @@ boundary. The advective form needs an inlet value there, or Newton can stall.
 
 **`W-NEGATIVE-CONCENTRATION`.** When the solved concentration of a species falls below zero by more than the
 engine's tolerance (`1e-3` of the largest |c|), in a steady result or at any output time, the document gets this
-warning at `physics.<name>.species.<species>`, with the lowest value. `simcase run --strict` then exits 3 (the
-results are written) unless it is acknowledged.
+warning at `physics.<name>.species.<species>`, with the lowest value. It is in `summary.json`, and
+`simcase run --strict` then exits 3 (the results are written) unless the physics block acknowledges it with
+`"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}`.
 
 ## Validation
 
