@@ -646,3 +646,15 @@ def test_review_an_advective_outflow_does_not_set_b_s_level(velocity):
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)
+
+
+def test_review_a_zero_order_sink_is_refused_by_name_before_meshing():
+    """A -> 0 with forward_orders {A: 0} consumes A at a fixed rate whatever its level, so it holds none."""
+    data = review_document()
+    entry = data["physics"]["s"]
+    entry["reactions"] = [{"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "1e-4 1/s"},
+                          {"stoichiometry": {"B": -1}, "forward_rate_constant": "1e-4 mol/(m^3 s)",
+                           "forward_orders": {"B": 0}}]
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)

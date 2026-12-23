@@ -86,3 +86,24 @@ def test_an_autocatalytic_steady_solve_returns_the_physical_root(nx, bound):
     assert result.minimum_concentration["B"] >= 0.01 - 1e-12 and result.minimum_concentration["A"] > 0
     error = np.max(np.abs(result.concentration["B"] - ref.sol(mesh.nodes[:, 0])[0]))
     assert error <= bound, error
+
+
+# ---- a consumption of order 0 holds no level ----------------------------------------------------------------------
+
+ZERO_ORDER_SINK = st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0, forward_orders={})
+
+
+@pytest.mark.parametrize("kwargs", [dict(species_source_density={"A": 1.0}),
+                                    dict(inward_species_flux={"left": {"A": 1.0}})])
+def test_a_balanced_zero_order_sink_is_refused_by_name(kwargs):
+    """A -> 0 of order 0 (k = 1) on the unit square against a source 1 or an inward flux 1 on the left: every level
+    is a root, and the solve returned its start (the flux case's minimum 0.876, 0.844 and 0.870 on 4, 8 and 16
+    cells a side)."""
+    with pytest.raises(ValueError, match="species 'A' has no sink: .*a consumption of order 0 does not hold a level"):
+        st.solve_species_transport(rectangle_mesh(1.0, 1.0, 4, 4), species=[one()], reactions=[ZERO_ORDER_SINK],
+                                   **kwargs)
+    rule = st.undetermined_levels
+    assert rule(["A"], [({"A": -1}, False, {}, None)], set()) == [("no sink", {"A": 1.0})]
+    assert rule(["A"], [({"A": -1}, False, None, None)], set()) == []          # the default order |nu| = 1
+    assert rule(["A"], [({"A": -1}, False)], set()) == []
+    assert rule(["A", "B"], [({"A": 1, "B": -1}, True, {"B": 1}, {})], {"B"}) == [("no sink", {"A": 1.0})]
