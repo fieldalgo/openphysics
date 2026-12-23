@@ -525,6 +525,20 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   cannot be removed, and preview again*, which adds their faces to `keep`; a group without face references is
   named as one that cannot be kept (use a smaller size). A refusal whose search stopped at its time limit says so,
   and it is never kept: the next preview replays again.
+- **Find holes, fillets and chamfers** (the defeature survey, section 5.2 "The sizes a body has"): before any size is
+  applied, this button asks the server to replay the model with `defeature_survey` set to the chosen body. That replay
+  removes nothing and gives the body's holes, fillets and chamfers, for example "body3: 4 holes ⌀ 2–6 mm · 2 fillets
+  R 1–2 mm · 1 chamfer 1.414 mm wide." Each group is listed with its size and number of faces. As a size is typed,
+  the groups it would remove are marked *removed* and lit in the view ("At these sizes 3 of 7 groups would be
+  removed"). The others are marked as larger than the size. **Keep** on a group puts its face references in the
+  defeature's `keep`, and the group stays. **Preview** then shows the removal itself, which **Apply** adds as one
+  history entry. The survey is of the model as it stands, so a change of the model or of the body drops it. The
+  survey reports the groups found at the largest sizes, and a defeature at smaller sizes can group a face differently,
+  so the preview is the answer. A body with none says "No hole, fillet or chamfer was found on body3: there is
+  nothing to remove." A search stopped at its time limit (not possible in this version) would say that only what
+  was found so far is listed and that the answer is not kept. A body the model does not make at this point, and a
+  body the kernel cannot read for the search, are refused in words. An assembly shows, in place of the editor, that
+  clean-up works on a part model's body: open the part as its own model, clean it up there and place it.
 - **Repair** (`repair`): the sewing gap (at most 1 mm), **Cover missing faces**, and, under *Short edges and
   slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview, and the repair's row in the
   feature tree after Apply, list what the repair did (holes covered, how many with a flat face, pairs sewn), or
