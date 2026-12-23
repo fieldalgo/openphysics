@@ -85,6 +85,12 @@ test('T4: the notice says how many of how many are drawn, in both languages',()=
  assert.equal(T.drawnText({total:4,paths:{count:4}}),'전체 4개를 모두 그림.');
 });
 
+test('T4: at a chosen boundary the page says how many of its arrivals are drawn',()=>{
+ const r=record(),m=T.modelOf(r);
+ assert.equal(T.drawnAtText(r,m,0),'floor: 1 of 1 arrivals are drawn.');assert.equal(T.drawnAtText(r,m,2),'roof: 0 of 0 arrivals are drawn.');
+ r.arrivals.side.escaped=7;T.setLanguage('ko');assert.equal(T.drawnAtText(r,m,1),'side: 도착 7개 중 1개를 그림.');
+});
+
 test('colours: by status, release and speed; a chosen boundary leaves the others grey; rays offer no speed',()=>{
  const m=T.modelOf(record()),row=(a,r)=>[...a.slice(3*r,3*r+3)];
  const s=T.colours(m,'status');assert.deepEqual(row(s,9),T.statusColour('stopped'));assert.notDeepEqual(row(s,9),row(s,10));
