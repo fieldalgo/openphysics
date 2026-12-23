@@ -474,14 +474,24 @@ def test_l_unknowns_times_frequencies_refuses_before_solving_with_the_estimate()
 
 
 def test_l_the_record_keeps_fields_at_evenly_spaced_frequencies_when_all_do_not_fit():
-    # a mesh of 43,317 vertices (the lined duct at 0.7 mm): one frequency's fields fit, four do not
-    n, t, e = 43_317, 85_302, 128_618
-    keep = A.keep_count(n, t, e, 4, 2)
-    assert 1 <= keep < 4
-    assert A.record_bytes(n, t, e, keep, 4, 2) <= physics2d_runs.RECORD_BYTES < A.record_bytes(n, t, e, keep + 1, 4, 2)
+    # a mesh of 20,000 vertices at 10 frequencies: some frequencies' fields fit, not all
+    n, t, e = 20_000, 39_000, 59_000
+    keep = A.keep_count(n, t, e, 10, 2)
+    assert 1 <= keep < 10
+    assert A.record_bytes(n, t, e, keep, 10, 2) <= physics2d_runs.RECORD_BYTES < A.record_bytes(n, t, e, keep + 1, 10, 2)
     assert A.kept_frequencies(4, 2) == [0, 3] and A.kept_frequencies(10, 4) == [0, 3, 6, 9]
-    # one frequency's fields do not fit: refused (beyond the kind's 300,000 unknowns, so by function only)
     assert A.keep_count(600_000, 1_200_000, 1_800_000, 1, 2) == 0
+
+
+def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving():
+    """The resonator at 0.1 mm (157,693 unknowns): its record with one frequency's fields measured 8.42 MB (post hoc:
+    the registration expected it to run after the confirmation; the record binds first)."""
+    doc = shipped("thermoviscous_resonator")
+    doc["mesh"]["element_size"] = "0.1 mm"
+    d = A.read(doc)
+    refusal = A.bound(d, A.mesh(d))
+    assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
+    assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 8.93 MB" in refusal["detail"]
 
 
 # ----------------------------------------------------------------------------- K2, U: words, units, S9
