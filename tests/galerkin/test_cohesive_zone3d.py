@@ -207,6 +207,45 @@ def test_a_separated_element_has_dissipated_its_toughness(direction, b):        
         assert r.delaminated_area[-1] == pytest.approx(1e-6, rel=1e-12) and r.process_zone_area[-1] == 0
 
 
+def pull_two_blocks(steps, held=(), damage=None):
+    """Two 1 mm cubes, the lower one fixed at its far face; the upper one is moved along z by its far face."""
+    mesh = two_bodies(*[[0, 0.5e-3, 1e-3]] * 2, [0, 1e-3])
+    pattern = {("up_z1", 2): 1.0}
+    return solve_cohesive_zone_3d(
+        mesh, youngs_modulus=E, poisson_ratio=0.0, cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
+        prescribed_displacement={**{("lo_z1", c): 0.0 for c in range(3)}, **{(tag, c): 0.0 for tag, c in held}},
+        load_pattern=pattern, control_pattern=pattern, control_displacement=steps,
+        initial_damage=None if damage is None else np.full(len(mesh.tagged_faces["lo_z0"]), damage))
+
+
+def test_the_path_ends_where_a_part_that_nothing_holds_comes_off():
+    """The interface opens fully at 2 G_Ic / N = 20 um. Past it the upper cube has no position of its own."""
+    steps = np.arange(1, 31) * 1e-6
+    sides = [("up_x0", 0), ("up_y0", 1)]                                            # guided, it cannot turn
+    with pytest.raises(CohesiveConvergenceError, match="separates a part of the body that no support holds") as caught:
+        pull_two_blocks(steps, sides)
+    error = caught.value
+    assert error.separated and steps[error.step_index - 1] < 20e-6 <= steps[error.step_index] + 1e-12
+    assert "np.float64" not in str(error) and f"control_displacement {float(steps[error.step_index])!r} m" in str(error)
+    assert len(error.partial.force) == error.step_index and np.all(error.partial.damage < 1)
+    before = pull_two_blocks(steps[:error.step_index], sides)
+    for name in ("force", "damage", "displacement"):
+        assert np.array_equal(getattr(before, name), getattr(error.partial, name))
+    assert np.abs(before.displacement).max() < 25e-6
+    with pytest.raises(CohesiveConvergenceError, match="separates"):                # free to turn as well
+        pull_two_blocks(steps)
+
+
+def test_a_separated_part_may_rest_on_the_other_one():
+    """Fully cracked and guided sideways, the upper cube is pressed down: contact holds it. Lifted, nothing does."""
+    sides = [("up_x0", 0), ("up_y0", 1)]
+    pressed = pull_two_blocks([-1e-6, -2e-6], sides, damage=1.0)
+    assert pressed.force[1] == pytest.approx(2 * pressed.force[0], rel=1e-2) and pressed.force[0] < -10
+    with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+        pull_two_blocks([-1e-6, 1e-6], sides, damage=1.0)
+    assert caught.value.separated and caught.value.step_index == 1
+
+
 # ------------------------------------------------------------------------------------------- a small DCB
 
 STEPS = np.r_[0.1, 0.2, np.arange(0.24, 0.401, 0.02), 0.2, 0.0, 0.2, 0.4, 0.42] * 1e-3
