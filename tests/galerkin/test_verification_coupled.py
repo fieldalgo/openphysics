@@ -10,6 +10,8 @@ import verification_hot_spot as hot_spot
 import verification_natural_convection as natural_convection
 import verification_piezoelectric_cube as piezoelectric_cube
 import verification_thermal_crack as thermal_crack
+import verification_thermoelectric_couple as thermoelectric_couple
+import verification_thermoelectric_leg as thermoelectric_leg
 
 
 def test_hot_spot_short_ladder():
@@ -46,3 +48,21 @@ def test_natural_convection_coarse():
         published = natural_convection.REFERENCE[name][0]
         assert abs(values[name] - published) <= 0.04*published
         assert abs(values[name] - values[f"Nu at the cold wall, Ra = {ra:g}"]) <= 0.005*published
+
+
+def test_thermoelectric_couple_short_ladder():
+    """Angrist's cooler and generator as quoted: 5 % and 1.5 %; the design equations themselves to 1e-4 with an ideal strap."""
+    values = thermoelectric_couple.solve(thermoelectric_couple.CI_LADDER[-1])
+    print("thermoelectric couples:", values)
+    for name, (published, _) in thermoelectric_couple.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= (0.05 if name.startswith("cooler") else 0.015), name
+    ideal = thermoelectric_couple.solve(thermoelectric_couple.CI_LADDER[-1], strap_conductivity=1e12)
+    for name, value in thermoelectric_couple.formulas().items():
+        assert abs(ideal[name]/value - 1) <= 1e-4, name
+
+
+def test_thermoelectric_leg_short_ladder():
+    """Leg between copper electrodes, 49.1 mV as quoted: 1 %."""
+    values = [thermoelectric_leg.solve(n)["voltage"] for n in thermoelectric_leg.CI_LADDER]
+    print("thermoelectric leg:", values)
+    assert abs(values[-1]/49.1 - 1) <= 0.01
