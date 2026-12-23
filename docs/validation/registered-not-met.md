@@ -797,8 +797,8 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
-- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh); Verdict: **registered, not met**
-  - **Cause:** not documented
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh; 2.4 % with `arc_step` 0.004); Verdict: **registered, not met**
+  - **Cause:** "This is also the larger part of the 4.9 % of G1."
   - **Next action:** not documented
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "change of the limit when the elements are halved"
 - **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: H2, their limit on the coarse mesh against that with the elements halved; Registered: at most 5 % higher; Measured: at most 2.7 %, but 5.2 % for a plate between two thin beams (5.0 % in the 3D engine too); Verdict: **registered, not met**
@@ -809,6 +809,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "alone, with more air on one side, it leans from the start"
   - **Next action:** not documented
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "two plates over one ground against the weaker one alone"
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: J2, no warning on the engine's earlier models, with the first bound, 0.9; Registered: none; Measured: one, an uneven layer (0.70 to 0.81); Verdict: **registered, not met**
+  - **Cause:** "one, an uneven layer (0.70 to 0.81)"
+  - **Next action:** "with the bound 0.5, chosen after that result"
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "no warning on the engine's earlier models, with the first bound, 0.9"
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."
@@ -2537,6 +2541,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
 
+### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
+  - **Cause:** "the curve is followed once for most checks and that alone takes 4 s"
+  - **Next action:** "no change is planned"
+  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**
@@ -2563,20 +2574,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum; Registered: 0.872 ± 0.01; Measured: 0.851 with 8 layers (1099 nodes); Verdict: **registered, not met**
-  - **Cause:** "The critical motion on a mesh is therefore as short as its elements, where the electric field is not resolved."
-  - **Next action:** "a limit that does not rest on element-size motions"
-  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "usable limit over voltage maximum"
-
-### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
-
-- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
-  - **Cause:** "the curve is followed once for most checks and that alone takes 4 s"
-  - **Next action:** "no change is planned"
-  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
@@ -2736,13 +2733,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The misses of D12 are the engine's"
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
-
-### [mechanics_cohesive2d.md](../packages/simcase/mechanics_cohesive2d.md)
-
-- **Item** ([Validation](../packages/simcase/mechanics_cohesive2d.md#validation)): Check: D1; Case: the same, both sizes; Threshold: the error at 0.125 mm no larger than at 0.25 mm; Measured: **registered, not met**: 4.74 % > 4.03 %
-  - **Cause:** "where the crack has only begun to grow"
-  - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
-  - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
