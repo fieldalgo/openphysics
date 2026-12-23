@@ -1168,6 +1168,32 @@ mod tests {
         (body, region)
     }
 
+    #[test]
+    fn a_region_s_contacts_from_its_construction_cover_their_faces_whole_and_an_imprint_s_do_not() {
+        let (body, region) = cylinder_in_box();
+        let bodies = [&body, &region];
+        // the region made from the cylinder: its contacts are taken from the construction, every face whole
+        let built = super::meeting(&bodies, &[vec![], vec![0]]).expect("the meeting");
+        assert!(!built.contacts.is_empty() && built.contacts.iter().all(|c| c.from_construction));
+        for k in 0..2 {
+            let faces = super::covered(&built, k);
+            assert_eq!(faces.len(), 3, "the cylinder's three faces and the region's three inner faces");
+            for (face, covered, whole) in faces {
+                assert!(whole, "body {k} face {face}");
+                // whatever the face table's own integral reads (here 1 % more than the contact's), the face is covered
+                assert_eq!(super::exposed(covered * 1.01, covered, whole), 0.0);
+            }
+        }
+        // the same two bodies, the region not said to be made from the cylinder: the imprint finds the contact, and a
+        // face table area above the contact's leaves that much exposed, as before
+        let found = super::meeting(&bodies, &[vec![], vec![]]).expect("the meeting");
+        assert!(!found.contacts.is_empty() && found.contacts.iter().all(|c| !c.from_construction));
+        for (face, covered, whole) in super::covered(&found, 0) {
+            assert!(!whole, "face {face}");
+            assert!((super::exposed(covered * 1.01, covered, whole) - covered * 0.01).abs() <= 1e-12 * covered);
+        }
+    }
+
     /// `own_surfaces` on `contacts`, with the areas mapped as they lie there and the region's inner faces on the body.
     fn moved(bodies: &[&kernel::Body], mut contacts: Vec<Contact>) -> Vec<(usize, usize, usize)> {
         let region = bodies[1];
