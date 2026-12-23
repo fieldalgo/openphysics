@@ -186,9 +186,15 @@ def test_k1_transient_matches_the_engine(startup):
     data = short_startup()
     mesh = own_mesh(data, ["flap"], ["bottom", "top", "left"])
 
+    # as in the steady test, at every time: the midpoint beside a corner carries what the corner lost
+    side = np.sort(mesh.nodes[mesh.nodes[:, 0] == 0.0, 1])
+    beside = ((0.0, side[:2].mean()), (0.0, side[-2:].mean()))
+
     def inflow(x, y, t):
         x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
-        ux = np.where(corner_points(np.stack([x, y], -1), CORNERS), 0.0, np.interp(t, [0, 0.2, 0.4], [0, 0.1, 0.1]))
+        points = np.stack([x, y], -1)
+        factor = np.where(corner_points(points, CORNERS), 0.0, np.where(corner_points(points, beside), 1.25, 1.0))
+        ux = factor * np.interp(t, [0, 0.2, 0.4], [0, 0.1, 0.1])
         return np.stack([ux, np.zeros_like(ux)], -1)
     t = np.array(times(0.02, 3))
     ref = engine.solve_transient_fsi_2d(mesh, mass_density=1.0, dynamic_viscosity=0.05,
