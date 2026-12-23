@@ -90,6 +90,9 @@ DOCUMENTS = {
     "em.transient_eddy3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy3d_rod_step.json").read_text(encoding="utf-8")),
+    "em.moving_conductor3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "moving_conductor3d_rotating_sphere.json").read_text(encoding="utf-8")),
     "electrochemistry2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
