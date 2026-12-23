@@ -20,6 +20,11 @@ MODULES = [level_set, rotating_machine, transient_eddy_current, transient_eddy_c
 EPS = np.finfo(float).eps
 
 
+def _checked(module):
+    """The function that reads the module's time argument."""
+    return module.checked_times if module in (transient_eddy_current, circuit_eddy_current) else module._times
+
+
 def _former(t):
     d = np.diff(t)
     return np.max(np.abs(d - d[0])) <= 1e-12*d[0]
@@ -30,11 +35,11 @@ def test_t1_t3_the_grids_of_each_module(module):
     for steps in (8000, 10000, 100000):
         for t in (np.linspace(0, 1/60, steps + 1), np.arange(steps + 1)*(1/60/steps)):
             assert not _former(t)
-            back, dt = module._times(t)
+            back, dt = _checked(module)(t)
             assert np.array_equal(back, t) and dt == t[1] and abs(dt*steps*60 - 1) <= 1e-9
     for t in _uneven():
         with pytest.raises(ValueError, match="uniformly spaced"):
-            module._times(t)
+            _checked(module)(t)
 
 
 def _uneven():
