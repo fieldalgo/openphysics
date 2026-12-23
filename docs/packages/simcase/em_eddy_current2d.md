@@ -87,6 +87,15 @@ solve; no field changes. This type and [`em.transient_eddy2d`](em_transient_eddy
 | `bertotti` | `reference_hysteresis_loss_density`, `reference_excess_loss_density`, `reference_frequency`, `reference_magnetic_flux_density` (peak), `flux_density_exponent`, and `electrical_conductivity` and `thickness` of one lamination |
 
 - Take the coefficients from your own measurement or a data sheet; the package ships none. Multiply W/kg by the mass density.
+- **Sheets thinner than the skin depth.** The classical part of `bertotti` assumes a flux density that is even across a sheet. At the highest
+  frequency the run compares `thickness` with the skin depth from the sheet's `electrical_conductivity` and the material's
+  `relative_permeability`. Above one skin depth `W-LAMINATION-THICK` says by how much the classical part is too large, and the frequency below which the
+  law fits: 0.16 % at 1 skin depth, 14 % at 3.1 and 3.3 times at 9.8. The loss is not corrected, because the hysteresis and excess parts leave
+  out the uneven flux as well. Give the material the permeability of the steel; with the default of 1 the skin depth comes out far too long and nothing is
+  said. `accept` it at `core_loss.regions.<region>.thickness`.
+- A sheet thicker than its region is wide (the shorter side of the box around the region) is refused: usually a thickness in the wrong unit.
+- The permeability is constant, so the core never saturates: the log and `summary.json` give the largest flux density in the core regions. Electrical
+  steel saturates near 2 T and ferrite near 0.4 T; a value above that is no result.
 - The core's material has `electrical_conductivity` 0. A region that conducts is refused: its eddy loss is already in the Joule loss, and
   both laws contain eddy loss too.
 - The loss is reported beside `joule_power`, never added to it. No stacking factor is applied.
@@ -120,6 +129,16 @@ Core loss, `tests/simcase/test_em_core_loss_document.py`:
 | D5 the field arrays with and without the block | SHA-256 identical | identical |
 | P5 a uniform applied field against the law times the area, both laws | ≤ 1e-9 | 6.7e-16 |
 | P6 a settled sine in `em.transient_eddy2d`, 100 steps per period, against this type | ≤ 1e-2 | 2.6e-4 |
+
+Thick sheets, `tests/simcase/test_em_core_loss_lamination.py`, registered on 2026-12-23 before the code:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| L1 the factor of the warning against a sheet solved on a mesh, 1, 3.11 and 9.8 skin depths thick | ≤ 1e-2 | 6.9e-8, 5.0e-6, 5.0e-5 |
+| L2 the warning at one frequency: silent at 0.99 skin depths, raised at 1.01 | as stated | pass |
+| L3 the warning in time for a settled sine: silent at 0.95, raised at 1.05; its factor at 3.11 against L2's | ≤ 1e-2 | equal to the digits printed |
+| L4 the factor of a triangular flux density against its series, 200 steps per period, 1 and 3 skin depths | ≤ 1e-2 | 2.1e-3, 4.2e-3 |
+| L5 a sheet thicker than its region refused; L6 the loss arrays against direct engine calls | refused; SHA-256 identical | pass |
 
 A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because
 the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form

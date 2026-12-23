@@ -85,6 +85,7 @@ export const KOREAN=Object.freeze({
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LAMINATE-DAMAGE-EXPERIMENTAL":"적층판의 최대 힘 계산은 실험 단계임. 시험과 비교한 오차는 메시지에 있음.",
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",
+ "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼움. 손실 법칙은 이를 고려하지 않음.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LENGTH-SCALE":"상장 파괴의 길이 척도가 물체에 비해 큼. 단위를 확인할 것.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",

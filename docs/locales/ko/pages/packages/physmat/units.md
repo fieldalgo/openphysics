@@ -193,8 +193,8 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 | 복합 단위 안의 `degC`(`W/(m degC)`, `ppm/degC`, `1/degC`, `degC/m`) | `E-DEGC-NOT-ABSOLUTE` | fix: 같은 숫자에 `K`(`"12 ppm/K"`) |
 | 붙여 쓴 형태나 `a/b c` 형태 안의 `degC`(`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | `K`로 쓴 읽기(`J/(kg K)`)와 "write K". fix는 없음 |
 | 메뉴 복합 단위의 대소문자 닮은꼴(`mW/(m K)` 자리의 `MW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
-| 입력 메뉴의 복합 단위에서 인수 하나의 접두어만 흔한 다른 접두어(`p n u m k M G`, 미터에는 `c`도. 켈빈 인수는 제외)로 바꾼 것: `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3". suggestion으로 메뉴 단위로 쓴 같은 값 |
-| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`; `d`, `mm/d`, `cm/d`, `m/d`: `day`로 씀 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
+| 입력 메뉴의 복합 단위에서 인수 하나의 접두어만 흔한 다른 접두어(`p n u m k M G`, 미터에는 `c`도. 켈빈 인수는 제외)로 바꾼 것: `MW/m^3`, `mW/(m^2 K)`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3". suggestion으로 메뉴 단위로 쓴 같은 값 |
+| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`, `W/kg`; `d`, `mm/d`, `cm/d`, `m/d`: `day`로 씀 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
 | `^` 없는 거듭제곱(`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | 단위 `1` | `E-UNIT-NOT-ACCEPTED` | 무차원 값은 맨 숫자 |
 | 붙여 쓴 형태와 `a/b c` 형태(`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | 가능한 모든 읽기(`W/mK`: W/(m K) 또는 와트 매 밀리켈빈). fix는 없음 |
