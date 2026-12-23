@@ -1122,9 +1122,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 274
+    # W-MHD-END-FIELD, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 274 and 179 until then.
+    assert len(codes) == 277
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 182
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1752,7 +1753,8 @@ MOVING_CONDUCTOR3D_MENUS = {"axis_direction": ("1",), "lorentz_torque": ("N mm",
 MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number": "1"}
 # The registry additions of galerkin.mhd_duct (the Hartmann number is also a result), and the flow rate of
 # refsol.stokes, which this solver also takes.
-MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
+MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",),
+                  "grid_refinement": ("1",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
 DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",)}
 DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
@@ -3088,7 +3090,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 884 and len(names) == 1173
+    # simcase's flow.mhd3d documents scale the kind's own grid with grid_refinement (document): 884 and 1173 until then.
+    assert units.quantity("grid_refinement").places == ("document",)
+    assert len(units._ENTRIES) == 885 and len(names) == 1174
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

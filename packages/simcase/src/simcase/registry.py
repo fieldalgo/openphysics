@@ -53,6 +53,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "em_moving_conductor3d",
                    "mechanics_laminate_damage2d",
                    "mhd2d",
+                   "mhd3d",
                    "thermal_state_space3d", "mechanics_state_space3d",
                    "tracing3d", "moisture3d", "mechanics_cohesive2d", "em_electrostatic_actuation2d",
                    "em_electroquasistatic2d", "em_electroquasistatic3d",

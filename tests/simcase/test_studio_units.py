@@ -105,8 +105,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "flow.richards2d",
             # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
             "flow.compressible2d",
-            # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d)
-            "flow.mhd_duct2d", "flow.mhd2d", "em.electrostatic_actuation2d",
+            # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d, simcase.mhd3d)
+            "flow.mhd_duct2d", "flow.mhd2d", "flow.mhd3d", "em.electrostatic_actuation2d",
             # electroquasistatics documents are for the command line and the API
             "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
             "em.transient_electroquasistatic3d", "em.electroquasistatic3d"}
