@@ -217,6 +217,9 @@ The n = 8 rows of G1 and G2 run only with `OPENPHYSICS_PLASTIC_MODELS_GATES=1`.
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md). Earlier releases took a part hinged on an edge when the load did not turn it, with a turn that depended on the node numbers.
 - `load_cases` covers loads of fixed direction and shape with separate factors. The body starts free of stress and there
   is no restart; a stress field cannot be given.
 

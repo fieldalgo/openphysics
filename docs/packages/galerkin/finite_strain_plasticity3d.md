@@ -166,6 +166,9 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - Linear isotropic hardening only. No kinematic hardening: the small-strain Prager back stress has
   several non-equivalent finite-strain extensions. No saturation hardening, rate dependence,
   temperature, damage, anisotropy or plastic spin.

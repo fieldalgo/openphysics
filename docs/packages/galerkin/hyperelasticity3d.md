@@ -255,6 +255,9 @@ S8 hash comparison, a measurement outside the test suite).
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - **Volumetric locking.** Linear tetrahedra become too stiff as the Poisson ratio approaches
   0.5, and in bending on coarse meshes (the H5 cantilever: P1 tip 0.208 m, P2 0.369 m). Prefer
   ten-node tetrahedra; a mixed u–p formulation for nearly incompressible rubber is not provided.

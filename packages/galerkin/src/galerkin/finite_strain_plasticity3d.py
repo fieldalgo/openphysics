@@ -339,7 +339,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     body = _FiniteBody(mesh, youngs_modulus, poisson_ratio, yield_stress,
                        0.0 if isotropic_hardening_modulus is None else isotropic_hardening_modulus,
                        body_force_density, traction, curved_faces, mean_dilatation)
-    fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+    fixed_map = _elasticity3d.held_dofs(mesh, prescribed_displacement)
     fixed = np.array(sorted(fixed_map), dtype=int)
     values = np.array([fixed_map[d] for d in fixed], dtype=float)
     targets = factor_path(load_factors)
