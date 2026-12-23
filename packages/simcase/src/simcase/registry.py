@@ -48,7 +48,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "thin_film2d",
                    "participating_radiation2d",
                    "acoustics_thermoviscous2d",
-                   "buoyant2d",
+                   "buoyant2d", "mechanics_crack3d",
                    "fsi2d", "richards2d", "transient_buoyant2d", "compressible_flow2d",
                    "em_moving_conductor3d",
                    "mechanics_laminate_damage2d",

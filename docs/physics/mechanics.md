@@ -66,6 +66,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one solid material in one `2d` component, plane stress or strain, supports by component, the stiffest layout at a volume fraction
 - [Delamination of a 2D interface (`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md):
   a mixed-mode cohesive law between two regions of one `2d` component, initial cracks, a path of controlled displacements
+- [Stress intensity factors of a crack in a box (`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
+  a surface, embedded or full-width crack in a box; the run makes the mesh
 - [Effective properties of periodic unit cells (`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   effective stiffness or conductivity of one `2d` or `3d` cell of material regions, whole or mirrored from its quarter or octant
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):

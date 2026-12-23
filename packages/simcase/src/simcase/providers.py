@@ -477,6 +477,9 @@ _BUILTIN_MANIFEST = {
     "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("displacement", "displacement", "m", "node"),
                              _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
+    # a box with one planar crack: ten-node displacement (the crack faces' nodes twice) and K along the front
+    "crack3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                "ports": [_out("displacement", "displacement", "m", "node")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),

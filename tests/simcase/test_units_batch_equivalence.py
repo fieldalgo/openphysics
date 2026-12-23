@@ -909,7 +909,9 @@ if (HARNESS / "compare.py").is_file():
     #: 207 until the L-shaped frame
     #: 208 until seven more
     #: 215 until the capacitor discharged into a coil
-    PHASE3_CORPUS_SIZE = 241
+    #: 169 until the four plate and shell modes and buckling ones,
+    #: 202 until the crack in a box
+    PHASE3_CORPUS_SIZE = 242
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

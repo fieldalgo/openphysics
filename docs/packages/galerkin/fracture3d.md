@@ -117,7 +117,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 - **At a free surface neither K nor J is defined at the end of the front.** The singularity at such a corner is not the square-root one, so K has no meaning there and J depends on the size of the elements. The averages are nan there (`front_end` True, `on_symmetry_plane` False). The `vertex_` fields still hold numbers for that vertex: do not use them. They are nan as well where the end face carries a load or is held at a displacement that varies over it.
 - **Single vertices scatter with the shape of the elements around them.** With the element diagonals turned over from layer to layer, the K of single vertices on the straight front below is up to 6.2 % off and J up to 13.7 %, at h = 0.1 R and hardly less at 0.05 R. The averages of the same results are within 0.66 % and 1.33 %, and halve with h.
 - **On unstructured meshes count on less accuracy.** On a Gmsh mesh with h = a/10, K of the circular crack in shear is 2.61 % off and misses its registered limit of 2 %. Elements repeated along the front help most, see [Accuracy](#accuracy-against-closed-forms).
-- NumPy results only. Verified on Linux only. Not available from simcase documents or Studio.
+- NumPy results only. Verified on Linux only. Not in Studio. For a crack in a box, [`mechanics.crack3d`](../simcase/mechanics_crack3d.md) documents make the mesh and call this function.
 
 ## Validation
 
