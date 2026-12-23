@@ -1086,6 +1086,7 @@ export function waveProbeText(answer,unitShown){
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
  if(answer.velocity&&answer.speed)return `u = ${vectorText(answer.velocity.value,'m/s')}, |u| = ${sig(answer.speed.value,4)} m/s, p = ${sig(answer.pressure.value,4)} Pa ${at}`;
+ if(answer.velocity_magnitude&&answer.temperature)return `T = ${sig(answer.temperature.value)} K, |u| = ${sig(answer.velocity_magnitude.value,4)} m/s ${at}`;   // thermal.conjugate3d
  if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
  if(answer.filtered_density)return `ρ = ${sig(answer.filtered_density.value,4)}, x = ${sig(answer.design_density.value,4)}, |u| = ${sig(answer.displacement_magnitude.value,4)} m ${at}`;   // R12
  if(answer.displacement_magnitude){const p=answer.electric_potential;

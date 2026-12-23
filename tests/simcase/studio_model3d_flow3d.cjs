@@ -161,6 +161,13 @@ test('K6: the drawn surface is the record\'s arrays; the value rows are the reco
  const cmp=V.waveCompareRows(r,r);assert.ok(cmp.some(x=>x[0]==='Viscous dissipation'&&x[3].startsWith('0')));
 });
 
+test('the probe of a conjugate heat run reads the temperature and the speed',()=>{
+ const answer={point:[4,1,0.3],region:'fluid',temperature:{value:301.25,unit:'K'},velocity_magnitude:{value:0.0125,unit:'m/s'}};
+ assert.equal(V.waveProbeText(answer,'mm'),'T = 301.25 K, |u| = 0.0125 m/s at (4, 1, 0.3) mm, in fluid.');
+ assert.equal(V.waveProbeText({...answer,region:'chip',velocity_magnitude:{value:0,unit:'m/s'}},'mm'),
+  'T = 301.25 K, |u| = 0 m/s at (4, 1, 0.3) mm, in chip.');   // a solid: the speed is a number, not a missing field
+});
+
 test('K9: equal word tables with Hangul; the progress line with the estimate reads in Korean',()=>{
  assert.deepEqual(Object.keys(V.STRINGS.en).sort(),Object.keys(V.STRINGS.ko).sort());
  for(const [k,v] of Object.entries(V.STRINGS.ko))assert.match(v,/[\uac00-\ud7a3]/,k);
