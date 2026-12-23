@@ -344,6 +344,26 @@ def tipping(case, cell):
                 warnings=[(w.category.__name__, str(w.message)[:160]) for w in caught])
 
 
+# -- V2: two beams crossing between their nodes (review of 2026-12-23) -------------------------------------------
+
+def crossing_beams(speed=1.0, outputs=31, end=0.03):
+    """Two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one 0.1 mm above the lower and
+    falling at speed; pair (lower z1, upper z0). No node of either lies over the other's top or bottom face, so
+    node-to-face contact sees nothing and the upper beam passes through. Returns the result and the warnings."""
+    import warnings
+    lower = box_mesh(0.1, 0.01, 0.01, 5, 1, 1)
+    upper = box_mesh(0.01, 0.1, 0.01, 1, 5, 1)
+    mesh, (_, ob) = join((lower, (0, 0.045, 0), "l"), (upper, (0.045, 0, 0.01 + 1e-4), "u"))
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[ob:, 2] = -speed
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                          time=np.linspace(0.0, end, outputs), initial_velocity=v0,
+                                          contact={("l_z1", "u_z0"): ed.SurfacePair3D()})
+    return r, list(caught)
+
+
 # -- D4: the contact patch test with unlike meshes ----------------------------------------------------------------
 
 PATCH = dict(e=1e6, nu=0.3, rho=1000.0, p=1e-2)     # p/E = 1e-8: nonlinear and nominal-Cauchy terms below 1e-8

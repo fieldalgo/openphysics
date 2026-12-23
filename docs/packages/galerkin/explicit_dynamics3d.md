@@ -846,6 +846,18 @@ are those of the judged runs.
 ### Use and refusals
 
 - `SurfacePair3D(*, friction_coefficient=0.0)`: Coulomb's mu between the two tags.
+- **EdgeCrossingWarning.** At every output, the edges of each tag are checked against the exterior faces of the
+  other tag's body. A run ends with an `EdgeCrossingWarning` per pair when an edge with no formed pair at either end
+  crosses such a face deeply: both its ends farther than `FIRST_DEPTH` (0.25) of the face's shortest edge from the
+  face's plane, and the crossing point farther than that from the face's sides. Those are bodies passing through
+  each other between their nodes, which node-to-face contact does not see. The message names the pair, the first
+  output and the most edges at an output.
+  - A review's case (V2): two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling
+    at 1 m/s. No node lies over the other's face; the upper beam passes through with zero force, and the run warns
+    once it is 2.9 mm in.
+  - Shallow crossings are left out: a face bulging past the other's rim by a contact penetration, or the 2 mm
+    edge-to-edge overlap of the stated limit below. None of the pair tests warns.
+  - Cost: 0.35 % of D17a (786 outputs), 0.45 % of D2 at a*/h = 4 (401 outputs); 7.2 % of D1 at 40 cells, whose 1,301 outputs of a small mesh come every second step.
 - **Refused:**
   - a tag paired with itself (self-contact is not supported), or two tags that share a node;
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
@@ -1212,7 +1224,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
   node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). There is no
   self-contact, no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
-  force), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  force; a deep crossing is named, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
   found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.
