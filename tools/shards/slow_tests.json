@@ -756,6 +756,6 @@
   "tests/galerkin/test_thermoelectric3d_references.py": 28.5,
   "tests/galerkin/test_transient_thermoelectric3d.py": 61.2,
   "tests/galerkin/test_rotating_modes3d_large.py": 11.2,
-  "tests/simcase/test_thermoelectric3d_documents.py": 50.0
+  "tests/simcase/test_thermoelectric3d_documents.py": 65.0
  }
 }

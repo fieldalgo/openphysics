@@ -501,7 +501,8 @@ engine that uses them is private to `galerkin`.
   `volumetric_flux` (`inward_`) and `fluid_source_density` have the `document` place:
   the [porous-media documents](../simcase/porous2d.md) write them.
 - **Thermoelectrics.** `seebeck_coefficient` (V/K, either sign) has the `material` and `document` places: the
-  [thermoelectric documents](../simcase/thermoelectric3d.md) write it. physmat ships no values of it.
+  [thermoelectric documents](../simcase/thermoelectric3d.md) write it. physmat ships no values of it. Their contacts write
+  `electrical_contact_conductance` and `thermal_contact_conductance`.
 - **Sellmeier parameters** `constant` (A, a band of ≥ 1), `strength` (Bᵢ ≥ 0),
   `resonance_wavelength` (`nm um m`) and `resonance_wavelength_squared`
   (Cᵢ, `nm^2 um^2 m^2`) have `scope` `refractive_index` model `sellmeier` and are
