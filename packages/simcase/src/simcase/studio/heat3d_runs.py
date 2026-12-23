@@ -444,8 +444,12 @@ class Heat3DRuns:
                 self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None),
                                          "path": getattr(exc, "path", None)})
                 return
-            if over:
-                self._finish(run, error={"message": over, "code": "E-MESH-COUNT", "path": "mesh.element_size"})
+            if over:                                # a dict carries its own code and path (explicit dynamics)
+                error = dict(over) if isinstance(over, dict) else {"message": over, "code": "E-MESH-COUNT",
+                                                                   "path": "mesh.element_size"}
+                with self.lock:
+                    run.solve_estimate = est
+                self._finish(run, error=error)
                 return
             with self.lock:
                 run.solve_estimate = est
@@ -495,6 +499,8 @@ class Heat3DRuns:
             if outcome[0] == "done":
                 held = held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
                 finish = {"result": held, "values": self._values(run, held, kept)}
+                if getattr(a, "TIMES", False):
+                    run.nbytes = held.nbytes
             elif outcome[0] == "error" and value.get("message"):
                 finish = {"error": {"message": value["message"], "code": value.get("code")}}
                 if getattr(a, "ERROR_PATH", False) and value.get("path"):
@@ -515,7 +521,7 @@ class Heat3DRuns:
         # only now publish: a finished run has no child, no directory and does not hold the slot
         self._finish(run, **finish)
         if "result" in finish:
-            self._hold()
+            self._hold_steps() if getattr(a, "TIMES", False) else self._hold()
 
     def _hold_steps(self) -> None:
         """Keep the finished runs of the stepped kinds within ``HELD_STEP_BYTES``: the oldest are freed first;
@@ -697,14 +703,25 @@ class Heat3DRuns:
                 raise Refused(400, str(exc)) from None
         return name
 
-    def _mode(self, run: Run, mode, time=None, step=None) -> Run:
+    def _mode(self, run: Run, mode, time=None, step=None, *, allow_all=False) -> Run:
         """E1, M1: a kind without a temperature takes no study time; a kind with modes answers one mode
         (``mode``, 1-based; mode 1 when None): the run with that mode's view as its result. Any other kind
         refuses ``mode``. N1: a kind with load steps answers one converged load factor (``step``, 1-based;
-        the last when None) the same way; any other kind refuses ``step``."""
+        the last when None) the same way; any other kind refuses ``step``. X1: a kind with output times answers
+        one (``time``, the index; the last when None)."""
+        a = _answers(run)
+        if getattr(a, "TIMES", False):
+            if mode is not None:
+                raise Refused(400, NO_MODES.format(kind=run_kinds.kind_of(run.doc)))
+            if step is not None:
+                raise Refused(400, NO_STEPS.format(kind=run_kinds.kind_of(run.doc)))
+            try:
+                view = a.at_time(run.result, time, allow_all=allow_all)
+            except ValueError as exc:
+                raise Refused(400, str(exc)) from None
+            return replace(run, result=view, tri_tets=run.tri_tets)
         if not _heat(run) and time is not None:
             raise Refused(400, STEADY_TIME)
-        a = _answers(run)
         if getattr(a, "STEPS", False):
             if mode is not None:
                 raise Refused(400, NO_MODES.format(kind=run_kinds.kind_of(run.doc)))
@@ -802,6 +819,10 @@ class Heat3DRuns:
                     **_extremes(values, unit)})
         if getattr(_answers(run), "STEPS", False):          # N1: the load step answered
             out.update({"step": run.result.step, "steps": run.result.count, "load_factor": run.result.load_factor})
+        if getattr(_answers(run), "TIMES", False):          # X1: the output time answered, and u to draw it deformed
+            out.update(_answers(run).time_values(run.result))
+            for key, values in _answers(run).surface_extra(run.result, run.kept).items():
+                out[key] = _b64(values, "f4")
         return out
 
     def _frames(self, run: Run, frames) -> list[int]:
@@ -886,6 +907,8 @@ class Heat3DRuns:
             if extra.get("arrows"):
                 extra["arrows"] = {**extra["arrows"], "bases": _b64(extra["arrows"]["bases"], "f4"),
                                    "vectors": _b64(extra["arrows"]["vectors"], "f4")}
+        if getattr(_answers(run), "TIMES", False):          # X1: the output time answered
+            extra.update(_answers(run).time_values(run.result))
         return {"ok": True, "run": run.id, "field": name, "location": "points" if where == "nodes" else "triangles",
                 "axis": axis, "at": at, "at_m": at_m, "unit": run.unit, "origin_m": origin.tolist(),
                 "counts": {"points": int(len(cut.points)), "triangles": int(len(cut.triangles))},
@@ -894,7 +917,7 @@ class Heat3DRuns:
                 **_extremes(values, unit), **extra}
 
     def probe(self, run_id: str, point, time=None, mode=None, step=None) -> dict:
-        run = self._mode(self.done(run_id, time), mode, time, step)
+        run = self._mode(self.done(run_id, time), mode, time, step, allow_all=True)
         heat = _heat(run)
         mesh = run.result.mesh
         # E1, M1: a kind without a temperature finds the point with zeros and answers its own values only
@@ -935,6 +958,8 @@ class Heat3DRuns:
         transient = isinstance(run.result, heat3d_transient.Held)
         if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv)
             return _answers(run).export(self.done(run_id), name, lambda first: self._header(run, first))
+        if name == "probe.csv" and getattr(_answers(run), "TIMES", False):
+            return self._probe_times(run, point)
         chosen = self._field(run, field)
         if chosen != "temperature" and name in ("cut.csv", "surface.csv"):
             return self._export_field(run, name, chosen, axis, at)
@@ -1023,6 +1048,28 @@ class Heat3DRuns:
             w.writerow([repr(p[0]), repr(p[1]), repr(p[2]), repr(v)])
         return out.getvalue().encode("utf-8"), "text/csv", filename
 
+    def _probe_times(self, run: Run, point) -> tuple[bytes, str, str]:
+        """X1: probe.csv over every output time: u and v at the point."""
+        if point is None:
+            raise Refused(400, "point: x,y,z in the component's length unit")
+        found = self.probe(run.id, point, "all")
+        if not found["ok"]:
+            raise Refused(400, found["refused"])
+        out = io.StringIO()
+        w = csv.writer(out, lineterminator="\n")
+        words = ", ".join(str(v) for v in point)
+        for line in self._header(run, f"probe over time: ({words}) {run.unit}") + [
+                f"# point_m: {', '.join(repr(v) for v in found['point_m'])}", f"# region: {found['region']}",
+                "# interpolated: true where the output lies between two steps (linear in time)"]:
+            out.write(line + "\n")
+        w.writerow(["time_s", "interpolated", "u_x_m", "u_y_m", "u_z_m", "v_x_m_per_s", "v_y_m_per_s", "v_z_m_per_s"])
+        flags = run.result.held.interpolated
+        for t, flag, u, v in zip(found["time"]["values"], flags.tolist(), found["displacement"]["values"],
+                                 found["velocity"]["values"]):
+            w.writerow([repr(float(t)), "true" if flag else "false", *(repr(float(c)) for c in u),
+                        *(repr(float(c)) for c in v)])
+        return out.getvalue().encode("utf-8"), "text/csv", f"{run.id}-probe.csv"
+
     def _time_line(self, run: Run, i) -> list[str]:
         if i is None:
             return []
@@ -1048,8 +1095,9 @@ class Heat3DRuns:
                 out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
                                  "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}
             return out
+        a = _answers(run)
+        times = getattr(a, "TIMES", False)
         if maps == "kept":
-            a = _answers(run)
             try:
                 out["surface"] = self.surface(run_id)
             except Refused:
@@ -1062,7 +1110,8 @@ class Heat3DRuns:
                     out["surface"][name] = _b64(values, "f4")
                 out["surface"].update(extra)
             if _answers(run) is not None:           # J1: the approved fields, V per node and |J| per triangle
-                fields = {name: self._field_surface(run, name).astype(np.float32) for name in _answers(run).RECORD_FIELDS}
+                last = self._mode(run, None) if times else run      # X1: the top level is the last output time
+                fields = {name: self._field_surface(last, name).astype(np.float32) for name in _answers(run).RECORD_FIELDS}
                 for name, values in fields.items():
                     out["surface"][name] = _b64(values, "f4")
                 if hasattr(_answers(run), "record_ranges"):  # S1: the fields' ranges, as temperature_min/_max
@@ -1074,6 +1123,8 @@ class Heat3DRuns:
         else:
             out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
                              "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}
+        if times:                                   # X1: every output time, and the kept instants' surface fields
+            out.update(a.record_time_axis(run.result, run.kept, maps == "kept"))
         return out
 
 

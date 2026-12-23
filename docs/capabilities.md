@@ -99,7 +99,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |
-| Explicit dynamics, finite strain | 3D | transient | nonlinear | `explicit_dynamics3d` | `mechanics.explicit_dynamics3d` | no | [page](packages/galerkin/explicit_dynamics3d.md#validation) |
+| Explicit dynamics, finite strain | 3D | transient | nonlinear | `explicit_dynamics3d` | `mechanics.explicit_dynamics3d` | yes | [page](packages/galerkin/explicit_dynamics3d.md#validation) |
 | Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | `mechanics.poroelasticity2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Shape derivatives | 2D, 3D | steady | linear | `shape` | Python only | no | [page](packages/galerkin/shape_derivative.md#validation) |
 | **Acoustics** | | | | | | | |

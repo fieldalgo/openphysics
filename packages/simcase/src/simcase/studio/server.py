@@ -661,7 +661,7 @@ def _headless_thermal_type(doc):
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
                                     "thermal.phase_change2d",
-                                    "mechanics.explicit_dynamics3d", "species.transport2d",
+                                    "species.transport2d",
                                     "mechanics.phase_field_fracture2d", "flow.thin_film2d",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d")), None)
