@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **turbulent heat transfer keeps its conductivity positive, reports the wall heat flux and refuses a viscosity that is not the flow's.** The added conductivity c_p μ_t / Pr_t is the quadratic interpolant of nodal values ≥ 0, which undershoots where μ_t rises steeply; the total conductivity went negative inside elements and the temperature left its bounds (1.59 between boundary temperatures 0 and 1 with a step of μ_t/μ = 30). Below 0 it is now cut, its value and its gradient. The result has `wall_heat_flux`, `wall_heat_flux_points` and `wall_heat_flux_near_an_end`: the consistent heat flux at the dofs of every tag of prescribed temperature, with the values within three edges of an end where the tag meets a boundary without a prescribed temperature marked, since they oscillate there with P1 and P2. A `dynamic_viscosity` that is not the flow's is refused when the flow has a wall shear stress (μ and k both ten times too large keep Pr but change the Stanton number). The Prandtl warning names liquid metals only below the validated range, and refusals about the flow name `flow`. [2D turbulent forced-convection heat transfer](docs/packages/galerkin/turbulent_heat.md).
+
+## 한국어
+
+- `galerkin`: **난류 열전달이 전도도를 양수로 지키고, 벽 열유속을 보고하며, 유동의 것이 아닌 점성을 거부합니다.** 더하는 전도도 c_p μ_t / Pr_t는 0 이상인 절점 값의 이차 보간이라 μ_t가 가파르게 오르는 곳에서 0 아래로 내려갑니다. 그래서 원소 안에서 전체 전도도가 음수가 되어 온도가 범위를 벗어났습니다(경계 온도 0과 1, μ_t/μ = 30의 계단에서 1.59). 이제 0 아래는 값과 기울기를 함께 자릅니다. 결과에 `wall_heat_flux`, `wall_heat_flux_points`, `wall_heat_flux_near_an_end`가 있습니다. 온도를 지정한 각 태그의 자유도에서 일관되게 복원한 열유속이며, 태그가 온도를 지정하지 않은 경계를 만나는 끝에서 세 변 안의 값은 P1과 P2 모두 진동하므로 표시합니다. 유동에 벽 전단 응력이 있으면 유동의 것이 아닌 `dynamic_viscosity`를 거부합니다(μ와 k를 모두 열 배로 주면 Pr은 같지만 Stanton 수가 바뀝니다). Prandtl 경고는 검증 범위 아래에서만 액체금속을 말하고, 유동에 관한 거부는 `flow`를 이름으로 댑니다. [2D 난류 강제 대류 열전달](packages/galerkin/turbulent_heat.md).

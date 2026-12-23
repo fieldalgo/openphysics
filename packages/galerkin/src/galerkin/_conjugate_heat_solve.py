@@ -30,15 +30,15 @@ _NO_SLIP = 1e-12                  # interface speed, relative to the largest spe
 GRAD_K_TERM = True                # the grad k . grad T term of the SUPG residual (a test switches it off)
 
 
-def map_flow_fields(mesh, result, fields, p, t, space):
+def map_flow_fields(mesh, result, fields, p, t, space, name="the prescribed_velocity result"):
     """Map P2-dof fields of a flow result on ``mesh`` or on a sub-mesh of it to per-triangle values (T, 6, ...)
     (zero outside it); fields[0] is the velocity, checked for no slip on the interface. Returns the mapped fields
-    and the (T,) mask of the triangles inside the result's mesh."""
+    and the (T,) mask of the triangles inside the result's mesh. ``name`` names the result in the refusals."""
     sub = result.mesh
     extent = max(float(np.ptp(p, axis=0).max()), np.finfo(float).tiny)
     distance, parent = cKDTree(p).query(np.asarray(sub.nodes, dtype=float))
     if np.any(distance > _MATCH * extent):
-        raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a node of it "
+        raise ValueError(f"{name}'s mesh is not a sub-mesh of this mesh: a node of it "
                          "matches no node "
                          f"(largest distance {float(distance.max()):.3e} m)")
     lookup = {tuple(sorted(tri)): k for k, tri in enumerate(t.tolist())}
@@ -46,7 +46,7 @@ def map_flow_fields(mesh, result, fields, p, t, space):
     for tri in parent[np.asarray(sub.triangles)].tolist():
         k = lookup.get(tuple(sorted(tri)))
         if k is None:
-            raise ValueError("the prescribed_velocity result's mesh is not a sub-mesh of this mesh: a triangle of "
+            raise ValueError(f"{name}'s mesh is not a sub-mesh of this mesh: a triangle of "
                              "it is not a "
                              "triangle of this mesh")
         matched[k] = True
@@ -69,7 +69,7 @@ def map_flow_fields(mesh, result, fields, p, t, space):
     speed = np.linalg.norm(values, axis=1)
     top = float(speed.max()) if len(speed) else 0.0
     if np.any(speed[shared] > _NO_SLIP * top):
-        raise ValueError("the velocity is not zero on the interface between the flow result's mesh and the rest of "
+        raise ValueError(f"the velocity is not zero on the interface between {name}'s mesh and the rest of "
                          f"this mesh (largest interface speed {float(speed[shared].max()):.3e} m/s): the "
                          "fluid–solid interface must be a no-slip wall")
     out = []
@@ -113,6 +113,12 @@ def solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature,
     if added_conductivity is not None:
         k_added = np.einsum("qi,ti->tq", p2_values, added_conductivity)                # (T, Q)
         grad_k_added = np.einsum("tqid,ti->tqd", p2_grads, added_conductivity)         # (T, Q, 2)
+        # the quadratic interpolant of values >= 0 undershoots where the field rises steeply (the edge of a
+        # boundary layer's eddy viscosity): a negative total conductivity there made the solve unbounded. Below 0
+        # the added field is cut, its value and its gradient together
+        below = k_added < 0
+        k_added = np.where(below, 0.0, k_added)
+        grad_k_added = np.where(below[..., None], 0.0, grad_k_added)
         diffusion = diffusion + np.einsum("tq,tq,tqid,tqjd->tij", k_added, w, dphi, dphi)
         k_mean = k + np.einsum("tq,tq->t", k_added, w) / area                     # for tau, Peclet and the flux
     else:

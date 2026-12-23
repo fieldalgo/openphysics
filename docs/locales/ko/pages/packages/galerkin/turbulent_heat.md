@@ -33,13 +33,14 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 |---|---|
 | `flow` | `mesh` 또는 그 부분 메시(`region_submesh(mesh, ["fluid"])`)에서 푼 RANS 결과로, P2 `velocity`(m/s)와 `eddy_viscosity`(Pa s)를 가집니다. 그 밖에서는 속도와 μ_t가 0이고, 유체–고체 경계면은 미끄럼 없는 벽이어야 합니다. `wall_distance`와 `wall_shear_stress`가 있으면(`galerkin.rans`처럼) 벽 y⁺를 확인합니다. |
 | `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | `conjugate_heat`처럼 스칼라 또는 `{영역: 값}`. 유체의 ρc_p를 c_p로 나눈 값이 그 밀도입니다. |
-| `specific_heat_capacity` c_p, `dynamic_viscosity` μ | 유체의 값. c_p μ_t / Pr_t, Prandtl 수 μ c_p / k, 벽 y⁺에 씁니다. |
+| `specific_heat_capacity` c_p, `dynamic_viscosity` μ | 유체의 값. c_p μ_t / Pr_t, Prandtl 수 μ c_p / k, 벽 y⁺에 씁니다. `wall_shear_stress`가 있는 유동에서는 유동의 것이 아닌 μ를 거부합니다. 유동의 벽 전단을 μ와 그 속도 기울기의 곱에 견주면 드러납니다(k와 μ를 모두 열 배로 주면 Pr은 같지만 Stanton 수가 바뀝니다). |
 | `turbulent_prandtl_number` Pr_t | 0보다 큰 상수, 기본 0.85. |
 | 그 밖 | `conjugate_heat`와 같음: 태그나 자유도별 온도, 열원, 들어오는 열유속, 대류, P1 또는 P2, SUPG 또는 없음. |
 
 경고:
 - `TurbulentHeatExperimentalWarning`: 호출마다.
-- `TurbulentHeatPrandtlWarning`: 유체의 Prandtl 수가 검증 범위 0.7–1 밖일 때. 상수 Pr_t는 액체금속에는 맞지 않습니다.
+- `TurbulentHeatPrandtlWarning`: 유체의 Prandtl 수가 검증 범위 0.7–1 밖일 때. 상수 Pr_t는 액체금속(Pr ≪ 1)에는 맞지 않고,
+  물이나 기름 같은 액체(Pr ≫ 1)에는 검증되지 않았습니다.
 - `TurbulentHeatResolutionWarning`: 유동의 첫 벽 꼭짓점이 y⁺ = 1보다 위일 때. 벽은 모형으로 대신하지 않고 해상하며,
   열 벽 함수는 없습니다.
 
@@ -50,13 +51,19 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 - `turbulent_prandtl_number`;
 - `turbulent_conductivity`: 각 삼각형 P2 점의 c_p μ_t / Pr_t, W/(m K);
 - `fluid_prandtl_number`;
-- `largest_wall_y_plus`.
+- `largest_wall_y_plus`;
+- `wall_heat_flux` `{tag: (D,)}` W/m²: `prescribed_temperature`의 각 태그의 온도 자유도에서 영역으로 들어가는 열유속.
+  반력에서 일관되게 복원합니다(태그의 경계 질량 행렬을 반력에 대해 풂). 위치는 `wall_heat_flux_points` `{tag: (D, 2)}` m;
+- `wall_heat_flux_near_an_end` `{tag: (D,)}`: 태그가 온도를 지정하지 않은 경계를 만나는 끝에서 `END_CELLS` = 3개 변 안이면
+  True. 거기서는 복원한 열유속이 진동합니다([평판](#평판testsgalerkintest_turbulent_heat_platepy-slow) 참고). 표시된 곳에서는 읽지 마십시오.
 
 `heat_flux`는 각 무게중심의 열유속 −(k + c_p μ_t / Pr_t) ∇T입니다.
 
 ## 이산화
 
-전도도는 장입니다. k에 c_p μ_t / Pr_t의 P2 보간을 더한 것입니다. SUPG 잔차에는 그 기울기 항 ∇k·∇T가 들어갑니다. 이 항이
+전도도는 장입니다. k에 c_p μ_t / Pr_t의 P2 보간을 더하되, 0 이상인 절점 값의 보간이 0 아래로 내려가는 곳에서는 값과 기울기를
+함께 0으로 자릅니다. 이런 일은 μ_t가 가파르게 오르는 경계층 가장자리에서 생깁니다. 2026-12-23까지는 그곳에서 전체 전도도가
+음수가 되어 온도가 범위를 벗어났습니다(경계 온도 0과 1, μ_t/μ = 30의 계단에서 1.59까지). SUPG 잔차에는 그 기울기 항 ∇k·∇T가 들어갑니다. 이 항이
 없으면 제조해의 P2 차수가 3에서 약 2.2로 떨어집니다. μ_t ≡ 0이면 풀이는 `conjugate_heat`와 비트까지 같습니다.
 
 ## 검증
@@ -95,9 +102,10 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 | T4 열 저층 | y⁺ ≤ 2에서 T⁺ = Pr y⁺가 2 % 안 | 0.9994–1.0006 | 충족 |
 
 - **Pr_t = 0.9:** P2의 St가 2.4–2.9 % 낮고 s는 1.210–1.245입니다.
-- **P1:** P1도 판정이 같습니다. 그 벽 열유속은 가열 벽이 단열 출구를 만나는 끝에서 진동해, 끝에서 한 셀 떨어진
-  x = 1.9에서 35 % 낮습니다. **가열 벽 끝의 마지막 몇 셀에서는 P1 벽 열유속을 읽지 마십시오.** 그 자리에는 P2를
-  쓰십시오.
+- **가열 벽의 끝:** P1도 판정이 같습니다. 복원한 벽 열유속은 가열 벽이 단열 출구를 만나는 끝에서 진동합니다. P1은 끝에서
+  한 셀 떨어진 x = 1.9에서 35 % 낮고, M3에서 끝의 세 셀 안은 거듭제곱 맞춤의 0.03–2.5배입니다. P2는 끝의 세 셀 안이 M3에서
+  0.81–1.12배, M2에서 0.93–1.17배입니다(사후, 2026-12-23). **온도를 지정하지 않은 경계에서 끝나는 가열 벽의 마지막 세 셀에서는 차수와 관계없이 벽 열유속을
+  읽지 마십시오.** `wall_heat_flux_near_an_end`가 그 값들을 표시합니다.
 - **원인(사후, 결과를 읽은 것이며 판정이 아님):**
   - M2와, 첫 벽 간격을 5.4배로 늘린 M3에서는 평판이 행진 풀이와 맞습니다. c_f는 2.7204e-3과 2.7261e-3, St(0.97)은
     1.6496e-3과 1.6465e-3(행진 1.6480e-3), s는 1.213과 1.208입니다.
@@ -109,6 +117,11 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
     쪽의 T4)가 기준을 벗어난 것과의 연결은 아직 시험하지 않았습니다.
   - 다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다. 유동 풀이기를 바꾸기 전에,
     후보 원인마다 가려내는 실행을 하나씩 둡니다.
+
+- **M3에서 복원한 열유속(사후, 2026-12-23):** M3에서는 일관된 벽 열유속이 판 전체에서 두 셀 주기로 번갈아 흔들립니다. 거듭제곱
+  맞춤에 대해 P2는 약 ±10 %, P1은 ±5 %입니다(M2의 P2는 끝을 빼면 1 % 안). 위의 Stanton 수는 이 값을 측정점에서 읽은 것이므로,
+  M3에서는 그 흔들림을 지닙니다. M3 벽의 운동량 수지에도 같은 종류의 어긋남이 있습니다(벽 반력이 속도 기울기로 읽은 전단보다
+  5–7 % 큼). 둘 다 아직 설명하지 못했습니다.
 
 벽 해상(W1): 등록한 M3를 기준으로 두고 첫 간격을 늘립니다.
 
@@ -135,7 +148,8 @@ Gnielinski보다 16 % 높습니다. C1과 C3은 기준이 없습니다. 그 Reyn
 - **실험적:** 쓰는 난류 유동이 검증되지 않았고([RANS](rans.md) 참고), 호출마다 경고합니다.
 - **메시:** 가로세로비가 1e4 단위이고 첫 꼭짓점이 y⁺ = 1보다 훨씬 아래인 벽 셀에서는 마찰과 열전달이 3–7 % 높게
   나올 수 있습니다. 원인은 아직 밝히지 못했습니다.
-- **P1 벽 열유속:** 단열 경계에서 끝나는 가열 벽의 마지막 몇 셀에서는 읽지 마십시오.
+- **벽 열유속:** 온도를 지정하지 않은 경계에서 끝나는 가열 벽의 마지막 세 셀에서는 읽지 마십시오(P1, P2 모두). 결과가 그 값들을
+  표시합니다.
 - **유체:** 상수 난류 Prandtl 수만 있고, Pr = 0.71에서 검증했습니다. 0.7–1 밖이면 경고합니다. 액체금속(Pr ≪ 1)은 범위
   밖입니다.
 - **벽:** 모형으로 대신하지 않고 해상합니다. 열 벽 함수가 없고, 첫 벽 절점은 y⁺ ≤ 1에 있어야 합니다.

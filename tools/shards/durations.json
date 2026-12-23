@@ -1471,6 +1471,7 @@
     "tests/galerkin/test_rans_block_scales.py": 50.0,
     "tests/galerkin/test_turbulent_heat_code.py": 3.0,
     "tests/galerkin/test_turbulent_heat_channel.py": 37.6,
-    "tests/galerkin/test_turbulent_heat_plate.py": 1110.6
+    "tests/galerkin/test_turbulent_heat_plate.py": 1110.6,
+    "tests/galerkin/test_turbulent_heat_review.py": 5.0
   }
 }

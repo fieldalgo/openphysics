@@ -9,11 +9,8 @@ equation: the reactions at the plate's temperature dofs, turned into a flux per 
 mass matrix (P1 or P2 on the plate's edges).
 """
 import numpy as np
-import scipy.sparse as sp
-from scipy.sparse.linalg import spsolve
 
 import rans_cases as rc
-import galerkin._electrostatics_p2 as p2
 from galerkin.turbulent_heat import solve_turbulent_heat_2d
 
 NU = 2e-7
@@ -32,35 +29,10 @@ def heat_on_plate(flow, mesh, prandtl_t=0.85, order=2):
 
 
 def wall_heat_flux(result, mesh, tag="plate"):
-    """(x, q_w): the consistent wall heat flux into the fluid (W/m^2) at the plate's temperature dofs, sorted by x."""
-    order = result.element_order
-    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    if order == 1:
-        dofs = edges
-        local = np.array([[2.0, 1.0], [1.0, 2.0]]) / 6.0
-    else:
-        space = p2.space(mesh)
-        mids = np.array([space.edge_dof[(min(a, b), max(a, b))] for a, b in edges.tolist()])
-        dofs = np.concatenate([edges, mids[:, None]], axis=1)
-        local = np.array([[4.0, -1.0, 2.0], [-1.0, 4.0, 2.0], [2.0, 2.0, 16.0]]) / 30.0
-    length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
-    used = np.unique(dofs)
-    index = {int(d): i for i, d in enumerate(used.tolist())}
-    rows, cols, vals = [], [], []
-    for e in range(len(edges)):
-        for i in range(dofs.shape[1]):
-            for j in range(dofs.shape[1]):
-                rows.append(index[int(dofs[e, i])]); cols.append(index[int(dofs[e, j])])
-                vals.append(length[e] * local[i, j])
-    mass = sp.csr_matrix((vals, (rows, cols)), (len(used), len(used)))
-    reaction = np.asarray(result.reaction_heat_rate_per_depth)[used]
-    q = spsolve(mass.tocsc(), reaction)
-    if order == 1:
-        x = nodes[used, 0]
-    else:
-        coords = np.concatenate([nodes, 0.5 * (nodes[space.edges[:, 0]] + nodes[space.edges[:, 1]])])
-        x = coords[used, 0]
+    """(x, q_w): the consistent wall heat flux into the fluid (W/m^2) at the plate's temperature dofs, sorted by x
+    (the result's wall_heat_flux)."""
+    x = np.asarray(result.wall_heat_flux_points[tag])[:, 0]
+    q = np.asarray(result.wall_heat_flux[tag])
     order_x = np.argsort(x)
     return x[order_x], q[order_x]
 

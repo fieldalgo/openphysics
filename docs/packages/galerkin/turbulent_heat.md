@@ -35,14 +35,14 @@ inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
 |---|---|
 | `flow` | A RANS result with P2 `velocity` (m/s) and `eddy_viscosity` (Pa s) on `mesh` or on a sub-mesh of it (`region_submesh(mesh, ["fluid"])`). Outside it the velocity and μ_t are zero, and the fluid–solid interface must be a no-slip wall. With `wall_distance` and `wall_shear_stress` (as `galerkin.rans` gives) the wall y⁺ is checked. |
 | `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | Scalars or `{region: value}`, as in `conjugate_heat`. The fluid's ρc_p over c_p is its density. |
-| `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. |
+| `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. With a flow that has `wall_shear_stress`, a μ that is not the flow's is refused: the flow's wall shear against μ times its velocity gradient tells (k and μ both ten times too large keep Pr but change the Stanton number). |
 | `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85. |
 | others | As `conjugate_heat`: temperatures by tag or dof, a heat source, inward heat fluxes, convection, P1 or P2, SUPG or none. |
 
 Warnings:
 - `TurbulentHeatExperimentalWarning`: on every call.
 - `TurbulentHeatPrandtlWarning`: when the fluid's Prandtl number lies outside 0.7–1, the validated range. A constant
-  Pr_t is wrong for liquid metals.
+  Pr_t is wrong for liquid metals (Pr ≪ 1) and not validated for liquids such as water or oils (Pr ≫ 1).
 - `TurbulentHeatResolutionWarning`: when the first wall vertex of the flow lies above y⁺ = 1. The wall is resolved,
   not modelled: there is no thermal wall function.
 
@@ -53,14 +53,22 @@ and also:
 - `turbulent_prandtl_number`;
 - `turbulent_conductivity`: c_p μ_t / Pr_t at each triangle's P2 points, in W/(m K);
 - `fluid_prandtl_number`;
-- `largest_wall_y_plus`.
+- `largest_wall_y_plus`;
+- `wall_heat_flux` `{tag: (D,)}` W/m²: the heat flux into the domain at the temperature dofs of every tag of
+  `prescribed_temperature`, recovered consistently from the reactions (the tag's boundary mass matrix solved against
+  them), at `wall_heat_flux_points` `{tag: (D, 2)}` m;
+- `wall_heat_flux_near_an_end` `{tag: (D,)}`: True within `END_CELLS` = 3 edges of an end where the tag meets a
+  boundary without a prescribed temperature. The recovered flux oscillates there (see [the plate](#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): do not read it
+  where it is marked.
 
 `heat_flux` is the flux −(k + c_p μ_t / Pr_t) ∇T at each centroid.
 
 ## Discretization
 
-The conductivity is a field: k plus the P2 interpolant of c_p μ_t / Pr_t. The SUPG residual contains its gradient
-term ∇k·∇T. Without that term the P2 order of a manufactured solution falls from 3 to about 2.2. With μ_t ≡ 0 the solve
+The conductivity is a field: k plus the P2 interpolant of c_p μ_t / Pr_t, cut at zero (its value and its gradient)
+where the interpolant of nodal values ≥ 0 undershoots. That happens where μ_t rises steeply, at the edge of a boundary
+layer; until 2026-12-23 the total conductivity went negative there and the temperature left its bounds (between
+boundary temperatures 0 and 1 and a step of μ_t/μ = 30 it reached 1.59). The SUPG residual contains the gradient term ∇k·∇T. Without that term the P2 order of a manufactured solution falls from 3 to about 2.2. With μ_t ≡ 0 the solve
 is that of `conjugate_heat`, bit for bit.
 
 ## Validation
@@ -100,9 +108,11 @@ The references:
 | T4 thermal sublayer | T⁺ = Pr y⁺ within 2 % for y⁺ ≤ 2 | 0.9994–1.0006 | met |
 
 - **Pr_t = 0.9:** P2 gives St 2.4 to 2.9 % lower and s 1.210–1.245.
-- **P1:** P1 gives the same verdicts. Its wall heat flux oscillates at the end of the heated wall, where the wall meets
-  the insulated outflow: at x = 1.9, one cell from the end, it is 35 % low. **Do not read the P1 wall heat flux within
-  the last cells of a heated wall**; there, use P2.
+- **The end of the heated wall:** P1 gives the same verdicts. The recovered wall heat flux oscillates at the end of
+  the heated wall, where the wall meets the insulated outflow: with P1 it is 35 % low at x = 1.9, one cell from the
+  end and 0.03 to 2.5 of a power-law fit within three cells of it on M3; with P2 the values within three cells are
+  0.81 to 1.12 of the fit on M3 and 0.93 to 1.17 on M2 (post hoc, 2026-12-23). **Do not read the wall heat flux within the last three cells of a heated wall that ends at
+  a boundary without a prescribed temperature**, with either order; `wall_heat_flux_near_an_end` marks those values.
 - **The cause (post hoc, a reading of the results, not a verdict):**
   - On M2, and on M3 with its first wall spacing 5.4 times larger, the plate agrees with the marching solution. c_f
     is 2.7204e-3 and 2.7261e-3, St(0.97) is 1.6496e-3 and 1.6465e-3 (marching 1.6480e-3), and s is 1.213 and 1.208.
@@ -114,6 +124,12 @@ The references:
     difference, and its link to the RANS grid-convergence miss (T4 of the RANS page), have not yet been tested.
   - The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3,
     one discriminating run per candidate cause, before any change to the flow solver.
+
+- **The recovered flux on M3 (post hoc, 2026-12-23):** on M3 the consistent wall heat flux alternates along the
+  whole plate with a period of two cells, by about ±10 % with P2 and ±5 % with P1 against a power-law fit (on M2,
+  P2 is within 1 % away from the ends). The Stanton numbers above are read from it at the stations, so on M3 they
+  carry that alternation. The momentum balance at the wall of M3 shows the same kind of disagreement (its wall
+  reaction is 5–7 % above the velocity gradient's shear). Neither is yet explained.
 
 Wall resolution (W1): the registered M3 is the base, and its first spacing is stretched.
 
@@ -141,7 +157,8 @@ DNS table at those Reynolds numbers was found.
 - **Experimental:** the turbulent flow it uses is not validated (see [RANS](rans.md)), and every call warns.
 - **Mesh:** on wall cells with an aspect ratio of order 1e4 and a first vertex well below y⁺ = 1 the friction and the
   heat transfer can come out 3–7 % high; the cause is not yet established.
-- **P1 wall heat flux:** do not read it within the last cells of a heated wall that ends at an insulated boundary.
+- **Wall heat flux:** do not read it within the last three cells of a heated wall that ends at a boundary without a
+  prescribed temperature (P1 or P2); the result marks those values.
 - **Fluids:** a constant turbulent Prandtl number only, validated at Pr = 0.71. Outside 0.7–1 the solver warns. Liquid
   metals (Pr ≪ 1) are out of scope.
 - **Wall:** resolved, not modelled. There is no thermal wall function, and the first wall node should lie at y⁺ ≤ 1.
