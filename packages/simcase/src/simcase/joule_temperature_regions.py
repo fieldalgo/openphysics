@@ -118,6 +118,8 @@ def _material_line(doc, mname, spec):
         if isinstance(value, dict) and 'record' in value:
             from .materials import library_table_note
             out.append(f'{k} {value["record"]} ({library_table_note(value["record"][len("physmat:"):], k, value)})')
+        elif isinstance(value, dict) and value.get('model') != 'linear_resistivity':       # not read here
+            out.append(f'{k} {value["model"]} (not read)' if 'model' in value else f'{k} (not read)')
         elif isinstance(value, dict):
             m = f'{where}.{k}'
             lo, hi = doc.authored(f'{m}.valid.temperature')
