@@ -189,16 +189,20 @@ def softened_fraction(damage, surface, params):
     return ratio * damage / (1 - damage * (1 - ratio))
 
 
-def elements_across_the_zone(corner_fraction, damage, area):
+def elements_across_the_zone(corner_fraction, damage, area, separated=False):
     """The number of interface elements across the softening zone, or inf while nothing softens.
 
     corner_fraction (E, C): the softened fraction, linear over an element, at its corners; damage (E, P); area (E,).
     An element that spans the share v of the fall from the peak traction to zero stands for 1/v elements across the
-    zone; the result is 1 over the area mean of v over the elements with a point of 0 < damage < 1. Before the crack
-    grows the zone holds only part of the fall and the number is larger."""
-    zone = np.any((damage > 0) & (damage < 1), axis=1)
+    zone; the result is 1 over the area mean of v over the elements that hold part of the fall: a point of
+    0 < damage < 1, or points of damage 0 and of damage 1. Before the crack grows the zone holds only part of the fall
+    and the number is larger. separated: a point has just reached damage 1. If no element holds part of the fall
+    then, while sound interface is left, the whole zone is shorter than an element and the number is 0."""
+    zone = np.any((damage > 0) & (damage < 1), axis=1) | (np.any(damage <= 0, axis=1) & np.any(damage >= 1, axis=1))
     share = np.ptp(corner_fraction[zone], axis=1) @ area[zone]
-    return float(area[zone].sum() / share) if share > 0 else np.inf
+    if share > 0:
+        return float(area[zone].sum() / share)
+    return 0.0 if separated and np.any(damage < 1) else np.inf
 
 
 def warn_of_coarse_interface(steps, counts, stacklevel):
@@ -206,8 +210,9 @@ def warn_of_coarse_interface(steps, counts, stacklevel):
     worst = int(np.argmin(counts))
     if counts[worst] >= MINIMUM_ZONE_ELEMENTS:
         return
-    warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) has about {counts[worst]:.1f} "
-                  f"interface elements across the zone where the traction falls to zero, fewer than "
+    number = f"about {counts[worst]:.1f}" if counts[worst] >= 0.5 else "less than one"
+    warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) has {number} "
+                  f"interface element{'s' if counts[worst] >= 0.5 else ''} across the zone where the traction falls to zero, fewer than "
                   f"{MINIMUM_ZONE_ELEMENTS:g}: the force can then depend on the element size and on the steps; make "
                   "the interface elements shorter in the direction of growth", RuntimeWarning, stacklevel=stacklevel)
 
@@ -217,10 +222,12 @@ class LoadPath:
 
     stiffness (n, n): the body. jump (D P, n): separation of point p in rows D p ... D p + D - 1. weight (P,):
     the points' integration weights. The applied force is P f with P unknown; c . u is prescribed step by step.
+    area (E,): the interface elements', whose points follow each other in ``weight``. corners (C, P / E): the corner
+    values of a field that is linear over an element, from its values at the points.
     """
 
     def __init__(self, stiffness, jump, weight, params, load, control, free, damage, *, relative_tolerance,
-                 iteration_limit, point_energy):
+                 iteration_limit, point_energy, area, corners):
         self.k, self.jump, self.weight, self.params = stiffness, jump, weight, params
         self.f, self.c, self.free = load, control, free
         self.rtol, self.limit = relative_tolerance, iteration_limit
@@ -235,6 +242,8 @@ class LoadPath:
         self.u, self.lam = np.zeros(len(load)), 0.0
         self.work = self.dissipated = 0.0
         self.point_energy = point_energy
+        self.area, self.corners = area, corners
+        self.across = np.inf                        # fewest elements across the softening zone in this load step
         self.state = self.interface_state(self.u, self.d_hist)
         self.factorizations = 0
 
@@ -359,6 +368,10 @@ class LoadPath:
         self.dissipated += energy
         self.surface = self.surface.copy()
         self.surface[grew] = end
+        shape = (len(self.area), -1)
+        softened = softened_fraction(state[2], self.surface, self.params).reshape(shape) @ self.corners.T
+        self.across = min(self.across, elements_across_the_zone(
+            softened, state[2].reshape(shape), self.area, np.any((state[2] >= 1) & (self.d_hist < 1))))
         self.work += 0.5 * (lam + self.lam) * (self.f @ u - self.f @ self.u)
         self.u, self.lam, self.d_hist, self.state = u, lam, state[2], state
 
@@ -366,6 +379,7 @@ class LoadPath:
     def advance(self, index, start, target):
         """Take load step ``index`` from c . u = start to target; return (iterations, substeps, arc substeps)."""
         iters, subs, arcs = 0, 0, 0
+        self.across = np.inf
         at, ds = start, target - start
         smallest = abs(target - start) / 2 ** MAX_STEP_HALVINGS
         while at != target:
