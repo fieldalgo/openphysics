@@ -21,6 +21,7 @@ from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
                                              PhaseFieldResolutionWarning, _Body, energy_density,
                                              solve_phase_field_fracture_2d)
+import phase_field_cases as cases
 from phase_field_meshes import C_W, E, GC, NU, affine, graded, tensor_mesh
 
 ELL = 1e-3
@@ -260,6 +261,7 @@ def test_g8b_damage_in_a_coarse_region_warns():
     ({"initial_damage": np.full(25, 2.0)}, ValueError, "initial_damage"),
     ({"damage_tolerance": 0.0}, ValueError, "damage_tolerance"),
     ({"staggered_iteration_limit": 0}, ValueError, "staggered_iteration_limit"),
+    ({"staggered_scheme": "bfgs"}, ValueError, "staggered_scheme"),
     ({"youngs_modulus": "210 GPa"}, TypeError, "SI numbers"),
     ({"load_factors": []}, ValueError, "load_factors"),
 ])
@@ -299,6 +301,32 @@ def test_the_result_units():
                load_factors=[1.0])
     assert r.units["fracture_energy_per_depth"] == "J/m" and r.units["damage"] == "1"
     assert r.stress.shape == (len(mesh.triangles), 2, 2) and r.model == "AT2" and r.split == "none"
+    assert r.staggered_scheme == "over-relaxed" and r.units["staggered_rejected_moves"] == "1"
+    assert r.staggered_rejected_moves.shape == (1,) and r.staggered_rejected_moves.dtype.kind == "i"
+
+
+# ------------------------------------------------------------------------- staggered schemes
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_the_over_relaxed_default_reaches_the_state_of_alternate_minimisation(model):
+    """The edge-cracked plate at 0.9 of its Griffith displacement (l/a = 0.2, the crack grows stably before onset):
+    the two schemes at tight tolerances give the same damage and reaction; over-relaxation takes fewer iterations,
+    and plain alternate minimisation rejects nothing."""
+    ell = 0.2 * cases.PLATE_A
+    mesh, c, held = cases.plate_case(ell)
+    u_c, _ = cases.griffith_displacement(ell, 1.14)
+    tight = dict(damage_tolerance=1e-8, energy_tolerance=1e-12)
+    runs = {scheme: cases._solve(mesh, ell, model=model, prescribed_damage=held, load_factors=[1.0], staggered_scheme=scheme,
+                           prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 0.9 * u_c},
+                           **tight)
+            for scheme in ("alternate", "over-relaxed")}
+    alt, over = runs["alternate"], runs["over-relaxed"]
+    top = mesh.boundary["top"]
+    assert alt.damage.max() > 0.5 and alt.staggered_rejected_moves[0] == 0
+    assert np.abs(over.damage - alt.damage).max() <= 1e-6
+    reaction = [r.reaction_force_per_depth_history[-1][top, 1].sum() for r in (alt, over)]
+    assert abs(reaction[1] - reaction[0]) <= 1e-6 * abs(reaction[0])
+    assert over.staggered_iterations[0] < alt.staggered_iterations[0]
+    assert over.staggered_scheme == "over-relaxed" and alt.staggered_scheme == "alternate"
 
 
 # ------------------------------------------------------------------ held, reloaded and reversed loads
