@@ -626,6 +626,7 @@ class ThermoviscousRunResult:
             held = at in (self.entry.get("prescribed_acoustic_pressure") or {})
             if held and self.resolved:
                 porous.note(self.doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
+                            accept=porous.accepted(self.doc, path, "absorption"), message=
                             f"{at!r} carries a prescribed pressure, which is uniform there by definition, and with wall_model "
                             "\"resolved\" the velocity there has the no-slip profile of the walls: whether the sound there is a "
                             "plane wave is not checked. Drive it with outward_normal_velocity to have it checked")
