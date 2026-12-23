@@ -158,3 +158,22 @@ def test_studio_s_replay_passes_the_worker_s_own_refusal_to_every_size(worker, m
     monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
     out = cad_replay.replay(P.ring(), for_mesh=True, h_list=[2.0, 0.5], curve_tolerance_mm=1.0)
     assert out == [{"ok": False, "code": "CAD_WORKER", "refused": "--curve-tolerance-mm must be at most --h-mm"}] * 2
+
+
+def test_a_size_without_the_time_for_a_sampling_it_needs_is_refused_on_its_own_line(worker, monkeypatch):
+    """The request has one time limit (cad_document_v16.md section 10): a size whose sampling calls for another one
+    without the time for it is refused CAD_WORKER timeout, during sampling, on its own line, and the other sizes are
+    answered. The narrow cone band of test_studio_cad_cone_band is laid again at h 20.3 mm and not at 1 or 0.3 mm; the
+    test's own sampling limit of 0 s (OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S, never set by Studio) leaves no time."""
+    import test_studio_cad_cone_band as band
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    doc, sizes = band.document(), [20.3, 1.0, 0.3]
+    monkeypatch.setenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "0")
+    alone = [ask(worker, doc, ["--plc", f"--h-mm={s!r}"]) for s in sizes]
+    assert lines(ask(worker, doc, ["--plc", listed(sizes)])) == alone
+    refused = json.loads(alone[0])
+    assert (refused["ok"], refused["code"], refused["params"]) == (False, "CAD_WORKER", {"reason": "timeout", "during": "sampling"})
+    assert all(json.loads(line)["ok"] for line in alone[1:])
+    # with the server's own limit every size is answered
+    monkeypatch.delenv("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S")
+    assert all(json.loads(line)["ok"] for line in lines(ask(worker, doc, ["--plc", listed(sizes)])))
