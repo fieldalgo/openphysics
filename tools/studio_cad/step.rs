@@ -214,7 +214,7 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
 /// its parts has ended and every hand-over is judged. Measuring a body changes the form of it that the kernel
 /// keeps, and the check of a body measured first can name other failed tests, so that a solid a replay hands
 /// over would not be listed as such.
-/// With the import cache (its directory and the text's SHA-256), the hand-overs come from it when an earlier
+/// With the import cache (its directory and the text's SHA-256), the judgments come from it when an earlier
 /// listing of the text judged them ([`judged_once`]).
 fn checked_and_measured(
     read: &kernel::StepImport,
@@ -657,8 +657,10 @@ fn install_store(dir: &std::path::Path, whole: Option<&str>) {
 }
 
 /// The whole-read marker's file name, under this worker's kernel and protocol as `slots_name` is.
+/// `timed`: such a read has its time beside it when a solid needs judging ([`read_took`]); one an older worker
+/// kept has not, and is not found under this name.
 fn whole_name(sha: &str) -> String {
-    format!("{sha}.{}.p{PROTOCOL}.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
+    format!("{sha}.{}.p{PROTOCOL}.timed.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
 }
 
 /// Whether the cache holds the whole read of the text: its marker names an entry that is there. Only a
