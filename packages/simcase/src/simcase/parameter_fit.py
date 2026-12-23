@@ -100,6 +100,10 @@ MAX_NOISE = 0.1
 TOLERANCE = 1e-8
 #: a curve whose effective degrees of freedom are below this takes the pooled noise scale (no sigma)
 POOLED_DOF = 3
+#: with two curves or more, a parameter a curve is linear in gets the secant over this fraction of its range
+LINEAR_STEP = 0.1
+#: a second difference within this many times the output noise of the three runs' outputs counts as linear
+LINEAR_FACTOR = 64
 #: the relative rounding allowed when a curve's effective dof is compared with POOLED_DOF (3 computed as 2.9999...)
 DOF_ROUNDING = 1e-9
 #: the flag of a parameter that the curves together determine and no curve alone does
@@ -931,6 +935,9 @@ def _curve_jacobian(spec: dict, curves: list) -> dict:
     jac = dict(each[c])
     if len(curves) > 1 and "output_noise" not in (spec.get("jacobian") or {}):
         jac["noise_source"] = f"curves[{c}]: {each[c]['noise_source']}"
+    if len(curves) > 1:
+        jac["rule"] += ("; two curves or more: the secant over 0.1 of the range where a curve is linear in a parameter, "
+                        "else a central difference with the curve's own step")
     return jac
 
 # -- reading results --------------------------------------------------------------------------------
@@ -1124,6 +1131,8 @@ class _Model:
         self.v2 = False
         self.warnings: list = []
         self.spec_keys: set = set()
+        #: (curve index, parameter index) -> whether that curve's residuals are linear in that parameter
+        self.linear: dict = {}
 
     @property
     def data_scale(self) -> float:
@@ -1235,6 +1244,21 @@ class _Model:
                 pair = (cv.index, cv.sub(k))
                 if pair not in self.runs_of and all((n[0].index, n[1]) != pair for n in new):
                     new.append((cv, pair[1], k))
+        self._execute(new)
+        for k in keys:
+            if k in self.cache:
+                continue
+            parts = [self.runs_of[(cv.index, cv.sub(k))] for cv in self.curves]
+            if len(parts) == 1:
+                self.cache[k] = (parts[0][0], parts[0][1])
+            else:
+                self.cache[k] = (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]))
+            self.left_values[k] = [p[2] for p in parts]
+        return [self.cache[k][1] for k in keys]
+
+    def _execute(self, new: list) -> None:
+        """Run the (curve, its own key, point key) triples ``new`` together, in their order, recording each run."""
+        import numpy as np
         if new:
             if self.budget is not None and self.runs + len(new) > self.budget:
                 raise _Stop("not_converged", f"the run budget of {self.budget} runs was spent")
@@ -1261,16 +1285,79 @@ class _Model:
                     raise _Stop("run_failed", f"run {record['index']} failed: {record['error']}")
                 record["cost"] = float(0.5 * r @ r) * cv.data_scale ** 2
                 self.runs_of[(cv.index, sub)] = (model, r, left)
-        for k in keys:
-            if k in self.cache:
-                continue
-            parts = [self.runs_of[(cv.index, cv.sub(k))] for cv in self.curves]
-            if len(parts) == 1:
-                self.cache[k] = (parts[0][0], parts[0][1])
+
+    def curve_runs(self, pairs: list) -> list:
+        """(model values, residuals) of each (curve, scaled point): only that curve runs, new runs together."""
+        new = []
+        for cv, u in pairs:
+            k = self.key(u)
+            pair = (cv.index, cv.sub(k))
+            if pair not in self.runs_of and all((n[0].index, n[1]) != pair for n in new):
+                new.append((cv, pair[1], k))
+        self._execute(new)
+        return [self.runs_of[(cv.index, cv.sub(self.key(u)))][:2] for cv, u in pairs]
+
+    def several_jacobian(self, u, jac: dict):
+        """With two curves or more (amendment 3): column j of curve c is the secant over 0.1 of the range when c is
+        linear in parameter j (tested once by a second difference), else a central difference with c's own step."""
+        import numpy as np
+        u = np.asarray(u, dtype=float)
+        r0 = self.evaluate([u])[0]
+        n = len(u)
+        J = np.zeros((len(r0), n))
+        at, spans = 0, {}
+        for cv in self.curves:
+            spans[cv.index] = slice(at, at + len(cv.rows))
+            at += len(cv.rows)
+
+        def moved(j, t):
+            v = u.copy()
+            v[j] = v[j] + t
+            return v
+
+        def secant(j):
+            sign = 1.0 if u[j] <= 0.5 else -1.0
+            return sign * min(LINEAR_STEP, max(u[j], 1 - u[j]) / 2)
+        test = [(cv, j) for cv in self.curves for j in cv.takes if (cv.index, j) not in self.linear]
+        if test:
+            got = self.curve_runs([(cv, moved(j, f * secant(j))) for cv, j in test for f in (1, 2)])
+            for t, (cv, j) in enumerate(test):
+                y0, z0 = self.curve_runs([(cv, u)])[0]
+                (y1, z1), (y2, z2) = got[2 * t], got[2 * t + 1]
+                scale = np.sqrt(cv.weight) / np.array([cv.data_scale if r.sigma_si is None else r.sigma_si
+                                                       for r in cv.rows])
+                tol = LINEAR_FACTOR * max(cv.noise, EPS) * (np.abs(y0) + np.abs(y1) + np.abs(y2)) * scale
+                self.linear[(cv.index, j)] = bool(np.all(np.abs(z2 - 2 * z1 + z0) <= tol))
+        plan = []
+        for cv in self.curves:
+            ratio = max(1.0, cv.offset_ratio or 1.0)
+            h = min(max((cv.noise * ratio) ** (1 / 3), EPS ** (1 / 3)), MAX_STEP)
+            for j in cv.takes:
+                if self.linear[(cv.index, j)]:
+                    t = secant(j)
+                    plan.append((cv, j, "secant", t, [moved(j, t)]))
+                elif u[j] - h < 0:
+                    plan.append((cv, j, "forward3", h, [moved(j, h), moved(j, 2 * h)]))
+                elif u[j] + h > 1:
+                    plan.append((cv, j, "backward3", h, [moved(j, -h), moved(j, -2 * h)]))
+                else:
+                    plan.append((cv, j, "central", h, [moved(j, h), moved(j, -h)]))
+        got = self.curve_runs([(cv, v) for cv, _j, _k, _t, pts in plan for v in pts])
+        at = 0
+        for cv, j, kind, t, pts in plan:
+            f = [got[at + i][1] for i in range(len(pts))]
+            at += len(pts)
+            f0 = self.curve_runs([(cv, u)])[0][1]
+            if kind == "secant":
+                col = (f[0] - f0) / t
+            elif kind == "central":
+                col = (f[0] - f[1]) / (2 * t)
+            elif kind == "forward3":
+                col = (-3 * f0 + 4 * f[0] - f[1]) / (2 * t)
             else:
-                self.cache[k] = (np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]))
-            self.left_values[k] = [p[2] for p in parts]
-        return [self.cache[k][1] for k in keys]
+                col = (3 * f0 - 4 * f[0] + f[1]) / (2 * t)
+            J[spans[cv.index], j] = col
+        return J
 
     def _run(self, new: list) -> list:
         """[(status, results or words)] of each (curve, key, point), in that order."""
@@ -1332,9 +1419,12 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
         key = model.key(u)
         if key not in jacobians:
             _settle_step(jac, model)
-            points, combine = _difference_points(u, jac["step"], jac["scheme"])
-            got = model.evaluate([u, *points])
-            jacobians[key] = combine(got[0], got[1:])
+            if len(model.curves) > 1:
+                jacobians[key] = model.several_jacobian(u, jac)
+            else:
+                points, combine = _difference_points(u, jac["step"], jac["scheme"])
+                got = model.evaluate([u, *points])
+                jacobians[key] = combine(got[0], got[1:])
         return jacobians[key]
 
     runs_before = model.runs
@@ -1574,43 +1664,174 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
         return blocks
     tau = unc["identifiability"]["threshold"]
     Jf = J[:, free]
-    Ju, ru = Jf / sw[:, None], r / sw
-    whole, k_all, d_all, _ = _least(Jf, r, tau)
-    whole_u, k_all_u, _, _ = _least(Ju, ru, tau)
-    for cv, block in zip(model.curves, blocks):
-        rows = rc == cv.index
-        others = ~rows
-        mc = int(rows.sum())
-        if absolute:
-            rest, k_o, _, _ = _least(Ju[others], ru[others], tau)
-            G, dof1 = whole_u - rest, mc - (k_all_u - k_o)
-        else:
-            rest, k_o, _, _ = _least(Jf[others], r[others], tau)
-            G, dof1 = whole - rest, mc - (k_all - k_o)
-        _, _, d_o, norms_o = _least(Jf[others], r[others], tau)
-        shift = {}
+    _, _, d_all, _ = _least(Jf, r, tau)
+    first = {}
+    for cv in model.curves:
+        others = [g.index for g in model.curves if g.index != cv.index]
+        entry = _leave_one_out(model, Jf, r, cv, others, tau, absolute)
+        _, _, d_o, norms_o = _least(Jf[rc != cv.index], r[rc != cv.index], tau)
+        entry["shift_without"] = {}
         for a, j in enumerate(free):
             se = unc["standard_error"][j]
-            shift[names[j]] = None if norms_o[a] == 0 or not se else float((d_o[a] - d_all[a]) / se)
-        entry = {"test": "chi-square" if absolute else "F", "statistic": float(G), "dof": int(dof1),
-                 "dof_others": None, "probability": None, "testable": False, "reason": None,
-                 "shift_without": shift}
-        if dof1 <= 0:
-            entry["reason"] = (f"curve {cv.name!r} alone determines as many directions as it has rows; the others "
-                               "cannot predict it")
-        elif absolute:
-            entry.update(testable=True, probability=float(stats.chi2.sf(G, dof1)))
-        else:
-            dof2 = (m - mc) - k_o
-            entry["dof_others"] = int(dof2)
-            if dof2 <= 0 or not rest > 0:
-                entry["reason"] = "the other curves leave no degrees of freedom to estimate their noise"
-            else:
-                F = (G / dof1) / (rest / dof2)
-                entry.update(testable=True, statistic=float(F), chi_square_rise=float(G),
-                             probability=float(stats.f.sf(F, dof1, dof2)))
-        block["disagreement"] = entry
+            entry["shift_without"][names[j]] = None if norms_o[a] == 0 or not se else float((d_o[a] - d_all[a]) / se)
+        entry["holm"] = None
+        first[cv.index] = entry
+    # Holm step-down with removal: the smallest probability of the active curves against alpha / (K - round); a
+    # flagged curve leaves the reference set, and the others are tested again without it
+    active = [cv.index for cv in model.curves]
+    tests = first
+    for step in range(len(model.curves)):
+        if len(active) < 2:
+            break
+        if step:
+            tests = {c: _leave_one_out(model, Jf, r, model.curves[c], [g for g in active if g != c], tau, absolute)
+                     for c in active}
+        found = [(tests[c]["probability"], c) for c in active if tests[c]["testable"]]
+        if not found:
+            break
+        p, c = min(found)
+        threshold = MISFIT_PROBABILITY / (len(model.curves) - step)
+        if not p < threshold:
+            break
+        first[c]["holm"] = {"round": step, "threshold": threshold, "probability": p}
+        active.remove(c)
+    for cv, block in zip(model.curves, blocks):
+        block["disagreement"] = first[cv.index]
     return blocks
+
+
+def _orthonormal(A, tau: float):
+    """An orthonormal basis of col(A), its rank by the not-determined rule on A's unit columns (zero columns dropped)."""
+    import numpy as np
+    if A.size == 0:
+        return np.zeros((A.shape[0], 0))
+    norms = np.linalg.norm(A, axis=0)
+    keep = norms > 0
+    if not keep.any():
+        return np.zeros((A.shape[0], 0))
+    U, s, _ = np.linalg.svd(A[:, keep] / norms[keep], full_matrices=False)
+    return U[:, :int(np.sum(s >= tau * s[0]))]
+
+
+def _leave_one_out(model: "_Model", Jf, r, cv, others: list, tau: float, absolute: bool) -> dict:
+    """Curve ``cv`` against the fit of the curves ``others`` (amendment 3): its residuals at the others' estimate, in
+    the directions the others determine, against their covariance and its own noise. With sigma a chi-square test
+    (exact for a linear model); without sigma a Welch-type F test, its degrees of freedom by Welch-Satterthwaite on
+    the trace."""
+    import numpy as np
+    from scipy import stats
+    w = model.row_weight()
+    sw = np.sqrt(w)
+    rc = model.row_curve()
+    rows = rc == cv.index
+    orows = np.isin(rc, others)
+    mc = int(rows.sum())
+    entry = {"test": "chi-square" if absolute else "F", "statistic": None, "dof": None, "dof_others": None,
+             "probability": None, "testable": False, "reason": None, "against": [model.curves[g].name for g in others]}
+    norms = np.linalg.norm(Jf, axis=0)
+    norms = np.where(norms > 0, norms, 1.0)
+    Jn = Jf / norms
+    Jo, ro = Jn[orows], r[orows]
+    if Jo.shape[0] == 0:
+        entry["reason"] = "no other curve"
+        return entry
+    U, s, Vt = np.linalg.svd(Jo, full_matrices=False)
+    ko = int(np.sum(s >= tau * s[0])) if s.size and s[0] > 0 else 0
+    Uk, sk, R = U[:, :ko], s[:ko], Vt[:ko].T
+    N = Vt[ko:].T if ko < Vt.shape[0] else np.zeros((Jn.shape[1], 0))
+    if Vt.shape[0] < Jn.shape[1]:                     # fewer rows than columns: complete the null space
+        full = np.linalg.svd(Jo, full_matrices=True)[2]
+        N = full[ko:].T
+    delta = -R @ ((Uk.T @ ro) / sk) if ko else np.zeros(Jn.shape[1])
+    Xc = Jn[rows] / sw[rows][:, None]
+    e = r[rows] / sw[rows] + Xc @ delta
+    Hb = _orthonormal(Xc, tau)
+    Nb = _orthonormal(Xc @ N, tau) if N.shape[1] else np.zeros((mc, 0))
+    # B: an orthonormal basis of col(Xc) minus col(Xc N)
+    if Hb.shape[1]:
+        rest = Hb - Nb @ (Nb.T @ Hb) if Nb.shape[1] else Hb
+        Ub, sb, _ = np.linalg.svd(rest, full_matrices=False)
+        B = Ub[:, sb > 0.5]                               # a projector's directions: singular values 1 or 0
+    else:
+        B = np.zeros((mc, 0))
+    k = B.shape[1]
+    dof_self = mc - Hb.shape[1]
+    u = e - Hb @ (Hb.T @ e)
+    own = float(u @ u)
+    # the others' covariance of delta in the R directions, and each other curve's part of it
+    JoR = Uk * sk                                     # Jo R
+    ainv = 1.0 / sk ** 2
+    ocurves = [model.curves[g] for g in others]
+    orc = rc[orows]
+    if absolute:
+        var = np.ones(int(orows.sum()))
+        groups = [(orc == g.index, None) for g in ocurves]
+    else:
+        e_o = (ro + Jo @ delta) / sw[orows]
+        wo = w[orows]
+        sw_o = sw[orows]
+        P = (JoR / sw_o[:, None]) @ np.diag(ainv) @ (JoR.T * sw_o[None, :])
+        M = np.eye(len(ro)) - P
+        dof_rows = np.sum(M * M, axis=1)
+        m_o = len(ro)
+        pooled = float(np.sum(wo * e_o ** 2) / (m_o - ko)) if m_o > ko else None
+        var = np.empty(m_o)
+        groups, pooled_rows = [], np.zeros(m_o, dtype=bool)
+        for g in ocurves:
+            grows = orc == g.index
+            d = float(np.sum(dof_rows[grows]))
+            if d >= POOLED_DOF * (1 - DOF_ROUNDING):
+                var[grows] = float(np.sum(e_o[grows] ** 2) / d)
+                groups.append((grows, d))
+            else:
+                var[grows] = (pooled if pooled is not None else 0.0) / g.weight
+                pooled_rows |= grows
+        if pooled_rows.any():
+            groups.append((pooled_rows, float(m_o - ko)))
+        wv = wo * var
+    XR = Xc @ R
+    BX = B.T @ XR                                     # k x ko
+
+    def part(mask):
+        weights = (np.ones(int(orows.sum())) if absolute else wv) * mask
+        if absolute:
+            weights = w[orows] * mask
+        mid = JoR.T @ (JoR * weights[:, None])
+        C = (ainv[:, None] * mid) * ainv[None, :]
+        return BX @ C @ BX.T
+    V_o = part(np.ones(int(orows.sum()), dtype=bool)) if ko else np.zeros((k, k))
+    q = B.T @ e
+    if absolute:
+        entry["dof"] = int(k + dof_self)
+        if k + dof_self <= 0:
+            entry["reason"] = f"curve {cv.name!r} alone determines as many directions as it has rows"
+            return entry
+        V = np.eye(k) + V_o
+        Q = (float(q @ np.linalg.solve(V, q)) if k else 0.0) + own
+        entry.update(statistic=Q, dof=int(k + dof_self), testable=True,
+                     probability=float(stats.chi2.sf(Q, k + dof_self)))
+        return entry
+    if k < 1 or dof_self < 1:
+        entry["reason"] = (f"curve {cv.name!r} cannot estimate its own noise" if dof_self < 1 else
+                           f"the other curves determine no direction curve {cv.name!r} sees")
+        return entry
+    s2 = own / dof_self
+    if not s2 > 0:
+        entry["reason"] = f"curve {cv.name!r} fits its own rows exactly; its noise is not estimated"
+        return entry
+    V = s2 * np.eye(k) + V_o
+    Vinv = np.linalg.inv(V)
+    T = float(q @ Vinv @ q) / k
+    terms = [(float(np.trace(Vinv * s2)), float(dof_self))]
+    for mask, d in groups:
+        terms.append((float(np.trace(Vinv @ part(mask))), d))
+    if any(d <= 0 for t, d in terms if t > 0):
+        entry["reason"] = "a group of the test leaves no degrees of freedom"
+        return entry
+    nu = k ** 2 / sum(t ** 2 / d for t, d in terms if t > 0)
+    entry.update(statistic=T, dof=int(k), dof_others=float(nu), testable=True,
+                 probability=float(stats.f.sf(T, k, nu)))
+    return entry
 
 
 def _unseen(model: _Model, parameters, best: dict, unc: dict, jac: dict) -> str | None:
@@ -2084,7 +2305,9 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
         if best is not None and best["status"] == "converged":
             def jacobian_at(x):
                 key = m.key(x)
-                if key not in best["jacobians"]:
+                if key not in best["jacobians"] and len(m.curves) > 1:
+                    best["jacobians"][key] = m.several_jacobian(x, jac)
+                elif key not in best["jacobians"]:
                     pts, combine = _difference_points(np.asarray(x, dtype=float), jac["step"], jac["scheme"])
                     got = m.evaluate([x, *pts])
                     best["jacobians"][key] = combine(got[0], got[1:])
@@ -2218,10 +2441,9 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
              "parameters": [parameters[j].name for j in cv.takes], "output_noise": cv.noise,
              "noise_source": cv.noise_source, "data_scale": None, "not_determined": [], "goodness_of_fit": None,
              "noise_scale": None, "disagreement": None} for cv in m.curves]
-        for b in blocks:
-            dis = b.get("disagreement")
-            if dis and dis["testable"] and dis["probability"] < MISFIT_PROBABILITY:
-                disagreeing.append(b["name"])
+        flagged = [(b["disagreement"]["holm"]["round"], b["name"]) for b in blocks
+                   if b.get("disagreement") and b["disagreement"].get("holm")]
+        disagreeing.extend(name for _, name in sorted(flagged))
         if unc is not None:
             for d in unc["not_determined"]:
                 if len(d["parameters"]) == 1 and len(d.get("scaled", {})) == 1:
