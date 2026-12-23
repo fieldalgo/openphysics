@@ -125,7 +125,8 @@ solenoid in a 10 mm cube, on one thread:
 - It is used only when the document asks for it. A size is never a reason to change the solver by itself.
 - It takes linear documents without magnets and needs PyAMG (`pip install "galerkin[amg]"`). A `bh_model`, a
   `remanent_flux_density` or a missing PyAMG is refused before meshing.
-- The summary's `solver` gives the path taken, the iterations and the last relative correction. An iteration that is
+- The summary's `solver` gives the path taken, the iterations and the last relative correction with the limit it is
+  held to, which grows with the ratio of the permeabilities up to 1e-10. An iteration that is
   not accepted falls back to the direct solve, and the printed lines and the summary (`"path": "direct-fallback"`)
   say so.
 
@@ -134,8 +135,14 @@ and compared with the memory available: the machine's, or what a container's lim
 is refused, naming `solver` where the document can use it, because the system would end the process without an error.
 Between 0.6 and 1.5 times the solve runs, after a note on the standard error stream. An `hx-pcg` document whose direct
 solve would be refused does not fall back; it is refused if its iteration is not accepted. Where the available
-memory cannot be read, as on macOS, nothing is refused or noted. The estimate was 0.64 to 1.25 times the measured peak on
-eight documents it was not fitted to, so a solve can run out of memory after a note, or rarely without one.
+memory cannot be read, as on macOS, nothing is refused or noted. The memory of an `hx-pcg` solve itself is not checked: it
+is smaller, 1.6 GiB at 500,194 unknowns, but one that does not fit is ended by the system without a note.
+
+The estimate, against 0.7 to 1.5 times the measured peak on documents it was not fitted to: registered, not met. A
+first formula gave 2.17 times the peak on a flat slab. One with the flatness of the body gave 0.64 to 1.25 times on
+eight documents, two of them below 0.7: the fill of the factor jumps between close sizes of one shape, which the
+number of edges does not show. So a solve can run out of memory after a note, or rarely without one. The note's limit
+of 0.6 was chosen after these results and has not been checked on new documents.
 
 ## B-H curves
 
