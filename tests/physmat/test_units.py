@@ -2506,6 +2506,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
+    # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
+    # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
+    # 721 and 916 until then.
+    assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     assert len(units._ENTRIES) == 741 and len(names) == 993
 
 
