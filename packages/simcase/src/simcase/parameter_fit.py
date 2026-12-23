@@ -87,6 +87,9 @@ OFFSET_RATIO = 10
 AT_BOUND = 1e-6
 #: a fit is converged only when the Gauss-Newton step at its optimum is at most this many standard errors
 CONVERGED_STEP = 0.1
+#: at the optimum, the step of parameter j is h x max(|value_j|, VALUE_STEP_FLOOR x range_j) in SI (amendment 5,
+#: section 3): relative to the value, not to the bounds
+VALUE_STEP_FLOOR = 1e-3
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
 MISFIT_PROBABILITY = 0.01
 MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
@@ -1454,7 +1457,7 @@ class _Model:
         self._execute(new)
         return [self.runs_of[(cv.index, cv.sub(self.key(u)))][:2] for cv, u in pairs]
 
-    def several_jacobian(self, u, jac: dict, retest: bool = False):
+    def several_jacobian(self, u, jac: dict, retest: bool = False, factors=None):
         """With two curves or more (amendment 3): column j of curve c is the secant over 0.1 of the range when c is
         linear in parameter j (tested by a second difference: once, at the search's first Jacobian; and again at
         this point when ``retest``, for the polish and the uncertainty, amendment 3a), else a central difference
@@ -1493,8 +1496,9 @@ class _Model:
         plan = []
         for cv in self.curves:
             ratio = max(1.0, cv.offset_ratio or 1.0)
-            h = min(max((cv.noise * ratio) ** (1 / 3), EPS ** (1 / 3)), MAX_STEP)
+            h_curve = min(max((cv.noise * ratio) ** (1 / 3), EPS ** (1 / 3)), MAX_STEP)
             for j in cv.takes:
+                h = h_curve if factors is None else h_curve * float(factors[j])
                 if linear[(cv.index, j)]:
                     t = secant(j)
                     plan.append((cv, j, "secant", t, [moved(j, t)]))
@@ -2056,6 +2060,12 @@ def _polish(model: _Model, best: dict, parameters, jacobian_at, rounds: int = 3)
         best["polished"] = best.get("polished", 0) + 1     # the start's own cost stays the search's
 
 
+def _value_factors(parameters, x):
+    """max(|value_j| / range_j, VALUE_STEP_FLOOR) of each parameter at the scaled point ``x``."""
+    import numpy as np
+    return np.array([max(abs(float(p.si(float(x[j])))) / p.range, VALUE_STEP_FLOOR) for j, p in enumerate(parameters)])
+
+
 def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settings: dict, jac: dict) -> dict:
     """The linearized covariance, intervals and identifiability at the optimum ``x`` (scaled)."""
     import numpy as np
@@ -2180,7 +2190,8 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     step = np.linalg.lstsq(J[:, free] / norms[free], -r, rcond=None)[0] / norms[free]
     # a step is small when it is within 0.1 standard error, or within the difference step (the output-noise level):
     # with exact data every standard error is about 0
-    allowed = [max(CONVERGED_STEP * math.sqrt(max(cov[a, a], 0.0)), jac["step"] * ranges[free[a]])
+    steps = jac.get("covariance_steps") or [jac["step"]] * n
+    allowed = [max(CONVERGED_STEP * math.sqrt(max(cov[a, a], 0.0)), steps[free[a]] * ranges[free[a]])
                for a in range(len(free))]
     worst = max(range(len(free)), key=lambda a: abs(step[a]) / allowed[a] if allowed[a] > 0 else 0.0)
     if abs(step[worst]) > allowed[worst] and cov[worst, worst] > 0:
@@ -2517,8 +2528,29 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
                 _polish(m, best, parameters, jacobian_at)
             except _Stop as stop:
                 best["status"], best["message"] = stop.status, str(stop)
+
+            def jacobian_final(x):
+                """At the optimum, each step relative to the parameter's value (amendment 5, section 3)."""
+                factors = _value_factors(parameters, x)
+                jac["covariance_steps"] = [float(jac["step"] * f) for f in factors]
+                key = ("value", m.key(x))
+                if len(m.curves) > 1:
+                    if key not in m.final_jacobians:
+                        m.final_jacobians[key] = m.several_jacobian(x, jac, retest=True, factors=factors)
+                    return m.final_jacobians[key]
+                if key not in best["jacobians"]:
+                    pts, combine = _difference_points(np.asarray(x, dtype=float), jac["step"] * factors, jac["scheme"])
+                    got = m.evaluate([x, *pts])
+                    best["jacobians"][key] = combine(got[0], got[1:])
+                return best["jacobians"][key]
         if best is not None and best["status"] == "converged":
-            uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings, jac)
+            try:
+                uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_final, settings,
+                                           jac)
+            except _Stop as stop:
+                best["status"], best["message"] = stop.status, str(stop)
+                uncertainty = None
+        if best is not None and best["status"] == "converged" and uncertainty is not None:
             unseen = _unseen(m, parameters, best, uncertainty, jac)
             if unseen:
                 uncertainty["stopped_early"] = unseen
