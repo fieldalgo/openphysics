@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,9 @@ import pytest
 
 import simcase
 from simcase import Document, DocumentError
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from acoustics2d_runs import run_once  # noqa: E402  (shared with the 2D acoustics page's tests: one run per document)
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 
@@ -26,13 +30,13 @@ def _example(name):
 @pytest.mark.parametrize("name", ["porous_lined_duct", "thermoviscous_resonator", "thermoviscous_slit"])
 def test_the_split_route_equals_run(name):
     d = _example(name)
-    a = simcase.run(Document.from_dict(copy.deepcopy(d)), verbose=False)
-    b = simcase.solve_thermoviscous2d(d, simcase.thermoviscous2d_mesh(d))
+    a = run_once(d)
+    b = simcase.solve_thermoviscous2d(copy.deepcopy(d), simcase.thermoviscous2d_mesh(copy.deepcopy(d)))
     aa, bb = a.arrays(), b.arrays()
     assert list(aa) == list(bb)
     for k in aa:
         assert np.array_equal(aa[k], bb[k], equal_nan=True) and aa[k].dtype == bb[k].dtype, k
-    sa, sb = a.summary(), b.summary()
+    sa, sb = copy.deepcopy(a.summary()), copy.deepcopy(b.summary())
     for s in (sa, sb):
         s.pop("timing", None)
     assert sa == sb
