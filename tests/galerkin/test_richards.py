@@ -27,7 +27,8 @@ import richards_references as rr
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 from galerkin import richards
-from galerkin.richards import ExponentialGardner, VanGenuchtenMualem, solve_richards, solve_steady_richards
+from galerkin.richards import (ExponentialGardner, RichardsConvergenceError, VanGenuchtenMualem, solve_richards,
+                               solve_steady_richards)
 
 HERE = Path(__file__).parent
 
@@ -491,3 +492,26 @@ def test_g2_refusals():
     with pytest.raises(ValueError, match="facing against gravity"):
         solve_steady_richards(up, soil=rc.FD_SOIL, gravity_direction=rc.DOWN, free_drainage=("top",),
                               prescribed_pressure_head={"bottom": 0.0})
+
+
+def test_g2_convergence_failures_raise_richards_convergence_error():
+    # The registered G2 case fails in its first half step or its second (t = 1800 or 3600 s, a plain float in the
+    # message). The two non-convergence cases raise RichardsConvergenceError (a ValueError); every other refusal stays a plain
+    # ValueError, so a caller can tell a failed solve from invalid input.
+    assert issubclass(RichardsConvergenceError, ValueError) and "RichardsConvergenceError" in richards.__all__
+    with pytest.raises(RichardsConvergenceError, match=r"^solve_richards: the step to t = (1800|3600)\.0 s failed "
+                                                       r"after 1 halvings: "):
+        solve_richards(rc.strip(1.0, 200), soil=rc.CELIA, gravity_direction=rc.DOWN, time=[0.0, 3600.0],
+                       initial_pressure_head=-10.0, prescribed_pressure_head={"top": -0.75}, iteration_limit=2,
+                       step_halvings=1)
+    with pytest.raises(RichardsConvergenceError, match=r"^solve_steady_richards: no converged solution at "
+                                                       r"continuation step 1 of 4: "):
+        solve_steady_richards(small_strip(), soil=rc.FD_SOIL, gravity_direction=rc.DOWN,
+                              inward_volumetric_flux={"top": 0.5e-5}, free_drainage=("bottom",),
+                              initial_pressure_head=-1.0, iteration_limit=1)
+    for refusal in (lambda: solve_richards(small_strip(), **kw(gravity_direction=(0.0, -2.0))),
+                    lambda: solve_steady_richards(small_strip(), soil=rc.FD_SOIL, gravity_direction=rc.DOWN,
+                                                  inward_volumetric_flux={"top": 1e-6})):
+        with pytest.raises(ValueError) as error:
+            refusal()
+        assert not isinstance(error.value, RichardsConvergenceError)
