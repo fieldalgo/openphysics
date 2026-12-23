@@ -1,0 +1,288 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.fsi3d: the pieces of the steady 3D fluid–structure coupling on small meshes (default run).
+
+Gates registered before the coupled solver was written (2026-12-23):
+- T (identity): for random fluid interface forces F and solid interface vertex fields v,
+  sum F . (T v) = sum (T^T F) . v within 1e-12 relative;
+- the 3D mesh extension reproduces an affine motion within 1e-12 (uniform stiffness on any mesh; the 1/volume
+  stiffness on a mesh of equal volumes, where it is the same operator);
+- F1 on a coupled state: the loads handed to the solid sum to the fluid's interface force within 1e-13 per
+  component relative to the total;
+- the refusals of amendment 2, item 8, and the input checks.
+The slab and duct gates (S, B, F, R) are in test_fsi3d_slab.py and test_fsi3d_plate.py (slow) and in runs of the
+study outside the test suite.
+"""
+import warnings
+
+import numpy as np
+import pytest
+
+import fsi3d_cases as c3
+from galerkin import fsi3d
+from galerkin import _navier_stokes3d_common as ns_common
+from galerkin import _stokes3d_common as common
+from galerkin.fsi import FsiConvergenceError
+from galerkin.mesh3d import Mesh3D
+from galerkin.navier_stokes3d import solve_navier_stokes_3d
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+RHO, MU = 1000.0, 1.0
+SUPPORTS = {"wall": (0.0, 0.0, 0.0), "side": (None, None, 0.0)}
+
+
+def _solve(mesh=None, **kw):
+    base = dict(mass_density=RHO, dynamic_viscosity=MU, prescribed_velocity=c3.small_channel_conditions(0.05),
+                youngs_modulus=2e3, poisson_ratio=0.3, prescribed_displacement=SUPPORTS)
+    base.update(kw)
+    return fsi3d.solve_fsi_steady_3d(c3.small_channel() if mesh is None else mesh, **base)
+
+
+@pytest.fixture(scope="module")
+def coupled():
+    return _solve()
+
+
+def _interface():
+    mesh = c3.small_channel()
+    fluid, fmap = fsi3d.region_submesh_3d(mesh, "fluid")
+    _solid, smap = fsi3d.region_submesh_3d(mesh, "solid")
+    return fsi3d._Interface(QuadraticMesh3D(fluid), fmap, smap)
+
+
+def test_t_transfer_is_the_transpose_of_the_interpolation(record_property):
+    iface = _interface()
+    rng = np.random.default_rng(20261223)
+    worst = 0.0
+    for _ in range(5):
+        F = rng.standard_normal((len(iface.nodes), 3))
+        v = rng.standard_normal((len(iface.vertices), 3))
+        left = float(np.sum(F * iface.interpolate(v)))
+        right = float(np.sum(iface.transpose(F) * v))
+        worst = max(worst, abs(left - right) / max(abs(left), np.sum(np.abs(F * iface.interpolate(v)))))
+    record_property("relative_error", worst)
+    assert worst <= 1e-12, worst
+
+
+def test_t_midpoints_take_the_mean_and_send_half_to_each_end():
+    iface = _interface()
+    assert len(iface.midpoints) > 0
+    v = np.zeros((len(iface.vertices), 3))
+    v[0] = (1.0, 2.0, 3.0)
+    T = iface.interpolate(v)
+    k = len(iface.vertices)
+    touching = np.any(iface.ends == 0, axis=1)
+    assert np.allclose(T[k:][touching], 0.5 * v[0], rtol=0, atol=0)
+    assert np.allclose(T[k:][~touching], 0.0, rtol=0, atol=0)
+    F = np.zeros((len(iface.nodes), 3))
+    F[k] = (2.0, 4.0, 6.0)
+    load = iface.transpose(F)
+    a, b = iface.ends[0]
+    assert np.array_equal(load[a], [1.0, 2.0, 3.0]) and np.array_equal(load[b], [1.0, 2.0, 3.0])
+    assert np.count_nonzero(np.any(load != 0, axis=1)) == 2
+
+
+def _affine(points):
+    A = np.array([[0.3, -0.1, 0.2], [0.05, 0.4, -0.3], [-0.2, 0.1, 0.25]])
+    return points @ A.T + np.array([0.01, -0.02, 0.03])
+
+
+@pytest.mark.parametrize("weighting,mesh", [("uniform", "split"), ("uniform", "grid"), ("volume", "grid")])
+def test_extension_reproduces_an_affine_motion(weighting, mesh, record_property):
+    if mesh == "split":
+        fluid, _ = fsi3d.region_submesh_3d(c3.small_channel(), "fluid")      # centroid-split tetrahedra too
+        volumes = fluid.volumes()
+        assert np.ptp(volumes) > 0.1 * volumes.max()
+    else:
+        nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 5), np.linspace(0, 0.5, 4), np.linspace(0, 0.3, 4))
+        fluid = Mesh3D(nodes, tets)
+    boundary = np.unique(fluid.outward_boundary_faces())
+    held = np.zeros((fluid.num_nodes, 3), dtype=bool)
+    held[boundary] = True
+    exact = _affine(np.asarray(fluid.nodes))
+    motion = fsi3d._Extension(fluid, held, weighting).motion(np.where(held, exact, 0.0))
+    error = float(np.max(np.abs(motion - exact)) / np.max(np.abs(exact)))
+    record_property("relative_error", error)
+    assert error <= 1e-12, error
+
+
+def test_extension_slides_in_a_slip_plane():
+    """A component left free on a face is not held: an in-plane affine motion of the interface moves the slip
+    faces' nodes in their plane, and their held normal component stays zero."""
+    nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 5), np.linspace(0, 1, 5), np.linspace(0, 0.2, 3))
+    mesh = Mesh3D(nodes, tets)
+    boundary = np.unique(mesh.outward_boundary_faces())
+    on_side = (np.abs(nodes[:, 2]) < 1e-12) | (np.abs(nodes[:, 2] - 0.2) < 1e-12)
+    held = np.zeros((mesh.num_nodes, 3), dtype=bool)
+    held[boundary] = True
+    held[on_side & ~((np.abs(nodes[:, 0]) < 1e-12) | (np.abs(nodes[:, 0] - 1) < 1e-12)
+                     | (np.abs(nodes[:, 1]) < 1e-12) | (np.abs(nodes[:, 1] - 1) < 1e-12)), :2] = False
+    exact = np.column_stack([0.1 * nodes[:, 1], -0.05 * nodes[:, 0], np.zeros(len(nodes))])
+    motion = fsi3d._Extension(mesh, held, "uniform").motion(np.where(held, exact, 0.0))
+    assert np.max(np.abs(motion - exact)) <= 1e-12 * np.max(np.abs(exact))
+    assert np.max(np.abs(motion[on_side, 2])) == 0.0
+
+
+def test_the_residual_force_is_the_solvers_momentum_residual():
+    fluid, _ = fsi3d.region_submesh_3d(c3.small_channel(), "fluid")
+    bc = dict(c3.small_channel_conditions(0.05), interface=(0.0, 0.0, 0.0))
+    flow = solve_navier_stokes_3d(fluid, mass_density=RHO, dynamic_viscosity=MU, prescribed_velocity=bc)
+    residual, convective = fsi3d._momentum_residual(flow.mesh, flow.velocity, flow.pressure, RHO, MU)
+    setup = common.Setup(flow.mesh, MU, bc, None, None)
+    system = ns_common.System(setup, ns_common.density(flow.mesh, RHO))
+    u = np.asarray(flow.velocity).ravel()
+    assembled = setup.problem.A @ u + system.oseen(u) @ u + setup.problem.B.T @ np.asarray(flow.pressure)
+    scale = np.max(np.abs(residual))
+    assert np.max(np.abs(assembled - residual.ravel())) <= 1e-12 * scale
+    assert np.max(np.abs(residual.ravel()[setup.free])) <= 1e-10 * scale
+    # F4's identity: the held rows' forces sum to the convective integral
+    held = residual.ravel()[setup.keys]
+    sums = np.array([held[setup.keys % 3 == i].sum() for i in range(3)])
+    drag = abs(fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RHO, dynamic_viscosity=MU)[0])
+    assert np.max(np.abs(sums - convective)) <= 1e-8 * drag
+
+
+def test_coupled_state_balances_and_transfers_exactly(coupled, record_property):
+    r = coupled
+    assert r.coupling_history[-1] <= 1e-8 and len(r.coupling_history) <= 10
+    total = r.fluid_interface_force.sum(axis=0)
+    f1 = float(np.max(np.abs(r.interface_force.sum(axis=0) - total)) / np.linalg.norm(total))
+    record_property("f1", f1)
+    assert f1 <= 1e-13, f1
+    # the fluid's interface force is minus its residual on the interface nodes of the returned flow
+    force = fsi3d.fluid_boundary_force_3d(r.flow, "interface", mass_density=RHO, dynamic_viscosity=MU)
+    assert np.allclose(force, total, rtol=1e-12, atol=0)
+    # solid equilibrium: the reactions balance the applied loads
+    load_norm = np.linalg.norm(r.solid.applied_force)
+    assert np.linalg.norm(r.solid.reaction_force.sum(axis=0) + r.solid.applied_force.sum(axis=0)) <= 1e-9 * load_norm
+    applied = np.zeros((r.solid_mesh.num_nodes, 3))
+    applied[r.interface_vertices] = r.interface_force
+    assert np.array_equal(np.asarray(r.solid.applied_force), applied)
+    assert r.units["interface_force"] == "N"
+
+
+def test_aitken_reaches_the_same_state(coupled):
+    other = _solve(coupling="aitken")
+    a, b = np.asarray(coupled.solid.displacement), np.asarray(other.solid.displacement)
+    assert np.max(np.abs(a - b)) <= 1e-6 * np.max(np.abs(a))
+
+
+def test_an_unconverged_coupling_raises_with_its_history():
+    with pytest.raises(FsiConvergenceError) as err:
+        _solve(iteration_limit=1)
+    assert len(err.value.history) == 2 and "did not converge in 1" in str(err.value)
+
+
+def test_an_inverted_tetrahedron_is_refused(monkeypatch):
+    """The extension's motion of the second iteration is pushed across a cell: the moved mesh inverts."""
+    calls = []
+    original = fsi3d._Extension.motion
+
+    def pushed(self, values):
+        out = original(self, values)
+        calls.append(1)
+        if len(calls) == 2:
+            free = int(np.flatnonzero(~self.held[:, 0])[0])
+            out[free, 0] += 1.0
+        return out
+    monkeypatch.setattr(fsi3d._Extension, "motion", pushed)
+    with pytest.raises(FsiConvergenceError, match="inverts or collapses tetrahedron .* iteration 1") as err:
+        _solve()
+    assert len(err.value.history) == 1
+
+
+def test_a_failed_solid_solve_is_a_coupling_error():
+    with pytest.raises(FsiConvergenceError, match="solid solve failed") as err:
+        _solve(youngs_modulus=0.5)
+    assert type(err.value.__cause__).__name__ == "HyperelasticConvergenceError"
+
+
+def _two_apart():
+    nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 3), np.linspace(0, 1, 2), np.linspace(0, 1, 2))
+    far = nodes + np.array([5.0, 0.0, 0.0])
+    mesh = Mesh3D(np.vstack([nodes, far]), np.vstack([tets, tets + len(nodes)]),
+                  regions=np.repeat([0, 1], len(tets)), region_names=["fluid", "solid"])
+    faces = mesh.outward_boundary_faces()
+    return Mesh3D(mesh.nodes, mesh.tets, regions=mesh.regions, region_names=mesh.region_names,
+                  tagged_faces={"wall": faces})
+
+
+def _retagged(mesh, rename=None, extra_region=False):
+    tagged = {(rename.get(k, k) if rename else k): v for k, v in mesh.tagged_faces.items()}
+    regions, names = mesh.regions.copy(), list(mesh.region_names)
+    if extra_region:
+        far = np.flatnonzero(mesh.nodes[mesh.tets].mean(axis=1)[:, 0] > 0.5)
+        regions[far[regions[far] == 0]] = 2
+        names.append("baffle")
+    return Mesh3D(mesh.nodes, mesh.tets, regions=regions, region_names=names, tagged_faces=tagged)
+
+
+@pytest.mark.parametrize("case,kw,error,words", [
+    ("apart", {}, ValueError, "share no interface"),
+    ("interface-tag", {}, ValueError, "reserved"),
+    ("third-region", {}, ValueError, "baffle"),
+    ("enclosed", dict(prescribed_velocity=dict(c3.small_channel_conditions(0.05), outflow=(0.0, 0.0, 0.0))),
+     ValueError, "enclosed"),
+    ("plain", dict(prescribed_velocity={"inflow": (0.1, 0.0, 0.0), "interface": (0.0, 0.0, 0.0)}), ValueError,
+     "reserved"),
+    ("plain", dict(prescribed_velocity={"ceiling": (0.0, 0.0, 0.0)}), ValueError, "ceiling"),
+    ("plain", dict(prescribed_displacement={"floor": (0.0, 0.0, 0.0)}), ValueError, "floor"),
+    ("plain", dict(prescribed_displacement={"interface": (0.0, 0.0, 0.0)}), ValueError, "interface"),
+    ("plain", dict(prescribed_displacement={"wall": (0.0, 0.0)}), ValueError, "three components"),
+    ("plain", dict(prescribed_displacement={"wall": (None, None, None)}), ValueError, "at least one"),
+    ("plain", dict(mass_density=-1.0), ValueError, "mass_density"),
+    ("plain", dict(dynamic_viscosity="1 Pa s"), TypeError, "dynamic_viscosity"),
+    ("plain", dict(fluid_region="water"), ValueError, "water"),
+    ("plain", dict(coupling="newton"), ValueError, "coupling"),
+    ("plain", dict(mesh_stiffness="area"), ValueError, "mesh_stiffness"),
+    ("plain", dict(iteration_limit=0), ValueError, "iteration_limit"),
+    ("plain", dict(relative_tolerance=0.0), ValueError, "relative_tolerance"),
+    ("plain", dict(solver="cg"), ValueError, "solver"),
+], ids=["apart", "interface-tag", "third-region", "enclosed", "interface-velocity", "velocity-tag",
+        "displacement-tag", "displacement-interface", "two-components", "all-free", "density", "text", "region",
+        "coupling", "stiffness", "limit", "tolerance", "solver"])
+def test_refusals(case, kw, error, words):
+    mesh = {"apart": _two_apart, "interface-tag": lambda: _retagged(c3.small_channel(), {"outflow": "interface"}),
+            "third-region": lambda: _retagged(c3.small_channel(), extra_region=True)}.get(case, c3.small_channel)()
+    if case == "apart":
+        kw = dict(prescribed_velocity={}, prescribed_displacement={"wall": (0.0, 0.0, 0.0)})
+    with pytest.raises(error, match=words):
+        _solve(mesh, **kw)
+
+
+def test_a_mesh_without_regions_is_refused():
+    nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 2), np.linspace(0, 1, 2), np.linspace(0, 1, 2))
+    with pytest.raises(ValueError, match="regions"):
+        _solve(Mesh3D(nodes, tets))
+
+
+def test_direct_above_the_warning_size_warns_with_the_memory(monkeypatch):
+    monkeypatch.setattr(fsi3d, "DIRECT_WARNING_UNKNOWNS", 100)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(FsiConvergenceError):
+            _solve(iteration_limit=1)
+    messages = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
+    assert len(messages) == 1 and "GiB" in messages[0] and "gmres" in messages[0]
+    assert fsi3d.estimated_direct_memory_gib(115_700) == pytest.approx(9.2)
+
+
+def test_region_submesh_3d_tags_the_interface_outward():
+    mesh = c3.small_channel()
+    fluid, fmap = fsi3d.region_submesh_3d(mesh, "fluid")
+    solid, smap = fsi3d.region_submesh_3d(mesh, "solid")
+    fluid.check()
+    solid.check()
+    a = np.sort(fmap[fluid.tagged_faces["interface"]], axis=1)
+    b = np.sort(smap[solid.tagged_faces["interface"]], axis=1)
+    assert len(a) and np.array_equal(np.unique(a, axis=0), np.unique(b, axis=0))
+    assert fluid.num_tets + solid.num_tets == mesh.num_tets
+
+
+def test_fluid_boundary_force_3d_input_checks(coupled):
+    with pytest.raises(ValueError, match="NavierStokes3DResult"):
+        fsi3d.fluid_boundary_force_3d(coupled, "interface", mass_density=RHO, dynamic_viscosity=MU)
+    with pytest.raises(ValueError, match="nowhere"):
+        fsi3d.fluid_boundary_force_3d(coupled.flow, "nowhere", mass_density=RHO, dynamic_viscosity=MU)
+    both = fsi3d.fluid_boundary_force_3d(coupled.flow, ("interface", "wall"), mass_density=RHO, dynamic_viscosity=MU)
+    assert both.shape == (3,) and np.all(np.isfinite(both))
