@@ -1628,9 +1628,13 @@ class FrameNonlinearResult(ResultSurface):
     residual_history (S,) arrays of the scaled residual norm at each iteration; rounding_floor (S, 2) the floors of
     the force test (N) and of the increment test (m); negative_eigenvalue_count (S,) of the symmetric part of the
     scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False);
-    negative_eigenvalue_count_determined (S,) True where that count was computed and is known: above the dense limit
-    (3000 free unknowns) the count is taken among the 12 eigenvalues nearest 0, and when all of them are negative
-    (or the eigensolver fails) it is not determined: -1 there, the stability of that state unknown; tangent_asymmetry
+    negative_eigenvalue_count_determined (S,) True where that count was computed and is known; inertia_method (S,)
+    how it was counted: "dense" (LDLᵀ, up to 3000 free unknowns), "lanczos" (above: verified by Lanczos, the
+    eigenvalues nearest 0 taken until the most negative one reaches the smallest eigenvalue; a count that cannot be
+    verified stops the solve with FrameNonlinearError, none is guessed), "" when critical_points is False;
+    near_singular (S,) True where, above 3000 free unknowns, the symmetric tangent has an eigenvalue |μ| ≤
+    1e-10 ‖K_s‖∞ by a verified bound (‖K_s v‖ of a unit eigenvector found): the state is critical, its sign is
+    rounding, and no count is given (-1, not determined); tangent_asymmetry
     (S,) ‖K − Kᵀ‖/‖K‖ of the scaled free tangent; indicator_disagreement (S,) True where the two indicators changed
     differently since the previous state; stop_reason, why the path ended: "load_factors" (load control, every
     load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
@@ -1667,6 +1671,8 @@ class FrameNonlinearResult(ResultSurface):
     critical_points: tuple = ()
     warnings: tuple = ()
     negative_eigenvalue_count_determined: np.ndarray | None = None
+    inertia_method: np.ndarray | None = None
+    near_singular: np.ndarray | None = None
 
 
 class FrameNonlinearError(RuntimeError):
@@ -1851,7 +1857,8 @@ def _nonlinear_result(system, model, out, control):
         np.array([r.floors for r in recs]), np.array([r.count for r in recs], int),
         np.array([r.sign for r in recs], int), np.array([r.asymmetry for r in recs]),
         np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings),
-        np.array([r.count_determined for r in recs], bool))
+        np.array([r.count_determined for r in recs], bool), np.array([r.inertia_method for r in recs], "<U8"),
+        np.array([r.near_singular for r in recs], bool))
 
 
 def _bar_frame(reference, axis):

@@ -11,6 +11,7 @@ import tracemalloc
 
 import numpy as np
 import pytest
+import scipy.linalg as la
 import scipy.sparse as sp
 
 import frame3d_nonlinear_cases as cases
@@ -77,12 +78,13 @@ def test_the_sparse_tangent_keeps_its_pattern_along_the_path(monkeypatch):
 
 def test_no_dense_tangent_is_made_above_the_dense_limit():
     """A load step of a space grid with 3,264 free unknowns (above DENSE_LIMIT) peaks below half of one dense
-    tangent, 8 n² bytes (the dense assembly peaked at 449 MB here, five dense matrices)."""
+    tangent, 8 n² bytes (the dense assembly peaked at 449 MB here, five dense matrices). The critical points are
+    off: this is the assembly's memory, and the count's is measured on the large grids of the study."""
     nodes, members, held, loads, n = cases.space_grid(3, 4)
     assert n > nl.DENSE_LIMIT
     tracemalloc.start()
     try:
-        r = solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[0.05], **loads)
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[0.05], critical_points=False, **loads)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -113,3 +115,92 @@ def test_a_path_with_sparse_tangents_is_the_dense_path(monkeypatch, case):
         [(p.kind, p.after_step) for p in dense.critical_points]
     np.testing.assert_allclose([p.load_factor for p in sparse.critical_points],
                                [p.load_factor for p in dense.critical_points], rtol=1e-9)
+
+
+# ------------------------------------------------------------------------------------------- the count above the limit
+
+def _known(negative, positive, seed=0):
+    """A sparse symmetric matrix of known eigenvalues: consecutive pairs of them turned by a random rotation (2×2
+    blocks), under a random symmetric permutation, as CSC."""
+    rng = np.random.default_rng(seed)
+    w = rng.permutation(np.r_[negative, positive])
+    n = len(w)
+    blocks = []
+    for i in range(0, n - 1, 2):
+        c, s = np.cos(a := rng.uniform(0, np.pi)), np.sin(a)
+        q = np.array([[c, -s], [s, c]])
+        blocks.append(q @ np.diag(w[i:i + 2]) @ q.T)
+    if n % 2:
+        blocks.append(np.array([[w[-1]]]))
+    p = rng.permutation(n)
+    return sp.csc_matrix(sp.csr_matrix(la.block_diag(*blocks))[p][:, p])
+
+
+def test_method_b_counts_negative_eigenvalues_farther_from_0_than_positive_ones():
+    """Three negative eigenvalues near -10 behind 300 positive ones from 0.1 to 1000 (geometric): the 12 nearest 0 are
+    all positive, so the old count gave 0. Method B takes more until it reaches λ_min and gives 3."""
+    k = _known([-10.0, -11.0, -12.0], np.geomspace(0.1, 1000.0, 300))
+    count = nl.inertia(k, dense_limit=10)
+    assert count == 3 and count.method == "lanczos" and not count.critical
+    assert nl.inertia(k) == 3 and nl.inertia(k).method == "dense"
+
+
+def test_method_b_counts_0_when_the_smallest_eigenvalue_is_positive():
+    k = _known([], np.linspace(1.0, 5.0, 300))
+    assert nl.inertia(k, dense_limit=10) == 0
+
+
+def test_a_tangent_singular_to_rounding_is_critical_not_a_count():
+    """Amendment 1: |μ| ≈ 1e-12 of the largest, of either sign: "critical", no count (-1)."""
+    for tiny in (1e-12, -1e-12):
+        k = _known([-0.3, -0.2], np.r_[tiny, np.linspace(0.5, 1.0, 300)])
+        count = nl.inertia(k, dense_limit=10)
+        assert count == -1 and count.critical
+    k = _known([-0.3, -0.2], np.r_[1e-6, np.linspace(0.5, 1.0, 300)])   # far above 1e-10: a count
+    assert nl.inertia(k, dense_limit=10) == 2
+
+
+def test_past_method_bs_limit_the_count_is_an_error_not_a_guess():
+    """299 negative eigenvalues of 301 and λ_min the farthest from 0: the sets reach n − 2 without it, above the
+    size where all are taken at once."""
+    k = _known(-np.linspace(1.0, 50.0, 299), [0.5, 0.6])
+    assert k.shape[0] > nl.LANCZOS_ALL
+    with pytest.raises(nl.CountError, match="do not reach the smallest one"):
+        nl.inertia(k, dense_limit=10)
+
+
+def _arch(**arc):
+    from test_frame3d_nonlinear_control import shallow_arch
+    nodes, members, held, force, crown = shallow_arch(chords=8)
+    return solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
+                                    arc_length={"max_steps": 40, **arc})
+
+
+def test_the_result_says_which_method_counted_each_state(monkeypatch):
+    dense = _arch()
+    assert set(dense.inertia_method) == {"dense"} and not dense.near_singular.any()
+    monkeypatch.setattr(nl, "DENSE_LIMIT", 0)
+    sparse = _arch()
+    assert set(sparse.inertia_method) == {"lanczos"} and not sparse.near_singular.any()
+    assert np.array_equal(sparse.negative_eigenvalue_count, dense.negative_eigenvalue_count)
+    assert dense.negative_eigenvalue_count.max() >= 1
+
+
+def test_a_count_that_cannot_be_verified_stops_the_path_naming_the_state(monkeypatch):
+    from galerkin.frame3d import FrameNonlinearError
+    monkeypatch.setattr(nl, "DENSE_LIMIT", 0)
+    calls = []
+
+    def fail_third(ksym, _f=nl.lanczos_count):
+        calls.append(1)
+        if len(calls) == 3:
+            raise nl.CountError("the smallest eigenvalue did not converge (injected)")
+        return _f(ksym)
+
+    monkeypatch.setattr(nl, "lanczos_count", fail_third)
+    with pytest.raises(FrameNonlinearError, match=r"could not be verified: the smallest eigenvalue did not converge "
+                                                  r"\(injected\); no count is guessed") as info:
+        _arch()
+    assert "at the converged state at load factor" in str(info.value)
+    path = info.value.path                                  # the states before it, each with its count
+    assert len(path.load_factor) >= 1 and (path.negative_eigenvalue_count >= 0).all()

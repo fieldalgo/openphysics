@@ -654,20 +654,114 @@ def jacobi_scaled(kff):
     return _congruence(kff, s), s
 
 
-#: above DENSE_LIMIT the negative eigenvalues are counted among this many eigenvalues of K_s nearest 0 (``eigsh``)
-SPARSE_COUNT_EIGENVALUES = 12
+#: a symmetric tangent with an eigenvalue |μ| ≤ CRITICAL ‖K_s‖∞, by a verified bound, is critical: the sign of that
+#: eigenvalue is rounding, so above DENSE_LIMIT no count is given for it (amendment 1 of the sparse count)
+CRITICAL = 1e-10
+#: method B takes the eigenvalues nearest 0 in sets of this many, doubled until the count is verified
+LANCZOS_FIRST = 12
+#: method B's verification: the most negative eigenvalue found must reach λ_min (1 − LANCZOS_REACH)
+LANCZOS_REACH = 1e-8
+#: up to this many unknowns, method B takes all eigenvalues at once when the sets reach n − 2 (ARPACK takes at most
+#: n − 2); above it, a count that is not verified by then is an error
+LANCZOS_ALL = 200
+
+
+class Count(int):
+    """A negative-eigenvalue count (-1 when none is given) with the method that gave it ("dense", "ldl-diag",
+    "lanczos") and ``critical`` True when the tangent is singular to rounding (no count given)."""
+
+    def __new__(cls, value, method, critical=False):
+        out = super().__new__(cls, value)
+        out.method, out.critical = method, critical
+        return out
+
+
+class CountError(PathError):
+    """Internal: method B could not verify a count (``indicators`` stops the path with the state named)."""
+
+
+def _infinity_norm(k):
+    return float(abs(k).sum(axis=1).max()) if k.shape[0] else 0.0
+
+
+def _bound(ksym, vector):
+    """‖K_s v‖ for a unit v: an upper bound on the smallest |eigenvalue| of K_s (verified, whatever v is)."""
+    v = vector / np.linalg.norm(vector)
+    return float(np.linalg.norm(ksym @ v))
+
+
+def lanczos_count(ksym):
+    """Method B: the verified Lanczos count of a sparse symmetric matrix, as a Count, or CountError.
+
+    λ_min by ``eigsh(which="SA", k=1)``; when λ_min ≥ 0 the count is 0. Otherwise the k eigenvalues nearest 0 (shift
+    and invert at 0, one sparse LU), k = 12, 24, 48, … up to n − 2, until the most negative one found is at most
+    λ_min (1 − 1e-8) and a positive one is found: all the negative eigenvalues are then among them. Up to LANCZOS_ALL
+    unknowns all eigenvalues are taken when k reaches n − 2. The state is critical (no count) when an eigenvector
+    found gives ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
+    n = ksym.shape[0]
+    norm = _infinity_norm(ksym)
+    floor = CRITICAL * norm
+    if n <= 2 or (n - 2 < LANCZOS_FIRST and n <= LANCZOS_ALL):
+        return _all_count(ksym, floor)
+    ksym = sp.csc_matrix(ksym)
+    v0 = np.random.default_rng(0).standard_normal(n)
+    try:
+        lam, vec = spla.eigsh(ksym, k=1, which="SA", v0=v0, **arpack_rng("eigsh"))
+    except (spla.ArpackError, RuntimeError, ValueError) as exc:
+        raise CountError(f"the smallest eigenvalue did not converge ({exc})") from None
+    lam_min = float(lam[0])
+    if not math.isfinite(lam_min):
+        raise CountError("the smallest eigenvalue is not finite")
+    if lam_min >= 0:
+        if _bound(ksym, vec[:, 0]) <= floor:
+            return Count(-1, "lanczos", True)
+        return Count(0, "lanczos")
+    _FACTORIZATIONS[0] += 1
+    try:
+        lu = spla.splu(ksym)
+    except RuntimeError as exc:
+        if "singular" in str(exc):                     # exactly singular: critical
+            return Count(-1, "lanczos", True)
+        raise CountError(f"the factorization at 0 failed ({exc})") from None
+    op = spla.LinearOperator((n, n), matvec=lu.solve, dtype=float)
+    k = LANCZOS_FIRST
+    while True:
+        k = min(k, n - 2)
+        try:
+            vals, vecs = spla.eigsh(ksym, k=k, sigma=0.0, which="LM", OPinv=op, v0=v0, **arpack_rng("eigsh"))
+        except (spla.ArpackError, RuntimeError, ValueError) as exc:
+            raise CountError(f"the {k} eigenvalues nearest 0 did not converge ({exc})") from None
+        if not np.all(np.isfinite(vals)):
+            raise CountError(f"the {k} eigenvalues nearest 0 are not all finite")
+        nearest = int(np.argmin(np.abs(vals)))
+        if _bound(ksym, vecs[:, nearest]) <= floor:
+            return Count(-1, "lanczos", True)
+        negative = vals[vals < 0]
+        if negative.size and negative.min() <= lam_min * (1.0 - LANCZOS_REACH) and np.any(vals > 0):
+            return Count(int(negative.size), "lanczos")
+        if k == n - 2:
+            if n <= LANCZOS_ALL:
+                return _all_count(ksym, floor)
+            raise CountError(f"the {k} eigenvalues nearest 0 (n − 2) do not reach the smallest one, {lam_min:.6g}")
+        k *= 2
+
+
+def _all_count(ksym, floor):
+    """Every eigenvalue of a small matrix (method B's end, up to LANCZOS_ALL unknowns)."""
+    w, v = la.eigh(_dense(ksym), check_finite=False)
+    if w.size and _bound(ksym, v[:, int(np.argmin(np.abs(w)))]) <= floor:
+        return Count(-1, "lanczos", True)
+    return Count(int(np.sum(w < 0)), "lanczos")
 
 
 def inertia(ksym, dense_limit=None):
-    """The number of negative eigenvalues of a symmetric matrix (Sylvester's law: the negative pivots of LDLᵀ), or
-    -1 when it is not determined. Up to DENSE_LIMIT unknowns (``dense_limit``, for tests) the count is exact; above,
-    it is the number of negative values among the SPARSE_COUNT_EIGENVALUES eigenvalues nearest 0, which is the
-    count only when some of them are positive: when all are negative, or ``eigsh`` fails, the count is not
-    determined (-1). A negative eigenvalue farther from 0 than a positive one of those is still missed: the count
-    is then too small, which no test here detects."""
+    """The number of negative eigenvalues of a symmetric matrix, as a Count. Up to DENSE_LIMIT unknowns
+    (``dense_limit``, for tests) the negative pivots of the dense LDLᵀ (Sylvester's law; method "dense"). Above, the
+    verified Lanczos count (``lanczos_count``, method "lanczos"): -1 with ``critical`` when the matrix is singular to
+    rounding, CountError when it cannot be verified; no count is guessed."""
     n = ksym.shape[0]
     if n == 0:
-        return 0
+        return Count(0, "dense")
     if n <= (DENSE_LIMIT if dense_limit is None else dense_limit):
         _FACTORIZATIONS[0] += 1
         _, d, _ = la.ldl(_dense(ksym), lower=True, check_finite=False)
@@ -680,17 +774,8 @@ def inertia(ksym, dense_limit=None):
             else:
                 count += int(d[i, i] < 0)
                 i += 1
-        return count
-    try:
-        vals = spla.eigsh(sp.csc_matrix(ksym), k=min(SPARSE_COUNT_EIGENVALUES, n - 2), sigma=0.0, which="LM",
-                          v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
-                          **arpack_rng("eigsh"))
-    except (spla.ArpackError, RuntimeError, ValueError):
-        return -1
-    negative = int(np.sum(vals < 0))
-    if not np.all(np.isfinite(vals)) or negative == len(vals):
-        return -1
-    return negative
+        return Count(count, "dense")
+    return lanczos_count(ksym)
 
 
 def smallest_eigenvalue(ksym):
@@ -753,6 +838,8 @@ class Converged:
         self.tangent = None
         self.count = -1
         self.count_determined = False
+        self.inertia_method = ""
+        self.near_singular = False
         self.sign = 0
         self.asymmetry = math.nan
 
@@ -890,8 +977,16 @@ def indicators(system, conv, enabled):
     if not enabled:
         return
     conv.sign = conv.free_factor(system).sign
-    conv.count = inertia(scaled_symmetric(system, kff))
+    try:
+        count = inertia(scaled_symmetric(system, kff))
+    except CountError as exc:
+        raise StateError(f"the negative-eigenvalue count of the symmetric tangent at the converged state at load "
+                         f"factor {conv.load_factor:.9g} could not be verified: {exc}; no count is guessed (the "
+                         "states before it are in the error's path)") from None
+    conv.count = int(count)
     conv.count_determined = conv.count >= 0
+    conv.inertia_method = getattr(count, "method", "")
+    conv.near_singular = bool(getattr(count, "critical", False))
 
 
 def check_singular(system, conv):

@@ -229,7 +229,9 @@ ever returned.
   `rounding_floor` (S, 2), the floors of the force test (N) and of the increment test (m);
 - `negative_eigenvalue_count` and `determinant_sign` (S,), the two critical-point indicators;
   `negative_eigenvalue_count_determined` (S,), True where the count is known (-1 and False where it is not: see
-  Indicators below); `indicator_disagreement` (S,), True where they changed differently since the previous state;
+  Indicators below); `inertia_method` (S,), how each count was taken (`"dense"`, `"lanczos"`, `""` when not
+  computed); `near_singular` (S,), True where the symmetric tangent is singular to rounding above the dense limit
+  (critical, no count); `indicator_disagreement` (S,), True where they changed differently since the previous state;
   `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
 - `stop_reason`, why the path ended: `"load_factors"` (load control, every load factor solved),
   `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
@@ -367,12 +369,17 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   - Both floors are reported with every state (`rounding_floor`).
 - **Critical points.** They are evaluated at converged states only.
   - **Indicators.** The number of negative eigenvalues of the symmetric part of the scaled tangent K_s, from its
-    LDLᵀ inertia (Bunch–Kaufman; above 3000 unknowns, among its 12 eigenvalues nearest zero). And the sign of det K
-    from the LU. Above 3000 unknowns the count is not determined when all 12 of those eigenvalues are negative, or
-    when the eigensolver fails: the state's count is then -1 with `negative_eigenvalue_count_determined` False, its
-    stability unknown, and the critical points are found from the sign of det K alone. A negative eigenvalue
-    farther from zero than a positive one among the 12 is still missed, and nothing detects it. det alone misses an even number of simultaneous crossings; the count catches them when K is
-    symmetric.
+    LDLᵀ inertia (Bunch–Kaufman) up to 3000 free unknowns. And the sign of det K from the LU. det alone misses an
+    even number of simultaneous crossings; the count catches them when K is symmetric.
+  - **The count above 3000 unknowns** is verified by Lanczos (`inertia_method` "lanczos"): λ_min of K_s
+    (`eigsh`, smallest algebraic), then the eigenvalues nearest zero (shift and invert at 0) in sets of 12, 24, 48,
+    … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found; all the negative
+    eigenvalues are then among them. A count that cannot be verified that way (the eigensolver does not converge,
+    or n − 2 eigenvalues do not reach λ_min) stops the solve with `FrameNonlinearError` naming the state; no
+    count is guessed. When an eigenvector found gives ‖K_s v‖ ≤ 1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue
+    nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
+    with `negative_eigenvalue_count_determined` False, and the critical points are found from the sign of det K
+    there. The Lanczos count costs more than LDLᵀ when the negative eigenvalues are many or spread out.
   - **Planar runs with moments.** There K_s is not K, so its count is reported, not trusted. The moment-loaded
     circle's K_s gains negative eigenvalues near ψ = π while det K keeps its sign.
   - **Placement.** A change of either indicator between two converged states is placed by bisection on the arc
