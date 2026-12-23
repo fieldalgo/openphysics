@@ -158,7 +158,9 @@ fn separation(a: &kernel::Body, fa: usize, b: &kernel::Body, fb: usize) -> Optio
 /// normal is turned outward by the face's normal at one of its interior points.
 fn geometry(body: &kernel::Body) -> Result<Vec<Option<Geometry>>, Error> {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-    let inside = plc::face_points(body).map_err(Error::from)?;
+    // an inside point of each plane face only: the point orients its normal, and a curved face's is never read
+    let plane = |f: usize| matches!(kernel::face_surface_kind(body, f), K::Analytic(S::Plane { .. }));
+    let inside = plc::face_points_where(body, &plane).map_err(Error::from)?;
     (0..body.face_count())
         .map(|f| {
             Ok(match kernel::face_surface_kind(body, f) {
