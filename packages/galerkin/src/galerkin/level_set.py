@@ -63,6 +63,7 @@ _SURFACE_TENSION_SCHEMES = ("explicit", "semi_implicit")
 _REDISTANCING = ("geometric", "interface_preserving", "p2_closest")
 _SURFACE_TENSION_FORCES = ("laplace_beltrami", "balanced")
 _REDISTANCE_WHEN = ("always", "gradient")
+_CAPILLARY_TIME_STEP = ("refuse", "warn")
 _CLOSEST_BAND = 3.0               # p2_closest: dofs within 3 eps of the contour
 _CLOSEST_ITERATIONS = 8
 _RELOCATIONS = 3                  # p2_closest: re-solves on the element that holds the point (amendment 4)
@@ -864,7 +865,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                          initial_velocity=None, reinitialization_interval=1,
                          area_correction=False, surface_tension_scheme="explicit", redistancing="geometric",
                          newton_jacobian="exact", surface_tension_force="laplace_beltrami",
-                         redistance_when="always") -> TwoPhaseFlowResult:
+                         redistance_when="always", capillary_time_step="refuse") -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
 
@@ -893,6 +894,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
+    capillary_time_step: "refuse" (the default) or "warn". With explicit surface tension a step above the capillary
+        bound sqrt(rho_mean h^3 / (2 pi sigma)) (rho_mean the mean of the two densities, h the longest mesh edge)
+        grows spurious currents without bound, so it raises ValueError naming the bound; "warn" runs it with a
+        RuntimeWarning instead. With surface_tension_scheme="semi_implicit" such a step always warns (the term
+        delays the growth, it does not stop it).
     Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
     """
     _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
@@ -914,6 +920,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     jacobian = _choice(newton_jacobian, "newton_jacobian", _NEWTON_JACOBIANS)
     force = _choice(surface_tension_force, "surface_tension_force", _SURFACE_TENSION_FORCES)
     when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
+    step_rule = _choice(capillary_time_step, "capillary_time_step", _CAPILLARY_TIME_STEP)
     if prescribed_velocity is not None and not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if slip_walls is not None and (isinstance(slip_walls, str) or not isinstance(slip_walls, Sequence)):
@@ -942,6 +949,17 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         u_before = np.asarray(previous_velocity, dtype=float)
         if u_before.shape != (n2, 2) or not np.all(np.isfinite(u_before)):
             raise ValueError(f"previous_velocity must be finite ({n2}, 2) values at the P2 dofs")
+    if sigma:
+        bound = float(np.sqrt(0.5*(rho_in + rho_out)*space.h**3/(2*np.pi*sigma)))
+        if dt > bound*(1 + 1e-12):
+            text = (f"the time step {dt:.4g} s exceeds the explicit capillary bound sqrt(rho_mean h^3/(2 pi sigma)) = "
+                    f"{bound:.4g} s, above which spurious currents grow without bound")
+            if scheme == "semi_implicit" or step_rule == "warn":
+                warnings.warn(text + ("; semi_implicit delays that growth, it does not stop it" if scheme ==
+                                      "semi_implicit" else ""), RuntimeWarning, stacklevel=2)
+            else:
+                raise ValueError(text + f": use a step of at most {bound:.4g} s, or capillary_time_step=\"warn\" to "
+                                 "run it anyway")
     target = space.measures(phi)[0]
     velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
     if continued:
