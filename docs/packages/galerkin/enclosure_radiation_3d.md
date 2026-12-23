@@ -98,22 +98,29 @@ the outer wall against sigma (T1⁴ − T2⁴) A1, which is exact here:
 Two icospheres (0.5 and 1.0 m, emissivity 0.8, 1000 and 990 K) lose 39 % of their exchange to the ambient at level 0 and
 15 % at level 1.
 
+A narrow gap is worse than its open fraction suggests: at 1000 and 950 K a gap of 0.05 (side 0.9) gives −42 % at n = 1 and
++7.3 % at n = 2; a gap of 0.02 gives −37 % at n = 1 and 2 and −1.3 % at n = 3.
+
 `solve_steady_heat_3d` then gives an `EnclosureBalanceWarning` (a `UserWarning`, in `galerkin.thermal3d`); no result
 changes. Faces are judged in groups that see each other. A group is warned about when all three hold:
 
-1. its open area fraction, `sum(A_i f_i) / sum(A_i)`, is at most 2 % (a negative one is impossible, so it counts too);
+1. it is closed: the exterior faces around the empty region it looks into are all listed and that region is bounded; or
+   its open area fraction, `sum(A_i f_i) / sum(A_i)`, is at most 2 % (a negative one is impossible, so it counts too);
 2. a row sum before symmetrization differs from 1 by more than 1e-6 (they agree to 1e-9 where nothing is hidden);
 3. the heat between its faces and the ambient, netted per tag, exceeds 3 % of the heat the faces exchange with each
-   other, or of 1 % of what they emit if they exchange less.
+   other; or that of one tag exceeds 3 % of what the tag exchanges, if it exchanges at least 1 % of what it emits.
 
-On the black cases above the ratio of the first two heats in 3 equals the error of the wall's heat to the digits shown.
-The 1 % of the emission is for surfaces at one temperature, which exchange nothing: they are warned about when the loss
-exceeds 3e-4 of their emission.
+Closed is read from the mesh: faces joined by shared edges form surfaces, a surface of negative volume (wound out of the
+solid) is the wall of a cavity, and any other lies in the smallest cavity around it or in open space. For the black cube
+the first two heats in 3 are in the ratio of the error of the wall's heat, to the digits shown. If sigma T⁴ varies by less
+than 1 % over the group (T by 0.25 %), its loss is compared with 1 % of its emission when it exchanges less: isothermal
+surfaces exchange nothing, and are warned about when the loss exceeds 3e-4 of their emission. One warning is given a solve,
+for the largest ratio; it names the tags and says how many other enclosures have the same problem.
 
-**A real opening of up to 2 % looks the same**, so the message asks: if there is one, the heat through it is real and the
-warning can be ignored. If there is none, use smaller faces on and around the partly hidden surfaces, or give an
-`ambient_temperature` close to the temperature of the surfaces: with 990 K instead of 300 K the errors of the 990 K row
-are below 1e-9.
+**Faces that are not closed by the mesh may have a real opening**, so the message then asks: if there is one of up to
+2 %, the heat through it is real and the warning can be ignored. Otherwise use smaller faces on and around the partly
+hidden surfaces, no larger than a narrow gap is wide, or give an `ambient_temperature` close to the temperature of the
+surfaces: with 990 K instead of 300 K the errors of the 990 K row are below 1e-9.
 
 ## Cost and size
 
@@ -179,9 +186,17 @@ view factor matrix as a shared input: temperatures agree to 4.0e-15 and exchange
 - The radiosity is resolved per face, not per surface; patch-constant radiosity.
 - A closed enclosure with hidden parts exchanges heat with the ambient temperature through the error of its row sums:
   −84 %, −14 % and +5 % of the net heat in the example [above](#balance-of-a-closed-enclosure).
-  `EnclosureBalanceWarning` does not see an error under 3 % (a cube of side 0.35, off centre, 800 and 790 K, n = 2: +1.8 %,
-  silent), one hidden by the 1 % floor (the same with 795 K: +3.7 %, silent), an enclosure with a real opening above 2 %,
-  or errors that cancel within one tag. With emissivities of 0.1 its ratio is a sign of a large error, not its size: 350 %
-  where the heats are off by +180 % and −800 %. `enclosure_view_factors_3d` gives no warning.
+  `EnclosureBalanceWarning` does not see:
+  - an error under 3 % (a cube of side 0.35, off centre, 800 and 790 K, n = 2: +1.8 %);
+  - surfaces within 0.25 % in temperature whose loss is under 3e-4 of their emission (the cube of side 0.5 at 300.7 and
+    300 K, ambient 280 K, n = 3: +5.4 %);
+  - the error of hidden faces in an enclosure that also has a real opening above 2 %, or an unlisted face (side 0.9, half
+    of one outer wall not listed, 1000 and 950 K: the heat into the listed wall is 24.7 kW at n = 1 and 45.5 kW at n = 3);
+  - bodies that touch without sharing nodes: their surfaces are not joined, so only the 2 % decides (the −42 % above is
+    then silent);
+  - errors that cancel within one tag, and a tag that exchanges less than 1 % of what it emits.
+
+  With emissivities of 0.1 its ratio is a sign of a large error, not its size: 350 % where the heats are off by +180 % and
+  −800 %. `enclosure_view_factors_3d` gives no warning.
 - Steady 3D heat only: no transient solve, no participating medium, no spectral or directional
   properties, no specular reflection.

@@ -39,7 +39,8 @@ from ._thermal3d import fully_prescribed_tag
 from .core.checks import finite_scalar
 
 __all__ = ["MAX_DEPTH", "MAX_FACES", "PIECES", "SPLIT_RATIO", "EnclosureBalanceWarning", "EnclosureRadiation3D",
-           "check_size", "closure_balance", "enclosure_radiation_3d", "view_factor_areas", "warn_closure"]
+           "check_size", "closure_balance", "enclosed_faces", "enclosure_radiation_3d", "view_factor_areas",
+           "warn_closure"]
 
 SPLIT_RATIO = 0.25        # split a source sub-triangle while diameter > SPLIT_RATIO * distance (registered)
 MAX_DEPTH = 6             # at most this many four-way splits (registered)
@@ -50,12 +51,13 @@ _REL = 1e-12              # relative geometric tolerance (of the mesh size)
 _EXACT_ROWS = 1e-6        # raw row sums this close to 1 belong to a closed cavity with nothing hidden
 _CLOSED = 0.02            # largest open fraction of a group of faces taken as closed but for the discretisation
 _LARGE_LOSS = 0.03        # heat exchanged with the ambient over the heat exchanged between the faces
-_ISOTHERMAL = 0.01        # of the emission: the least exchange the loss is compared with
+_ISOTHERMAL = 0.01        # emission alike to this share: the loss is compared with at least this share of it
+_SAMPLES = 32             # faces of a surface whose centroids are tested against a cavity wall
 
 
 class EnclosureBalanceWarning(UserWarning):
-    """An almost closed enclosure exchanges, with its ambient temperature, heat that is not small against the
-    heat its surfaces exchange with each other: a real small opening, or the error of the view factors."""
+    """A closed or almost closed enclosure exchanges, with its ambient temperature, heat that is not small against
+    the heat its surfaces exchange with each other: the error of the view factors, or a real small opening."""
 
 
 def check_size(count):
@@ -329,10 +331,11 @@ class EnclosureRadiation3D(EnclosureRadiation):
     """The radiating triangles of one solve, with the interface of ``galerkin._radiation3d.SurfaceRadiation3D``.
 
     ``faces`` (F,3), ``emissivity`` and ``ambient`` (F,7) (constants per face); ``af`` the raw (F,F) A_i F_ij;
-    ``tags`` the tag of each face (None: one tag).
+    ``tags`` the tag of each face (None: one tag); ``enclosed`` a callable giving ``enclosed_faces`` of the faces,
+    called only when a warning depends on it (None: no face is known to be enclosed).
     """
 
-    def __init__(self, n, faces, area, emissivity, ambient, af, tags=None):
+    def __init__(self, n, faces, area, emissivity, ambient, af, tags=None, enclosed=None):
         faces = np.asarray(faces, dtype=int)
         weights = area[:, None]*RULE_WEIGHTS[None, :]
         q = len(RULE_WEIGHTS)
@@ -341,65 +344,155 @@ class EnclosureRadiation3D(EnclosureRadiation):
         self.faces = faces
         self.area = area
         self.tags = [""]*len(faces) if tags is None else list(tags)
+        self.enclosed = enclosed
+
+
+def _surfaces(faces):
+    """The surface (faces joined by shared edges) of each of the (B,3) wound faces, and whether every edge is run
+    through as often in one direction as in the other (every surface is watertight)."""
+    edges = np.stack([faces, np.roll(faces, -1, axis=1)], axis=2).reshape(-1, 2)
+    forward = edges[:, 0] < edges[:, 1]
+    _unique, edge = np.unique(np.sort(edges, axis=1), axis=0, return_inverse=True)
+    edge = edge.ravel()
+    watertight = not np.any(np.bincount(edge, weights=np.where(forward, 1.0, -1.0)))
+    incidence = csr_array((np.ones(len(edge)), (np.repeat(np.arange(len(faces)), 3), edge)))
+    return connected_components(incidence@incidence.T, directed=False)[1], watertight
+
+
+def _inside(points, triangles):
+    """Whether most of the points (K,3) lie inside the closed surface of the (M,3,3) triangles (winding number)."""
+    winding = []
+    for x in points:
+        r = triangles-x
+        d = np.linalg.norm(r, axis=2)
+        above = np.einsum("md,md->m", r[:, 0], np.cross(r[:, 1], r[:, 2]))
+        below = d.prod(axis=1)+sum(np.einsum("md,md->m", r[:, i], r[:, j])*d[:, k]
+                                   for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)))
+        winding.append(abs(float(np.sum(2*np.arctan2(above, below))))/(4*np.pi))
+    return float(np.mean(winding)) > 0.5
+
+
+def enclosed_faces(nodes, patches, blockers):
+    """(P,) whether each listed face looks into a bounded empty region whose whole boundary is listed: no opening.
+
+    ``blockers`` are all exterior faces of the mesh, wound out of the solid as ``patches`` are. A surface of negative
+    volume is the wall of a cavity; one of positive volume, the outside of a body, lies in the smallest cavity that
+    contains it, or in open space. Surfaces that touch without sharing nodes are separate surfaces.
+    """
+    p = np.asarray(nodes, dtype=float)
+    blockers = np.asarray(blockers, dtype=int)
+    p = p-p[blockers[0, 0]]
+    surface, watertight = _surfaces(blockers)
+    out = np.zeros(len(patches), dtype=bool)
+    if not watertight:
+        return out
+    listed = {tuple(sorted(f)) for f in np.asarray(patches).tolist()}
+    known = np.array([tuple(sorted(f)) in listed for f in blockers.tolist()])
+    corners = p[blockers]
+    count = surface.max()+1
+    volume = np.bincount(surface, weights=np.linalg.det(corners)/6)
+    members = [np.flatnonzero(surface == k) for k in range(count)]
+    low = np.array([corners[m].min(axis=(0, 1)) for m in members])
+    high = np.array([corners[m].max(axis=(0, 1)) for m in members])
+    walls = np.flatnonzero(volume < 0)
+    walls = walls[np.argsort(-volume[walls])]                                  # the smallest cavity first
+    region = np.where(volume < 0, np.arange(count), -1)
+    for k in np.flatnonzero(volume >= 0):
+        some = members[k][np.linspace(0, len(members[k])-1, min(_SAMPLES, len(members[k]))).astype(int)]
+        centres = corners[some].mean(axis=1)
+        for wall in walls:
+            if (np.all(low[wall] <= high[k]) and np.all(high[wall] >= low[k])
+                    and _inside(centres, corners[members[wall]])):
+                region[k] = wall
+                break
+    closed = np.ones(count+1, dtype=bool)                                      # by region; the last is open space
+    closed[-1] = False
+    closed[region[surface[~known]]] = False
+    index = {tuple(sorted(f)): k for k, f in enumerate(blockers.tolist())}
+    return np.array([closed[region[surface[index[tuple(sorted(f))]]]] for f in np.asarray(patches).tolist()])
 
 
 def closure_balance(enclosure, temperature):
     """What each group of faces that see each other exchanges with its ambient, at the solved temperature.
 
-    A list of dicts, one per group: ``open_fraction`` (of the group's area; negative when row sums exceed 1),
-    ``row_defect`` (largest |1 - row sum| before symmetrization), ``row_sums`` (smallest and largest that the solve
-    used) and, in W, ``lost`` and ``gained`` (to and from the ambient, summed per tag), ``exchanged`` (between the
-    faces) and ``emitted``.
+    A list of dicts, one per group: ``faces`` (indices), ``open_fraction`` (of the group's area; negative when row
+    sums exceed 1), ``row_defect`` (largest |1 - row sum| before symmetrization), ``row_sums`` (smallest and largest
+    that the solve used), ``uneven`` (largest relative difference of sigma T^4), in W ``lost`` and ``gained`` (to and
+    from the ambient, summed per tag), ``exchanged`` (between the faces) and ``emitted``, and ``tags``: {tag: (net
+    heat to the ambient, sum over its faces of the magnitude of the heat exchanged with the group, emitted)}.
     """
     area, open_fraction = enclosure.area, enclosure.open_fraction
     J, G = enclosure.radiosity(temperature), enclosure.irradiation(temperature)
     ambient = area*open_fraction*(J-SIGMA*enclosure.ambient[:, 0]**4)
     between = np.abs(area*(J-G)-ambient)
-    emitted = area*enclosure.eps*enclosure.emission(temperature)
+    emission = enclosure.emission(temperature)
+    emitted = area*enclosure.eps*emission
     defect = np.abs(1.0-enclosure.lf.sum(axis=1)/area)
-    _names, tag = np.unique(enclosure.tags, return_inverse=True)
+    names, tag = np.unique(enclosure.tags, return_inverse=True)
     count, group = connected_components(csr_array(enclosure.view_factor > 0), directed=False)
     out = []
     for g in range(count):
         at = np.flatnonzero(group == g)
-        net = np.bincount(tag[at], weights=ambient[at])
-        out.append({"open_fraction": float(open_fraction[at]@area[at]/area[at].sum()),
+        net, heat, own = (np.bincount(tag[at], weights=v[at]) for v in (ambient, between, emitted))
+        out.append({"faces": at, "open_fraction": float(open_fraction[at]@area[at]/area[at].sum()),
                     "row_defect": float(defect[at].max()),
                     "row_sums": (float(1.0-open_fraction[at].max()), float(1.0-open_fraction[at].min())),
+                    "uneven": float(1.0-emission[at].min()/emission[at].max()),
                     "lost": float(net[net > 0].sum()), "gained": float(-net[net < 0].sum()),
-                    "exchanged": 0.5*float(between[at].sum()), "emitted": float(emitted[at].sum())})
+                    "exchanged": 0.5*float(between[at].sum()), "emitted": float(emitted[at].sum()),
+                    "tags": {str(names[k]): (float(net[k]), float(heat[k]), float(own[k]))
+                             for k in np.unique(tag[at])}})
     return out
 
 
+def _largest_share(balance):
+    """(ratio, tag or None, lost, gained, exchanged): the largest share that the heat to and from the ambient is of
+    the heat exchanged between the faces, for the whole group or for one of its tags."""
+    lost, gained, exchanged = balance["lost"], balance["gained"], balance["exchanged"]
+    scale = max(exchanged, _ISOTHERMAL*balance["emitted"]) if balance["uneven"] < _ISOTHERMAL else exchanged
+    best = ((lost+gained)/scale if scale > 0 else 0.0, None, lost, gained, exchanged)
+    for tag, (net, heat, emitted) in balance["tags"].items():
+        if heat > 0 and heat >= _ISOTHERMAL*emitted and abs(net)/heat > best[0]*(1+1e-6):
+            best = (abs(net)/heat, tag, max(net, 0.0), max(-net, 0.0), heat)
+    return best
+
+
 def warn_closure(enclosure, temperature, *, stacklevel):
-    """``EnclosureBalanceWarning`` for the group of faces with the largest loss among those that are closed but for
-    at most ``_CLOSED`` of their view, whose raw row sums are not exact, and whose exchange with the ambient exceeds
-    ``_LARGE_LOSS`` of the exchange between them (of ``_ISOTHERMAL`` of their emission if that is larger)."""
-    worst, largest = None, _LARGE_LOSS
+    """``EnclosureBalanceWarning`` for the group of faces with the largest share (``_largest_share``) above
+    ``_LARGE_LOSS`` among those whose raw row sums are not exact and that are closed: by the surfaces they form
+    (``enclosed_faces``), or but for at most ``_CLOSED`` of their view."""
+    found, enclosed = [], None
     for b in closure_balance(enclosure, temperature):
-        if b["row_defect"] <= _EXACT_ROWS or b["open_fraction"] > _CLOSED:
+        share = _largest_share(b)
+        if b["row_defect"] <= _EXACT_ROWS or share[0] <= _LARGE_LOSS:
             continue
-        scale = max(b["exchanged"], _ISOTHERMAL*b["emitted"])
-        ratio = (b["lost"]+b["gained"])/scale if scale > 0 else 0.0
-        if ratio > largest:
-            worst, largest = b, ratio
-    if worst is None:
+        if enclosed is None:
+            enclosed = (np.zeros(len(enclosure.area), dtype=bool) if enclosure.enclosed is None
+                        else enclosure.enclosed())
+        whole = bool(np.all(enclosed[b["faces"]]))
+        if whole or b["open_fraction"] <= _CLOSED:
+            found.append((share, whole, b))
+    if not found:
         return
-    b, (low, high) = worst, worst["row_sums"]
-    lost, gained, exchanged = b["lost"], b["gained"], b["exchanged"]
+    (_ratio, tag, lost, gained, exchanged), whole, b = max(found, key=lambda entry: entry[0][0])
+    low, high = b["row_sums"]
+    names = [repr(name) for name in b["tags"]]
+    names = ", ".join(names[:4])+(f" and {len(names)-4} more" if len(names) > 4 else "")
     heat = " and ".join(f"{what} {value:.3g} W {where}" for value, what, where in (
         (lost, "lose", "to"), (gained, "take", "from")) if value > 0.01*(lost+gained))
-    share = (f", {(lost+gained)/exchanged:.0%} of" if lost+gained < 10*exchanged
-             else ", more than ten times")
-    above = (", and a sum above 1 is impossible: that part is an error of the view factors" if high > 1+_EXACT_ROWS
+    share = (f", {(lost+gained)/exchanged:.0%} of" if lost+gained < 10*exchanged else ", more than ten times")
+    above = ("; a sum above 1 is impossible: that part is an error of the view factors" if high > 1+_EXACT_ROWS
              else "")
+    cause = ("These faces enclose a cavity without an opening, so none of this heat is real: it is the" if whole else
+             "Is there a real opening this small? If not, this heat is an")
+    others = f" ({len(found)-1} more of the enclosures in this solve have the same problem.)" if len(found) > 1 else ""
     warnings.warn(
-        f"enclosure_radiation: the view factors of faces that see each other add up to {1-b['open_fraction']:.2%} of a "
-        f"closed enclosure (row sums {low:.4f} to {high:.4f}{above}). Through the difference they {heat} their "
-        f"ambient_temperature{share} the {exchanged:.3g} W they exchange with each other. Is there a real opening "
-        "this small? If not, this heat is an error of the view factors of partly hidden faces: use smaller faces "
-        "there, or an ambient_temperature close to the temperature of the surfaces",
-        EnclosureBalanceWarning, stacklevel=stacklevel+1)
+        f"enclosure_radiation: the view factors of the faces of {names} that see each other add up to "
+        f"{1-b['open_fraction']:.2%} of a closed enclosure (row sums {low:.4f} to {high:.4f}{above}). Through the "
+        f"difference {'they' if tag is None else f'the faces of {tag!r}'} {heat} their ambient_temperature{share} the "
+        f"{exchanged:.3g} W they exchange with the other faces. {cause} error of the view factors of partly hidden "
+        "faces: use smaller faces there, no larger than a narrow gap is wide, or an ambient_temperature close to the "
+        f"temperature of the surfaces.{others}", EnclosureBalanceWarning, stacklevel=stacklevel+1)
 
 
 def _faces(mesh, mapping, prescribed, exterior):
@@ -474,7 +567,8 @@ def enclosure_radiation_3d(mesh, exterior_faces, prescribed, mapping):
     check_size(len(faces))
     patches, blockers, area = oriented(mesh, faces)
     af = view_factor_areas(mesh.nodes, patches, blockers) if np.any(eps > 0) else np.zeros((len(faces),) * 2)
-    return EnclosureRadiation3D(mesh.num_nodes, patches, area, eps, ambient, af, tags)
+    return EnclosureRadiation3D(mesh.num_nodes, patches, area, eps, ambient, af, tags,
+                                lambda: enclosed_faces(mesh.nodes, patches, blockers))
 
 
 def view_factors(mesh, tags):
