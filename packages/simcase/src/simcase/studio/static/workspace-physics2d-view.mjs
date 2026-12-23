@@ -17,7 +17,7 @@ import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './work
 
 registerAdapter(FLOW_ADAPTER);registerAdapter(TOPOLOGY_ADAPTER);registerAdapter(HOMOGENIZATION_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4;
+const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4,LONG_MS=15*60*1000;
 
 /** A log-axis line of the convergence history as SVG. */
 export function historySvg(h,{width=320,height=150}={}){
@@ -70,17 +70,18 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  const job=running={model,doc,id:null,stop:false},before=leaving;let cancelled=false;job.end=new Promise(r=>{job.ended=r;});render();
+  const job=running={model,doc,id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.end=new Promise(r=>{job.ended=r;});render();
   try{
    await before;                                   // the server runs one at a time: the run left behind ends first
    if(job.stop){cancelled=true;return;}
    job.id=(await ctx.request('/api/physics2d/run',{doc:job.doc})).run;
    if(job.stop)await stopOnServer(job);            // cancelled, or left behind, before the server had named the run
-   const url=`/api/physics2d/runs/${encodeURIComponent(job.id)}`;let status,silent=0;
+   const url=`/api/physics2d/runs/${encodeURIComponent(job.id)}`;let status,silent=0,told=false;
    for(;;){
     try{status=await ctx.get(url);silent=0;}
     catch(e){if(!(e instanceof TypeError))throw e;if(++silent>MAX_SILENT_POLLS)throw new Error(W.no_answer);}
     if(silent===0&&status.status!=='running')break;
+    if(!told&&Date.now()-job.since>LONG_MS){told=true;if(running===job){say(W.still_running);render();}}
     await new Promise(r=>setTimeout(r,silent?SILENT_MS:POLL_MS));
    }
    cancelled=status.status==='cancelled';
