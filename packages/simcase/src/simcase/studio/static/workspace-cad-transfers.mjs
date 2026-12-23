@@ -132,7 +132,7 @@ export function mountTransfers(host,record,state,{word,render=()=>{},title='',st
   const show=k=>{
    const surface=k?otherMeshSurface(record,k):null,m=maps.find(x=>x.key===k),mapName=m?word(m.en,m.ko):k;
    const lo=surface?.temperature_min,hi=surface?.temperature_max;
-   return drawCentreMap({kind:'transfer',key,map:k,title:`${title} · ${mapName}`,stale,word,render,viewers:state.viewers,surface,mapName,
+   return drawCentreMap({kind:'transfer',key,map:k,title:`${title} · ${mapName}`,stale,word,render,records:[record],viewers:state.viewers,surface,mapName,
     legend:surface?{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}`}:null,
     classes:{canvas:'cad-transfer-map-canvas',view:'cad-transfer-map',legend:'cad-transfer-map-legend'},
     aria:word('Saved field on another mesh of the run','실행의 다른 메시에 저장된 장')});
