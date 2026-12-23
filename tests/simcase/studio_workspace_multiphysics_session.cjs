@@ -43,6 +43,8 @@ const flat=x=>Array.isArray(x)?x.flatMap(flat):[x];
 test('SHA-256 equals node:crypto on the FIPS vectors and on 5 MB of mixed text',()=>{
  for(const text of ['','abc','abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq','a'.repeat(55),'a'.repeat(56),'a'.repeat(64),'é ⇄ n₀ 😀'.repeat(1000),'x'.repeat(5e6)+'Δn_eff'])
   assert.equal(M.sha256Hex(text),createHash('sha256').update(text,'utf8').digest('hex'));
+ for(let n=0;n<=200;n++){const bytes=Uint8Array.from({length:n},(_,i)=>(i*151+n*29)&255);      // every length of the last block
+  assert.equal(M.sha256Hex(bytes),createHash('sha256').update(bytes).digest('hex'),String(n));}
 });
 test('S1 module: -0.0, a subnormal, 1e308 and integers above 2^31 come back bit for bit; write, read, write is byte-identical',()=>{
  const special=[-0,5e-324,1e308,2**31+1,2**53-1,-1.5e-310,0.1+0.2,1e21,1e-7];
