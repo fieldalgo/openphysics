@@ -142,7 +142,7 @@ def test_b2_stacks_against_transfer_matrices(name, coordinates):
         air = AIR.at(frequency=frequency)
         for plate in (PLATE, 300 - 150j):
             z = of(plate, air) if isinstance(plate, PerforatedPlate) else plate
-            error = abs(strip(layers, {first: plate}, air, coordinates)[0] / stack(layers, {first: z}, air) - 1)
+            error = abs(strip(layers, {first: z if "foam" in first else plate}, air, coordinates)[0] / stack(layers, {first: z}, air) - 1)
             print(name, coordinates, frequency, error)
             assert error <= 1e-3
 
@@ -191,7 +191,7 @@ def parts(r, suffix=""):
 def test_b4_power(coordinates):
     layers = {"front": (None, 30 * MM), "foam": (FOAM, 24 * MM), "gap": (None, 27 * MM)}
     suffix, area = ("_per_depth", 6 * MM) if coordinates[0] == "c" else ("", np.pi * (6 * MM) ** 2)
-    _z, r = strip(layers, {"foam": PLATE, "gap": 100 - 20j}, AIR, coordinates, end=2 * ZC)
+    _z, r = strip(layers, {"foam": of(PLATE, AIR), "gap": 100 - 20j}, AIR, coordinates, end=2 * ZC)
     assert getattr(r, "acoustic_input_power" + suffix) == pytest.approx(parts(r, suffix), rel=1e-10)
     lost = getattr(r, "interior_impedance_dissipation" + suffix)
     assert set(lost) == {"under foam", "under gap"} and min(lost.values()) > 0
@@ -228,7 +228,7 @@ def test_b5_a_plate_on_the_lining_against_mode_matching(frequency):
     r = solve_boundary_layer_acoustics(
         mesh, **air.arguments(True), prescribed_acoustic_pressure={"left": 1.0}, specific_acoustic_impedance={"right": ZC},
         slip_walls=[t for t in mesh.boundary_edges if t not in ("left", "right", "plate")], porous_regions={"foam": material()},
-        interior_impedances={"plate": PLATE})
+        interior_impedances={"plate": of(PLATE, air)})
     v = r.acoustic_volume_velocity_per_depth["left"] / (20 * MM)
     arrives = 20 * MM * abs((1 - ZC * v) / 2) ** 2 / (2 * ZC)
     loss = -10 * np.log10(r.impedance_absorbed_power_per_depth / arrives)
@@ -352,6 +352,19 @@ def test_b9_interior_impedance_refusals_and_warnings():
         with pytest.warns(PerforatedPlateWarning, match=words) as caught:
             solve_half(mesh, plate)
         assert {w.filename for w in caught if issubclass(w.category, PerforatedPlateWarning)} == {__file__}
+
+
+@pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
+def test_a_plate_that_touches_an_absorber_is_refused(coordinates):
+    front, foam, gap = (None, 30 * MM), (FOAM, 24 * MM), (None, 27 * MM)
+    for layers, tag in (({"front": front, "foam": foam, "gap": gap}, "foam"), ({"front": front, "foam": foam, "gap": gap}, "gap")):
+        with pytest.raises(ValueError, match=f"under {tag}.*touches the porous region 'foam'.*gap of gas"):
+            strip(layers, {tag: PLATE}, AIR, coordinates)
+        strip(layers, {tag: of(PLATE, AIR)}, AIR, coordinates)                  # the caller's own number is the caller's
+    # one element of gas between them
+    spaced = {"front": front, "gap": (None, 3 * MM), "foam": foam}
+    z, _r = strip(spaced, {"gap": PLATE}, AIR, coordinates)
+    assert abs(z / stack(spaced, {"gap": of(PLATE, AIR)}, AIR) - 1) <= 1e-3
 
 
 def test_b10_without_interior_impedances_nothing_changes():
