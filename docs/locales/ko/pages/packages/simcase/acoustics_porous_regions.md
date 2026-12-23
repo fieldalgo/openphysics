@@ -155,4 +155,4 @@
 
 ## 한계
 
-타공판은 [따로](acoustics_perforated_plates.md) 놓습니다. 3D의 Studio 화면(2D 경계층 화면은 다공성 영역을 보입니다, [작업 공간](workspace.md#2d-화면의-경계층-손실-음향)) 및 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.
+타공판은 [따로](acoustics_perforated_plates.md) 놓습니다. 3D의 Studio 화면(2D 경계층 화면에서는 골격이 움직이는 것까지 흡음재를 더하고 고칩니다, [작업 공간](workspace.md#2d-화면의-경계층-손실-음향)) 및 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.
