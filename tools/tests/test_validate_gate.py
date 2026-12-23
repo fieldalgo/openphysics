@@ -207,7 +207,7 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
         call = job["steps"][-1]
         assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
         assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad,
-                                "processes": "${{ github.event_name == 'pull_request' && 2 || 1 }}"}
+                                "processes": "2"}
         assert name in jobs[GATE]["needs"] and "continue-on-error" not in job
     # Only the parts whose tests run the worker wait for it, and only they get it.
     assert jobs["linux-py312-cad-tests"]["needs"] == "cad-worker" and "needs" not in jobs["linux-py312-tests"]

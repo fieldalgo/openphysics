@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import venv
 import xml.etree.ElementTree as ET
 import zipfile
@@ -87,18 +88,23 @@ def load_shards():
     return module
 
 
-def shard_files(tests, shard):
+def shard_files(tests, shard, processes=1):
     """The test files of part K of N under tests/, as paths relative to its parent.
 
     Whole files are assigned from every file pytest collects by default, so the parts
-    cover every file once; returns (files, estimated seconds, all files)."""
+    cover every file once; returns (files, estimated seconds, all files). With two or more processes per
+    runner the parts are its shares, one more than processes: the first is run alone, then the others at the
+    same time; a share may be empty."""
     shards = load_shards()
     part, parts = shards.parse_shard(shard)
     every = [p.relative_to(tests.parent).as_posix() for p in collected_files(tests)]
     seconds = shards.load_durations()
-    plan = shards.assign(every, seconds, parts)
+    if processes == 1:
+        plan = shards.assign(every, seconds, parts)
+    else:
+        plan = shards.assign_lanes(every, seconds, parts // (processes + 1), processes, shards.load_memory_files())
     mine = sorted(f for f in every if plan[f] == part - 1)
-    if not mine:
+    if not mine and processes == 1:
         raise RuntimeError(f"shard {shard} has no test files")
     weight = shards.weights(every, seconds)
     return mine, sum(weight[f] for f in mine), every
@@ -128,12 +134,52 @@ def check_results(junit, tests, files=None):
     return len(cases)
 
 
+def least_memory(path, done):
+    """Write the least memory available while the tests run, in MB, to path (Linux; elsewhere nothing)."""
+    least = None
+    while not done.wait(1.0) and Path("/proc/meminfo").exists():
+        text = Path("/proc/meminfo").read_text(encoding="utf-8")
+        now = int(text.split("MemAvailable:")[1].split()[0]) // 1024
+        if least is None or now < least:
+            least = now
+            path.write_text(f"{least} MB\n", encoding="utf-8")
+
+
+def run_at_once(commands, logs, *, cwd, env):
+    """Run the commands at the same time, the first one's output as it comes and the others' when they end.
+    Every command runs to its end; then the first that failed raises."""
+    others = []
+    for number, command in enumerate(commands[1:], 2):
+        log = (logs / f"process-{number}.log").open("w+", encoding="utf-8")
+        others.append((command, log, subprocess.Popen(list(map(str, command)), cwd=cwd, env=env, stdout=log,
+                                                      stderr=subprocess.STDOUT)))
+    failure = None
+    try:
+        distributions.run(*commands[0], cwd=cwd, env=env)
+    except subprocess.CalledProcessError as error:
+        failure = error
+    for command, log, process in others:
+        status = process.wait()
+        log.seek(0)
+        print("+", " ".join(map(str, command)), log.read(), sep="\n", flush=True)
+        log.close()
+        if status and failure is None:
+            failure = subprocess.CalledProcessError(status, command)
+    if failure is not None:
+        raise failure
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".validation" / "installed")
     parser.add_argument("--shard", metavar="K/N", default=None,
                         help="run only part K of N time-balanced parts of the test files")
+    parser.add_argument("--processes", type=int, default=1, metavar="P",
+                        help="with --shard K/N: run the part in P processes at the same time, after the files "
+                             "that need the memory to themselves (tools/shards/memory_files.json)")
     args = parser.parse_args()
+    if args.processes < 1 or (args.processes > 1 and args.shard is None):
+        parser.error("--processes needs --shard and a number from 1")
     if args.shard is not None:
         try:
             load_shards().parse_shard(args.shard)
@@ -230,22 +276,40 @@ def main():
         distributions.run(python, "-I", probe, output / "installed-origins.json", suite,
                           cwd=suite, env=env)
 
-        targets, files = ["tests"], None
+        runs = [(None, output / "installed-tests.xml")]
         if args.shard is not None:
-            files, estimate, every = shard_files(suite / "tests", args.shard)
-            targets = files
-            (output / "shard.json").write_text(json.dumps(
-                {"shard": args.shard, "estimated_seconds": round(estimate, 1),
-                 "all_files": len(every), "files": files}, indent=2) + "\n", encoding="utf-8")
-            print(f"shard {args.shard}: {len(files)} of {len(every)} test files, "
-                  f"about {estimate / 60:.1f} min by durations.json")
-        junit = output / "installed-tests.xml"
+            part, parts = map(int, args.shard.split("/"))
+            width = args.processes + 1 if args.processes > 1 else 1
+            runs, report = [], []
+            for number in range((part - 1) * width + 1, part * width + 1):
+                shard = f"{number}/{parts * width}"
+                files, estimate, every = shard_files(suite / "tests", shard, args.processes)
+                report.append({"shard": shard, "estimated_seconds": round(estimate, 1),
+                               "all_files": len(every), "files": files})
+                print(f"shard {shard}: {len(files)} of {len(every)} test files, "
+                      f"about {estimate / 60:.1f} min by durations.json", flush=True)
+                runs.append((files, output / f"installed-tests{f'-{number}' if width > 1 else ''}.xml"))
+            if not any(files for files, _ in runs):
+                raise RuntimeError(f"part {args.shard} has no test files")
+            (output / "shard.json").write_text(json.dumps(report if args.processes > 1 else report[0], indent=2)
+                                               + "\n", encoding="utf-8")
         # Keep what passing tests print (numerical diagnostics) in the JUnit file.
-        distributions.run(python, "-I", "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider",
-                          "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
-                          "--confcutdir", suite / "tests", f"--junitxml={junit}", *targets,
-                          cwd=suite, env=env)
-        count = check_results(junit, suite / "tests", files)
+        def command(files, junit):
+            return [python, "-I", "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider",
+                    "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
+                    "--confcutdir", suite / "tests", f"--junitxml={junit}", *(files or ["tests"])]
+
+        # the files that need the memory to themselves first, then the other shares at the same time
+        steps = [runs] if args.processes == 1 else [[run for run in step if run[0]] for step in (runs[:1], runs[1:])]
+        runs = [run for step in steps for run in step]
+        done = threading.Event()
+        threading.Thread(target=least_memory, args=(output / "least-memory.txt", done), daemon=True).start()
+        try:
+            for step in filter(None, steps):
+                run_at_once([command(*run) for run in step], work, cwd=suite, env=env)
+        finally:
+            done.set()
+        count = sum(check_results(junit, suite / "tests", files) for files, junit in runs)
     part = f" (shard {args.shard})" if args.shard else ""
     print(f"{count} tests passed against {len(wheels)} installed wheels{part}; artifacts: {output}")
 

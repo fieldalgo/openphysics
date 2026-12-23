@@ -472,11 +472,10 @@ gh workflow run validate.yml --ref <branch>
 파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
 있으면 시험이 실패합니다.
 
-**pull request에서는 부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 pull
-request에서는 소스와 CAD 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 무거운 시험을
-모두 돌리는 `main`은 부분마다 프로세스 하나를 유지합니다.
+**부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 소스, CAD, 설치 부분마다
+pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`, `tools/run_installed_tests.py --processes 2`).
 러너의 메모리는 16 GB이고 어떤 파일은 그 대부분을 씁니다. 그래서 한 러너의 시험을 세 몫으로 나눕니다. 첫 몫이 혼자 돌고,
-그다음 나머지 두 몫이 함께 돕니다. `tools/shards/memory_files.json`에 3 GB 이상 쓰는 파일과 잰 최댓값이 있습니다. 7.5 GB
+그다음 나머지 두 몫이 함께 돕니다. `tools/shards/memory_files.json`에 3 GB 이상 쓰는 파일과 잰 최댓값이 있습니다. 7 GB
 이상인 파일은 첫 몫에서, 나머지는 둘째 몫에서만 돕니다. 그래서 pull request 하나가 여러 개를 함께 바꿔도 둘이 나란히 돌지
 않습니다. 목록에 있어도 바뀌지 않은 파일은 빠른 시험만 돌므로 혼자 돌 필요가 없습니다. 배정은 전처럼 시험이 시작되기 전에
 정해지고 모든 시험은 한 번씩 돕니다. 소스 부분은 시험마다 잰 최댓값을 artifact의 `source-tests-memory-of-<몫>.jsonl`에
