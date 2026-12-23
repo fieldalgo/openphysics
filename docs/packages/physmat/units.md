@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 84 diagnostic codes of the
+`convert()` returns them. The registry lists all 99 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
@@ -299,10 +299,11 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`, and
-`W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-MESHER-MISSING` of `simcase validate`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-CURRENT-STEP` of `em.transient_eddy3d`. This module raises 16 of them
+`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
+`W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`,
+`W-BACKFLOW-TEMPERATURE` and `W-ENERGY-BALANCE` of the conjugate heat documents, `W-CURRENT-STEP` of `em.transient_eddy3d`, and
+`E-BIAS-LENGTHS`, `E-CONTACT-MATERIAL`, `E-CONTACT-SPAN`, `E-HETEROJUNCTION`, `E-SHAPE`, `E-SOLVE-STOPPED`, `E-STATISTICS`,
+`E-UNREAD`, `E-VALUE` and `W-DEGENERATE` of `semiconductor.steady2d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
