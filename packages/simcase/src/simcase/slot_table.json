@@ -1746,6 +1746,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.contact2d is linear elastic; plasticity is mechanics.plasticity3d", "pattern": "physics.*{mechanics.contact2d}.yield_stress", "physics_kind": "mechanics_contact2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.contact2d takes it from materials.<m>", "pattern": "physics.*{mechanics.contact2d}.youngs_modulus", "physics_kind": "mechanics_contact2d"},
 {"code": "E-ABSOLUTE-AS-LOAD", "kind": "refused", "message": "an absolute pressure is not a load; give the gauge_pressure (the pressure above the surroundings)", "pattern": "physics.*{mechanics.contact3d}.absolute_pressure", "physics_kind": "mechanics_nonlinear3d"},
+{"kind": "accept", "pattern": "physics.*{mechanics.contact3d}.accept", "physics_kind": "mechanics_nonlinear3d"},
 {"default": null, "default_reason": "absent: no body force (no value is assumed)", "forms": ["SL", "TA"], "kind": "quantity", "pattern": "physics.*{mechanics.contact3d}.body_force_density", "physics_kind": "mechanics_nonlinear3d", "quantity": "body_force_density"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact3d}.contact", "physics_kind": "mechanics_nonlinear3d", "required": true},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact3d}.contact.*", "physics_kind": "mechanics_nonlinear3d"},

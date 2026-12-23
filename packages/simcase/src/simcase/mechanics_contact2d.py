@@ -936,8 +936,9 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
                                         "pair carries no force; check that the master faces the slave and overlaps it"})
+    never = {(w["code"], w["path"]) for w in warnings}               # such a pair is not also reported as missed
     warnings += [{"code": code, "path": where, "message": f"contact.{where.rpartition('.')[2]}: {text}"}
-                 for code, where, text in patch_notes]
+                 for code, where, text in patch_notes if (NO_PAIRED_WARNING, where) not in never]
     # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
     # the code with a reason
     from physmat.units import Diagnostic
