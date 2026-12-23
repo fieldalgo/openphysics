@@ -33,7 +33,7 @@ export const KOREAN=Object.freeze({
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-PRESTRESS-SUPPORT-RELEASED":"초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄.",
- "W-PRESTRESS-UNSTABLE":"초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님.",
+ "W-PRESTRESS-UNSTABLE":"초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 정적 상태는 물체가 유지할 수 있는 상태가 아님.",
  "W-SHAPE-DROPPED":"가는 조각 형상을 메시 전에 버림.",
  "W-SKIN-DEPTH":"도체 표면의 요소가 표피 깊이보다 긺.",
  "W-SOUND-SPEED":"sqrt(E/rho)가 고체의 범위를 벗어남.",
