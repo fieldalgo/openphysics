@@ -47,3 +47,31 @@ export function colourBar({lo,hi,unit,title,word,color=temperatureColor}){
  bar.dataset.lo=String(lo);bar.dataset.hi=String(hi);bar.dataset.unit=unit;
  return bar;
 }
+
+/**
+ * Draw a map of a run in the centre Graphics view, when this result holds it (workspace-cad-centre.mjs):
+ * {kind, key, map, title, stale, word, render, viewers (the panel's kept viewers), surface (or null), legend
+ * ({en, ko}), noSurface ({en, ko} said when there is nothing to draw), mapName, unit, classes {canvas, view,
+ * legend}, aria, extra (elements under the legend)}. The header's Show model releases the view and draws again.
+ */
+export async function drawCentreMap(o){
+ const {ownsCentre,centreOwner,releaseCentre}=await import('./workspace-cad-centre.mjs');
+ const {keptMapViewer,dropMapViewer}=await import('./workspace-cad-map-viewers.mjs');
+ const {cadText}=await import('./workspace-cad-ko.mjs');
+ const host=document.getElementById('canvas');
+ if(!host||!ownsCentre(o.kind,o.key)||centreOwner().map!==o.map)return;
+ const word=o.word,el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
+ const head=resultHead({stale:o.stale??null,title:o.title,word,pick:t=>word(t.en,t.ko),onModel:()=>{releaseCentre(o.kind,o.key);o.render();}});
+ const legend=el('p',o.classes.legend),view=el('div',o.classes.view);
+ if(!o.surface){dropMapViewer(o.viewers,o.key);if(o.noSurface)cadText(legend,o.noSurface);host.replaceChildren(head,legend,...(o.extra??[]));return;}
+ const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
+ const {canvas,viewer}=await keptMapViewer(o.viewers,o.key,()=>{
+  const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className=o.classes.canvas;
+  return {canvas,viewer:new TemperatureView3D(canvas,{})};});
+ if(!ownsCentre(o.kind,o.key)||centreOwner().map!==o.map)return;      // another result took the view while loading
+ canvas.setAttribute('aria-label',o.aria);view.replaceChildren(canvas);
+ cadText(legend,o.legend);
+ const lo=o.surface.temperature_min,hi=o.surface.temperature_max;
+ host.replaceChildren(head,colourBar({lo:lo.value,hi:hi.value,unit:o.unit??hi.unit,title:o.mapName,word}),legend,...(o.extra??[]),view);
+ viewer.load(o.surface);
+}
