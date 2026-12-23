@@ -19,7 +19,7 @@
   [경계 위치 오차](#경계-위치-오차-메시와-시간-걸음)).
 
 ```json
-{"openphysics": "0.3", "name": "neumann_strip",
+{"openphysics": "0.3", "name": "Melting of a strip, Neumann's solution",
  "geometry": {"length_unit": "m", "depth": null, "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 0.01}},
  "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
    "phase_change": {
@@ -233,7 +233,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 고체입니다.
 
 ```json
-{"openphysics": "0.3", "name": "paraffin_in_aluminium",
+{"openphysics": "0.3", "name": "Paraffin melting in an aluminium wall",
  "geometry": {"version": 1, "components": {"wall": {
    "dimension": "2d", "length_unit": "m", "depth": null,
    "domain": {"xmin": 0, "xmax": 0.03, "ymin": 0, "ymax": 0.01},

@@ -115,7 +115,7 @@ enough?](mesh_check.md)).
 ## Run and save
 
 ```sh
-python -m simcase example elastic_plate > model.json
+python -m simcase example elastic_plate -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json -o fresh-results
 ```

@@ -4,7 +4,7 @@
   "title": "Portal frame, lateral load",
   "document": {
    "openphysics": "0.3",
-   "name": "frame_portal_lateral_load",
+   "name": "Steel portal frame with hinged bases under a lateral load",
    "geometry": {
     "frame": {
      "version": 1,
@@ -125,14 +125,14 @@
     "save_fields": true
    }
   },
-  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"frame_portal_lateral_load\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"nodes\": {\"A\": [0, 0, 0], \"B\": [0, 0, 4], \"C\": [6, 0, 4], \"D\": [6, 0, 0]},\n      \"sections\": {\n        \"column\": {\"shape\": \"i\", \"height\": \"300 mm\", \"flange_width\": \"150 mm\",\n                   \"flange_thickness\": \"10.7 mm\", \"web_thickness\": \"7.1 mm\"},\n        \"beam\": {\"shape\": \"rectangle\", \"width\": \"200 mm\", \"height\": \"400 mm\"}\n      },\n      \"members\": {\n        \"left\": {\"start\": \"A\", \"end\": \"B\", \"section\": \"column\", \"material\": \"physmat:structural_steel\",\n                 \"orientation\": [0, 1, 0]},\n        \"top\": {\"start\": \"B\", \"end\": \"C\", \"section\": \"beam\", \"material\": \"physmat:structural_steel\",\n                \"orientation\": [0, 1, 0]},\n        \"right\": {\"start\": \"D\", \"end\": \"C\", \"section\": \"column\", \"material\": \"physmat:structural_steel\",\n                  \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame3d\",\n      \"held\": {\"A\": [\"ux\", \"uy\", \"uz\", \"rx\", \"rz\"], \"D\": [\"ux\", \"uy\", \"uz\", \"rx\", \"rz\"]},\n      \"nodal_loads\": [{\"node\": \"B\", \"force\": [\"10 kN\", \"0 kN\", \"0 kN\"]},\n                      {\"node\": \"C\", \"force\": [\"10 kN\", \"0 kN\", \"0 kN\"]}]\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
+  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"Steel portal frame with hinged bases under a lateral load\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"nodes\": {\"A\": [0, 0, 0], \"B\": [0, 0, 4], \"C\": [6, 0, 4], \"D\": [6, 0, 0]},\n      \"sections\": {\n        \"column\": {\"shape\": \"i\", \"height\": \"300 mm\", \"flange_width\": \"150 mm\",\n                   \"flange_thickness\": \"10.7 mm\", \"web_thickness\": \"7.1 mm\"},\n        \"beam\": {\"shape\": \"rectangle\", \"width\": \"200 mm\", \"height\": \"400 mm\"}\n      },\n      \"members\": {\n        \"left\": {\"start\": \"A\", \"end\": \"B\", \"section\": \"column\", \"material\": \"physmat:structural_steel\",\n                 \"orientation\": [0, 1, 0]},\n        \"top\": {\"start\": \"B\", \"end\": \"C\", \"section\": \"beam\", \"material\": \"physmat:structural_steel\",\n                \"orientation\": [0, 1, 0]},\n        \"right\": {\"start\": \"D\", \"end\": \"C\", \"section\": \"column\", \"material\": \"physmat:structural_steel\",\n                  \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame3d\",\n      \"held\": {\"A\": [\"ux\", \"uy\", \"uz\", \"rx\", \"rz\"], \"D\": [\"ux\", \"uy\", \"uz\", \"rx\", \"rz\"]},\n      \"nodal_loads\": [{\"node\": \"B\", \"force\": [\"10 kN\", \"0 kN\", \"0 kN\"]},\n                      {\"node\": \"C\", \"force\": [\"10 kN\", \"0 kN\", \"0 kN\"]}]\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
  },
  {
   "name": "frame_cantilever_tip_load",
   "title": "Cantilever, tip load",
   "document": {
    "openphysics": "0.3",
-   "name": "frame_cantilever_tip_load",
+   "name": "Steel cantilever beam, 1.5 m, 20 kN at the tip",
    "geometry": {
     "frame": {
      "version": 1,
@@ -202,14 +202,14 @@
     "save_fields": true
    }
   },
-  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"frame_cantilever_tip_load\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"nodes\": {\"root\": [0, 0, 0], \"tip\": [1.5, 0, 0]},\n      \"sections\": {\n        \"bar\": {\"shape\": \"rectangle\", \"width\": \"100 mm\", \"height\": \"300 mm\"}\n      },\n      \"members\": {\n        \"cantilever\": {\"start\": \"root\", \"end\": \"tip\", \"section\": \"bar\", \"material\": \"steel\",\n                       \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"materials\": {\n    \"steel\": {\"youngs_modulus\": \"210 GPa\", \"poisson_ratio\": 0.3, \"mass_density\": \"7850 kg/m^3\"}\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame3d\",\n      \"held\": {\"root\": [\"clamped\"]},\n      \"nodal_loads\": [{\"node\": \"tip\", \"force\": [\"0 kN\", \"0 kN\", \"-20 kN\"]}]\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
+  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"Steel cantilever beam, 1.5 m, 20 kN at the tip\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"nodes\": {\"root\": [0, 0, 0], \"tip\": [1.5, 0, 0]},\n      \"sections\": {\n        \"bar\": {\"shape\": \"rectangle\", \"width\": \"100 mm\", \"height\": \"300 mm\"}\n      },\n      \"members\": {\n        \"cantilever\": {\"start\": \"root\", \"end\": \"tip\", \"section\": \"bar\", \"material\": \"steel\",\n                       \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"materials\": {\n    \"steel\": {\"youngs_modulus\": \"210 GPa\", \"poisson_ratio\": 0.3, \"mass_density\": \"7850 kg/m^3\"}\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame3d\",\n      \"held\": {\"root\": [\"clamped\"]},\n      \"nodal_loads\": [{\"node\": \"tip\", \"force\": [\"0 kN\", \"0 kN\", \"-20 kN\"]}]\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
  },
  {
   "name": "frame_beam_modes",
   "title": "Beam modes",
   "document": {
    "openphysics": "0.3",
-   "name": "frame_beam_modes",
+   "name": "Pinned steel beam, 10 m, natural frequencies",
    "geometry": {
     "frame": {
      "version": 1,
@@ -271,14 +271,14 @@
     "save_fields": true
    }
   },
-  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"frame_beam_modes\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"subdivision_count\": 32,\n      \"nodes\": {\"left\": [0, 0, 0], \"right\": [10, 0, 0]},\n      \"sections\": {\n        \"square\": {\"shape\": \"rectangle\", \"width\": \"50 mm\", \"height\": \"50 mm\"}\n      },\n      \"members\": {\n        \"beam\": {\"start\": \"left\", \"end\": \"right\", \"section\": \"square\", \"material\": \"physmat:structural_steel\",\n                 \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame_modes3d\",\n      \"held\": {\"left\": [\"ux\", \"uy\", \"uz\", \"rx\"], \"right\": [\"uy\", \"uz\"]},\n      \"mode_count\": 4\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
+  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"Pinned steel beam, 10 m, natural frequencies\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"subdivision_count\": 32,\n      \"nodes\": {\"left\": [0, 0, 0], \"right\": [10, 0, 0]},\n      \"sections\": {\n        \"square\": {\"shape\": \"rectangle\", \"width\": \"50 mm\", \"height\": \"50 mm\"}\n      },\n      \"members\": {\n        \"beam\": {\"start\": \"left\", \"end\": \"right\", \"section\": \"square\", \"material\": \"physmat:structural_steel\",\n                 \"orientation\": [0, 1, 0]}\n      }\n    }\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame_modes3d\",\n      \"held\": {\"left\": [\"ux\", \"uy\", \"uz\", \"rx\"], \"right\": [\"uy\", \"uz\"]},\n      \"mode_count\": 4\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
  },
  {
   "name": "frame_column_buckling",
   "title": "Column buckling",
   "document": {
    "openphysics": "0.3",
-   "name": "frame_column_buckling",
+   "name": "Pinned steel column, 10 m, linear buckling",
    "geometry": {
     "frame": {
      "version": 1,
@@ -356,7 +356,7 @@
     "save_fields": true
    }
   },
-  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"frame_column_buckling\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"subdivision_count\": 32,\n      \"nodes\": {\"base\": [0, 0, 0], \"top\": [0, 0, 10]},\n      \"sections\": {\n        \"square\": {\"shape\": \"rectangle\", \"width\": \"50 mm\", \"height\": \"50 mm\"}\n      },\n      \"members\": {\n        \"column\": {\"start\": \"base\", \"end\": \"top\", \"section\": \"square\", \"material\": \"steel\",\n                   \"orientation\": [1, 0, 0]}\n      }\n    }\n  },\n  \"materials\": {\n    \"steel\": {\"youngs_modulus\": \"210 GPa\", \"poisson_ratio\": 0.3}\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame_buckling3d\",\n      \"held\": {\"base\": [\"ux\", \"uy\", \"uz\", \"rz\"], \"top\": [\"ux\", \"uy\"]},\n      \"nodal_loads\": [{\"node\": \"top\", \"force\": [\"0 kN\", \"0 kN\", \"-1 kN\"]}],\n      \"mode_count\": 2\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
+  "text": "{\n  \"openphysics\": \"0.3\",\n  \"name\": \"Pinned steel column, 10 m, linear buckling\",\n  \"geometry\": {\n    \"frame\": {\n      \"version\": 1,\n      \"length_unit\": \"m\",\n      \"subdivision_count\": 32,\n      \"nodes\": {\"base\": [0, 0, 0], \"top\": [0, 0, 10]},\n      \"sections\": {\n        \"square\": {\"shape\": \"rectangle\", \"width\": \"50 mm\", \"height\": \"50 mm\"}\n      },\n      \"members\": {\n        \"column\": {\"start\": \"base\", \"end\": \"top\", \"section\": \"square\", \"material\": \"steel\",\n                   \"orientation\": [1, 0, 0]}\n      }\n    }\n  },\n  \"materials\": {\n    \"steel\": {\"youngs_modulus\": \"210 GPa\", \"poisson_ratio\": 0.3}\n  },\n  \"physics\": {\n    \"frame\": {\n      \"type\": \"mechanics.frame_buckling3d\",\n      \"held\": {\"base\": [\"ux\", \"uy\", \"uz\", \"rz\"], \"top\": [\"ux\", \"uy\"]},\n      \"nodal_loads\": [{\"node\": \"top\", \"force\": [\"0 kN\", \"0 kN\", \"-1 kN\"]}],\n      \"mode_count\": 2\n    }\n  },\n  \"results\": {\"save_fields\": true}\n}\n"
  },
  {
   "name": "frame_lee_large_displacement",

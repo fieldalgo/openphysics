@@ -474,7 +474,7 @@ def _load(spec, model) -> tuple[dict, dict]:
         path = Path(spec)
         try:
             spec = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:                 # not JSON, or not UTF-8
             raise OptimizationError("", f"cannot read the spec {str(path)!r}: {exc}") from None
         base = path.parent
     _require(spec, dict, "", "an object (the spec)")
@@ -490,7 +490,7 @@ def _load(spec, model) -> tuple[dict, dict]:
     if isinstance(model, (str, Path)):
         try:
             model = json.loads(Path(model).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:                 # not JSON, or not UTF-8
             raise OptimizationError("model", f"cannot read {str(model)!r}: {exc}") from None
     if hasattr(model, "data") and not isinstance(model, dict):
         model = model.data

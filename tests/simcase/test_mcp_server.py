@@ -490,7 +490,7 @@ def test_tool_listing_and_calls_over_stdio(roots):
         assert schema["required"] == required and schema["additionalProperties"] is False, name
         assert tools[name].annotations.read_only_hint is read_only, name
         assert tools[name].annotations.open_world_hint is False, name
-    assert tools["simcase_example"].input_schema["properties"]["name"]["enum"] == sorted(examples.EXAMPLES)
+    assert tools["simcase_example"].input_schema["properties"]["name"]["enum"] == examples.names()
     for (name, arguments), result, argv in zip(calls[:3], results, (["validate", "thermal_slab.json"],
                                                                      ["example", "thermal_slab"],
                                                                      ["validate", "broken.json"])):

@@ -559,8 +559,11 @@ def _plain_json(text):
 def declares_v03(raw) -> bool:
     """True for a document text whose envelope is the format 0.3 string, read exactly; for text
     that is not readable JSON, when the text holds that envelope (the 0.3 reader then reports
-    why it cannot read it). Every other text is parsed as plain JSON and refused by name (``not_read``)."""
-    from .reader import parse
+    why it cannot read it), and for bytes that are not UTF-8 (UTF-16 from a PowerShell ``>``, say), which that
+    reader refuses by name. Every other text is parsed as plain JSON and refused by name (``not_read``)."""
+    from .reader import _decode, parse
+    if _decode(raw)[1] is not None:
+        return True
     tree, _found = parse(raw)
     if isinstance(tree, dict):
         return _is_v03(tree.get("openphysics"))

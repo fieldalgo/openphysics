@@ -18,7 +18,7 @@ and a filter radius of 8 mm (4,599 triangles, about 2 s). It stops at its limit 
 3,089.6 to 569.67 J per metre of depth.
 
 ```sh
-python -m simcase example topology_cantilever2d > plate.json
+python -m simcase example topology_cantilever2d -o plate.json
 python -m simcase run plate.json
 ```
 

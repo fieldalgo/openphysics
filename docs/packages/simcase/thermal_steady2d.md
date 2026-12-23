@@ -54,10 +54,10 @@ document is refused by name (`E-FORMAT`), as is a format 0.2 region document
 Generate the complete examples and run them:
 
 ```sh
-simcase example thermal_slab > slab.json
+simcase example thermal_slab -o slab.json
 simcase validate slab.json
 simcase run slab.json -o slab_results
-simcase example thermal_mixed > mixed.json
+simcase example thermal_mixed -o mixed.json
 simcase run mixed.json -o mixed_results
 ```
 

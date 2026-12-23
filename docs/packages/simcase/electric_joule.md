@@ -427,7 +427,7 @@ builds and runs these documents.
 ## Run and save
 
 ```sh
-python -m simcase example joule_temperature > model.json
+python -m simcase example joule_temperature -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json -o fresh-results
 ```

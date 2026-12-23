@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "frame_lee_large_displacement",
+  "name": "Lee's frame at large displacement",
   "geometry": {
     "frame": {
       "version": 1,

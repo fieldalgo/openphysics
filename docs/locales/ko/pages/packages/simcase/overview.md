@@ -9,7 +9,7 @@
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
@@ -26,7 +26,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 
 ## 지원하는 문서
 
-실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `python -m simcase example --list`는 모든 예제를 보여 줍니다.
+실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `-o model.json`을 붙이면 UTF-8 파일로 씁니다(Windows PowerShell 5.1의 `>`는 UTF-16으로 써서 거부됩니다). `python -m simcase example --list`는 모든 예제를 보여 줍니다.
 †로 표시한 예제에는 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 | 물리 유형 | 해석 내용 | 예제 | 계약 |
@@ -203,7 +203,7 @@ CLI 요약, 저장 그림, Studio 형상/메시/결과 라벨은 구성 요소�
 ### 벡터 장과 단일 지점 study
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -256,7 +256,7 @@ Studio는 지점마다 `name="unnormalized_electric_field"`, `location="triangle
 ### 추적 벡터 파장 sweep
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 

@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
+"""Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME [-o model.json]
 |  simcase derive <result dir> <requests.json>
 |  simcase material <result dir> [--into model.json --name NAME -o new.json]
 |  simcase optimize spec.json [-o outdir] [--workers N] [--json] [--strict]
@@ -43,6 +43,8 @@ from .schema import Document, DocumentError, declares_v03
 def _example(args, parser) -> int:
     if args.list == (args.name is not None):
         parser.error("give one example's name, or --list")
+    if args.list and args.out is not None:
+        parser.error("-o writes one example; --list prints")
     if args.list:
         rows = examples.table()
         width, kinds = max(len(r[0]) for r in rows), max(len(r[1][0]) for r in rows)
@@ -55,7 +57,16 @@ def _example(args, parser) -> int:
         near = difflib.get_close_matches(args.name, examples.names(), n=3)
         parser.error(f"no example {args.name!r}" + (f"; did you mean {' or '.join(near)}?" if near else "")
                      + " python -m simcase example --list shows them all")
-    print(json.dumps(examples.document(args.name), indent=2))
+    text = json.dumps(examples.document(args.name), indent=2)
+    if args.out is None:
+        print(text)
+        return 0
+    try:
+        Path(args.out).write_text(text + "\n", encoding="utf-8", newline="\n")
+    except OSError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"{args.name} written to {args.out}")
     return 0
 
 
@@ -79,6 +90,7 @@ def main(argv=None) -> int:
     f.add_argument("--in-place", action="store_true", help="rewrite the file instead of printing the result")
     e = sub.add_parser("example", help="print an example document, or list them all")
     e.add_argument("name", nargs="?", help="an example's name; --list shows them")
+    e.add_argument("-o", "--out", default=None, help="write the document to this file, as UTF-8, instead of printing it")
     e.add_argument("--list", action="store_true", help="list every example: its name, physics types and description")
     dv = sub.add_parser("derive", help="evaluate derived values (probes, integrals, fluxes, sections) on a saved result")
     dv.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
