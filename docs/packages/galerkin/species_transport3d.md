@@ -78,6 +78,8 @@ solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=No
   `linear_solver`); a `time` sequence gives a `TransientSpeciesTransport3DResult` (`time`, `states`, `step_sizes`,
   `accepted_steps`, `rejected_steps`, `balance` over the run).
 - `MAX_DIRECT_UNKNOWNS` is read when a solve starts.
+- `InflowFluxPecletWarning` names an inflow face without an inlet value whose tetrahedra have a cell Péclet number
+  above `INFLOW_FLUX_PECLET_LIMIT` (1); the reason and the measurements are under Validation (S3c).
 
 ## Validation
 
@@ -162,6 +164,17 @@ U = 1 m/s instead of 100 m/s, 0.013. Post hoc, as a diagnostic and not a gate
 solution whose time variation vanishes on x0 and y0, prescribed there, gives errors 0.0160, 0.00359, 0.000876, orders
 2.16 and 2.03. Next action: a new registration of S3c with inlet values on the inflow faces.
 
+**The coercive inflow condition, and a warning (after the review).** At a high cell Péclet number the inflow condition
+that keeps the problem coercive is a prescribed inlet value (or a Danckwerts mass transfer with k_m = u·n): with it, the
+post hoc S3c variant gives orders 2.16 and 2.03. A diffusive flux, or no condition, there is not: the inflow face adds
+−½∮|u·n| c² to the energy, against about D c²/h of diffusion per unit area on the face's tetrahedra, a ratio of
+2 Pe, so the face term wins above a cell Péclet number of about 1. On S3c's case (fluxes on every face, levels n = 4
+and 8, the Péclet number below at n = 4 and n = 8): errors 0.0420 and 0.0106, order 1.98 at 0.5 and 0.25; 0.125 and
+0.0317, order 1.98 at 1 and 0.5; 0.381 and 0.109, order 1.81 at 2 and 1; 0.728 and 0.331, order 1.14 at 4 and 2. So
+`solve_species_transport_3d` warns with `InflowFluxPecletWarning` (an `InflowWithoutInletValueWarning`) when the
+tetrahedra on an inflow face without an inlet value have a cell Péclet number above `INFLOW_FLUX_PECLET_LIMIT` = 1,
+naming the face, the species and the number. The test checks 0.5 (no warning) and 2 (a warning) on a 4 × 1 × 1 box.
+
 **S6a at cell Péclet 100.** SUPG overshoots by 1.24% on the coarsest level only (1.004 and 0.9994 on the finer ones;
 cell Péclet 50 and 25 there). As the amendment recorded, SUPG's nodal exactness is a 1D property; with two cells
 across the box, the Kuhn tetrahedra give a discrete solution that is not uniform across it, as in V8b. Not tested
@@ -189,7 +202,8 @@ blocks of elements without the stored per-element operators, then register S7c a
 ## Limits
 
 - **Advective form:** at an inflow boundary give the concentration or a Danckwerts mass transfer; a flux condition
-  there is not coercive at high cell Péclet numbers (S3c). `InflowWithoutInletValueWarning` names such faces.
+  there is not coercive above a cell Péclet number of about 1 (S3c). `InflowWithoutInletValueWarning` names such
+  faces, and `InflowFluxPecletWarning` those above `INFLOW_FLUX_PECLET_LIMIT`.
 - **SUPG:** overshoots of up to 1.24% remain in a layer-free reactor at cell Péclet 100 on a coarse mesh (S6a), and
   up to 33% at an outflow layer (S6b), as in 2D. Check `minimum_concentration` and the maximum.
 - **Prescribed values are constant in time** (functions of the nodes only), as in 2D.
