@@ -96,6 +96,7 @@ DOCUMENTS = {
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
+    "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
     "thermal.conjugate3d": lambda: examples.EXAMPLES["conjugate_block_duct3d"],
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],

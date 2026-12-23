@@ -439,6 +439,10 @@ _BUILTIN_MANIFEST = {
     "thermal.conjugate3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node"),
                                       _out("velocity", "velocity", "m/s", "node")]},
+    # 2D buoyant flow: the temperature at the mesh vertices and the flow's velocity at its own nodes
+    "thermal.buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("temperature", "temperature", "K", "node"),
+                                    _out("velocity", "velocity", "m/s", "node")]},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),
