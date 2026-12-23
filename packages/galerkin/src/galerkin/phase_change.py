@@ -32,6 +32,8 @@ from .mesh import Mesh
 from ._heat_balance import balance_accepted
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
+from ._phase_change_regions import STALL_ROUNDING, refuse_unresolved_drive
+from ._rounding_floor import at_rounding, floored_ratio
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "PhaseChangeRegionsHeatResult",
@@ -293,6 +295,13 @@ def _edge_form(K1, n):
     return zero_sum, (rows[upper], cols[upper], values[upper])
 
 
+def _edge_conduction_size(edges, u, n):
+    """sum over edges of |K1_ij| |u_j - u_i| per row: the size of the conduction term from differences of u."""
+    i, j, w = edges
+    flux = np.abs(w * (u[j] - u[i]))
+    return np.bincount(i, weights=flux, minlength=n) + np.bincount(j, weights=flux, minlength=n)
+
+
 def _edge_conduction(edges, u, n):
     """sum over edges of K1_ij (u_j - u_i), into row i with + and row j with -."""
     i, j, w = edges
@@ -448,6 +457,9 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         if np.any(gap > rounding * given) and np.any(gap > rounding * np.maximum(given, min(1.0, max(
                 abs(Ts), abs(Tl), np.max(np.abs(T0)), *(np.max(np.abs(_sample(dirichlet, t))) for t in times))))):
             raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+    if not inward_heat_flux and not source:
+        refuse_unresolved_drive([T0, [Ts, Tl], *(_sample(dirichlet, t) for t in times),
+                                 [float(pair[1]) for pair in (convection or {}).values()]])
     H = law.enthalpy(T0)
 
     abs_K1 = abs(K1)
@@ -463,17 +475,35 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         # round at the size of the absolute temperature
         R = storage + _edge_conduction(edges, u, n) + G - F
         scale = abs_M @ np.abs(H - H_old) / dt + abs_K1 @ np.abs(u) + np.abs(G) + np.abs(F)
+        # Newton's target is measured against the terms as they drive the step: conduction by differences of u,
+        # convection from the common temperature (``target``); the terms at the absolute level (``scale``) set
+        # only the rounding floor (galerkin._rounding_floor). Measured against h |T| at 300 K, a drive of 1e-4 K
+        # met the target long before it was solved (a liquid fraction off by 3e-2)
+        target = abs_M @ np.abs(H - H_old) / dt + _edge_conduction_size(edges, u, n) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
             conv = Hc @ (T - T0[0]) - B0
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
-        return R, scale, storage, conv, du, dT
+            target = target + abs_Hc @ np.abs(T - T0[0]) + np.abs(B0)
+        # the floor's absolute terms also hold the enthalpies themselves (they round, not their difference), as the
+        # balance's rounding does
+        return R, (scale, target, scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt), storage, conv, du, dT
 
-    def normalized(R, scale):
+    def normalized(R, scales):
+        """max|R| over the free rows' driving scale, floored at the rounding of their terms at the absolute level."""
         if len(free) == 0:
             return 0.0
-        return float(np.max(np.abs(R[free])) / max(np.max(scale[free]), np.finfo(float).tiny))
+        _scale, target, absolute = scales
+        return floored_ratio(R[free], target[free], absolute[free], RESIDUAL_TARGET)
+
+    def at_floor(R, scales):
+        """Whether the free rows' residual is rounding of their terms at the absolute level: only there may a step
+        stop at FLOOR_TARGET instead of RESIDUAL_TARGET (a slow but real descent is not a floor)."""
+        if len(free) == 0 or at_rounding(R[free], scales[2][free], STALL_ROUNDING):
+            return True
+        # or the residual is small against the terms as they drive the step (not only against the floor)
+        return float(np.max(np.abs(R[free]))) <= FLOOR_TARGET * max(float(np.max(scales[1][free])), float(np.finfo(float).tiny))
 
     def newton_direction(H, H_old, dt, R):
         """The semismooth Newton step; a node exactly at a kink takes the side the step moves it to."""
@@ -526,7 +556,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         if Hc is not None:
             T = law.temperature(H)[0]
             level = float((abs_Hc @ (np.abs(T) + abs(float(T0[0])) + abs(law.Ts) + abs(law.Tl)) + np.abs(B)).sum())
-        return _balance_kept(imbalance, bound, rounding(scale, H, H_old, dt).sum(), level, BALANCE_TOLERANCE)
+        return _balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, BALANCE_TOLERANCE)
 
     def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -575,7 +605,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
                     break
                 alpha *= 0.5
             if not accepted:
-                if r <= FLOOR_TARGET:
+                if r <= FLOOR_TARGET and at_floor(R, scale):
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
@@ -586,7 +616,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             r_new = normalized(R_t, scale_t)
             H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
-            stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r
+            stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r and at_floor(R_t, scale_t)
             r = r_new
             if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
@@ -819,7 +849,8 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
                          lambda t, i: _sample(dirichlet, t), G, Hc, B, source, lumped_mass,
                          (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE,
                           _balance_kept),
-                         PhaseChangeConvergenceError, by_region=by_region)
+                         PhaseChangeConvergenceError, by_region=by_region,
+                         ambient=[float(pair[1]) for pair in (convection or {}).values()])
     hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
     R = len(laws)
     Ts, Hs = np.array(hist["T"]), np.array(hist["H"])

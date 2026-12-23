@@ -34,12 +34,12 @@ def floored_ratio(residual, scale, absolute, tolerance):
     return float(np.max(np.abs(residual))) / max(float(np.max(scale)), floor, float(np.finfo(float).tiny))
 
 
-def at_rounding(residual, absolute):
-    """Whether max|residual| is within AT_ROUNDING eps of the terms' absolute size (True for an empty group)."""
+def at_rounding(residual, absolute, factor=AT_ROUNDING):
+    """Whether max|residual| is within ``factor`` eps of the terms' absolute size (True for an empty group)."""
     residual = np.asarray(residual)
     if not residual.size:
         return True
-    return float(np.max(np.abs(residual))) <= AT_ROUNDING * float(np.finfo(float).eps) * float(np.max(absolute))
+    return float(np.max(np.abs(residual))) <= factor * float(np.finfo(float).eps) * float(np.max(absolute))
 
 
 def floor_excess(scale, absolute, tolerance):
@@ -49,3 +49,10 @@ def floor_excess(scale, absolute, tolerance):
         return 0.0
     floor = FACTOR * float(np.finfo(float).eps) / float(tolerance) * float(np.max(absolute))
     return floor / max(float(np.max(scale)), float(np.finfo(float).tiny))
+
+
+def resolution(level, scale):
+    """eps level / scale: the relative resolution of a difference of size ``scale`` among values near ``level``
+    (inf for a zero scale)."""
+    scale = abs(float(scale))
+    return float(np.finfo(float).eps) * abs(float(level)) / scale if scale > 0 else float("inf")
