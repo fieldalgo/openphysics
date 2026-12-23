@@ -10,7 +10,9 @@ small-strain isotropic elasticity and a consistent mass matrix on linear tetrahe
 second type of the kind `mechanics3d`, beside
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md). Geometry, mesh routes, boundary names
 and supports are the same. The solve is `galerkin.structural_modes3d.solve_structural_modes_3d`
-(shift-invert Lanczos at zero). Studio does not open this type yet.
+(shift-invert Lanczos at zero). Studio's
+[3D model](studio_3d.md#structure-and-natural-frequencies) builds and runs models of this
+kind; it does not open a JSON document of it.
 
 ```json
 {
@@ -168,4 +170,5 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
 - The size bound is 100,000 displacement unknowns, the count up to which the other 3D mechanics
   types may factor; the eigen solve factorizes the stiffness once, as that bound assumes. The static
   types go on to 1,500,000 unknowns by iteration alone; this type does not.
-- Headless only: Studio does not open this type, and the results are not exported to other formats.
+- Studio does not open a JSON document of this kind (its 3D model builds its own), and the results of
+  `run` are not exported to other formats.

@@ -10,7 +10,8 @@
 [2D 영역 열탄성](mechanics2d.md#재료-영역과-이름-있는-경계)의 재료 상수, 두 가지 지지가 더해집니다.
 풀이는 `galerkin.solve_steady_heat_3d`와
 [`galerkin.solve_thermoelasticity_3d`](../galerkin/thermoelasticity3d.md)입니다. 결합은 단방향이라 역학이 열로
-되먹임되지 않습니다. Studio는 아직 이 종류를 열지 않습니다.
+되먹임되지 않습니다. Studio의
+[3D 모델](studio_3d.md#고체-역학열응력)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
 
 ```json
 {
@@ -516,7 +517,8 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
 - 3D 열 종류들과 함께 갖는 열의 한계: 모서리를 공유하는 면에 서로 다른 고정 온도를 주면 공유 절점이 한 온도만
   가지므로 거절합니다("physics.<name>.prescribed_temperature: conflicting temperatures at node 46 (…)"). 틈을
   건너는 열이 없으므로 따로 떨어진 몸체마다 고정 온도나 대류가 있어야 합니다(위).
-- headless 전용입니다. Studio는 이 종류를 열지 않고, 결과는 다른 형식으로 내보내지 않습니다.
+- Studio는 이 종류의 JSON 문서를 열지 않고(Studio의 3D 모델은 직접 만듭니다), `run`의 결과는 다른 형식으로
+  내보내지 않습니다.
 - **크기.** 자유 미지수가 10,000개를 넘으면 탄성 연립방정식을 먼저 전처리 켤레기울기법으로 풀고 보정 검사로
   받아들입니다. 직접 희소 분해는 그것이 받아들여지지 않거나 반복에 들어가지 않을 때만 만들며, 그 크기 아래에서는
   늘 씁니다(조건은 galerkin의 [선형 풀이](../galerkin/elasticity3d.md#선형-풀이)). 분해는 메시가 커지면 메모리와
