@@ -160,7 +160,8 @@ export class View3D{
  render(){
   if(!this.view)return;
   const [w,h]=this.size();
-  this.renderer.setSize(w,h,false);
+  // only when it changed: setting the size allocates the whole drawing buffer again
+  if(w!==this.drawnSize?.[0]||h!==this.drawnSize[1]){this.renderer.setSize(w,h,false);this.drawnSize=[w,h];}
   const f=frameOf(this.cam,w,h),cam=this.camera;
   cam.left=-f.halfWidth;cam.right=f.halfWidth;cam.top=f.halfHeight;cam.bottom=-f.halfHeight;
   cam.near=f.near;cam.far=f.far;
