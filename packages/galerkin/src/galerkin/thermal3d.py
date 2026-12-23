@@ -32,7 +32,9 @@ from ._heat_newton import HeatNewtonError
 from ._radiation import RadiationNewtonError
 from ._radiation3d import solve_steady_radiating as _solve_steady_radiating
 from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
+from ._enclosure_radiation3d import EnclosureBalanceWarning
 from ._enclosure_radiation3d import enclosure_radiation_3d as _enclosure_radiation_3d
+from ._enclosure_radiation3d import warn_closure as _warn_closure
 from ._natural_convection3d import NonlinearFaces as _NonlinearFaces
 from ._natural_convection3d import natural_convection_3d as _natural_convection_3d
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
@@ -60,7 +62,7 @@ def _solve_dirichlet(K, f, dirichlet):
 
 # Public names. The source load and face-tag map are internal: galerkin.kernels re-exports them.
 __all__ = ["SteadyHeat3DResult", "QuadraticSteadyHeat3DResult", "solve_steady_heat_3d", "HeatNewtonError", "RadiationNewtonError",
-           "EnclosureViewFactors3D", "enclosure_view_factors_3d"]
+           "EnclosureViewFactors3D", "enclosure_view_factors_3d", "EnclosureBalanceWarning"]
 
 _RESIDUAL_TOLERANCE = 1e-10
 _BALANCE_TOLERANCE = 1e-10
@@ -171,7 +173,9 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         the ambient temperature through what they do not see of each other. Solved with radiation's
         Newton method (in one solve with radiation, natural convection and a conductivity model);
         thermal contact and motion are refused; at most 3000 listed faces. Every emissivity 0 gives the
-        solve without it bit for bit. See docs/packages/galerkin/enclosure_radiation_3d.md.
+        solve without it bit for bit. EnclosureBalanceWarning if an almost closed enclosure exchanges
+        with its ambient temperature more than 3 % of what its faces exchange with each other.
+        See docs/packages/galerkin/enclosure_radiation_3d.md.
 
     preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without
         thermal contact, radiation, natural convection or motion, the solve is conjugate
@@ -609,6 +613,8 @@ def _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, h
                                         samples=samples, labels=labels, offsets=offsets, anchored=anchored,
                                         balance_tolerance=_BALANCE_TOLERANCE,
                                         residual_tolerance=_RESIDUAL_TOLERANCE)
+    if enclosure is not None:
+        _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     if natural is None and enclosure is None and enclosure_radiation is None:
         return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
                                   outward, convective, None, radiative, history)
@@ -668,6 +674,8 @@ def _model_3d(mesh, thermal_conductivity, prescribed_temperature, heat_source_de
      history) = solve_steady_model(mesh, law, faces, load=load, prescribed=prescribed, samples=samples, labels=labels,
                                    offsets=offsets, anchored=anchored, balance_tolerance=_BALANCE_TOLERANCE,
                                    residual_tolerance=_RESIDUAL_TOLERANCE, error=error)
+    if enclosure is not None:
+        _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
                               outward, convective, None, *_part_rates(mesh, temperature, radiant, natural, enclosure,
                                                                       radiation, natural_convection,

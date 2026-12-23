@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 import re
 import time
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -1174,6 +1175,24 @@ def _check_enclosure_size(name, solver_mesh, enclosure) -> None:
                 "mesh.element_size on those boundaries or list fewer of them", where, "E-DOMAIN")
 
 
+def _solve_noting(doc, name, solve):
+    """``solve()``; galerkin's ``EnclosureBalanceWarning`` becomes the document's ``W-ENCLOSURE-BALANCE`` and every
+    other warning is given again."""
+    from galerkin.thermal3d import EnclosureBalanceWarning
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solution = solve()
+    for w in caught:
+        if not issubclass(w.category, EnclosureBalanceWarning):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            continue
+        where = f"physics.{name}.enclosure_radiation"
+        doc.diagnostics = [d for d in doc.diagnostics if d.code != "W-ENCLOSURE-BALANCE"]       # of an earlier run
+        doc.diagnostics.append(Diagnostic("W-ENCLOSURE-BALANCE", where, str(w.message)))
+    return solution
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     name, _p = doc.sole_physics()
@@ -1203,7 +1222,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if refusal is not None:
         raise refusal
     try:
-        solution = solve_steady_heat_3d(solver_mesh, **kwargs)
+        if kwargs.get("enclosure_radiation"):
+            solution = _solve_noting(doc, name, lambda: solve_steady_heat_3d(solver_mesh, **kwargs))
+        else:
+            solution = solve_steady_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
         refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"], solver_mesh)
