@@ -445,6 +445,106 @@ def test_result_fields_are_registry_or_structural_names():
     assert all(rules.registry[name][1] == unit for name, unit in cls.UNITS.items())
 
 
+# ---- the start by region (registered 2026-12-22 for the kind's K2b, amendment 1) -----------------------------------
+
+def _start(mesh, by_region, steps=1, t_end=1e-3, **extra):
+    return solve_phase_change_heat_regions(mesh, regions={"substrate": SUBSTRATE, "pcm": PCM},
+                                           time=np.linspace(0.0, t_end, steps + 1), initial_temperature=by_region,
+                                           prescribed_temperature=extra.pop("prescribed_temperature", {}), **extra)
+
+
+def _own_heat(mesh, by_region):
+    """sum over regions of sum_i w_i^r H_r(T_r), each region at its own temperature (H zero at the PCM's solidus and
+    at the substrate's own initial temperature)."""
+    w_s, w_p = lumped_weights(mesh, mesh.regions == 0), lumped_weights(mesh, mesh.regions == 1)
+    T_p = by_region["pcm"]
+    h_p = CS * (T_p - TM) if T_p < TM else L + CL * (T_p - TM)
+    return w_s * 0.0, w_p * h_p
+
+
+def test_start_by_region_sets_each_node_from_its_regions_own_heat():
+    mesh, _ = contact_mesh(4)
+    w_s, w_p = lumped_weights(mesh, mesh.regions == 0), lumped_weights(mesh, mesh.regions == 1)
+    shared = np.flatnonzero((w_s > 0) & (w_p > 0))
+    by_region = {"substrate": TW, "pcm": TI}
+    r = _start(mesh, by_region)
+    a_p = w_p / (w_s + w_p)
+    expected = a_p * CS * (TI - TM)                       # the substrate's own H is zero at its own temperature
+    assert np.allclose(r.volumetric_enthalpy[0][shared], expected[shared], rtol=1e-12, atol=0)
+    heat_s, heat_p = _own_heat(mesh, by_region)
+    total = heat_s.sum() + heat_p.sum()
+    assert abs(r.stored_heat_per_depth[0] - total) <= 1e-12 * abs(total)
+
+
+def test_start_by_region_keeps_a_half_melted_shared_node_and_its_heat(record_property):
+    """K2b (ii): the substrate at 300 K and the PCM at 258.583 K put shared node 4 (a third substrate, two thirds PCM)
+    half way across the plateau; the temperatures were chosen by evaluating the mixture law only."""
+    mesh, _ = contact_mesh(4)
+    w_s, w_p = lumped_weights(mesh, mesh.regions == 0), lumped_weights(mesh, mesh.regions == 1)
+    shared = np.flatnonzero((w_s > 0) & (w_p > 0))
+    by_region = {"substrate": TW, "pcm": 258.583333333333}
+    r = _start(mesh, by_region, steps=1)
+    i = 4
+    assert i in shared
+    assert r.temperature[0][i] == TM
+    fraction = r.liquid_fraction[0][i]
+    record_property("plateau_fraction", float(fraction))
+    assert 0.45 < fraction < 0.55
+    heat_s, heat_p = _own_heat(mesh, by_region)
+    total = heat_s.sum() + heat_p.sum()
+    assert abs(r.stored_heat_per_depth[0] - total) <= 1e-12 * abs(total)
+    # per region on unshared nodes, each region's own heat; at shared nodes the start moves heat between regions
+    unshared = np.ones(mesh.num_nodes, dtype=bool)
+    unshared[shared] = False
+    stored0 = r.latent_heat_per_depth[0] + r.sensible_heat_per_depth[0]
+    w = np.array([w_s, w_p])
+    from galerkin._phase_change_regions import NodeLaw, RegionLaw
+    laws = [RegionLaw("substrate", SUBSTRATE, TW), RegionLaw("pcm", PCM, None)]
+    Hr, _ = NodeLaw(laws, w).region_enthalpy(r.volumetric_enthalpy[0], r.temperature[0])
+    for k, own in enumerate((heat_s, heat_p)):
+        on_unshared = float(np.sum(w[k][unshared] * Hr[k][unshared]))
+        assert abs(on_unshared - own[unshared].sum()) <= 1e-12 * max(abs(own[unshared].sum()), 1.0)
+    moved = stored0 - np.array([heat_s.sum(), heat_p.sum()])
+    print(f"heat moved between regions at the shared nodes at t0 (J/m): substrate {moved[0]:+.6e}, pcm {moved[1]:+.6e}")
+    record_property("moved_heat", moved.tolist())
+    assert abs(moved.sum()) <= 1e-12 * abs(total)
+    # one step from that start keeps the step balance
+    S, F = r.heat_storage_rate_per_depth[0], r.generated_heat_rate_per_depth[1]
+    assert abs(S.sum() - F.sum()) <= 1e-12 * (np.abs(S).sum() + np.abs(F).sum())
+
+
+def test_a_start_from_temperatures_alone_loses_the_melted_share():
+    """Injection for K2b: the same start built from the nodal temperatures (the half-melted node at T_m, lower
+    side) misses the regions' own heat."""
+    mesh, _ = contact_mesh(4)
+    by_region = {"substrate": TW, "pcm": 258.583333333333}
+    r = _start(mesh, by_region)
+    heat_s, heat_p = _own_heat(mesh, by_region)
+    total = heat_s.sum() + heat_p.sum()
+    from_T = solve_phase_change_heat_regions(mesh, regions={"substrate": dict(SUBSTRATE), "pcm": PCM},
+                                             time=[0.0, 1e-3], initial_temperature=r.temperature[0],
+                                             prescribed_temperature={})
+    assert abs(from_T.stored_heat_per_depth[0] - total) > 1e-12 * abs(total)
+
+
+def test_start_by_region_refusals():
+    mesh, _ = contact_mesh(4)
+    with pytest.raises(ValueError, match=r"missing \['pcm'\]"):
+        _start(mesh, {"substrate": TW})
+    with pytest.raises(ValueError, match="equals its isothermal melting temperature"):
+        _start(mesh, {"substrate": TW, "pcm": TM})
+
+
+def test_a_wall_across_an_interface_needs_every_region_at_the_wall_value():
+    """Amendment 1, A2: at time[0] a prescribed node shared by regions must agree with every region's start."""
+    mesh, _ = contact_mesh(4)
+    bottom = {int(i): 280.0 for i in mesh.boundary["bottom"]}
+    with pytest.raises(ValueError, match="shared by regions"):
+        _start(mesh, {"substrate": TW, "pcm": TI}, prescribed_temperature=bottom)
+    r = _start(mesh, {"substrate": 280.0, "pcm": 280.0}, prescribed_temperature=bottom)
+    assert np.all(np.isfinite(r.temperature))
+
+
 # ---- review findings 1-3 in the region solve -------------------------------------------------------------------------
 
 ICE = {"thermal_conductivity": {"solid": 2.22, "liquid": 0.56}, "volumetric_heat_capacity": {"solid": 1.93e6,
