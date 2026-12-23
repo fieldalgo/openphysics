@@ -37,6 +37,8 @@
 Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습니다. 요약에 `newton_residuals`(모든 단계, Picard 먼저)와
 `iteration_count`가 더해집니다. 수렴하지 않는 반복은 단계 수와 마지막 잔차를 밝혀 `physics.<n>`의 `E-DOMAIN`으로
 거부하며, 레이놀즈 수를 낮추세요. 문서 안에서 낮은 레이놀즈 수부터 이어 푸는 기능은 없습니다.
+수렴한 결과는 정상 층류 해입니다. 난류 모형이 없고, 실제 유동이 비정상이거나 난류일 레이놀즈 수에서도 경고하지
+않습니다(1 mm 채널의 5 m/s 물, Re 약 5000도 수렴합니다). Re = ρUL/μ를 직접 확인하세요.
 `examples/simcase/flow_lid_cavity.json`은 Re = ρUL/μ = 100의 뚜껑 구동 공동입니다(요소 L/32, 6단계, 마지막 잔차
 7.7e-15). `flow.stokes2d` 문서는 `mass_density`를 쓰지 않는 속성으로 알립니다(`I-UNUSED-PROPERTY`).
 

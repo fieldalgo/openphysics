@@ -8,7 +8,8 @@
 받는 소변형률 등방 선형 탄성을 풉니다. 열은 없습니다. 종류 이름은 `mechanics3d`입니다. 형상, 메시 경로, 경계 이름,
 지지는 같은 모듈에 있는 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)와 같습니다. 풀이는 선형
 사면체 위의 [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md)입니다. 2D 짝은
-[`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio는 아직 이 종류를 열지 않습니다.
+[`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio의
+[3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하지만, 이 종류의 JSON 문서를 열지는 않습니다.
 
 ```json
 {
@@ -44,6 +45,11 @@ result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3,
 result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
+
+1차 사면체는 굽힘에서 지나치게 뻣뻣하고, 실행은 경고하지 않습니다. 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
+처짐은 높이에 요소 4개면 보 이론보다 17 %, 8개면 5 %, 10개면 3 % 작습니다. 결과가 더 바뀌지 않을 때까지 메시를
+세분하세요. 이 종류에는 2차 요소가 없습니다. [`mechanics.plasticity3d`](mechanics_plasticity3d.md)에 `element_order` 2와
+도달하지 않을 항복 응력을 주면 선형 해가 나오고, 높이에 요소 2개로도 보 이론과 0.1 % 안에서 맞습니다.
 
 ## 형상과 메시
 
@@ -213,4 +219,5 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
 - 변위 미지수 1,500,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같고, 미지수 100,000개를 넘을
   때의 규칙도 같습니다: 탄성 연립방정식을 반복만으로 풀며, 반복이 풀지 못한 모델은 거절합니다
   ([한계](mechanics_thermoelastic3d.md#한계)).
-- 헤드리스 전용: Studio는 이 종류를 열지 않고, 결과를 다른 형식으로 내보내지 않습니다.
+- Studio는 이 종류의 JSON 문서를 열지 않고(Studio의 3D 모델은 직접 만듭니다), `run`의 결과는 다른 형식으로
+  내보내지 않습니다.

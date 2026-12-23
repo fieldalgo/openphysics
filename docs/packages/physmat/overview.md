@@ -23,17 +23,23 @@ physmat.material("Cu").property("thermal_conductivity", temperature=77.0)   # 54
 au = physmat.material("Au")       # Johnson & Christy 1972 table
 au.refractive_index(vacuum_wavelength=np.array([6e-7, 8e-7]))   # arrays too; at 800 nm 0.154 + 4.908j
 
+# your own material: an optical model of a form a document accepts, in SI
+glass = physmat.Material("my glass", physmat.constant_model(refractive_index=1.5))
+silica = physmat.Material("my silica", physmat.sellmeier_model(
+    strength=[0.6961663, 0.4079426, 0.8974794],                 # Malitson 1965, fused silica
+    resonance_wavelength=[0.0684043e-6, 0.1162414e-6, 9.896161e-6],   # m (or resonance_wavelength_squared, m²)
+    valid_vacuum_wavelength=(0.21e-6, 3.71e-6)))
+```
+
+The refractiveindex.info database is a separate download: put your folder in the path, or call
+`physmat.rii.Database.download()`.
+
+```python
 # the full refractiveindex.info database (3500+ records, CC0 1.0)
 db = physmat.rii.Database("/path/to/refractiveindex.info-database")   # or Database.download()
 db.search("silicon nitride")                  # -> entries (shelf, book, page, name)
 rec = db.load("main/Si3N4/Luke")
 physmat.Material("Si3N4 (Luke)", rec.dispersion).refractive_index(vacuum_wavelength=1.55e-6), rec.references
-
-# your own material: an optical model of a form a document accepts, in SI
-glass = physmat.Material("my glass", physmat.constant_model(refractive_index=1.5))
-custom = physmat.Material("doped SiO2", physmat.sellmeier_model(
-    strength=[...], resonance_wavelength=[...],       # in m (or resonance_wavelength_squared in m²)
-    valid_vacuum_wavelength=(3e-7, 2e-6)))
 ```
 
 ## SI arguments
