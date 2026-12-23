@@ -461,7 +461,7 @@ def test_s5_a_path_that_stops_keeps_its_converged_steps(shipped, tmp_path):
         run(Document.from_dict(data), verbose=False)
     exc = err.value
     assert (exc.code, exc.path) == ("E-PATH-STOPPED", "physics.crack.load_factors")
-    assert "step 2" in str(exc) and kind.ADVICE in str(exc)
+    assert "step 2" in str(exc) and kind.ADVICE in str(exc) and kind.SOLVER_ADVICE not in str(exc)
     partial = exc.partial
     assert not partial.complete and list(partial.solid.load_factor) == [0.4, 0.8]
     for key in ("displacement_history", "damage_history", "reaction_force_per_depth_history"):
@@ -533,3 +533,18 @@ def test_s6_a_depth_adds_the_totals():
                                                              rel=1e-15)
     assert step["reaction_force"]["top"]["values"][1] == pytest.approx(
         step["reaction_force_per_depth"]["top"]["values"][1] * 2e-3, rel=1e-15)
+
+
+def test_s5_a_step_that_fails_inside_the_damage_solve_says_the_limit_does_not_help(monkeypatch):
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+
+    def cycles(mesh, **arguments):
+        n = len(mesh.nodes)
+        raise PhaseFieldConvergenceError("load step 0 (factor 0.4): the damage active set cycles", step_index=0,
+                                         load_factor=0.0, displacement=np.zeros((n, 2)), damage=np.zeros(n),
+                                         iterate_damage=np.zeros(n))
+    monkeypatch.setattr(kind, "engine", lambda: cycles)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(example()), verbose=False)
+    assert err.value.code == "E-PATH-STOPPED"
+    assert kind.SOLVER_ADVICE in str(err.value) and kind.ADVICE not in str(err.value)
