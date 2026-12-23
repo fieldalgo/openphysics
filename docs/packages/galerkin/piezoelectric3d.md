@@ -207,6 +207,8 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
 
 ## Limits
 
+- The static solve, and the harmonic one at 0 Hz, refuse a part that meets the rest only along a line or at a point and that no support holds: the piezoelectric
+  coupling does not resist a rigid motion.
 - Linear; static, modal and harmonic. Loss is two frequency-independent material factors, harmonic only.
   There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
   undamped resonance is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
