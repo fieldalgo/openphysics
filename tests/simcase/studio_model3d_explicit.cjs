@@ -147,7 +147,15 @@ test('X5: the warnings shown are the record\'s, the hint only with the server\'s
 test('X6: the values are of every output; the histories graphed; the cost line in the kind\'s numbers',()=>{
  const r=record(),rows=Object.fromEntries(X.explicitValueRows(r.values));
  assert.equal(rows['Largest |u| (every output)'],`${Number(r.values.maximum_displacement.value.toPrecision(6))} m`);
- assert.match(rows['Impulse (momentum change over the run)'],/^\(.*\) N s$/);
+ assert.match(rows['Momentum change over the run (impulse of every force)'],/^\(.*\) N s$/);
+ // B4: the momentum change is the contact's impulse only when nothing else acts; the record names what else does
+ assert.equal(rows['Other forces'],undefined);   // without the document the table names nothing else
+ const rb=record(),named=Object.fromEntries(X.explicitValueRows(rb.values,rb.document));   // the pressed block: a prescribed velocity
+ assert.deepEqual(X.otherForces(rb.document),['prescribed_velocity']);
+ assert.equal(named['Other forces'],'Not the contact\'s impulse alone: prescribed velocities act as well.');
+ const d=JSON.parse(JSON.stringify(rb.document)),ed=X.explicitOf(d);ed.mass_proportional_damping_coefficient='20 1/s';ed.supports={x0:'fixed'};ed.traction={};
+ assert.deepEqual(X.otherForces(d),['supports','prescribed_velocity','mass_proportional_damping_coefficient']);
+ const still=JSON.parse(JSON.stringify(rb.document));delete X.explicitOf(still).prescribed_velocity;assert.deepEqual(X.otherForces(still),[]);
  const g=X.historyGraphs(r,40);
  for(const id of ['m3-ex-energy','m3-ex-balance','m3-ex-contact','m3-ex-gap','m3-ex-chatter'])assert.match(g,new RegExp(`id="${id}"`));
  assert.equal(r.values.history.x.values.length,41);
