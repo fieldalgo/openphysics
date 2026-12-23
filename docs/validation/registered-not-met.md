@@ -1240,15 +1240,15 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [rotating_modes3d.md](../packages/galerkin/rotating_modes3d.md)
 
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: oblique to the block, off its centre (the registered case); Speed: 1000 rad/s; Largest frequency difference: 0.110 %; first shift 8.8 %; Criterion: **registered, not met: 0.110 % > 0.1 %, 8.8 % > 1 %**
-  - **Cause:** "The difference is the static bending."
+  - **Cause:** "The likely cause, not yet confirmed, is the static bending"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "0.110 % > 0.1 %, 8.8 % > 1 %"
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: the same; Speed: 2000 rad/s; Largest frequency difference: 1.37 %; first shift 26 %; Criterion: **registered, not met: 1.37 % > 0.1 %, 26 % > 1 %**
-  - **Cause:** "The difference is the static bending."
+  - **Cause:** "The likely cause, not yet confirmed, is the static bending"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "1.37 % > 0.1 %, 26 % > 1 %"
 - **Item** ([Against CalculiX](../packages/galerkin/rotating_modes3d.md#against-calculix)): Axis: across, off its centre (added afterwards); Speed: 1000, 2000 rad/s; Largest frequency difference: 0.041 %, 0.16 % (the axial mode; the other five 0.066 %); Criterion: met; **not met** for the axial mode at 2000 rad/s
-  - **Cause:** "because they feel the static strain"
+  - **Cause:** "probably because they feel the static strain"
   - **Next action:** not documented
   - **Impact:** Natural frequencies and critical speeds of a spinning 3D solid: not established: "for the axial mode at 2000 rad/s"
 
