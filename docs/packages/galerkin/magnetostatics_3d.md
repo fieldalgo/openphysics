@@ -66,7 +66,9 @@ names `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_energy` an
   without magnets or nonlinear materials; needs the optional `galerkin[amg]`) solves iteratively
   instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the default
   `"direct"` is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
-  `ImportError` that names `solver="hx-pcg"` and the extra.
+  `ImportError` that names `solver="hx-pcg"` and the extra. An iteration that is not accepted falls back to the
+  direct solve; with `direct_fallback=False` it is refused instead and nothing is factored. Both arguments are also
+  `inductance_matrix_3d`'s.
 - `inductance_matrix_3d(mesh, *, current_densities, currents, relative_permeability=1.0,
   flux_walls=())` returns `(L_linkage, L_energy, result)` in H.
 - `conduction_current_density(...)` returns `(J, info)`; `curl_current_density(mesh, T)` returns J.

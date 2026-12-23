@@ -56,6 +56,8 @@ curl(nu curl A) = J,   B = curl A,   nu = 1 / (mu0 mu_r)
   풉니다. `solver="hx-pcg"`(자석·비선형 재료 없는 선형 문제; 선택 `galerkin[amg]` 필요)는 대신 반복법으로
   풀고([반복 풀이](#반복-풀이-hx-pcg)) `solver_info`를 알려 줍니다. 기본값 `"direct"`는 바뀌지 않습니다.
   PyAMG가 없으면 `solver="hx-pcg"`와 extra 이름을 알려 주는 `ImportError`인 `galerkin._amg.AMGUnavailableError`가 납니다.
+  반복이 받아들여지지 않으면 직접 풀이로 돌아가며, `direct_fallback=False`이면 돌아가지 않고 분해 없이 거부합니다.
+  두 인자는 `inductance_matrix_3d`에도 있습니다.
 - `inductance_matrix_3d(mesh, *, current_densities, currents, relative_permeability=1.0,
   flux_walls=())`는 H 단위 `(L_linkage, L_energy, result)`를 돌려줍니다.
 - `conduction_current_density(...)`는 `(J, info)`를, `curl_current_density(mesh, T)`는 J를 돌려줍니다.
