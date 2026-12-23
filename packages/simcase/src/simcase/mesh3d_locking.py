@@ -4,6 +4,7 @@
 diagnostic of the document, raised before the solve and acknowledged by the physics entry's ``accept``."""
 from __future__ import annotations
 
+import contextlib
 import functools
 
 LINEAR, QUADRATIC = "W-P1-LOCKING", "W-P2-THIN-PLATE"
@@ -22,11 +23,28 @@ def reported(solve):
 def warn(doc, mesh, fixed, instead=None, note=None) -> None:
     """Append the warning at ``mesh.element_size`` for the worst slender solid of ``mesh`` (``Mesh3D`` or
     ``QuadraticMesh3D``). ``instead`` names what solves the same problem without the error; ``note`` ends the message."""
-    from galerkin.slender_solid3d import MIN_ACROSS, slender_solids
+    from galerkin.slender_solid3d import slender_solids
+    report(doc, slender_solids(mesh, prescribed_displacement=fixed), instead, note)
+
+
+@contextlib.contextmanager
+def from_solver(doc, instead=None):
+    """``warn`` for a solve whose supports only galerkin knows, those that links and springs make: the solver's own finding
+    is appended after it."""
+    from galerkin.slender_solid3d import slender_solids_reported
+    found = []
+    with slender_solids_reported(found):
+        yield
+    report(doc, [solid for i, solid in enumerate(found) if solid not in found[:i]], instead,   # one a solid, not one a solve
+           "Parts that a bolt or a rigid link joins count as one body where that is worse")
+
+
+def report(doc, found, instead=None, note=None) -> None:
+    """Append the warning for the first of ``found``, galerkin's ``slender_solids``; nothing when it is empty."""
+    from galerkin.slender_solid3d import MIN_ACROSS
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
-    found = slender_solids(mesh, prescribed_displacement=fixed)
     if not found:
         return
     solid = found[0]

@@ -21,7 +21,7 @@ from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
 from galerkin.rotating_modes3d import (LargeStaticDeformationWarning, campbell_diagram_3d, critical_speeds_3d,
                                        solve_rotating_modes_3d)
-from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, slender_solids,
+from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, SlenderSolid3D, slender_solids,
                                       slender_solids_reported)
 from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, PretensionSection, RigidLink,
                                                solve_connected_elasticity_3d, solve_connected_modes_3d)
@@ -296,6 +296,17 @@ def test_a_solid_without_supports_is_read_from_its_connections(name):
     for across, reach in ((1, 0.2), (6, None)):
         mesh = bar(across, 20 if across == 1 else 120)
         assert locking(lambda: solve_connected_elasticity_3d(mesh, **HOLDS[name], **ELASTIC, **WEIGHT)) == reach
+
+
+def test_a_caller_is_given_what_the_solver_finds():
+    mesh, found = bar(1, 20), []
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with slender_solids_reported(found):
+            for _ in range(2):
+                solve_connected_elasticity_3d(mesh, **HOLDS["a held link"], **ELASTIC, **WEIGHT)
+    assert [type(solid) for solid in found] == [SlenderSolid3D] * 2 and found[0] == found[1]
+    assert found[0].reach == pytest.approx(0.2) and slender_solids(mesh, prescribed_displacement={}) == []
 
 
 def test_both_ends_hold_and_a_loaded_link_does_not():

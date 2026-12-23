@@ -1798,7 +1798,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh, comp=doc.component)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     _check_held(doc, mesh, fixed, route)
-    mesh3d_locking.warn(doc, mesh, fixed, _unlocked(doc, ELASTIC_UNLOCKED))
+    if not connected.uses(p):                              # else the solver judges: links and springs hold bodies too
+        mesh3d_locking.warn(doc, mesh, fixed, _unlocked(doc, ELASTIC_UNLOCKED))
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
     model = _connect(doc, mesh, built, axes, traction, load_mesh)
     kwargs = elastic_inputs(doc, mesh, fixed)
@@ -1812,7 +1813,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
             solid = solve_elasticity_3d(load_mesh, traction=traction or None, direct_fallback=direct_fallback(mesh),
                                         **kwargs)
         else:
-            tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
+            with mesh3d_locking.from_solver(doc, _unlocked(doc, ELASTIC_UNLOCKED)):
+                tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
             supports, solve_mesh = model.by_key, model.mesh
             tied = [*model.fixed, *((n, c) for n in model.touched.tolist() for c in range(3))]
     except DocumentError:
@@ -2177,7 +2179,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh, _modes_bound(), comp=doc.component)
     fixed, supports, axes = displacement_inputs(doc, mesh, built)
     _check_held(doc, mesh, fixed, route)
-    mesh3d_locking.warn(doc, mesh, fixed, _unlocked(doc, MODES_UNLOCKED))
+    if not connected.uses(p):
+        mesh3d_locking.warn(doc, mesh, fixed, _unlocked(doc, MODES_UNLOCKED))
     _check_mode_count(doc, mesh, fixed)
     model = _connect(doc, mesh, built, axes)
     kwargs = modes_inputs(doc, mesh, fixed)
@@ -2189,7 +2192,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
             modes = solve_structural_modes_3d(mesh, **kwargs)
         else:
             from galerkin.structural_connections3d import solve_connected_modes_3d
-            modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
+            with mesh3d_locking.from_solver(doc, _unlocked(doc, MODES_UNLOCKED)):
+                modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
         if model is not None:
             raise connected.engine_refusal(exc, f"physics.{name}", p, nonfinite) from exc

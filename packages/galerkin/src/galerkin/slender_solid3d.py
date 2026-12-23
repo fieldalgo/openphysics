@@ -202,9 +202,12 @@ def _severity(solid):
 
 
 @contextmanager
-def slender_solids_reported():
-    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself."""
-    token = _REPORTED.set(True)
+def slender_solids_reported(found=None):
+    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself.
+
+    ``found``, a list, is given what the solvers would have warned of, one ``SlenderSolid3D`` a solid and the worst of a
+    solve first. A solver knows supports that a caller may not, such as those that links and springs make."""
+    token = _REPORTED.set(True if found is None else found)
     try:
         yield
     finally:
@@ -213,13 +216,13 @@ def slender_solids_reported():
 
 def warn_slender_solids(mesh, prescribed_displacement):
     """The solvers' warning, one a solve, at the line that called the solver; nothing inside ``slender_solids_reported``."""
-    if not _REPORTED.get():
+    if _REPORTED.get() is not True:
         _warn(slender_solids(mesh, prescribed_displacement=prescribed_displacement))
 
 
 def warn_joined_solids(mesh, system):
     """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, and those that are joined stiffly as one."""
-    if _REPORTED.get():
+    if _REPORTED.get() is True:
         return
     alone, ties = _slender(mesh, system.holders()), system.ties()
     joined = _slender(mesh, system.holders(ties), ties) if len(ties) else []
@@ -230,6 +233,10 @@ def warn_joined_solids(mesh, system):
 
 
 def _warn(found, subject="the solid is"):
+    """The warning of the first of ``found``, or the records themselves to a caller's list."""
+    if isinstance(_REPORTED.get(), list):
+        _REPORTED.get().extend(found)
+        return
     if not found:
         return
     solid = found[0]
