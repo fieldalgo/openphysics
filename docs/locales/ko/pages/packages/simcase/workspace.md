@@ -2034,6 +2034,10 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 - **세션.** **Save session**은 실행 최대 넷과 함께 `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}`를 쓰고, **Open session**이 다시 읽습니다. 이 세션은 이번 릴리스에서 프로젝트 파일에
   들어가지 않습니다.
+- **키보드.** 모든 컨트롤에 Tab으로 닿고, 화면을 다시 그릴 때(바꾼 뒤, Apply 뒤, 실행이 끝날 때) 초점은 그것을 가졌던
+  컨트롤에 남습니다. 실행이 시작되는 동안 초점은 **Run**에서 **Cancel**로 옮겨 가고, 끝나면 돌아옵니다. 트리는 탭 정지
+  하나입니다: 화살표, Home, End로 그 안에서 움직이고 Enter나 Space로 행을 엽니다.
+  `tools/studio_browser/physics2d_keyboard_browser.mjs`로 너비 1440과 390 픽셀에서 확인했습니다.
 
 경계 힘은 변 위에서 응력을 직접 적분한 값입니다. 축대칭 성분에서 요약의 `reaction_force`는 그 대신 엔진의 일관된 절점
 반력입니다. 두 값은 두 가지로 다릅니다: `reaction_force`는 모서리에서 붙잡은 자유도를 그 모서리가 속한 이름마다 세므로 합이

@@ -170,6 +170,29 @@ export function bindChoices(host){
 }
 /** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, when, refusedAt, layout, refusal}); ``refusal(row)``
  * gives the refusal's words shown at a row, or null. Exported so that a test drives each adapter's real forms. */
+/** Where focus is on the page, as {root, selector} that finds the same control once the page is drawn again (every
+ * change redraws it), or null when focus is elsewhere. A control is found by its own data-* attribute (a radio by its
+ * value too); one without, inside a form, by the form's data-* attribute and its name (Apply: the submit button). */
+export function focusKey(el,roots=['canvas','inspector','tree']){
+ const root=el?.closest?.(roots.map(id=>`#${id}`).join(','));if(!root)return null;
+ const q=v=>JSON.stringify(String(v));
+ const own=e=>{const a=[...e.attributes].find(x=>x.name.startsWith('data-'));return a?(a.value===''?`[${a.name}]`:`[${a.name}=${q(a.value)}]`):null;};
+ const tag=el.tagName.toLowerCase(),mine=own(el);
+ if(mine)return {root:root.id,selector:tag+mine+(el.type==='radio'?`[value=${q(el.value)}]`:'')};
+ const form=el.closest('form'),formKey=form?own(form):null;if(!formKey)return null;
+ if(tag==='button'&&el.type==='submit')return {root:root.id,selector:`form${formKey} button[type="submit"]`};
+ return el.name?{root:root.id,selector:`form${formKey} [name=${q(el.name)}]`}:null;
+}
+//: while a run starts or ends Run and Cancel trade places: focus on the one that is gone moves to the other
+const FOCUS_INSTEAD={'button[data-p2d-run]':'button[data-p2d-cancel]','button[data-p2d-cancel]':'button[data-p2d-run]'};
+/** Focus the control `key` names after a redraw (or its stand-in), when focus fell to the page. */
+export function restoreFocus(key,doc=globalThis.document){
+ if(!key)return;const active=doc.activeElement;if(active&&active!==doc.body&&active.isConnected)return;
+ const root=doc.getElementById(key.root);if(!root)return;
+ const usable=e=>e&&!e.disabled&&!e.hidden;
+ let el=root.querySelector(key.selector);if(!usable(el)&&FOCUS_INSTEAD[key.selector])el=root.querySelector(FOCUS_INSTEAD[key.selector]);
+ if(usable(el))el.focus({preventScroll:true});
+}
 export function settingsHelpers(refusal=()=>null){
  return {esc,
   // `hint`: a line beside the field (the values it can have)
@@ -516,6 +539,10 @@ export function createPhysics2dView(ctx){
  }
  function render(){if(visible)ctx.render();}
  function renderPage(){
+  const kept=focusKey(document.activeElement);   // every change redraws the page: focus comes back to its control
+  drawPage();restoreFocus(kept);
+ }
+ function drawPage(){
   const page=ctx.ui.page,main=document.querySelector('main');
   main.dataset.page=page;main.classList.toggle('connecting',false);main.classList.toggle('choosing',page==='Applications');
   $('view-title').textContent=page==='Applications'?'Model library':W.app;
