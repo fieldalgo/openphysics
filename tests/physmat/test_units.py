@@ -1132,9 +1132,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
-    assert len(codes) == 272
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 177
+    # E-INTERRUPTED-CURRENT and W-DIODE-CHATTER of a document's circuit: 157 until then.
+    assert len(codes) == 274
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 178
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1513,7 +1514,7 @@ APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 # The capacitor of a document's circuit (em.transient_eddy2d): an input with its menu, also an output matrix.
 CIRCUIT_MENUS = {"capacitance": ("pF", "nF", "uF", "F")}
 CIRCUIT_OUTPUT_ONLY = {"element_current": "A", "element_electric_potential": "V", "element_electric_power": "W",
-                       "node_electric_potential": "V"}
+                       "node_electric_potential": "V", "numerical_dissipation": "J"}
 # galerkin.core_loss: the loss densities (reference_ role for the three given ones), the exponents and the output gap.
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
@@ -2793,7 +2794,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
     # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
-    assert units.quantity("blocking_resistance").places == ("api",)
+    assert units.quantity("blocking_resistance").places == ("document", "api")
     # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 606 and
     # 792 until then.
     assert units.quantity("seebeck_coefficient").places == ("material", "document", "api", "result")
@@ -3127,7 +3128,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 4 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 875 and len(names) == 1165
+    # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
+    assert len(units._ENTRIES) == 875 and len(names) == 1166
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -268,8 +268,6 @@ REFUSALS = {
     "both ends on one node": (discharge, _set("wire", nodes=["a", "a"]), "E-CONTRACT", f"{E}.wire.nodes"),
     "three nodes": (discharge, _set("wire", nodes=["a", "b", "c"]), "E-VALUE-FORM", f"{E}.wire.nodes"),
     "an unknown element": (discharge, _set("wire", element="memristor"), "E-VALUE-FORM", f"{E}.wire.element"),
-    "a diode": (discharge, _set("wire", element="diode"), "E-CONTRACT", f"{E}.wire.element"),
-    "a switch": (discharge, _set("wire", element="switch"), "E-CONTRACT", f"{E}.wire.element"),
     "another element's key": (discharge, _set("wire", capacitance="1 uF"), "E-KEY-UNKNOWN", f"{E}.wire.capacitance"),
     "a missing value": (discharge, _drop("wire", "resistance"), "E-KEY-MISSING", f"{E}.wire.resistance"),
     "a resistance of zero": (discharge, _set("wire", resistance="0 Ohm"), "E-DOMAIN", f"{E}.wire.resistance"),
