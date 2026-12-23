@@ -876,10 +876,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "which do not cancel there"
   - **Next action:** not documented
   - **Impact:** 3D steady fluid–structure interaction: not established: "default 1/volume stiffness: 2.5e-2, **registered, not met**"
-- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-a, B1: u_x(A), u_y(A), drag, lift against 2D; Registered: each within 1 %; Measured: u_x +0.46 %, u_y −1.81 %, drag −0.008 %, lift −0.12 %; Verdict: u_x, drag, lift met; u_y **registered, not met** (1.81 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab)
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-a, B1: u_x(A), u_y(A), drag, lift against 2D; Registered: each within 1 %; Measured: u_x +0.14 %, u_y −1.84 %, drag −0.007 %, lift −0.11 % (with Tᵀ: +0.46 %, −1.81 %, −0.008 %, −0.12 %); Verdict: u_x, drag, lift met; u_y **registered, not met** (1.84 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab)
   - **Cause:** "The difference is in the flow's load on the bar on the split prisms, a discretization error."
   - **Next action:** not documented
-  - **Impact:** 3D steady fluid–structure interaction: not established: "u_y **registered, not met** (1.81 %"
+  - **Impact:** 3D steady fluid–structure interaction: not established: "u_y **registered, not met** (1.84 %"
 - **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-b, the 3D–2D difference at B2 against B1, each quantity; Registered: smaller at B2; Measured: no B2 state; Verdict: **not decidable**: the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4)
   - **Cause:** "the iterative solve stalls on this mesh (edge ratio 43.6; the engine is validated to 4)"
   - **Next action:** not documented

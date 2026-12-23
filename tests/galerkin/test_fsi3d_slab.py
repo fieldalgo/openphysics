@@ -8,14 +8,16 @@ front and back: plane strain), the forces are divided by the depth, and the coup
 solve_fsi_steady_2d on B1 ("direct" flow solves).
 - S-a: u_x(A), u_y(A) (the mean of the front and back vertices at A), drag and lift each within 1 % of 2D;
 - S-c (B1 part): max |u_z| / max |u| of the fluid <= 1e-2;
-- F1 <= 1e-13, F2 <= 10 x the solid's Newton tolerance (1e-9), F3 <= 1e-10, F4 <= 1e-8; each fluid interface node loads the solid node at the same place (amendment 3).
-S-b and the B2 part of S-c compare with the slab of B2, a run of the study outside the test suite (gmres, up to
-45 minutes), not a test.
+- F1 <= 1e-13, F2 <= 10 x the solid's Newton tolerance (1e-9), F3 <= 1e-10, F4 <= 1e-8; each fluid interface node
+  loads the solid node at the same place (amendment 3).
+S-b and the B2 part of S-c, on the slab of B2, are not decidable: the iterative flow solve stalls on its stretched
+cells (edge ratio 43.6; the engine is validated to 4).
 
-S-a for u_y(A) is registered and not met: the slab's u_y(A) is 1.81 % below the 2D one (7.962e-4 against
-8.109e-4), against the bound 1 %; it is recorded and not asserted. The other three quantities stay asserted at 1 %.
-The slab's solid alone under a uniform load differs from 2D by 0.03 %, and the T^T transfer applied to the 2D state
-moves u_y(A) by 0.06 %; around the rigid body the slab's lift on the bar is 0.85 % below the 2D one.
+S-a for u_y(A) is registered and not met: the slab's u_y(A) is 1.84 % below the 2D one (7.960e-4 against
+8.109e-4; 1.81 % with the earlier T^T transfer, so the transfer does not cause it), against the bound 1 %; it is
+recorded and not asserted. The other three quantities stay asserted at 1 %. The slab's solid alone under a uniform
+load differs from 2D by 0.03 %; around the rigid body the slab's lift on the bar is 0.85 % below the 2D one: the
+difference is the flow's load on the bar.
 """
 import pytest
 
