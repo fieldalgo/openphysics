@@ -27,7 +27,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
-from ._electrostatics_common import edge_differences as _edge_differences, flux as _flux
+from ._potential_differences import edge_differences as _edge_differences, flux as _flux
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
 from .core.checks import readonly_copy

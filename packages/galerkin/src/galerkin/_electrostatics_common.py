@@ -1,8 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """What the 2D and 3D electrostatic solvers share: the capacitance route tolerance, the relative
-permittivity scalar rule, the conductor, ground and gauge inputs, and the product of a stiffness and a potential
-from potential differences.
+permittivity scalar rule, and the conductor, ground and gauge inputs.
 
 Package-private: galerkin.electrostatics and galerkin.electrostatics3d import these names so that
 neither imports the other's private helpers. The code moved here unchanged from galerkin.electrostatics.
@@ -119,18 +118,3 @@ def gauges(reference_potential, n):
             raise ValueError("reference_electric_potential node indices must be integers within the mesh")
         out[int(node)] = scalar_volts(value, "reference_electric_potential")
     return out
-
-
-def edge_differences(K, potential):
-    """``potential[j] - potential[i]`` for every stored entry (i, j) of the CSR matrix ``K``."""
-    return potential[K.indices] - np.repeat(potential, np.diff(K.indptr))
-
-
-def flux(K, differences):
-    """``K V`` from ``edge_differences(K, V)``: ``sum_j K_ij (V_j - V_i)``, as every row of ``K`` sums to zero.
-
-    ``K @ V`` subtracts two numbers of the size ``eps |V|`` where the permittivity is large, and keeps their
-    rounding, ``eps`` times larger than that of the flux itself.
-    """
-    products = type(K)((K.data * differences, K.indices, K.indptr), shape=K.shape)
-    return products @ np.ones(K.shape[1])
