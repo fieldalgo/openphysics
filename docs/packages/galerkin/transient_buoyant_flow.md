@@ -92,8 +92,9 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   to 2.2e-15 and 3.7e-15 on 4 × 4 (walls at ±10 K, and convection only). A step that stalls with every residual at the
   rounding level of its terms says so in its error. As in the steady engine, the floor accepts only a stalled
   iteration and never ends a falling one: a step converges when its residual in the rows' own scale reaches
-  `newton_tolerance`, and stops at rounding (`stopped_at_rounding`, per step) when the floored one is there and the
-  own one has stalled or the step has no solve left. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
+  `newton_tolerance`, and stops at rounding (`stopped_at_rounding`, per step) when the floored one is there, every
+  group still above `newton_tolerance` in its own scale is within 4 eps of its terms' absolute size (the floored norm
+  alone admits 100 eps), and the own one has stalled or the step has no solve left. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
   the run at 0 K; it was 4.9e-5 while the floor could end a falling step. When the heat rows' floor exceeds 1e6 times their own scale
   (from about 1e-7 K at 300 K, judged at the default tolerance) and the inputs hold a temperature difference, the
   result warns ("rounding limits the resolution", as the steady engine), at the step where the excess is
