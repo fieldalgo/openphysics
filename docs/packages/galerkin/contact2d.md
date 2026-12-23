@@ -116,7 +116,7 @@ It also has `contact`, one `ContactSurface2DResult` per pair, and:
 - **All four solvers of this page check the patch after the solve**, by the rules of
   [3D contact](contact3d.md#limits). `MissedContactError` when a pair carries no force at any step although the load presses its surfaces
   into each other between the nodes, `MissedContactWarning` for other overlaps without a force, for a third or more of the overlap without contact that is left beside a force and for surfaces that do not face each other, `CoarseContactWarning` when the patch is fewer
-  than 3 slave nodes across. A rigid cylinder of R = 50 mm pressed 5 µm into a 4 mm block midway between two nodes gave 0 N/m at an element size of 2 mm (now refused), 1005 at
+  than 3 slave nodes across or the force may come from the flat facets of a hole. A rigid cylinder of R = 50 mm pressed 5 µm into a 4 mm block midway between two nodes gave 0 N/m at an element size of 2 mm (now refused), 1005 at
   1 mm and 3302 at 0.5 mm (2 nodes each, now reported), 2907 at 0.1 mm and 2884 at 0.05 mm.
 - A slave node at the end of the paired region is a multiplier node only if its
   support overlaps a master projection.
