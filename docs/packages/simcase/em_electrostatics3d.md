@@ -76,6 +76,11 @@ The gate registered for the division, equal values of two mirrored terminals wit
 In 3D it is **registered, not met**: two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and
 9 % before), on a tetrahedral mesh that is not itself mirrored.
 
+**`W-POTENTIAL-JUMP`** (as in [2D](em_electrostatics2d.md)): two names at different potentials whose faces share an
+edge have charges that grow without bound as the elements shrink; so do the stored energy and the largest |E|. The `capacitance_matrix` holds its conductors 1 V apart whatever potentials are written, so conductors of the
+matrix that share an edge, with each other or with the ground, get the warning at `capacitance_matrix`. A common
+vertex alone leaves the charge finite and gives none.
+
 ## Not taken in documents
 
 These keys are refused by name (`E-CONTRACT`); use galerkin directly for them:

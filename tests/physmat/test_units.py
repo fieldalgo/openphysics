@@ -1121,9 +1121,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
     # W-PRESCRIBED-INFLOW of species.transport2d (an inlet that meets another one's concentration at a corner): 120 and
     # 49 until then.
-    assert len(codes) == 267
+    # W-POTENTIAL-JUMP of the electrostatic and electrochemistry kinds (two potentials that meet without a gap): 121 and
+    # 50 until then.
+    assert len(codes) == 268
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 172
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 173
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
