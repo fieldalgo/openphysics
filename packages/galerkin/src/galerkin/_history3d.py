@@ -24,6 +24,7 @@ LEAST_DEFLECTION = 0.86
 _SLENDER = 2.0              # longest extent over thickness; a clamped bar twice as long as thick locks like a long one
 _BENDING = 0.08             # bending strain over the largest strain: 0.15 to 0.6 in clamped bars, 0.01 in stretched ones
 _DOMINANT = 0.8             # of the bending stiffness E t^3 of a bonded stack
+_STRAIGHT = 0.9             # of its box a part must fill for the numbers of a straight bar or plate to apply
 _DIRECTIONS = 24            # face normals tried as the direction of the thickness
 
 
@@ -120,10 +121,18 @@ def stiff_layer(mesh, displacement, strain, moduli=None):
         through, extent = cell(normal)/thickness, cell(normals[along])/thickness
         expected = deflection(through, extent)
         if expected < LEAST_DEFLECTION and (worst is None or expected < worst[0]):
-            worst = expected, name, size[along]/thickness, 1/through, extent
+            third = np.ptp(points @ np.cross(normal, normals[along]))
+            a, b, c, d = np.moveaxis(mesh.nodes[tets], 1, 0)
+            volume = np.abs(np.einsum("ti,ti->t", b - a, np.cross(c - a, d - a))).sum()/6
+            straight = volume >= _STRAIGHT*thickness*size[along]*third
+            worst = expected, name, size[along]/thickness, 1/through, extent, straight
     if worst is None:
         return None
-    expected, name, slenderness, cells, extent = worst
+    expected, name, slenderness, cells, extent, straight = worst
+    if not straight:
+        return (f"{name} bends on linear tetrahedra that may be too large for it, which would make it too stiff. It is not one "
+                "straight bar or plate, so its cells through the thickness are not counted here. Use at least 8 through "
+                "each wall, no longer than a quarter of its thickness, and compare two meshes")
     return (f"{name} is {slenderness:.3g} times as long as thick, bends, and has about {cells:.2g} linear tetrahedra through "
             f"its thickness, each about {extent:.2g} thicknesses long, which makes it too stiff: a clamped bar of such cells "
             f"deflects about {expected:.2f} of beam theory. Use at least 8 cells through the thickness, no longer than a "
