@@ -964,9 +964,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 133 and 57 until then.
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
-    assert len(codes) == 137
+    # W-FREQUENCY-ROUNDING and W-MODEL-ERROR of mechanics.state_space3d (a slender body; the estimated error of the
+    # reduced model): 137 and 61 until then.
+    assert len(codes) == 139
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 63
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1563,7 +1565,7 @@ EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "
                              "saturation_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
 #: galerkin.state_space3d: the times between which a reduced model must be accurate (api and result)
-STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h")}
+STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h"), "load_direction": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -2528,7 +2530,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
     # galerkin.state_space3d adds time_range (api, result): 745 and 997 until then.
     assert units.quantity("time_range").places == ("api", "result")
-    assert len(units._ENTRIES) == 746 and len(names) == 998
+    # simcase's mechanics.state_space3d documents add load_direction (document) and the document place of
+    # modal_damping_ratio: 746 and 998 until then.
+    assert units.quantity("load_direction").places == ("document",)
+    assert units.quantity("modal_damping_ratio").places == ("document", "api", "result")
+    assert len(units._ENTRIES) == 747 and len(names) == 999
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

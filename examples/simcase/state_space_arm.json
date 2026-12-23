@@ -1,0 +1,104 @@
+{
+  "openphysics": "0.3",
+  "name": "Arm with a rigid tip, state-space model",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "arm": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 20,
+          "zmin": 0,
+          "zmax": 5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "arm",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "arm",
+                "thickness": 5,
+                "material": "aluminium"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {
+      "youngs_modulus": "70 GPa",
+      "poisson_ratio": 0.33,
+      "mass_density": "2700 kg/m^3"
+    }
+  },
+  "physics": {
+    "arm": {
+      "type": "mechanics.state_space3d",
+      "supports": {
+        "left": "fixed"
+      },
+      "interfaces": {
+        "tip": {
+          "boundary": "right",
+          "position": [
+            "100 mm",
+            "10 mm",
+            "2.5 mm"
+          ]
+        }
+      },
+      "inputs": {
+        "push": {
+          "type": "traction",
+          "boundary": "z1",
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      },
+      "outputs": {
+        "middle": {
+          "type": "displacement",
+          "position": [
+            "50 mm",
+            "10 mm",
+            "5 mm"
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "frequency_limit": "2 kHz",
+      "modal_damping_ratio": 0.02
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "model_files": [
+      "npz",
+      "mat",
+      "fmu"
+    ]
+  }
+}

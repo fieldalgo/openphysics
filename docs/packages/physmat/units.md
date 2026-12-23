@@ -312,7 +312,8 @@ and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 
 `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`,
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
 `fsi.steady2d` and `fsi.transient2d`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MESHER-MISSING` of `simcase validate`,
+documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d` (the second also of
+`mechanics.state_space3d`, with its own `W-FREQUENCY-ROUNDING` and `W-MODEL-ERROR`), `W-MESHER-MISSING` of `simcase validate`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and

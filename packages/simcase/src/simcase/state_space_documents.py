@@ -89,6 +89,12 @@ def check_document(doc, physics_type) -> tuple:
     return name, p, f"physics.{name}"
 
 
+def asked_files(doc) -> tuple:
+    """The names of the model files a run saves; the npz archive always."""
+    asked = doc.si["results"].get("model_files") or []
+    return tuple(f"state_space.{kind}" for kind in MODEL_FILES if kind == "npz" or kind in asked)
+
+
 def check_names(groups, path) -> None:
     """Names of inputs, outputs and interfaces (``{key: names}`` in document order): each once over all groups, printable,
     without a point, and not ``time``, which an FMU keeps for itself."""
@@ -133,6 +139,18 @@ def check_region(region, regions, where) -> None:
                "E-SELECTION-UNKNOWN")
 
 
+def check_points(mesh, points) -> None:
+    """Refuse a point of ``{path: position in m}`` outside the mesh."""
+    from galerkin import Mesh3D
+    from galerkin.coupling.transfer3d import SourceIndex
+    if not points:
+        return
+    place = SourceIndex(Mesh3D(mesh.nodes, mesh.tets.copy())).locate(np.array(list(points.values()), dtype=float))
+    for where, tet in zip(points, place.tet):
+        if tet < 0:
+            refuse("the point is outside the body", where, "E-SELECTION-UNKNOWN")
+
+
 def tagged_mesh(doc, mesh, built, named, claims=None):
     """``mesh`` with every boundary name of ``named`` ``{path: name}`` as a face tag of exactly its faces. ``claims``
     holds names already checked ``{name: faces}``. Two different names that share a face are refused: a face of the
@@ -168,8 +186,7 @@ def engine_refusal(exc, path) -> DocumentError | None:
     if found is None:
         return None
     group = "interfaces" if found[1] == "rigid_interfaces" else found[1]
-    code = "E-SELECTION-UNKNOWN" if "outside the mesh" in found[4] else "E-CONTRACT"
-    return DocumentError(found[4], path=f"{path}.{group}.{found[2] or found[3]}", code=code)
+    return DocumentError(found[4], path=f"{path}.{group}.{found[2] or found[3]}", code="E-CONTRACT")
 
 
 def notes_of(diagnostics) -> tuple:
@@ -201,8 +218,7 @@ class StateSpaceRunResult:
     @property
     def model_files(self) -> tuple:
         """The names of the model files ``save`` writes; the npz archive always."""
-        asked = self.doc.si["results"].get("model_files") or []
-        return tuple(f"state_space.{kind}" for kind in MODEL_FILES if kind == "npz" or kind in asked)
+        return asked_files(self.doc)
 
     @property
     def extra_files(self) -> tuple:
