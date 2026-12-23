@@ -113,10 +113,14 @@ the three permutations of ((6 − √15)/21, (6 − √15)/21, (9 + 2√15)/21),
 at those of ((6 + √15)/21, (6 + √15)/21, (9 − 2√15)/21), in barycentric coordinates with
 weights summing to 1. Without `pml` the matrices are bit-for-bit those of the code before the
 PML. The solution was too until 2026-12-23; since then, on all but small or slender meshes, it
-changes by rounding. The largest measured differences, relative to the largest pressure, are
-4.7e-11 in the tests except one, and 6.6e-10 in that one, the narrow P2 duct of R3-C5 at k = 8
-and 1 kHz, which sits on the solve's rounding floor (below): against an iteratively refined
-solution the previous factor is off by 1.0e-9 there and the new one by 3.6e-10.
+changes by rounding.
+
+The largest measured differences, relative to the largest pressure, are
+1.1e-11 in the tests, except the narrow P2 duct of R3-C5 at k = 8 and 1 kHz: 1.0e-9 with the
+rigid end and 2.3e-10 with the anechoic one. The criterion registered for the change, 1e-10,
+is **registered, not met** there. That mesh sits on the rounding floor of the previous solve
+(below): against an iteratively refined solution the previous one is off by 1.0e-9 and 2.1e-10,
+the new one by 3.1e-11 and 1.4e-11.
 
 The direct solve factors the complex-symmetric matrix with diagonal pivots, in a
 nested-dissection order made from the mesh positions: always with `pml`, and without it when a
@@ -567,7 +571,7 @@ threshold.
   with the nodes renumbered moves the field by 4.3e-10 of its peak, against an error of 1.1e-9 (a ratio of 0.4:
   the same order, not larger than the error). The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
   is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
-  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 5.6e-10 and 1.5e-10 (orders −3.01 and 0.52,
+  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 6.1e-10 and 1.6e-10 (orders −3.13 and 0.44,
   against ≥ 2.8): the verdict above is unchanged.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
