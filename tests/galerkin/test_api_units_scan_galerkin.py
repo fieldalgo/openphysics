@@ -497,6 +497,12 @@ def _tabular_hardening():
     return TabularHardening, dict(equivalent_plastic_strain=[0.0, 0.1], flow_stress=[2e8, 3e8])
 
 
+def _contact_step_cap():
+    from galerkin.explicit_dynamics3d import contact_step_cap
+    return contact_step_cap, dict(omega0_squared=4.0e12, pairs_per_node=1, contact_penalty_factor=1.0,
+                                  contact_step_limit=0.5)
+
+
 def _mooney_rivlin():
     from galerkin.hyperelasticity3d import MooneyRivlin
     return MooneyRivlin, dict(c01_fraction=0.5)
@@ -2500,6 +2506,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.explicit_dynamics3d:solve_explicit_dynamics_3d": _explicit_dynamics_3d,
                 "galerkin.explicit_dynamics3d:RigidPlane3D": _rigid_plane_3d,
                 "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
+                "galerkin.explicit_dynamics3d:contact_step_cap": _contact_step_cap,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # explicit-dynamics J2 plasticity (2026-12-22): the law and its hardening rules
                 "galerkin._explicit_plasticity:J2Plasticity": _j2_plasticity,
