@@ -357,6 +357,10 @@ A missing warning is no evidence that the path was followed.
   19 % below the extrapolated continuum, so beam-theory accuracy needs fine meshes; resolve the
   cohesive zone with several interface elements (the study used 7.6 to 43 per estimated
   cohesive-zone length).
+- With fewer than two interface elements across the softening zone, where the traction falls from its peak to zero, a step can end in
+  `CohesiveConvergenceError` or, rarely, in another equilibrium: of 124 runs on such meshes, 16 stopped and one returned a force that was
+  27 % wrong. No warning says so. The outcome can depend on the processor. Smaller load steps do not help; they made
+  the solver stop more often. Use smaller interface elements.
 - Straight interface edges matching node to node; one interface per call (several disjoint
   interface segments may be listed in it).
 - No viscous regularisation, no rate effects, no friction on closed crack faces, no

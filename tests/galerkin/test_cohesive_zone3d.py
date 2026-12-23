@@ -401,7 +401,7 @@ def test_a_zone_shorter_than_an_element_warns():
 
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
-def test_three_snap_backs_end_in_the_same_state_for_any_number_of_steps():
+def test_three_snap_backs_end_in_the_same_state_in_one_two_and_five_steps():
     """Each jump starts from a state in which no point softens yet, and leaves one in which none does any more."""
     once = coarse_dcb([0.42e-3])
     for count in (2, 5):
