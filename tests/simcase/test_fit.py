@@ -1009,14 +1009,17 @@ def test_f31c_the_reviews_local_minimum_of_a_frequency_is_flagged_and_the_optimu
     assert best.goodness_of_fit["explained"] > 0.99 and misfit_lines(best) == []
 
 
+@functools.lru_cache(maxsize=None)
+def _misfit_draw(seed):
+    y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, SIGMA, T.size)
+    result = fit(exp_spec(y, sigma=None), model=decay)
+    assert result.status == "converged"
+    return bool(misfit_lines(result))
+
+
 def misfit_count(seeds):
-    flagged = 0
-    for seed in seeds:
-        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, SIGMA, T.size)
-        result = fit(exp_spec(y, sigma=None), model=decay)
-        assert result.status == "converged"
-        flagged += bool(misfit_lines(result))
-    return flagged
+    # each draw is fitted once per session: the default 100 are the first of the slow 400 (amendment 5f)
+    return sum(_misfit_draw(seed) for seed in seeds)
 
 
 def test_f31b_a_right_model_without_sigma_is_rarely_flagged():
@@ -1056,15 +1059,21 @@ def test_f31_a_line_through_a_parabola_is_flagged_by_the_order_of_its_signs_alon
 
 # -- F30 the step at the optimum, independent of the bounds (fit amendments 5, 5b, 5d; point 3) ----------------------
 
+@functools.lru_cache(maxsize=None)
+def _wide_draw(scheme, seed):
+    y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, 1e-6, T.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 300, "start": 2},
+                                 {"name": "b", "lower": 0, "upper": 100, "start": 1}],
+                  "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}}, model=decay)
+    return {p["name"]: bool(p["interval"] is not None and p["interval"][0] <= truth <= p["interval"][1])
+            for p, truth in zip(result.parameters, (1.0, 2.0))}
+
+
 def wide_coverage(scheme, seeds):
     covered = {"a": 0, "b": 0}
     for seed in seeds:
-        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0.0, 1e-6, T.size)
-        result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 300, "start": 2},
-                                     {"name": "b", "lower": 0, "upper": 100, "start": 1}],
-                      "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}}, model=decay)
-        for p, truth in zip(result.parameters, (1.0, 2.0)):
-            covered[p["name"]] += p["interval"] is not None and p["interval"][0] <= truth <= p["interval"][1]
+        for name, hit in _wide_draw(scheme, seed).items():
+            covered[name] += hit
     return covered
 
 
@@ -1081,22 +1090,26 @@ def test_f30_wide_bounds_keep_the_coverage_in_400_draws(scheme):
     assert all(367 <= c <= 393 for c in covered.values()), covered
 
 
+@functools.lru_cache(maxsize=None)
+def _growth_draw(scheme, noise, upper, seed):
+    y = np.exp(2 * T) + np.random.default_rng(seed).normal(0, 0.5, 20)
+    result = fit({"parameters": [{"name": "b", "lower": 0, "upper": upper, "start": 1.5}],
+                  "data": [{"name": f"r{i}", "result": f"y[{i}]", "value": float(v), "sigma": 0.5}
+                           for i, v in enumerate(y)],
+                  "jacobian": {"output_noise": noise, "scheme": scheme}},
+                 model=lambda p: {"y": np.exp(np.minimum(p["b"] * T, 600))})
+    p = result.parameters[0]
+    if not result.converged or p["interval"] is None:
+        return None
+    return (p["interval"][0] <= 2 <= p["interval"][1],
+            p["standard_error"] / (0.5 / np.sqrt(np.sum((T * np.exp(p["value"] * T)) ** 2))))
+
+
 def growth_coverage(scheme, noise, upper, seeds):
-    """The review's coverage case: y = exp(b t), sigma 0.5, start 1.5; (covering draws, median SE / closed-form SE)."""
-    hit, ratios = 0, []
-    for seed in seeds:
-        y = np.exp(2 * T) + np.random.default_rng(seed).normal(0, 0.5, 20)
-        result = fit({"parameters": [{"name": "b", "lower": 0, "upper": upper, "start": 1.5}],
-                      "data": [{"name": f"r{i}", "result": f"y[{i}]", "value": float(v), "sigma": 0.5}
-                               for i, v in enumerate(y)],
-                      "jacobian": {"output_noise": noise, "scheme": scheme}},
-                     model=lambda p: {"y": np.exp(np.minimum(p["b"] * T, 600))})
-        p = result.parameters[0]
-        if not result.converged or p["interval"] is None:
-            continue
-        hit += p["interval"][0] <= 2 <= p["interval"][1]
-        ratios.append(p["standard_error"] / (0.5 / np.sqrt(np.sum((T * np.exp(p["value"] * T)) ** 2))))
-    return hit, float(np.median(ratios)) if ratios else None
+    """The review's coverage case: y = exp(b t), sigma 0.5, start 1.5; (covering draws, median SE / closed-form SE).
+    Each draw is fitted once per session: the default 100 are the first of the slow 200 (amendment 5f)."""
+    found = [d for d in (_growth_draw(scheme, noise, upper, seed) for seed in seeds) if d is not None]
+    return sum(h for h, _ in found), float(np.median([r for _, r in found])) if found else None
 
 
 def test_f30b_the_reviews_coverage_case_central_at_upper_100():
@@ -1118,19 +1131,23 @@ def test_f30b_the_reviews_coverage_case_in_200_draws(scheme, noise, upper):
 PRODUCT_STARTS = [(0.5, 0.5), (1, 3), (3, 1), (0.2, 5), (5, 0.2), (2, 2)]
 
 
+@functools.lru_cache(maxsize=None)
+def _product_draw(scheme, seed, a0, b0):
+    y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0, 1e-6, T.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0.01, "upper": 400, "start": a0},
+                                 {"name": "b", "lower": 0.01, "upper": 400, "start": b0}],
+                  "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}},
+                 model=lambda p: {"y": np.exp(-p["a"] * p["b"] * T)})
+    if any(p["interval"] is not None for p in result.parameters):
+        return (seed, a0, b0, result.status, [p["interval"] for p in result.parameters])
+    return None
+
+
 def product_intervals(scheme, seeds):
-    """Fits of y = exp(-a b t), sigma 1e-6, a, b in [0.01, 400], from the six starts; the fits that give an interval."""
-    given = []
-    for seed in seeds:
-        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0, 1e-6, T.size)
-        for a0, b0 in PRODUCT_STARTS:
-            result = fit({"parameters": [{"name": "a", "lower": 0.01, "upper": 400, "start": a0},
-                                         {"name": "b", "lower": 0.01, "upper": 400, "start": b0}],
-                          "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}},
-                         model=lambda p: {"y": np.exp(-p["a"] * p["b"] * T)})
-            if any(p["interval"] is not None for p in result.parameters):
-                given.append((seed, a0, b0, result.status, [p["interval"] for p in result.parameters]))
-    return given
+    """Fits of y = exp(-a b t), sigma 1e-6, a, b in [0.01, 400], from the six starts; the fits that give an interval.
+    Each fit runs once per session: the default seeds are among the slow ones (amendment 5f)."""
+    found = [_product_draw(scheme, seed, a0, b0) for seed in seeds for a0, b0 in PRODUCT_STARTS]
+    return [g for g in found if g is not None]
 
 
 def test_f27_a_product_gives_no_interval_for_either_factor():
@@ -1143,6 +1160,7 @@ def test_f27_a_product_gives_no_interval_from_any_start_or_seed(scheme):
     assert product_intervals(scheme, range(4)) == []
 
 
+@functools.lru_cache(maxsize=None)
 def review_product(upper, noise, scheme):
     """The review's product case: rng seed 3, 24 draws, sigma 1e-3, log-uniform starts on [0.3, 5]; the fits that
     give an interval for a or b."""
@@ -1160,11 +1178,11 @@ def review_product(upper, noise, scheme):
                      model=lambda p: {"y": np.exp(-p["a"] * p["b"] * T)})
         if any(p["interval"] is not None for p in result.parameters):
             given.append((a0, b0, result.status))
-    return given
+    return tuple(given)
 
 
 def test_f27b_the_reviews_product_case_central_at_upper_100():
-    assert review_product(100, 1e-6, "central") == []
+    assert review_product(100, 1e-6, "central") == ()
 
 
 @pytest.mark.slow
@@ -1172,7 +1190,7 @@ def test_f27b_the_reviews_product_case_central_at_upper_100():
                                                   for u in (10, 30, 100, 1000)]
                          + [(u, n, "central") for n in (1e-6, 1e-12) for u in (30, 100)])
 def test_f27b_the_reviews_product_case_in_every_configuration(upper, noise, scheme):
-    assert review_product(upper, noise, scheme) == []
+    assert review_product(upper, noise, scheme) == ()
 
 
 # -- F36, F37 an interval beside undetermined parameters (fit amendment 5e, post hoc) --------------------------------
