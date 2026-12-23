@@ -79,6 +79,19 @@ def stub(level=1, scale=1.0, sides=("middle", "centre")):
     return mesh, dict(youngs_modulus=1e11, poisson_ratio=0.3, ground="ground", sliding_boundary=sides, prescribed_displacement=held)
 
 
+def plate_on_a_post(planes=()):
+    """A plate (12 x 12 x 2, 1 above the ground) hanging from a thin post (2 x 2 x 6): it tilts. planes: which of "x" and "y" cut it."""
+    half = np.array([0.0, 1, 6, 8])
+    whole = np.concatenate([-half[:0:-1], half])
+    tags, held = {"top": [(2, 9)], "ground": [(2, 0)]}, {"top": (0, 0, 0)}
+    for k, name in enumerate("xy"):
+        if name in planes:
+            tags[name], held[name] = [(k, 0)], tuple(0 if j == k else None for j in range(3))
+    mesh = boxes(half if "x" in planes else whole, half if "y" in planes else whole, [0, 1, 3, 9], lambda x, y, z: (
+        (abs(x) < 6) & (abs(y) < 6) & (z > 1) & (z < 3)) | ((abs(x) < 1) & (abs(y) < 1) & (z > 3)), tags)
+    return mesh, dict(youngs_modulus=1.6e11, poisson_ratio=0.22, ground="ground", sliding_boundary=tuple(planes), prescribed_displacement=held)
+
+
 def mirrored(mesh, axis, plane):
     """The mesh and its mirror image across the plane, whose faces are no longer exterior."""
     linear = mesh.linear_mesh
