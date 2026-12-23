@@ -516,6 +516,13 @@ python tools/shards/refresh_from_runs.py <run id>
 그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
 시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
 
+시간표가 맞아야 부분들의 길이가 고릅니다. 가끔, 또는 pull request의 한 부분이 다른 부분보다 훨씬 오래 돌 때, 최근
+실행들로 시간을 다시 정하십시오. 러너의 CPU가 서로 다르므로 다섯 실행 이상이 필요합니다.
+
+```bash
+python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
+```
+
 기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
 

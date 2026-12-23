@@ -919,6 +919,42 @@ def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, 
             "test files added to the durations": added}
 
 
+def set_fast_times(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path(".")):
+    """Give every test file the mean time of its unlisted tests over runs of the fast tier; return {file: (old, new)}.
+
+    The tables keep the longest or the first time measured, which put parts of one run at up to 1.7 times their mean.
+    The same test takes 0.76 to 1.24 times its mean on the runners' processors, so give five runs or more. A file of a
+    run that this checkout does not have is left out, and the whole time of a file with listed tests stays."""
+    data = json.loads(Path(slow_tests).read_text(encoding="utf-8"))
+    table = json.loads(Path(durations).read_text(encoding="utf-8"))
+    rest, times, changed = data["other_tests_seconds"], {}, {}
+    for run_dir in run_dirs:
+        run = {}
+        for xml_path in sorted(Path(run_dir).rglob("*.xml")):
+            for case in ET.parse(xml_path).getroot().iter("testcase"):
+                file = _case_file(case.get("classname", ""), root)
+                if file is None:
+                    continue
+                classes = case.get("classname").split(".")[len(Path(file).parts):]
+                listed = "::".join([file, *classes, case.get("name")]) in data["tests"]
+                run[file] = run.get(file, 0.0) + (0.0 if listed else float(case.get("time", 0) or 0))
+        for file, value in run.items():
+            times.setdefault(file, []).append(value)
+    for file, values in sorted(times.items()):
+        kept = rest if file in rest else table["seconds"]
+        value = round(statistics.fmean(values), 1)
+        if kept.get(file) != value:
+            changed[file] = kept.get(file), value
+            kept[file] = value
+    table["seconds"] = dict(sorted(table["seconds"].items()))
+    if changed:
+        data["source"] += f"; other_tests_seconds: mean of {source}"
+        table["source"] += f"; files without listed tests: mean of {source}"
+    Path(slow_tests).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    Path(durations).write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return changed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)
