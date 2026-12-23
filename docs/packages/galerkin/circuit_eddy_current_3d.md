@@ -78,6 +78,9 @@ residual of 1e-3, or the run stops with `CircuitFieldSolveError`; sound models s
 
 Each coil and each conductor needs exactly one `FieldBranch`.
 
+Boundary faces that lie on other boundary faces without sharing their nodes warn as in the
+[time-harmonic engine](eddy_current_3d.md#boundary-faces-that-share-no-nodes) (`CoincidentBoundaryFacesWarning`).
+
 ## Results
 
 `CircuitEddyCurrent3DResult` holds read-only arrays over `time`: `vector_potential` and `electric_field` (edge values), `magnetic_flux_density` per
