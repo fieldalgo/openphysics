@@ -288,12 +288,13 @@ def test_fe6_the_summary_lists_the_modes_ascending_with_their_residuals():
 
 # ----------------------------------------------------------------------------- FE7, FE8
 
-def words(k):
-    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'}; fix one face, "
-            "or add rollers on three faces, normal to x, y and z.")
+def words(k, motions):
+    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
+            "fix one face, or add rollers on three faces, normal to x, y and z.")
 
 
-FREE = {"one roller": 3, "two rollers": 1, "four side rollers": 1, "two end rollers": 3}
+FREE = {"one roller": (3, "translation along x and y; rotation about z"), "two rollers": (1, "translation along y"),
+        "four side rollers": (1, "translation along z"), "two end rollers": (3, "translation along x and y; rotation about z")}
 LOOSE = {"one roller": {"z0": "roller"}, "two rollers": {"z0": "roller", "x0": "roller"},
          "four side rollers": dict.fromkeys(("x0", "x1", "y0", "y1"), "roller"),
          "two end rollers": {"z0": "roller", "z1": "roller"}}
@@ -303,7 +304,7 @@ LOOSE = {"one roller": {"z0": "roller"}, "two rollers": {"z0": "roller", "x0": "
 def test_fe7_supports_that_free_a_motion_are_refused_before_any_solve(case, no_solve):
     code, path, said = _refusal(lambda: run(Document.from_dict(card1(LOOSE[case])), verbose=False))
     assert (code, path) == ("E-CONTRACT", "physics.modes.supports")
-    assert said.endswith(words(FREE[case]))
+    assert said.endswith(words(*FREE[case]))
 
 
 def test_fe7_a_document_without_supports_is_refused():
@@ -325,6 +326,7 @@ def test_fe7_parts_meeting_at_an_edge_are_refused(no_solve):
             "mesh": {"element_size": "0.5 mm"}}
     code, path, said = _refusal(lambda: run(Document.from_dict(data), verbose=False))
     assert (code, path) == ("E-CONTRACT", "physics.s.supports")
+    assert "in 1 independent way (rotation about z): " in said                 # the shared edge is along z
     assert said.endswith("parts of it meet only along an edge or at a point; join them by a face, or support each part.")
 
 
@@ -363,7 +365,6 @@ def test_fe7_more_modes_than_the_mesh_has_is_refused_before_the_solve(no_solve):
     ("traction", {"x1": ["1 MPa", "0 MPa", "0 MPa"]}, "E-CONTRACT", mechanics3d.NO_LOADS),
     ("gauge_pressure", {"x1": "1 MPa"}, "E-CONTRACT", mechanics3d.NO_LOADS),
     ("body_force_density", ["0 N/m^3", "0 N/m^3", "-1 N/m^3"], "E-CONTRACT", mechanics3d.NO_LOADS),
-    ("prescribed_displacement", {"z0": {"x": "0 m"}}, "E-CONTRACT", mechanics3d.NO_LOADS),
     ("gravitational_acceleration", ["0 m/s^2", "0 m/s^2", "-9.81 m/s^2"], "E-CONTRACT", mechanics3d.NO_LOADS),
     ("youngs_modulus", "1 GPa", "E-CONTRACT", "mechanics.modes3d takes it from materials.<m>"),
     ("mass_density", "1000 kg/m^3", "E-CONTRACT", "mechanics.modes3d takes it from materials.<m>"),

@@ -56,7 +56,8 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or `prescribed_displacement` is required |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: components held at zero [one by one](mechanics_modes3d.md#holding-single-components) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the load amplitudes, as in `mechanics.elasticity3d`, all in phase; at least one is required |
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
@@ -69,8 +70,7 @@ a gauge_pressure or a body_force_density (each is the amplitude of an in-phase l
 `physics.<name>`). A negative frequency is refused at its entry by the quantity's domain (for example
 `E-DOMAIN` at `physics.<name>.frequency.values[1]`); a repeated value, or more than 100, is `E-DOMAIN` at
 `physics.<name>.frequency`, and so is a negative damping coefficient at its key. A material without a
-density is refused as in `mechanics.modes3d`. `prescribed_displacement`, `gravitational_acceleration` (a
-static load), `force`, `absolute_pressure`, `mode_count` (it belongs to `mechanics.modes3d`), `plane`, the
+density is refused as in `mechanics.modes3d`. `gravitational_acceleration` (a static load), `force`, `absolute_pressure`, `mode_count` (it belongs to `mechanics.modes3d`), `plane`, the
 material keys on the entry and every heat key are refused by name.
 
 Boundaries of other shapes than a box carry the feature's name: the face of an extruded polygon `L` over its edge `foot` is

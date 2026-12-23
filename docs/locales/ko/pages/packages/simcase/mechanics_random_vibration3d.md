@@ -54,7 +54,8 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
-| `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}`. 잡힌 성분은 모두 밑면과 함께 움직임 |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`. 이 키나 `prescribed_displacement` 가운데 하나는 필수. 잡힌 성분은 모두 밑면과 함께 움직임 |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: [성분별로](mechanics_modes3d.md#성분별로-붙잡기) 0에 붙잡음 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100 |
 | `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
 | `physics.<name>.frequency` | 필수: 밀도의 꺾은점 둘 이상, 0보다 크고 엄격히 증가 |

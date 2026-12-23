@@ -54,7 +54,8 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio` | as in `mechanics.elasticity3d` |
 | `materials.<m>.mass_density` | ρ > 0, such as `"7850 kg/m^3"` |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or `prescribed_displacement` is required |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: components held at zero [one by one](#holding-single-components) |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
@@ -63,8 +64,8 @@ A material without a density is refused: "copper gives no mass density; mechanic
 mass_density for every material" (`E-PROPERTY-MISSING`). A `mode_count` below 1 or above 100 is
 `E-DOMAIN` at its path. More modes than the mesh has free displacement components is `E-DOMAIN`
 too, before the solve: "physics.s.mode_count: 100 modes asked; the mesh has 24 free displacement
-components". The loads `traction`, `gauge_pressure`, `body_force_density`, `force`,
-`gravitational_acceleration` and `prescribed_displacement` are refused by name: "mechanics.modes3d
+components". The loads `traction`, `gauge_pressure`, `body_force_density`, `force` and
+`gravitational_acceleration` are refused by name: "mechanics.modes3d
 takes no loads; an eigenfrequency study does not use them and does not model prestress". E, ν and ρ
 on the physics entry and every heat key are refused as in `mechanics.elasticity3d`.
 
@@ -96,6 +97,46 @@ byte-identical arrays. `simcase.solve_modes3d(doc, mesh)` solves on an existing 
 read-back; `simcase.modes3d_supports` and `simcase.check_modes3d` mirror the elasticity helpers.
 The engine refuses an eigenpair whose relative residual is above 1e-6; that refusal reaches `run`
 as `E-CONTRACT` at `physics.<name>` with its own sentence ("… the eigen solve failed: …").
+
+### Holding single components
+
+`prescribed_displacement` holds chosen components of a face, and its only value is 0:
+
+```json
+"prescribed_displacement": {"x0": {"y": "0 mm", "z": "0 mm"}, "x1": {"x": "0 mm"}}
+```
+
+`mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d` and
+`mechanics.response_spectrum3d` take it. The components are those of the global axes, so the face need not be
+plane. `"fixed"` is the same as all three components, and `"roller"` as the normal one: the solutions are equal
+bit for bit.
+
+- A value other than 0 is refused (`E-DOMAIN`): these supports do not move by themselves. In the two base-excitation
+  types they move with the base.
+- A boundary in both `supports` and `prescribed_displacement` is refused (`E-CONTRACT`), also where the two hold
+  different components. Write all its components in one entry.
+- Boundaries that meet may hold the same component of their shared edge. It is held once, and the order of the
+  names does not matter.
+- What the supports leave free is refused before the solve and named: with `{"y", "z"}` on both ends of a beam,
+  "… in 1 independent way (translation along x) …".
+
+**A simply supported beam.** Hold y and z on an end face, and the face can still turn. Do not add x on that same
+face to stop the axial motion: x held over a whole face also stops it from turning, and the end is then clamped. Where
+the motion is symmetric about mid-span, model half of the beam and hold x on the mid-span face, as the entry
+above does. Modes that are antisymmetric about mid-span are then absent.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| S2 | A simply supported beam and the reduced models of two published beams, in the four types, against the engine with nodes picked by position | bit-identical | identical |
+| S4 | First frequency of a simply supported beam (length / height 20), 2, 4 and 8 cells over the height, extrapolated, against Timoshenko's beam | 1 %, the changes fall | +0.27 % |
+| S5 | Mid-span displacement of its first mode under a flat spectrum, extrapolated, against (4/π) S_a / ω² | 2 % | −1.63 % |
+| S6 | RMS displacement of its first mode under a flat density, against Miles' formula at the mesh's own frequency | 1 % | −0.013 % |
+| S7 | Amplitude at its first resonance, extrapolated, against (4/π) a / (α ω) | 3 % | −0.79 % |
+| S11 | The document in mm and in m | 1e-9 | passes |
+
+`tests/simcase/test_mechanics_component_supports3d.py` holds them; the thresholds were written before the code. On
+the finest of these meshes, 8 cells over the height, the frequency itself is still 3.3 % high: linear tetrahedra are
+stiff in bending.
 
 ## Results
 

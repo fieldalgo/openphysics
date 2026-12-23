@@ -42,6 +42,7 @@ FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
 #: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10)
 FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
+COMPONENTS = ("x", "y", "z")
 #: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
 ELEMENT_ORDERS = (1, 2)
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
@@ -49,6 +50,8 @@ MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "lin
 PLANE_TOLERANCE = 1e-9
 #: the rank test of the six rigid motions at the constrained components, on coordinates scaled to O(1)
 RIGID_RANK_TOLERANCE = 1e-9
+#: a free motion smaller than this fraction is rounding when the free motions are named
+DIRECTION_TOLERANCE = 1e-6
 #: the static kinds' limit on displacement unknowns (3 x nodes), by the rule in
 #: docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations) on the path a mesh this large takes: the
 #: iteration alone, with a refusal when the iteration is not accepted
@@ -277,6 +280,63 @@ def check_materials(doc, plan, keys, kind):
                         "material", f"{where}.{key}", "E-PROPERTY-MISSING")
 
 
+def held_component_slots(p):
+    """The rows of ``supports`` and of ``prescribed_displacement`` ({boundary: {"x" | "y" | "z": length}}) of the
+    physics pattern ``p``, for a kind whose supports do not move: ``check_supports`` takes the value 0 only."""
+    return [{"pattern": f"{p}.supports", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+            {"pattern": f"{p}.prescribed_displacement", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": f"{p}.prescribed_displacement.*", "kind": "quantity", "quantity": "prescribed_displacement",
+             "forms": ["CO"], "components": list(COMPONENTS)}]
+
+
+def check_supports(plan, comp, p, path, kind, components=True) -> list:
+    """The boundary names that hold the body, in document order: those of ``supports``, then those of
+    ``prescribed_displacement``. Refused: neither key given, a name the geometry does not have, an entry without a
+    component, a name in both keys, and a displacement other than zero. ``components`` is False for a kind whose slots
+    refuse ``prescribed_displacement``."""
+    if not p.get("supports") and not p.get("prescribed_displacement"):
+        single = (", or hold single components with prescribed_displacement, such as {\"z0\": {\"x\": \"0 mm\"}}"
+                  if components else "")
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}{single}",
+                f"{path}.supports", "E-KEY-MISSING")
+    for boundary in p.get("supports") or {}:
+        _check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    for boundary, comps in (p.get("prescribed_displacement") or {}).items():
+        where = f"{path}.prescribed_displacement.{boundary}"
+        _check_name(plan, comp, boundary, where, "A support")
+        if not comps:
+            _refuse(f"{where}: give at least one of x, y and z", where, "E-KEY-MISSING")
+        if boundary in (p.get("supports") or {}):
+            _refuse(f"{where}: {boundary!r} also has a support; give that boundary one entry", where)
+        for axis, value in comps.items():
+            if value != 0:
+                _refuse(f"{where}.{axis}: {kind} takes no moving support; the only value is 0 (it holds the "
+                        "component)", f"{where}.{axis}", "E-DOMAIN")
+    return [*(p.get("supports") or {}), *(p.get("prescribed_displacement") or {})]
+
+
+def supports_echo(p) -> dict:
+    """The supports as a result's summary writes them; ``prescribed_displacement`` only when the document has it."""
+    from . import results_common
+    out = {"supports": dict(p.get("supports") or {})}
+    if p.get("prescribed_displacement"):
+        out["prescribed_displacement"] = {
+            key: {c: results_common.value_object(float(v), "prescribed_displacement") for c, v in comps.items()}
+            for key, comps in p["prescribed_displacement"].items()}
+    return out
+
+
+def supports_words(p) -> str:
+    """The supports as a document's text summary writes them."""
+    held = {key: "".join(c for c in COMPONENTS if c in comps)
+            for key, comps in (p.get("prescribed_displacement") or {}).items()}
+    supports = dict(p.get("supports") or {})
+    if not held:
+        return f"supports {supports}"
+    return f"supports {supports}, components held at zero {held}" if supports else f"components held at zero {held}"
+
+
 def support_notes(doc, plan, comp, named, path):
     """I-DEFAULT-BOUNDARY at ``<path>.supports.<tag>`` for each tag whose faces ``named`` (the boundary names
     that hold or load the body) leave wholly or partly traction free."""
@@ -373,6 +433,45 @@ def support_inputs(doc, mesh, built, quadratic=None, supports_key="supports"):
     return {k: 0.0 for k in sorted(owned)}, by_key, axes
 
 
+def displacement_inputs(doc, mesh, built, quadratic=None):
+    """``(prescribed_displacement {(node, component): m} sorted, {name: [(node, component)]}, {name: the
+    components it holds})`` over ``supports`` (value 0) then ``prescribed_displacement`` (the given value at load
+    factor 1), in document order. A (node, component) two names hold is taken once when their values agree and
+    refused (``E-CONTRACT`` at the later name) when they do not. With ``quadratic`` the nodes are every ten-node
+    dof of each name's faces."""
+    name, p = next(iter(doc.si["physics"].items()))
+    if p.get("supports"):
+        fixed, by_key, axes = support_inputs(doc, mesh, built, quadratic)
+    else:
+        fixed, by_key, axes = {}, {}, {}
+    owner = {pair: key for key, pairs in by_key.items() for pair in pairs}
+    values = dict(fixed)
+    for key, comps in (p.get("prescribed_displacement") or {}).items():
+        where = f"physics.{name}.prescribed_displacement.{key}"
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        if not len(faces):
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        nodes = np.unique(faces if quadratic is None else lift_faces(quadratic, faces)).tolist()
+        held = tuple(sorted(COMPONENTS.index(c) for c in comps))
+        axes[key] = held
+        mine = []
+        for c in held:
+            value = float(comps[COMPONENTS[c]])
+            for node in nodes:
+                pair = (node, c)
+                if pair in values:
+                    if values[pair] != value:
+                        _refuse(f"{where}: sets the {COMPONENTS[c]} displacement of a node that {owner[pair]!r} "
+                                f"holds at {values[pair]:.12g} m to {value:.12g} m; the two names must agree where "
+                                "they meet", where)
+                    continue
+                values[pair] = value
+                owner[pair] = key
+                mine.append(pair)
+        by_key[key] = mine
+    return dict(sorted(values.items())), by_key, axes
+
+
 def lift_faces(quadratic, faces):
     """(F, 6) ten-node faces of the (F, 3) mesh triangles ``faces``: the vertices, then the nodes of the edges
     (v0 v1), (v1 v2), (v2 v0)."""
@@ -448,6 +547,48 @@ def _modes(r, c):
     return modes
 
 
+def _directions(basis) -> list:
+    """Names of the directions that the rows of ``basis`` (orthonormal, in x, y, z) span: the axes in the span, then
+    unit vectors for the rest of it."""
+    if not len(basis):
+        return []
+    names, rest = [], np.array(basis, dtype=float)
+    for a, axis in enumerate(COMPONENTS):
+        if np.linalg.norm(basis[:, a]) >= 1 - DIRECTION_TOLERANCE:
+            names.append(axis)
+            rest[:, a] = 0.0
+    if len(names) < len(basis):
+        for v in np.linalg.svd(rest, full_matrices=False)[2][:len(basis) - len(names)]:
+            v = v * np.sign(v[np.argmax(np.abs(v))])
+            names.append("(" + ", ".join(f"{c + 0.0:.3g}" for c in np.where(np.abs(v) < DIRECTION_TOLERANCE, 0, v))
+                         + ")")
+    return names
+
+
+def _free_motions(rows, rank) -> str:
+    """The motions the constraint ``rows`` (n x 6 per part, in the unknowns of ``_modes``) leave free, by name:
+    "translation along x; rotation about y and z". A rotation is named by the direction of its axis, which may pass
+    anywhere; the parts of a body share one list."""
+    n = rows.shape[1]
+    rows = np.vstack([rows, np.zeros((max(0, n - len(rows)), n))])
+    free = np.linalg.svd(rows, full_matrices=False)[2][rank:].reshape(-1, n // 6, 6)      # motion, part, component
+
+    def span(vectors):
+        _, s, vt = np.linalg.svd(vectors.reshape(-1, 3), full_matrices=False)
+        return vt[s > DIRECTION_TOLERANCE]
+
+    turn = free[:, :, 3:].reshape(len(free), -1)
+    u, s, _ = np.linalg.svd(turn)                       # the combinations of free motions that do not turn
+    still = u[:, int(np.sum(s > DIRECTION_TOLERANCE)):].T
+    slide = np.einsum("km,mpc->kpc", still, free[:, :, :3])
+    said = []
+    for word, vectors in (("translation along ", slide), ("rotation about ", free[:, :, 3:])):
+        names = _directions(span(vectors)) if vectors.size else []
+        if names:
+            said.append(word + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]))
+    return "; ".join(said)
+
+
 def _loose(doc, mesh, route, of_tet, group, several):
     """Who the supports leave free: the component, or, when the mesh holds several separate bodies, the
     body by its regions (``thermal3d.body_label``)."""
@@ -457,7 +598,8 @@ def _loose(doc, mesh, route, of_tet, group, several):
 
 
 def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
-    """Refuse supports (the entry's ``supports_key``) that leave the mesh free to move or turn, counted exactly.
+    """Refuse supports (the entry's ``supports_key``) that leave the mesh free to move or turn, counted exactly
+    and named (``_free_motions``).
 
     The mesh falls into groups joined by shared nodes. A group that is one face-connected part has the six
     rigid motions as its only free motions: the supports hold it iff those six have rank 6 at the held
@@ -477,8 +619,8 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     of_tet = labels[tets[:, 0]]
     groups = np.unique(labels[used])
     several = len(groups) > 1
-    def ways(k):
-        return f"in {k} independent way" + ("" if k == 1 else "s")
+    def ways(k, rows, rank):
+        return f"in {k} independent way" + ("" if k == 1 else "s") + f" ({_free_motions(rows, rank)})"
 
     for group in groups:
         who = _loose(doc, mesh, route, of_tet, group, several)
@@ -490,12 +632,12 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
         mine_tets = tets[labels[tets[:, 0]] == group]
         parts, part_of = _face_parts(mine_tets)
         if parts == 1:                          # one face-connected part: the rank of its six motions
-            rank = 0
+            rank, rows = 0, np.zeros((0, 6))
             if len(mine):
-                rank = np.linalg.matrix_rank(_modes((mesh.nodes[mine[:, 0]] - centre) / scale, mine[:, 1]),
-                                             tol=RIGID_RANK_TOLERANCE)
+                rows = _modes((mesh.nodes[mine[:, 0]] - centre) / scale, mine[:, 1])
+                rank = np.linalg.matrix_rank(rows, tol=RIGID_RANK_TOLERANCE)
             if rank < 6:
-                free = ways(6 - rank)
+                free = ways(6 - rank, rows, rank)
                 _refuse(f"Supports leave {who} free to move or turn {free}; fix one of its faces, or add rollers on "
                         "three of its faces, normal to x, y and z." if several else
                         f"Supports leave {who} free to move or turn {free}; fix one face, or add rollers on three "
@@ -522,10 +664,12 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
                 row[:, 6 * q:6 * q + 6] -= _modes(np.repeat(((mesh.nodes[node] - centres[q]) / scale)[None], 3, 0),
                                                   np.arange(3))
                 blocks.append(row)
-        rank = np.linalg.matrix_rank(np.vstack(blocks), tol=RIGID_RANK_TOLERANCE) if blocks else 0
+        rows = np.vstack(blocks) if blocks else np.zeros((0, 6 * parts))
+        rank = np.linalg.matrix_rank(rows, tol=RIGID_RANK_TOLERANCE) if blocks else 0
         if rank < 6 * parts:
-            _refuse(f"Supports leave {who} free to move or turn {ways(6 * parts - rank)}: parts of it meet only along an "
-                    "edge or at a point; join them by a face, or support each part.", f"physics.{name}.{supports_key}")
+            free = ways(6 * parts - rank, rows, rank)
+            _refuse(f"Supports leave {who} free to move or turn {free}: parts of it meet only along an edge "
+                    "or at a point; join them by a face, or support each part.", f"physics.{name}.{supports_key}")
 
 
 def check_anchors(doc, heat_mesh, route, heat_kwargs):
@@ -1761,8 +1905,7 @@ def _slots_modes():
 
     no_heat = f"{MODES} has no heat; use mechanics.thermoelastic3d"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [MODES], "required": True},
-           {"pattern": f"{p}.supports", "kind": "structural", "forms": ["OBJECT"], "required": True},
-           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           *held_component_slots(p),
            {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
             "required": True},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
@@ -1770,7 +1913,7 @@ def _slots_modes():
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
     out += [refused(key, NO_LOADS) for key in ("traction", "gauge_pressure", "body_force_density", "force",
-                                                "gravitational_acceleration", "prescribed_displacement")]
+                                                "gravitational_acceleration")]
     out += [refused(key, f"{MODES} takes it from materials.<m>") for key in MODES_KEYS]
     out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
                                                "inward_heat_flux", "convection", "heat_source_density",
@@ -1816,17 +1959,13 @@ def validate_modes3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MODES_KEYS, MODES)
-    if not p.get("supports"):
-        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
-                "E-KEY-MISSING")
-    for boundary in p["supports"]:
-        _check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    held = check_supports(plan, comp, p, path, MODES)
     count = p["mode_count"]
     if count < 1:            # as em.cavity3d refuses a mode count the search cannot give
         _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
     if count > MAXIMUM_MODES:
         _refuse(f"{path}.mode_count: at most {MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
-    support_notes(doc, plan, comp, list(p["supports"]), path)
+    support_notes(doc, plan, comp, held, path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {MODES} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
@@ -1858,11 +1997,11 @@ def modes_inputs(doc, mesh, fixed):
 
 
 def _held_components(doc, mesh, route, built, quadratic):
-    """``support_inputs`` on the vertices, with the rigid motions checked there; with ``quadratic`` then on every
+    """``displacement_inputs`` on the vertices, with the rigid motions checked there; with ``quadratic`` then on every
     ten-node dof of the supports' faces."""
-    held = support_inputs(doc, mesh, built)
+    held = displacement_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, held[0], route)
-    return held if quadratic is None else support_inputs(doc, mesh, built, quadratic)
+    return held if quadratic is None else displacement_inputs(doc, mesh, built, quadratic)
 
 
 def run_modes3d(doc, verbose=True):
@@ -1889,7 +2028,7 @@ def modes3d_supports(document, mesh) -> dict:
     """The displacement components each support of a ``mechanics.modes3d`` document holds on a mesh, as
     ``elasticity3d_supports`` gives them."""
     doc, mesh, _route, built = _accepted(document, mesh, "modes3d_supports", MODES)
-    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -2026,7 +2165,7 @@ class Modes3DRunResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
-        result["supports"] = dict(p["supports"])
+        result.update(supports_echo(p))
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
         if self.quadratic is not None:
@@ -2053,7 +2192,7 @@ def summary_modes3d(doc) -> str:
         f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
-        f"  supports {dict(p.get('supports') or {})}; other exterior faces free",
+        f"  {supports_words(p)}; other exterior faces free",
         *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
         f"  result: {RESULT_FORMAT_MODES}; layout: "
         f"{FIELD_LAYOUT_MODES_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_MODES}"])
@@ -2577,8 +2716,7 @@ def _slots_harmonic():
 
     no_heat = f"{HARMONIC} has no heat; use mechanics.thermoelastic3d"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [HARMONIC], "required": True},
-           obj("supports", required=True),
-           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           *held_component_slots(p),
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
@@ -2589,8 +2727,6 @@ def _slots_harmonic():
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
-           refused("prescribed_displacement", f"{HARMONIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
-                   "a harmonic support holds its components at zero"),
            refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
                    "body_force_density"),
            refused("force", "point loads are not supported; give a traction on a boundary"),
@@ -2630,10 +2766,8 @@ def validate_harmonic3d(doc) -> None:
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, HARMONIC_KEYS, HARMONIC)
-    if not p.get("supports"):
-        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
-                "E-KEY-MISSING")
-    for key, need in _ELASTIC_BOUNDARY_KEYS:
+    held = check_supports(plan, comp, p, path, HARMONIC)
+    for key, need in _ELASTIC_BOUNDARY_KEYS[1:]:
         for boundary in p.get(key) or {}:
             _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
     traction = p.get("traction") or {}
@@ -2659,7 +2793,7 @@ def validate_harmonic3d(doc) -> None:
     for key in DAMPING_KEYS:
         if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
             _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
-    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
+    named = held + [k for key in LOAD_KEYS for k in p.get(key) or {}]
     support_notes(doc, plan, comp, named, path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {HARMONIC} supports only {{"type": "single"}} (list the frequencies in '
@@ -2697,11 +2831,11 @@ def dynamic_inputs(doc, mesh, route, built, quadratic):
     """``(fixed, {support: pairs}, {support: components}, traction, the mesh to solve on)`` of a dynamic type at
     either order. The supports, their rigid motions and the loads are checked on the vertices; at element_order 2
     a support then holds every ten-node dof of its faces."""
-    fixed, supports, axes = support_inputs(doc, mesh, built)
+    fixed, supports, axes = displacement_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     traction, solve_mesh = _load_inputs(doc, mesh, built, axes)
     if quadratic is not None:
-        fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+        fixed, supports, axes = displacement_inputs(doc, mesh, built, quadratic)
         if solve_mesh is mesh:
             solve_mesh = quadratic
         else:
@@ -2745,7 +2879,7 @@ def harmonic3d_supports(document, mesh) -> dict:
     """The displacement components each support of a ``mechanics.harmonic3d`` document holds on a mesh, as
     ``elasticity3d_supports`` gives them."""
     doc, mesh, _route, built = _accepted(document, mesh, "harmonic3d_supports", HARMONIC)
-    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -2906,7 +3040,7 @@ class Harmonic3DRunResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
-        result["supports"] = dict(p["supports"])
+        result.update(supports_echo(p))
         for key in BUCKLING_LOADS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
@@ -2948,7 +3082,7 @@ def summary_harmonic3d(doc) -> str:
         f"time convention exp(-i omega t)",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
-        f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (in-phase amplitudes); {damping}; "
+        f"  {supports_words(p)}; loads {', '.join(loads)} (in-phase amplitudes); {damping}; "
         "other exterior faces free",
         *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
         f"  result: {RESULT_FORMAT_HARMONIC}; layout: "
