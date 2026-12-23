@@ -63,7 +63,8 @@ export function createCadHeatControls(){
      if(isStructuralRecord(st.record)&&structureMaps(st.record).length)claimCentre({kind:'structure',key:st.record.run??'run',map:structureMaps(st.record)[0].key});
      // stage 8 (the structural walk): the run's own line and Messages say that it finished, and where it is
      const n=records.length,name=study?.name??study?.id??'';
-     jobNotice={en:`Run ${n} of ${name} finished. It is listed in Results.`,ko:`${name} 실행 ${n}을(를) 마쳤습니다. 결과에 나옵니다.`};
+     // the number is the model's: one sequence for steady heat and study runs, as Results and Compare name them
+     jobNotice={en:`${name} finished: Run ${n} of this model. It is listed in Results.`,ko:`${name} 실행을 마쳤습니다: 이 모델의 결과 ${n}. 결과에 나옵니다.`};
      ctx.notice?.(document.documentElement.lang==='ko'?jobNotice.ko:jobNotice.en);}
     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
     job=null;
