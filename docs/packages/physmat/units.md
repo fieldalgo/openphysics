@@ -216,7 +216,7 @@ but refused, each with its code and reading:
 | `degC` inside a run-together or `a/b c` form (`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | the readings with `K` (`J/(kg K)`), and "write K"; never a fix |
 | case look-alikes of menu compounds (`MW/(m K)` for `mW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
 | a compound of an input menu with one factor in another common prefix (`p n u m k M G`, and `c` on the metre; kelvin factors excepted): `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3"; the same value in a menu unit as a suggestion |
-| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
+| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`; `d`, `mm/d`, `cm/d`, `m/d`: write `day`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
 | powers without `^` (`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | the unit `1` | `E-UNIT-NOT-ACCEPTED` | a dimensionless value is a bare number |
 | run-together and `a/b c` forms (`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | every reading (`W/mK`: W/(m K), or watt per millikelvin); never a fix |
@@ -234,7 +234,7 @@ never used inside a compound unit.
 |---|---|
 | length | `pm nm Angstrom um mm cm m km in mil` |
 | mass | `mg g kg` |
-| time | `fs ps ns us ms s min h` |
+| time | `fs ps ns us ms s min h day` (`day` = 86400 s) |
 | temperature | `mK K degC` (offset 273.15, absolute only) |
 | current | `uA mA A kA` |
 | angle | `urad mrad rad deg` |
@@ -430,6 +430,15 @@ the tangential motion relative to the other surface, accumulated and within one 
 The saturable iron of `em.transient_eddy3d` added `backward_euler_step_count` (document, a count from 1), the
 `maximum_` statistic to `magnetic_flux_density` (the result `maximum_magnetic_flux_density`), the results
 `source_work` (J) and `relative_energy_balance`, and the diagnostic `W-CURRENT-STEP`.
+
+The hydrology units of `flow.richards2d` documents: the closed symbol list gained `day` (exactly 86400 s, not
+prefixable), on the `time` menu only (`fs ps ns us ms s min h day`: study and table times; `time_step`, `duration`
+and `output_times` keep the design menu). `pressure_head` (with `prescribed_`, `initial_` and `maximum_`) and
+`head_tolerance` take `cm m`; `volumetric_flux` (with `inward_`) and `saturated_hydraulic_conductivity` take
+`mm/day cm/day m/day m/s`, and `rainfall_rate` `mm/h mm/day cm/day m/day m/s`. The SI symbol `d` of the day is
+refused by name with "write day" (each unit has one accepted spelling, and `d` is also the deci prefix), as are
+`mm/d`, `cm/d` and `m/d`; `km/day` and the other re-prefixed compounds are refused by their reading. So
+`"-50 cm"` is exactly -1/2 m and `"240 mm/day"` is exactly 1/360000 m/s, the same double as `"10 mm/h"`.
 
 Selected menus:
 
