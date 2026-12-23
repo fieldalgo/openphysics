@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from galerkin import _mhd_common as common
-from galerkin import mhd
+from galerkin import mhd, mhd3d
 from galerkin._mhd_layers import impermeable
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.mhd import MhdConvergenceError, MhdLayerWarning, solve_mhd_flow
@@ -129,6 +129,14 @@ def test_f3_f5_a_uniform_field_normal_to_an_insulated_plane_does_nothing():
     assert np.log2(gaps[0]/gaps[1]) >= 1.8 and gaps[1] < 1e-4
 
 
+def test_f5_the_spurious_velocity_at_high_hartmann_numbers_is_the_documented_one():
+    mesh = cases.square(8)
+    plain = cases.solve2(mesh, magnetic_flux_density=(0.0, 0.0, 0.0), prescribed_velocity=CAVITY)[-1][0]
+    for ha, expected in ((200, 3.7e-3), (1000, 8.4e-3), (5000, 1.48e-2)):
+        flow = cases.solve2(mesh, magnetic_flux_density=(0.0, 0.0, float(ha)), prescribed_velocity=CAVITY)[-1][0]
+        assert np.abs(flow-plain).max() == pytest.approx(expected, rel=2e-2)
+
+
 def test_f3_f4_f8_a_cavity_in_3d():
     mesh = cases.cube(2)
     walls = {**dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)),
@@ -241,7 +249,7 @@ def test_f9_a_parabola_develops_into_hartmann_flow():
 
 # -- injected faults ----------------------------------------------------------------------------------------------
 
-def wrong(monkeypatch, name, change):
+def wrong(monkeypatch, name, change, module=mhd):
     """Apply ``change`` to every electric part of kind ``name`` after it is built."""
     kind = getattr(common, name)
 
@@ -249,7 +257,7 @@ def wrong(monkeypatch, name, change):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             change(self)
-    monkeypatch.setattr(mhd, name, Wrong)
+    monkeypatch.setattr(module, name, Wrong)
 
 
 def reverse_ohm(e):
@@ -257,7 +265,12 @@ def reverse_ohm(e):
 
 
 def reverse_force(e):
-    e.uu, e.ut = -e.uu, -e.ut
+    e.uu, e.ut, e.load_u = -e.uu, -e.ut, -e.load_u
+
+
+def reverse_both(e):
+    reverse_ohm(e)
+    reverse_force(e)
 
 
 def force_without_conductivity(e):
@@ -276,6 +289,31 @@ def test_a_wrong_coupling_is_caught(monkeypatch, change):                       
     except (ValueError, MhdConvergenceError):
         return
     assert not error <= 1e-3 and not flow.power_imbalance <= 1e-8
+
+
+@pytest.mark.parametrize("change", [reverse_ohm, reverse_force, reverse_both])
+@pytest.mark.parametrize("space", [False, True])
+def test_a_wrong_sign_with_a_potential_is_caught(monkeypatch, change, space):
+    """In the plane with a normal field and in 3D by F1: the error of the velocity, pressure or current does not fall.
+
+    F3, F4 and F6 do not see both signs reversed together, which is the field reversed; F1 has a prescribed potential
+    and a source in Ohm's law.
+    """
+    wrong(monkeypatch, "PotentialTrace", change, mhd3d if space else mhd)
+    errors = ((cases.manufactured_cube(2), cases.manufactured_cube(3)) if space else
+              (cases.manufactured_plane(8, True), cases.manufactured_plane(16, True)))
+    u, p, j = np.log(np.array(errors[0])/errors[1])/np.log(1.5 if space else 2)
+    assert not u >= 2.7 and not p >= 1.8
+
+
+def test_both_signs_reversed_change_the_sign_of_the_spanwise_field(monkeypatch):
+    """The flow and the power are then right; only the sign that F2 asserts for the spanwise field sees it."""
+    good = channel(10, False)[1]
+    wrong(monkeypatch, "SpanwiseField", reverse_both)
+    error, bad = channel(10, False)
+    assert error <= 1e-3 and bad.power_imbalance <= 1e-8
+    assert bad.spanwise_electric_field == pytest.approx(-good.spanwise_electric_field, rel=1e-9)
+    assert good.spanwise_electric_field < 0
 
 
 def test_a_current_without_the_potential_is_caught(monkeypatch):                             # 10

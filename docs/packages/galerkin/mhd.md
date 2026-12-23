@@ -118,10 +118,15 @@ Registered before the code, with three amendments, all written before their runs
   by about 1e-3.
   Refine the mesh once where local velocities matter.
 - **F5 has a limit.** The computed velocity is divergence free only on average, so a spurious current remains that grows
-  with the field. It was at most 1.8e-4 of the lid speed at Ha 20 on 8 × 8 cells; larger fields were not measured.
+  with the field. In the unit cavity with a lid speed `16 x² (1 - x)²`, `mu = sigma = 1` and 8 × 8 cells, a uniform field
+  normal to the plane changed a velocity component by at most 0.018, 0.37, 0.84 and 1.5 % of the lid speed at
+  `B = 20, 200, 1000, 5000` T (the Hartmann number on the side of the cavity). Refine to reduce it; the layer warning does
+  not see it.
 
-Seven faults were injected (signs in Ohm's law and in the force, a missing conductivity, a current without its potential, a
-wrong face orientation, a lagged current, a spanwise field forced to zero); each fails a gate.
+Faults were injected (signs in Ohm's law, in the force and in both, each for a spanwise current, a current in the plane and
+3D; a missing conductivity, a current without its potential, a wrong face orientation, a lagged current, a spanwise field
+forced to zero); each fails a gate. Both signs reversed together act as the reversed field: only F1, the electrodes' pump
+and the sign of the spanwise field see that.
 
 ## Cost
 
