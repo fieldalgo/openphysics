@@ -1385,7 +1385,7 @@ class TransientJoule3DRunResult:
             from .electrical_conductivity_table import describe, is_table
             if key == "electrical_conductivity" and is_table(spec):
                 return describe(spec)
-            if isinstance(spec, dict) and spec.get("model") is not None:      # as joule.temperature2d writes it
+            if isinstance(spec, dict) and spec.get("model") == "linear_resistivity":      # as joule.temperature2d writes it
                 from .joule_temperature_regions import _MODEL_KEYS
                 return {"model": spec["model"], **{k: vo(spec[k], k) for k in _MODEL_KEYS},
                         "valid": {"temperature": [vo(t, "temperature") for t in spec["valid"]["temperature"]]}}
