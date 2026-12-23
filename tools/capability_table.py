@@ -403,6 +403,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "steady", "nonlinear", G + "mhd.md#validation"),
     Row("fluids", "Non-Newtonian flow", "비뉴턴 유동", ("non_newtonian",), (),
         "2D", "steady", "nonlinear", G + "non_newtonian.md#validation"),
+    Row("fluids", "Viscoelastic flow (Oldroyd-B, Giesekus)", "점탄성 유동(Oldroyd-B, Giesekus)", ("viscoelastic_flow2d",),
+        (), "2D", "steady", "nonlinear", G + "viscoelastic_flow2d.md#validation"),
     Row("fluids", "Turbulence (RANS, Spalart-Allmaras) (experimental)", "난류(RANS, Spalart-Allmaras)(실험적)",
         ("rans",), (),
         "2D", "steady", "nonlinear", G + "rans.md#validation"),

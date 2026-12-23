@@ -2593,6 +2593,45 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Linear viscoelasticity on linear tetrahedra (private): not established: "W2; Check: relaxation after a cooling step to 398 K, 20×20×8; Measured: 0.207 against the envelope 0.185; shape 0.032; Registered: ≤ envelope; shape ≤ 1e-2"
 
+### [viscoelastic_flow2d.md](../packages/galerkin/viscoelastic_flow2d.md)
+
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (a); Check: Oldroyd-B channel, lambda = 1e-6 s, ny 16: velocity and pressure within 1e-10 of `solve_stokes` with eta_0; Result: velocity 5.2e-11, met; pressure 1.16e-8, **registered, not met** (the P1 Psi error in tau_p,xx of the exact outlet traction, O(Wi h²))
+  - **Cause:** "the P1 Psi error in tau_p,xx of the exact outlet traction, O(Wi h²)"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "pressure 1.16e-8"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (a), amendment 3; Check: the same at lambda = 1e-8 s, ny 32; Result: velocity 2.5e-11, met; pressure 5.47e-10, **registered, not met** (does not fall with lambda: the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies; post hoc, imposing the exact log c at the inflow lowers it to 1.19e-10, still above the bound, and leaves lambda 1e-6 unchanged)
+  - **Cause:** "the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "pressure 5.47e-10"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b); Check: cylinder C1: d(Wi) = max \|u(Wi) − u(1e-6)\| / max \|u(1e-6)\| at Wi 1e-4, 1e-3, 1e-2; slope ≥ 1.8 and d(1e-4) ≤ 1e-8; Result: d = 8.1e-6, 8.2e-5, 8.1e-4, slope 1.00, **registered, not met** (the departure is O(Wi), coefficient 0.081)
+  - **Cause:** "the departure is O(Wi), coefficient 0.081"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope ≥ 1.8 and d(1e-4) ≤ 1e-8"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b), amendment 3; Check: slope between Wi 1e-3 and 1e-2 ≥ 1.8; a = d(1e-4)/1e-4 falls from C1 to C2; Result: slope 0.997, **registered, not met**; a = 0.0811 (C1), 0.0793 (C2): falls, as h^0.02 with h the cylinder-surface edge length (2πR/95, 2πR/240)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope 0.997"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (e); Check: lid cavity, Wi 1e-6, n = 8, 16, 32: e(n) against `solve_stokes` falls, last order ≥ 1.8; Result: 4.35e-7, 8.71e-7, 1.74e-6 (order −1.0), **registered, not met**: the gate's premise (amendment 1: the P1-stress limit differs from Taylor–Hood Stokes) does not hold here. With eta_a = eta_p and the symmetric DEVSS-G term, Psi = lambda (G + G^T) + O(lambda²) in P1 cancels the G term, so the Wi → 0 limit is the Taylor–Hood Stokes solution to O(Wi); what is left is the O(Wi) departure at the lid corners, growing like 1/h (post hoc analysis)
+  - **Cause:** "the gate's premise (amendment 1: the P1-stress limit differs from Taylor–Hood Stokes) does not hold here"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "4.35e-7, 8.71e-7, 1.74e-6 (order −1.0)"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V3; Check: Giesekus channel, alpha 0.1, 0.3, 0.5, Wi_wall 0.5, 2, 5, beta 0.59 and 1/9, ny 32: velocity and flow rate ≤ 1e-4, wall shear ≤ 1e-3, N1 and N2 ≤ 3 e_I, all falling; Result: 15 of 18 cases met; **registered, not met**: alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3 (beta 0.59) and 5.01e-3 > 3.29e-3 (beta 1/9); alpha 0.1, Wi 5, beta 1/9, velocity 2.13e-4 > 1e-4 (N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2; the velocity error falls with order 2.1)
+  - **Cause:** "N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V6 (b); Check: the error falls C1 → C2 → C3 at every Wi unless below 2e-4 at the coarser level; Result: met at Wi 0.1, 0.3, 0.6, 0.7; Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4)"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V8; Check: 4:1 contraction, beta 1/9, half domain ≤ 30k triangles, L_c against Niethammer et al. M5 within 0.02 (0.03 at Wi 1.5), decreasing; length check ≤ 0.005; Result: amendment 3 (L_c on the upstream horizontal wall; definition changed after the values were seen): definition check (Newtonian, `solve_stokes`) 1.496; L_c 1.446, 1.368, 1.274 at Wi 0.5, 1.0, 1.5 (references 1.445, 1.367, 1.275), decreasing; length check 0.0018; met. On the registered vertical wall: 2.981, 2.958, **registered, not met** (the wrong wall for the published length). References at Re = 0.01, solved at rho = 0
+  - **Cause:** "the wrong wall for the published length"
+  - **Next action:** not documented
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "On the registered vertical wall: 2.981, 2.958"
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V10; Check: blind scikit-fem implementation, same mesh and rule, ≤ max(1e-9, 10 floors): Giesekus channel; Oldroyd-B cylinder C1, Wi 0.3; Result: channel: velocity 4.1e-6, pressure 1.1e-4, Psi 8.2e-6; cylinder: 1.6e-3, 1.1e-3, 3.3e-3 (drag 2.3e-5); **registered, not met**: the registration left the DEVSS-G form open, and the blind code used the gradient form eta_a (grad u − G):grad v, this engine the symmetric form
+  - **Cause:** "the registration left the DEVSS-G form open, and the blind code used the gradient form eta_a (grad u − G):grad v, this engine the symmetric form"
+  - **Next action:** "the same against blind records solved with the symmetric form, after the weak form was defined"
+  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "channel: velocity 4.1e-6, pressure 1.1e-4, Psi 8.2e-6"
+
 ### [weak_form.md](../packages/galerkin/weak_form.md)
 
 - **Item** ([Validation](../packages/galerkin/weak_form.md#validation)): C6; Criterion: 2D P2 elasticity (a 2 x 0.5 cantilever, 8 x 3 cells) against `element_order=2`; Registered bound: rel ≤ 1e-12; Measured: **registered, not met: 1.02e-11**
@@ -3263,6 +3302,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the list of unmet criteria and says they are reported in the tests, not asserted; the outcomes are listed as their own items.
 - **Line** ([Bilayer warpage (validation)](../packages/galerkin/viscoelastic.md#bilayer-warpage-validation)): - **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
   - **Why not an item:** Introduces the outcomes listed as their own items.
+- **Line** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): The tests are `tests/galerkin/test_viscoelastic_flow2d_*.py`, `test_log_conformation.py` and `test_crosscheck_skfem_viscoelastic_flow2d.py`; the cylinder, contraction and V7 tests are slow. Where a gate is not met the test records "registered, not met" and pins the measured value (labelled post hoc).
+  - **Why not an item:** Says which tests hold the gates and that an unmet gate is recorded with its pinned value; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/weak_form.md#validation)): Notes on the two criteria that were not met:
   - **Why not an item:** Introduces the notes on C6 and C11; their outcomes are listed as their own items.
 - **Line** ([Block checks](../packages/galerkin-refsol/permanent_magnet_3d.md#block-checks)): check: K3: field against the face-charge Coulomb integral by mpmath quadrature at 20 and 30 digits, 50 points; measured: 50 pass, 0 undecidable; identical doubles; gate: 1e-12

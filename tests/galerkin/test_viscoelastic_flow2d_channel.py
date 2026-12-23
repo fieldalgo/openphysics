@@ -21,7 +21,9 @@ above is kept unchanged (velocity met, pressure registered, not met). Measured a
 ny 32: 2.9e-9): post hoc, the floor is set by the inflow input, which is the conformation c, not log c. At
 lambda gamma = 6e-8, c_xx - 1 = 2 (lambda gamma)^2 = 7e-15 is near the rounding of 1, so log c at the inlet has an
 absolute error of about 1e-16; tau_p = (eta_p / lambda)(exp(Psi) - I) multiplies it by eta_p / lambda = 4e7 Pa,
-about 1e-9 of the pressure scale (estimated, not measured separately).
+about 1e-9 of the pressure scale. Measured once after the verdict (post hoc): imposing the exact log c at the inflow
+(Newton on expm1(Psi) = c - I from the closed form) lowers the lambda = 1e-8 pressure to 1.19e-10 (largest at the
+outlet centre), still above 1e-10, and leaves lambda = 1e-6 at 1.159e-8; the verdict stays registered, not met.
 
 V2: Wi_wall in {0.5, 2, 5}, rho = 0 and 10, beta = 0.59, ny = 8, 16, 32. e_I(ny) is the largest relative
 P1-interpolation error of the exact Psi on the same mesh (max over the three components of max |I_h Psi - Psi| /
