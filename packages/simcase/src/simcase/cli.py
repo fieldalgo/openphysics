@@ -216,7 +216,10 @@ def _run(args, doc) -> int:
 
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
 LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION"})
+                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
+                           # em.moving_conductor3d (its engine's warnings) and the 3D coil kinds
+                           "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS", "W-MOVING-LORENTZ-ONLY",
+                           "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE", "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

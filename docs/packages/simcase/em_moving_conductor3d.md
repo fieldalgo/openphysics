@@ -42,6 +42,7 @@ does not.
 | `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls` |
 | `physics.<n>.flux_walls` | boundary names where n × A is given (0, or the applied field's), each named once. Every other outer face is natural (n × H = 0) |
 | `physics.<n>.accept_peclet` | `false` (default) or `true`: run although an element magnetic Péclet number exceeds 1 |
+| `physics.<n>.accept` | `{code: reason}`: acknowledges the run's `W-MOVING-*` and `W-COIL-RESOLUTION` warnings, so that `run --strict` passes them |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A moving region must conduct; a coil's region does not |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | absent, or `{"type": "single"}`: one steady solve |
@@ -85,6 +86,10 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
   nodes on a common face, which the engine sees as a gap with n × H = 0) carry `W-MOVING-COINCIDENT-FACES` at the
   physics entry, with the engine's count, regions and box.
+- `run --strict` ends with exit code 3 when the run raised any of these warnings unacknowledged (the results are
+  written), as for every kind ([diagnostics](document_format.md#diagnostics)). Acknowledge one with
+  `physics.<n>.accept: {"W-MOVING-FLUX-WALL-EXIT": "<reason>"}`. `accept_peclet` stays the switch that lets a solve
+  above Péclet 1 run; its `W-MOVING-PECLET` is acknowledged with `accept` like the others.
 - Each engine warning maps to its code by its first words. A warning in other words becomes `W-MOVING-ENGINE` at the
   physics entry, with the engine's text; the result is kept.
 
