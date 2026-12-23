@@ -30,6 +30,10 @@ terminates the child and nothing is kept. The child then draws the curve:
   as fixed and the band is conditional on it (``fit``'s ``conditional_on``). No band is drawn for a fit that did not
   converge, or when a parameter is not determined or not determined within its bounds; ``band_reason`` says which.
 
+Points the reader leaves out are the spec's ``left_out`` ({row, reason}); ``fit`` leaves them out, the CSV text is kept
+as sent, and the record's ``fit`` (then ``simcase-fit-v2``) lists them; ``curve.left_out`` places each on the x axis.
+A spec with ``curves`` is refused (``E-CONTRACT``): the page fits one document and one CSV.
+
 The record is ``studio-fit-run-v1``: ``{result, run, kind, document, document_sha256, spec, csv_text, csv_sha256, fit,
 report, fitted_document, curve, seconds}``. ``fit`` is ``FitResult.as_dict()`` unchanged, ``report`` the text of
 ``FitResult.report()``, ``fitted_document`` what ``FitResult.save`` writes as ``model.json``; ``spec`` is the spec ``fit`` was given, its ``data.csv`` written as
@@ -181,6 +185,9 @@ def page_spec(spec) -> dict:
     if "workers" in spec:
         raise Refused(400, "workers: the page runs a fit serially, one fit at a time", code="E-CONTRACT",
                       path="workers")
+    if "curves" in spec:
+        raise Refused(400, "curves: the page fits one document and one CSV; fit several curves with simcase.fit",
+                      code="E-CONTRACT", path="curves")
     data = spec.get("data", {})
     if not isinstance(data, dict) or set(data) - {"result"}:
         raise Refused(400, "data: the page reads the rows from the CSV; data holds at most \"result\" (a summary "
@@ -445,13 +452,53 @@ def curve_of(doc, spec, result, recorded, run_point) -> dict | None:
     elif reason is None and not free:
         reason = "no_free_parameter"
     unit = rows[0]["unit"] if rows else "1"
-    return {"view": "segment" if segment is not None else "rows", "x": x, "rows_x": rows_x,
+    left = getattr(result, "left_out", None) or []
+    left_x = None
+    if left:
+        order = _csv_order(spec)
+        if segment is not None:
+            left_x = [_along(doc, segment, e) for e in left]
+        else:
+            if all(r["name"] in order for r in rows) and all(e["name"] in order for e in left):
+                rows_x = [order[r["name"]] for r in rows]          # the CSV's own row numbers, gaps where left out
+                left_x = [order[e["name"]] for e in left]
+                x = dict(x, values=list(rows_x))
+    out = {"view": "segment" if segment is not None else "rows", "x": x, "rows_x": rows_x,
             "model": {"unit": unit, "values": [float(v) for v in model]},
             "at_rows": None if at_rows is None else [float(v) for v in at_rows],
             "status": result.status, "band": band, "band_reason": reason,
             "band_withheld": [p["name"] for p in result.parameters
                               if "not determined" in p["flags"] or "not determined within the bounds" in p["flags"]],
             "si_units": {p.name: si_unit(p.quantity) for p in parameters}, "runs": curve_runs}
+    if left_x is not None:
+        out["left_out"] = [{"name": e["name"], "x": v} for e, v in zip(left, left_x)]
+    return out
+
+
+def _csv_order(spec) -> dict:
+    """{row name: its index among the CSV's rows}, the rows left out included."""
+    path = (spec.get("data") or {}).get("csv")
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            return {row.get("name"): i for i, row in enumerate(csv.DictReader(f))}
+    except (OSError, TypeError):
+        return {}
+
+
+def _along(doc, segment, entry):
+    """A left-out row's distance along the segment (in the length unit), or None off the segment's probe."""
+    m = _DERIVED.match(entry.get("result") or "")
+    if m is None or m.group(1) != segment["probe"]:
+        return None
+    probes = [d for d in ((doc.get("results") or {}).get("derived") or [])
+              if isinstance(d, dict) and d.get("name") == segment["probe"]]
+    try:
+        p = probes[0]["points"][int(m.group(2))]
+        x, y = (_length_si(p[0], segment["length_unit"]), _length_si(p[1], segment["length_unit"]))
+    except (IndexError, TypeError, ValueError):
+        return None
+    (ax, ay), (ux, uy) = segment["a"], segment["direction"]
+    return ((x - ax) * ux + (y - ay) * uy) / segment["scale"]
 
 
 def child(doc, spec, csv_text, conn, folder) -> None:
