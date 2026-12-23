@@ -394,3 +394,43 @@ def test_concurrent_calls_return_their_own_matrices(monkeypatch):
     for shape in shapes:
         for got, want in zip(module._assemble(shape), expected(shape)):
             np.testing.assert_array_equal(got, want)
+
+
+def test_reordered_conductors_reuse_the_panel_blocks_bit_for_bit(monkeypatch):
+    # Another order of the conductors is another matrix made of the same panel pairs. It is assembled from the kept
+    # blocks without an integration, and equals the assembly that keeps nothing.
+    from galerkin import laplace_corner_harmonic_interactions as interactions
+    pair = [[(.4, .2), (.48, .2), (.48, .24), (.4, .24)], [(.52, .2), (.6, .2), (.6, .24), (.52, .24)]]
+    one = pair[:1]
+
+    def assembled(polygons):
+        result = module.assemble_harmonic_corner_half_space(polygons, width=1., height=1., panels_per_edge=16)
+        return result.coarse_matrix.tobytes(), result.matrix.tobytes()
+
+    before = module.harmonic_assembly_cache_info()
+    try:
+        module.set_harmonic_assembly_cache_limits(entries=0)
+        fresh = assembled(pair[::-1])
+        assert not module._pair_blocks
+        module.set_harmonic_assembly_cache_limits(entries=4)
+        assembled(pair)
+        held = len(module._pair_blocks)
+        assert held > 0
+        with monkeypatch.context() as patch:
+            patch.setattr(interactions, '_rule', lambda *a: pytest.fail('integrated again'))
+            patch.setattr(interactions, '_measure', lambda *a: pytest.fail('integrated again'))
+            assert assembled(pair[::-1]) == fresh
+        assert len(module._pair_blocks) == held
+        module.set_harmonic_assembly_cache_limits(max_bytes=module.PAIR_BLOCK_BYTES)
+        assert not module._pair_blocks
+        assembled(one)
+        assert not module._pair_blocks       # more than the byte limit: not kept after the assembly either
+        module.set_harmonic_assembly_cache_limits(max_bytes=before.byte_limit)
+        module.clear_harmonic_assembly_cache()
+        assembled(one)
+        assert module._pair_blocks
+        module.clear_harmonic_assembly_cache()
+        assert not module._pair_blocks
+    finally:
+        module.clear_harmonic_assembly_cache()
+        module.set_harmonic_assembly_cache_limits(entries=before.entry_limit, max_bytes=before.byte_limit)
