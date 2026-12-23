@@ -6,8 +6,8 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS} from './workspace-cad-schema.mjs';
-import {ORDER_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
+import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE} from './workspace-cad-schema.mjs';
+import {ORDER_WORDS,SHAPE_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
 import {cadResolvedMeshSettings} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 
@@ -361,8 +361,12 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   const order=el('select',{id:'cad-study-order'});
   for(const [v,[en,ko]] of Object.entries(ORDER_WORDS))order.add(new Option(word(en,ko),v));
   order.value=String(s.element_order??kept.element_order??1);
+  // version 16 section 17.1: curved edges, only beside an element_order of 2 (absent, the edges are straight)
+  const shapes=doc.version>=CAD_ELEMENT_SHAPE_SINCE;
+  const curvedBox=el('input',{type:'checkbox',id:'cad-study-shape',checked:(s.element_shape??kept.element_shape)==='curved'});
+  const curvedLabel=L(word(...SHAPE_WORDS),curvedBox);curvedLabel.id='cad-study-shape-label';
   const orderNote=el('div',{id:'cad-study-order-notes'});
-  const orderBox=el('fieldset',{className:'cad-study-order',id:'cad-study-element-order'},el('legend',{},word('Elements','요소')),L(word('Element order','요소 차수'),order),orderNote);
+  const orderBox=el('fieldset',{className:'cad-study-order',id:'cad-study-element-order'},el('legend',{},word('Elements','요소')),L(word('Element order','요소 차수'),order),' ',curvedLabel,orderNote);
   const meshLine=el('p',{id:'cad-study-meshes'});
   const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
@@ -373,7 +377,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
    for(const key of meshKeysOf(k,{version:doc.version,heat:d.heat})){const m=meshFields(key);if(m)d[key]=m;}
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
-   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&order.value==='2')d.element_order=2;
+   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&order.value==='2'){d.element_order=2;if(shapes&&curvedBox.checked)d.element_shape='curved';}
    return d;
   };
   const sync=()=>{
@@ -383,8 +387,9 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    couplingBox.hidden=doc.version<14||!COUPLING_KINDS[k];thermoLabel.hidden=k!=='thermo_structural';
    couplingNote.replaceChildren();for(const t of couplingNotices(doc,d)){const p=el('p',{});cadText(p,t);couplingNote.append(p);}
    orderBox.hidden=doc.version<16||!CAD_ELEMENT_ORDER_KINDS.includes(k);
+   curvedLabel.hidden=!shapes||d.element_order!==2;
    orderNote.replaceChildren();
-   if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
+   if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
    meshHelp.hidden=!takes.length;
@@ -396,7 +401,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    else size.textContent='';
   };
   for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation,...Object.values(meshInputs).flatMap(x=>[x.h,x.t])])input.addEventListener('input',sync);
-  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);order.addEventListener('change',sync);
+  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);order.addEventListener('change',sync);curvedBox.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
@@ -429,6 +434,10 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    // version 16 section 15.1: 1 removes the key (editStudy); a kind change keeps it only on the structural kinds
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_order??1)!==((Object.hasOwn(set,'element_order')?set.element_order:s.element_order)??1)){
     set.element_order=d.element_order??1;keys.push('element order');}
+   // version 16 section 17.1: "curved" or null to clear it, which an element_order of 1 needs too (the reader takes
+   // the key only beside an element_order of 2)
+   if(shapes&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_shape??null)!==(s.element_shape??null)){
+    set.element_shape=d.element_shape??null;keys.push('element shape');}
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };

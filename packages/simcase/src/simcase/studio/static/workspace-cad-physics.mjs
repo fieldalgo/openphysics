@@ -404,7 +404,7 @@ export function addStudy(doc,{id:given,...fields}){
  * `electric_mesh`, `heat_mesh` (version 15) or `coupling` (version 14) to a value, or any but the first two to
  * null to clear them; an `element_order` of 1 given here removes the key, and an `element_order` of 1 or null
  * also clears `element_shape` unless `changes` gives it a value (one left beside an order other than 2 is
- * refused by the reader); a coupling given here is written without its fields set to
+ * refused by the reader), and a kind change keeps both on the structural kinds; a coupling given here is written without its fields set to
  * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
  * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
  * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless

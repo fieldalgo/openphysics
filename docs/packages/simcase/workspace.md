@@ -702,6 +702,11 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   tolerance to try.
 - **Cost.** On the parts measured the solve took 0.8 to 1.6 times that with straight edges, and 2.3 times on one mesh with
   poorly shaped elements.
+- **The option in Studio.** A structural or thermo-structural study's *Elements* box gains *Curve the edges along round
+  faces* beside a second order. Its note says where curved edges help, that the curve tolerance should cut a circle in 12
+  pieces, the cost measured on the parts above, and that a face too coarsely meshed keeps straight edges. A study with
+  straight edges whose curved faces carry conditions is offered the option under the note on those faces. Going back to
+  first order clears the key, and a change between the two structural kinds keeps it.
 - **In Studio.** The run's results say that its edges follow the round faces, how many inner vertices and edge nodes moved
   to keep every element valid (none in a mesh already valid), and the least Jacobian left. When the record lists faces
   left with straight edges, a warning says how many and that near them the result is that of straight elements. Each
@@ -712,6 +717,7 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   element means. A run refused with `CAD_ELEMENT_SHAPE` names the faces and the curve tolerance to run again with. Studio
   reads the record's `straight_faces`, `moved`, `edge_nodes_m` and the nodal stress only in a study with the key. A
   record without the key that holds one of them is refused.
+
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
 first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
 half its boundary triangles less one, exact for one body), and, for a
