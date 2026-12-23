@@ -87,8 +87,9 @@ and 7 kHz.
 
 ## Limits
 
-- **Strong inversion is not covered.** The steady solve does not converge there (see the
-  [semiconductor page](semiconductor.md#limits)).
+- **Strong inversion needs fine interface cells**, as the steady solve does (see the
+  [semiconductor page](semiconductor.md#limits)). S8s and S9s are measured on a graded interface layer of
+  0.08–0.02 nm cells.
 - **High frequencies.** Above about 1e12 rad/s, quasi-static drift–diffusion is a property of the model, not of
   silicon.
 - **Reverse-bias rounding scale.** The reported rounding scale of a reverse current can exceed the current itself.
@@ -119,6 +120,13 @@ A second review led to amendment 2, also *post hoc*, with no threshold changed:
 - S2 and S3 also on a graded three-contact diode, where SJ3 must fail;
 - one gate per injection, and a new injection SJ10.
 
+Amendment 3, written before any run in strong inversion, follows the steady solver's elimination order. The `J + sM`
+and quasi-static solves take the same SuperLU options as the Newton step: `MMD_AT_PLUS_A`, diagonal pivots and
+`SymmetricMode`, with SciPy's default for an exactly singular factor. It adds S8s, S9s and SJ11, and no threshold
+changes. With this order, the wide-gap diode's two contacts give equal `Re Y_kk` (1.2e-21 S/m, where SciPy's default
+gave 1e-21 and 4e-14), and its corner search finds no sign change at all. The ni 1e16 diode's two corner frequencies
+are now equal (3.6252062 Hz; the right contact gave 3.6252382 Hz before).
+
 Material numbers are test inputs ("silicon-like").
 
 | Id | Case | Gate | Measured |
@@ -139,6 +147,9 @@ Material numbers are test inputs ("silicon-like").
 | S9a, S9b | MOS high-frequency plateau | `C(1e7) / C(1e9)` and `C(1e8) / C(0)` within 1e-4 (rad/s) | <= 1.9e-5 and <= 1.9e-7: met |
 | S9c | Weak inversion, `C(0) - C(1e8)` against the frozen-electron-number reference (Brews), by quadrature on the first-integral profile | within 5e-2 of the difference | 8.07e-6 against 8.01e-6 of C: 7.4e-3: met |
 | S9d | `C(1e8 rad/s)` against the frozen-number reference, three levels, gate 0 V, phi -0.9 V, eps_ox 11.7 and 3.9 | within 2.5e-3 on the finest level | 11.7: 2.3e-3, 1.1e-3, 3.8e-4; 3.9: 3.1e-4, 8.3e-5, 2.1e-5: met |
+| S8s | `C_gg(0)` in strong inversion, gates 1 and 2 V, the four G10 cases on S8g's graded mesh, three levels (amendment 3) | within 1e-3 on the finest level, falling | <= 7.1e-5, falling about 4 times per level: met |
+| S9s | Same cases: `C(1e8 rad/s)` against the frozen-number reference; `C(1e7) / C(1e9)` | within 2.5e-3; within 1e-4 | <= 8.4e-6; <= 6.6e-6: met |
+| SJ11 | SciPy's default order in the small-signal solves at the S8s points (reported) | — | S9s unchanged. S8s moves with the OpenBLAS kernel (the symmetric order's numbers are the same on both): at 3.9 / -0.9, 1 V, 7.7e-5 then -8.0e-5 with Haswell (not falling: it fails S8s), 8.1e-5 then -8.0e-5 with Sandybridge, about 4 times the symmetric order's at level 2; at 3.9 / 0, 1 V level 1 is -7.0e-3 against 3.8e-5 |
 | S10 | Stored DEVSIM small-signal record, 0.6 V, 1 kHz | `Re Y` and `Im Y` each within 1e-6 of itself | reference not run (DEVSIM's environment is not set up here); the closed forms and the solver's own DC derivatives stand as the comparisons |
 | S11 | Weighted-residual estimate | within the larger rounding scale | 4.2e-3 of it: met |
 | S12 | Every capacitive case | `C > 0` | met |

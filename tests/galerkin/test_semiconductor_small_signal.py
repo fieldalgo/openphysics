@@ -993,19 +993,26 @@ def wide_gap_diode(volts):
                                  frequency=[1.0, 1e3], find_corner_frequency=True)
 
 
-def test_a_sign_change_under_the_rounding_scale_is_no_corner_frequency():
+def test_a_sign_change_under_the_rounding_scale_is_no_corner_frequency(monkeypatch):
     """Review of 7853918c: on the wide-gap diode the search returned noise as a corner (76.4 Hz, count 3, where
-    -Im / Re jumped from -6.7e7 to +7.1e7; here 8 sign changes on the right contact). Now no corner, and a
-    RuntimeWarning for the undecided sign changes and for each Re Y_kk below its rounding scale."""
+    -Im / Re jumped from -6.7e7 to +7.1e7; with SciPy's default order here 8 sign changes on the right contact).
+    Now no corner, and a RuntimeWarning for each Re Y_kk below its rounding scale. With the symmetric elimination
+    order (amendment 3) the two contacts' Re Y are equal (1.2e-21 S/m) and no sign change is left; with today's
+    order the undecided sign changes are named in a RuntimeWarning."""
     with pytest.warns(RuntimeWarning) as caught:
         ss = wide_gap_diode(0.0)[0].small_signal
     words = [str(w.message) for w in caught]
     assert ss.corner_frequency == (None, None) and ss.corner_count == (0, 0)
-    assert any("corner search for contact 'right'" in w and "not taken as corner frequencies" in w for w in words)
     for name in ("left", "right"):
         assert any(f"small-signal contact {name!r}: Re Y is below its rounding scale" in w for w in words)
     y, scale = ss.admittance_per_depth[0], ss.admittance_rounding_scale_per_depth[0]
     assert all(abs(y[k, k].real) < scale[k, k].real for k in range(2))
+    monkeypatch.setattr(ss_module, "ORDER", "default")
+    with pytest.warns(RuntimeWarning) as caught:
+        ss = wide_gap_diode(0.0)[0].small_signal
+    assert ss.corner_frequency == (None, None)
+    assert any("corner search for contact 'right'" in str(w.message) and "not taken as corner frequencies"
+               in str(w.message) for w in caught)
 
 
 def test_a_decided_corner_frequency_raises_no_warning():
@@ -1022,3 +1029,54 @@ def test_a_decided_corner_frequency_raises_no_warning():
                                    frequency=[1.0], find_corner_frequency=True)[0].small_signal
     assert ss.corner_count == (1, 1)
     assert abs(ss.corner_frequency[0] / 3.6252 - 1) < 1e-4 and abs(ss.corner_frequency[1] / 3.6252 - 1) < 1e-4
+
+
+# ---- amendment 3: strong inversion ----------------------------------------------------------------------------
+
+def strong_inversion_errors(eps_oxide, phi_ms):
+    """On S8g's graded mesh at gates 1 and 2 V, levels 1, 2, 4: (C_gg(0) / C_LF - 1, C(1e8) / C_HF - 1,
+    C(1e7) / C(1e9) - 1), each of shape (levels, gates)."""
+    gates = (1.0, 2.0)
+    high = {g: frozen_number_capacitance(g, phi_ms, eps_oxide)[1] for g in gates}
+    lf, hf, plateau = [], [], []
+    for level in (1, 2, 4):
+        sweep = graded_mos_solve(level, list(gates), phi_ms, eps_oxide,
+                                 frequency=[w / (2 * np.pi) for w in (1e7, 1e8, 1e9)])
+        rows = ([], [], [])
+        for g, result in zip(gates, sweep):
+            ss = result.small_signal
+            k = ss.contacts.index("left")
+            c = ss.capacitance_per_depth[:, k, k]
+            rows[0].append(ss.quasi_static_capacitance_per_depth[k, k] / mos_capacitance(g, phi_ms, eps_oxide) - 1)
+            rows[1].append(c[1] / 1e-8 / high[g] - 1)
+            rows[2].append(c[0] / c[2] - 1)
+        lf.append(rows[0])
+        hf.append(rows[1])
+        plateau.append(rows[2])
+    return np.array(lf), np.array(hf), np.array(plateau)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("eps_oxide, phi_ms", [(3.9, 0.0), (3.9, -0.9), (11.7, 0.0), (11.7, -0.9)])
+def test_s8s_s9s_the_mos_capacitance_in_strong_inversion(eps_oxide, phi_ms):
+    """Amendment 3. S8s: C_gg(0) within 1e-3 of the first integral on the finest level, falling (measured: <= 7.1e-5,
+    about 4 times per level). S9s: C(1e8 rad/s) within 2.5e-3 of the frozen-number reference (<= 8.4e-6) and
+    C(1e7) / C(1e9) within 1e-4 (<= 6.6e-6)."""
+    lf, hf, plateau = strong_inversion_errors(eps_oxide, phi_ms)
+    print("S8s/S9s", eps_oxide, phi_ms, lf.tolist(), hf.tolist(), plateau.tolist())
+    assert np.all(np.abs(lf[-1]) <= 1e-3) and np.all(np.diff(np.abs(lf), axis=0) < 0), lf
+    assert np.all(np.abs(hf[-1]) <= 2.5e-3), hf
+    assert np.all(np.abs(plateau) <= 1e-4), plateau
+
+
+@pytest.mark.slow
+def test_sj11_todays_order_in_the_small_signal_solve_is_off_in_strong_inversion(monkeypatch):
+    """Amendment 3, item 4 (reported): with SciPy's default order in the J + s M and quasi-static solves (the DC
+    points from the symmetric order either way), S8s's errors at eps_ox 3.9, phi_ms -0.9 V move with the OpenBLAS
+    kernel (with Haswell 1 V gives 7.7e-5, then -8.0e-5, not falling; with Sandybridge 8.1e-5, then -8.0e-5) and are
+    at least twice the symmetric order's somewhere (about 4 times at level 2)."""
+    symmetric, _, _ = strong_inversion_errors(3.9, -0.9)
+    monkeypatch.setattr(ss_module, "ORDER", "default")
+    default, _, _ = strong_inversion_errors(3.9, -0.9)
+    print("SJ11", symmetric.tolist(), default.tolist())
+    assert np.max(np.abs(default) / np.abs(symmetric)) >= 2
