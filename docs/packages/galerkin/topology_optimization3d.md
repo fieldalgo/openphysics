@@ -55,6 +55,9 @@ rounding). It stops when the largest design change of an update is at most `rela
 solve (SciPy SuperLU on the free displacements) and the bisection. Nothing is random, so runs are
 bit-identical. A `move_limit` at or below `relative_tolerance` is refused: every update would then count as converged.
 
+`converged` says that the last update was small, not that the design is optimal: updates can be small far from an optimum.
+Read `optimality_residual` for that, or stop on it with `optimality_tolerance` (both below).
+
 **Update method.** `method="oc"` (the default) is the optimality-criteria rule above. `method="mma"` uses
 Svanberg's method of moving asymptotes instead:
 - asymptotes start 0.2 from x, then move apart by 1.2 where a variable keeps its direction and together by
@@ -206,6 +209,12 @@ The R6 gap is mesh dependence, not the optimizer. Converged, the fine designs of
 compliance: MMA 1,213.84 J, OC 1,215.40 J, and NLopt 1,214.19 J, a post hoc reference measured after the
 registration. The coarse mesh resolves r = 0.15 m with only 1.2 cells. On the fine mesh the design change
 stays above 1e-2 while the KKT residual is already 2e-3, so `optimality_tolerance` is the better stop there.
+
+**M9 stops on a small step, not at the optimum** (measured after the results). The 40 × 10 × 10 bar stops after 32 updates because
+one update changed the design by less than 1e-3, while its residual was still falling. Run on, the residual first goes below 5e-3 at update 87. It does
+not fall steadily: every 20 to 30 updates it jumps to between 0.1 and 0.7 and recovers; what starts the jumps was not isolated. The
+compliance at update 32 is already within 4.5e-6 of the optimum. With `optimality_tolerance=5e-3`, registered afterwards on two new meshes, the bar stops
+`optimal` after 85 updates (28 × 7 × 7, residual 4.3e-3) and 64 (32 × 8 × 8, 4.9e-3).
 
 Fault injections, each caught:
 - **G1**, the asymptote factors swapped: caught by M1, M3 and the `optimal` stop test.

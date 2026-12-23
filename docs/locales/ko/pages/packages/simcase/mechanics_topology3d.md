@@ -51,11 +51,11 @@ result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 
 `fields.npz`에는 메시, `design_density`와 `filtered_density` (T,), 마지막 설계의 `displacement` (N, 3),
 `compliance`와 `volume_fraction` (n + 1,), `relative_update` (n,)가 있습니다. `summary.json`에는 최적화기 설정,
-반복 수, `reason`, 처음과 마지막 순응도, 마지막 부피 분율, 마지막 상대 갱신량, 최대 |u|가 더해집니다.
+반복 수, `reason`, 처음과 마지막 순응도, 마지막 부피 분율, 마지막 상대 갱신량, 마지막 `optimality_residual`(최적에서 0, 뜻을 적은 문장과 함께), 최대 |u|가 더해집니다.
 `simcase.solve_topology3d(doc, mesh)`는 있는 메시(meshloom 경로에서는 그 빌드 결과)에서 풀고,
 `simcase.check_topology3d(doc, mesh)`는 풀이 전에 `run`처럼 거부합니다.
 
-수렴은 순응도 이력으로도 판단하세요. 최적성 기준 갱신은 순응도가 자리 잡은 뒤에도 회색 밀도를 계속 바꿀 수 있습니다.
+`converged`는 마지막 갱신이 작았다는 뜻일 뿐입니다. 최적성 잔차를 보고, 수렴은 순응도 이력으로도 판단하세요. 최적성 기준 갱신은 순응도가 자리 잡은 뒤에도 회색 밀도를 계속 바꿀 수 있습니다.
 
 ## 검증
 

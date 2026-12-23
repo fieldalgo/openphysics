@@ -86,7 +86,7 @@ plt.savefig("plate.png", dpi=150)                             # black: material,
 iteration count, the `reason` and the initial and final compliance per depth. With a component `depth` it also gives the
 totals `initial_compliance` and `compliance` in J.
 
-Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
+`converged` says only that the last update was small. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
 while the compliance has settled.
 
 ## Validation

@@ -8,6 +8,9 @@ Registered 2026-12-23, before the change:
 - K2: move_limit 1.01 times the tolerance is accepted.
 - K7: with move_limit 1.01, 1.5 and 2 times the tolerance, a run that answers "converged" within 400 updates
   has a compliance at most 1.05 times that of the run with move_limit 0.2.
+- K5: the convex bar on 28 x 7 x 7 and 32 x 8 x 8 (meshes not run before the registration) with
+  optimality_tolerance=5e-3: "optimal" within 300 updates, compliance within 1e-4 of the closed form. This does
+  not replace M9 of test_topology_optimization_mma.py, which stays not met.
 """
 from functools import lru_cache
 
@@ -15,8 +18,9 @@ import pytest
 
 import galerkin.topology_optimization as two
 import galerkin.topology_optimization3d as three
+from galerkin.mesh3d import box_mesh
 from test_topology_optimization import MBB, mbb_problem
-from test_topology_optimization3d import CANTILEVER, cantilever
+from test_topology_optimization3d import CANTILEVER, cantilever, clamped
 
 TOLERANCE = 1e-2
 
@@ -58,3 +62,19 @@ def test_k1_a_step_within_the_tolerance_is_refused_before_the_solve(kind, factor
 def test_k2_k7_a_step_just_above_the_tolerance_does_not_stop_early(kind, factor):
     reason, compliance = solved(kind, factor*TOLERANCE)
     assert reason != "converged" or compliance <= 1.05*solved(kind, 0.2)[1]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("nx", [28, 32])
+def test_k5_the_optimality_stop_ends_the_convex_bar_at_its_optimum(nx):
+    load, area, length, fraction, stiffness = 1e6, 0.25, 2.0, 0.5, 200e9
+    mesh = box_mesh(length, 0.5, 0.5, nx, nx//4, nx//4)
+    r = three.optimize_compliance_3d(
+        mesh, youngs_modulus=stiffness, poisson_ratio=0.0, prescribed_displacement=clamped(mesh),
+        body_force_density=(load, 0.0, 0.0), volume_fraction=fraction, filter_radius=2*length/nx,
+        penalization_exponent=1.0, minimum_stiffness_ratio=1e-9, move_limit=0.2, relative_tolerance=1e-7,
+        iteration_limit=300, method="mma", optimality_tolerance=5e-3)
+    error = abs(r.compliance[-1]/(load**2*area*length**3/(4*stiffness*fraction)) - 1)
+    print(f"K5 nx = {nx}: {r.reason} after {r.iteration_count}, residual {r.optimality_residual[-1]:.2e}, C {error:.1e}")
+    assert r.reason == "optimal" and r.optimality_residual[-1] <= 5e-3
+    assert error <= 1e-4
