@@ -40,7 +40,13 @@ result.relative_energy_balance, result.continuation, result.warnings
   `element_order=2`인 `galerkin.conjugate_heat`의 것이고, 유동 항은 `galerkin.navier_stokes`의 것입니다.
 - **Newton.** (u, p, T)를 한 계로 전체 야코비안의 Newton 방법으로 풉니다: 대류, 부력의 T 의존, 열 이류의 u 의존을
   모두 넣습니다. SUPG 매개변수 tau만 현재 반복값에서 계산하고 미분하지 않으므로 `stabilization="none"`이면 야코비안이
-  정확합니다(2차 수렴, 검사 B8a). 정규화 잔차 1e-10에서 수렴으로 봅니다.
+  정확합니다(2차 수렴, 검사 B8a). 정규화 잔차 1e-10에서 수렴으로 봅니다: 행 묶음(유체 부분의 운동량 행, 연속 행, 자유
+  온도 행)마다 max|r|를 가장 큰 행 척도, 곧 그 행 항들의 합 |A||x| + |b|로 나눕니다. 열 행과 운동량 행의 척도는 절대 온도
+  수준에서 같은 항(|A_T||T|, |T| + |T_ref|로 셈한 부력)의 100 eps / 1e-10배 이상입니다. 켈빈 온도는 그 수준에 저장되므로,
+  이 하한이 없으면 300 K 벽 사이 1e-4 K 차이에서 반올림(eps 300 K)을 |T − 300 K|와 견주게 되어 수렴하지 못했습니다. 수준
+  T0에서 차이 ΔT는 대략 eps T0 / ΔT까지 풀립니다: 0 K의 같은 경우와 견주면 300 K에서 1e-4 K는 5e-10, 1e-6 K는 5e-8까지
+  일치합니다. 열 행은 지정 온도의 평균에서, 없으면(대류만) 주위 온도의 평균에서 잽니다. 그러면 대류만 있는 경우가 300 K와
+  0 K에서 1e-15까지 같습니다. 모든 잔차가 그 항들의 반올림 수준에 머문 채 Newton이 멈추면 오류가 그렇게 알립니다.
 - **시작.** Newton은 정지한 지정 속도, 압력 0, 그리고 연결된 성분마다 지정 온도의 평균에 놓은 모든 자유 온도에서
   시작합니다. 지정 온도가 없는 성분은 대류 조건의 주위 온도 평균에서 시작합니다. 0 K에서 시작하면 벽마다 온도 수준 전체의
   가짜 층이 생기고, 전도 해는 균일한 장보다 유동의 시작으로 더 나쁩니다. 두 온도 수준에서 ΔT 20인 24 × 24 공동의 비교
@@ -87,7 +93,7 @@ result.relative_energy_balance, result.continuation, result.warnings
   한 번의 풀이에 두 종류가 섞여도 됩니다.
 - **결과.** `heat`는 수렴한 속도로 부른 `galerkin.conjugate_heat.solve_conjugate_heat`이므로 열률과 항등식이 그 문서와
   같습니다. `temperature`는 그 온도이며 연성 해의 온도와 Newton 허용오차 안에서 같습니다(`temperature_agreement`).
-  `relative_energy_balance`는 |들어온 열 − 나간 엔탈피|를 가장 큰 항(경계를 지나는 엔탈피 총유량 포함)으로 나눈 값입니다. Taylor–Hood 속도는 이산적으로만
+  `relative_energy_balance`는 |들어온 열 − 나간 엔탈피|를 가장 큰 항(경계를 지나는 엔탈피 총유량과 대류 열의 총량 포함)으로 나눈 값입니다. Taylor–Hood 속도는 이산적으로만
   발산이 없으므로 열린 영역에서는 0이 아니며, 옆면 가열 공동의 점대칭이 없는 닫힌 영역에서도 0이 아닙니다(균일하지 않은 벽 온도에서 1.6e-4; P4 참고). `rayleigh_number`는 유체 영역마다 추정값 g beta dT L^3 / (nu alpha)입니다
   (dT는 그 영역의 온도 범위, L은 g 방향의 크기).
 - **경고**(`result.warnings`의 문자열): 유체에서 beta · max|T − T_ref|가 0.1을 넘으면 비-Boussinesq, Rayleigh 추정값이
