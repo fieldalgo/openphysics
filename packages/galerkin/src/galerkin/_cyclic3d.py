@@ -190,12 +190,75 @@ class Sector:
                                   shape=(3 * nodes, used))
         return Reduction(basis, particular)
 
-    def free_motions(self, index, held):
-        """(3 nodes, count) rigid motions of the sector's parts that index ``index`` and the supports leave free."""
+    def scalar_reduction(self, index, held, values=None):
+        """``reduction`` for a scalar: T_n(R x) = exp(i n alpha) T_n(x), one unknown per free node. ``held`` (nodes,)."""
+        nodes, phase = self.mesh.num_nodes, self.phase(index)
+        moving = self.low != self.high
+        low, high, own = self.low[moving], self.high[moving], self.low[~moving]
+        fixed = held.copy()
+        fixed[low] |= held[high]
+        particular = None
+        if values is not None:
+            particular = np.where(held, values, 0.0)
+            both = held[low] & held[high]
+            if np.any(np.abs(values[low] - values[high])[both] > RANK * np.max(np.abs(values))):
+                raise ValueError("prescribed_temperature differs between matching cut-face nodes")
+            only_high = held[high] & ~held[low]
+            particular[low[only_high]] = values[high[only_high]]
+            particular[high] = particular[low]
+        if index:
+            fixed[own] = True
+        fixed[high] = True
+        free = np.flatnonzero(~fixed)
+        column = np.full(nodes, -1)
+        column[free] = np.arange(len(free))
+        tied = column[low] >= 0
+        rows = np.concatenate([free, high[tied]])
+        cols = np.concatenate([np.arange(len(free)), column[low[tied]]])
+        data = np.concatenate([np.ones(len(free)), np.full(int(tied.sum()), phase)])
+        return Reduction(sparse.csr_matrix((data, (rows, cols)), shape=(nodes, len(free))), particular)
+
+    def free_levels(self, index, anchored):
+        """Number of parts whose uniform temperature index ``index`` leaves free; ``anchored`` (nodes,) marks nodes held."""
+        parts, label = self._parts()
+        moving = self.low != self.high
+        rows = np.zeros((len(self.low), parts), dtype=complex)
+        each = np.arange(len(self.low))
+        np.add.at(rows, (each, label[self.high]), 1.0)
+        np.add.at(rows, (each, label[self.low]), -self.phase(index))
+        if not index:
+            rows[~moving] = 0
+        return _null_space(np.concatenate([rows, np.eye(parts)[np.unique(label[anchored])]]), FREE).shape[1]
+
+    def join(self, values):
+        """(N, nodes[, 3]) sector contributions in turned axes -> the whole wheel's sums at the shared nodes."""
+        values = values.copy()
+        moving = self.low != self.high
+        low, high, own = self.low[moving], self.high[moving], self.low[~moving]
+        vector = values.ndim == 3
+        turn = self.turns[1]
+        # The high face of sector j is the low face of sector j + 1.
+        incoming = np.roll(values[:, high], 1, axis=0)
+        total = values[:, low] + (incoming @ turn if vector else incoming)
+        values[:, low] = total
+        outgoing = np.roll(total, -1, axis=0)
+        values[:, high] = outgoing @ turn.T if vector else outgoing
+        if vector:
+            whole = np.einsum("jab,jnb->na", self.turns, values[:, own])
+            values[:, own] = np.einsum("jba,nb->jna", self.turns, whole)
+        else:
+            values[:, own] = values[:, own].sum(axis=0)
+        return values
+
+    def _parts(self):
         tets = self.mesh.tets
         links = sparse.coo_matrix((np.ones(tets.size), (np.repeat(tets[:, 0], tets.shape[1]), tets.ravel())),
                                   shape=(self.mesh.num_nodes,) * 2)
-        parts, label = sparse.csgraph.connected_components(links, directed=False)
+        return sparse.csgraph.connected_components(links, directed=False)
+
+    def free_motions(self, index, held):
+        """(3 nodes, count) rigid motions of the sector's parts that index ``index`` and the supports leave free."""
+        parts, label = self._parts()
         size = np.ptp(self.offsets, axis=0).max()
         local = np.zeros((self.mesh.num_nodes, 3, 6))
         local[:, :, :3] = np.eye(3)
