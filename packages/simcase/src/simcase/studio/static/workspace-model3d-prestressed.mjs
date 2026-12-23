@@ -11,6 +11,7 @@
 //     state. frequencyWords marks them, and every frequency of this kind goes through it: the table, the mode menu, the
 //     words under the view, the probe, Compare, the lists, and the CSV files, whose head has the warnings.
 // The words are in STRINGS (English and Korean, equal keys); the page is drawn in the workspace's language.
+import {MENUS} from './workspace-unit-menus.mjs';
 import {replacePhysics,solidOf} from './workspace-model3d-structure.mjs';
 import {rollerAxis,lengthText,deformation,stressSurface,stressCut,QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {DEFAULT_MODE_COUNT,MAXIMUM_MODES,QUANTITIES as MODE_QUANTITIES,frequencyText,modesSurface,modesCut,modeScale,scaleText,
@@ -40,7 +41,7 @@ export const STRINGS=Object.freeze({
   density:'mass density ρ',conductivity:'thermal conductivity k',expansion:'thermal expansion α',
   frequencies:'Natural frequencies under load',not_usable:'not of a real state',mode:'Mode',frequency:'Frequency',residual:'Relative residual',
   close_pair:'close pair',view:'Show',view_mode:'Mode shape',view_static:'Static state under the load',colour:'Colour by',
-  unstable:'These loads already buckle the body on the static supports (unstable modes: {count}). The frequencies below are not those of a real state.',
+  unstable:'These loads already buckle the body on the static supports (unstable modes: {count}). The frequencies and the static displacement and stress below are not those of a real state.',
   released:'The static supports hold what the vibration leaves free{where}. The frequencies apply only if the reaction there stays on as a constant load.',
   mode_note:'A mode shape has no size of its own (φᵀMφ = 1), so it has no unit and no stress.',
   drawn:'Drawn × {scale} (largest |φ| as 5 % of the domain diagonal).',corners:'Ten-node tetrahedra: the values at the corner nodes are drawn.',
@@ -72,7 +73,7 @@ export const STRINGS=Object.freeze({
   density:'밀도 ρ',conductivity:'열전도율 k',expansion:'열팽창 계수 α',
   frequencies:'하중을 받는 고유진동수',not_usable:'실제 상태의 값이 아님',mode:'모드',frequency:'진동수',residual:'상대 잔차',
   close_pair:'가까운 쌍',view:'보기',view_mode:'모드 모양',view_static:'하중을 받은 정적 상태',colour:'색',
-  unstable:'이 하중은 하중을 줄 때의 지지에서 이미 물체를 좌굴시킵니다(불안정한 모드 {count}개). 아래 진동수는 실제 상태의 값이 아닙니다.',
+  unstable:'이 하중은 하중을 줄 때의 지지에서 이미 물체를 좌굴시킵니다(불안정한 모드 {count}개). 아래 진동수와 정적 변위, 응력은 실제 상태의 값이 아닙니다.',
   released:'하중을 줄 때 잡은 것을 진동할 때는 놓았습니다{where}. 그 자리의 반력이 일정한 하중으로 남을 때만 이 진동수가 맞습니다.',
   mode_note:'모드 모양에는 정해진 크기가 없습니다(φᵀMφ = 1). 그래서 단위도 응력도 없습니다.',
   drawn:'× {scale}로 그림(|φ|의 최댓값을 영역 대각선의 5 %로).',corners:'10절점 사면체: 꼭짓점 값만 그립니다.',
@@ -117,7 +118,6 @@ export function removePrestressed(doc){
 }
 const empty=raw=>String(raw??'').trim()==='';
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const PRESSURE_UNITS=['Pa','kPa','MPa','GPa','psi','ksi'],FORCE_UNITS=['N/m^3','kN/m^3','N/mm^3'];
 function quantity(raw,units,what,example){
  const W=T(),m=QNUM.exec(String(raw??''));if(!m)fail(fill(W.number_unit,{what,example}));
  if(!Number.isFinite(Number(m[1])))fail(fill(W.finite,{value:m[1]}));
@@ -135,6 +135,9 @@ function vector(raw,units,what){
   out.unshift(quantity(m&&m[2]===undefined&&unit?`${writtenNumber(m[1])} ${unit}`:p,units,what,`1 ${units[0]}`));}
  return out;
 }
+/** The components of a vector load as texts with units: a list of them, or {unit, values}, the reader's other form. */
+const components=v=>isObject(v)&&Array.isArray(v.values)?v.values.map(x=>`${x} ${v.unit}`):[].concat(v??[]);
+const vectorText=v=>components(v).join(', ');
 function boundary(raw){const n=String(raw??'').trim();if(!n)fail(T().name_boundary);return n;}
 function withEntry(doc){
  if(!prestressedOf(doc))fail(T().first);
@@ -165,7 +168,8 @@ export function setPrestressedField(doc,key,raw){
  }
  if(key==='body'){
   const {out,e}=withEntry(doc);
-  if(empty(raw))delete e.body_force_density;else e.body_force_density=vector(raw,FORCE_UNITS,W.body);
+  if(isObject(e.body_force_density)&&String(raw??'').trim()===vectorText(e.body_force_density))return out;     // as it was: the form stays too
+  if(empty(raw))delete e.body_force_density;else e.body_force_density=vector(raw,MENUS.body_force_density,W.body);
   return out;
  }
  const at=key.indexOf(':'),what=key.slice(0,at),name=key.slice(at+1);
@@ -174,8 +178,9 @@ export function setPrestressedField(doc,key,raw){
   if(t&&t!=='fixed'&&t!=='roller')fail(W.support_kind);
   return setOn(doc,what,name,t||null,what==='supports'?W.supports:W.static_supports);
  }
- if(what==='traction')return setOn(doc,what,name,empty(raw)?null:vector(raw,PRESSURE_UNITS,W.traction),W.traction);
- if(what==='gauge_pressure')return setOn(doc,what,name,empty(raw)?null:quantity(raw,PRESSURE_UNITS,W.pressure,'1 MPa'),W.pressure);
+ if(what==='traction'&&isObject(prestressedOf(doc)?.traction?.[name])&&String(raw??'').trim()===vectorText(prestressedOf(doc).traction[name]))return copy(doc);
+ if(what==='traction')return setOn(doc,what,name,empty(raw)?null:vector(raw,MENUS.traction,W.traction),W.traction);
+ if(what==='gauge_pressure')return setOn(doc,what,name,empty(raw)?null:quantity(raw,MENUS.gauge_pressure,W.pressure,'1 MPa'),W.pressure);
  return fail(`Not a field of this kind: ${key}.`);
 }
 /** The loads act on the supports of the vibration: the static supports are not given. */
@@ -185,7 +190,7 @@ const HEAT_KEYS=['stress_free_temperature','prescribed_temperature','inward_heat
 const heatKeys=e=>HEAT_KEYS.filter(k=>e[k]!==undefined);
 /** The tree row that a refusal's path belongs to. */
 export function rowOf(path){
- const m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.(.+)$/.exec(path||'');
+ const m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.(.+?)(?:\[\d+\]|\.values.*|\.unit)?$/.exec(path||'');
  if(m)return `pre:${m[1]}:${m[2]}`;
  if(/^physics\.[^.]+\.prestress_supports$/.test(path||''))return 'pre:static';
  if(/^physics\.[^.]+\.mode_count$/.test(path||''))return 'pre:modes';
@@ -221,9 +226,9 @@ export function prestressedRows(doc,check=null,failure=null,language){
  Object.entries(e.supports||{}).forEach(([b,kind])=>rows.push({key:`pre:supports:${b}`,label:labels[`supports:${b}`],level:3,note:kindNote(b,kind),problem:false}));
  rows.push({key:'pre:static',label:W.static_supports,level:3,note:e.prestress_supports===undefined?W.same_supports:'',problem:false});
  for(const [b,kind] of Object.entries(e.prestress_supports||{}))rows.push({key:`pre:prestress_supports:${b}`,label:labels[`prestress_supports:${b}`],level:4,note:kindNote(b,kind),problem:false});
- for(const [b,v] of Object.entries(e.traction||{}))rows.push({key:`pre:traction:${b}`,label:labels[`traction:${b}`],level:3,note:`${b} · (${[].concat(v).map(shown).join(', ')})`,problem:false});
+ for(const [b,v] of Object.entries(e.traction||{}))rows.push({key:`pre:traction:${b}`,label:labels[`traction:${b}`],level:3,note:`${b} · (${components(v).map(shown).join(', ')})`,problem:false});
  for(const [b,v] of Object.entries(e.gauge_pressure||{}))rows.push({key:`pre:gauge_pressure:${b}`,label:labels[`gauge_pressure:${b}`],level:3,note:`${b} · ${shown(v)}`,problem:false});
- if(e.body_force_density!==undefined)rows.push({key:'pre:body',label:W.body,level:3,note:`(${[].concat(e.body_force_density).map(shown).join(', ')})`,problem:false});
+ if(e.body_force_density!==undefined)rows.push({key:'pre:body',label:W.body,level:3,note:`(${components(e.body_force_density).map(shown).join(', ')})`,problem:false});
  if(heatKeys(e).length)rows.push({key:'pre:heat',label:W.heat,level:3,note:shown(e.stress_free_temperature??''),problem:false});
  const row=rows.find(r=>r.key===marked)??(marked?rows[0]:null);if(row)row.problem=true;
  return rows;
@@ -235,7 +240,7 @@ export function prestressedPage(doc,selection,{field,esc,refused='',path='',note
  const W=T(language),labels=labelsOf(e,W),pm=(key,label,value)=>field('pm',key,label,value);
  const line=refused&&(selection==='pre'||rowOf(path)===selection)?`<p class="m3-refused" id="m3-pre-refused">${esc(refused)}</p>`:'';
  const head=t=>`<h3>${esc(t)}</h3>${line}`,remove=key=>`<div class="m3-actions"><button type="button" data-m3-pre-remove="${esc(key)}">${esc(W.delete)}</button></div>`;
- const vec=v=>[].concat(v??[]).join(', '),noted=notes.map(t=>`<p class="muted" data-m3-pre-note>${esc(t)}</p>`).join('');
+ const vec=vectorText,noted=notes.map(t=>`<p class="muted" data-m3-pre-note>${esc(t)}</p>`).join('');
  const supportForm=(key,label,add,name)=>`<form class="m3-heat-add" data-m3-pre-add="${key}"><label>${esc(label)} <input name="name" value="${name}" spellcheck="false" aria-label="${esc(label)}"></label>`+
   `<label>${esc(W.as)} <select name="value" aria-label="${esc(W.as)}"><option value="fixed">${esc(W.fixed)}</option><option value="roller">${esc(W.roller)}</option></select></label><button type="submit">${esc(add)}</button></form>`;
  const loadForm=(key,label,add,name,example)=>`<form class="m3-heat-add" data-m3-pre-add="${key}"><label>${esc(label)} <input name="name" value="${name}" spellcheck="false" aria-label="${esc(label)}"></label>`+
@@ -274,6 +279,8 @@ export function prestressedPage(doc,selection,{field,esc,refused='',path='',note
 export const isUnstable=record=>(record?.values?.unstable_static_modes??0)>0||(record?.warnings??[]).some(w=>w.code===UNSTABLE);
 /** A frequency of a record in words: the one way this kind writes one. */
 export const frequencyWords=(record,hz,language)=>frequencyText(hz)+(isUnstable(record)?` (${T(language).not_usable})`:'');
+/** `text`, a value of the static state, marked when that state has buckled. */
+const staticWords=(record,text,language)=>text+(isUnstable(record)?` (${T(language).not_usable})`:'');
 /** The sentences above the results: what makes the frequencies wrong or conditional. */
 export function noticeLines(record,language){
  const W=T(language),out=[],warnings=record?.warnings??[];
@@ -295,7 +302,11 @@ export function quantitiesOf(view,language){
  return view==='static'?STATIC.map(q=>({...q,label:`${q.label} (${W.static_word})`,title:`${W.view_static}: ${q.label}`})):MODE_QUANTITIES.map(q=>({...q,unit:W.relative,title:fill(W.shape_title,{label:q.label,unit:W.relative})}));
 }
 export const viewOfField=field=>String(field).startsWith('static_')?'static':'mode';
-export const quantityOf=(field,language)=>quantitiesOf(viewOfField(field),language).find(q=>q.field===field)??quantitiesOf(viewOfField(field),language)[0];
+/** The quantity of a field; for a `record` whose static state has buckled the title of a static one says so. */
+export function quantityOf(field,language,record=null){
+ const list=quantitiesOf(viewOfField(field),language),q=list.find(q=>q.field===field)??list[0];
+ return viewOfField(field)==='static'&&isUnstable(record)?{...q,title:staticWords(record,q.title,language)}:q;
+}
 /** The record's static state as a structure run's record, which the structure drawing reads. */
 function asStructure(record){
  const s=record.surface,v=record.values.static_state;
@@ -321,20 +332,20 @@ export function prestressedCut(answer){
 export function prestressedText(record,mode,view,language){
  const W=T(language),corners=record.values.element_order===2?` ${W.corners}`:'';
  if(view==='static'){const {scale}=deformation(asStructure(record)),largest=lengthText(record.values.static_state.maximum_displacement.value);
-  return `${W.static_note} ${scale?fill(W.static_drawn,{scale:scaleText(scale),largest}):W.static_still}${corners}`;}
+  return `${staticWords(record,W.static_note,language)} ${scale?fill(W.static_drawn,{scale:scaleText(scale),largest}):W.static_still}${corners}`;}
  return `${W.mode} ${mode} · ${frequencyWords(record,record.values.frequencies[mode-1].frequency.value,language)} · ${W.mode_note} ${fill(W.drawn,{scale:scaleText(modeScale(record,mode))})}${corners}`;
 }
 const listOf=x=>x?.values??x?.value??[];
 /** The values table: the static state's largest values, and the engine's note on the unloaded frequencies. */
-export function prestressedValueRows(values,language){
- const W=T(language),s=values.static_state,where=(p,region)=>` ${W.at} (${listOf(p).map(x=>sig(x,4)).join(', ')}) m${region?`, ${W.in_region} ${region}`:''}`;
- return [[W.largest_u,`${sig(s.maximum_displacement.value)} m${where(s.position)}`],
-  [W.largest_vm,`${sig(s.maximum_von_mises_stress.value)} Pa${where(s.centroid,s.region)}`],[W.unloaded,values.unloaded_frequencies]];
+export function prestressedValueRows(record,language){
+ const W=T(language),values=record.values,s=values.static_state,mark=t=>staticWords(record,t,language),where=(p,region)=>` ${W.at} (${listOf(p).map(x=>sig(x,4)).join(', ')}) m${region?`, ${W.in_region} ${region}`:''}`;
+ return [[W.largest_u,mark(`${sig(s.maximum_displacement.value)} m${where(s.position)}`)],
+  [W.largest_vm,mark(`${sig(s.maximum_von_mises_stress.value)} Pa${where(s.centroid,s.region)}`)],[W.unloaded,values.unloaded_frequencies]];
 }
 /** The probe's line: the mode there and, under its own name, the static state. */
 export function prestressedProbeText(record,answer,unitShown,language){
  const W=T(language),u=answer.mode_shape.value.map(x=>sig(x,4)).join(', ');
- return `${W.mode} ${answer.mode} (${frequencyWords(record,answer.frequency.value,language)}): φ = (${u}) ${W.relative}. ${W.view_static}: `+
+ return `${W.mode} ${answer.mode} (${frequencyWords(record,answer.frequency.value,language)}): φ = (${u}) ${W.relative}. ${staticWords(record,W.view_static,language)}: `+
   `u = (${answer.static_displacement.value.map(x=>sig(x,4)).join(', ')}) m, von Mises ${sig(answer.static_von_mises_stress.value,4)} Pa, `+
   `σ = (${Object.entries(answer.static_stress.value).map(([c,x])=>`${c} ${sig(x,4)}`).join(', ')}) Pa. `+
   `${W.at} (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, ${W.in_region} ${answer.region}`;
@@ -348,7 +359,7 @@ export function prestressedCompareRows(a,b,language){
    x===undefined||y===undefined||!real?'—':`${sig(y-x)} Hz`]);
  }
  for(const [label,key,unit] of [[W.largest_u,'maximum_displacement','m'],[W.largest_vm,'maximum_von_mises_stress','Pa']]){
-  const x=a.values.static_state[key].value,y=b.values.static_state[key].value;rows.push([label,`${sig(x)} ${unit}`,`${sig(y)} ${unit}`,`${sig(y-x)} ${unit}`]);}
+  const x=a.values.static_state[key].value,y=b.values.static_state[key].value;rows.push([label,staticWords(a,`${sig(x)} ${unit}`,language),staticWords(b,`${sig(y)} ${unit}`,language),real?`${sig(y-x)} ${unit}`:'—']);}
  return rows;
 }
 const warningHead=record=>(record.warnings??[]).map(w=>`# WARNING ${w.code} at ${w.path}: ${w.message.replace(/\s+/g,' ')}\n`).join('');
@@ -374,7 +385,7 @@ export function prestressedRunPage(record,{index,mode,field,live,foot,esc,langua
   (hasMap?`<p id="m3-mode-text">${esc(prestressedText(record,mode,view,language))}</p>`:'')+
   `<table class="m3-values" id="m3-frequencies"><caption>${esc(frequenciesTitle(record,language))}</caption><thead><tr>${[W.mode,W.frequency,W.residual,''].map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>`+
   rows.map(row=>`<tr${view==='mode'&&Number(row[0])===mode?' aria-current="true"':''}>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table>`+
-  `<table class="m3-values" id="m3-values"><tbody>${prestressedValueRows(record.values,language).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+foot+
+  `<table class="m3-values" id="m3-values"><tbody>${prestressedValueRows(record,language).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+foot+
   `<p class="m3-exports">${esc(W.export)}: <button type="button" data-m3-modes-csv="frequencies">${esc(W.csv_frequencies)}</button>`+
   (hasMap?` · <button type="button" data-m3-modes-csv="shape">${esc(fill(W.csv_shape,{mode}))}</button>`:'')+
   (live?` · <a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}&amp;mode=${mode}" download>${esc(fill(W.csv_surface,{label:q.label}))}</a>`:'')+

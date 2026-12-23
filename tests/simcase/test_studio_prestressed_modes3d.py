@@ -11,9 +11,7 @@ checked in ``test_mechanics_prestressed_modes3d.py``. The page is driven by
 import base64
 import copy
 import json
-import re
 import time
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -24,8 +22,9 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+from physmat import units  # noqa: E402
 from simcase import Document, build_thermal3d_mesh, run  # noqa: E402
-from simcase.studio import heat3d_transient, model3d_api, prestressed_modes3d_runs, solve_limits  # noqa: E402
+from simcase.studio import heat3d_transient, model3d_api, prestressed_modes3d_runs, solve_limits, unit_menus  # noqa: E402
 from test_mechanics_prestressed_modes3d import bar, example, pulled, two_materials  # noqa: E402
 import studio_prestressed3d_fixtures as fx  # noqa: E402
 from test_studio_em_acoustics3d import answer, client, decoded, done, started  # noqa: E402, F401
@@ -272,16 +271,13 @@ def test_the_static_fields_are_named_apart_from_the_modes():
     assert {f for f, (_w, unit, _c) in fields.items() if unit != "relative"} == {f for f in fields if f.startswith("static_")}
 
 
-def test_every_unit_the_page_offers_is_one_the_document_takes():
-    page = (Path(prestressed_modes3d_runs.__file__).parent / "static" / "workspace-model3d-prestressed.mjs").read_text(encoding="utf-8")
-    pressure, force = (re.search(name + r"=\[([^\]]*)\]", page)[1].replace("'", "").split(",")
-                       for name in ("PRESSURE_UNITS", "FORCE_UNITS"))
-    assert len(pressure) > 3 and len(force) > 2
+def test_the_units_the_page_offers_are_the_registry_s():
+    assert unit_menus.main(["--check"]) == 0
+    page = (unit_menus.MENUS.parent / "workspace-model3d-prestressed.mjs").read_text(encoding="utf-8")
+    assert {f"MENUS.{name}" in page for name in unit_menus.NAMES} == {True}
+    assert "N/m^2" not in page and "MN/m^3" not in page                 # offered once and refused by the reader
     data = example()
     entry = data["physics"]["bar"]
-    for unit in pressure:
-        entry["traction"], entry["gauge_pressure"] = {"z1": [f"1 {unit}"] * 3}, {"left": f"1 {unit}"}
-        Document.from_dict(copy.deepcopy(data)).validate()
-    for unit in force:
-        entry["body_force_density"] = [f"1 {unit}"] * 3
+    for unit in units.quantity("gauge_pressure").menu:
+        entry["gauge_pressure"] = {"left": f"1 {unit}"}
         Document.from_dict(copy.deepcopy(data)).validate()

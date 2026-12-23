@@ -45,6 +45,19 @@ test('the inputs: supports, static supports and loads are the keys of the docume
  assert.deepEqual(P.removePrestressed(doc).doc.physics,undefined);
 });
 
+test('a vector load written as {unit, values} is shown, and stays as it is until it is changed',()=>{
+ const doc=structuredClone(record('released').document),e=Object.values(doc.physics)[0];
+ e.traction={z1:{unit:'MPa',values:[0,0,-5]}};e.body_force_density={unit:'kN/m^3',values:[0,0.5,1e-7]};
+ const rows=Object.fromEntries(P.prestressedRows(doc,null,null,'en').map(r=>[r.key,r.note]));
+ assert.equal(rows['pre:traction:z1'],'z1 · (0 MPa, 0 MPa, -5 MPa)');assert.equal(rows['pre:body'],'(0 kN/m³, 0.5 kN/m³, 1e-7 kN/m³)');
+ for(const [selection,key,text] of [['pre:traction:z1','traction:z1','0 MPa, 0 MPa, -5 MPa'],['pre:body','body','0 kN/m^3, 0.5 kN/m^3, 1e-7 kN/m^3']]){
+  assert.ok(P.prestressedPage(doc,selection,{field,esc,language:'en'}).includes(`value="${text}"`));
+  assert.deepEqual(P.setPrestressedField(doc,key,text),doc);
+ }
+ assert.deepEqual(Object.values(P.setPrestressedField(doc,'traction:z1','0, 0, 2 ksi').physics)[0].traction,{z1:['0 ksi','0 ksi','2 ksi']});
+ for(const [path,key] of [['physics.bar.traction.z1[2]','pre:traction:z1'],['physics.bar.traction.z1.values[2]','pre:traction:z1'],['physics.bar.gauge_pressure.stack.sub.domain.x0','pre:gauge_pressure:stack.sub.domain.x0']])assert.equal(P.rowOf(path),key);
+});
+
 test('a structure keeps its supports and loads when it becomes this kind',()=>{
  const doc={...card(),physics:{s:{type:'mechanics.elasticity3d',supports:{z0:'fixed'},traction:{z1:['0 Pa','0 Pa','1 MPa']}}}};
  const out=P.addPrestressed(doc);
@@ -80,9 +93,9 @@ test('SP4: the table and the values are the record\'s numbers to six figures',()
   rows.forEach((row,i)=>{const hz=r.values.frequencies[i].frequency.value,[,n,unit]=/^([\d.]+) (Hz|kHz|MHz)/.exec(row[1]);
    assert.equal(row[0],String(i+1));assert.equal(Number(n),Number((hz/{Hz:1,kHz:1e3,MHz:1e6}[unit]).toPrecision(6)));
    assert.ok(page(r).includes(`<th scope="row">${i+1}</th><td>${row[1]}</td><td>${row[2]}</td>`));});
-  const s=r.values.static_state,values=P.prestressedValueRows(r.values,'en');
+  const s=r.values.static_state,values=P.prestressedValueRows(r,'en');
   assert.ok(values[0][1].startsWith(`${Number(s.maximum_displacement.value.toPrecision(6))} m at (`));
-  assert.ok(values[1][1].startsWith(`${Number(s.maximum_von_mises_stress.value.toPrecision(6))} Pa at (`)&&values[1][1].endsWith('in steel'));
+  assert.ok(values[1][1].startsWith(`${Number(s.maximum_von_mises_stress.value.toPrecision(6))} Pa at (`)&&values[1][1].endsWith(name==='unstable'?`in steel (${MARK.en})`:'in steel'));
   assert.equal(values[2][1],r.values.unloaded_frequencies);
  }
 });
@@ -139,10 +152,14 @@ test('SP6, SP17: a frequency of a buckled static state has its mark everywhere, 
  for(const language of ['en','ko']){
   const mark=MARK[language],everywhere=r=>[P.prestressedText(r,1,'mode',language),P.prestressedProbeText(r,answer,'mm',language),P.prestressedListText(r,language),
    P.prestressedCompleteText(0,r,language),...P.prestressedFrequencyRows(r,language).map(x=>x[1]),...P.prestressedCompareRows(r,good,language).slice(0,3).map(x=>x[1]),
-   ...P.prestressedCompareRows(good,r,language).slice(0,3).map(x=>x[2]),P.frequenciesTitle(r,language)];
+   ...P.prestressedCompareRows(good,r,language).slice(0,3).map(x=>x[2]),P.frequenciesTitle(r,language),
+   // the static state is as unreal: its text, its largest values, the title of its colours, Compare
+   P.prestressedText(r,1,'static',language),...P.prestressedValueRows(r,language).slice(0,2).map(x=>x[1]),...['static_displacement_z','static_von_mises_stress'].map(q=>P.quantityOf(q,language,r).title),
+   ...P.prestressedCompareRows(r,good,language).slice(3).map(x=>x[1]),...P.prestressedCompareRows(good,r,language).slice(3).map(x=>x[2])];
   for(const text of everywhere(bad))assert.ok(text.includes(mark),text);
   for(const text of everywhere(good))assert.ok(!text.includes(mark),text);
-  assert.ok(P.prestressedCompareRows(bad,good,language).slice(0,3).every(x=>x[3]==='—'));       // no difference of a frequency that is not one
+  assert.ok(P.prestressedCompareRows(bad,good,language).every(x=>x[3]==='—'));       // no difference of a value that is not one
+  assert.equal(P.prestressedProbeText(bad,answer,'mm',language).split(mark).length,3);         // the frequency and the static state
   const shown=page(bad,{language}),lines=P.noticeLines(bad,language);
   assert.equal(lines.length,1);assert.ok(shown.indexOf(esc(lines[0]))>=0&&shown.indexOf(esc(lines[0]))<shown.indexOf('m3-frequencies'));
   // every number with a frequency unit on the page is followed by the mark

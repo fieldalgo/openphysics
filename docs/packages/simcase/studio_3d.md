@@ -853,7 +853,7 @@ load** on the Heat transfer page. A structure keeps its supports and loads when 
 - **When the frequencies are not usable.** Loads that already buckle the body on the static supports
   (`W-PRESTRESS-UNSTABLE`) give numbers that belong to no real state. The page says so above the table and writes *(not
   of a real state)* after every frequency of such a run: the table, the mode menu, the caption, the probe, the lists and
-  Compare, which gives no difference for them. `W-PRESTRESS-SUPPORT-RELEASED` says on what condition the frequencies
+  Compare, which gives no difference for them. The displacement and stress of that static state carry the same words. `W-PRESTRESS-SUPPORT-RELEASED` says on what condition the frequencies
   hold. Both stand in the head of every CSV file, in the run's JSON and in the saved record.
 - **Finished, not complete.** A run with warnings ends as *Run 1 finished — 1 thing to check*, not in the colour of
   success. Other kinds keep their words.
