@@ -608,7 +608,13 @@ fn main() {
             Ok((doc, keys))
         }).and_then(|(doc, keys)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
-            document::Kind::Assembly => placement::replay(doc, request),
+            // An assembly's bodies have qualified IDs only, which the option's ID form does not take: a
+            // survey names no body of an assembly (cad_document_v16.md section 5.2).
+            document::Kind::Assembly => match survey.as_deref() {
+                Some(body) => Err(Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.")
+                    .with_params(json!({"body": body}))),
+                None => placement::replay(doc, request),
+            },
             document::Kind::Part => replay_keyed(doc, request, false, keys, survey.as_deref()),
         })
     });

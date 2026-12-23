@@ -94,3 +94,15 @@ def test_the_replays_refusals_come_first(built):
     _, plain = ask(broken)
     _, reply = ask(broken, "--defeature-survey=body3")
     assert not plain["ok"] and reply == plain
+
+
+def test_an_assembly_has_no_body_a_survey_names():
+    # an assembly's bodies have qualified IDs only (inst4:body3), which the option's form does not take
+    if not cad_worker.worker_path():
+        pytest.skip("the CAD worker is not installed")
+    from pathlib import Path
+    doc = cad_replay.upgrade(json.loads((Path(__file__).parent / "cad_v13_assembly.json").read_text()))["document"]
+    _, plain = ask(doc)
+    assert plain["ok"], plain
+    _, reply = ask(doc, "--defeature-survey=body3")
+    assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_ID_UNKNOWN", "/defeature_survey")
