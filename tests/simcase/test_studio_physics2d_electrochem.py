@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
-from simcase import Document, DocumentError, run  # noqa: E402
+from simcase import Document, run  # noqa: E402
 from simcase.studio import app, physics2d_electrochem as A, physics2d_runs  # noqa: E402
 
 RUNNER = HERE / "studio_physics2d_electrochem_runner.mjs"
@@ -616,15 +616,21 @@ def test_e_the_floor_excess_and_the_restart_are_value_rows_when_the_summary_has_
     entry_ = {"porous_electrodes": {}}
     plain = A._values(TOY_STATE, {"distribution": "secondary"}, entry_, [], "9 nodes")
     state = {**TOY_STATE, "rounding_floor_excess": {"electric_potential": {"value": 0.08, "unit": "1"},
-                                                    "electrode_potential": {"value": 1.9e6, "unit": "1"}}}
-    rows = A._values(state, {"distribution": "secondary", "first_step_restarted": True}, entry_, [], "9 nodes")
+                                                    "electrode_potential": {"value": 1.9e6, "unit": "1"},
+                                                    "electrode_potential:electrode": {"value": 1.9e6, "unit": "1"}}}
+    first = {"distribution": "secondary", "first_step_restarted": True, "first_attempt": "Factor is exactly singular"}
+    rows = A._values(state, first, entry_, [], "9 nodes", first=True)
     assert rows[:len(plain)] == plain
     assert rows[len(plain):] == [
         ["Rounding floor over scale, electrolyte current rows", 0.08, None],
         ["Rounding floor over scale, solid (electrode) current rows", 1.9e6, None],
-        ["First time step", A.RESTARTED_NOTE, None]]
+        ["Rounding floor over scale, solid (electrode) current rows of electrode", 1.9e6, None],
+        ["First time step", A.RESTARTED_NOTE + "; the first attempt: Factor is exactly singular", None]]
+    # the first step's rows are the first solved state's only (the transient record asks for them there)
+    assert A._values(state, first, entry_, [], "9 nodes")[len(plain):] == rows[len(plain):-1]
     # an older engine's summary (neither key), and a run that was not restarted: the rows as before
-    assert A._values(TOY_STATE, {"distribution": "secondary", "first_step_restarted": False}, entry_, [], "9 nodes") == plain
+    assert A._values(TOY_STATE, {"distribution": "secondary", "first_step_restarted": False}, entry_, [], "9 nodes",
+                     first=True) == plain
 
 
 def test_e_the_rounding_warning_marks_the_electrode_it_names():
@@ -691,16 +697,14 @@ def _two_electrodes(u_right, v_right, conductivity, steady):
 ])
 def test_e_end_to_end_the_page_shows_what_the_kind_reports(client, name, doc):
     """Through the route, judged against simcase.run on the same document: every warning and info diagnostic in the
-    warnings list at its row (the rounding warning at its electrode), the floor excess and the restart as value
-    rows exactly when the summary has them, and a document the kind refuses refused by the route with its code."""
+    warnings list at its row (the rounding warning at its electrode), the floor excess as value rows exactly when the
+    summary has them, and the restart as a value row of the first solved state. With the engine's transient start
+    the far cell in time converges restarted, so the test no longer has a refusal arm: each case must run."""
     doc = doc()
-    try:
-        result = run(Document.from_dict(doc), verbose=False)
-    except DocumentError as exc:
-        status, record, _ = route(client, doc)
-        assert status["status"] == "failed" and record is None and status["error"]["code"] == exc.code, status
-        return
+    result = run(Document.from_dict(doc), verbose=False)
     s = result.summary()
+    if name.startswith("far cell"):
+        assert s["first_step_restarted"] is True, "the far cell in time converges restarted"
     status, record, _ = route(client, doc)
     assert status["status"] == "done", status
     entry_ = entry(doc)
@@ -715,8 +719,9 @@ def test_e_end_to_end_the_page_shows_what_the_kind_reports(client, name, doc):
     labels = _labels(values)
     excess = last.get("rounding_floor_excess") or {}
     assert [x for x in labels if x.startswith("Rounding floor over scale")] == [
-        f"Rounding floor over scale, {A.EXCESS_ROWS.get(k, k)}" for k in excess]
-    assert ("First time step" in labels) == (s.get("first_step_restarted") is True)
+        f"Rounding floor over scale, {A.excess_label(k)}" for k in excess]
+    first = _labels(record["steps"]["values"][1]) if "steps" in record else labels
+    assert ("First time step" in first) == (s.get("first_step_restarted") is True)
     assert page({"action": "check", "record": record}) == {"ok": True}
     shown = page({"action": "tables", "record": record, **({"instant": len(record["time"]["values"]) - 1}
                                                           if "time" in record else {})})

@@ -2788,23 +2788,56 @@ electrode in time.
 
   The other boundaries are insulated (`I-DEFAULT-BOUNDARY`, listed with the other notes and warnings).
 - **Balance.** "inward currents sum to S A/m; relative charge balance R", the relative balance from the summary.
-- **In time.** The slider steps through the run's states. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
-- **The engine's reports.** When the kind's summary has them, the values add the rounding floor of each current
-  row over its scale ("Rounding floor over scale, electrolyte current rows" and "…, solid (electrode) current rows";
-  above 1 the floor binds) and, for a run in time whose first step stopped from the initial state and was solved
-  again from the steady start, "First time step". The warnings list carries `W-ROUNDING-RESOLUTION` at the porous
-  electrode its words name and `I-FIRST-STEP-RESTARTED` at the physics entry. A summary without them (an earlier
-  engine) shows the values and warnings as before.
+- **In time.** The slider steps through every solved time. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
+  - The rows, the values and the balance are kept at every time; the fields at most at 101 instants, and at as many
+    as fit 8 MB with the rows at every time (evenly spaced, the first and the last included). With fewer, the record
+    lists them (`steps.fields_at`) and the slider says "fields kept at N of M instants; the rows and values have every
+    instant".
+  - At a time without fields the map is empty and says "the fields of this instant were not kept"; the probe reads
+    the same. The rows, values and balance are that time's own. The map keeps the last shown map's colour range, zoom
+    and pan, and field, so stepping back to a time with fields does not jump.
+  - A run whose fields fit at every time has no such list, and its record is as before.
+- **The engine's reports.** When the kind's summary has them:
+  - the values of each state add the rounding floor of each current row over its scale, per row and per porous
+    electrode ("Rounding floor over scale, electrolyte current rows", "…, solid (electrode) current rows" and
+    "…, solid (electrode) current rows of *electrode*"; above 1 the floor binds);
+  - the values of the first solved time (t₁) add the first step's reports. "First time step" is shown when the step
+    stopped from the initial state and was solved again from the steady start, followed by the first attempt's
+    reason in the engine's words (`first_attempt`). "First step checked against two half steps" reads yes or no
+    (`first_step_halved`).
+
+  A summary without these keys (an earlier engine) shows the values as before.
+- **Warnings** are listed in the kind's words, each at the row of the kind's path:
+  - `I-FIRST-STEP-RESTARTED` at the physics entry;
+  - `W-STEP-HALVES-DISAGREE` at the porous electrode its path names, or at the physics entry for a boundary electrode;
+  - `W-NEGATIVE-CONCENTRATION`, with the advice to take smaller steps when the kind gives it, at its species;
+  - `W-ROUNDING-RESOLUTION` at the porous electrode its words name (the kind names `porous_electrodes`; the page
+    takes the electrode from the words when they name exactly one).
+
+  The two about the first step (`I-FIRST-STEP-RESTARTED`, `W-STEP-HALVES-DISAGREE`) are also listed under "Warnings
+  at this instant" when the slider is at t₁. The page keeps every other path as the kind gives it: the advice to take
+  smaller steps is about the study times, and its warning stays at the electrode or species the kind names.
 - **A solve that does not converge** is refused with `E-SOLVE-STOPPED` at the physics entry, in the engine's words.
+  A transient run's first step is refused in the same way, with the engine's reason and its next step:
+  - a restarted first step that reached a clearly negative concentration, or that the same interval in two half
+    steps does not reproduce: "take smaller first steps: put the first study time closer to 0";
+  - an accepted state above 1e10 in a driven document: the rounding advice (measure the potentials from a nearby
+    level, or ask for a larger current);
+  - a first step that stopped from both starts.
+
+  The kind gives these at the physics entry, so that row is selected. A refusal that arrives after the document was
+  edited, or after another document was opened, does not land on it.
 - **Limits.** The page asks before a run estimated over 30 s ("This run takes about N s … Run it?", with **Run** and **Not now**; Escape is Not now). It refuses, after meshing and before the solve:
   - more than 100,000 triangles (the secondary cell at 176,048 triangles took 11.8 s on one thread);
-  - a record over 8 MB.
+  - a record over 8 MB (in time: when not even one instant's fields fit with the rows at every time).
 
   Each refusal gives the estimate, what to change, and that the document still runs in full from Python and the command line.
 
-Checks: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py` and
-`tools/studio_browser/physics2d_electrochem_browser.mjs` (the secondary cell, the porous transient, the confirmation
-and a late answer at 1440 and 390 pixels wide).
+Checks: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_studio_physics2d_electrochem_transient.py`
+(the run in time: the registered cases, against `simcase.run` at every solved time), `tests/simcase/test_electrochemistry2d_exports.py`,
+`tests/simcase/studio_physics2d_fields_at_view.cjs` and `tools/studio_browser/physics2d_electrochem_browser.mjs` (the
+secondary cell, the porous transient, the confirmation, a late answer, the far cell at t₁ and a refused first step at
+1440 and 390 pixels wide).
 
 ### Contact on the 2D page
 
