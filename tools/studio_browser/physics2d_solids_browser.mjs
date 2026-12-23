@@ -99,15 +99,47 @@ async function check(browser, c, [width, height]) {
   detail.errors = errors; detail.csp = await page.evaluate(() => window.__csp);
   const l = detail.layout;
   record(`ST8 ${c.file} ${width}x${height}`, detail.opened.startsWith(c.title) && fields.length === c.fields && Object.values(detail.painted).every(n => n > 1000) &&
-    detail.warnings.length === 1 && detail.warnings[0].startsWith(`W-MAGNITUDE at ${c.warn.path}: `) && detail.meshOn === c.mesh && detail.meshChanges && detail.meshBack &&
+    detail.warnings.length === (c.curve ? 2 : 1) && (!c.curve || detail.warnings[1].startsWith('W-ITERATION-LIMIT at physics.design.iteration_limit: ')) && detail.warnings[0].startsWith(`W-MAGNITUDE at ${c.warn.path}: `) && detail.meshOn === c.mesh && detail.meshChanges && detail.meshBack &&
     / = .* at x = /.test(detail.probe) && (c.tensor ? detail.tensor.length === c.tensor && detail.tensor.every(n => n === c.tensor) : detail.tensor.length === 0) &&
     (c.curve ? detail.curve > 10 : detail.curve === 0) && detail.values >= 6 && l.scroll <= 0 && l.left >= 0 && l.right <= l.inner + 0.5 && l.height >= 200 && detail.session &&
     (!c.refuse || (detail.refused?.[0] === c.refuse.select && c.refuse.words.test(detail.refused[1]) && detail.stale === 'true')) && !errors.length && !detail.csp.length, detail);
   await page.close();
 }
 
+// A run belongs to the document it was started from (review of 2026-12-23): the topology run is left behind for a periodic
+// cell. Its result never appears; the server has ended its process, so the cell runs at once; no console error, also
+// while the page is resized between the two.
+async function leave(browser) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}}), errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto(base + '/workspace');
+  await page.waitForSelector('[data-template="physics2d"]');
+  await page.setInputFiles('#session-file', join(examples, CASES[0].file));
+  await page.waitForSelector('[data-p2d-run]:not([disabled])');
+  await page.click('[data-p2d-run]');
+  await page.waitForSelector('[data-p2d-canvas]', {timeout: 120000});       // a first result on the page, then a second run
+  const ended = await page.textContent('#file-status');
+  const started = page.waitForResponse(r => r.url().endsWith('/api/physics2d/run'));
+  await page.click('[data-p2d-run]');
+  const first = (await (await started).json()).run;
+  await page.setInputFiles('[data-p2d-file]', join(examples, CASES[2].file));
+  await page.setViewportSize({width: 1300, height: 820});
+  await page.waitForFunction(() => document.querySelector('#file-status').textContent.includes('cancelled'));
+  const detail = {ended, told: await page.textContent('#file-status'), canvas: await page.$$eval('[data-p2d-canvas]', c => c.length)};
+  await page.click('[data-p2d-run]');
+  await page.waitForSelector('[data-p2d-canvas]', {timeout: 120000});
+  detail.fields = await page.$$eval('[data-p2d-field] option', os => os.length);
+  detail.label = await page.textContent('[data-p2d-stale]');
+  detail.first = await page.evaluate(async id => (await (await fetch(`/api/physics2d/runs/${id}`)).json()).status, first);
+  detail.errors = errors;
+  record('a run left behind', /ended with 1 warning/.test(ended) && /was cancelled/.test(detail.told) && detail.canvas === 0 && detail.fields === CASES[2].fields &&
+    detail.label === 'Run 1 matches the model' && detail.first === 'cancelled' && !errors.length, detail);
+  await page.close();
+}
+
 const browser = await chromium.launch();
-try { for (const size of [[1440, 900], [1280, 800]]) for (const c of CASES) await check(browser, c, size); } finally { await browser.close(); }
+try { for (const size of [[1440, 900], [1280, 800]]) for (const c of CASES) await check(browser, c, size); await leave(browser); } finally { await browser.close(); }
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n');
 console.log(failed ? 'FAILED' : 'all checks passed');
 process.exit(failed ? 1 : 0);
