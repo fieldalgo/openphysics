@@ -80,7 +80,7 @@ def test_the_warning_changes_no_number(kind, monkeypatch):
     data = document(kind, 0.5, (5, 1, 1))
     got = solve(data)
     assert len(warnings_of(got)) == 1
-    monkeypatch.setattr(mesh3d_locking, "warn", lambda *args: None)
+    monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)
     plain = solve(data)
     assert not warnings_of(plain)
     a, b = got.arrays(), plain.arrays()

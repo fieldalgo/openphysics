@@ -121,6 +121,7 @@ def _slots():
            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
@@ -726,6 +727,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, "use element_order 2")
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
@@ -797,6 +799,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     linear_fixed, _supports, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, linear_fixed, route)          # the rank is that of the vertex pairs
     fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
     heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
@@ -1223,10 +1226,12 @@ ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
     "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
 
 
+#: what a thin plate on long ten-node tetrahedra is better solved as (``W-P2-THIN-PLATE``)
+THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
 #: what solves the same problem without locking, the end of the ``W-P1-LOCKING`` message (``mesh3d_locking``)
 ELASTIC_UNLOCKED = ("solve it as mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached, or "
                     "with galerkin.hexahedra in Python")
-MODES_UNLOCKED = "solve it on a QuadraticMesh3D with galerkin's solve_prestressed_modes_3d in Python"
+MODES_UNLOCKED = "solve it with galerkin.hexahedra, or on a QuadraticMesh3D with solve_prestressed_modes_3d, in Python"
 
 
 def _slots_elastic():
@@ -2026,6 +2031,7 @@ def _slots_buckling():
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [BUCKLING], "required": True},
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
@@ -2215,6 +2221,7 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
     if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
         fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed, "use element_order 2" if quadratic is None else THIN_PLATE)
     _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = buckling_inputs(doc, mesh, fixed)
     thermal = buckling_thermal(doc)
@@ -2465,6 +2472,7 @@ def _slots_harmonic():
     no_heat = f"{HARMONIC} has no heat; use mechanics.thermoelastic3d"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [HARMONIC], "required": True},
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
@@ -2626,6 +2634,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     _check_harmonic_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed)
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2844,6 +2853,7 @@ def _slots_transient():
     at_rest = f"{TRANSIENT} starts at rest (zero displacement and velocity); a given initial state is not taken yet"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TRANSIENT], "required": True},
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
@@ -3005,6 +3015,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     _check_transient_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed)
     traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0

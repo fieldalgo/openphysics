@@ -167,6 +167,12 @@ The reference is a mesh of 27-node hexahedra. The thresholds were chosen from th
 used for it (a beam held at both ends, a plate held on its sides, a strip of ten layers), 4 elements left the
 deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
 
+The other 3D structure kinds on linear tetrahedra raise it too: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`,
+`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d` and `topology3d`. At `element_order: 2`,
+`thermoelastic3d` and `buckling3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
+element size squared exceeds the thickness times the reach. The rule of both is
+[`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md), with measurements up to 1000 thicknesses.
+
 The check does not see the load. It also warns for a bar in pure tension or compression, where `accept` acknowledges it;
 `simcase run --strict` exits 3 when it is not acknowledged. It reads the outer box of each separate body, so it
 misses a thin part of a thick body, a tube, a shell, an L-shape and a body that is thin along another direction. A
