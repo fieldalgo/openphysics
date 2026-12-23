@@ -102,7 +102,7 @@ test('K3: the setters refuse values outside their form in named words before the
  assert.throws(()=>V.setFlowVelocity(d,'z0','0 m/s, 0 m/s, 1 km/s'),{message:'km/s is not a unit of velocity z (m/s, mm/s).'});
  assert.throws(()=>V.setFlowVelocity(d,'z1','0 m/s, 0 m/s, 0 m/s'),{message:'z1 has a traction; a boundary takes a velocity or a traction, not both (delete its traction first).'});
  assert.throws(()=>V.setTraction(d,'left','0 Pa, 0 Pa, 1 Pa'),{message:'left has a velocity; a boundary takes a velocity or a traction, not both (delete its velocity first).'});
- assert.throws(()=>V.setTraction(d,'z1','0 GPa, 0 Pa, 0 Pa'),{message:'GPa is not a unit of traction x (Pa, kPa, MPa).'});
+ assert.throws(()=>V.setTraction(d,'z1','0 bar, 0 Pa, 0 Pa'),{message:'bar is not a unit of traction x (Pa, kPa, MPa, GPa, psi, ksi).'});
  assert.throws(()=>V.setFlowVelocity(d,'a b','0 m/s, 0 m/s, 0 m/s'),{message:'Name one boundary.'});
  assert.throws(()=>V.setFlowType(d,'flow.stokes2d'),{message:'The type is flow.stokes3d or flow.navier_stokes3d.'});
  assert.throws(()=>V.setMaterialValue(d,'water','dynamic_viscosity','1 mPa s'),{message:'mPa s is not a unit of dynamic viscosity η (Pa s).'});
@@ -114,7 +114,7 @@ test('K3: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses a flow session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|MOVING|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,/.test(l)&&!/^ \/\/ (3D flow: |X1: |moving conductors: |thermoelectric: |every kept stored time's fields)/.test(l)).join('\n')
+ const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|MOVING|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING|PRESTRESSED)_KIND,/.test(l)&&!/^ \/\/ (3D flow: |X1: |moving conductors: |thermoelectric: |every kept stored time's fields)/.test(l)).join('\n')
   .replace(/^( \{kind:CONJUGATE_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(old,source);
@@ -122,7 +122,7 @@ test('K5: version 2 digests; a Studio before this change refuses a flow session 
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,old);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-11);   // the two flow kinds, explicit dynamics (X1), two moisture, two cell, two thermoelectric kinds, moving conductors and spinning components
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-12);   // the two flow kinds, explicit dynamics (X1), two moisture, two cell, two thermoelectric kinds, moving conductors, spinning components and frequencies under load
   const r=read(FIXTURES,RECORD),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
   const again=S.writeModel3dSession(back.document,back.view,back.runs);
   console.log(`K5 (d): ${sha(t)} ${sha(again)} equal ${t===again}`);

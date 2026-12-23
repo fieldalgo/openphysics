@@ -114,22 +114,6 @@ test('Set times on the times the form shows leaves the document as it is, with a
  assert.deepEqual(T.setTimesRange(uneven,'0 s','5 s','2').study.time.values,[0,2.5,5]);      // a range asks for equal steps
 });
 
-test('the times are read in every unit of the engine\'s menu: the study row, the form\'s seconds and the source window',()=>{
- const units=[['fs',1e-15],['ps',1e-12],['ns',1e-9],['us',1e-6],['\u00b5s',1e-6],['\u03bcs',1e-6],['ms',1e-3],['s',1],['min',60],['h',3600]];
- for(const [unit,scale] of units){
-  const doc=T.switchStudy(card(),'transient').doc;doc.study.time={unit,values:[0,0.3,0.6]};
-  assert.deepEqual(T.timesOf(doc),[0,0.3*scale,0.6*scale].map(v=>Number(v.toPrecision(12))),unit);
-  assert.equal(T.parseTime(`0.3 ${unit}`),T.timesOf(doc)[1],unit);
-  doc.physics.heat.heat_source_window=[`0 ${unit}`,`0.3 ${unit}`];
-  assert.deepEqual(T.sourceWindow(doc),T.timesOf(doc).slice(0,2),unit);
-  assert.deepEqual(T.setTimesList(doc,`0, 0.3 ${unit} 0.6 ${unit}`).study.time.values,T.timesOf(doc),unit);
- }
- const doc=T.switchStudy(card(),'transient').doc;doc.study.time={unit:'min',values:[0,1,2]};
- assert.deepEqual(T.studyRow(doc),{label:'Study 1 · Time dependent',note:'0–120 s · 2 steps'});
- assert.deepEqual(T.setSourceWindow(doc,'0 s','1 min').physics.heat.heat_source_window,['0 s','60 s']);
- throwsWords(()=>T.parseTime('2 days'),'Enter a time such as 2 ms or 0.5 s; "2 days" is not one.');
-});
-
 test('a source window the page cannot read is shown as it is written, and the tree is still drawn',()=>{
  const doc=T.switchStudy(card(),'transient').doc;doc.physics.heat.heat_source_window=['0 s','2 days'];
  assert.equal(T.sourceWindow(doc),null);

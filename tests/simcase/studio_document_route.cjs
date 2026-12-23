@@ -98,9 +98,9 @@ test('leaving a page loses and changes nothing unseen',()=>{
  const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
  const app=fs.readFileSync(path.join(dir,'workspace-app.mjs'),'utf8'),body=name=>app.slice(app.indexOf(`function ${name}(`)).split(/\n}\n/)[0];
  const own=Object.fromEntries([.../const OWN_PAGES=\{([^}]+)\}/.exec(app)[1].matchAll(/'?([\w-]+)'?:(\w+)/g)].map(m=>[m[1],m[2]]));
- assert.deepEqual(Object.keys(own).sort(),['physics2d','plates-shells','tracing','transient-magnetics']);
- for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`),view);   // a run of a page that was left
- assert.match(body('openTemplateCard'),/if\(view\.document\(\)\)\{view\.show\(\);topOfPage\(\);\}else view\.openExample\(0\)/);          // the document it holds, not the example
+ assert.deepEqual(Object.keys(own).sort(),['frames','physics2d','plates-shells','tracing','transient-magnetics']);
+ for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`)||app.includes(`notice:text=>{if(${view}.active())notice(text);}`),view);   // a run of a page that was left
+ assert.match(body('openTemplateCard'),/if\(viewCardAction\(view\)==='show'\)\{view\.show\(\);topOfPage\(\);/);          // the document it holds, not the example
  for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
  assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
  assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/disabled=ownPage\(\)\|\|/);
