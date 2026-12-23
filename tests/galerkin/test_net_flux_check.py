@@ -131,3 +131,28 @@ def test_small_inlet_in_3d_is_refused(seed):
     # an inlet that opens after the first instant
     with pytest.raises(ValueError, match="at t = 0.1 s .* net flux"):
         SOLVERS_3D["transient"](mesh, sliding_face(turn, lambda t: 1e-9*(t > 0.05)))
+
+
+HINT = "coordinates may have been rounded"
+
+
+def message(solve, *args):
+    with pytest.raises(ValueError, match="net flux") as info:
+        solve(*args)
+    return str(info.value)
+
+
+def test_the_error_suggests_rounded_coordinates_only_for_a_tiny_flux():
+    mesh, turn = turned_square(0.3)
+    rounded = Mesh(np.round(mesh.nodes, 9), mesh.triangles, mesh.boundary, mesh.boundary_edges)
+    assert HINT in message(SOLVERS["stokes"], rounded, sliding_top(turn))
+    assert HINT not in message(SOLVERS["stokes"], mesh, sliding_top(turn, inlet=0.1))
+    assert HINT not in message(SOLVERS["stokes"], mesh, sliding_top(turn, speed=0.0, inlet=1e-9))       # nothing slides
+    cube, turn = turned_cube(1)
+    rounded = Mesh3D(np.round(cube.nodes, 9), cube.tets, tagged_faces=cube.tagged_faces)
+    assert HINT in message(SOLVERS_3D["stokes"], rounded, sliding_face(turn))
+    assert HINT not in message(SOLVERS_3D["stokes"], cube, sliding_face(turn, lambda t: 0.1))
+    # the later instants of the transient solver have their own check
+    for speed, expected in ((1e-9, True), (0.1, False)):
+        text = message(SOLVERS_3D["transient"], cube, sliding_face(turn, lambda t, speed=speed: speed*(t > 0.05)))
+        assert "at t = 0.1 s" in text and (HINT in text) == expected
