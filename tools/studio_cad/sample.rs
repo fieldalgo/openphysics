@@ -14,6 +14,11 @@
 //! Edges of different bodies that coincide are given each other's samples, so they are one sampled
 //! edge. A planar face becomes one facet with all its loops; a curved face its triangles, locked.
 use super::{DIAG_BORN, Error, Meeting, Pool, dot, tag};
+
+thread_local! {
+    /// Diagnostic only (not for landing): how many long sides of the diagnosed face have been printed.
+    static DIAG_LONG: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 use kernel::api::record::Vec3;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
@@ -831,6 +836,12 @@ impl Sampler {
                 if long {
                     todo.push((l, a, b));
                     why.entry((a.min(b), a.max(b))).or_insert("refine split (long)");
+                    if let Ok(want) = std::env::var("OPENPHYSICS_CAD_DIAG_FACE") {
+                        let on: Vec<usize> = self.sides.get(&key(a, b)).into_iter().flatten().filter(|&&t| self.alive[t]).map(|&t| self.tri_piece[t]).collect();
+                        if on.iter().any(|&p| self.pieces[p].tag == want) && DIAG_LONG.with(|c| { let n = c.get(); c.set(n + 1); n < 8 }) {
+                            eprintln!("DIAG long side of {want}: {l:.4} mm > size, {:?} to {:?}, on a line: {}", pa, pb, self.segs.contains_key(&key(a, b)));
+                        }
+                    }
                 } else if off {
                     // A side too far from the surface splits the longest side of each triangle it
                     // bounds (longest-edge bisection), which keeps the triangles' angles bounded
@@ -2442,10 +2453,19 @@ pub fn build(
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
             let pool = &mut s.pool;
             super::diag_stage("lattice");
+            let diag = std::env::var("OPENPHYSICS_CAD_DIAG_FACE").is_ok_and(|t| t == s.pieces[piece].tag);
             let Ok(tris) = domain.fill(&loops, h, tolerance, size, &mut |q| pool.at(q)) else {
                 return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
+            if diag {
+                let longest = tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).map(|(a, b)| (len(s.p(b) - s.p(a)), a, b)).fold((0., 0, 0), |m, x| if x.0 > m.0 { x } else { m });
+                let loop_sizes: Vec<usize> = loops.iter().map(|l| l.len()).collect();
+                eprintln!(
+                    "DIAG face {}: laid (plane lattice: {}) with h {h}: loops {loop_sizes:?}, {} triangles, longest side {:.4} mm between {:?} and {:?}",
+                    s.pieces[piece].tag, matches!(domain, lattice::Domain::Plane(_)), tris.len(), longest.0, s.p(longest.1), s.p(longest.2)
+                );
+            }
             for [a, b, c] in tris {
                 let (pa, pb, pc) = (s.p(a), s.p(b), s.p(c));
                 let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
