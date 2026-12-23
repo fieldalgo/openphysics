@@ -59,6 +59,7 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | 열응력이 있으면 모든 영역에 필수 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100 |
 | `physics.<name>.element_order` | 필수: `1`(4절점 사면체)이나 `2`(10절점 사면체) |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "이유"}`나 `W-PRESTRESS-SUPPORT-RELEASED`: 아래 경고를 인정함 |
 | `mesh.element_size` | 필수 |
 
 기계 하중이든 열이든 하중이 하나는 있어야 합니다. 없으면 `mechanics.modes3d`를 쓰십시오.
@@ -69,6 +70,16 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 **지지가 두 벌입니다.** 끝을 당기는 동안에는 그 끝을 축 방향으로 잡을 수 없지만, 진동할 때는 잡혀 있을 수 있습니다.
 그래서 하중은 정적 풀이의 지지로 검사합니다. `supports`만 잡는 면의 하중은 받고, 정적 지지가 잡는 성분의 하중은
 거부합니다. 두 벌 모두 저마다 강체 운동을 막아야 합니다.
+
+두 벌이 다를 때의 경고가 둘 있습니다. `--strict`에서는 인정하지 않은 경고의 종료 코드가 3입니다.
+
+- **`W-PRESTRESS-UNSTABLE`: 하중이 정적 지지에서 이미 물체를 좌굴시킵니다.** 그때 선형 정적 응력은 물체가 유지할 수 있는
+  상태가 아니며, 진동수는 실제 상태의 값이 아닙니다. 예제의 봉을 600 MPa로 누르면 1023 Hz가 나오지만, 정적 풀이가 잡은
+  외팔보로서는 103 MPa에서 좌굴합니다. 요약의 `unstable_static_modes`가 불안정한 모드 수입니다. 정적 지지를 `supports`로 쓴
+  `mechanics.buckling3d` 문서가 이것이 시작되는 하중을 줍니다.
+- **`W-PRESTRESS-SUPPORT-RELEASED`: `prestress_supports`가 `supports`에 없는 것을 잡습니다.** 정적 해에는 그 자리에 반력이
+  있고, 놓은 뒤에도 그 반력이 일정한 하중으로 남을 때만 답이 맞습니다. 두 벽 사이에서 데운 뒤 한쪽 벽에서 풀어 준 봉은,
+  무언가 벽의 힘으로 계속 밀지 않는 한 응력을 잃습니다.
 
 **하중이 무엇을 바꿨는지.** 결과에는 하중이 걸린 진동수만 있습니다. 무하중 값은 같은 문서에서 하중을
 `"body_force_density": ["0 N/m^3", "0 N/m^3", "0 N/m^3"]` 하나로 바꿔 구하십시오(예제에서는 1284.5 Hz).
@@ -92,7 +103,7 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 
 `summary.json`에는 3D 역학 유형의 공통 항목, 필드 표, 경로, 영역, 재료, 메시와 함께 두 벌의 지지, 준 대로의 하중(SI),
 `element_order`, `modes`(번호, 진동수, 잔차), `maximum_relative_residual`, `close_pairs`(1e-4 안에서 이웃한 모드. 이들의
-형상은 그 공간의 아무 기저), 위 안내인 `unloaded_frequencies`가 있습니다.
+형상은 그 공간의 아무 기저), `unstable_static_modes`, 위 안내인 `unloaded_frequencies`가 있습니다.
 
 정적 응력은 저장하지 않습니다. 보려면 같은 하중과 정적 지지를 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)나
 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)로 푸십시오.
@@ -117,17 +128,19 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | PM6 | 크기 0인 체적력, `element_order: 1`, `mechanics.modes3d`와 비교 | ≤ 1e-9 | 2.2e-13 |
 | PM7 | 모든 하중을 준 PM1의 문서를 저장된 메시에서 scikit-fem 12.0.2(자체 열, 정적 응력, K, K_σ, M)와 비교, 여섯 모드 | 진동수 ≤ 1e-8, 형상 ≤ 1e-8 | 1.6e-11, 1.8e-15 |
 | PM8 | 예제를 mm·GPa와 m·MPa로 적음 | ≤ 1e-9 | 같음 |
-| PM9 | 기존 3D 탄성·모드·좌굴·조화 문서의 바꾸기 전과 후 | 모든 배열이 같음 | 같음 |
+| PM9 | 기존 3D 탄성·모드·좌굴·조화 문서의 바꾸기 전과 후. 손으로 한 번 비교했고 되풀이하는 시험은 없음 | 모든 배열이 같음 | 같음 |
 
 PM5와 PM6은 정확도가 아니라 일관성 검사입니다. 일부러 넣은 고장 열여섯 가지를 시험했습니다. 정적 지지 무시, 두 벌의
 지지 맞바꿈, 하중 빠뜨림과 뒤집음, 요약의 틀린 표시가 그 예입니다. 열다섯에서 시험 파일이 실패했고, `close_pairs`를
 비운 것은 놓쳐서 확인을 나중에 더했습니다.
 
+두 경고는 독립 검토 뒤에 더했고 문턱은 쓰기 전에 정했습니다. `mechanics.buckling3d`가 정적 지지에 대해 낸 하중의 0.99배에서는
+말이 없고 1.01배에서는 알립니다(두 요소 차수). 불안정한 모드 수는 밀집 고유값 풀이의 개수와 같습니다([엔진 문서](../galerkin/prestressed_modes3d.md#검증)).
+
 ## 한계
 
-- **`prestress_supports`가 `supports`와 다르면, 정적 상태가 이미 좌굴했어도 알아채지 못합니다.** `supports`에서의 하중 걸린
-  강성만 검사합니다. 예제의 봉을 600 MPa로 누른 문서는 경고 없이 풀리지만, 외팔보로서는 103 MPa에서 좌굴합니다. 정적
-  지지를 `supports`로 쓴 `mechanics.buckling3d` 문서로 확인하십시오.
+- 정적 풀이의 지지를 놓으면 그 반력이 일정한 하중으로 남는다고 봅니다(`W-PRESTRESS-SUPPORT-RELEASED`). 놓을 때 응력이
+  다시 나뉘는 것은 풀지 않습니다.
 - 변형 전 형상 둘레의 감쇠 없는 작은 진동이며 응력은 선형 정적 해입니다. 큰 정적 변위, 접촉, 회전은 다루지 않습니다.
   압력은 방향을 지키며 변형을 따라가지 않습니다.
 - 지지는 면 전체를 잡으므로 핀 지지는 적을 수 없습니다.

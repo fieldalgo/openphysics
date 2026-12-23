@@ -28,7 +28,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3
+from . import mechanics3d as m3, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -232,7 +232,8 @@ def _slots_prestressed():
             if row["pattern"][len(old):] not in own]
     out += [{"pattern": f"{p}.prestress_supports", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.prestress_supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
-            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS), "required": True}]
+            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS), "required": True},
+            {"pattern": f"{p}.accept", "kind": "accept"}]
 
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
@@ -418,7 +419,8 @@ def validate_prestressed_modes3d(doc) -> None:
     for key, need in (("prestress_supports", "A support"), ("traction", "A load"), ("gauge_pressure", "Pressure")):
         for boundary in p.get(key) or {}:
             m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
-            named.append(boundary)
+            if key != "prestress_supports":                 # a face that only the static solve holds vibrates free
+                named.append(boundary)
     m3._validate_loads(p, path)
     thermal = m3.buckling_thermal(doc)
     if not (m3._mechanical_load(p) or thermal):
@@ -426,6 +428,20 @@ def validate_prestressed_modes3d(doc) -> None:
     if thermal:
         m3._validate_heat_keys(doc, p, path, plan, comp, PRESTRESSED)
     m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
+    prestress_notes.warn_released(doc, doc.sole_physics()[0], "prestress_supports", "supports", released_supports(p))
+
+
+def released_supports(p) -> dict:
+    """{boundary: words for the components} that ``prestress_supports`` holds there and ``supports`` does not. A roller
+    holds the component normal to its face."""
+    out = {}
+    for boundary, kind in (p.get("prestress_supports") or {}).items():
+        vibrating = p["supports"].get(boundary)
+        if vibrating is None:
+            out[boundary] = list(AXES) if kind == "fixed" else ["normal"]
+        elif kind == "fixed" and vibrating == "roller":
+            out[boundary] = ["tangential"]
+    return out
 
 
 def prestress_group(p) -> str:
@@ -519,13 +535,7 @@ def _engine_refusal(path, exc, what):
 
 def _warn_incomplete(doc, message):
     """``W-MODES-INCOMPLETE`` at ``physics.<name>.mode_count``, acknowledged by the entry's ``accept``."""
-    from physmat.units import Diagnostic
-
-    from .diagnostics import acknowledge
-    name = next(iter(doc.si["physics"]))
-    found = Diagnostic(MODES_INCOMPLETE, f"physics.{name}.mode_count", message)
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(MODES_INCOMPLETE)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    prestress_notes.warn(doc, next(iter(doc.si["physics"])), "mode_count", MODES_INCOMPLETE, message)
 
 
 # ----------------------------------------------------------------------------- running
@@ -649,6 +659,7 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
         _refuse(f"{path}: the eigen solve under static load is not finite; check the materials and the loads", path,
                 "E-DOMAIN")
+    prestress_notes.warn_unstable(doc, name, "prestress_supports", modes.unstable_static_modes)
     result = PrestressedModes3DRunResult(doc, mesh, modes, route, supports,
                                          {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
                                          quadratic, heat)
@@ -999,6 +1010,7 @@ class PrestressedModes3DRunResult(_ModalResult):
                            for i, (f, e) in enumerate(zip(r.frequency, r.relative_residual))]
         result["maximum_relative_residual"] = float(np.max(r.relative_residual))
         result["close_pairs"] = self.close_pairs()
+        result["unstable_static_modes"] = int(r.unstable_static_modes)
         result["unloaded_frequencies"] = self.unloaded_note()
         results_common.dumps_summary(result)
         return result
