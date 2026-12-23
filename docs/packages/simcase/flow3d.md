@@ -139,6 +139,10 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navierâ
 
 ## Limits
 
+- A passage between facing no-slip walls with fewer than 1.5 cells across is reported as `W-CELLS-ACROSS` at
+  `mesh.element_size`, with its gap and place. With one cell across, this page's duct (`element_size` 1 mm) has a pressure
+  drop 12.5 % too high, and 1.6 % with two. `flow.transient_navier_stokes3d` and `thermal.conjugate3d` report it too. See
+  [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
 - Sparse LU only: memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
   11 GiB). galerkin's iterative solvers are not reached from a document.
