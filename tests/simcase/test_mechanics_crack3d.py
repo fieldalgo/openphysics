@@ -275,7 +275,7 @@ def test_the_equation_answers_only_within_its_range():
     outside = {
         "c/b < 0.5": surface(c=1.5, b=3.0), "long plate": surface(height=3.9), "a <= c": surface(c=0.95),
         "a/c > 0.2": surface(c=5.0, b=30.0, h=0.05),
-        "no other load": surface(traction={**PULL, "y1": (0, 1.0, 0), "y0": (0, -1.0, 0)}),
+        "no other load": surface(traction={**PULL, "y1": (0, 1.0, 0)}),
         "equal tension": surface(traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}),
         "embedded": circle(), "whole width": through()}
     for words, doc in outside.items():
