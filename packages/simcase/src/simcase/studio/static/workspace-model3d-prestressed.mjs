@@ -16,6 +16,7 @@ import {rollerAxis,lengthText,deformation,stressSurface,stressCut,QUANTITIES as 
 import {DEFAULT_MODE_COUNT,MAXIMUM_MODES,QUANTITIES as MODE_QUANTITIES,frequencyText,modesSurface,modesCut,modeScale,scaleText,
  modeCountOf,frequenciesCsv,modeShapeCsv} from './workspace-model3d-modes.mjs';
 import {chosenLanguage} from './workspace-warnings.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 import {finishedText} from './workspace-run-checks.mjs';
 
 export const PRESTRESSED='mechanics.prestressed_modes3d';
@@ -123,7 +124,7 @@ function quantity(raw,units,what,example){
  if(m[2]===undefined&&Number(m[1])!==0)fail(fill(W.number_unit,{what,example}));    // only a zero needs no unit
  const unit=(m[2]===undefined?units[0]:m[2].trim()).replace('²','^2').replace('³','^3');
  if(!units.includes(unit))fail(fill(W.not_unit,{unit,what,units:units.join(', ')}));
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 /** Three components, "0, 0, 1 MPa": a component without a unit takes the next one given. */
 function vector(raw,units,what){
@@ -131,7 +132,7 @@ function vector(raw,units,what){
  if(parts.length!==3||parts.some(p=>!p))fail(fill(T().three,{what}));
  let unit='';const out=[];
  for(const p of parts.reverse()){const m=QNUM.exec(p);if(m?.[2]!==undefined)unit=m[2].trim();
-  out.unshift(quantity(m&&m[2]===undefined&&unit?`${m[1]} ${unit}`:p,units,what,`1 ${units[0]}`));}
+  out.unshift(quantity(m&&m[2]===undefined&&unit?`${writtenNumber(m[1])} ${unit}`:p,units,what,`1 ${units[0]}`));}
  return out;
 }
 function boundary(raw){const n=String(raw??'').trim();if(!n)fail(T().name_boundary);return n;}
