@@ -112,7 +112,8 @@ result.engine                                                       # galerkin�
 - **처음 관입 없음.** 메시 크기의 10⁻⁹보다 더 강체 면 뒤에 있는 종속 절점은 `E-DOMAIN`으로 거절합니다: "the rigid
   surface starts … m inside the slave; place it on or outside the slave's surface and move it by its translation".
   접촉은 틈이 있거나 맞닿은 채로 시작할 수 있습니다.
-- **강체 면의 끝.** 어느 단계에서든 능동 종속 절점이 강체 꺾은선의 첫 선분이나 마지막 선분과 짝지어지면
+- **강체 면의 끝.** 어느 단계에서든 능동 종속 절점이 강체 직선의 꺾은선 끝을 넘어서거나, 강체 원통 호의 첫 면이나
+  마지막 면과 짝지어지면
   `E-DOMAIN`으로 거절합니다: "contact.<pair>: the contact reaches the end of the rigid surface at step k (slave node
   n); …". 작은 미끄러짐은 기준 종속면을 기준 꺾은선과, 대미끄러짐은 현재 종속면을 이동한 꺾은선과 짝짓습니다. 어느
   단계에서 주면이 없는 종속 절점은 쌍과 단계마다 `unpaired_slave_nodes`로 셉니다. 그 절점에는 승수가 없습니다.

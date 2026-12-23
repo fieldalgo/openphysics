@@ -600,6 +600,16 @@ def _nearest_segment(points, polyline):
     return k, t[np.arange(len(points)), k]
 
 
+def _beyond_ends(points, polyline, tolerance=1e-9):
+    """Whether each point projects beyond the polyline's actual ends: its nearest segment is the first (last) and
+    its unclipped parameter there is below 0 (above 1). A point on the joint of two segments is not beyond."""
+    k, _t = _nearest_segment(points, polyline)
+    a, b = polyline[k], polyline[k + 1]
+    d = b - a
+    raw = np.einsum("pk,pk->p", points - a, d) / np.einsum("pk,pk->p", d, d)
+    return ((k == 0) & (raw < -tolerance)) | ((k == len(polyline) - 2) & (raw > 1 + tolerance))
+
+
 def _steps_of(engine, which):
     return [engine] if which == "frictionless" else list(engine.steps)
 
@@ -662,11 +672,16 @@ def contact_rows(doc, mesh, inputs, step, row):
             if act.any():
                 # small sliding pairs the reference slave with the reference polyline; large sliding the current
                 # slave with the translated one
-                if sliding(p) == "large":
-                    seg, _t = _nearest_segment(xy[nodes[act]] + u[nodes[act]], polyline + motions[row])
+                points = xy[nodes[act]] + u[nodes[act]] if sliding(p) == "large" else xy[nodes[act]]
+                line = polyline + motions[row] if sliding(p) == "large" else polyline
+                if shape == "rigid_line":
+                    # a rigid line's end segments are its margin, part of the line: only a node beyond the
+                    # polyline's actual ends (a flat slave's end node lies on the joint, where either is nearest)
+                    ends = _beyond_ends(points, line)
                 else:
-                    seg, _t = _nearest_segment(xy[nodes[act]], polyline)
-                ends = (seg == 0) | (seg == len(polyline) - 2)
+                    # a rigid cylinder's polyline is its arc: contact on its first or last facet reaches its end
+                    seg, _t = _nearest_segment(points, line)
+                    ends = (seg == 0) | (seg == len(line) - 2)
                 if ends.any():
                     node = int(nodes[act][np.flatnonzero(ends)[0]])
                     extent = ("covers +-60 degrees about the slave's normal" if shape == "rigid_cylinder"
