@@ -83,12 +83,18 @@ def _factor(rows, cols, values, shape):
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 
 
-def _apply(lu, rhs, trans="N"):
-    """``lu.solve`` that also takes a complex right-hand side for a real factor."""
+def factor_dtype(dtype):
+    """The dtype of SciPy's ``splu`` factor of a matrix of ``dtype``: the first of float32, float64, complex64 and
+    complex128 that holds it. Reading it from the factor (``lu.L.dtype``) copies all of L and U."""
+    return next(np.dtype(c) for c in "fdFD" if np.can_cast(dtype, c))
+
+
+def _apply(lu, values, rhs, trans="N"):
+    """``lu.solve`` that also takes a complex right-hand side for a real factor; ``values``: the factored entries."""
     rhs = np.asarray(rhs)
-    complex_lu = lu.L.dtype.kind == "c"
-    if complex_lu:
-        return lu.solve(rhs.astype(lu.L.dtype, copy=False), trans=trans)
+    dtype = factor_dtype(np.asarray(values).dtype)
+    if dtype.kind == "c":
+        return lu.solve(rhs.astype(dtype, copy=False), trans=trans)
     if np.iscomplexobj(rhs):
         return lu.solve(np.ascontiguousarray(rhs.real), trans=trans) \
             + 1j * lu.solve(np.ascontiguousarray(rhs.imag), trans=trans)
@@ -113,7 +119,7 @@ def solve(A: CooMatrix, b):
     xp = live_namespace(A.values, b)
     backend = backend_of(xp)
     if backend is Backend.NUMPY:
-        return _apply(_factor(A.rows, A.cols, A.values, A.shape), b)
+        return _apply(_factor(A.rows, A.cols, A.values, A.shape), A.values, b)
     values, b = lift(xp, A.values), lift(xp, b)
     if backend is Backend.JAX:
         return _jax_solve(A.rows, A.cols, A.shape, values, b)
@@ -188,7 +194,7 @@ def _host_solve(trans):
     def call(rows, cols, values, rhs):
         n = rhs.shape[0]
         dtype = np.result_type(values.dtype, rhs.dtype)
-        return _apply(_factor(np.asarray(rows), np.asarray(cols), values, (n, n)), rhs, trans).astype(dtype)
+        return _apply(_factor(np.asarray(rows), np.asarray(cols), values, (n, n)), values, rhs, trans).astype(dtype)
     return call
 
 
@@ -258,8 +264,9 @@ def _torch_function():
     @once_differentiable
     def _backward(ctx, g):
         values, x = ctx.saved_tensors
-        lu = _factor(ctx.rows, ctx.cols, values.detach().cpu().numpy(), ctx.shape)
-        lam = torch.as_tensor(_apply(lu, g.detach().cpu().numpy(), "H"), device=g.device)
+        entries = values.detach().cpu().numpy()
+        lu = _factor(ctx.rows, ctx.cols, entries, ctx.shape)
+        lam = torch.as_tensor(_apply(lu, entries, g.detach().cpu().numpy(), "H"), device=g.device)
         lam2, x2 = (lam, x) if lam.ndim == 2 else (lam[:, None], x[:, None])
         rows = torch.as_tensor(ctx.rows, device=g.device)
         cols = torch.as_tensor(ctx.cols, device=g.device)
@@ -274,9 +281,10 @@ def _torch_function():
         # solve, even under torch.utils.checkpoint.
         @staticmethod
         def forward(ctx, rows, cols, shape, values, b):
-            lu = _factor(rows, cols, values.detach().cpu().numpy(), shape)
+            entries = values.detach().cpu().numpy()
+            lu = _factor(rows, cols, entries, shape)
             dtype = torch.promote_types(values.dtype, b.dtype)
-            x = torch.as_tensor(_apply(lu, b.detach().cpu().numpy()), device=b.device).to(dtype)
+            x = torch.as_tensor(_apply(lu, entries, b.detach().cpu().numpy()), device=b.device).to(dtype)
             ctx.rows, ctx.cols, ctx.shape = rows, cols, shape
             ctx.dtypes = (values.dtype, b.dtype)
             ctx.save_for_backward(values, x)
