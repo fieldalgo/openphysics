@@ -25,13 +25,14 @@ import pytest
 import test_effective_material as em
 import test_effective_thermoelastic as et
 import test_joule3d_extreme_inputs as joule
+import test_moisture3d_anisotropic_documents as moisture
 
 from galerkin.homogenization import homogenize_conductivity
 from galerkin.mesh3d import box_mesh
 
 from simcase import Document, DocumentError, HomogenizedMaterialError, cli, homogenized_material
 from simcase import effective_material as effective
-from simcase.slots import MATERIAL_LISTS, ORTHOTROPIC_TYPES
+from simcase.slots import MATERIAL_LISTS, ORTHOTROPIC_PLY_TYPES, ORTHOTROPIC_SOLID_TYPES
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 ONE_THREE = MATERIAL_LISTS["thermal_conductivity"]["list_types"]
@@ -235,13 +236,14 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
     k = np.diag([ALONG, ALONG, ACROSS])
     found = homogenized_material(et.Result(et.PLY, ALPHA, k))
     model = OTHERS[physics_type]
-    if physics_type not in ORTHOTROPIC_TYPES:           # refused as a whole, before anything is written
+    if physics_type not in ORTHOTROPIC_SOLID_TYPES:     # refused as a whole, before anything is written
         with pytest.raises(HomogenizedMaterialError) as refused:
             effective.add_material(model, "board", found.material)
-        assert str(refused.value) == (f"a document of {physics_type} does not read the cell's orthotropic stiffness; it is "
-                                      f"read by {', '.join(ORTHOTROPIC_TYPES)}")
-        with pytest.raises(DocumentError, match="orthotropic is read by"):                        # as its reader would
-            Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": found.material}}).validate()
+        assert str(refused.value) == (f"a document of {physics_type} does not read the cell's orthotropic stiffness, the "
+                                      f"record of a 3D solid; it is read by {', '.join(ORTHOTROPIC_SOLID_TYPES)}")
+        if physics_type not in ORTHOTROPIC_PLY_TYPES:                                             # as its reader would
+            with pytest.raises(DocumentError, match="orthotropic is read by"):
+                Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": found.material}}).validate()
         check_one_value(model, physics_type, k)
         return
     doc, omitted = effective.add_material(model, "board", found.material)
@@ -252,12 +254,7 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
     assert f"principal values are {ACROSS:.6g}, {ALONG:.6g}, {ALONG:.6g} W/(m K)" in omitted
     assert "and a material takes one number (the limit is 1 %); give it yourself where a document needs it" in omitted
     assert f"Along x, y, z they are {ALONG:.6g}, {ALONG:.6g}, {ACROSS:.6g}; {physics_type} does not read" in omitted
-    written = {**model, "materials": {**model.get("materials", {}), "board": entry}}
-    if physics_type == "mechanics.shell_buckling3d":    # its example is an isotropic shell, which takes no materials at all
-        with pytest.raises(DocumentError, match="gives its material on the physics entry"):
-            Document.from_dict(written).validate()
-    else:
-        Document.from_dict(written).validate()
+    Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": entry}}).validate()
     check_one_value(model, physics_type, k)
 
 
@@ -267,6 +264,39 @@ def check_one_value(model, physics_type, k):
         effective.add_material(model, "board", homogenized_material(em.Result(k, em.CONDUCTIVITY)).material)
     one = homogenized_material(em.Result(2 * np.eye(3), em.CONDUCTIVITY)).material
     assert effective.add_material(model, "board", one)[0]["materials"]["board"] == one
+
+
+def test_the_record_is_taken_where_it_is_used():
+    """Review of 2026-12-23: a plate or shell document took the entry and refused it once a layer named it, because a ply's
+    record has two values. Here the record is the material of a region, or of a layer."""
+    record = homogenized_material(et.Result(et.PLY, ALPHA, 2 * np.eye(3))).material
+    block = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "board", "thickness": 1, "material": "board", "region": "board"}]}]
+    held = {s: "roller" for s in (*et.SIDES, "z0")}
+    wet = moisture.laminate()
+    used = {"mechanics.elasticity3d": et.box((1, 1, 1), block, {"type": "mechanics.elasticity3d", "supports": held,
+                                                               "gauge_pressure": {"z1": "1 MPa"}}, 0.5, table={}),
+            "mechanics.thermoelastic3d": et.heated((1, 1, 1), block, 0.5, (*et.SIDES, "z0"), table={}),
+            "mechanics.hygrothermal3d": {**wet, "materials": {k: v for k, v in wet["materials"].items() if k != "board"}}}
+    assert set(used) == set(ORTHOTROPIC_SOLID_TYPES)
+    for name, doc in used.items():
+        given = record if name != "mechanics.hygrothermal3d" else {
+            **{k: v for k, v in wet["materials"]["board"].items() if k != "orthotropic"}, "orthotropic": record["orthotropic"]}
+        doc, omitted = effective.add_material(doc, "board", given)
+        Document.from_dict(doc).validate()
+        assert omitted is None
+    for physics_type in sorted(set(ORTHOTROPIC_PLY_TYPES) & set(OTHERS)):
+        model = OTHERS[physics_type]
+        if model.get("materials"):
+            with pytest.raises(DocumentError, match="takes one poisson_ratio"):
+                Document.from_dict({**model, "materials": dict.fromkeys(model["materials"], record)}).validate()
+
+
+def test_a_heat_document_is_told_how_to_get_the_conductivity():
+    entry = homogenized_material(et.Result(et.PLY, ALPHA, np.diag([ALONG, ALONG, ACROSS]))).material
+    for physics_type in ("thermal.steady3d", "thermal.transient3d"):
+        with pytest.raises(HomogenizedMaterialError, match="alone, homogenize the cell as thermal.homogenization3d"):
+            effective.add_material({"openphysics": "0.3", "physics": {"p": {"type": physics_type}}}, "board", entry)
 
 
 def test_hk8_the_command_line_says_so(tmp_path, capsys):
@@ -290,7 +320,7 @@ def test_hk8_the_command_line_says_so(tmp_path, capsys):
 @pytest.mark.parametrize("physics_type", ONE_THREE)
 def test_the_listed_types_take_the_three_values(physics_type):
     k = np.diag([ALONG, ALONG, ACROSS])                                 # the heat types read no stiffness
-    cell = et.Result(et.PLY, ALPHA, k) if physics_type in ORTHOTROPIC_TYPES else em.Result(k, em.CONDUCTIVITY)
+    cell = et.Result(et.PLY, ALPHA, k) if physics_type in ORTHOTROPIC_SOLID_TYPES else em.Result(k, em.CONDUCTIVITY)
     entry = homogenized_material(cell).material
     tree = {"openphysics": "0.3", "physics": {"p": {"type": physics_type}}}
     assert effective.add_material(tree, "board", entry) == ({**tree, "materials": {"board": entry}}, None)
