@@ -1434,7 +1434,7 @@ def _buoyant_flow():
     mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), ["fluid"])
     return solve_buoyant_flow, dict(mesh=mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=1.0,
                                     thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
-                                    volumetric_expansion_coefficient=1e-3, reference_temperature=300.0,
+                                    isobaric_expansion_coefficient=1e-3, reference_temperature=300.0,
                                     gravitational_acceleration=(0.0, -9.81), prescribed_velocity={"bottom": (0.0, 0.0)},
                                     traction={"top": (0.0, 0.0)}, prescribed_temperature={"left": 300.0},
                                     inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)},

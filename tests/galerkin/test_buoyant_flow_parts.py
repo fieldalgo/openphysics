@@ -213,7 +213,7 @@ def test_a1_parts_touching_at_one_point_are_refused_with_the_point():
     with pytest.raises(ValueError, match=r"touch at the single point \(0\.5, 0\.5\)"):
         solve_buoyant_flow(mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=cases.PR,
                            thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
-                           volumetric_expansion_coefficient=cases.BETA, reference_temperature=0.5,
+                           isobaric_expansion_coefficient=cases.BETA, reference_temperature=0.5,
                            gravitational_acceleration=(0.0, -1e3 * cases.PR / cases.BETA),
                            prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
                            prescribed_temperature={"left": 1.0, "right": 0.0})
