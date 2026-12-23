@@ -91,7 +91,7 @@ roof.summary()["strain_energy"]
   등방 성질도 `orthotropic`도 없거나, 둘 다 있는 층; 개수가 틀리거나 galerkin `OrthotropicPly`가 거부하는(그
   메시지, 예: ν12² E2/E1 ≥ 1) 직교 이방 기록;
 - 하중과 지지: 층 없는 온도나 `membrane_supports`; 재료에 `linear_expansion_coefficient`가 없는 층에 준
-  온도(`E-PROPERTY-MISSING`, 팽창하지 않는 층에는 0을 적음); 모르는 변이나 성분; 성분을 반복하거나 `"clamped"`와 성분을
+  0이 아닌 온도(`E-PROPERTY-MISSING`, 팽창하지 않는 층에는 0을 적음); 모르는 변이나 성분; 성분을 반복하거나 `"clamped"`와 성분을
   섞은 `held`, 빈 객체, 공통 모서리에서 한 성분에 다른 값을 주는 두 변; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
   평면, 곡면을 넘는 매개변수 범위(원통 v가 ±πR 밖, 구면 u가 [0, πR] 밖)와 거의 닫힌 범위; 등방 쉘의 `material_axis`, 그것이 없는
   적층 쉘;

@@ -125,6 +125,9 @@ def test_a_temperature_on_a_ply_without_expansion_is_refused(name, load):
     code, path, said = refusal(data)
     assert (code, path) == ("E-PROPERTY-MISSING", f"materials.{material}.orthotropic.linear_expansion_coefficient")
     assert key in said
+    entry[key] = load[key].replace("50 ", "0 ").replace("100 ", "0 ")                         # no temperature: nothing to expand
+    Document.from_dict(copy.deepcopy(data)).validate()
+    entry.update(load)
     record["orthotropic"]["linear_expansion_coefficient"] = ["0 1/K", "0 1/K"]             # a ply that does not expand says so
     Document.from_dict(copy.deepcopy(data)).validate()
 
