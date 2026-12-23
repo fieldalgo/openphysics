@@ -126,7 +126,7 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
   t/a = 1e-3, 1e-4, 1e-5 and 1e-6 when only the unit of length changes; a [0/90] laminate by two to five times as much.
 - **Beyond a span/thickness of 1e6 an answer can be wrong by 10 % without a warning.** Seen: a plate clamped at one edge, 1 µm long, at
   t/a = 5e-7 (32 × 32 cells) and 3e-7 (16 × 16), 13 % and 12 %; a simply supported [0/90] laminate at 1e-7 (16 × 16), 9 %.
-- Refusal follows what the equations do, not a fixed ratio. Plates clamped at one edge were refused at t/a = 1e-7, and one
+- Refusal follows what the equations do, not a fixed ratio. Plates clamped at one edge were refused at t/a = 1e-7 in all cases but one (a laminate, 8 × 8 cells), and one
   already at 1e-6 (1.7 m, 32 × 32 cells) whose answer was off by 1.3 %. Isotropic plates simply supported or clamped on all
   sides are still answered at 1e-7, to 0.3 %.
 - The shear force converges at order 1 for t/a ≥ 1e-2 and at about 0.9 for thinner
