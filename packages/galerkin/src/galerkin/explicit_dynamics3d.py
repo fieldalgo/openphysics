@@ -39,7 +39,7 @@ from .mesh3d import Mesh3D
 
 __all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "PairResolutionWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -406,6 +406,12 @@ def _warn_coarse_patches(peaks, touch, pairs):
             warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
                           f"(t = {t:.9g} s): {advice}",
                           PairResolutionWarning, stacklevel=4)
+
+
+class PlasticLockingWarning(UserWarning):
+    """J2Plasticity(nodal_volume=False) with plastic flow: the element volume ratio locks linear tetrahedra in
+    isochoric flow (the volumetric-locking study of the page; on the Taylor bar a review found a foot spread of
+    1.59 mm against 4.18 mm with the nodal volume)."""
 
 
 class ContactStepWarning(UserWarning):
@@ -1812,4 +1818,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             output += 1
             plan = None
     _warn_coarse_patches(cs["peaks"], touch, pairs)
+    if plastic and not body.nodal and np.any(body.ep > 0):
+        warnings.warn(f"J2Plasticity(nodal_volume=False) yielded in {int(np.count_nonzero(body.ep > 0))} of "
+                      f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "
+                      "the Taylor bar a review found a foot spread of 1.59 mm against 4.18 mm with the nodal volume); "
+                      "use nodal_volume=True, the default, unless comparing", PlasticLockingWarning, stacklevel=3)
     return result()
