@@ -251,6 +251,30 @@ AMG on a body that reaches further, which only `direct_fallback=False` iterates,
 simcase's static 3D kinds pass `False` above their
 [factored bound](../simcase/mechanics_thermoelastic3d.md#limitations).
 
+### A time limit for the iteration
+
+`galerkin.elasticity3d.iteration_time_limit(duration=...)` is a context manager. Inside it, the
+conjugate-gradient iteration of an elastic solve built in the same thread (`solve_elasticity_3d`,
+`solve_thermoelasticity_3d`, every right-hand side) stops once its solve cannot end within `duration` seconds
+of entering the context. That is judged by a lower bound on the time it still needs: every conjugate-gradient
+call after the first takes at least 0.6 of the first call's time, and a solve makes at least four calls (two
+right-hand sides, each solved and corrected at least once). The bound is checked every 10 iterations. A stopped
+iteration is not accepted, so it is factored instead. With `direct_fallback=False`, the `ValueError` says "the
+iteration would not have finished before its deadline (after k iterations in e s it needed at least b s)" and
+carries `iteration_stopped` `{elapsed_s, at_least_s, iterations}`. `duration=None` means no limit. A `str` is
+a `TypeError`, and a negative or non-finite value is a `ValueError`. A solve that ends within the limit gives
+the same bytes as one without the context.
+
+The two numbers come from eleven accepted order 2 CAD solves with AMG, from 18,759 to 514,227 unknowns
+(`tests/galerkin/data/spd_time_budget_p2.json`). Every call after the first took at least 0.89 of the first
+call's iterations. With the limit set to each solve's own end, the bound with 0.6 never stops any of them
+(`test_spd_time_budget.py` replays every checkpoint). At every checkpoint the time the bound predicts is at most
+0.855 of the time that was actually left, in every call, so it has at least 14 % margin wherever it could stop. Five
+further models that were not used to choose 0.6 (34,000 to 127,000 unknowns) stay at or below 0.763. A larger share stops some of the short ones early (0.85
+overshot by 10 %). The bound says when a solve cannot finish, not when it will: a solve that converges in its
+first call or breaks down later is not predicted. Inside the first call the bound is three times 0.6 of the
+time spent so far, so the iteration is stopped no later than at about 36 % of the time it was given.
+
 ### Measuring the factorizations
 
 `galerkin.factorizations.record_factorizations(on_factor=None)` is a context manager for measuring a solve's
