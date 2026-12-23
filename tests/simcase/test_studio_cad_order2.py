@@ -385,7 +385,8 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
     source.write_text(json.dumps({"good": records, "broken": broken}))
     static = Path(cad_study.__file__).parent / "static"
     script = (f"Promise.all([import({json.dumps((static / 'workspace-cad-heat-record.mjs').as_uri())}),"
-              f"import({json.dumps((static / 'workspace-model3d-session.mjs').as_uri())})]).then(([R,S])=>{{"
+              f"import({json.dumps((static / 'workspace-model3d-session.mjs').as_uri())}),"
+              f"import({json.dumps((static / 'workspace-cad-element-order.mjs').as_uri())})]).then(([R,S,E])=>{{"
               f"const x=JSON.parse(require('fs').readFileSync({json.dumps(str(source))},'utf8'));"
               "const good=Object.values(x.good),doc=x.good.order2.document;"
               "const text=S.writeModel3dSession(doc,null,good);"
@@ -393,7 +394,8 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
               "const again=S.writeModel3dSession(back.document,null,back.runs);"
               "console.log(JSON.stringify({good:Object.fromEntries(Object.entries(x.good).map(([k,r])=>[k,R.isCadStructuralRecord(r)])),"
               "broken:Object.fromEntries(Object.entries(x.broken).map(([k,r])=>[k,R.isCadStructuralRecord(r)])),"
-              "same:JSON.stringify(back.runs)===JSON.stringify(good),again:again===text}));})")
+              "same:JSON.stringify(back.runs)===JSON.stringify(good),again:again===text,"
+              "stop:back.runs.map(E.recordMemoryStopText)}));})")
     try:
         proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=120)
     except FileNotFoundError:
@@ -403,3 +405,9 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
     assert got["good"] == {"order1": True, "order2": True, "thermo2": True, "stopped": True}
     assert got["broken"] == {k: False for k in broken}
     assert got["same"] and got["again"]
+    # the reopened records in words: only the one solved again says why, with the server's limit and preconditioner
+    said = dict(zip(records, got["stop"]))
+    assert {k: v for k, v in said.items() if k != "stopped"} == {"order1": None, "order2": None, "thermo2": None}
+    again = {"amg": "with the AMG iteration", "diagonal": "with the diagonal iteration", None: "without factoring"}
+    assert said["stopped"]["en"].startswith("The direct solve was stopped at the 8,192 MB memory limit")
+    assert said["stopped"]["en"].endswith(f"; the structure was solved again {again[records['stopped']['solver']['preconditioner']]}.")
