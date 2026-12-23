@@ -91,6 +91,8 @@ def _slots():
          "reads": {PHYSICS: [*MATERIAL_KEYS, *OPTIONAL_MATERIAL_KEYS]}},
         {"pattern": "name", "kind": "override", "default": "untitled",
          "default_reason": "structural default: the document has no name"},
+        {"pattern": "study", "kind": "override", "default": {"type": "single"},
+         "default_reason": "structural default: one steady solve"},
         {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
          "default_reason": structural},
         {"pattern": "results.save_fields", "kind": "override", "default": True, "default_reason": structural},
