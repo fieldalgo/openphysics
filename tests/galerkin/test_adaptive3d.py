@@ -235,3 +235,60 @@ def test_non_kuhn_mesh_is_refused_by_name():
 def test_kuhn_mesh_refusals(cells, match):
     with pytest.raises(ValueError, match=match):
         kuhn_mesh(cells, element_size=0.5)
+
+
+def _two_region_bar():
+    """box_mesh(2, 1, 1), 'left' for x < 1 and 'right' for x > 1."""
+    mesh = box_mesh(2.0, 1.0, 1.0, 4, 2, 2)
+    mesh.regions = (mesh.nodes[mesh.tets].mean(axis=1)[:, 0] > 1.0).astype(int)
+    mesh.region_names = ["left", "right"]
+    return mesh
+
+
+def test_a_two_conductivity_bar_is_the_series_resistance():
+    """300 K to 400 K across 1 m of k = 2 and 1 m of k = 6: q = 100 / (1/2 + 1/6) = 150 W/m^2, and the
+    interface at 300 + 150/2 = 375 K. Linear on each side, so P1 gives it to rounding."""
+    result = solve_steady_heat_adaptive_3d(_two_region_bar(), thermal_conductivity={"right": 6.0, "left": 2.0},
+                                           prescribed_temperature={"x0": 300.0, "x1": 400.0})
+    x = result.mesh.nodes[:, 0]
+    np.testing.assert_allclose(result.temperature, np.interp(x, [0.0, 1.0, 2.0], [300.0, 375.0, 400.0]), rtol=1e-12)
+    np.testing.assert_allclose(result.heat_flux, np.tile([-150.0, 0.0, 0.0], (len(result.mesh.tets), 1)), atol=1e-9)
+
+
+def test_region_maps_follow_the_bisections():
+    """Q = 30 W/m^3 on the left (k = 2) only, both ends at 0. With q = 30 x + c on the left and 30 + c on
+    the right, 0 = (15 + c)/2 + (30 + c)/6 gives c = -18.75: T = 9.375 x - 7.5 x^2 for x < 1 and
+    1.875 (2 - x) beyond."""
+    errors = []
+
+    def record(result):
+        x = result.mesh.nodes[:, 0]
+        exact = np.where(x < 1.0, 9.375 * x - 7.5 * x ** 2, 1.875 * (2.0 - x))
+        errors.append(np.max(np.abs(result.temperature - exact)))
+    result = solve_steady_heat_adaptive_3d(_two_region_bar(), thermal_conductivity={"left": 2.0, "right": 6.0},
+                                           prescribed_temperature={"x0": 0.0, "x1": 0.0},
+                                           heat_source_density={"left": 30.0, "right": 0.0},
+                                           relative_tolerance=1e-9, node_count_limit=3000, on_iteration=record)
+    left = result.mesh.nodes[result.mesh.tets].mean(axis=1)[:, 0] < 1.0
+    assert len(result.history) >= 4 and np.array_equal(np.asarray(result.mesh.regions) == 0, left)
+    assert result.error_indicator_share[left].sum() > 0.9                     # the source is there
+    assert errors[-1] < 0.25 * errors[0] and errors[-1] < 0.05
+
+
+def test_a_uniform_region_map_is_the_scalar():
+    common = dict(prescribed_temperature={"x0": 0.0}, relative_tolerance=1e-9, iteration_limit=4)
+    a = solve_steady_heat_adaptive_3d(_two_region_bar(), thermal_conductivity=2.0, heat_source_density=3.0, **common)
+    b = solve_steady_heat_adaptive_3d(_two_region_bar(), thermal_conductivity={"left": 2.0, "right": 2.0},
+                                      heat_source_density={"left": 3.0, "right": 3.0}, **common)
+    assert np.array_equal(a.mesh.tets, b.mesh.tets) and np.array_equal(a.temperature, b.temperature)
+
+
+@pytest.mark.parametrize("changes,match", [
+    (dict(thermal_conductivity={"left": 2.0}), r"missing \['right'\]"),
+    (dict(thermal_conductivity={"left": 2.0, "right": 0.0}), "thermal_conductivity must be > 0 in every region"),
+    (dict(heat_source_density={"left": 2.0, "other": 0.0}), r"missing \['right'\], unknown \['other'\]"),
+])
+def test_region_map_refusals(changes, match):
+    with pytest.raises(ValueError, match=match):
+        solve_steady_heat_adaptive_3d(**_arguments(mesh=_two_region_bar(), prescribed_temperature={"x0": 0.0},
+                                                   **changes))
