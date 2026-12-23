@@ -772,6 +772,67 @@ def _fluid_element_residual(mesh, velocity, pressure, edges, rho, mu, weight, ad
     return out, cells
 
 
+def _wall_share(mesh, velocity, pressure, edges, mu, tags, near):
+    """int (sigma_h n) phi_a ds (N + E, 2) over the boundary edges of ``tags`` that touch a node of ``near``:
+    sigma_h = -p_h I + mu (grad u_h + grad u_h^T) of the triangle that owns the edge, n out of the fluid (the discrete
+    traction of those edges on the fluid), three-point Gauss (exact for a linear stress)."""
+    n = len(mesh.nodes)
+    space = _p2.space(mesh)
+    out = np.zeros((space.size, 2))
+    near = np.asarray(near, dtype=int)
+    touch = np.zeros(n, dtype=bool)
+    touch[near] = True
+    wanted = set()
+    for tag in tags:
+        e = np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        wanted |= {tuple(x) for x in e[touch[e].any(axis=1)].tolist()}
+    if not wanted:
+        return out
+    own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
+    remap = np.arange(space.size)
+    for k, e in enumerate(space.edges.tolist()):
+        remap[n + k] = own[tuple(e)]
+    cells = remap[space.cells]
+    tri = np.asarray(mesh.triangles)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    grad, _area, _b, _w, _p = _p2.affine_geometry(mesh)
+    s = np.array([0.5 - np.sqrt(15) / 10, 0.5, 0.5 + np.sqrt(15) / 10])
+    ws = np.array([5.0, 8.0, 5.0]) / 18.0
+    for i, j in _p2.LOCAL_EDGES:
+        pair = np.sort(tri[:, [i, j]], axis=1)
+        sel = np.array([k for k, e in enumerate(pair.tolist()) if tuple(e) in wanted], dtype=int)
+        if not len(sel):
+            continue
+        bary = np.zeros((3, 3))
+        bary[:, i], bary[:, j] = 1.0 - s, s
+        N = _p2.basis(bary)                                                     # (Q, 6)
+        G = _p2.basis_gradients(grad[sel], bary)                                # (S, Q, 6, 2)
+        U = np.asarray(velocity, dtype=float)[cells[sel]]                       # (S, 6, 2)
+        gu = np.einsum("sqid,sic->sqcd", G, U)
+        p = np.einsum("qa,sa->sq", bary, np.asarray(pressure, dtype=float)[tri[sel]])
+        sigma = mu * (gu + np.swapaxes(gu, -1, -2)) - p[..., None, None] * np.eye(2)
+        vec = nodes[tri[sel, j]] - nodes[tri[sel, i]]
+        length = np.hypot(vec[:, 0], vec[:, 1])
+        normal = np.stack([vec[:, 1], -vec[:, 0]], axis=1) / length[:, None]
+        third = nodes[tri[sel, 3 - i - j]] - nodes[tri[sel, i]]
+        normal[np.einsum("sd,sd->s", third, normal) > 0] *= -1.0                 # out of the fluid
+        t = np.einsum("sqcd,sd->sqc", sigma, normal)
+        np.add.at(out, cells[sel], np.einsum("q,s,qa,sqc->sac", ws, length, N, t))
+    return out
+
+
+def _steady_interface_force(flow, rho, mu, share_tags, iface_f):
+    """The force (N + E, 2) of a steady flow on the interface, in the flow's P2 numbering (rows off the interface are
+    not used): minus the momentum residual at the interface degrees of freedom, less, at an interface node on a
+    boundary of ``share_tags`` (the prescribed velocities), that boundary's share. The residual at such a node is the
+    reaction of the boundary around it; the share of a boundary with a prescribed velocity is the integral of its
+    discrete traction and goes to no solid (a boundary without data has the share zero, its traction)."""
+    on = _tag_dofs(flow.mesh, flow.edges, ("interface",))
+    U, P = np.asarray(flow.velocity), np.asarray(flow.pressure)
+    R, _c = _fluid_element_residual(flow.mesh, U, P, flow.edges, rho, mu, on.astype(float))
+    return -(R - _wall_share(flow.mesh, U, P, flow.edges, mu, share_tags, iface_f))
+
+
 def _tag_dofs(mesh, edges, tags):
     n = len(mesh.nodes)
     own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
@@ -941,10 +1002,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         moved = Mesh(fluid_nodes0 + motion, np.asarray(fluid.triangles), fluid.boundary, fluid.boundary_edges)
         flow = solve_navier_stokes(moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
                                    initial_velocity=None if flow is None else np.asarray(flow.velocity))
-        on = _tag_dofs(flow.mesh, flow.edges, ("interface",))
-        R, _c = _fluid_element_residual(flow.mesh, np.asarray(flow.velocity), np.asarray(flow.pressure), flow.edges,
-                                        rho, mu, on.astype(float))
-        force_f = -R                                                         # on the body, fluid P2 numbering
+        force_f = _steady_interface_force(flow, rho, mu, list(prescribed_velocity), iface_f)
         # to solid P2 dofs
         n_f = len(fluid.nodes)
         f_edge = {tuple(e): n_f + k for k, e in enumerate(np.asarray(flow.edges).tolist())}
@@ -1042,11 +1100,13 @@ def _interface_maps(fluid, fmap, solid, smap):
     return iface_f, iface_s, np.array(pairs, dtype=int).reshape(-1, 2)
 
 
-def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, pairs, n2s):
+def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, pairs, n2s, share_tags=()):
     """The force (n2s, 2) the fluid of a coupled step exerts on the solid's interface degrees of freedom: the step's
     discrete momentum residual (steady terms on the new mesh with the convecting velocity u - w, plus the scheme's
-    inertia) tested with w = e on the fluid interface degrees of freedom. Every interface force of the coupling is
-    computed here."""
+    inertia) tested with w = e on the fluid interface degrees of freedom, less, at an interface node on a boundary
+    of ``share_tags`` (the prescribed velocities), that boundary's share: the integral of its discrete traction on
+    the new mesh (the reaction that holds a moving wall or inflow node is not the solid's; the inertia, a volume
+    term, stays with the interface). Every interface force of the coupling is computed here."""
     n2 = len(state["u"]) // 2
     U1 = np.stack([state["u"][:n2], state["u"][n2:]], axis=-1)
     w2 = state["w"]
@@ -1056,6 +1116,8 @@ def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, 
     moved = Mesh(state["x"], fluid.triangles, fluid.boundary, fluid.boundary_edges)
     R, _c = _fluid_element_residual(moved, U1, np.asarray(state["pressure"]), edges, rho, mu, on.astype(float),
                                     advecting=U1 - W, rate=rate)
+    if share_tags:
+        R = R - _wall_share(moved, U1, np.asarray(state["pressure"]), edges, mu, share_tags, iface_f)
     force_f = -R
     nodal = np.zeros((n2s, 2))
     nodal[iface_s] = force_f[iface_f]
@@ -1219,7 +1281,7 @@ class _Coupling:
             a_f, pressure, _m, _r = problem.solve(problem.M, problem.load - (problem.A + C) @ u0)
             state = {"u": u0, "w": w, "pressure": pressure, "x": x0}
             load = _interface_force(_Rate(a_f), state, fluid, self.edges, self.rho, self.mu, self.on, self.iface_f,
-                                    self.iface_s, self.pairs, self.n2s)
+                                    self.iface_s, self.pairs, self.n2s, share_tags=tuple(self.base_bc))
             nodal = np.concatenate([load[:, 0], load[:, 1]])
             a = np.zeros(sstep.size)
             a[held] = ah
@@ -1402,7 +1464,7 @@ class _Coupling:
                     raise
                 raise ValueError(self._sliding_message(step, x_new)) from error
             load = _interface_force(fstep, fs, self.fluid, self.edges, self.rho, self.mu, self.on, iface_f, iface_s,
-                                    pairs, n2s)
+                                    pairs, n2s, share_tags=tuple(self.base_bc))
             try:
                 ss = sstep.trial(t[step], load, step)
             except SolidConvergenceError as error:
