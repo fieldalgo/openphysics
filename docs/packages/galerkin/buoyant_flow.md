@@ -69,7 +69,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
   coupled solution to the Newton tolerance (`temperature_agreement`). `relative_energy_balance` is |heat in −
   enthalpy out| over the largest term; Taylor–Hood's discretely divergence-free velocity is not pointwise
-  divergence-free, so it is not zero on an open domain. `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
+  divergence-free, so it is not zero on an open domain, nor in a closed one without the side-heated cavity's
+  point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
   per fluid region (dT its temperature range, L its extent along g).
 - **Warnings** (strings in `result.warnings`): non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
   turbulence likely when a Rayleigh estimate exceeds 1e8.
@@ -147,7 +148,10 @@ Notes:
 - **P4, registered, not met.** The pane's heat differs from the hot wall's by 9.6e-5 of it. The difference is gap
   1's advective rows, int u · grad T = −int T div u over the gap (8.5e-5 W/m). The Taylor–Hood velocity is
   divergence-free against P1 functions only (4e-16 here), and the gap's P2 temperature is not P1. Gap 2's rows are
-  the opposite by the case's point symmetry, so the whole balance still closes. P3's scikit-fem solution of the
+  the opposite by the case's point symmetry, so the whole balance still closes. The term vanishes in a single gap
+  with two uniform wall temperatures only by symmetry: T minus its mean is odd about the centre and div u_h even.
+  With a non-uniform wall temperature (0.3 + 0.4 y² on one wall) a single gap has 1.8e-4 W/m and a relative
+  energy balance of 1.6e-4. P3's scikit-fem solution of the
   same discretization agrees with this one to 1.2e-10, so it has the same difference. Post hoc, the pane's heat
   equals the hot wall's less gap 1's advective rows to 1e-10. The amendment's section integral of −k dT/dx across
   the pane (x = 1 + 1/22) differs from the hot wall's heat by 4.8e-3: the error of the P2 gradient on a line. It is
