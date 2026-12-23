@@ -1735,6 +1735,8 @@ PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy"
 #: powers, per metre of depth (results)
 FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_flux_per_depth": "W/m",
                             "interface_power_per_depth": "W/m"}
+#: galerkin's 3D flow results: the iterative linear solve's iteration counts and true relative residual (results)
+FLOW3D_LINEAR_OUTPUT_ONLY = {"linear_iterations": "1", "linear_relative_residual": "1"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1905,7 +1907,7 @@ def test_r11_every_menu_equals_the_design_table():
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, FLOW3D_LINEAR_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1959,7 +1961,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2717,7 +2719,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # cut (result): 798 and 1054 until then
     assert units.quantity("time_step_limit").places == ("api", "result")
     assert units.quantity("probe_cut_steps").places == ("result",)
-    assert len(units._ENTRIES) == 799 and len(names) == 1055
+    # galerkin's 3D flow results add linear_iterations and linear_relative_residual (results): 721 and 916 until then.
+    assert units.quantity("linear_iterations").places == ("result",)
+    assert len(units._ENTRIES) == 801 and len(names) == 1057
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
