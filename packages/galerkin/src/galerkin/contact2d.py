@@ -1902,7 +1902,7 @@ class _FiniteStrain2D:
         BN, BTf, BT, H = [], [], [], []
         for pk, pr in enumerate(self.pairs):
             rigid = pr["mi"] is None
-            xs, mpoints, e_idx, m_idx = self.segments(u, pk, shift[pk])
+            xs, mpoints, e_idx, m_idx = self.segments(u, pk, shift[pk], f"contact pair {pk}: ")
             start = self.starts[pk]
             so = self.offsets[pr["si"]]
             if self.frictional:
