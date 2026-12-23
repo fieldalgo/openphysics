@@ -75,8 +75,9 @@ def test_all_current_documents_are_walked():
     # 51 until the plate and shell documents came (four built-in examples and their four files); 59 until the
     # three porous-media rectangle examples came (the sheet-pile example is a version 1 component); 62 until
     # the radiating bar of the verification collection came; 63 until the phase-change strip came (a built-in
-    # example and its file); 65 until the thin-film, buoyant-flow and later rectangle examples came
-    assert len(DOCS) == 71
+    # example and its file); 65 until the thin-film, buoyant-flow and later rectangle examples came;
+    # 71 until the Richards rectangle came (a built-in example and its file)
+    assert len(DOCS) == 73
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))
