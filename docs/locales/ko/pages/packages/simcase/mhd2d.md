@@ -56,7 +56,7 @@ Hartmann 수 100인 `examples/simcase/mhd_duct_lithium_hunt.json`입니다. 스�
 
 **반쪽이나 1/4 단면.** 입력하거나 돌려받는 유량, 전류, 전력은 *모델에 있는* 단면의 값입니다. 관로의 1/4에는 유량의 1/4을 주십시오.
 Hartmann 수는 대칭면에 대해 뒤집어 펼친 전체 단면의 값이고, 수력 직경의 젖은 둘레에는 대칭면이 들어가지 않습니다. 대칭면의 전기 조건은
-자기장에서 정해집니다. 자기장이 가로지르면 전류가 지나지 않으며 그 면의 전기 키는 거부합니다. 자기장이 따라가면 면의 전위는 하나이고, 키로 주지 않으면 0 V입니다.
+자기장에서 정해집니다. 자기장이 가로지르면 전류가 지나지 않으며 그 면의 전기 키는 거부합니다. 자기장이 따라가면 면의 전위는 하나이고, 키로 주지 않으면 0 V입니다. **자기장을 따라가는 면의 전위 V0은 양쪽 절반의 평균입니다.** 모델에 있는 절반의 전극이 V이면 다른 절반의 전극은 2 V0 − V입니다. 양쪽을 같은 V로 하려면 그 면에도 V를 주십시오. 0 V를 주면 반대쪽 전극은 −V입니다.
 문서에 다른 전위가 있으면 키를 주어야 합니다.
 
 **고체 영역.** 넓이, 폭, 평균 속도, 수력 직경, Hartmann 수는 액체의 값입니다. 대칭면은 액체와 벽을 함께 지나도 되지만, 고체 영역에만 닿는
@@ -68,7 +68,7 @@ Hartmann 수는 대칭면에 대해 뒤집어 펼친 전체 단면의 값이고,
 | --- | --- |
 | `magnetic_flux_density` | `[Bx, By, Bz]`, T. 필수. 면 안(Bz = 0)이거나 면에 수직(Bx = By = 0) |
 | `inertia` | `true` 또는 `false`. 필수이며 기본값 없음. `false`면 `rho (u · grad) u`를 빼고 `mass_density`를 받지 않음 |
-| `prescribed_velocity`, `traction`, `body_force_density` | [`flow.navier_stokes2d`](flow2d.md)와 같음. 함께 쓰는 모서리는 먼저 쓴 이름이 갖고, 벽 옆의 유입구도 지정한 유량을 나르며 그렇지 못하면 `W-PRESCRIBED-FLOW`가 알림. 조건이 없는 경계에는 표면력이 없음 |
+| `prescribed_velocity`, `traction`, `body_force_density` | [`flow.navier_stokes2d`](flow2d.md)와 같음. 함께 쓰는 모서리는 먼저 쓴 이름이 갖고, 벽 옆의 유입구도 지정한 유량을 나르며 그렇지 못하면 `W-PRESCRIBED-FLOW`가 알림. 조건이 없는 경계에는 표면력이 없음. **함께 쓰는 모서리의 속도는 이름을 쓴 순서가 정함.** 벽 옆의 유입구처럼 모서리에서 속도가 뛰면 그곳의 압력은 격자를 줄여도 수렴하지 않으므로 `maximum_pressure`는 결과로 쓸 수 없음. `mhd_channel_brake2d`에서 0.218 Pa, 이름을 거꾸로 쓰면 0.152 Pa이고, 칸을 절반으로 줄이면 0.370과 0.250 Pa임. 두 순서의 점성 손실은 0.4 %, 줄인 격자에서 0.6 % 다르고 유량은 같음 |
 | `spanwise_electric_field` | V/m. 자기장이 면 안에 있을 때만. 없으면 면에 수직한 알짜 전류가 0인 전기장 |
 | `prescribed_electric_potential`, `floating_electrodes` | 자기장이 면에 수직일 때만 |
 | `wall_sheet_conductance` | `{경계: S}` |
