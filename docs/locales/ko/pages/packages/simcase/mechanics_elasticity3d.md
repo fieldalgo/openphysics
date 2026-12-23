@@ -153,6 +153,7 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#지지별-반력)처럼 나눔 |
 | `reaction_sign` | 부호 규약을 문장으로, `mechanics.thermoelastic3d`와 같음 |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 가장 큰 자유 잔차(N) |
+| `rounding` | `checked`와, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지의 상대값([가늘고 긴 물체의 반올림](../galerkin/elasticity3d.md#가늘고-긴-물체의-반올림)). `checked`가 false이면 숫자는 null이고 인쇄되는 보고에도 적습니다 |
 | `applied_force` | 절점 체적력과 견인력의 합(N) |
 | `strain_energy` | ½ Σ V σ:ε(J), 고정 변위가 0이면 ½ u · f와 같음 |
 
