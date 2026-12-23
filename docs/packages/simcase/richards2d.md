@@ -114,8 +114,8 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `seepage_passes` | both | 20 |
 | `continuation_steps` | steady | 4 |
 
-`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING` and
-`W-RICHARDS-HEAD-NOT-LEVEL`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
+`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL` and
+`W-RICHARDS-RESOLUTION`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
 unacknowledged. The results are still written.
 
 `element_order` (P1 only), `time_integration` (backward Euler only), `mass` (lumped storage only) and
@@ -135,7 +135,8 @@ unacknowledged. The results are still written.
 | `maximum_pressure_head` | `{name: series}` the largest nodal head on each flux and rain name |
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | the warnings below and their numbers |
-| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `false`; the note is there when water enters unsaturated soil |
+| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
+| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, or `{applicable: false}` |
 | `engine_options` | the options as used |
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
@@ -151,6 +152,7 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
+| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 
@@ -158,7 +160,36 @@ would exceed 2 GiB are refused before the solve.
 infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
 [amendment 3](../galerkin/richards.md#amendment-3-after-the-second-independent-review)). A run in which water enters
 unsaturated soil therefore says so in its summary text: "front resolution not judged: …; compare with the same
-document on a mesh refined across the front, with the time steps halved". That comparison is the recommended check.
+document on a mesh refined across the front, with the time steps halved". That comparison is the recommended check,
+and the document can ask for it.
+
+**`resolution_check: true`** (opt-in, the engine's amendment 4) solves the document a second time with the mesh refined
+once and the time steps halved:
+- the refinement doubles `subdivision_count` on a rectangle and halves `element_size` on a region document;
+- each interval's midpoint is inserted into the study instants.
+
+The check compares the infiltrated amount: the cumulative inflow, at the last instant, of the prescribed-head names that
+take water in (steady: their inward rates). It reports `resolution_check: {coarse, refined, relative_change}`.
+- A flux or rain prescribes its inflow, so it is not compared. A run whose inflow is all prescribed reports
+  `not applicable` with the reason and solves once. The check cannot see a front under a prescribed flux, where the
+  error is in where the water goes, not how much enters.
+- A refined mesh that is not finer (fewer than 1.5 times the nodes, when the geometry sets the mesh) is refused with
+  `E-DOMAIN` at the key.
+- These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
+  itself, and a wetting bulb under a flux compared its prescribed inflow. A change above 5 %
+raises `W-RICHARDS-RESOLUTION` at `physics.<n>.resolution_check` (a late warning; `accept` acknowledges it). The summary
+text then says "front resolution checked" or "not resolved", with the change.
+- The 5 % is stated, not tuned: with first-order convergence the coarse run's error is about twice the change.
+- Measured on the review's silt column from −5 m, which the earlier warning left silent at +78, +37, +44 and +19 %,
+  the changes are 26, 16, 19 and 11 % at 10/4, 20/4, 20/20 and 40/20 cells/steps, so all four are warned.
+- On held-out columns (480 steps, 12 h), silt from −1 m is warned at 5–20 cells (errors +57 to +14 %) and silent at
+  40–160 (+7.0 to +1.2 %).
+- Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with
+  a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about
+  0.4 of the error.
+- A layered column (loam over silt) at 10 and 20 cells per metre is within the band.
+- A run with no infiltration into unsaturated soil reports `not applicable` and solves once.
+- The second solve has about 4 times the elements and twice the steps, so it costs about 8 times the run.
 
 The ponding warning says plainly that the flux is still forced in, so the head there is not physical (it is not a
 ponding depth), and that the water that could not have entered is not estimated: that needs a second solve with a
