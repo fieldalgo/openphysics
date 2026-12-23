@@ -1082,7 +1082,33 @@ _IQN_FIRST_RELAXATION = 0.1         # the update when no columns exist
 _AITKEN_START = 0.5
 _RESTART_GROWTH = 10.0              # a restart when the interface residual grows by more than this between iterates
 _RESTART_RELAXATION = 0.1           # the first update of a restarted attempt (IQN-ILS and Aitken)
+_RESTART_TRIGGERS = ("step-growth", "gross-or-sustained")
+_RESTART_GROSS = 100.0              # "gross-or-sustained": growth over the attempt's first residual that restarts
+_RESTART_BAND = 1000.0              # "gross-or-sustained": a sustained growth restarts only above this many floors
 _update_hook = None                 # tests only: a callable (step, attempt, iteration, d) -> d after every update
+
+
+def _restart_cause(trigger, norms, floor):
+    """Why an unconverged coupling attempt restarts at its latest iterate, or None. norms: the attempt's interface
+    residual norms |r_0|, ..., |r_k| so far; floor: ten times the stopping level of the latest iterate (10 tol times
+    the size the stopping test uses).
+
+    "step-growth": |r_k| > 10 |r_(k-1)|. "gross-or-sustained": either |r_k| > 100 |r_0| and |r_k| > floor (a gross
+    growth over the attempt's start), or, from k = 2, |r_k| > 10 |r_(k-1)| after |r_(k-1)| > |r_(k-2)| with
+    |r_k| > 1000 floor (a sustained growth well above the stopping level)."""
+    k = len(norms) - 1
+    if k < 1:
+        return None
+    norm, prev = norms[-1], norms[-2]
+    if trigger == "step-growth":
+        if norm > _RESTART_GROWTH * prev:
+            return f"the interface residual grew {norm / prev:.3g}-fold in one iteration"
+        return None
+    if norm > _RESTART_GROSS * norms[0] and norm > floor:
+        return f"the interface residual grew {norm / norms[0]:.3g}-fold over the attempt's first"
+    if k >= 2 and norm > _RESTART_GROWTH * prev and prev > norms[-3] and norm > _RESTART_BAND * floor:
+        return f"the interface residual grew {norm / prev:.3g}-fold in one iteration after growing"
+    return None
 
 
 def _interface_maps(fluid, fmap, solid, smap):
@@ -1164,13 +1190,14 @@ class _Coupling:
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                  initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2,
-                 spectral_radius=None, consistent_start=False):
+                 spectral_radius=None, consistent_start=False, restart_trigger="step-growth"):
         from . import _transient_flow as _flow
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
         self.open_tags, self.coupling, self.tol = open_tags, coupling, tol
         self.iteration_limit, self.reuse_steps, self.mesh_stiffness = iteration_limit, reuse_steps, mesh_stiffness
         self.restarts = restarts
+        self.restart_trigger = restart_trigger
         self.iface_f, self.iface_s, self.pairs = _interface_maps(fluid, fmap, solid, smap)
         fixed_f = np.unique(np.concatenate([np.asarray(e).ravel() for e in fluid.boundary_edges.values()]))
         self.other_f = np.setdiff1d(fixed_f, self.iface_f)
@@ -1358,8 +1385,8 @@ class _Coupling:
         return value
 
     def step(self, step):
-        """Advance the coupled state from time[step - 1] to time[step]. An attempt that overshoots (the interface
-        residual grows more than tenfold between iterates) or whose fluid or solid trial fails is restarted from the
+        """Advance the coupled state from time[step - 1] to time[step]. An attempt that overshoots (by the
+        ``restart_trigger`` rule of ``_restart_cause``) or whose fluid or solid trial fails is restarted from the
         predictor with no columns and relaxation 0.1, at most ``restarts`` times; a failure that remains, or one at
         the predictor itself, raises FsiConvergenceError naming the step."""
         t, dt, sstep, coupling = self.t, self.dt, self.sstep, self.coupling
@@ -1447,7 +1474,7 @@ class _Coupling:
             self.old_V, self.old_W = [], []
         res_hist, out_hist = [], []
         prev_r = None
-        prev_norm = None
+        norms = []
         for k in range(self.iteration_limit + 1):
             x_new = self.positions(d)
             bad = self._inverted(x_new)
@@ -1477,10 +1504,11 @@ class _Coupling:
             change_hist.append(change)
             if change <= self.tol:
                 return ("converged", (fs, ss, load, x_new, res_hist, out_hist))
-            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm:
-                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration",
-                        False, None)
-            prev_norm = norm
+            norms.append(norm)
+            if self.restarts:
+                cause = _restart_cause(self.restart_trigger, norms, 10.0 * self.tol * size_)
+                if cause is not None:
+                    return ("failed", cause, False, None)
             if k == self.iteration_limit:
                 return ("limit",)
             if coupling == "aitken":
@@ -1550,7 +1578,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
                            iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2,
-                           spectral_radius=None, consistent_start=False):
+                           spectral_radius=None, consistent_start=False, restart_trigger="step-growth"):
     """Transient fluid–structure interaction on one conforming mesh with a fluid and a solid region; returns a
     :class:`TransientFsi2DResult`.
 
@@ -1567,7 +1595,14 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     more than tenfold between two iterates, or whose fluid or solid trial fails (a Newton failure, or a moved fluid
     mesh that inverts a triangle), restarts the step from the prediction with no columns and relaxation 0.1, at most
     ``restarts`` times per step (0: never; the step's count is in ``coupling_restarts``, and when nothing restarts
-    the result is the same, bit for bit, as with 0). ``spectral_radius`` selects the solid's time integration as in
+    the result is the same, bit for bit, as with 0). ``restart_trigger`` chooses what counts as an overshoot, with
+    r_k the interface residual at iterate k of an attempt and f ten times its stopping level (10
+    ``relative_tolerance`` times the size above): "step-growth" (default) |r_k| > 10 |r_(k-1)|;
+    "gross-or-sustained" either |r_k| > 100 |r_0| and |r_k| > f, or, from k = 2, |r_k| > 10 |r_(k-1)| after
+    |r_(k-1)| > |r_(k-2)| with |r_k| > 1000 f. The second leaves alone the brief growths an IQN-ILS iteration
+    recovers from (a single tenfold jump after the residual has already fallen far below r_0, or a bounce near
+    the stopping level); the trial-failure and inversion restarts are the same under both.
+    ``spectral_radius`` selects the solid's time integration as in
     ``solve_st_venant_kirchhoff_dynamic_2d`` (None, the default: Newmark's average acceleration; a number in [0, 1]:
     generalized-alpha, the fluid's force mixed between the two levels like any external force).
     ``consistent_start``: False (default) starts the solid from the acceleration in equilibrium with its own loads
@@ -1610,6 +1645,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
             raise ValueError(f"{name} must be an integer >= {1 if name == 'iteration_limit' else 0}")
     if mesh_stiffness not in ("area", "uniform"):
         raise ValueError('mesh_stiffness must be "area" or "uniform"')
+    if not isinstance(restart_trigger, str) or restart_trigger not in _RESTART_TRIGGERS:
+        raise ValueError('restart_trigger must be "step-growth" or "gross-or-sustained"')
     if not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
     if "interface" in prescribed_velocity:
@@ -1631,7 +1668,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                         initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
-                        int(restarts), _spectral_radius(spectral_radius), _flag(consistent_start, "consistent_start"))
+                        int(restarts), _spectral_radius(spectral_radius), _flag(consistent_start, "consistent_start"),
+                        restart_trigger)
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
