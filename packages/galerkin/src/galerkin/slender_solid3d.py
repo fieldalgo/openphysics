@@ -227,13 +227,14 @@ def warn_slender_solids(mesh, prescribed_displacement, four_node=True):
 
 
 def warn_joined_solids(mesh, system):
-    """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, those that bonds and
-    pretension sections join as one, and those that rigid links join too. The worst reading counts: a link over two legs of
-    joined blocks makes one wide box of them. Whether one was found, or the caller reports ``slender_solids`` itself."""
+    """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, those that bonds and pretension
+    sections join as one, then with the rigid links that hold two solids, then with all links. The worst reading counts: a
+    link over four legs of joined blocks makes one wide box of them. Whether one was found, or the caller reports
+    ``slender_solids`` itself."""
     if _REPORTED.get() is True:
         return True
     worst, subject = _slender(mesh, system.holders()), "the solid is"
-    for ties in (system.ties(links=False), system.ties(links=True)):
+    for ties in (system.ties(most=0), system.ties(most=2), system.ties()):
         found = _slender(mesh, system.holders(ties), ties) if len(ties) else []
         if found and (not worst or _severity(found[0]) > _severity(worst[0]) * (1 + ROUNDING)):
             worst, subject = found, "the joined solids are"

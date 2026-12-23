@@ -422,7 +422,7 @@ def test_a_row_of_blocks_is_read_as_one_bar(how):
     assert solve(6) is None
 
 
-@pytest.mark.parametrize("how", ["bond", "section"])
+@pytest.mark.parametrize("how", ["bond", "section", "link"])
 def test_a_rigid_link_over_four_legs_does_not_hide_them(how):
     """Each leg is four cubes, 2 elements across; the link makes a box 5 x 5 x 4 of them all."""
     cube = box_mesh(1, 1, 1, 2, 2, 2)
@@ -431,9 +431,10 @@ def test_a_rigid_link_over_four_legs_does_not_hide_them(how):
                   tagged_faces={f"{leg}{i}_{tag}": f + k * cube.num_nodes for k, (leg, i, _) in enumerate(at)
                                 for tag, f in cube.tagged_faces.items()})
     pairs = [(f"{leg}{i}_z1", f"{leg}{i + 1}_z0") for leg in "abcd" for i in range(3)]
-    join = dict(bonded_interfaces=pairs) if how == "bond" else dict(
-        pretension_sections={str(i): PretensionSection(p, adjustment=0.0) for i, p in enumerate(pairs)})
-    top = {"links": {"top": RigidLink(tuple(f"{leg}3_z1" for leg in "abcd"), position=(2.5, 2.5, 4.0))}, "force": {"top": (1.0, 0, 0)}}
+    join = {"bond": dict(bonded_interfaces=pairs), "link": {},
+            "section": dict(pretension_sections={str(i): PretensionSection(p, adjustment=0.0) for i, p in enumerate(pairs)})}[how]
+    beside = {str(i): RigidLink(p, position=(0.0, 0.0, 0.0)) for i, p in enumerate(pairs)} if how == "link" else {}
+    top = {"links": {**beside, "top": RigidLink(tuple(f"{leg}3_z1" for leg in "abcd"), position=(2.5, 2.5, 4.0))}, "force": {"top": (1.0, 0, 0)}}
     assert locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 2, 0.0), **join, **top,
                                                          **ELASTIC)) == 4.0
 
