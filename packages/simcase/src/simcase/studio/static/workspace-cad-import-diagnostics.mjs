@@ -10,6 +10,7 @@
 // and to add per-face and per-edge findings; warningNote has a place for a coded warning, worded as the
 // reader's text until the codes are fixed.
 import {solidRows} from './workspace-cad-import.mjs';
+import {acceptableWords,listingAcceptable} from './workspace-cad-accept.mjs';
 
 /** Severities, most serious first: a note that blocks the import, one the import repairs, one to
  * check against the file, and information. */
@@ -130,7 +131,8 @@ const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
  * The diagnostic rows of a --step-list reply: solidRows' rows with
  * {shells, edges, vertices, surfaces ({kind: count}), mergeable (faces that share a surface with
  * another face: faces − merged faces), sheet (an open solid of one face), status ('ok' | 'repair' |
- * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'open' |
+ * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'acceptable' (version 16
+ * section 4.9: fails only tests that can be accepted; imported only with the user's consent) | 'open' |
  * 'blocked' (closed, with a note that blocks its import; it cannot be ticked) | 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
  * An open solid's volume is null (it has no inside), not 0.
  */
@@ -156,6 +158,9 @@ export function diagnoseReply(reply){
    // cad_document_v16.md section 4.5: a solid the kernel's check fails (needs_repair) is listed with
    // measure_reliable false; its volume and area are not shown and reach nothing else (a missing key: true)
    reliable:s.measure_reliable!==false,
+   // version 16 section 4.9: a closed solid that fails the kernel's check only on the tests the section lets
+   // through, with a volume its mesh confirms; null for any other solid or a listing before the key
+   acceptable:r.closed?listingAcceptable(s.acceptable):null,
    sheet:!r.closed&&r.faces===1,volume_mm3:r.closed&&s.measure_reliable!==false?r.volume_mm3:null,
    area_mm2:s.measure_reliable!==false?r.area_mm2:null,notes:[]};
  });
@@ -193,7 +198,9 @@ export function diagnoseReply(reply){
   // contract version 16 section 4.5: measure_reliable false is the same as a needs_repair warning on the
   // solid, so a worker that sends the warning without the key gets the same row
   if(r.notes.some(n=>n.kind==='needs_repair')){r.reliable=false;r.volume_mm3=null;r.area_mm2=null;}
-  if(!r.reliable)r.notes.push({kind:'measure_unreliable',severity:'check',
+  // version 16 section 4.9: an acceptable solid says what it fails in words instead, before the user imports it
+  if(r.acceptable){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko});}
+  else if(!r.reliable)r.notes.push({kind:'measure_unreliable',severity:'check',
    en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
    ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
   // an IGES body sewn from trimmed surfaces is named by the translation's numbers (cad_document_v16.md section 4.6)
@@ -210,7 +217,7 @@ export function diagnoseReply(reply){
   // a closed solid with a note that blocks its import (a length unit the file states and the worker cannot read) is
   // listed but cannot be ticked: the worker refuses its import whatever the dialog sends
   if(r.closed&&r.notes.some(n=>n.severity==='blocks'))r.pickable=false;
-  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
+  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':r.acceptable?'acceptable':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
@@ -220,7 +227,7 @@ export function diagnoseReply(reply){
 export function diagnosisSummary({rows}){
  const count=s=>rows.filter(r=>r.status===s).length;
  return {solids:rows.length,importable:rows.filter(r=>r.pickable).length,open:count('open'),repair:count('repair'),
-  uncertain:count('uncertain'),
+  uncertain:count('uncertain'),acceptable:count('acceptable'),
   sheets:rows.filter(r=>r.sheet).length,
   surface_models:rows.filter(r=>!r.closed&&r.open_kind==='surface_model').length,open_solids:rows.filter(r=>!r.closed&&r.open_kind==='open_solid').length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
 }
@@ -230,6 +237,7 @@ export function summaryWords(s){
  const en=[`${s.solids} solid${s.solids===1?'':'s'}`,`${s.importable} can be imported`];
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
+ if(s.acceptable){en.push(`${s.acceptable} ${s.acceptable===1?'fails':'fail'} only the kernel's strict check (can be accepted)`);ko.push(`커널의 엄격한 검사만 통과 못 함(받아들일 수 있음) ${s.acceptable}개`);}
  if(s.uncertain){en.push(`${s.uncertain} ${s.uncertain===1?'needs':'need'} repair (measure uncertain)`);ko.push(`수리 필요(측정 불확실) ${s.uncertain}개`);}
  // version 16 section 4.4: an open entry by what the listing says it is; an older listing by its single faces
  if(s.open&&(s.surface_models||s.open_solids)){
@@ -245,6 +253,7 @@ export function summaryWords(s){
  * shown beside its word, never alone. */
 export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
  uncertain:['⚠','Needs repair (measure uncertain)','수리 필요(측정 불확실)'],
+ acceptable:['⚠','Fails only the strict check','엄격한 검사만 통과 못 함'],
  open:['✕','Open shell','열린 셸'],blocked:['✕','Cannot be imported','가져올 수 없음'],unmeasured:['?','Not measured','측정 안 됨']});
 export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
 const SURFACE_WORDS={plane:['plane','planes','평면'],cylinder:['cylinder','cylinders','원기둥'],cone:['cone','cones','원뿔'],

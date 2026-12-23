@@ -193,7 +193,7 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
    if(!host||!k||!ownsCentre('study',key))return;
    const legend=el('p',{className:'cad-study-map-legend'}),view=el('div',{className:'cad-study-map'});
    const name=maps.find(m=>m.key===k),mapName=name?word(name.en,name.ko):k;
-   const head=resultHead({stale,title:`${title} · ${mapName}`,word,pick:t=>word(t.en,t.ko),
+   const head=resultHead({stale,title:`${title} · ${mapName}`,word,pick:t=>word(t.en,t.ko),records:[record],
     onModel:()=>{state.map[key]='';releaseCentre('study',key);render();}});
    const {shown,partial}=shownBodies(record,hidden);
    const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
