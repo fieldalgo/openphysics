@@ -20,6 +20,7 @@ from .core.checks import optional_nonnegative_scalar, positive_integer, real_arr
 __all__ = ["RandomVibration3DResult", "solve_random_vibration_3d"]
 
 _GRID_LIMIT = 2_000_000
+_GRID_RATIO = 0.1    # with 8 points per bandwidth, RMS of one mode within 1e-4 of the closed form from here to a ratio of 50
 
 
 @dataclass(frozen=True, eq=False)
@@ -83,6 +84,8 @@ def _interpolate_loglog(knots, values, frequency):
 
 
 def _automatic_grid(knots, smallest_ratio, points):
+    # A wide response still has to be resolved over its decades: above this ratio the grid stays as fine as at it.
+    smallest_ratio = min(smallest_ratio, _GRID_RATIO)
     ratio = 1 + 2 * smallest_ratio / points
     count = int(np.ceil(np.log(knots[-1] / knots[0]) / np.log1p(2 * smallest_ratio / points)))
     if count > _GRID_LIMIT:
