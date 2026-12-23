@@ -3301,6 +3301,60 @@ document without a front, the setters, sessions, units), `test_phase_change2d_ex
 `studio_physics2d_phase_change.cjs` and `tools/studio_browser/physics2d_phase_change_browser.mjs` (both examples at
 1440, 1280 and 390 pixels wide).
 
+### Variably saturated flow (Richards) on the 2D page
+
+**Problem types → Variably saturated flow (Richards)** runs [`flow.richards2d`](richards2d.md) documents, transient or
+steady, in the rectangle form (`subdivision_count`, the soil in the physics entry) or the region form (materials,
+features, voids, selections), on the same mesh and solve as `simcase.run` (`simcase.richards2d_mesh` and
+`simcase.solve_richards2d`; the resolution check's second solve included). **Open example** adds the shipped
+`richards_rain_ditch`, a pond over a soil column with the resolution check ticked, and the region document of the
+kind's tests (a lens of another soil and a buried box).
+
+- **Soils.** One row per soil (per material, or the physics entry's `soil_model` in the rectangle form). The form edits
+  the law's parameters under the kind's own keys with the reader's units: θr, θs, α, n, Ks and l for
+  `van_genuchten_mualem` (with the optional `air_entry_head`, m or cm: empty writes nothing), θr, θs, α and Ks for
+  `exponential_gardner`, and the specific storage. The row draws θ(h) and K(h) on a log head axis from −10⁴ to −10⁻³ m,
+  the saturated end marked, from the same closed forms as `galerkin.richards` (40 heads, to 1e-12 of the engine). Where a
+  curve cannot be evaluated (K underflows, for a large α or n), the row says so, naming the parameter and the heads, and
+  draws only what it can. With `air_entry_head` set it also says that the air entry changes the soil and by what factor
+  K is multiplied below h_s (the page's own value; the kind gives no number for it). The page names no soil: a soil
+  table from one source is not put into the product; the shipped example gives a working starting soil.
+- **Boundaries.** One row per boundary name with its one condition (rain, inward flux, prescribed head, seepage face,
+  free drainage), and one per name without one ("no flow", the kind's `I-DEFAULT-BOUNDARY`). A constant takes the
+  reader's units (rain in mm/h, mm/day, cm/day, m/day or m/s); a time table is shown read-only, as its points and a
+  small graph, and Apply keeps it. Rain shows the kind's projection rule in words (R times each edge's horizontal
+  extent; the summary gives no number per edge), with the kind's `I-RICHARDS-RAIN-SIDEWAYS` words on that row. Another
+  row puts a condition on a name whatever it has (the reader refuses two conditions on one name at that row).
+- **Gravity, initial state, study, mesh.** ĝ as two bare numbers; the initial head or the water table point; the study's
+  instants (read-only), the solver options as written, and the **Resolution check** box (ticked writes
+  `resolution_check: true`, unticked removes it); the subdivision count or the element size.
+- **Result.** The pressure head, the water content and the degree of saturation at the nodes, the Darcy velocity per
+  triangle (arrows). The slider steps through every time; fields are kept at evenly spaced instants when all do not fit
+  the 8 MB record, rows and values at every time. **Boundaries:** per name its condition, the cumulative inflow (m² per
+  metre of depth, + entering), the step's outward flow rate and a seepage face's active nodes; the kind's "front
+  resolution not judged" words are in the same row as each inflow they qualify and beside the stored-water change.
+  **Values:** the stored water and its change since t₀, one balance line ("inflow I m², stored-water change ΔW m²,
+  residual r of the step scale", the summary's residuals), the seepage, and the **Resolution check** rows: coarse,
+  refined, the change with the kind's sentence beside it, the kind's verdict, or "not applicable" with the kind's
+  reason. **Over time:** the cumulative inflow per name and the stored water. A seepage name's row shows its active
+  node count against time and when it first seeped.
+- **Warnings and refusals** are at the rows their paths name, in the kind's words: `W-RICHARDS-PONDING` at the rain or
+  flux name, `W-RICHARDS-HEAD-NOT-LEVEL` at the head name, `W-RICHARDS-RESOLUTION` at the study row (each with a form
+  that writes an `accept` reason only when one is given), `I-RICHARDS-SUBSTEPS` and the front note at the physics
+  entry. A solve that does not converge is `E-DOMAIN` at the physics entry with the engine's words.
+- **Bounds.** The kind's own (400,000 triangles in the rectangle form, 20,001 instants, 2 GiB of fields) and the page's,
+  each after meshing and before the solve, with its estimate and that the document still runs in full from Python and
+  the command line: 50,000 triangles; with the resolution check, the refined mesh (4.1 times the triangles) against the
+  same bound; a record whose one instant of fields does not fit 8 MB. The time estimate (a fit measured on one thread)
+  counts the check's second solve, about 9 times the run, which the settings say before the run; over 30 s the page
+  asks first.
+
+Checks: `tests/simcase/test_studio_physics2d_richards.py`, `tests/simcase/test_richards2d_exports.py`, the shell's node
+tests and `tools/studio_browser/physics2d_richards_browser.mjs` (the example, a soil edit, rain without gravity, the
+resolution check, at 1440 and 390 pixels wide). Not on the page: editing time tables, steady continuation options beyond
+what the document writes, the seepage nodes as marks on the map (the shell draws node marks for contact only), and the
+second solve's cost in the shared confirmation's own words (it is in the settings).
+
 ## 3D frames
 
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
