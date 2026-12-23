@@ -44,6 +44,8 @@ RESTARTS = 100
 EASY = 1
 #: the largest relative residual of a probe solve with which the signs of the pivots are trusted
 PIVOTS = 1e-4
+#: the same for the stiffness itself, whose solves carry the eigenvectors; above it the default order with pivoting is used
+SOUND = 1e-6
 
 
 # -- inputs ------------------------------------------------------------------------------------------------
@@ -419,9 +421,10 @@ def reduced(model, matrix):
     return 0.5 * (r + r.T)
 
 
-def _symmetric_factor(matrix):
+def _symmetric_factor(matrix, trusted=None):
     """``(the LU factors of a symmetric matrix, its number of negative eigenvalues)`` in a symmetric fill-reducing order
-    without pivoting, or None when the pivots cannot be trusted.
+    without pivoting, or None when the pivots cannot be trusted: when a probe solve leaves a relative residual above
+    ``trusted`` (PIVOTS when not given).
 
     With one order for rows and columns the pivots are those of L D L^T, so their signs count the eigenvalues'."""
     try:
@@ -432,13 +435,13 @@ def _symmetric_factor(matrix):
     if not (np.array_equal(lu.perm_r, lu.perm_c) and np.all(np.isfinite(pivots)) and np.all(pivots)):
         return None
     probe = np.random.default_rng(1).standard_normal(len(pivots))
-    if not np.linalg.norm(matrix @ lu.solve(probe) - probe) <= PIVOTS * np.linalg.norm(probe):
+    if not np.linalg.norm(matrix @ lu.solve(probe) - probe) <= (trusted or PIVOTS) * np.linalg.norm(probe):
         return None
     return lu, int(np.count_nonzero(pivots < 0))
 
 
 def _factor(stiffness):
-    factored = _symmetric_factor(stiffness)
+    factored = _symmetric_factor(stiffness, SOUND)
     if factored is not None and factored[1] == 0:                # about a fifth of the fill of the default order
         return factored[0]
     try:
@@ -524,11 +527,27 @@ def _ends(other, stiffness, solve, steps=30):
     return float(ritz[-1]), float(ritz[0])
 
 
-def _count_below(other, stiffness, factor):
-    """The number of load factors of K x = lambda other x between 0 and ``factor`` (Sturm: the negative eigenvalues of
-    K - factor other, K being positive definite), or None when it cannot be trusted."""
-    factored = _symmetric_factor(stiffness - factor * other)
-    return None if factored is None else factored[1]
+def _count_below(other, stiffness, low, high):
+    """The number of load factors of K x = lambda other x between 0 and a point of the empty interval (low, high): by
+    Sturm the negative eigenvalues of K - point other, K being positive definite. Another point is tried when the
+    pivots at the first cannot be trusted, as beside a factor; None when none can."""
+    for part in (0.5, 0.35, 0.65):
+        factored = _symmetric_factor(stiffness - (low + part * (high - low)) * other)
+        if factored is not None:
+            return factored[1]
+    return None
+
+
+def _all_found(other, stiffness, found, end, count):
+    """Whether the ascending factors ``found``, complete up to ``end``, are as many as there are, at least up to a gap
+    above the ``count``-th; None when the number cannot be told."""
+    upper = np.append(found[1:], end)
+    gaps = np.flatnonzero(upper > (1 + GAP) * found) + 1
+    gaps = gaps[gaps >= count]
+    if not len(gaps):
+        return None
+    below = _count_below(other, stiffness, found[gaps[0] - 1], upper[gaps[0] - 1])
+    return None if below is None else bool(below == gaps[0])
 
 
 def _beside(other, stiffness, lu, shift, k, ceiling):
@@ -573,9 +592,7 @@ def _lowest_shifted(other, stiffness, estimate, count, ceiling):
         if np.count_nonzero(found < shift) != below:             # factors far below the shift are not among the nearest
             shift, clear = 0.7 * shift, True
             continue
-        gaps = np.flatnonzero(np.diff(found) > GAP * found[:-1]) + 1
-        gaps = gaps[gaps >= count]
-        if len(gaps) and _count_below(other, stiffness, 0.5 * (found[gaps[0] - 1] + found[gaps[0]])) == gaps[0]:
+        if len(found) > count and _all_found(other, stiffness, found[:-1], found[-1], count):
             x = x[:, :count]
             scale = np.einsum("im,im->m", x, stiffness @ x)
             return scale / np.einsum("im,im->m", x, other @ x), x / np.sqrt(scale)
@@ -603,10 +620,7 @@ def _from_zero(other, stiffness, solve, count):
     good = theta[theta > floor * (1 + GAP)]
     if len(good) < count:
         return None
-    inner = np.append(good, floor)
-    gaps = np.flatnonzero(inner[:-1] > (1 + GAP) * inner[1:]) + 1
-    top = gaps[gaps >= count][0]
-    if _count_below(other, stiffness, 2.0 / (inner[top - 1] + inner[top])) != top:
+    if not _all_found(other, stiffness, 1.0 / good, 1.0 / floor, count):
         return None
     x = x[:, :count]
     scale = np.einsum("im,im->m", x, stiffness @ x)
@@ -616,7 +630,7 @@ def _from_zero(other, stiffness, solve, count):
 
 def _shifted_load_factors(stiffness, other, count):
     """(factors, vectors, the reversed factor) as ``lowest_load_factors`` defines them, counted, or None."""
-    factored = _symmetric_factor(stiffness)
+    factored = _symmetric_factor(stiffness, SOUND)
     if factored is None or factored[1]:
         return None
     solve = factored[0].solve
@@ -632,8 +646,8 @@ def _shifted_load_factors(stiffness, other, count):
     if lowest is None:
         return None
     factor, x = lowest
-    reverse, limit = np.nan, factor[0] * (1 + 1e-6)
-    earlier = _count_below(-other, stiffness, limit)
+    reverse, limit = np.nan, factor[0] * (1 + 2e-6)
+    earlier = _count_below(-other, stiffness, limit, factor[0] * (1 + 1e-5))
     if earlier is None:
         return None
     if earlier:
@@ -652,7 +666,8 @@ def lowest_load_factors(model, geometric, count):
     factor, otherwise nan. A large model is solved beside its lowest factors and the factors are counted
     (``_shifted_load_factors``). A small one, and one whose count cannot be confirmed, is searched from zero load:
     -K_sigma x = theta K x with theta = 1/factor, the largest |theta| in growing sets, where a positive theta above the
-    smallest |theta| of its set is a true largest one."""
+    smallest |theta| of its set is a true largest one; what it finds is counted too, and refused when factors are
+    missing or cannot be counted."""
     k, g = reduced(model, model.stiffness), -reduced(model, geometric)
     size = k.shape[0]
     if count > size:
@@ -679,7 +694,11 @@ def lowest_load_factors(model, geometric, count):
                                                   f"{floor:.6g})"))
     if len(good) < count:
         raise ValueError(f"only {len(good)} positive load factor(s) found, fewer than mode_count = {count}")
-    good = good[np.argsort(-theta[good], kind="stable")][:count]
+    good = good[np.argsort(-theta[good], kind="stable")]
+    if not everything and not _all_found(g, k, 1.0 / theta[good], 1.0 / floor, count):
+        raise ValueError(f"the number of load factors up to the one of mode_count = {count} cannot be confirmed: some may be "
+                         "missing; check the supports and the mesh, or ask for another mode_count")
+    good = good[:count]
     negative = theta[theta < 0]
     reverse = np.nan
     if len(negative) and -negative.min() >= theta[good[0]] * (1 - 1e-9):

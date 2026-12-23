@@ -50,7 +50,7 @@ def pencils():
     return {name: make() for name, make in CASES.items()}
 
 
-@pytest.mark.parametrize("count", [1, 7, 20])
+@pytest.mark.parametrize("count", [1, 20, *full(7)])
 @pytest.mark.parametrize("name", CASES)
 def test_q5_the_factors_returned_are_all_there_are(pencils, name, count, monkeypatch):
     k, g, model = pencils[name]
@@ -124,3 +124,84 @@ def test_the_work_does_not_double_with_the_mesh(n, monkeypatch):
     assert pencil._shifted_load_factors(k, g, 1) is not None
     print(n, calls[0])
     assert calls[0] <= 230
+
+
+# -- added after the criteria, before a review: clusters, loads of both signs, sound pivots, refusal
+
+def torsion(mesh, thickness, sign):
+    """(K, -K_sigma) of a closed cylinder under a uniform shear flow, positive and negative factors in pairs."""
+    model = pencil.shell_model(mesh, held=WHOLE, held_vertices=None, isotropic=(1.0, 0.3, thickness, 5 / 6))
+    middle = model.geo.nodes3[model.geo.tri].mean(axis=1)
+    around = np.stack([0 * middle[:, 0], -middle[:, 2], middle[:, 1]], 1)
+    around /= np.linalg.norm(around, axis=1)[:, None]
+    axis, turn = model.geo.frame[:, :2, 0], np.einsum("tac,tc->ta", model.geo.frame[:, :2], around)
+    unit = sign * np.stack([2 * axis[:, 0] * turn[:, 0], 2 * axis[:, 1] * turn[:, 1],
+                            axis[:, 0] * turn[:, 1] + axis[:, 1] * turn[:, 0]], -1)
+    unit = np.repeat(unit[:, None], 7, axis=1)
+    return pencil.reduced(model, model.stiffness), -pencil.reduced(model, pencil.geometric_matrix(model, unit))
+
+
+@pytest.mark.parametrize("name", ["whole", "torsion"])
+def test_the_shapes_of_a_cluster_span_the_dense_solutions_space(name):
+    """Shapes of (nearly) equal factors may mix, so they are compared as a space, not one by one."""
+    k, g = (shell(whole_cylinder(4, 14), WHOLE, 0.05)[:2] if name == "whole" else torsion(whole_cylinder(4, 14), 0.05, 1.0))
+    theta, y = la.eigh(g.toarray(), k.toarray(), subset_by_index=[k.shape[0] - 12, k.shape[0] - 1])
+    exact, y = 1 / theta[::-1], y[:, ::-1]
+    cut = [i for i in range(1, 12) if exact[i] > exact[i - 1] * (1 + 1e-3)]
+    count = cut[2]
+    factor, x, _, _ = pencil.lowest_load_factors(Small(k), -g, count)
+    x = x.T / np.sqrt(np.einsum("im,im->m", x.T, k @ x.T))
+    np.testing.assert_allclose(factor, exact[:count], rtol=1e-9)
+    assert any(b - a > 1 for a, b in zip([0, *cut], cut[:3]))                                      # there is a cluster
+    for a, b in zip([0, *cut], cut[:3]):
+        cosines = np.linalg.svd(y[:, a:b].T @ (k @ x[:, a:b]), compute_uv=False)
+        assert cosines.min() >= 1 - 1e-8
+
+
+def test_torsion_of_either_sense_and_tension():
+    """The shift goes to the lowest positive factor when negative ones lie as near, and nowhere when there is none."""
+    k, g = torsion(whole_cylinder(6, 24), 0.05, 1.0)
+    one, _, _, back = pencil.lowest_load_factors(Small(k), -g, 3)
+    other, _, _, again = pencil.lowest_load_factors(Small(k), g, 3)
+    np.testing.assert_allclose(one, other, rtol=1e-6)
+    assert np.all(one > 0) and (np.isfinite(back) or np.isfinite(again))
+    for a in (one, other):
+        assert negative_pivots(k - a[0] * (1 - 1e-6) * (g if a is one else -g)) == 0
+    k, g, _ = shell(eighth_cylinder(8, 8, 2.0), EIGHTH, 0.05)
+    with pytest.raises(ValueError, match="no positive load factor"):
+        pencil.lowest_load_factors(Small(k), g, 1)                                 # the same cylinder pulled
+
+
+def test_a_count_that_cannot_be_made_is_retried_and_then_refused(pencils, monkeypatch):
+    k, g, _ = pencils["eighth"]
+    factor = pencil.lowest_load_factors(Small(k), -g, 3)[0]
+    original, asked = pencil._symmetric_factor, []
+
+    def first_point_fails(matrix, trusted=None):
+        asked.append(trusted)
+        shifted = [a for a in asked if a is None]
+        return None if trusted is None and len(shifted) == 1 else original(matrix, trusted)
+    monkeypatch.setattr(pencil, "_symmetric_factor", first_point_fails)
+    np.testing.assert_allclose(pencil.lowest_load_factors(Small(k), -g, 3)[0], factor, rtol=1e-9)
+    assert len([a for a in asked if a is None]) >= 2
+
+    monkeypatch.setattr(pencil, "_symmetric_factor", lambda a, trusted=None: original(a, trusted) if trusted else None)
+    with pytest.raises(ValueError, match="cannot be confirmed"):
+        pencil.lowest_load_factors(Small(k), -g, 3)
+
+    def one_more(matrix, trusted=None):
+        lu, below = original(matrix, trusted)
+        return lu, below + (trusted is None)
+    monkeypatch.setattr(pencil, "_symmetric_factor", one_more)
+    with pytest.raises(ValueError, match="cannot be confirmed"):
+        pencil.lowest_load_factors(Small(k), -g, 3)
+
+
+def test_unsound_pivots_go_back_to_the_order_with_pivoting(pencils, monkeypatch):
+    k, g, _ = pencils["eighth"]
+    factor = pencil.lowest_load_factors(Small(k), -g, 3)[0]
+    monkeypatch.setattr(pencil, "SOUND", 1e-30)
+    used, original = [], pencil.splu
+    monkeypatch.setattr(pencil, "splu", lambda a, **options: used.append(bool(options)) or original(a, **options))
+    np.testing.assert_allclose(pencil.lowest_load_factors(Small(k), -g, 3)[0], factor, rtol=1e-9)
+    assert False in used                                                            # the default order, with pivoting
