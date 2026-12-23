@@ -41,6 +41,7 @@
 | 2D 유체–구조 연성, 깊이 1 m당: 변형된 유체 영역의 Taylor–Hood 유동과 평면 변형 St. Venant–Kirchhoff 고체(P2, total Lagrangian)를 분할 Dirichlet–Neumann 반복으로 연성; 정상은 Aitken 완화(Turek–Hron FSI1 벤치마크), 비정상은 BDF2 ALE 유동, Newmark 고체, IQN-ILS(가장 성긴 격자의 FSI3) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [계약과 검증](fsi.md) | — |
 | 2D 정상 층류 자연 대류(Boussinesq), 깊이 1 m당: 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 옆면을 데운 정사각 공동 Ra 1e3–1e6; 온도에 따른 점성과 열전도율을 법칙으로(`galerkin.property_laws`: Sutherland, 일반 법칙, physmat 표) | `galerkin.buoyant_flow.solve_buoyant_flow` | [계약과 검증](buoyant_flow.md) | — |
 | 2D 과도 층류 자연 대류(Boussinesq), 깊이 1 m당: 정상 엔진의 이산화에 시간은 후진 Euler 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간에 따른 경계 자료와 열원, BDF2를 이어 가는 재시작, 단계마다 탐침과 열률 | `galerkin.transient_buoyant_flow.solve_transient_buoyant_flow` | [계약과 검증](transient_buoyant_flow.md) | — |
+| 2D 정상 층류의 가변 밀도 이상기체 자연 대류(저마하), 깊이 1 m당: rho = P/(R T), 닫힌 유체 부분마다 질량으로 정하거나 주는(환기) 열역학적 압력 하나, 고체 전도가 있는 Taylor–Hood 유동과 P2 온도, 테두리 압력 미지수가 있는 전체 Newton과 중력 이어 풀기; ε 0.6의 Le Quéré 외(2005) 공동 | `galerkin.low_mach_buoyant_flow.solve_low_mach_buoyant_flow` | [계약과 검증](low_mach_buoyant_flow.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | 3D 정상 유체–구조 연성: 변형된 유체 영역의 Taylor–Hood 유동과 초탄성 고체(기본값 St. Venant–Kirchhoff; P2, total Lagrangian)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복으로 연성; 전달은 경계면 꼭짓점의 선형 보간과 그 전치; 돌출한 Turek–Hron FSI1 판재와 덕트 속 Richter 판 | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [계약과 검증](fsi3d.md) | — |
 | 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
@@ -517,6 +518,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정상 자연 대류(Boussinesq): 연성 Newton, 이어 풀기, 데운 공동](buoyant_flow.md).
 
 [2D 과도 자연 대류(Boussinesq): BDF2, 단계마다 Newton, 재시작, 8:1 공동 연구](transient_buoyant_flow.md).
+
+[2D 저마하 기체 자연 대류: 가변 밀도, 닫힌 부분마다의 열역학적 압력, 비-Boussinesq 공동](low_mach_buoyant_flow.md).
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 정상 유체–구조 연성: 초탄성 고체, 전치 경계면 전달의 분할 연성, FSI1 판재와 Richter 판](fsi3d.md).
