@@ -18,7 +18,8 @@ import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
 const format=n=>Number(n.toPrecision(6)).toString();
-function depth(doc){const e=doc.commands.find(c=>c.op==='extrude');return e?e.depth*CAD_UNITS[doc.unit]:null;}
+// the extrusion depth a part document's field is headed with; an assembly (no commands of its own, version 13) has none
+function depth(doc){const e=(doc.commands??[]).find(c=>c.op==='extrude');return e?e.depth*CAD_UNITS[doc.unit]:null;}
 const isV3=r=>cadResultName(r?.result)==='cad-steady-heat-v4';
 /** The temperature range of a record: version 4 and 5 values carry it, -v3 per body. */
 function range(v){
