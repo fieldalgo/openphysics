@@ -46,6 +46,7 @@ class SectionField:
     displacement: np.ndarray
     temperature_delta: np.ndarray | None
     expansion: np.ndarray | None
+    swelling: tuple | None = None       # (nodal field, coefficient per tetrahedron) of a second free strain
 
     @property
     def mesh(self):
@@ -73,6 +74,8 @@ class SectionField:
             elastic -= theta[:, None, None] * np.eye(3)
         elif self.expansion is not None:                    # the thermal strain itself, given per tetrahedron
             elastic -= self.expansion[element_ids, None, None] * np.eye(3)
+        if self.swelling is not None:
+            elastic -= self._nodal_strain(self.swelling, element_ids, barycentric)[:, None, None] * np.eye(3)
         return (2 * space.shear[element_ids, None, None] * elastic
                 + (space.lame[element_ids] * np.trace(elastic, axis1=1, axis2=2))[:, None, None] * np.eye(3))
 
@@ -89,4 +92,21 @@ class SectionField:
                 theta = local[:, 0] + np.einsum("na,na->n", shape[:, 1:], local[:, 1:] - local[:, :1])
                 theta = theta[:, None]
             elastic = elastic - theta * self.expansion[element_ids]
+        if self.swelling is not None:
+            elastic = elastic - self._nodal_strain(self.swelling, element_ids, barycentric)
         return _anisotropic3d.stress_tensor(self.space.tensor[element_ids], elastic)
+
+    def _nodal_strain(self, term, element_ids, barycentric):
+        """Coefficient times the interpolated nodal field, (n,) or (n, 6); a vertex field on ten-node tetrahedra is
+        linear in each of them."""
+        field, coefficient = term
+        space = self.space
+        nodes, shape = space.tets[element_ids], barycentric
+        if space.basis is not None and len(field) != len(space.mesh.nodes):
+            shape, _ = space.basis(barycentric)
+        else:
+            nodes = nodes[:, :4]
+        local = field[nodes]
+        value = local[:, 0] + np.einsum("na,na->n", shape[:, 1:], local[:, 1:] - local[:, :1])
+        scale = coefficient[element_ids]
+        return value * scale if scale.ndim == 1 else value[:, None] * scale

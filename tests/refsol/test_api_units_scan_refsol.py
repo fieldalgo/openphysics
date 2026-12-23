@@ -595,6 +595,21 @@ def _anisotropic_case(name, **kwargs):
     return make
 
 
+def _moisture_case(name, **kwargs):
+    def make():
+        from refsol import moisture
+        return getattr(moisture, name), dict(kwargs)
+    return make
+
+
+_SHEETS = dict(points=[0.5], thickness=(1.0, 0.7), diffusion_coefficient=(1.0, 3.0),
+               saturated_moisture_concentration=(4.0, 10.0))
+STRING_CASES.update({
+    "refsol.moisture:two_layer_uptake": _moisture_case("two_layer_uptake", **_SHEETS, time=0.5),
+    "refsol.moisture:two_layer_steady": _moisture_case("two_layer_steady", **_SHEETS, relative_humidity=(1.0, 0.2)),
+    "refsol.moisture:one_sided_uptake": _moisture_case("one_sided_uptake", points=[0.5], thickness=1.0,
+                                                       diffusion_coefficient=1.0, time=0.5, strain=1e-3),
+})
 _STIFF = [[float(i == j) for j in range(6)] for i in range(6)]
 _AT = dict(points=[[1.5, 0.0, 0.0]], elasticity_tensor=_STIFF)
 STRING_CASES.update({
