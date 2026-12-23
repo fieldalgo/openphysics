@@ -1715,9 +1715,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'not_built' && p.condition && p.face)
         return pair(`Condition ${p.condition} of study ${study} is on face ${p.face}, which touches a body the study leaves out; a support or load there is not built yet. Move the condition to a face that touches no left-out body, or tick that body under Bodies solved.`,
           `스터디 ${study}의 조건 ${p.condition}이(가) 스터디가 빼는 바디에 닿는 면 ${p.face}에 있습니다. 그곳의 지지나 하중은 아직 만들어지지 않았습니다. 빼낸 바디에 닿지 않는 면으로 조건을 옮기거나, 푸는 바디에서 그 바디를 체크하세요.`, false);
+      // section 18: a study that lists its bodies on several meshes (version 15 section 8) is not built
       if (p.reason === 'not_built')
-        return pair(`Study ${study} lists the bodies of its elastic solve, and solving on some of the bodies is not built yet. Tick every body under Bodies solved to solve the whole model.`,
-          `스터디 ${study}이(가) 탄성 풀이의 바디를 나열하지만, 일부 바디만 푸는 기능은 아직 만들어지지 않았습니다. 푸는 바디에서 모든 바디를 체크해 모델 전체를 푸세요.`, false);
+        return pair(`Study ${study} lists the bodies of its elastic solve and is meshed on several meshes (its heat or electric mesh differs from its own); solving on some of the bodies with several meshes is not built yet. Give the study one mesh, or tick every body under Bodies solved.`,
+          `스터디 ${study}이(가) 탄성 풀이의 바디를 나열하면서 여러 메시로 나뉩니다(열이나 전기 메시가 자신의 메시와 다름). 여러 메시에서 일부 바디만 푸는 기능은 아직 만들어지지 않았습니다. 스터디에 메시를 하나만 주거나, 푸는 바디에서 모든 바디를 체크하세요.`, false);
       if (p.reason === 'condition')
         return pair(`Condition ${p.condition ?? '?'} has face ${p.face ?? '?'} on ${p.body ?? 'a body'}, which the study leaves out, beside faces on bodies it solves, so its load would be shared over fewer faces than chosen. Take ${p.body ?? 'that body'} into the study, or split the condition by body.`,
           `조건 ${p.condition ?? '?'}은(는) 스터디가 빼는 ${p.body ?? '바디'}에 있는 면 ${p.face ?? '?'}와(과) 푸는 바디의 면을 함께 가져, 하중이 고른 면보다 적은 면에 나뉩니다. ${p.body ?? '그 바디'}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`, false);
