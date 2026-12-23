@@ -40,7 +40,8 @@ function host(html){
   const [,close,tag,rest]=m;
   if(close){if(tag==='form')form=null;if(tag==='select')sel=null;continue;}
   const el=element(tag,attrsOf(rest));
-  if(tag==='form'){forms.push(el);form=el;all.push(el);continue;}
+  // its controls never read as unchanged, so that the edit behind each form is still made and must be none
+  if(tag==='form'){el.elements=[{name:'any',value:'',defaultValue:null}];forms.push(el);form=el;all.push(el);continue;}
   if(tag==='option'){if(sel){sel.options.push(el);if('selected' in el.attrs)sel.value=el.attrs.value??'';}continue;}
   if(tag==='select'){el.options=[];sel=el;}
   all.push(el);if(form)form.children.push(el);
