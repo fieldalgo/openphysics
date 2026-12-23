@@ -339,3 +339,102 @@ def test_f34_a_direct_kinds_smallest_example_reaches_no_iterative_solver(monkeyp
         assert shipped, f"{kind} has no shipped example of its own"
         smallest = min(shipped, key=lambda d: len(str(d)))
         optimization._run_point(smallest, None)
+
+
+# -- F26, F28: parameters seen only as a ratio (point 2) ----------------------------------------------------------
+
+PROBES = [[f"{x} mm", f"{y} mm"] for x, y in [(4, 5), (8, 5), (10, 5), (12, 5), (16, 5), (10, 2), (10, 8)]]
+HOST_INCLUSION = {"openphysics": "0.3", "name": "host and inclusion",
+                  "geometry": {"length_unit": "mm", "depth": None,
+                               "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10},
+                               "background": {"material": "host"},
+                               "shapes": [{"name": "inclusion", "type": "circle", "cx": 10.0, "cy": 5.0, "r": 3.0,
+                                           "material": "inclusion"}]},
+                  "materials": {"host": {"thermal_conductivity": "1 W/(m K)"},
+                                "inclusion": {"thermal_conductivity": "5 W/(m K)"}},
+                  "physics": {"heat": {"type": "thermal.steady2d",
+                                       "prescribed_temperature": {"left": "400 K", "right": "300 K"}}},
+                  "mesh": {"element_size": "1 mm"},
+                  "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature", "points": PROBES}]}}
+HOST_STARTS = [(0.1, 0.1), (0.2, 0.1), (1, 1), (10, 10), (100, 50), (300, 300)]
+
+
+def host_fit(start, variant):
+    values = optimization._run_point(HOST_INCLUSION)["derived"]["T"]["value"]
+    if variant == "noisy":
+        import numpy as np
+        values = list(np.array(values) + np.random.default_rng(0).normal(0, 0.05, len(values)))
+    sigma = None if variant == "exact" else 0.05
+    data = [{"name": f"T{i}", "result": f"derived.T[{i}]", "value": float(v), "unit": "K",
+             **({} if sigma is None else {"sigma": sigma})} for i, v in enumerate(values)]
+    spec = {"parameters": [{"name": n, "path": f"materials.{m}.thermal_conductivity", "lower": "0.01 W/(m K)",
+                            "upper": "400 W/(m K)", "start": f"{s} W/(m K)"}
+                           for n, m, s in (("kh", "host", start[0]), ("ki", "inclusion", start[1]))],
+            "data": data, "jacobian": {"scheme": "central"}}
+    return fit(spec, model=HOST_INCLUSION)
+
+
+def no_interval(result):
+    return all(p["interval"] is None for p in result.parameters)
+
+
+def test_f26_a_host_and_inclusion_seen_only_by_their_ratio_get_no_interval():
+    result = host_fit((0.1, 0.1), "exact")
+    assert no_interval(result), [(p["value"], p["interval"]) for p in result.parameters]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("variant", ["exact", "sigma", "noisy"])
+@pytest.mark.parametrize("start", HOST_STARTS)
+def test_f26_a_host_and_inclusion_get_no_interval_from_any_start(start, variant):
+    result = host_fit(start, variant)
+    assert no_interval(result), [(p["value"], p["interval"]) for p in result.parameters]
+
+
+TRANSIENT_SLAB = {"openphysics": "0.3", "name": "transient slab",
+                  "geometry": {"length_unit": "mm", "depth": None,
+                               "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 2},
+                               "background": {"material": "wall"}},
+                  "materials": {"wall": {"thermal_conductivity": "2 W/(m K)",
+                                         "volumetric_heat_capacity": "2e6 J/(m^3 K)"}},
+                  "physics": {"heat": {"type": "thermal.transient2d", "initial_temperature": "300 K",
+                                       "prescribed_temperature": {"left": {"unit": "K", "values": [300, 400, 400, 400,
+                                                                                                    400, 400, 400]}}}},
+                  "mesh": {"element_size": "1 mm"},
+                  "study": {"type": "transient", "time": {"unit": "s", "values": [0, 10, 20, 40, 60, 80, 100]}},
+                  "results": {"derived": [{"name": "T", "type": "probe", "field": "temperature",
+                                           "points": [[f"{x} mm", "1 mm"] for x in (2, 5, 8, 12, 16)]}]}}
+
+
+def slab_k_c_fit(start, noisy):
+    import numpy as np
+    values = np.array(optimization._run_point(TRANSIENT_SLAB)["derived"]["T"]["value"])
+    if noisy:
+        values = values + np.random.default_rng(0).normal(0, 0.05, values.size)
+    data = [{"name": f"T{i}", "result": f"derived.T[{i}]", "value": float(v), "unit": "K",
+             **({"sigma": 0.05} if noisy else {})} for i, v in enumerate(values)]
+    spec = {"parameters": [{"name": "k", "path": "materials.wall.thermal_conductivity", "lower": "0.1 W/(m K)",
+                            "upper": "100 W/(m K)", "start": f"{start[0]} W/(m K)"},
+                           {"name": "c", "path": "materials.wall.volumetric_heat_capacity", "lower": "1e5 J/(m^3 K)",
+                            "upper": "1e8 J/(m^3 K)", "start": f"{start[1]} J/(m^3 K)"}], "data": data}
+    return fit(spec, model=TRANSIENT_SLAB)
+
+
+def test_f28_a_transient_slab_seen_only_by_k_over_c_gives_no_interval():
+    result = slab_k_c_fit((1, 1e6), noisy=False)
+    assert no_interval(result), [(p["value"], p["interval"]) for p in result.parameters]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("noisy", [False, True])
+@pytest.mark.parametrize("start", [(1, 1e6), (10, 1e6), (0.5, 5e6)])
+def test_f28_a_transient_slab_gives_no_interval_from_any_start(start, noisy):
+    result = slab_k_c_fit(start, noisy)
+    assert no_interval(result), [(p["value"], p["interval"]) for p in result.parameters]
+
+
+def test_f29_a_well_determined_document_fit_keeps_its_intervals_and_the_probe_costs_at_most_2n_runs():
+    result = fit({"parameters": [dict(E)], "data": cantilever_rows()}, model=CANTILEVER)
+    assert result.status == "converged" and result.parameters[0]["interval"] is not None
+    probe = result.identifiability["probe"]
+    assert probe and probe[0]["verdict"] == "pass" and result.identifiability["probe_runs"] <= 2

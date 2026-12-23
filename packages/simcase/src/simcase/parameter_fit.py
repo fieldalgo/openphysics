@@ -90,6 +90,15 @@ CONVERGED_STEP = 0.1
 #: at the optimum, the step of parameter j is h x max(|value_j|, VALUE_STEP_FLOOR x range_j) in SI (amendment 5,
 #: section 3): relative to the value, not to the bounds
 VALUE_STEP_FLOOR = 1e-3
+#: the chi-square probe (amendment 5, section 2; 5a): a move of PROBE_T predicted standard deviations along each
+#: weakest direction must raise chi^2 by at least its prediction / PROBE_FACTOR; at least PROBE_MIN_STEPS steps long
+PROBE_T = 2.0
+PROBE_FACTOR = 4.0
+PROBE_MIN_STEPS = 10.0
+#: a rise below PROBE_NOISE x (output noise x |model / w|)^2 counts as no rise
+PROBE_NOISE = 100.0
+#: (post hoc, addendum 5c) a move whose predicted rise is below PROBE_LIFT x that floor is lengthened to it
+PROBE_LIFT = 100.0
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
 MISFIT_PROBABILITY = 0.01
 MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
@@ -2060,6 +2069,116 @@ def _polish(model: _Model, best: dict, parameters, jacobian_at, rounds: int = 3)
         best["polished"] = best.get("polished", 0) + 1     # the start's own cost stays the search's
 
 
+def _probe(model: "_Model", parameters, x, J, r, model_values, trial: list, out: dict, settings: dict,
+           jac: dict) -> None:
+    """The chi-square probe (amendment 5, section 2, with 5a): along each eigen-direction of the correlation of the
+    determined free parameters ``trial``, weakest first, move by PROBE_T predicted standard deviations (at least
+    PROBE_MIN_STEPS difference steps; shortened to the box) and compare chi^2's rise with ||J d||^2. A direction whose
+    rise is below the prediction / PROBE_FACTOR on a tested side, or that cannot move either way, makes its members
+    not determined; probing stops at the first direction that passes. At most two runs per direction."""
+    import numpy as np
+    names = [p.name for p in parameters]
+    ranges = np.array([p.range for p in parameters])
+    began = time.perf_counter()
+    cov = (_covariance(J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"])[0] if model.single else
+           _multi_covariance(model, J, trial, np.linalg.norm(J, axis=0), r, settings["absolute"])[0])
+    se = np.sqrt(np.maximum(np.diag(cov), 0.0))
+    record = out["identifiability"].setdefault("probe", [])
+    out["identifiability"]["probe_rule"] = {"t": PROBE_T, "factor": PROBE_FACTOR, "min_steps": PROBE_MIN_STEPS,
+                                            "noise": PROBE_NOISE}
+    if model.single:
+        weights = np.array([model.data_scale if row.sigma_si is None else row.sigma_si for row in model.rows])
+    else:
+        weights = np.array([cv.data_scale if row.sigma_si is None else row.sigma_si
+                            for cv in model.curves for row in cv.rows]) / np.sqrt(model.row_weight())
+    floor = PROBE_NOISE * (jac["output_noise"] * float(np.linalg.norm(model_values / weights))) ** 2
+    base = float(r @ r)
+    safe = np.where(se > 0, se, 1.0)
+    rho = cov / np.outer(safe, safe)
+    values, vectors = np.linalg.eigh(rho)
+    order = np.argsort(values)[::-1]
+    x = np.asarray(x, dtype=float)
+    runs_before = model.runs
+    for k in order:
+        u = vectors[:, k] * (1.0 if vectors[np.argmax(np.abs(vectors[:, k])), k] >= 0 else -1.0)
+        move_si = np.zeros(len(parameters))
+        for a, j in enumerate(trial):
+            move_si[j] = PROBE_T * math.sqrt(max(values[k], 0.0)) * se[a] * u[a]
+        move = move_si / ranges                       # scaled
+        if not np.any(move):
+            for a, j in enumerate(trial):
+                move[j] = u[a] * PROBE_MIN_STEPS * jac["step"]
+        # (post hoc, addendum 5c) lengthen the move only until its predicted rise is PROBE_LIFT x the noise floor
+        rise = float(np.sum((J @ (move * ranges)) ** 2))
+        target = PROBE_LIFT * floor
+        if 0 < rise < target:
+            move = move * math.sqrt(target / rise)
+        members = [names[j] for a, j in enumerate(trial) if abs(u[a]) > DIRECTION_WEIGHT]
+        sides, verdict = [], "pass"
+        for sign in (1.0, -1.0):
+            d = sign * move
+            # the largest fraction of the move that stays in the box [0, 1]
+            fraction = 1.0
+            for j in range(len(d)):
+                if d[j] > 0:
+                    fraction = min(fraction, (1.0 - x[j]) / d[j])
+                elif d[j] < 0:
+                    fraction = min(fraction, (0.0 - x[j]) / d[j])
+            fraction = max(fraction, 0.0)
+            if fraction <= 0.0:
+                sides.append({"sign": sign, "fraction": 0.0, "tested": False})
+                continue
+            point = np.clip(x + fraction * d, 0.0, 1.0)
+            step_si = (point - x) * ranges
+            predicted = float(np.sum((J @ step_si) ** 2))
+            got = model.evaluate([point])[0]
+            observed = float(got @ got) - base
+            risen = observed if observed > floor else 0.0
+            ok = risen >= predicted / PROBE_FACTOR
+            sides.append({"sign": sign, "fraction": fraction, "tested": True, "predicted": predicted,
+                          "observed": observed, "pass": ok, "steep": observed > PROBE_FACTOR * predicted,
+                          "point": [float(v) for v in point]})
+            if not ok:
+                verdict = "fail"
+        tested = [s for s in sides if s["tested"]]
+        if not tested:
+            verdict = "fail"
+        # (post hoc, addendum 5c) chi^2 falls along the move by more than its predicted rise / PROBE_FACTOR: the
+        # search stopped before the optimum
+        fall = [s for s in tested if s["observed"] < -s["predicted"] / PROBE_FACTOR]
+        if fall and "stopped_early" not in out:
+            better = min(fall, key=lambda s: s["observed"])
+            at = ", ".join(f"{p.name} = {_start_text(p, better['point'][j])}" for j, p in enumerate(parameters))
+            out["stopped_early"] = (f"the search stopped before the optimum: chi^2 falls by {-better['observed']:.3g} "
+                                    f"along {', '.join(members)} (the probe); fit again from the better point the "
+                                    f"probe found: {at}")
+        record.append({"direction": {names[j]: float(u[a]) for a, j in enumerate(trial)}, "t": PROBE_T,
+                       "sides": sides, "verdict": verdict, "members": members})
+        if verdict == "pass":
+            break
+        out["in_undetermined"].update(members)
+        worst = min(tested, key=lambda s: s["observed"] / s["predicted"] if s["predicted"] > 0 else 0.0) if tested \
+            else None
+        words = ("chi^2 rises by {o:.3g} instead of {p:.3g} along {names}: the data do not determine them separately"
+                 .format(o=worst["observed"], p=worst["predicted"], names=", ".join(members)) if worst is not None
+                 else f"{', '.join(members)} cannot move either way within the bounds: not determined")
+        out["not_determined"].append({"ratio": None if worst is None or worst["predicted"] <= 0 else
+                                      float(worst["observed"] / worst["predicted"]), "threshold": 1.0 / PROBE_FACTOR,
+                                      "probe": words, "parameters": members,
+                                      "scaled": {names[j]: float(u[a]) for a, j in enumerate(trial)},
+                                      "si": {names[j]: float(u[a]) for a, j in enumerate(trial)}})
+    out["identifiability"]["probe_runs"] = model.runs - runs_before
+    model.probe_seconds = getattr(model, "probe_seconds", 0.0) + time.perf_counter() - began
+
+
+def _start_text(p: "_Parameter", u: float) -> str:
+    """A parameter's value at the scaled point ``u`` as a spec's start would take it."""
+    si = p.si(u)
+    if p.path is None or p.bare:
+        return f"{float(si):.10g}"
+    return repr(p.text(si))
+
+
 def _value_factors(parameters, x):
     """max(|value_j| / range_j, VALUE_STEP_FLOOR) of each parameter at the scaled point ``x``."""
     import numpy as np
@@ -2134,6 +2253,9 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
         for a, j in enumerate(trial):
             if drift.get(names[j], 0.0) > math.sqrt(provisional[a, a]):
                 out["in_undetermined"].add(names[j])
+    trial = [j for j in range(n) if names[j] not in out["in_undetermined"] and out["side"][j] == 0]
+    if trial:
+        _probe(model, parameters, x, J, r, model_values, trial, out, settings, jac)
     withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
     free = [j for j in range(n) if j not in withheld]
     out["conditional_on"] = [names[j] for j in withheld]
@@ -2360,6 +2482,9 @@ class FitResult:
             lines.append(f"  the others' covariance is conditional on {', '.join(self.conditional_on)} held at the "
                          "fitted value")
         for d in self.not_determined:
+            if d.get("probe"):
+                lines.append(f"  not determined by the data: {d['probe']}")
+                continue
             combo = " + ".join(f"{v:.3g} {k}" for k, v in d["scaled"].items())
             lines.append(f"  not determined by the data: {combo} (scaled; singular value ratio {d['ratio']:.2g})")
         for c in self.strongly_correlated:
@@ -2744,7 +2869,8 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      None if unc is None else unc["dof"], None if unc is None else unc["scale"],
                      None if unc is None else unc["quantile"], [] if unc is None else unc["conditional_on"],
                      dict(jac), starts, m.runs, m.history,
-                     {"total_seconds": total, "run_seconds": m.run_seconds}, document,
+                     {"total_seconds": total, "run_seconds": m.run_seconds,
+                      "probe": getattr(m, "probe_seconds", 0.0)}, document,
                      {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning,
                      FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents,
                      m.warnings_list(x), INTERVAL_NOTE if any(cv.function is None for cv in m.curves) else None)

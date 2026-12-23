@@ -752,12 +752,14 @@ def test_a_csv_row_refusal_names_its_real_line_after_a_blank_line(tmp_path):
 
 def test_limit_a_far_bound_on_a_nonlinear_parameter_is_not_called_converged():
     # the docs' Limits: the step is a fraction of the range, so b with an upper bound of 1e10 gets a coarse step and
-    # the search ends far from the truth; the convergence check says so instead of "converged"
+    # the search ends far from the truth; chi^2 falls along the probe, which says so instead of "converged" and names
+    # the better point (amendment 5d; the words were "Gauss-Newton step" before the probe)
     y = np.exp(-2 * T) + np.random.default_rng(0).normal(0, SIGMA, T.size)
     result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 2},
                                  {"name": "b", "lower": 0.5, "upper": 1e10, "start": 1}], "data": rows(y, SIGMA)},
                  model=decay)
-    assert result.status == "not_converged" and "Gauss-Newton step" in result.message
+    assert result.status == "not_converged" and "(the probe); fit again from the better point" in result.message
+    assert "a = " in result.message and "b = " in result.message
 
 
 
@@ -1108,3 +1110,65 @@ def test_f30b_the_reviews_coverage_case_central_at_upper_100():
 def test_f30b_the_reviews_coverage_case_in_200_draws(scheme, noise, upper):
     hit, ratio = growth_coverage(scheme, noise, upper, range(200))
     assert 181 <= hit <= 199 and 0.9 <= ratio <= 1.1, (hit, ratio)
+
+
+# -- F27 a product: only a b is seen (fit amendments 5, 5b, 5d; point 2) --------------------------------------------
+
+PRODUCT_STARTS = [(0.5, 0.5), (1, 3), (3, 1), (0.2, 5), (5, 0.2), (2, 2)]
+
+
+def product_intervals(scheme, seeds):
+    """Fits of y = exp(-a b t), sigma 1e-6, a, b in [0.01, 400], from the six starts; the fits that give an interval."""
+    given = []
+    for seed in seeds:
+        y = np.exp(-2 * T) + np.random.default_rng(seed).normal(0, 1e-6, T.size)
+        for a0, b0 in PRODUCT_STARTS:
+            result = fit({"parameters": [{"name": "a", "lower": 0.01, "upper": 400, "start": a0},
+                                         {"name": "b", "lower": 0.01, "upper": 400, "start": b0}],
+                          "data": rows(y, 1e-6), "jacobian": {"scheme": scheme}},
+                         model=lambda p: {"y": np.exp(-p["a"] * p["b"] * T)})
+            if any(p["interval"] is not None for p in result.parameters):
+                given.append((seed, a0, b0, result.status, [p["interval"] for p in result.parameters]))
+    return given
+
+
+def test_f27_a_product_gives_no_interval_for_either_factor():
+    assert product_intervals("central", range(2)) == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["forward", "central"])
+def test_f27_a_product_gives_no_interval_from_any_start_or_seed(scheme):
+    assert product_intervals(scheme, range(4)) == []
+
+
+def review_product(upper, noise, scheme):
+    """The review's product case: rng seed 3, 24 draws, sigma 1e-3, log-uniform starts on [0.3, 5]; the fits that
+    give an interval for a or b."""
+    rng = np.random.default_rng(3)
+    given = []
+    for _ in range(24):
+        a0 = float(np.exp(rng.uniform(np.log(0.3), np.log(5))))
+        b0 = float(np.exp(rng.uniform(np.log(0.3), np.log(5))))
+        y = np.exp(-2 * T) + rng.normal(0, 1e-3, 20)
+        jacobian = {"scheme": scheme, **({} if noise is None else {"output_noise": noise})}
+        result = fit({"parameters": [{"name": "a", "lower": 0, "upper": upper, "start": a0},
+                                     {"name": "b", "lower": 0, "upper": upper, "start": b0}],
+                      "data": [{"name": f"r{i}", "result": f"y[{i}]", "value": float(v), "sigma": 1e-3}
+                               for i, v in enumerate(y)], "jacobian": jacobian},
+                     model=lambda p: {"y": np.exp(-p["a"] * p["b"] * T)})
+        if any(p["interval"] is not None for p in result.parameters):
+            given.append((a0, b0, result.status))
+    return given
+
+
+def test_f27b_the_reviews_product_case_central_at_upper_100():
+    assert review_product(100, 1e-6, "central") == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("upper, noise, scheme", [(u, n, "forward") for n in (1e-6, 1e-8, 1e-10, 1e-12, None)
+                                                  for u in (10, 30, 100, 1000)]
+                         + [(u, n, "central") for n in (1e-6, 1e-12) for u in (30, 100)])
+def test_f27b_the_reviews_product_case_in_every_configuration(upper, noise, scheme):
+    assert review_product(upper, noise, scheme) == []
