@@ -1,0 +1,101 @@
+# Stress intensity factors of a crack in a box (`mechanics.crack3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_crack3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.crack3d` computes the J-integral and the stress intensity factors K_I, K_II and K_III along the front of one planar crack in a box of one isotropic material. You give the box, the crack's shape and size, the supports and the loads. The run makes the mesh, so you need no mesher and no slit mesh of your own. It solves linear elasticity on ten-node tetrahedra and evaluates [`galerkin.fracture3d.crack_front_integrals`](../galerkin/fracture3d.md). It runs from Python and the command line; Studio does not open it.
+
+The example [`surface_crack_plate.json`](../../../examples/simcase/surface_crack_plate.json) is half of a steel plate, 60 × 10 × 60 mm, with a surface crack 3 mm deep and 10 mm long under 100 MPa tension. The largest K_I is 8.44 MPa·m^(1/2), at the deepest point, within 2.1 % of a published equation. It takes about 25 s on one thread.
+
+```sh
+python -m simcase run examples/simcase/surface_crack_plate.json
+```
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/surface_crack_plate.json"))
+result.front.position                                # (P, 3) m, the vertices of the crack front in order
+result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first integration tube; nan at a free surface
+```
+
+## The crack
+
+The geometry is one `3d` component with a `domain`, a `background` material and no features. The crack is `physics.<n>.crack`. Its plane is normal to `normal` (`"x"`, `"y"` or `"z"`) and must lie inside the box.
+
+| `shape` | Keys | The crack |
+|---|---|---|
+| `"elliptical"` | `position` (the centre), `semi_axes` (a length for each of the two axes of the crack plane) | **embedded** when the centre is inside the box, **a surface crack** when it is on a side |
+| `"through"` | `mouth_face`, `mouth_position` (a point of the crack on that side), `length` | from one side inwards with a straight front, across the whole width |
+
+**Symmetry planes.** A `"roller"` on a side makes it a symmetry plane. Put the centre of an elliptical crack on such a side to model half of it, or on the edge of two to model a quarter. The example does this with `x0`. A centre on an edge without a roller would be a corner crack, which is refused.
+
+`integration_annulus_radii` is optional: pairs [inner, outer] of tube radii around the front. By default there are two tubes. The larger one has the outer radius r = min(0.6 of the smaller semi-axis or of the length, 0.85 of the front's smallest radius of curvature, 0.9 of the distance to the nearest side). They are (r/2, r) and (r/2, 0.75 r).
+
+## Mesh, supports and loads
+
+- **`mesh.element_size`** (required) is the size at the crack front. Elements grow away from it. The first layer must fit inside the tubes, so the size may be at most about r/2.9. A larger one is refused with the largest size that works.
+- **`supports`**: `{side: "fixed" | "roller"}` on the sides `x0` to `z1`. You may leave motions of the box free if the loads balance along them. The run then holds the box at corners, where the reaction is zero. That is the right model of a plate pulled at both ends: a fixed end keeps the plate from narrowing and changes K (by 5 % for a crack 5 radii away).
+- **`traction`** and **`gauge_pressure`** by side. Other sides and the crack's faces are free. Body forces, loads on the crack's faces, prescribed motion and heat are refused.
+
+The limit is 820,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`).
+
+## Results
+
+`fields.npz` holds the mesh, `displacement`, `stress` and the nodal forces, and along the front:
+
+| Array | Meaning |
+|---|---|
+| `front_position`, `front_arc_length`, `front_node_ids` | the P vertices of the front, in order |
+| `opening_`, `sliding_`, `tearing_stress_intensity_factor` | K_I, K_II, K_III, one row for each tube |
+| `j_integral`, `energy_release_rate` | J, and the same from K |
+| `front_end_condition` | 0 no end, 1 `symmetry_plane`, 2 `free_surface`, 3 `loaded_face`, 4 `unevenly_held_face` |
+
+`summary.json` gives the largest value of each with its position, `front_ends` with the condition of each end, `published_comparison` and `warnings`.
+
+**At a free surface K has no meaning.** Where the front meets a free side the singularity is not the square-root one. The values at that vertex are nan, the end is marked `free_surface`, and the log and the summary say that the largest K leaves it out. The vertices next to it still have values, but they depend on the element size more than the others. The same holds for an end on a loaded side.
+
+**These are values at single vertices**, not the averages that `galerkin.fracture3d` returns by default. The elements here repeat along the front, so neighbouring vertices do not scatter (by 0.55 % at most in the surface cracks below), and an average would blur a K that varies along the front (by 4.3 % for a circular crack in shear with 16 vertices).
+
+**Comparison with a published equation.** For a surface crack, `published_comparison` gives K_I of Newman and Raju's equation (NASA TM-83200, 1981) at every vertex and the largest difference from it. The authors state about 5 % against their own finite-element results. It is given only within the equation's range:
+
+- equal tension on the two sides parallel to the crack, no other load, no support but the symmetry plane
+- the crack in the middle of the width, a ≤ c, a/c > 0.2, c/b < 0.5, and at least b from the loaded sides (a depth, c half length on the surface, b half width)
+
+Otherwise `available` is false and `reason` says why. The authors' range is wider: it includes a > c and a/c ≤ 0.2, which are not built in.
+
+## Validation
+
+Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_mechanics_crack3d.py`; ν = 0.3, h is `element_size`, Linux, Python 3.12.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| C1 | the run against `solve_elasticity_3d` and `crack_front_integrals` called by the test | identical | identical |
+| C2 | surface cracks against Newman and Raju, h = a/10, π/8 to π/2 from the surface: a/c, a/t = 1, 0.2; 0.6, 0.4; 0.4, 0.6 | 5 % | 1.05, 2.05, 4.04 % |
+| C3 | circular crack, quarter model, tension, box of 16 radii, against the closed form, h = a/5 and a/10 | 2 % at a/10 | 0.45, 0.47 % |
+| C3 | the same, and falling with h | falls | **registered, not met**: 0.45 % then 0.47 % |
+| C4 | crack across the width, a/b = 0.5, plane strain, against Tada's equation, h = a/20 | 1.5 % | 1.41 % |
+| C5 | a quarter against the whole circular crack | 3e-4 with equal elements | 5.8e-3 (the elements differ) |
+| C6 | lengths from 1e-9 to 1e3 m; the box turned to face x and y | 1e-9 | holds |
+| C7 | refusals by code and path | all | all |
+| C8 | K of the two default tubes | 0.5 % | holds; a larger difference warns |
+| C9 | the equation answers just inside its range and not just outside | all | all |
+| C10 | ends marked as free surface and as symmetry plane | all | all |
+
+**C3.** The error does not fall with h. Both errors are already near the influence of the box's finite size, which this comparison with an infinite body includes: in a box of 10 radii the same crack at h = a/5 is 1.04 % off. That reading was made after the result and does not change the verdict.
+
+**C5** has no verdict: the whole crack's mesh is not the quarter's mirrored, so the registered condition does not hold. The test only keeps the difference below 1 %.
+
+Each of these faults, put in on purpose, fails a test: the crack's face tags swapped, the semi-axes swapped, the size check dropped, the mark of symmetry planes dropped, rollers left free, the equation used outside its range, the sign of the pressure, an unbalanced load accepted.
+
+## Limits
+
+- One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces (an overlap is warned about).
+- No crack growth and no life. Use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
+- Not compared with an independent code. Not run on macOS or Windows.
+
+```sh
+python -m pytest -q -m "not slow" tests/simcase/test_mechanics_crack3d.py     # about a minute
+python -m pytest -q -s -m slow tests/simcase/test_mechanics_crack3d.py        # about 5 minutes
+```
