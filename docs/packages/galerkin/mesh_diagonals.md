@@ -18,6 +18,7 @@ mesh = rectangle_mesh(1.0, 1.0, 16, 16, diagonals="alternating")
 |---|---|---|
 | `rectangle_mesh`, `layered_rectangle_mesh` | `"uniform"` (default) or `"alternating"` | an even number of cells along the mirrored direction |
 | `annulus_mesh`, `disk_mesh`, `layered_annulus_mesh` | the same | an even `n_theta`; an odd one is refused |
+| `galerkin.mesh3d.box_mesh` | the same | an even number of cells along each mirrored direction |
 | `parametric_shell_mesh`, the box cavity solvers | always alternating | an even number of cells |
 
 The nodes, boundary tags and regions are the same either way. The defaults have not changed.
@@ -28,6 +29,7 @@ The nodes, boundary tags and regions are the same either way. The defaults have 
   sliding part of a crack's load, a pair of equal frequencies, a symmetric design. For the torque of a rotating machine
   see [there](rotating_machine.md#validation).
 - **Uniform** where the full rotational symmetry of a disk matters: alternating diagonals halve it, from C_n to C_(n/2).
+- **Uniform** for [`galerkin.adaptive3d`](adaptive3d.md), which refines only the plain Kuhn mesh.
 - **Alternating is not more accurate in general.** It removes the asymmetry; the rest of the discretization error stays and
   can be a little larger or smaller. Refine the mesh to reduce it.
 - A steady heat or electric problem on a rectangle without sources gives the same nodal values with both, because the two
@@ -47,9 +49,18 @@ field and its mirror image, over the field's largest value. With alternating dia
 | Waveguide with a square core | `rectangle_mesh`, 16², 32² | effective-index difference of the lowest pair | 2.3e-3, 6.0e-4 |
 | Cantilever, topology optimization | `rectangle_mesh`, 40 × 20, 80 × 40 | density difference, top to bottom | 4.6e-2, 2.2e-2 |
 | Plane wave on a cylinder | `annulus_mesh`, 24 × 128, 48 × 256 | asymmetry of the scattered field | 2.0e-2, 5.2e-3 |
+| Cube pressed on top | `box_mesh`, 4³, 8³ | asymmetry of the displacement | 4.1e-2, 1.6e-2 |
+| Square cantilever, length/width 10 | `box_mesh`, 16 × 2 × 2, 32 × 4 × 4 | relative difference of the first two frequencies | 1.7e-1, 7.0e-2 |
 
 In the scattering case the error against the series falls from 2.50 % to 2.25 % and from 1.31 % to 1.26 %: most of it is
-not the asymmetry.
+not the asymmetry. The square cantilever's frequencies are still far from converged on
+both meshes: the first one is 108 Hz and then 89 Hz with alternating diagonals.
+
+Two examples changed to alternating diagonals on 2026-12-23, and their printed values with them. In
+[`cantilever_random_vibration_3d.py`](../../../examples/galerkin/cantilever_random_vibration_3d.py) the two sideways modes
+took 0.0060 and 0.0021 of the mass under a vertical shake; they now take none. In
+[`substructured_frame_3d.py`](../../../examples/galerkin/substructured_frame_3d.py) the first elastic frequency was 2694 Hz and
+is 2462 Hz. With twice the cells it is 2202 and 2105 Hz, so that example's mesh is coarse in both cases.
 
 Not measured: meshes made by extrusion and the image ball of the open-boundary solvers, which split prisms by the order of
 their nodes.

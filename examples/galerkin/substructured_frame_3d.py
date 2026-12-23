@@ -10,8 +10,8 @@ QUARTER_TURN = np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]])  # 90 degre
 
 
 def frame_modes(kept):
-    base = box_mesh(.06, .06, .02, 6, 6, 2)
-    arm = box_mesh(.09, .02, .02, 9, 2, 2)
+    base = box_mesh(.06, .06, .02, 6, 6, 2, diagonals="alternating")
+    arm = box_mesh(.09, .02, .02, 9, 2, 2, diagonals="alternating")
     placements = [None, (np.eye(3), [.06, .02, 0.]), (QUARTER_TURN, [.04, .06, 0.])]
 
     # The block's nodes under each placed arm root.

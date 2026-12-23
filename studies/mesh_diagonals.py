@@ -14,6 +14,7 @@ import sys
 import numpy as np
 
 from galerkin.mesh import layered_annulus_mesh, rectangle_mesh
+from galerkin.mesh3d import box_mesh
 
 SPLITS = ("uniform", "alternating")
 
@@ -123,6 +124,32 @@ def scatter():
                 asymmetry=abs(w - np.roll(w[:, ::-1], 1, axis=1)).max() / 2 / abs(w).max())
 
 
+def cube():
+    """A cube, bottom clamped, uniform pressure on top."""
+    from galerkin.elasticity3d import solve_elasticity_3d
+    for n in (4, 8):
+        for split in SPLITS:
+            m = box_mesh(1.0, 1.0, 1.0, n, n, n, split)
+            r = solve_elasticity_3d(m, youngs_modulus=1.0, poisson_ratio=0.3, traction={"z1": (0.0, 0.0, -1.0)},
+                                    prescribed_displacement={(int(i), c): 0.0 for i in m.boundary["z0"]
+                                                             for c in range(3)})
+            u = r.displacement.reshape(n + 1, n + 1, n + 1, 3)
+            say("cube", f"{n}x{n}x{n}", split, asymmetry=max(abs(u[..., 0] + u[::-1, ..., 0]).max(),
+                                                              abs(u[..., 2] - u[::-1, ..., 2]).max()) / 2 / abs(u).max())
+
+
+def beam():
+    """A square cantilever, length/width 10: its first two bending modes are one pair."""
+    from galerkin.structural_modes3d import solve_structural_modes_3d
+    for k in (1, 2):
+        for split in SPLITS:
+            m = box_mesh(1.0, 0.1, 0.1, 16 * k, 2 * k, 2 * k, split)
+            f = solve_structural_modes_3d(m, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0, mode_count=2,
+                                          prescribed_displacement={(int(i), c): 0.0 for i in m.boundary["x0"]
+                                                                   for c in range(3)}).frequency
+            say("beam", f"{16 * k}x{2 * k}x{2 * k}", split, first_hz=f[0], pair_difference=f[1] / f[0] - 1)
+
+
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ("block", "ring", "cavity", "guide", "topology", "scatter"):
+    for name in sys.argv[1:] or ("block", "ring", "cavity", "guide", "topology", "scatter", "cube", "beam"):
         globals()[name]()
