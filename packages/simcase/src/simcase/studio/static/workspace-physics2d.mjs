@@ -41,6 +41,8 @@ export const STRINGS=Object.freeze({
   profile_pressure:'contact pressure',probe_at:'at {x} = {xv} m, {y} = {yv} m',profile_axis:'s (m), 0 to {s}',profile_dashed:'dashed',profile_right:'right, dotted',profile_chains:'{n} chain(s)',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
   mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
   marks_legend:'{pair}: {counts}',profile_max:'largest contact pressure {value} {unit}',
+  fields_not_kept_time:'the fields of this instant were not kept',fields_not_kept_sweep:'the fields of this point were not kept',fields_not_kept_path:'the fields of this step were not kept',fields_not_kept_frequency:'the fields of this frequency were not kept',
+  fields_at_time:'fields kept at {n} of {m} instants; the rows and values have every instant',fields_at_sweep:'fields kept at {n} of {m} points; the rows and values have every point',fields_at_path:'fields kept at {n} of {m} steps; the rows and values have every step',fields_at_frequency:'fields kept at {n} of {m} frequencies; the rows, the balance and the graph have every frequency',
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
@@ -77,6 +79,8 @@ export const STRINGS=Object.freeze({
   profile_pressure:'접촉 압력',probe_at:'{x} = {xv} m, {y} = {yv} m에서',profile_axis:'s (m), 0부터 {s}까지',profile_dashed:'점선',profile_right:'오른쪽, 점점선',profile_chains:'사슬 {n}개',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
   mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
   marks_legend:'{pair}: {counts}(절점 수)',profile_max:'가장 큰 접촉 압력 {value} {unit}',
+  fields_not_kept_time:'이 순간의 장은 남기지 않았습니다',fields_not_kept_sweep:'이 점의 장은 남기지 않았습니다',fields_not_kept_path:'이 걸음의 장은 남기지 않았습니다',fields_not_kept_frequency:'이 주파수의 장은 남기지 않았습니다',
+  fields_at_time:'장은 {m}개 순간 중 {n}개만 남김; 행과 값은 모든 순간',fields_at_sweep:'장은 {m}개 점 중 {n}개만 남김; 행과 값은 모든 점',fields_at_path:'장은 {m}걸음 중 {n}걸음만 남김; 행과 값은 모든 걸음',fields_at_frequency:'장은 {m}개 주파수 중 {n}개만 남김; 행, 수지, 그래프는 모든 주파수',
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
@@ -186,9 +190,15 @@ export function checkRecord(r,what='The record'){
  if(given('time')||given('sweep')||given('path')||given('frequency')){
   const t=r.time?.values,k=r.sweep?r.sweep.points.length:r.path?r.path.points.length:r.frequency?r.frequency.values.length:Array.isArray(t)?t.length:0;
   if(!r.sweep&&!r.path&&!r.frequency&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
-  const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
-  for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
-  count(s.vector,'vector');count(s.deformation,'deformation');count(s.contact,'contact');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
+  const s=r.steps??{},count=(list,name,n=k)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==n))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${n}.`);};
+  // steps.fields_at (optional): the instants that hold fields, in order; the fields, vector and deformation steps are
+  // given at those only, every other step list at every instant. Without it every instant holds fields.
+  const at=s.fields_at;
+  if(at!==undefined&&!(Array.isArray(at)&&at.length>0&&at.every((x,i)=>Number.isInteger(x)&&x>=0&&x<k&&(i===0||x>at[i-1]))))
+   fail(`${what}'s steps.fields_at lists the instants that hold fields: whole numbers from 0 to ${k-1}, increasing, at least one.`);
+  const held=at?at.length:k;
+  for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`,held);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
+  count(s.vector,'vector',held);count(s.deformation,'deformation',held);count(s.contact,'contact');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  return r;
@@ -272,7 +282,8 @@ export function rangeOverInstants(whole,name){
  let cache=RANGES.get(whole);if(!cache){cache=new Map();RANGES.set(whole,cache);}
  if(cache.has(name))return cache.get(name);
  let min=Infinity,max=-Infinity;
- for(let k=0;k<instantsOf(whole);k++){const r=atInstant(whole,k);({min,max}=extent(r,name,min,max));}
+ const at=whole.steps?.fields_at;
+ for(let k=0;k<instantsOf(whole);k++){if(at&&!at.includes(k))continue;const r=atInstant(whole,k);({min,max}=extent(r,name,min,max));}
  const out={min,max};cache.set(name,out);return out;
 }
 /** A field's least and largest value, the masked nodes left out (a log field: its positive values only). */
@@ -295,7 +306,7 @@ export function fieldModel(record,name,{range='all'}={}){
  const flat=Number.isFinite(min)&&Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // no value at all: not flat
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
-  ...(f.absent?{absent:true,absentNote:words('last_step_only',{field:f.title})}:{}),
+  ...(f.absent?{absent:true,absentNote:f.absent_note??words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
   out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
@@ -466,15 +477,25 @@ export function atInstant(record,k){
  let cache=INSTANTS.get(record);if(!cache){cache=new Map();INSTANTS.set(record,cache);}
  if(cache.has(k))return cache.get(k);
  const s=record.steps??{};
- const vector=record.vector&&s.vector?{...record.vector,values:s.vector[k]}:record.vector;
+ // steps.fields_at: at an instant without fields the map is empty (no paint, no probe value, no arrows, no
+ // deformation); its rows, values and balance are still the instant's own
+ const at=s.fields_at,j=at?at.indexOf(k):k;
+ if(j<0){const note=words(`fields_not_kept_${axisOf(record)}`);
+  const fields=record.fields.map(f=>({...f,absent:true,absent_note:note}));
+  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
+  const contact=record.contact&&s.contact?{...record.contact,pairs:record.contact.pairs.map((p,i)=>({...p,values:s.contact[k][i]}))}:record.contact;
+  const out={...record,fields,vector:null,boundary,values:s.values?s.values[k]:record.values,instant:k,fieldsKept:false,...(contact?{contact}:{})};
+  delete out.deformation;if(s.balance)out.balance=s.balance[k];
+  Object.defineProperty(out,'whole',{value:record,enumerable:false});cache.set(k,out);return out;}
+ const vector=record.vector&&s.vector?{...record.vector,values:s.vector[j]}:record.vector;
  // a field may have no value at some instants (no_value_at: a transient potential's start at t = 0): it is drawn grey
  // and probed as no value there, through a mask over everything, and left out of the range over instants
  const none={},fields=record.fields.map(f=>{const g=f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
-  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
+  s.fields?.[f.name]?{...f,values:s.fields[f.name][j]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
   if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
  const contact=record.contact&&s.contact?{...record.contact,pairs:record.contact.pairs.map((p,i)=>({...p,values:s.contact[k][i]}))}:record.contact;
- const deformation=record.deformation&&s.deformation?{...record.deformation,values:s.deformation[k]}:record.deformation;
+ const deformation=record.deformation&&s.deformation?{...record.deformation,values:s.deformation[j]}:record.deformation;
  const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,...(deformation?{deformation}:{}),...(contact?{contact}:{}),
   ...(Object.keys(none).length?{masks:{...record.masks,...none}}:{})};
  if(s.balance)out.balance=s.balance[k];
@@ -483,7 +504,9 @@ export function atInstant(record,k){
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
 /** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
-export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.path??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.path?'kept_steps':record.frequency?'kept_frequencies':'kept_instants',{n,m}):'';};
+export const keptText=record=>{const at=record?.steps?.fields_at;
+ if(Array.isArray(at)&&at.length<instantsOf(record))return words(`fields_at_${axisOf(record)}`,{n:at.length,m:instantsOf(record)});
+ const n=instantsOf(record),m=(record?.sweep??record?.path??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.path?'kept_steps':record.frequency?'kept_frequencies':'kept_instants',{n,m}):'';};
 /** The words of a load path's step (S13): "step k of K: load factor f; top moved (x, y) mm" (k the run's own step
  * number, K its steps; a translation in m shown in mm). */
 export function pathText(record,k){
@@ -607,7 +630,7 @@ export function probeAt(record,field,p){
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
  if(fieldSpec(record,field).absent){const c=record.mesh.coordinates||['x','y'];
-  return `${words('last_step_only',{field:r.field})} (${words('probe_at',{x:c[0],xv:sig(p[0],4),y:c[1],yv:sig(p[1],4)})})`;}
+  return `${fieldSpec(record,field).absent_note??words('last_step_only',{field:r.field})} (${words('probe_at',{x:c[0],xv:sig(p[0],4),y:c[1],yv:sig(p[1],4)})})`;}
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??f.no_value_note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const d=deformationAt(record,p),du=d?`; ${words('deformation_probe',{title:record.deformation.title,x:sig(d[0]),y:sig(d[1]),unit:record.deformation.unit})}`:'';
