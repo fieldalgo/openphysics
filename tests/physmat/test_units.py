@@ -944,7 +944,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-GROWTH-SCALE of results.crack_growth (K and the material constants look like different units): 104 until then.
     assert len(codes) == 105
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
