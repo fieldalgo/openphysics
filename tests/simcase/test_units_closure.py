@@ -190,12 +190,13 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "contact_node_ids", "contact_pair_index", "contact_active", "pairing_status",
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
               "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
-              "prestress_prescribed_node_ids", "prestress_prescribed_components",    # the static supports of prestressed modes              "response_node_ids",  # the nodes of mechanics.random_vibration3d's response points
+              "prestress_prescribed_node_ids", "prestress_prescribed_components",    # the static supports of prestressed modes
+              "response_node_ids",  # the nodes of mechanics.random_vibration3d's response points
               # the conjugate heat documents' flow sub-mesh: its connectivity and its nodes' indices in the region mesh
               "flow_triangles", "flow_tetrahedra", "flow_edges", "flow_node_to_node",
-              "semiconductor_nodes"}   # semiconductor.steady2d: the mask of the nodes that carry carriers
-"interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
-# the tracing documents: the release, the end and the arrival of every particle, as indices
+              "semiconductor_nodes",   # semiconductor.steady2d: the mask of the nodes that carry carriers
+              "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+              # the tracing documents: the release, the end and the arrival of every particle, as indices
               "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
               "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets",
               # em.electrostatic_actuation2d: which points of its curve are stable and how many motions are not; its mode shapes
