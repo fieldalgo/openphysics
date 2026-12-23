@@ -87,3 +87,12 @@ PERFORATED_LINED_DUCT["geometry"]["components"]["silencer"]["selections"] = {
 PERFORATED_LINED_DUCT["physics"]["sound"]["perforated_plates"] = {
     "facing": {"hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm", "hole_spacing": "2.2156 mm", "hole_pattern": "square",
                "hole_ends": "computed_sharp_edges", "porous_contact": True}}
+
+#: a limp cloth 50 mm before the rigid end of the same tube: the plate's document with a screen in its place
+SCREEN_ABSORBER = copy.deepcopy(PERFORATED_ABSORBER)
+SCREEN_ABSORBER["name"] = "Screen absorber: a limp cloth before a rigid wall"
+SCREEN_ABSORBER["geometry"]["components"]["tube"]["selections"] = {"cloth": {"boundary": {"between": ["cavity", "background"]}}}
+del SCREEN_ABSORBER["physics"]["sound"]["perforated_plates"]
+SCREEN_ABSORBER["physics"]["sound"].update(
+    acoustic_screens={"cloth": {"specific_acoustic_impedance": "400 Pa s/m", "surface_mass_density": "0.1 kg/m^2"}},
+    frequency={"unit": "Hz", "values": [200, 500, 1000, 1716]})
