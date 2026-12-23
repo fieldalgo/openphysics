@@ -676,6 +676,172 @@ class FacetLaminates:
                     prescribed=bool(np.any(x) and not np.any(fv)))
 
 
+class DamagedFacets(FacetLaminates):
+    """A shell whose facet sections change a few at a time, for galerkin.laminate_crack_band; not in ``__all__``.
+
+    ``update(at, a, b, d, shear, thermal, constant)`` gives the facets ``at`` new sections in material axes
+    (``_laminate_common.section``'s terms; ``constant`` (n, 3): the integrals of alpha.Q alpha times 1, z and z^2)
+    and returns the parts of the free energy released at held loads as a function of the load factor. ``x`` (6 (N + E), 2)
+    are the responses to the loads and prescribed values and to the temperatures. A solve reuses the last
+    factorization as long as at most ``REUSED`` unknowns belong to facets changed since."""
+
+    REUSED = 600
+
+    def start(self, a, b, d, shear, thermal, constant):
+        geo, (gauge_pressure, traction, force, held, prescribed, held_vertices) = self.geo, self.loads
+        if gauge_pressure is not None:
+            _orientation_check(geo)
+        n, npts, ntri = len(geo.nodes3), geo.n_p2, len(geo.tri)
+        self.gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
+        fv = _surface_load(geo, gauge_pressure, traction)
+        for v, value in (force or {}).items():
+            if not (isinstance(v, (int, np.integer)) and not isinstance(v, bool) and 0 <= v < n):
+                raise ValueError(f"force: {v!r} is not a vertex index of the mesh")
+            vec = np.asarray(value, dtype=float).reshape(3)
+            if not np.all(np.isfinite(vec)):
+                raise ValueError("force values must be finite")
+            fv[int(v)] += vec
+        self.load = np.zeros(6 * npts)
+        self.load.reshape(npts, 6)[:n, :3] = fv
+        ties, fixed, _ = _constraint_rows(self.mesh, geo, held, prescribed, held_vertices)
+        _check_rigid(geo, fixed)
+        self.x_held = np.zeros(6 * npts)
+        self.x_held[list(fixed)] = list(fixed.values())
+        is_held = np.zeros(6 * npts, dtype=bool)
+        is_held[list(fixed)] = True
+        self.free = np.flatnonzero(~is_held)
+        self.position = np.full(6 * npts, -1)
+        self.position[self.free] = np.arange(len(self.free))
+        rows, cols, vals, rhs = [], [], [], []
+        for dofs, coef, _ in ties:
+            dofs, coef = np.asarray(dofs), np.asarray(coef)
+            on = ~is_held[dofs]
+            if np.any(np.abs(coef[on]) > 1e-12):              # else the tie is implied by the holds
+                rows += [len(rhs)] * int(on.sum())
+                cols += list(self.position[dofs[on]])
+                vals += list(coef[on])
+                rhs.append(-float(coef[~on] @ self.x_held[dofs[~on]]))
+        self.tie = sp.csr_matrix((vals, (rows, cols)), shape=(len(rhs), len(self.free)))
+        self.tie_value = np.asarray(rhs, dtype=float)
+        self.rows, self.cols = np.repeat(self.gd, 36, axis=1).ravel(), np.tile(self.gd, (1, 36)).ravel()
+        callables = any(callable(v) for v in self.temperatures)
+        self.rule = SEVEN_RULE if callables else (np.full((1, 3), 1.0 / 3.0), np.ones(1))
+        self.dt, self.dg = (_temperature_at(geo, 0.0 if v is None else v, name, self.rule[0]) for name, v in
+                            zip(("temperature_change", "temperature_gradient"), self.temperatures))
+        self.ke, self.he, self.ce = np.empty((ntri, 36, 36)), np.empty((ntri, 36)), np.empty(ntri)
+        every = np.arange(ntri)
+        self.ke[every], self.he[every], self.ce[every] = self._formed(every, a, b, d, shear, thermal, constant)
+        self._factor()
+
+    def _formed(self, at, a, b, d, shear, thermal, constant):
+        """Stiffness, thermal load and thermal energy constant of the facets ``at``."""
+        part = copy.copy(self.geo)
+        for name in ("area", "grad", "d", "x", "frame", "tri"):
+            setattr(part, name, getattr(self.geo, name)[at])
+        c, s = (v[at] for v in self.axis)
+        tm = np.stack([np.stack([c * c, s * s, c * s], 1), np.stack([s * s, c * c, -c * s], 1),
+                       np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)], axis=1)
+        r = np.stack([np.stack([c, s], 1), np.stack([-s, c], 1)], axis=1)
+        a, b, d = (np.einsum("tia,tij,tjb->tab", tm, v, tm) for v in (a, b, d))
+        shear = np.einsum("tia,tij,tjb->tab", r, shear, r)
+        ke = _laminate_element_stiffness(part, a, b, d, shear)[0]
+        if not self.heated:
+            return ke, np.zeros((len(at), 36)), np.zeros(len(at))
+        n0, m0, ng, mg = (np.einsum("tia,ti->ta", tm, v) for v in thermal)
+        dt, dg, (lam, weight) = self.dt[at], self.dg[at], self.rule
+        nt, mt = dt[..., None] * n0[:, None] + dg[..., None] * ng[:, None], \
+            dt[..., None] * m0[:, None] + dg[..., None] * mg[:, None]
+        strain = bending_operator(part.p2_gradients(lam))
+        local = np.zeros((len(at), 33))
+        local[:, 15:27] = np.einsum("q,tqai,tqa->ti", weight, strain, nt) * part.area[:, None]
+        local[:, 3:15] = -np.einsum("q,tqai,tqa->ti", weight, strain, mt) * part.area[:, None]
+        held = (dt ** 2 * constant[:, :1] + 2.0 * dt * dg * constant[:, 1:2] + dg ** 2 * constant[:, 2:]) @ weight
+        return ke, np.einsum("tai,ta->ti", self.map[at], local), held * part.area
+
+    def heat(self):
+        out = np.zeros(len(self.load))
+        np.add.at(out, self.gd, self.he)
+        return out
+
+    def times(self, x):
+        """K x for x (dofs, k)."""
+        out = np.zeros_like(x)
+        np.add.at(out, self.gd, np.einsum("tij,tjk->tik", self.ke, x[self.gd]))
+        return out
+
+    def _factor(self):
+        n = len(self.load)
+        stiffness = sp.csr_matrix((self.ke.ravel(), (self.rows, self.cols)), shape=(n, n))
+        kff = stiffness[self.free][:, self.free]
+        self.big = sp.bmat([[kff, self.tie.T], [self.tie, None]], format="csc")
+        self.lu = spla.splu(self.big).solve
+        self.x = np.zeros((n, 2))
+        self.x[:, 0] = self.x_held
+        rhs = np.stack([self.load, self.heat()], axis=1) - (stiffness @ self.x)
+        for k in range(2):
+            if k == 0 or self.heated:
+                right = np.concatenate([rhs[self.free, k], self.tie_value if k == 0 else 0.0 * self.tie_value])
+                self.x[self.free, k] = refine(self.lu, self.big, right)[:len(self.free)]
+        if not np.all(np.isfinite(self.x)):
+            raise ValueError("the shell solve produced non-finite values")
+        self.touched = np.empty(0, dtype=int)                       # free unknowns of the facets changed since
+        self.slot = np.full(len(self.free), -1)
+        self.inverse = np.empty((len(self.free), 0))
+        self.change = np.empty((0, 0))
+
+    def update(self, at, a, b, d, shear, thermal, constant):
+        ke, he, ce = self._formed(at, a, b, d, shear, thermal, constant)
+        dk, dh, dc = ke - self.ke[at], he - self.he[at], ce - self.ce[at]
+        before = self.x[self.gd[at]]
+        self.ke[at], self.he[at], self.ce[at] = ke, he, ce
+        dofs = self.position[self.gd[at]]                           # (n, 36), -1 where held
+        new = np.unique(dofs[dofs >= 0])
+        new = new[self.slot[new] < 0]
+        if len(self.touched) + len(new) > self.REUSED:
+            self._factor()
+        else:
+            if len(new):
+                unit = np.zeros((self.big.shape[0], len(new)))
+                unit[new, np.arange(len(new))] = 1.0
+                self.inverse = np.concatenate([self.inverse, self.lu(unit)[:len(self.free)]], axis=1)
+                self.slot[new] = len(self.touched) + np.arange(len(new))
+                self.touched = np.concatenate([self.touched, new])
+                size = len(self.touched)
+                grown = np.zeros((size, size))
+                grown[:size - len(new), :size - len(new)] = self.change
+                self.change = grown
+            right = np.zeros((len(self.touched), 2))
+            unbalanced = -np.einsum("tij,tjk->tik", dk, before)
+            unbalanced[..., 1] += dh
+            for i, row in enumerate(dofs):
+                on = row >= 0
+                s = self.slot[row[on]]
+                self.change[np.ix_(s, s)] += dk[i][np.ix_(on, on)]
+                np.add.at(right, s, unbalanced[i][on])
+            small = np.eye(len(self.touched)) + self.change @ self.inverse[self.touched]
+            small = lu_factor(small)
+            self.x[self.free] += self.inverse @ lu_solve(small, right)
+            y = np.zeros((self.big.shape[0], 2))                    # one round of refinement against the new stiffness
+            y[:len(self.free)] = (np.stack([self.load, self.heat()], axis=1) - self.times(self.x))[self.free]
+            y[:len(self.free)] -= self.tie.T @ self.multiplier
+            y = self.lu(y)
+            fix = lu_solve(small, self.change @ y[self.touched])
+            self.x[self.free] += y[:len(self.free)] - self.inverse @ fix
+        after = self.x[self.gd[at]]
+        # the free energy 1/2 x.K x - x.(F + h) + c/2 falls by (x1.dK x2 - (x1 + x2).dh + dc) / 2, d = old - new
+        quad = -0.5 * np.einsum("tik,tij,tjl->kl", before, dk, after)
+        lin = 0.5 * np.einsum("tik,ti->k", before + after, dh)
+        con = -0.5 * float(dc.sum())
+        return lambda level: float(level ** 2 * quad[0, 0] + level * (quad[0, 1] + quad[1, 0] + lin[0]) + quad[1, 1]
+                                   + lin[1] + con)
+
+    def strains(self):
+        """((e, k), (e, k)) of the mechanical and the thermal response at the centroids, in material axes."""
+        local = np.einsum("tai,tik->tak", self.map, self.x[self.gd])
+        both = [np.einsum("tai,tik->tak", self.operator, local[:, cut]) for cut in (slice(15, 27), slice(3, 15))]
+        return tuple(tuple(v[..., k] for v in both) for k in range(2))
+
+
 def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
                           traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
                           prescribed=None, held_vertices=None) -> ShellResult:
