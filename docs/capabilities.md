@@ -38,8 +38,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Steady electric conduction | 2D | steady | linear | `electric` | `electric.steady2d` | no | [page](packages/galerkin/electric_steady2d.md#validation-and-limits) |
 | Steady Joule heating | 2D | steady | linear; nonlinear σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | yes | [page](packages/galerkin/temperature_joule_heating.md#validation) |
 | Steady Joule heating | 3D | steady | linear; nonlinear σ(T) | `steady_joule_heat3d`, `electric3d` | `joule.steady3d` | yes | [page](packages/galerkin/steady_joule_heat3d.md#validation) |
-| Thermoelectric cooling and generation | 3D | steady | nonlinear | `thermoelectric3d` | `thermoelectric.steady3d` | no | [page](packages/galerkin/thermoelectric3d.md#validation) |
-| Thermoelectric cooling and generation | 3D | transient | nonlinear | `transient_thermoelectric3d` | `thermoelectric.transient3d` | no | [page](packages/galerkin/thermoelectric3d.md#transients) |
+| Thermoelectric cooling and generation | 3D | steady | nonlinear | `thermoelectric3d` | `thermoelectric.steady3d` | yes | [page](packages/galerkin/thermoelectric3d.md#validation) |
+| Thermoelectric cooling and generation | 3D | transient | nonlinear | `transient_thermoelectric3d` | `thermoelectric.transient3d` | yes | [page](packages/galerkin/thermoelectric3d.md#transients) |
 | Transient Joule heating | 3D | transient | linear; nonlinear σ(T) | `transient_joule_heat3d` | `joule.transient3d` | no | [page](packages/simcase/joule_transient3d.md#validation) |
 | **Electromagnetics** | | | | | | | |
 | Waveguide modes and wavelength sweeps | 2D | modal | linear | `waveguide` | `em.modes2d` | yes | [page](packages/galerkin/waveguide_formulation.md#8-validation-pointers-and-limitations) |
