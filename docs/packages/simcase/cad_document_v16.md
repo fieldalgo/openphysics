@@ -186,7 +186,9 @@ tests' names as the kernel's check reports them, not the categories of an `inval
 other solid the three keys are absent, not `null`. Judging this repeats the import's repair and checks, so a
 listing judges a solid only while it has at least three times the time it has already taken left before the
 server's limit (version 7 section 10); after that the keys are absent, as on a solid that is not handed over, and the
-listing is otherwise complete. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
+listing is otherwise complete. The import cache (version 7 section 4) keeps the judgments and the time the read
+took, so a later listing of the same text gives the same answer: one that finds the read in the cache counts the
+time it took when it was made, not the moment it takes to fetch. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own

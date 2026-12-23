@@ -201,7 +201,7 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", read.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
-    let (imp, measures, judged) = checked_and_measured(&read).map_err(refusal)?;
+    let (imp, measures, judged) = checked_and_measured(&read, dir.as_deref().map(|d| (d, sha.as_str()))).map_err(refusal)?;
     // The slot of each solid, for the replays that import one of them (section 4's cache).
     if let Some(dir) = dir {
         keep_slots(&dir, &sha, &imp);
@@ -214,11 +214,14 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
 /// its parts has ended and every hand-over is judged. Measuring a body changes the form of it that the kernel
 /// keeps, and the check of a body measured first can name other failed tests, so that a solid a replay hands
 /// over would not be listed as such.
+/// With the import cache (its directory and the text's SHA-256), the judgments come from it when an earlier
+/// listing of the text judged them ([`judged_once`]).
 fn checked_and_measured(
     read: &kernel::StepImport,
+    kept: Option<(&std::path::Path, &str)>,
 ) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>, Vec<Judged>), kernel::KernelError> {
     let imp = checked(read)?;
-    let judged = (0..imp.bodies.len()).map(|k| judge(&imp, k)).collect();
+    let judged = judged_once(&imp, kept);
     let measures = crate::plc::each_at_once(imp.bodies.len(), |k| kernel::measure(&imp.bodies[k].body).ok());
     Ok((imp, measures, judged))
 }
@@ -242,22 +245,101 @@ pub struct Judged {
 /// What closed solid `index` of `imp` is handed to a `repair` with and whether an import may accept it as read
 /// (v16 sections 4.4 and 4.9), as the import itself decides, in one judgment ([`read_closed`]). Only a closed
 /// solid the import report finds failing the check is judged, and only while the listing has the time for it
-/// ([`time_to_judge`]). Judged on the body as the import reads it, before anything measures it.
-fn judge(imp: &kernel::StepImport, index: usize) -> Judged {
+/// ([`time_to_judge`]), the read having taken `read`: `Err` for a solid not judged for want of time. Judged on
+/// the body as the import reads it, before anything measures it.
+fn judge(imp: &kernel::StepImport, index: usize, read: std::time::Duration) -> Result<Judged, OutOfTime> {
     let b = &imp.bodies[index];
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
-    if !b.closed || !needs_repair(&report, b) || LISTING.get().is_some_and(|(start, limit)| !time_to_judge(start.elapsed(), *limit)) {
-        return Judged::default();
+    if !b.closed || !needs_repair(&report, b) {
+        return Ok(Judged::default());
+    }
+    if LISTING.get().is_some_and(|(start, limit)| !time_to_judge(start.elapsed().max(read), *limit)) {
+        return Err(OutOfTime);
     }
     let (body, face_origin) = settled(imp, index);
     let known = smlib_passed(imp, index, b.source_item, &body);
-    match read_closed(body, face_origin, known, Ask { hand_over: true, acceptable: true }) {
+    Ok(match read_closed(body, face_origin, known, Ask { hand_over: true, acceptable: true }) {
         Closed::Invalid { tolerance, acceptable, .. } => Judged {
             hand_over: tolerance.map(|(_, _, _, names, gap)| (names, gap)),
             acceptable: acceptable.map_or(Value::Null, |(_, a)| a),
         },
         Closed::Valid(_) => Judged::default(),
+    })
+}
+
+/// A solid the listing has no time to judge ([`judge`]).
+struct OutOfTime;
+
+/// The judgment of each solid of a listed text ([`judge`]), the default for one not judged. With the import
+/// cache they are judged once: a later listing of the text finds them there, and one that finds only the read
+/// there counts the time the read took when it was made, not the moment it takes to fetch. Else a listing the
+/// cache makes quick would judge what the first one had no time for, and run into its limit.
+fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>) -> Vec<Judged> {
+    let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
+    if !imp.bodies.iter().any(|b| b.closed && needs_repair(&report, b)) {
+        return imp.bodies.iter().map(|_| Judged::default()).collect();
     }
+    let read = kept.map(|(dir, sha)| read_took(dir, sha)).unwrap_or_default();
+    let file = kept.and_then(|(dir, sha)| judged_name(sha).map(|name| (dir, name)));
+    if let Some(judged) = file.as_ref().and_then(|(dir, name)| kept_judgments(dir, name)).filter(|j| j.len() == imp.bodies.len()) {
+        return judged;
+    }
+    let judged: Vec<_> = (0..imp.bodies.len()).map(|k| judge(imp, k, read)).collect();
+    let whole = judged.iter().all(Result::is_ok);
+    let judged: Vec<_> = judged.into_iter().map(Result::unwrap_or_default).collect();
+    if let Some((dir, name)) = file.filter(|_| whole) {
+        // kept only if reading it back gives every number to the bit
+        let rows: Vec<KeptJudgment> = judged.iter().map(|j| (j.hand_over.clone(), j.acceptable.clone())).collect();
+        if let Some(bytes) = serde_json::to_vec(&rows).ok().filter(|b| serde_json::from_slice::<Vec<KeptJudgment>>(b).is_ok_and(|back| back == rows)) {
+            cache_put(dir, &name, bytes);
+        }
+    }
+    judged
+}
+
+/// The judgments the cache keeps as `name` ([`judged_name`]).
+fn kept_judgments(dir: &std::path::Path, name: &str) -> Option<Vec<Judged>> {
+    let rows: Vec<KeptJudgment> = serde_json::from_slice(&cache_get(dir, name)?).ok()?;
+    Some(rows.into_iter().map(|(hand_over, acceptable)| Judged { hand_over, acceptable }).collect())
+}
+
+/// A [`Judged`] as the cache keeps it: its hand-over, then its `acceptable`.
+type KeptJudgment = (Option<(Vec<String>, f64)>, Value);
+
+/// The file name a text's judgments are kept under: the kernel, this worker's own sources (build.py) and the
+/// text, as `refusal_name` is. `None`, and nothing is kept, for a worker built without the hash of its sources.
+fn judged_name(sha: &str) -> Option<String> {
+    let key = json!([env!("SOLIDCRAFT_REVISION"), option_env!("OPENPHYSICS_CAD_WORKER_SOURCES")?, PROTOCOL, sha]);
+    Some(format!("{}.judged.json", sha256_hex(key.to_string().as_bytes())))
+}
+
+/// The time the whole read of a text took, with its check, when the cache holds that read or this request made
+/// it; zero when neither says.
+fn read_took(dir: &std::path::Path, sha: &str) -> std::time::Duration {
+    keep_read_time(dir, sha);
+    cache_get(dir, &took_name(sha))
+        .and_then(|bytes| serde_json::from_slice::<f64>(&bytes).ok())
+        .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+        .unwrap_or_default()
+}
+
+/// Keep in the cache how long this request's whole read of the text took, when it read the text itself: called
+/// once the reader's check of the parts has ended, for a text with a solid to judge.
+fn keep_read_time(dir: &std::path::Path, sha: &str) {
+    let Ok(mut started) = READING.lock() else { return };
+    if let Some(k) = started.iter().position(|(s, _)| s == sha) {
+        let took = started.swap_remove(k).1.elapsed().as_secs_f64();
+        cache_put(dir, &took_name(sha), json!(took).to_string().into_bytes());
+    }
+}
+
+/// When this request started each whole read it made from the text and not from the cache (`read_whole`), until
+/// `keep_read_time` has kept its time.
+static READING: std::sync::Mutex<Vec<(String, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// The read time's file name, beside the whole-read marker (`whole_name`).
+fn took_name(sha: &str) -> String {
+    format!("{sha}.{}.p{PROTOCOL}.took.json", &env!("SOLIDCRAFT_REVISION")[..12])
 }
 
 /// When this listing started and the server's limit on it; unset outside a listing (the unit tests).
@@ -575,8 +657,10 @@ fn install_store(dir: &std::path::Path, whole: Option<&str>) {
 }
 
 /// The whole-read marker's file name, under this worker's kernel and protocol as `slots_name` is.
+/// `timed`: such a read has its time beside it when a solid needs judging ([`read_took`]); one an older worker
+/// kept has not, and is not found under this name.
 fn whole_name(sha: &str) -> String {
-    format!("{sha}.{}.p{PROTOCOL}.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
+    format!("{sha}.{}.p{PROTOCOL}.timed.whole.json", &env!("SOLIDCRAFT_REVISION")[..12])
 }
 
 /// Whether the cache holds the whole read of the text: its marker names an entry that is there. Only a
@@ -602,6 +686,11 @@ pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Resul
         return Ok(imp);
     }
     if let Some(dir) = dir {
+        if !whole_kept(dir, sha) {
+            if let Ok(mut started) = READING.lock() {
+                started.push((sha.to_string(), std::time::Instant::now()));
+            }
+        }
         install_store(dir, Some(sha));
     }
     let read = kernel::step_import_selection_shared(text, None);
@@ -949,6 +1038,10 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
     };
     let read = &imp.bodies[index];
     let (body, face_origin) = settled(&imp, index);
+    // the read's check has ended: a later listing of the text judges its solids by the time the read took
+    if let Some(d) = dir.as_deref().filter(|_| imp.report.settled().is_some_and(|r| imp.bodies.iter().any(|b| b.closed && needs_repair(&r, b)))) {
+        keep_read_time(d, sha);
+    }
     // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
     if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
         return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None });

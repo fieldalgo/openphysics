@@ -323,6 +323,66 @@ def test_the_first_replay_after_a_listing_uses_the_listings_read(worker, cache, 
     assert run_worker(worker, doc, empty, budget=600) == after
 
 
+def judged_text():
+    """A box with a vertex 0.0015 mm off, which fails the kernel's check: a listing judges whether it hands it over
+    to a `repair` (version 16 section 4.4), and does not."""
+    text = (ROOT / "tests/simcase/data/cad_step/box_vertex_off.step").read_text(encoding="utf-8")
+    return text.replace("(20.0005,10.0,5.0)", "(20.0015,10.0,5.0)")
+
+
+def kept_files(cache, ending):
+    return [cache / name for name in held(cache) if name.endswith(ending)]
+
+
+def test_a_later_listing_takes_the_judgments_of_the_first(worker, cache):
+    """Version 16 section 4.4: judging a solid for a hand-over repeats the import's repair and checks. A listing
+    that finds the read in the cache finds the judgments there too, and gives the same bytes."""
+    text = judged_text()
+    listed = list_solids(worker, text)
+    assert list_solids(worker, text, cache) == listed
+    (judged,), kept = kept_files(cache, ".judged.json"), held(cache)
+    assert json.loads(listed)["solids"][0]["acceptable"] is None
+    assert json.loads(judged.read_text()) == [[None, None]]
+    assert list_solids(worker, text, cache) == listed and held(cache) == kept
+    # they are what the second listing gives: changed there, they change its answer
+    accepted = {"tests": [], "volume_mm3": 1.5, "mesh_volume_mm3": 1.25, "bound_mm3": 0.5}
+    judged.write_text(json.dumps([[[["SmBrep::Test #0 Bad Gap"], 0.25], accepted]]))
+    solid = json.loads(list_solids(worker, text, cache))["solids"][0]
+    assert (solid["hand_over"], solid["checks"], solid["hand_over_gap_mm"]) == ("tolerance", ["SmBrep::Test #0 Bad Gap"], 0.25)
+    assert solid["acceptable"] == accepted
+    judged.write_text("[[")                                    # damaged: judged again
+    assert list_solids(worker, text, cache) == listed
+    assert json.loads(judged.read_text()) == [[None, None]]
+
+
+@pytest.mark.parametrize("first", ["listing", "replay"])
+def test_a_listing_the_cache_makes_quick_counts_the_time_the_read_took(worker, cache, first):
+    """A listing judges a solid only with three times the time taken left before the server's limit. The read of
+    a large file takes seconds the first time and a moment from the cache: a later listing counts the first, else
+    it judges what the first had no time for and runs into the limit (NIST CTC-04 and CTC-02 did)."""
+    text = judged_text()
+    listed = list_solids(worker, text)
+    if first == "listing":
+        assert list_solids(worker, text, cache) == listed
+    else:                                                      # its import is refused, its read kept
+        doc = small_document()
+        entry = doc["files"][0]
+        entry["name"], entry["text"] = "box.step", text
+        entry["sha256"], entry["bytes"] = cad_replay.text_digest(text)
+        doc["commands"][0]["item"] = json.loads(listed)["solids"][0]["item"]
+        reply = cad_replay.replay(doc)
+        assert (reply["code"], reply["params"]["reason"]) == ("CAD_IMPORT", "invalid")
+    (took,) = kept_files(cache, ".took.json")
+    assert 0 < json.loads(took.read_text()) < 60
+    for judged in kept_files(cache, ".judged.json"):
+        judged.unlink()
+    took.write_text("1000.0")                                  # a read as slow as no limit allows: not judged
+    late = json.loads(list_solids(worker, text, cache))["solids"][0]
+    assert late["acceptable"] is None and not kept_files(cache, ".judged.json")
+    took.write_text("0.01")
+    assert list_solids(worker, text, cache) == listed and kept_files(cache, ".judged.json")
+
+
 def test_two_workers_listing_one_file_at_once_leave_whole_entries(worker, cache):
     """Each worker writes an entry under a name of its own and then renames it, so whatever is seen under an
     entry's name, also while both run, is a whole entry: byte for byte the one a worker alone leaves."""
