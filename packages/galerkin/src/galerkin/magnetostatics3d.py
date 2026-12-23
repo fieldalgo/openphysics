@@ -21,8 +21,8 @@ SI contract and the validation.
   Dirichlet nodes of each connected wall form one super node of that graph, so the tree has
   (free nodes + wall components - 1) edges, the dimension of the kernel. No parameter is involved,
   so K a = b holds exactly on the remaining (cotree) edges and the energy a.K.a/2 equals half the
-  source work b.a to solver precision. The domain must be topologically trivial (no holes through
-  the mesh, H^1 cohomology zero); otherwise the factorization reports a singular block.
+  source work b.a to solver precision. A void shaped like a ring leaves one more kernel field:
+  a current through it is refused, other loads are solved (galerkin._mesh_holes3d).
 - Sources are piecewise-constant current densities J (T, 3) that must be discretely compatible:
   the load b_e = int J . W_e must be orthogonal to every kernel gradient (the discrete
   ``div J = 0`` with ``J . n = 0`` on natural faces, and no net current between two disconnected
@@ -55,6 +55,7 @@ from scipy.constants import mu_0
 from scipy.sparse.csgraph import connected_components
 
 from . import _magnetostatics3d_common as _common
+from . import _mesh_holes3d
 from ._magnetostatics3d_live import live_inputs, solve_magnetostatics_3d_live
 from .core.checks import readonly_copy, real_array, refuse_live
 from .core.spaces import EdgeSpace3D
@@ -334,7 +335,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     curls = _curls(g, space.signs)
     magnet_load = np.bincount(space.tet_edges.ravel(), weights=(
         (vol * nu)[:, None] * np.einsum("ted,td->te", curls, remanence)).ravel(), minlength=space.num_edges)
-    b = b + magnet_load[:, None]
+    current_load, b = b, b + magnet_load[:, None]
     single = np.asarray(current_density).ndim == 2
     compat = max(compatibility_residual(gauge, b[:, k]) for k in range(b.shape[1]))
     if not compat <= COMPATIBILITY_LIMIT:
@@ -342,6 +343,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
                          f"wall set (compatibility residual {compat:.3e} > {COMPATIBILITY_LIMIT:g}): "
                          "current leaves through a natural face, or a net current flows between two "
                          "disconnected flux walls")
+    edges = _mesh_holes3d.regular_edges(space, gauge, _named(current_load), per_ampere=False)
     K = assemble_curlcurl_3d(space, nu).tocsr()
     a = np.zeros_like(b)
     if wall_vector_potential is not None:
@@ -351,7 +353,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     if solver == "hx-pcg":
         a, info = _solve_hx(space, gauge, K, a, b, curls)
     if info is None or info["path"] == "direct-fallback":
-        cot = gauge.cotree_edges
+        cot = edges
         rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
         Kcc = K[cot][:, cot].tocsc()
         lu = spla.splu(Kcc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
@@ -360,6 +362,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        _mesh_holes3d.checked(Kcc, a[cot], rhs)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
     Ka = K @ a
     self_energy = 0.5 * float(np.sum(vol * nu * np.sum(remanence ** 2, axis=1)))
@@ -371,6 +374,13 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         return Magnetostatics3DResult(mesh, space, gauge, a[:, 0], B[:, :, 0], b[:, 0], K,
                                       float(energy[0]), float(work[0]), compat, **extra)
     return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat, **extra)
+
+
+def _named(loads):
+    """{name of the excitation: its edge load} for messages."""
+    if loads.shape[1] == 1:
+        return {"the current density": loads[:, 0]}
+    return {f"the current density of excitation {k}": loads[:, k] for k in range(loads.shape[1])}
 
 
 def _solve_hx(space, gauge, K, a, b, curls):
@@ -472,15 +482,16 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
     a = np.zeros(space.num_edges)
     if wall_vector_potential is not None:
         a[gauge.wall_edges] = _edge_line_integrals(space, wall_vector_potential)[gauge.wall_edges]
-    cot = gauge.cotree_edges
+    cot = _mesh_holes3d.regular_edges(space, gauge, {"the current density": b}, per_ampere=False)
 
     def factor_solve(matrix, rhs):
-        lu = spla.splu(matrix[cot][:, cot].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+        block = matrix[cot][:, cot].tocsc()
+        lu = spla.splu(block, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                        options={"SymmetricMode": True})
         out = lu.solve(rhs)
         if not np.all(np.isfinite(out)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
-        return out
+        return _mesh_holes3d.checked(block, out, rhs)
 
     a[cot] = factor_solve(K0, b[cot] - K0[cot][:, gauge.wall_edges] @ a[gauge.wall_edges])
     absK = abs(K0)

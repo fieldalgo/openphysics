@@ -20,7 +20,7 @@ Equation, for the modified vector potential A (E = -j omega A - V grad phi0 in a
   of the whole operator only if its potential is constant on every connected (conductor + wall)
   group. The tree of magnetostatics3d is reused with the conducting tetrahedra's edges joined into
   those super nodes: the tree runs through air edges only, and every conductor edge is an unknown.
-  No parameter; a singular cotree block raises (a domain with a hole).
+  No parameter. A stranded coil through a hole of the mesh is refused (galerkin._mesh_holes3d).
 
 Excitations: k voltage-driven conductors give the admittance Y (I_j for V_k = 1) and Z = Y^-1;
 alternatively, no driven conductor and a wall field (an applied AC field).
@@ -45,6 +45,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from . import _mesh_holes3d
 from .core.checks import real_array
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
@@ -215,6 +216,8 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     if compat > 1e-10:
         raise ValueError(f"a stranded coil's current density is not divergence free on the mesh "
                          f"(compatibility {compat:.2e})")
+    edges = _mesh_holes3d.regular_edges(space, gauge, {f"stranded coil {k}": bw[:, k] for k in range(m)},
+                                        conducting=conducting)
     a = np.zeros((space.num_edges, ncol), dtype=complex)
     rhs_full = np.zeros((space.num_edges, ncol), dtype=complex)
     rhs_full[:, :n] = -(Ms @ d)                                 # V_k = 1 in column k
@@ -232,13 +235,15 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     if solver == "hx-pcg":
         a, info = _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, sigma > 0, walls)
     if info is None or info["path"] == "direct-fallback":
-        cot = gauge.cotree_edges
+        cot = edges
+        Scc = S[cot][:, cot].tocsc()
         rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
-        lu = spla.splu(S[cot][:, cot].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+        lu = spla.splu(Scc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                        options={"SymmetricMode": True})
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        _mesh_holes3d.checked(Scc, a[cot], rhs)
     volts = np.zeros((n, ncol))
     volts[:, :n] = np.eye(n)
     e = -1j * w * a - d @ volts                                  # edge dofs of E (V)
