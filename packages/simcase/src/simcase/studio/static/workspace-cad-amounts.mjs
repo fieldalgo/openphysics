@@ -17,12 +17,20 @@ export const amountsOf=record=>record&&typeof record==='object'?kept.get(record)
 
 const g=x=>Number(x).toLocaleString('en-US',{maximumSignificantDigits:4,minimumSignificantDigits:Math.abs(x)>=1?3:1});
 const gk=x=>Number(x).toLocaleString('ko-KR',{maximumSignificantDigits:4,minimumSignificantDigits:Math.abs(x)>=1?3:1});
+/** The difference in per cent, signed, and what lowers it ({en, ko}): appended to every line (the run's curve tolerance
+ * sets how far the mesh's polygons lie inside the round faces). */
+function difference(asked,applied){
+ const pct=(applied-asked)/asked*100,sign=pct<0?'−':'+',size=Math.abs(pct).toFixed(1);
+ return {en:` The difference is ${sign}${size} %; a smaller curve tolerance for the mesh makes it smaller.`,
+  ko:` 차이는 ${sign}${size} %이며, 메시의 곡선 허용 오차를 줄이면 줄어듭니다.`};
+}
 const KIND={heat_flux:['heat flux','열유속'],convection:['convection','대류'],pressure:['pressure','압력']};
 const UNIT={heat_w:'W',area_mm2:'mm²',force_n:'N'};
 
 /**
  * The lines to show, [{kind: 'condition'|'body', id, quantity, asked, applied, en, ko}], for the entries whose amounts
- * differ by more than 1 % (`differs` true); an entry the contract could not ask (a face partly covered, `asked` null)
+ * differ by more than 1 % (`differs` true), each ending with the signed difference in per cent and that a smaller curve
+ * tolerance makes it smaller; an entry the contract could not ask (a face partly covered, `asked` null)
  * and one within 1 % give none. `doc`: the run's document, for each condition's kind.
  */
 export function amountLines(amounts,doc){
@@ -49,7 +57,8 @@ export function amountLines(amounts,doc){
    :e.quantity==='force_n'
    ?{en:`${id} (${en}): ${p} of the ${a} asked pushes on the mesh: ${why.en}.`,ko:`${id}(${ko}): ${ak} 중 ${pk}가 메시에 작용함: ${why.ko}.`}
    :{en:`${id} (${en}): ${p} of the ${a} asked went in: ${why.en}.`,ko:`${id}(${ko}): ${ak} 중 ${pk}가 들어감: ${why.ko}.`};
-  out.push({kind:'condition',id,quantity:e.quantity,asked:e.asked,applied:e.applied,...said,...(Array.isArray(e.faces)?{faces:[...e.faces]}:{})});
+  const d=difference(e.asked,e.applied);
+  out.push({kind:'condition',id,quantity:e.quantity,asked:e.asked,applied:e.applied,en:said.en+d.en,ko:said.ko+d.ko,...(Array.isArray(e.faces)?{faces:[...e.faces]}:{})});
  }
  for(const [id,e] of Object.entries(amounts.bodies??{})){
   if(e?.differs!==true||!Number.isFinite(e.asked)||!Number.isFinite(e.applied))continue;
@@ -59,7 +68,8 @@ export function amountLines(amounts,doc){
      ko:`${id}(열원): ${gk(e.asked)} W보다 많은 ${gk(e.applied)} W가 발생함: 구멍이 원 안쪽의 다각형으로 메시되어 메시 부피가 큽니다.`}
    :{en:`${id} (heat source): ${g(e.applied)} W of the ${g(e.asked)} W asked is generated: round faces are meshed as polygons, so the meshed volume is smaller.`,
      ko:`${id}(열원): ${gk(e.asked)} W 중 ${gk(e.applied)} W가 발생함: 둥근 면이 다각형으로 메시되어 메시 부피가 작습니다.`};
-  out.push({kind:'body',id,quantity:e.quantity,asked:e.asked,applied:e.applied,...said});
+  const d=difference(e.asked,e.applied);
+  out.push({kind:'body',id,quantity:e.quantity,asked:e.asked,applied:e.applied,en:said.en+d.en,ko:said.ko+d.ko});
  }
  return out;
 }
