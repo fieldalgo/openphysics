@@ -564,12 +564,15 @@ def prepare3d(doc):
     solve_mesh, split = flow3d.split_corner_tetrahedra(tagged, [tag_of[b] for b in p["prescribed_velocity"]])
     quadratic = QuadraticMesh3D(solve_mesh)
     unknowns = 3 * int(quadratic.num_nodes) + int(solve_mesh.num_nodes)
+    from galerkin.navier_stokes3d import cell_stretch
     flow3d.check_solver_size(doc, NS3D, unknowns, f"{int(quadratic.num_nodes):,} P2 velocity nodes × 3 + "
-                             f"{int(solve_mesh.num_nodes):,} pressure nodes", steps=len(study_times(doc)) - 1)
+                             f"{int(solve_mesh.num_nodes):,} pressure nodes", steps=len(study_times(doc)) - 1,
+                             stretch=cell_stretch(solve_mesh))
     flow3d.check_stretch(doc, NS3D, solve_mesh)
     check_field_size(doc, quadratic.num_nodes, solve_mesh.num_nodes, 3)
     region_materials = t3._region_materials(doc, mesh)
     kwargs, taken = solver_arguments3d(doc, quadratic, region_materials, tag_of)
+    flow3d.check_viscosity_contrast(doc, NS3D, kwargs["dynamic_viscosity"])
     return solve_mesh, quadratic, route, region_materials, kwargs, taken, split, tag_of, time.perf_counter() - t0
 
 
