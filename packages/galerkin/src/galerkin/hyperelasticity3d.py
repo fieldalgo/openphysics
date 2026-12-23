@@ -106,30 +106,79 @@ class NeoHookean3DResult(ResultSurface):
         "residual_history": "N", "line_search_history": "1"})
 
 
+# The laws are evaluated from the displacement gradient H = F - I. Written with F, as mu (F - F^-T) and ln det F, they
+# subtract numbers of order one: strains lose what lies below 1e-16, and the forces of a small load vanish in it.
+
+
+def _difference_from_identity(deformation_gradient):
+    """H = F - I, exact wherever F is within a factor of two of I."""
+    return np.asarray(deformation_gradient, dtype=float) - _EYE
+
+
+def _volume(h):
+    """(J - 1, J - 1 - tr H) for F = I + H; ValueError unless J > 0."""
+    minors = (h[..., 0, 0] * h[..., 1, 1] - h[..., 0, 1] * h[..., 1, 0]
+              + h[..., 1, 1] * h[..., 2, 2] - h[..., 1, 2] * h[..., 2, 1]
+              + h[..., 2, 2] * h[..., 0, 0] - h[..., 2, 0] * h[..., 0, 2])
+    higher = minors + np.linalg.det(h)
+    change = np.trace(h, axis1=-2, axis2=-1) + higher
+    if not np.all(np.linalg.det(_EYE + h) > 0) or not np.all(change > -1):
+        raise ValueError("the deformation gradient must have a positive determinant")
+    return change, higher
+
+
+def _minus_log1p(x):
+    """x - ln(1 + x) without the cancellation at small x."""
+    small = np.abs(x) < 0.1
+    y = np.where(small, x, 0.0)
+    total = np.zeros_like(y)
+    for n in range(17, 1, -1):
+        total = total * y + (1.0 if n % 2 == 0 else -1.0) / n
+    return np.where(small, y * y * total, x - np.log1p(x))
+
+
+def _expm1_minus(x):
+    """exp(x) - 1 - x without the cancellation at small x."""
+    small = np.abs(x) < 0.5
+    y = np.where(small, x, 0.0)
+    total = np.ones_like(y)
+    for n in range(17, 2, -1):
+        total = 1.0 + total * y / n
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.where(small, y * y / 2 * total, np.expm1(x) - x)
+
+
+def _neo_hookean(h, mu, lam, *, tangent=False):
+    change, higher = _volume(h)
+    finv = np.linalg.inv(_EYE + h)
+    finv_t = np.swapaxes(finv, -1, -2)
+    log_j = np.log1p(change)
+    # (tr C - 3) / 2 - ln J = H:H / 2 - (minors + det H) + (J - 1 - ln J)
+    energy = (mu * (np.einsum("...ij,...ij->...", h, h) / 2 - higher + _minus_log1p(change)) + lam / 2 * log_j ** 2)
+    # F - F^-T = H + H^T F^-T
+    piola = (mu[..., None, None] * (h + np.swapaxes(h, -1, -2) @ finv_t) + (lam * log_j)[..., None, None] * finv_t)
+    if not tangent:
+        return energy, piola
+    a = (mu[..., None, None, None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
+         + (mu - lam * log_j)[..., None, None, None, None] * np.einsum("...Li,...Jk->...iJkL", finv, finv)
+         + lam[..., None, None, None, None] * np.einsum("...Ji,...Lk->...iJkL", finv, finv))
+    return energy, piola, a
+
+
 def neo_hookean_stress(deformation_gradient, shear_modulus, lame_parameter, *, tangent=False):
     """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa).
 
     deformation_gradient is (..., 3, 3) with det F > 0; the moduli broadcast against its leading
     shape. The tangent A[..., i, J, k, L] = dP_iJ / dF_kL has the major symmetry A_iJkL = A_kLiJ.
     """
-    f = np.asarray(deformation_gradient, dtype=float)
-    mu = np.asarray(shear_modulus, dtype=float)
-    lam = np.asarray(lame_parameter, dtype=float)
-    j = np.linalg.det(f)
-    if not np.all(j > 0):
-        raise ValueError("the deformation gradient must have a positive determinant")
-    finv = np.linalg.inv(f)
-    finv_t = np.swapaxes(finv, -1, -2)
-    log_j = np.log(j)
-    energy = mu / 2 * (np.einsum("...ij,...ij->...", f, f) - 3) - mu * log_j + lam / 2 * log_j ** 2
-    m = mu[..., None, None]
-    piola = m * (f - finv_t) + (lam * log_j)[..., None, None] * finv_t
-    if not tangent:
-        return energy, piola
-    a = (m[..., None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
-         + (mu - lam * log_j)[..., None, None, None, None] * np.einsum("...Li,...Jk->...iJkL", finv, finv)
-         + lam[..., None, None, None, None] * np.einsum("...Ji,...Lk->...iJkL", finv, finv))
-    return energy, piola, a
+    return _evaluate(_neo_hookean, deformation_gradient, shear_modulus, lame_parameter, tangent)
+
+
+def _evaluate(law, deformation_gradient, shear_modulus, lame_parameter, tangent):
+    """A law of H for a given F and moduli that broadcast against its leading shape."""
+    h = _difference_from_identity(deformation_gradient)
+    mu, lam = (np.broadcast_to(np.asarray(m, dtype=float), h.shape[:-2]) for m in (shear_modulus, lame_parameter))
+    return law(h, mu, lam, tangent=tangent)
 
 
 def _real(value, name):
@@ -217,27 +266,25 @@ def _mooney_rivlin_moduli(shear_modulus, lame_parameter, c01_fraction):
     return (1 - r) * mu, r * mu / 2, volumetric
 
 
-def mooney_rivlin_stress(deformation_gradient, shear_modulus, lame_parameter, c01_fraction, *, tangent=False):
-    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of ``MooneyRivlin``.
-
-    As ``neo_hookean_stress``; c01_fraction is r of ``MooneyRivlin(r)`` (not checked here beyond lambda' >= 0).
-    """
-    f = np.asarray(deformation_gradient, dtype=float)
-    two_c10, c01, volumetric = _mooney_rivlin_moduli(shear_modulus, lame_parameter, float(c01_fraction))
-    out = neo_hookean_stress(f, two_c10, volumetric, tangent=tangent)
-    # the I2 part C01 (I2 - 3 - 4 ln J); with C01 = 0 it adds exact zeros
-    j = np.linalg.det(f)
-    finv = np.linalg.inv(f)
-    finv_t = np.swapaxes(finv, -1, -2)
-    c = np.swapaxes(f, -1, -2) @ f
-    i1 = np.trace(c, axis1=-2, axis2=-1)
-    i2 = (i1 ** 2 - np.einsum("...ij,...ji->...", c, c)) / 2
-    c01 = np.broadcast_to(c01, j.shape)
-    energy = out[0] + c01 * (i2 - 3 - 4 * np.log(j))
+def _mooney_rivlin(h, mu, lam, c01_fraction, *, tangent=False):
+    two_c10, c01, volumetric = _mooney_rivlin_moduli(mu, lam, c01_fraction)
+    out = _neo_hookean(h, two_c10, volumetric, tangent=tangent)
+    # the I2 part C01 (I2 - 3 - 4 ln J), with D = C - I; with C01 = 0 it adds exact zeros
+    f = _EYE + h
+    change, higher = _volume(h)
+    finv_t = np.swapaxes(np.linalg.inv(f), -1, -2)
+    ht = np.swapaxes(h, -1, -2)
+    d = h + ht + ht @ h
+    t = np.trace(d, axis1=-2, axis2=-1)
+    first = np.einsum("...ij,...ij->...", h, h) / 2 - higher + _minus_log1p(change)     # (I1 - 3) / 2 - ln J
+    energy = out[0] + c01 * (4 * first + (t ** 2 - np.einsum("...ij,...ij->...", d, d)) / 2)
     k = c01[..., None, None]
-    piola = out[1] + k * (2 * (i1[..., None, None] * f - f @ c) - 4 * finv_t)
+    # 2 (I1 F - F C) - 4 F^-T = 4 (F - F^-T) + 2 (tr D F - F D)
+    piola = out[1] + k * (4 * (h + ht @ finv_t) + 2 * (t[..., None, None] * f - f @ d))
     if not tangent:
         return energy, piola
+    finv = np.swapaxes(finv_t, -1, -2)
+    c, i1 = _EYE + d, 3 + t
     b = f @ np.swapaxes(f, -1, -2)
     part = (4 * np.einsum("...iJ,...kL->...iJkL", f, f)
             + 2 * i1[..., None, None, None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
@@ -248,40 +295,39 @@ def mooney_rivlin_stress(deformation_gradient, shear_modulus, lame_parameter, c0
     return energy, piola, out[2] + k[..., None, None] * part
 
 
-def ogden_stress(deformation_gradient, shear_modulus, lame_parameter, model, *, tangent=False):
-    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of an ``Ogden`` model.
+def mooney_rivlin_stress(deformation_gradient, shear_modulus, lame_parameter, c01_fraction, *, tangent=False):
+    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of ``MooneyRivlin``.
 
-    As ``neo_hookean_stress``. The isochoric-free part is tr g(C), g(c) = sum mu_p/a_p (c^(a_p/2) - 1), so
-    S = 2 g'(C) by the eigendecomposition of C; the tangent takes the divided differences of g' between
-    eigenvalues as c_b^(k-1) expm1(k L) / expm1(L), L = ln c_a - ln c_b, k = a_p/2 - 1 (k c_b^(k-1) at L = 0),
-    so equal and nearly equal stretches need no perturbation.
+    As ``neo_hookean_stress``; c01_fraction is r of ``MooneyRivlin(r)`` (not checked here beyond lambda' >= 0).
     """
-    if not isinstance(model, Ogden):
-        raise TypeError("model must be an Ogden instance")
-    f = np.asarray(deformation_gradient, dtype=float)
-    mu = np.asarray(shear_modulus, dtype=float)
-    lam = np.asarray(lame_parameter, dtype=float)
-    j = np.linalg.det(f)
-    if not np.all(j > 0):
-        raise ValueError("the deformation gradient must have a positive determinant")
-    mu = np.broadcast_to(mu, j.shape)
-    lam = np.broadcast_to(lam, j.shape)
+    r = float(c01_fraction)
+    return _evaluate(lambda h, mu, lam, *, tangent: _mooney_rivlin(h, mu, lam, r, tangent=tangent),
+                     deformation_gradient, shear_modulus, lame_parameter, tangent)
+
+
+def _ogden(h, mu, lam, model, *, tangent=False):
+    change, _ = _volume(h)
+    f = _EYE + h
     finv = np.linalg.inv(f)
     finv_t = np.swapaxes(finv, -1, -2)
-    log_j = np.log(j)
-    values, q = np.linalg.eigh(np.swapaxes(f, -1, -2) @ f)               # (..., 3), (..., 3, 3)
-    log_c = np.log(values)
+    log_j = np.log1p(change)
+    ht = np.swapaxes(h, -1, -2)
+    values, q = np.linalg.eigh(h + ht + ht @ h)                            # C - I: (..., 3), (..., 3, 3)
+    log_c = np.log1p(values)
     exponents = np.array([a for _, a in model.terms])
     moduli = mu[..., None] * np.array(model.weights)                       # mu_p, (..., n)
     total = moduli.sum(axis=-1)                                            # M
-    powers = np.exp(exponents / 2 * log_c[..., None])                      # c_a^(a_p/2), (..., 3, n)
-    energy = (np.sum(moduli / exponents * (powers.sum(axis=-2) - 3), axis=-1)
-              - total * log_j + lam / 2 * log_j ** 2)
-    g1 = np.sum(moduli[..., None, :] / 2 * powers / values[..., None], axis=-1)    # g'(c_a), (..., 3)
-    s_iso = 2 * np.einsum("...Ia,...a,...Ja->...IJ", q, g1, q)
-    piola = f @ s_iso + ((lam * log_j - total)[..., None, None]) * finv_t
+    half = exponents / 2 * log_c[..., None]                                # ln c_a^(a_p/2), (..., 3, n)
+    # sum mu_p/a_p (c^(a_p/2) - 1) - M ln J, with ln J = sum ln c_a / 2
+    energy = np.sum(moduli / exponents * _expm1_minus(half).sum(axis=-2), axis=-1) + lam / 2 * log_j ** 2
+    # 2 g'(c_a) - M / c_a
+    s_iso = np.einsum("...Ia,...a,...Ja->...IJ", q,
+                      np.sum(moduli[..., None, :] * np.expm1(half), axis=-1) * np.exp(-log_c), q)
+    piola = f @ s_iso + (lam * log_j)[..., None, None] * finv_t
     if not tangent:
         return energy, piola
+    s_full = np.einsum("...Ia,...a,...Ja->...IJ", q,
+                       np.sum(moduli[..., None, :] * np.exp(half), axis=-1) * np.exp(-log_c), q)
     k = exponents / 2 - 1                                                  # (n,)
     diff = log_c[..., :, None] - log_c[..., None, :]                       # (..., 3, 3)
     lk = diff[..., None] * k
@@ -292,12 +338,26 @@ def ogden_stress(deformation_gradient, shear_modulus, lame_parameter, model, *, 
     gamma = np.sum(moduli[..., None, None, :] / 2 * base * ratio, axis=-1)
     gamma = (gamma + np.swapaxes(gamma, -1, -2)) / 2
     fq = f @ q
-    a = (np.einsum("ik,...JL->...iJkL", _EYE, s_iso)
+    a = (np.einsum("ik,...JL->...iJkL", _EYE, s_full)
          + 2 * np.einsum("...ab,...ia,...Jb,...ka,...Lb->...iJkL", gamma, fq, q, fq, q, optimize=True)
          + 2 * np.einsum("...ab,...ia,...Jb,...La,...kb->...iJkL", gamma, fq, q, q, fq, optimize=True)
          + lam[..., None, None, None, None] * np.einsum("...Ji,...Lk->...iJkL", finv, finv)
          + (total - lam * log_j)[..., None, None, None, None] * np.einsum("...Li,...Jk->...iJkL", finv, finv))
     return energy, piola, a
+
+
+def ogden_stress(deformation_gradient, shear_modulus, lame_parameter, model, *, tangent=False):
+    """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa) of an ``Ogden`` model.
+
+    As ``neo_hookean_stress``. The isochoric-free part is tr g(C), g(c) = sum mu_p/a_p (c^(a_p/2) - 1), so
+    S = 2 g'(C) by the eigendecomposition of C - I; the tangent takes the divided differences of g' between
+    eigenvalues as c_b^(k-1) expm1(k L) / expm1(L), L = ln c_a - ln c_b, k = a_p/2 - 1 (k c_b^(k-1) at L = 0),
+    so equal and nearly equal stretches need no perturbation.
+    """
+    if not isinstance(model, Ogden):
+        raise TypeError("model must be an Ogden instance")
+    return _evaluate(lambda h, mu, lam, *, tangent: _ogden(h, mu, lam, model, tangent=tangent),
+                     deformation_gradient, shear_modulus, lame_parameter, tangent)
 
 
 @dataclass(frozen=True)
@@ -345,16 +405,16 @@ def st_venant_kirchhoff_stress(displacement_gradient, shear_modulus, lame_parame
 
 
 def _stress_function(model):
-    """The material function of a model; None runs ``neo_hookean_stress`` itself (the default path)."""
+    """The law of a model as a function of H = F - I; None is the Neo-Hookean one (the default path)."""
     if model is None or type(model) is NeoHookean:
-        return neo_hookean_stress
+        return _neo_hookean
     if isinstance(model, MooneyRivlin):
         r = model.c01_fraction
-        return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
+        return lambda h, mu, lam, *, tangent=False: _mooney_rivlin(h, mu, lam, r, tangent=tangent)
     if isinstance(model, Ogden):
-        return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
+        return lambda h, mu, lam, *, tangent=False: _ogden(h, mu, lam, model, tangent=tangent)
     if isinstance(model, StVenantKirchhoff):
-        return st_venant_kirchhoff_stress            # takes the displacement gradient H, not F
+        return st_venant_kirchhoff_stress
     raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...), Ogden(...) or StVenantKirchhoff()")
 
 
@@ -374,7 +434,6 @@ class _Solid:
         self.shear = np.broadcast_to(np.asarray(shear, dtype=float), (linear.num_tets,))
         self.lame = np.broadcast_to(np.asarray(lame, dtype=float), (linear.num_tets,))
         self.stress = _stress_function(model)
-        self.takes_displacement_gradient = isinstance(model, StVenantKirchhoff)
         if isinstance(model, MooneyRivlin):
             _mooney_rivlin_moduli(self.shear, self.lame, model.c01_fraction)   # refuses lambda' < 0 before the solve
         self.tets = mesh.tets
@@ -437,26 +496,14 @@ class _Solid:
         np.add.at(load, self.tets, local)
         return load
 
-    def displacement_gradient(self, u, part):
-        """(t, Q, 3, 3) displacement gradients H = F - I of elements ``part``; relative displacements first."""
+    def gradient(self, u, part):
+        """(t, Q, 3, 3) displacement gradients F - I of elements ``part``; relative displacements first."""
         local = u.reshape(-1, 3)[self.tets[part]]
         return np.einsum("tai,tqaj->tqij", local - local[:, :1], self.grad[part])
 
-    def gradient(self, u, part):
-        """(t, Q, 3, 3) deformation gradients of elements ``part``; relative displacements first."""
-        return _EYE + self.displacement_gradient(u, part)
-
-    def _material(self, u, part, tangent=False):
-        """F and the material function's (W, P[, A]) of elements ``part``."""
-        h = self.displacement_gradient(u, part)
-        f = _EYE + h
-        mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
-        lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
-        return f, self.stress(h if self.takes_displacement_gradient else f, mu, lam, tangent=tangent)
-
     def jacobians_positive(self, u):
         for part in self._parts():
-            if not np.all(np.linalg.det(self.gradient(u, part)) > 0):
+            if not np.all(np.linalg.det(_EYE + self.gradient(u, part)) > 0):
                 return False
         return True
 
@@ -473,7 +520,10 @@ class _Solid:
         energy = 0.0
         data = [] if tangent else None
         for part in self._parts():
-            _f, out = self._material(u, part, tangent)
+            h = self.gradient(u, part)
+            mu = np.broadcast_to(self.shear[part, None], h.shape[:2])
+            lam = np.broadcast_to(self.lame[part, None], h.shape[:2])
+            out = self.stress(h, mu, lam, tangent=tangent)
             w = self._weight(part)
             energy += float(np.sum(w * out[0]))
             local = np.einsum("tq,tqiJ,tqaJ->tai", w, out[1], self.grad[part])
@@ -496,7 +546,11 @@ class _Solid:
         """Reference-volume means per element of F, J, P, S, sigma and W."""
         out = {name: [] for name in ("f", "j", "p", "s", "sigma", "w")}
         for part in self._parts():
-            f, (w_density, p) = self._material(u, part)
+            h = self.gradient(u, part)
+            f = _EYE + h
+            mu = np.broadcast_to(self.shear[part, None], f.shape[:2])
+            lam = np.broadcast_to(self.lame[part, None], f.shape[:2])
+            w_density, p = self.stress(h, mu, lam)
             j = np.linalg.det(f)
             finv = np.linalg.inv(f)
             s = finv @ p
