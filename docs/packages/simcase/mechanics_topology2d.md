@@ -16,10 +16,15 @@ The example [`topology_cantilever2d.json`](../../../examples/simcase/topology_ca
 and a filter radius of 8 mm (4,599 triangles, about 2 s). It stops at its limit of 60 updates; the compliance falls from
 3,089.6 to 569.67 J per metre of depth.
 
+```sh
+python -m simcase example topology_cantilever2d > plate.json
+python -m simcase run plate.json
+```
+
 ```python
 from simcase import Document, run
 
-result = run(Document.load("examples/simcase/topology_cantilever2d.json"))
+result = run(Document.load("plate.json"))
 result.filtered_density          # (T,) one value per triangle, 0 void to 1 solid
 result.compliance_per_depth      # (n + 1,) J/m, at the start and after every update
 result.reason                    # "converged" or "iteration_limit"
@@ -37,7 +42,7 @@ required. `physics.<n>`:
 | `traction` | `{boundary: [x, y]}` in Pa |
 | `body_force_density` | `[x, y]` in N/m³, constant (not scaled by the density) |
 | `volume_fraction` | required: in (0, 1), the area-weighted mean of the filtered density every design keeps |
-| `filter_radius` | required: a length > 0 |
+| `filter_radius` | required: a length > 0; use at least two element sizes (see below) |
 | `penalization_exponent` | p ≥ 1, default 3 |
 | `minimum_stiffness_ratio` | default 1e-9 |
 | `move_limit` | default 0.2 |
@@ -48,7 +53,33 @@ A document needs a load. `supports` (a 3D key), `gauge_pressure`, point loads, i
 by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple 2e7 pairs of triangles, which
 are counted on the mesh (`E-DOMAIN` at `filter_radius`); that many take about 2.4 GB.
 
+**Filter radius.** It sets the smallest member and keeps the design independent of the mesh, so it must span several
+triangles. The example uses twice its element size. With 4 mm elements a radius of 1 mm reaches no neighbour at all: the
+filter does nothing, and the compliance ends at 404 J/m instead of 570. No warning is given. Compare compliances only
+at one radius.
+
+**A load or a support on part of a side.** Draw the part as a `segment` feature on the side and name it with
+`boundary_tags`; the tag then takes a traction or a support like any side:
+
+```json
+"features": [{"name": "pad", "type": "segment", "points": [[0, 50], [5, 50]]}],
+"boundary_tags": [{"tag": "load", "select": {"boundary": {"feature": "pad"}}}]
+```
+
 ## Results
+
+The run writes numbers, not a picture. To see the layout, draw the filtered density of a saved result:
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+
+f = np.load("plate_results/fields.npz")
+x, y = f["node_coordinates"].T * 1e3                          # mm
+plt.tripcolor(x, y, f["triangles"], facecolors=f["filtered_density"], cmap="gray_r", vmin=0, vmax=1)
+plt.gca().set_aspect("equal")
+plt.savefig("plate.png", dpi=150)                             # black: material, white: empty
+```
 
 `fields.npz` holds the mesh, `design_density` and `filtered_density` (T,), `displacement` (N, 2) of the last design,
 `compliance_per_depth` and `volume_fraction` (n + 1,) and `relative_update` (n,). `summary.json` adds the settings, the

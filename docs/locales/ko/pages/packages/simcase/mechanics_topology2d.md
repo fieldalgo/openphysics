@@ -8,10 +8,15 @@
 
 예제 [`topology_cantilever2d.json`](../../../../../../examples/simcase/topology_cantilever2d.json)은 지름 30 mm 구멍이 있는 200 × 100 × 5 mm 강판입니다. 왼쪽을 고정하고 오른쪽을 10 MPa로 아래로 당기며, 재료 40 %와 필터 반지름 8 mm를 씁니다(삼각형 4,599개, 약 2 s). 한도인 60회 갱신에서 멈추고, 순응도는 깊이 1미터당 3,089.6에서 569.67 J로 줄어듭니다.
 
+```sh
+python -m simcase example topology_cantilever2d > plate.json
+python -m simcase run plate.json
+```
+
 ```python
 from simcase import Document, run
 
-result = run(Document.load("examples/simcase/topology_cantilever2d.json"))
+result = run(Document.load("plate.json"))
 result.filtered_density          # (T,) 삼각형마다 한 값, 0은 빈 곳, 1은 고체
 result.compliance_per_depth      # (n + 1,) J/m, 처음과 갱신마다
 result.reason                    # "converged" 또는 "iteration_limit"
@@ -28,7 +33,7 @@ result.reason                    # "converged" 또는 "iteration_limit"
 | `traction` | `{경계: [x, y]}`, Pa |
 | `body_force_density` | `[x, y]`, N/m³, 상수(밀도에 비례하지 않음) |
 | `volume_fraction` | 필수: (0, 1), 모든 설계가 지키는 필터 밀도의 면적 가중 평균 |
-| `filter_radius` | 필수: 0보다 큰 길이 |
+| `filter_radius` | 필수: 0보다 큰 길이. 요소 크기의 두 배 이상을 쓰십시오(아래) |
 | `penalization_exponent` | p ≥ 1, 기본 3 |
 | `minimum_stiffness_ratio` | 기본 1e-9 |
 | `move_limit` | 기본 0.2 |
@@ -37,7 +42,29 @@ result.reason                    # "converged" 또는 "iteration_limit"
 
 하중이 하나는 있어야 합니다. `supports`(3D 키), `gauge_pressure`, 점하중, 강제 변위, 열 키는 이름을 들어 거부합니다. 메시는 삼각형 200,000개까지(`E-MESH-COUNT`), 필터가 묶는 삼각형 쌍은 메시에서 세어 2e7개까지이며, 그만큼이면 메모리를 약 2.4 GB 씁니다(`filter_radius`의 `E-DOMAIN`).
 
+**필터 반지름.** 가장 가는 부재의 크기를 정하고 설계가 메시에 따라 달라지지 않게 하므로, 삼각형 여럿에 걸쳐야 합니다. 예제는 요소 크기의 두 배를 씁니다. 4 mm 요소에서 반지름이 1 mm면 이웃 삼각형에 하나도 닿지 않아 필터가 아무 일도 하지 않고, 순응도가 570이 아니라 404 J/m로 끝납니다. 경고는 없습니다. 순응도는 같은 반지름끼리만 견주십시오.
+
+**변의 일부에만 거는 하중이나 지지.** 그 부분을 변 위의 `segment` 피처로 그리고 `boundary_tags`로 이름을 붙이면, 그 태그가 변처럼 견인력이나 지지를 받습니다.
+
+```json
+"features": [{"name": "pad", "type": "segment", "points": [[0, 50], [5, 50]]}],
+"boundary_tags": [{"tag": "load", "select": {"boundary": {"feature": "pad"}}}]
+```
+
 ## 결과
+
+실행은 그림이 아니라 숫자를 남깁니다. 배치를 보려면 저장한 결과의 필터 밀도를 그리십시오.
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+
+f = np.load("plate_results/fields.npz")
+x, y = f["node_coordinates"].T * 1e3                          # mm
+plt.tripcolor(x, y, f["triangles"], facecolors=f["filtered_density"], cmap="gray_r", vmin=0, vmax=1)
+plt.gca().set_aspect("equal")
+plt.savefig("plate.png", dpi=150)                             # 검정은 재료, 흰색은 빈 곳
+```
 
 `fields.npz`에는 메시, `design_density`와 `filtered_density` (T,), 마지막 설계의 `displacement` (N, 2), `compliance_per_depth`와 `volume_fraction` (n + 1,), `relative_update` (n,)가 있습니다. `summary.json`에는 설정, 갱신 횟수, `reason`, 처음과 마지막의 깊이당 순응도가 더 있습니다. 구성 요소에 `depth`가 있으면 전체 값 `initial_compliance`와 `compliance`를 J로 함께 줍니다.
 

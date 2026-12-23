@@ -33,6 +33,9 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
 }
 ```
 
+The box above needs `meshloom`, the 3D mesher that is built from source. A plain box also runs without it, written as
+[one `layers` feature](../../capabilities.md#3d-shapes-that-need-meshloom); the support `x0` is then named `left`.
+
 ```sh
 python -m simcase example random_vibration_cantilever > shaker.json
 python -m simcase run shaker.json
@@ -56,7 +59,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | `physics.<name>.excitation_direction` | required: three bare numbers, the direction the base moves in; normalized |
 | `physics.<name>.frequency` | required: at least two breakpoints of the density, strictly increasing and above 0 |
 | `physics.<name>.base_acceleration_spectral_density` | required: the one-sided density at each breakpoint, above 0, in `m^2/s^3`, which is (m/s²)²/Hz |
-| `physics.<name>.modal_damping_ratio` | one number, or `{"values": […]}` with one per mode |
+| `physics.<name>.modal_damping_ratio` | the fraction of critical damping, above 0 and below 1 (2 % is `0.02`): one number, or `{"values": […]}` with one per mode |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
 | `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
@@ -105,6 +108,7 @@ types, and:
 | `modes` | per mode: frequency, damping ratio, participation factor, effective mass and its ratio |
 | `total_mass`, `all_mode_effective_mass` | kg: the body, and what every mode together would carry |
 | `largest_rms_displacement_by_axis`, `largest_rms_acceleration_by_axis` | per axis: the value, its node and position |
+| `largest_rms_stress_by_component` | on xx, yy, zz, yz, xz, xy: the value in Pa, its tetrahedron and centroid |
 | `response_points` | per point: node, position, RMS displacement and acceleration |
 
 Displacement is relative to the base and acceleration is absolute. An RMS is one standard deviation, not a
