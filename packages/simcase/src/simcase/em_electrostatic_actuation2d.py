@@ -230,11 +230,12 @@ def _check_materials(doc, regions, solid, where, vibrates=False):
         mname = regions[region]
         eps = 1.0 if mname == common.VACUUM else materials[mname].get("relative_permittivity", 1.0)
         at = f"materials.{mname}.relative_permittivity"
-        if common.authored_is_complex(doc, mname, "relative_permittivity") or np.iscomplexobj(eps):
+        if common.authored_is_complex(doc, mname, "relative_permittivity") or np.imag(eps) != 0:
             common.refuse(f"{at}: {TYPE} takes a real relative_permittivity (a static, lossless gap)", at, "E-VALUE-FORM")
-        if not float(eps) > 0:
-            common.refuse(f"{at}: must be > 0 (got {eps})", at, "E-DOMAIN")
-        gap.add(float(eps))
+        eps = float(np.real(eps))                      # the reader holds every permittivity as a complex number
+        if not eps > 0:
+            common.refuse(f"{at}: must be > 0 (got {eps:g})", at, "E-DOMAIN")
+        gap.add(eps)
     if len(gap) > 1:
         common.refuse("materials: the regions of the gap need the same relative_permittivity (a layered gap is not "
                       "supported)", "materials")
@@ -331,7 +332,7 @@ def solver_arguments(doc, mesh, region_materials):
     gap_region = next(names[i] for i in np.unique(np.asarray(mesh.regions)[~solid]))
     eps = common.material_value(doc, region_materials[gap_region], "relative_permittivity", 1.0)
     kwargs = {"youngs_modulus": float(record["youngs_modulus"]), "poisson_ratio": float(record["poisson_ratio"]),
-              "relative_permittivity": float(eps), "ground": ground, "prescribed_displacement": held,
+              "relative_permittivity": float(np.real(eps)), "ground": ground, "prescribed_displacement": held,
               "sliding_boundary": tuple(sliding)}
     surface = np.intersect1d(tri[solid], tri[~solid])
     return two, kwargs, (gap_layers(tri[~solid], np.unique(tri[solid]), ground, len(nodes)),
